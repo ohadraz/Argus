@@ -36,7 +36,7 @@ assembling either member by member.
 
 from __future__ import annotations
 
-from core.budget import StillWanted
+from core.still_wanted import StillWanted
 
 from mitigation.actions import (
     REVERT_FEATURE_FLAG,

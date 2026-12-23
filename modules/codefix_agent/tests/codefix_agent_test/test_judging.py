@@ -18,6 +18,24 @@ from typing import Any, cast
 from unittest.mock import Mock, create_autospec
 
 import pytest
+from agent_runtime import (
+    FLAGS_FIELD,
+    JUDGE_TOOL_NAME,
+    QUOTE_FIELD,
+    ROWS_FIELD,
+    SUPPORTED_FIELD,
+    TOO_LARGE_TO_SEND,
+    WHY_FIELD,
+    Ask,
+    Conversation,
+    Conversations,
+    FlaggedClaim,
+    ModelUnavailable,
+    OutOfTime,
+    ToolCall,
+    Turn,
+    fenced,
+)
 from argus_testkit import (
     Assertion,
     Scenario,
@@ -45,32 +63,7 @@ from codefix_agent.tools import (
     SEARCH_TOOL,
 )
 from core import new_id, to_iso
-from core.llm import (
-    FLAGS_FIELD,
-    JUDGE_TOOL_NAME,
-    QUOTE_FIELD,
-    ROWS_FIELD,
-    SUPPORTED_FIELD,
-    TOO_LARGE_TO_SEND,
-    WHY_FIELD,
-    Conversation,
-    Conversations,
-    ModelUnavailable,
-    OutOfTime,
-    fenced,
-)
-from core.models import (
-    Ask,
-    FlaggedClaim,
-    ModelPolicy,
-    Reasoning,
-    Standing,
-    ThreadMessage,
-    ToolCall,
-    Turn,
-    Weighing,
-    a_chat_message,
-)
+from core.models import ModelPolicy, Reasoning, Standing, ThreadMessage, Weighing, a_chat_message
 from core.replay import Recorder
 
 # Two paragraphs, as an opening is: a record cutting it short at its first line

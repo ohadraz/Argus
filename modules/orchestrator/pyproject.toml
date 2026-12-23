@@ -6,6 +6,7 @@ dependencies = [
     # Without `llm_anthropic`: the model provider's adapter, which imports the
     # vendor's SDK, is built by the worker's root (`apps.worker`) and handed
     # to the agents as the port.
+    "argus-agent_runtime",
     "argus-core",
     "argus-postgres",
     "argus-mcp_transport",
@@ -54,6 +55,7 @@ dev = [
 
 [tool.uv.sources]
 argus-postgres_testkit = { workspace = true }
+argus-agent_runtime = { workspace = true }
 argus-core = { workspace = true }
 argus-postgres = { workspace = true }
 argus-mcp_transport = { workspace = true }

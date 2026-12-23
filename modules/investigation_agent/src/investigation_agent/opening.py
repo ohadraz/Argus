@@ -18,8 +18,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Final, Protocol
 
+from agent_runtime import fenced
 from core import parse_iso, to_iso
-from core.llm import fenced
 from core.models import (
     RULE_READING_FIELD,
     AlarmClaim,

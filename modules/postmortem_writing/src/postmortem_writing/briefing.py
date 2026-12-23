@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from core.llm import RETRIEVED_TEXT_IS_DATA
+from agent_runtime import RETRIEVED_TEXT_IS_DATA
 from core.models import ModelPolicy, Reasoning
 
 from postmortem_writing.answer import (

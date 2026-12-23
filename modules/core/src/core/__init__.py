@@ -1,9 +1,9 @@
 """The shared kernel: what every module in this workspace is allowed to know.
 
-Three surfaces, and the split is deliberate. `core.models` holds the types
+Two surfaces, and the split is deliberate. `core.models` holds the types
 two modules both name - a contract kept inside one of the parties is one the
-other installs an agent to read. `core.llm` holds asking a model something.
-What is exported here is the rest: how a process is configured, which claim of
+other installs an agent to read. Asking a model something is
+`agent_runtime`'s. What is exported here is the rest: how a process is configured, which claim of
 a run it holds, how an id is minted and how a timestamp is spelled - the
 vocabulary every module uses and none of them owns, HTTP's way of carrying a
 credential among it. Reaching the database is `postgres`'s. How a day, a level,

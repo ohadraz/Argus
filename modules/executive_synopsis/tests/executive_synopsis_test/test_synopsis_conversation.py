@@ -10,6 +10,19 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 import pytest
+from agent_runtime import (
+    AnswerTruncated,
+    FlaggedClaim,
+    LLMClient,
+    ModelRefused,
+    ModelUnavailable,
+    RequestRejected,
+    ToolDefinition,
+    ToolResults,
+    Transcript,
+    Turn,
+    TurnPaused,
+)
 from argus_testkit import (
     Assertion,
     Kept,
@@ -18,15 +31,6 @@ from argus_testkit import (
     attempting,
     the_same_error_reached_the_caller,
 )
-from core.llm import (
-    AnswerTruncated,
-    LLMClient,
-    ModelRefused,
-    ModelUnavailable,
-    RequestRejected,
-    TurnPaused,
-)
-from core.models import FlaggedClaim, ToolDefinition, ToolResults, Transcript, Turn
 from executive_synopsis.synopsis_conversation import OVERVIEW_SCOPE, Overview, the_overview
 from executive_synopsis.synopsis_prompting import OVERVIEW_FIELD, Paging
 from postmortem_writing import Grounding, GroundingFor

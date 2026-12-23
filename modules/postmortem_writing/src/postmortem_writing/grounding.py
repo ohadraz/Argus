@@ -37,15 +37,18 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Final, Protocol
 
-from core.llm import (
+from agent_runtime import (
     JUDGE_TOOL_NAME,
     RETRIEVED_TEXT_IS_DATA,
+    Ask,
+    FlaggedClaim,
     JudgeDidNotAnswer,
     LLMClient,
+    Transcript,
     is_quoted_in,
     the_claims_flagged,
 )
-from core.models import Ask, FlaggedClaim, ModelPolicy, Reasoning, Transcript
+from core.models import ModelPolicy, Reasoning
 
 from postmortem_writing.answer import WENT_WRONG_FIELD
 from postmortem_writing.prompting import WENT_WRONG_DESCRIPTION

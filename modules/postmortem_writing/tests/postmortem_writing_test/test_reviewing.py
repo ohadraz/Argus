@@ -16,6 +16,7 @@ from decimal import Decimal
 from typing import TypedDict, Unpack
 
 import pytest
+from agent_runtime import FlaggedClaim
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core.models import (
     ActionItem,
@@ -27,7 +28,6 @@ from core.models import (
     CitedEvidence,
     ContributingFactor,
     Detection,
-    FlaggedClaim,
     HypothesisConsidered,
     Impact,
     ImpactExtent,

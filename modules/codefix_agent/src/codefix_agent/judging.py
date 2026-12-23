@@ -48,16 +48,19 @@ from collections.abc import Mapping, Sequence
 from functools import partial
 from typing import Final, NamedTuple, Protocol
 
-from core.llm import (
+from agent_runtime import (
     JUDGE_TOOL_NAME,
     RETRIEVED_TAG,
+    Ask,
     Conversation,
     Conversations,
+    FlaggedClaim,
     JudgeDidNotAnswer,
+    Transcript,
     is_quoted_in,
     the_claims_flagged,
 )
-from core.models import Ask, FlaggedClaim, ModelPolicy, Reasoning, ThreadMessage, Transcript
+from core.models import ModelPolicy, Reasoning, ThreadMessage
 from core.replay import Recorder
 
 from codefix_agent.opening import a_lead_as_handed

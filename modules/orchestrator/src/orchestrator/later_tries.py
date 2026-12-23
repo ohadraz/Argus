@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from core.llm import ModelUnavailable
+from agent_runtime import ModelUnavailable
 from core.stored import NewerShape
 
 # Nothing is wrong in the incident: a model out of reach for now, and a row a

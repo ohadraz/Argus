@@ -27,6 +27,18 @@ from unittest.mock import MagicMock, Mock, call
 import anthropic
 import httpx2
 import pytest
+from agent_runtime import (
+    AnswerTruncated,
+    Ask,
+    ModelDidNotAnswer,
+    ModelRefused,
+    ModelUnavailable,
+    OutOfTime,
+    RequestRejected,
+    ToolDefinition,
+    Turn,
+    build_llm_client,
+)
 from anthropic.lib.streaming import MessageStream, MessageStreamManager
 from anthropic.resources import Messages
 from anthropic.types import Message, StopReason, TextBlock, ThinkingBlock
@@ -39,16 +51,7 @@ from argus_testkit import (
     the_answer_was,
     the_error_mentioned,
 )
-from core.llm import (
-    AnswerTruncated,
-    ModelDidNotAnswer,
-    ModelRefused,
-    ModelUnavailable,
-    OutOfTime,
-    RequestRejected,
-    build_llm_client,
-)
-from core.models import DEFAULT_MAX_OUTPUT_TOKENS, Ask, ModelPolicy, Reasoning, ToolDefinition, Turn
+from core.models import DEFAULT_MAX_OUTPUT_TOKENS, ModelPolicy, Reasoning
 from llm_anthropic import (
     API_ERROR_TYPE,
     ASSISTANT_ROLE,

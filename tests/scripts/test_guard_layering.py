@@ -43,16 +43,13 @@ from argus_testkit import Assertion, Scenario, the_answer_was
 from grimp import ImportGraph
 
 from scripts.guard_layering import (
-    TELEMETRY_API,
     the_admissions_made_outside_the_walk,
     the_chains_to_a_store_the_fence_cannot_reach,
     the_driver_spoken_past_the_store,
     the_environment_read_outside_a_root,
     the_kernel_s_dependencies_past_its_own,
     the_kernel_s_imports_past_its_third_parties,
-    the_kernel_s_imports_past_the_telemetry_api,
     the_kernel_settings_an_adapter_declares_too,
-    the_modules_installed_by,
     the_port_types_shaped_like_their_vendor,
     the_processes_reaching_past_their_extra,
     the_roots_reading_the_clock_late,
@@ -73,7 +70,8 @@ THE_WALK = {"apps.worker", "orchestrator"}
 
 # The packages that are somebody else's, which the rules are about reaching - and
 # one of the standard library's, which a graph built with externals may hold too.
-THIRD_PARTIES = {"qdrant_client", "slack_sdk", "psycopg", "psycopg_pool", "pydantic", "json"}
+THIRD_PARTIES = {"qdrant_client", "slack_sdk", "psycopg", "psycopg_pool", "pydantic",
+                 "opentelemetry", "json"}
 
 
 @pytest.mark.unit
@@ -206,9 +204,9 @@ def test_the_model_vendors_sdk_named_past_its_adapter_is_refused() -> None:
     # How the port came to be missing: the factory named the SDK's client in
     # its own signature, so every caller of it held Anthropic's type.
     Scenario() \
-        .given(a_graph := _a_graph_with(("core.llm.building", "anthropic"))) \
+        .given(a_graph := _a_graph_with(("agent_runtime.building", "anthropic"))) \
         .when(lambda: the_vendors_spoken_past_their_adapter(a_graph)) \
-        .then(_these_are_refused([("core.llm.building", "anthropic")]))
+        .then(_these_are_refused([("agent_runtime.building", "anthropic")]))
 
 
 @pytest.mark.unit
@@ -1882,90 +1880,28 @@ def test_a_third_party_imported_outside_the_kernel_is_not_the_kernel_s() -> None
         .then(_these_are_refused([]))
 
 
-# The modules OpenTelemetry's API installs, as far as these cases need them - one
-# of its propagators among them, which share a package with others'.
-THE_TELEMETRY_API = frozenset({"opentelemetry.trace", "opentelemetry.metrics",
-                               "opentelemetry.propagators.textmap"})
-
-
 @pytest.mark.unit
-@pytest.mark.parametrize(("source", "refused"), [
-    pytest.param(("from opentelemetry import trace",
-                  "from opentelemetry.metrics import Meter",
-                  "import opentelemetry.trace",
-                  "from opentelemetry.propagators import textmap"), [],
-                 id="the-api"),
-    pytest.param(("from opentelemetry.sdk.trace import TracerProvider",), [1],
-                 id="the-sdk"),
-    pytest.param(("import opentelemetry.exporter.otlp",), [1],
-                 id="an-exporter"),
-    pytest.param(("from opentelemetry.instrumentation.logging import LoggingInstrumentor",), [1],
-                 id="an-instrumentation"),
-    # Installed wherever the SDK is, and declared by nobody who imports it.
-    pytest.param(("from opentelemetry.semconv.attributes import service_attributes",), [1],
-                 id="the-semantic-conventions"),
-    pytest.param(("from opentelemetry.propagators import b3",), [1],
-                 id="a-propagator-past-the-api"),
-    # The package is named as what is imported, not as the module it is
-    # imported from.
-    pytest.param(("from opentelemetry import sdk",), [1],
-                 id="a-package-imported-from-the-namespace"),
-    pytest.param(("from opentelemetry import sdk, semconv",), [1],
-                 id="once-per-statement")
-])
-def test_the_kernel_naming_opentelemetry_past_its_api_is_refused(source: tuple[str, ...],
-                                                                 refused: list[int]) -> None:
-    # The graph reads all of OpenTelemetry as one name, so the SDK in the
-    # kernel would pass it - and be installed into every module.
+def test_the_kernel_importing_opentelemetry_is_refused() -> None:
+    # Even its API: a module that opens spans takes the API itself, and the
+    # kernel naming it would install it into every module - the web page's
+    # renderer as much as the walk.
     Scenario() \
-        .given(sources := {"core.telemetry": _a_module_reading(*source)}) \
-        .when(lambda: [line for _, line, _
-                       in the_kernel_s_imports_past_the_telemetry_api(sources,
-                                                                      THE_TELEMETRY_API)]) \
-        .then(the_answer_was(refused))
+        .given(a_graph := _a_graph_with(("core.telemetry", "opentelemetry"))) \
+        .when(lambda: the_kernel_s_imports_past_its_third_parties(a_graph)) \
+        .then(_these_are_refused([("core.telemetry", "opentelemetry")]))
 
 
-@pytest.mark.unit
-def test_opentelemetry_s_sdk_named_outside_the_kernel_is_not_the_kernel_s() -> None:
-    # The package that installs the SDK is where it belongs.
-    Scenario() \
-        .given(sources := {"telemetry.wiring": _a_module_reading(
-            "from opentelemetry.sdk.trace import TracerProvider")}) \
-        .when(lambda: the_kernel_s_imports_past_the_telemetry_api(sources, THE_TELEMETRY_API)) \
-        .then(the_answer_was([]))
-
-
-@pytest.mark.unit
-def test_what_opentelemetry_s_api_installs_is_read_off_its_distribution() -> None:
-    # The kernel is held to this, so a reading that lost the API would refuse
-    # the kernel, and one that took in the SDK would pass it.
-    Scenario() \
-        .when(lambda: the_modules_installed_by(TELEMETRY_API)) \
-        .then(_holding_and_leaving_out("opentelemetry.trace", "opentelemetry.sdk"))
-
-
-def _holding_and_leaving_out(held: str, left_out: str) -> Assertion[frozenset[str]]:
-    """That the modules read off hold `held` and not `left_out`."""
-    def assertion(modules: frozenset[str]) -> bool:
-        if held not in modules or left_out in modules:
-            raise AssertionError(
-                f"Expected [{held}] among the modules installed and [{left_out}] not, "
-                f"got {sorted(modules)}."
-            )
-
-        return True
-
-    return assertion
-
-
-# The kernel's configuration, declaring its own three and nothing else.
-THE_KERNEL_S_OWN = ["pydantic>=2.0", "pydantic-settings>=2.0", "opentelemetry-api>=1.45"]
+# The kernel's configuration, declaring its own two and nothing else.
+THE_KERNEL_S_OWN = ["pydantic>=2.0", "pydantic-settings>=2.0"]
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("configuration", "refused"), [
     pytest.param({"project": {"dependencies": THE_KERNEL_S_OWN}}, [],
-                 id="its-own-three"),
+                 id="its-own-two"),
+    pytest.param({"project": {"dependencies": [*THE_KERNEL_S_OWN, "opentelemetry-api>=1.45"]}},
+                 ["opentelemetry-api"],
+                 id="the-telemetry-api-beside-them"),
     pytest.param({"project": {"dependencies": [*THE_KERNEL_S_OWN, "psycopg[binary]>=3.1"]}},
                  ["psycopg"],
                  id="a-driver-beside-them"),

@@ -21,6 +21,7 @@ from typing import Any, Final
 
 import httpx2
 import psycopg
+from agent_runtime import JUDGE_TOOL_NAME
 from alert_source.grafana import (
     ALERT_NAME_LABEL,
     ALERTS,
@@ -36,7 +37,6 @@ from argus_testkit import Assertion, all_of
 from codefix_agent.prompting import FILES_FIELD, SUBMIT_FIX
 from core import get_settings, parse_iso, to_iso, utc_now
 from core.events import ActionTaken, ChangesRetrieved, FixAttempted, StatusChanged
-from core.llm import JUDGE_TOOL_NAME
 from core.models import (
     ROLL_BACK_DEPLOYMENT,
     FailureMode,

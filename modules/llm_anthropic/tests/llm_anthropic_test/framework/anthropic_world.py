@@ -31,6 +31,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any, Final
 
+from agent_runtime import Turn
 from anthropic.types import (
     ContentBlock,
     Message,
@@ -40,7 +41,6 @@ from anthropic.types import (
     ToolUseBlock,
     Usage,
 )
-from core.models import Turn
 from llm_anthropic import (
     ASSISTANT_ROLE,
     END_TURN_STOP_REASON,

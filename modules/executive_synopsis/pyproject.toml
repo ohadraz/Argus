@@ -7,6 +7,7 @@ dependencies = [
     # The writer's figure engine and its judge, which the synopsis is checked
     # by too - so its figures are written, and its claims judged, as the
     # write-up's are.
+    "argus-agent_runtime",
     "argus-core",
     "argus-postmortem_writing",
     # The bands the response is priced at, and the pricing.
@@ -24,6 +25,7 @@ dev = [
 
 
 [tool.uv.sources]
+argus-agent_runtime = { workspace = true }
 argus-core = { workspace = true }
 argus-postmortem_writing = { workspace = true }
 argus-argus_testkit = { workspace = true }

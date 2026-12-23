@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from agent_runtime import RETRIEVED_TAG, ToolDefinition, fenced
 from argus_testkit.assertions import Assertion, all_of
 from argus_testkit.scenario import Scenario
 from codefix_agent.prompting import (
@@ -28,8 +29,6 @@ from codefix_agent.prompting import (
     SUMMARY_FIELD,
     SubmittedFix,
 )
-from core.llm import RETRIEVED_TAG, fenced
-from core.models import ToolDefinition
 
 SOME_PATH = "src/io_shop/spend_summary.py"
 SOME_CONTENT = "def average_spend_per_item_this_month(account):\n    return 0\n"

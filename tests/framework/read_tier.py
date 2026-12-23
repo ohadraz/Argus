@@ -18,11 +18,12 @@ import asyncio
 from collections.abc import Collection, Mapping
 from unittest.mock import create_autospec
 
+from agent_runtime import ToolDefinition
 from alerting_platform import AlertingPlatform
 from code_host import CodeHostReads
 from core import ReadMcpEndpoint
 from core.embedding import Embedder
-from core.models import CodeSearch, ToolDefinition
+from core.models import CodeSearch
 from core.vector_store import VectorSearch
 from deployment_platform import DeploymentPlatformReads
 from flag_provider import FlagProviderReads

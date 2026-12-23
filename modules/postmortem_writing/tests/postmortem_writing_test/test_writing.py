@@ -33,9 +33,9 @@ from typing import cast
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
+from agent_runtime import FlaggedClaim, LLMClient
 from argus_testkit import Assertion, Scenario, all_of, one_record_was_logged
 from core import to_iso
-from core.llm import LLMClient
 from core.models import (
     ActionItem,
     ActionItemStatus,
@@ -49,7 +49,6 @@ from core.models import (
     ContributingFactor,
     FailureMode,
     FileAsItRan,
-    FlaggedClaim,
     LatencyHarm,
     Lessons,
     OpenedPullRequest,

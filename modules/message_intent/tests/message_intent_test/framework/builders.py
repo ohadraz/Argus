@@ -1,6 +1,6 @@
 """A stand-in for the asking, and the turns and model it is used with.
 
-Both of the intent reader's questions are asked through `core.llm`'s
+Both of the intent reader's questions are asked through `agent_runtime`'s
 `ask_until_answered`, handed in as a seam. What each suite holds is what it
 hands the asking - the model, the question, the tool, the reader and how many
 times - so the stand-in keeps exactly that, and answers as the case says.
@@ -11,9 +11,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import NamedTuple
 
+from agent_runtime import AsksUntilAnswered, LLMClient, ToolDefinition, Transcript, Turn
 from argus_testkit import Kept
-from core.llm import AsksUntilAnswered, LLMClient
-from core.models import ToolDefinition, Transcript, Turn
 
 
 class Asked[T](NamedTuple):

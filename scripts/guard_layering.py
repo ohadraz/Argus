@@ -81,10 +81,10 @@ field any adapter's settings declare - a model's name or a namespace as much as
 a `SLACK_` token - since a field in both is a second place to configure the
 vendor, and one every slice of the kernel's could reach.
 
-And it holds the kernel to the three third parties it is written in - pydantic,
-its settings and the OpenTelemetry API - both in what it imports and in what its
-configuration declares, since a dependency nothing imports is installed into
-every module all the same. And every process's root asks for the clock first
+And it holds the kernel to the two third parties it is written in - pydantic
+and its settings - both in what it imports and in what its configuration
+declares, since a dependency nothing imports is installed into every module
+all the same. And every process's root asks for the clock first
 thing in `main`, so that a stack configured by half fails as the process starts.
 
 A script rather than the `lint-imports` shim, for the reason every other tool
@@ -98,7 +98,7 @@ import re
 import sys
 import tomllib
 from collections.abc import Collection, Iterable, Iterator, Mapping
-from importlib import metadata, util
+from importlib import util
 from io import TextIOWrapper
 from pathlib import Path
 from typing import Any
@@ -185,28 +185,17 @@ SPOKEN_TO_THE_DRIVER_BY = ("postgres", "incident_record", "incident_memory.filin
                            "repository_index.records")
 
 # What the kernel may import beyond the standard library, and so all it may
-# install: the library its models and settings are written in, and the API
-# instrumented code is written against. `pydantic_core` is pydantic's own, which
-# pydantic pins and a custom type's schema is written in. A driver, an SDK, a
-# server is the package that speaks it - and a kernel that imported one would
-# install it into every module in the workspace.
-THE_KERNEL_S_THIRD_PARTIES = frozenset({"opentelemetry", "pydantic", "pydantic_core",
-                                        "pydantic_settings"})
+# install: the library its models and settings are written in. `pydantic_core`
+# is pydantic's own, which pydantic pins and a custom type's schema is written
+# in. A driver, an SDK, a server, even an instrumentation API is the package
+# that speaks it - and a kernel that imported one would install it into every
+# module in the workspace.
+THE_KERNEL_S_THIRD_PARTIES = frozenset({"pydantic", "pydantic_core", "pydantic_settings"})
 
-# OpenTelemetry's namespace, and the distribution that is its API - all of it the
-# kernel may name. The graph cannot tell the API from the rest: grimp squashes a
-# third party to its top-level name, so the SDK, an exporter, an instrumentation
-# and the semantic conventions all read as `opentelemetry`. The API is what
-# instrumented code names; the rest is a process's to install (`telemetry`).
-# Held by what the API installs rather than by a list of what it does not, which
-# is every other distribution that ever ships into the namespace.
-TELEMETRY_NAMESPACE = "opentelemetry"
-TELEMETRY_API = "opentelemetry-api"
-
-# The same three as the kernel's configuration declares them, by distribution.
+# The same two as the kernel's configuration declares them, by distribution.
 # Held apart from the imports because a dependency nothing imports is still
 # installed: what the kernel declares is what every module gets.
-THE_KERNEL_S_DEPENDENCIES = frozenset({"opentelemetry-api", "pydantic", "pydantic-settings"})
+THE_KERNEL_S_DEPENDENCIES = frozenset({"pydantic", "pydantic-settings"})
 
 # The kernel's own suite, exempt for the reason the kernel itself is: it tests
 # the modules behind the front doors, and a test that could only reach them
@@ -402,6 +391,16 @@ INIT = "__init__"
 # that matches and is not covered is reported, and a covered name that no longer
 # matches is reported stale.
 SHAPED_LIKE_ITS_VENDOR: dict[str, dict[str, tuple[frozenset[str], str]]] = {
+    "agent_runtime.tool_definition": {
+        "ToolDefinition": (frozenset({"name", "description", "properties", "required"}),
+                           "a tool as every model API and MCP describe one: a name, a "
+                           "description, and JSON Schema's properties and required")
+    },
+    "agent_runtime.turn": {
+        "ToolCall": (frozenset({"id", "name"}),
+                     "a call as every tool-calling API names one; its third field is "
+                     "Argus's `arguments`, not the vendor's `input`")
+    },
     "chat_platform.platform": {
         "Written": (frozenset({"message", "text"}),
                     "every chat platform's two words for what a person wrote: the message, "
@@ -428,16 +427,6 @@ SHAPED_LIKE_ITS_VENDOR: dict[str, dict[str, tuple[frozenset[str], str]]] = {
         "PodPlacement": (frozenset({"pod", "node", "started_at"}),
                          "Kubernetes's nouns for where a workload runs - the pod, its node "
                          "and when it was created - which Argo CD only relays")
-    },
-    "core.models.tool_definition": {
-        "ToolDefinition": (frozenset({"name", "description", "properties", "required"}),
-                           "a tool as every model API and MCP describe one: a name, a "
-                           "description, and JSON Schema's properties and required")
-    },
-    "core.models.turn": {
-        "ToolCall": (frozenset({"id", "name"}),
-                     "a call as every tool-calling API names one; its third field is "
-                     "Argus's `arguments`, not the vendor's `input`")
     },
     "core.models.undo_descriptor": {
         "DeploymentRef": (frozenset({"id", "revision"}),
@@ -744,7 +733,7 @@ def the_kernel_s_imports_past_its_third_parties(graph: ImportGraph) -> list[tupl
     A third party is what a graph built with externals squashes, and the
     standard library is none. Direct imports only: a third party reached through
     one of the kernel's own is that one's dependency. Empty where the kernel
-    imports nothing but its own three.
+    imports nothing but its own.
     """
     kernel = {KERNEL} | (graph.find_descendants(KERNEL) if KERNEL in graph.modules else set())
 
@@ -759,63 +748,9 @@ def the_kernel_s_imports_past_its_third_parties(graph: ImportGraph) -> list[tupl
     )
 
 
-def the_kernel_s_imports_past_the_telemetry_api(
-    sources: Mapping[str, str], api: Collection[str]
-) -> list[tuple[str, int, str]]:
-    """Every import statement in the kernel's sources that names OpenTelemetry
-    past its API, as the module, the line and the first such name - once per
-    statement. `api` is every module the API installs.
-
-    Read from the sources rather than the graph, which squashes every
-    OpenTelemetry package to one name. A name is past the API where it is in
-    the namespace and is neither within one of the API's modules nor a package
-    they sit in - `opentelemetry.propagators` holds the API's propagators and
-    others' too. Empty where the kernel names the API alone.
-    """
-    def past_the_api(name: str) -> bool:
-        return (_is_within(name, {TELEMETRY_NAMESPACE})
-                and not _is_within(name, api)
-                and not any(_is_within(module, {name}) for module in api))
-
-    return sorted(
-        (module, node.lineno, past[0])
-        for module, tree in _the_trees_of(
-            {module: source for module, source in sources.items() if _is_within(module, {KERNEL})}
-        ).items()
-        for node in ast.walk(tree) if isinstance(node, ast.Import | ast.ImportFrom)
-        if (past := [name for name in _the_modules_named_by(node) if past_the_api(name)])
-    )
-
-
-def _the_modules_named_by(node: ast.Import | ast.ImportFrom) -> list[str]:
-    """What an import statement may import, by module - none for a relative one.
-
-    A from-import names its module and, for each name it imports, that name
-    beneath the module, since the name may be a module of its own:
-    `from opentelemetry import sdk` imports `opentelemetry.sdk`.
-    """
-    match node:
-        case ast.Import(names=names):
-            return [alias.name for alias in names]
-        case ast.ImportFrom(module=str(module), level=0, names=names):
-            return [module, *(f"{module}.{alias.name}" for alias in names if alias.name != "*")]
-
-    return []
-
-
-def the_modules_installed_by(distribution: str) -> frozenset[str]:
-    """Every module `distribution` installs, by its dotted name - a package by
-    its own name rather than its `__init__`'s - read off its installed record."""
-    return frozenset(
-        ".".join(path.parts[:-1] if path.stem == "__init__" else path.with_suffix("").parts)
-        for path in metadata.files(distribution) or []
-        if path.suffix == ".py"
-    )
-
-
 def the_kernel_s_dependencies_past_its_own(configuration: Mapping[str, Any]) -> list[str]:
     """Every distribution the kernel's configuration installs beyond its own
-    three - a dependency, or one an extra adds - read from its `pyproject.toml`,
+    two - a dependency, or one an extra adds - read from its `pyproject.toml`,
     as `configuration`.
 
     An extra counts: it is a dependency an importer opts into, and the kernel
@@ -832,17 +767,9 @@ def the_kernel_s_dependencies_past_its_own(configuration: Mapping[str, Any]) -> 
                   - THE_KERNEL_S_DEPENDENCIES)
 
 
-def _the_kernel_installs_its_own_three_alone(graph: ImportGraph) -> None:
+def _the_kernel_installs_its_own_alone(graph: ImportGraph) -> None:
     """Refuses a kernel that imports or declares a third party beyond its own."""
-    modules = _the_shipped_modules()
-    imported = [
-        *the_kernel_s_imports_past_its_third_parties(graph),
-        *((f"{module}:{line}", past)
-          for module, line, past in the_kernel_s_imports_past_the_telemetry_api(
-              {module: path.read_text(encoding="utf-8")
-               for module, path in modules.items() if _is_within(module, {KERNEL})},
-              the_modules_installed_by(TELEMETRY_API)))
-    ]
+    imported = the_kernel_s_imports_past_its_third_parties(graph)
 
     with KERNEL_CONFIGURATION.open("rb") as configuration:
         declared = the_kernel_s_dependencies_past_its_own(tomllib.load(configuration))
@@ -851,7 +778,7 @@ def _the_kernel_installs_its_own_three_alone(graph: ImportGraph) -> None:
         declared_in = KERNEL_CONFIGURATION.relative_to(REPOSITORY).as_posix()
 
         print(
-            "the kernel reaches past its own three third parties:\n"
+            "the kernel reaches past its own third parties:\n"
             + "".join(f"  {importer} -> {third_party}\n" for importer, third_party in imported)
             + "".join(f"  {declared_in} declares {distribution}\n" for distribution in declared)
             + f"The kernel installs {', '.join(sorted(THE_KERNEL_S_DEPENDENCIES))} and "
@@ -2419,7 +2346,7 @@ def main() -> None:
     vendor's SDK is spoken by its adapter alone and its name named by it alone,
     the database's driver by the store alone,
     no port carries its vendor's shape unexplained, the kernel installs its own
-    three third parties alone, the walk reaches no unfenced store, only the walk
+    two third parties alone, the walk reaches no unfenced store, only the walk
     admits, every root imports what its process installs, only a root reads the
     environment and every root asks for the clock first, then runs every
     contract.
@@ -2445,7 +2372,7 @@ def main() -> None:
     _the_driver_is_spoken_to_by_the_store_alone(whole)
     _every_vendor_is_named_by_its_adapter_alone()
     _no_port_carries_its_vendor_s_shape()
-    _the_kernel_installs_its_own_three_alone(whole)
+    _the_kernel_installs_its_own_alone(whole)
     _the_walk_reaches_no_store_the_fence_cannot_reach(whole, _the_walk())
     _only_the_walk_admits()
     _only_the_write_tier_writes()

@@ -3,9 +3,8 @@ handed."""
 
 from __future__ import annotations
 
+from agent_runtime import Ask, LLMClient, Turn
 from argus_testkit import Assertion, Kept
-from core.llm import LLMClient
-from core.models import Ask, Turn
 
 from message_intent_test.framework.builders import Asked
 

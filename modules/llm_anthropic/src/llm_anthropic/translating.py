@@ -24,6 +24,18 @@ from collections.abc import Mapping, Sequence
 from enum import StrEnum
 from typing import Any, Final, cast
 
+from agent_runtime import (
+    Ask,
+    Notice,
+    ToolCall,
+    ToolDefinition,
+    ToolResult,
+    ToolResults,
+    Transcript,
+    Turn,
+    Verbatim,
+    with_escapes_resolved,
+)
 from anthropic.types import (
     CacheControlEphemeralParam,
     ContentBlockParam,
@@ -34,18 +46,6 @@ from anthropic.types import (
     ToolResultBlockParam,
     ToolUseBlockParam,
     Usage,
-)
-from core.llm import with_escapes_resolved
-from core.models import (
-    Ask,
-    Notice,
-    ToolCall,
-    ToolDefinition,
-    ToolResult,
-    ToolResults,
-    Transcript,
-    Turn,
-    Verbatim,
 )
 
 # Anthropic's own vocabulary for the parts of a message. Named here because

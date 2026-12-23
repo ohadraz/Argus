@@ -44,9 +44,8 @@ import json
 from collections.abc import Iterable
 from typing import Any, Final
 
+from agent_runtime import RETRIEVED_TAG, RETRIEVED_TEXT_IS_DATA, ToolDefinition
 from core import is_a_test_file
-from core.llm import RETRIEVED_TAG, RETRIEVED_TEXT_IS_DATA
-from core.models import ToolDefinition
 from pydantic import BaseModel, field_validator
 
 # The tool's name and its fields, named once. Both ends of the exchange read

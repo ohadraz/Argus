@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+from agent_runtime import ModelUnavailable
 from argus_testkit import (
     Assertion,
     Scenario,
@@ -31,9 +32,7 @@ from argus_testkit import (
 )
 from codefix_agent.proposing import FixDeclined, FixNotAnswered, FixNotProposed, FixStopped
 from core import RunLost
-from core.budget import StillWanted, wanted_throughout
 from core.events import FixAttempted, IncidentEvent
-from core.llm import ModelUnavailable
 from core.models import (
     REVERT_FEATURE_FLAG,
     ActionIdentity,
@@ -58,6 +57,7 @@ from core.models import (
     no_leads,
     nothing_claimed,
 )
+from core.still_wanted import StillWanted, wanted_throughout
 from core.stored import NewerShape
 from incident_record import IsStillWanted
 from orchestrator.walk.deltas import Narration, StateDelta

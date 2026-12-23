@@ -23,6 +23,7 @@ import json
 from pathlib import Path
 
 import pytest
+from agent_runtime import ToolDefinition
 from argus_testkit import Assertion, Scenario
 from codefix_agent.tools import (
     DESCRIPTION_ARGUMENT,
@@ -34,7 +35,7 @@ from codefix_agent.tools import (
     SEARCH_BY_MEANING_TOOL,
     SEARCH_TOOL,
 )
-from core.models import CodeSearch, ToolDefinition
+from core.models import CodeSearch
 from llm_anthropic import to_tool
 
 from tests.framework.read_tier import what_the_read_tier_offers

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+from agent_runtime import ToolDefinition
 from core import get_settings
 from core.anomaly import AnomalyThresholds
 from core.models import (
@@ -29,7 +30,6 @@ from core.models import (
     PodPlacement,
     RolloutAccount,
     ServiceDependency,
-    ToolDefinition,
 )
 from investigation_agent.tools import READ_TIER_HELD
 

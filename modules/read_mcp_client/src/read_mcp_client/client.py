@@ -4,6 +4,7 @@ from collections.abc import Callable, Collection, Mapping
 from types import TracebackType
 from typing import Final, Self
 
+from agent_runtime import ToolDefinition
 from core import ReadMcpEndpoint
 from core.models import (
     AlertRuleStanding,
@@ -15,7 +16,6 @@ from core.models import (
     RolloutAccount,
     RolloutProgress,
     ServiceDependency,
-    ToolDefinition,
 )
 from mcp_transport import Asking, McpClient
 from pydantic import TypeAdapter

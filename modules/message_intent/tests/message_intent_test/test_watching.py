@@ -40,6 +40,7 @@ from typing import NoReturn, Protocol
 from unittest.mock import Mock, create_autospec
 
 import pytest
+from agent_runtime import ModelUnavailable, RequestRejected
 from argus_testkit import (
     Assertion,
     Kept,
@@ -54,7 +55,6 @@ from argus_testkit import (
     these_were_collected,
 )
 from core import new_id
-from core.llm import ModelUnavailable, RequestRejected
 from core.models import (
     FailedSoFar,
     IncidentStanding,

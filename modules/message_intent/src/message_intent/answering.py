@@ -31,9 +31,18 @@ from functools import partial
 from textwrap import indent
 from typing import Final
 
+from agent_runtime import (
+    Ask,
+    AsksUntilAnswered,
+    LLMClient,
+    ToolDefinition,
+    Transcript,
+    Turn,
+    ask_until_answered,
+    the_call,
+)
 from core import to_iso
-from core.llm import AsksUntilAnswered, LLMClient, ask_until_answered, the_call
-from core.models import Ask, ModelPolicy, Reasoning, ToolDefinition, Transcript, Turn
+from core.models import ModelPolicy, Reasoning
 from narration import NarrationLine, said_as_a_day, said_as_a_time, said_in_full
 
 # The tool's name and its fields, named once: the definition offered to the

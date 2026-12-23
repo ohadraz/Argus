@@ -1,9 +1,9 @@
 """Reading back what a recorder was handed.
 
-Shared by the two suites that need it for different questions:
 `test_replay.py` holds the seam - that an entry is built and reaches a recorder
-at all - and `llm/test_recorded_client.py` holds what the wrapped client puts
-in one.
+at all. What a wrapped client puts in one is `agent_runtime`'s suite's, which
+keeps its own copy of these: a suite's framework is its own package's, and
+neither module installs the other's tests.
 
 Split from `argus_testkit` along the line of what knows about Argus. Collecting
 whatever a one-argument collaborator was handed is generic and lives there as

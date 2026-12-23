@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+from agent_runtime import ToolDefinition
 from argus_testkit import Assertion
-from core.models import ToolDefinition
 
 
 def the_tools_offered_are(expected: list[str]) -> Assertion[list[ToolDefinition]]:

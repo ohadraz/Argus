@@ -13,8 +13,8 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
+from agent_runtime import LLMClient
 from argus_testkit import Assertion, Kept, Scenario
-from core.llm import LLMClient
 from core.models import (
     ExecutiveSynopsisDocument,
     OpenedPullRequest,

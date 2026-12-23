@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from unittest.mock import Mock, create_autospec
 
-from core.models import ToolCall
+from agent_runtime import ToolCall
 from investigation_agent.retrieval import (
     ChangeFetcher,
     DependencyFetcher,

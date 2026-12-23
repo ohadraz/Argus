@@ -8,6 +8,7 @@ resolution-markers = [
 
 [manifest]
 members = [
+    "argus-agent-runtime",
     "argus-alert-source",
     "argus-alert-source-double",
     "argus-alerting-platform",
@@ -152,6 +153,35 @@ wheels = [
 ]
 
 [[package]]
+name = "argus-agent-runtime"
+version = "0.1.0"
+source = { editable = "modules/agent_runtime" }
+dependencies = [
+    { name = "argus-core" },
+    { name = "opentelemetry-api" },
+    { name = "pydantic" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "argus-argus-testkit" },
+    { name = "opentelemetry-sdk" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "argus-core", editable = "modules/core" },
+    { name = "opentelemetry-api", specifier = ">=1.45" },
+    { name = "pydantic", specifier = ">=2.0" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "opentelemetry-sdk", specifier = ">=1.45" },
+]
+
+[[package]]
 name = "argus-alert-source"
 version = "0.1.0"
 source = { editable = "modules/alert_source" }
@@ -273,6 +303,7 @@ indexer = [
     { name = "argus-vector-store-qdrant" },
 ]
 intent-reader = [
+    { name = "argus-agent-runtime" },
     { name = "argus-chat-platform" },
     { name = "argus-llm-anthropic" },
     { name = "argus-message-intent" },
@@ -306,6 +337,7 @@ web = [
     { name = "uvicorn", extra = ["standard"] },
 ]
 worker = [
+    { name = "argus-agent-runtime" },
     { name = "argus-codefix-agent" },
     { name = "argus-embedding-fastembed" },
     { name = "argus-exchange-rate-source" },
@@ -342,6 +374,8 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "argus-agent-runtime", marker = "extra == 'intent-reader'", editable = "modules/agent_runtime" },
+    { name = "argus-agent-runtime", marker = "extra == 'worker'", editable = "modules/agent_runtime" },
     { name = "argus-alert-source", marker = "extra == 'web'", editable = "modules/alert_source" },
     { name = "argus-alerting-platform", marker = "extra == 'read-mcp'", editable = "modules/alerting_platform" },
     { name = "argus-cache-store", marker = "extra == 'write-mcp'", editable = "modules/cache_store" },
@@ -567,6 +601,7 @@ name = "argus-codefix-agent"
 version = "0.1.0"
 source = { editable = "modules/codefix_agent" }
 dependencies = [
+    { name = "argus-agent-runtime" },
     { name = "argus-core" },
     { name = "argus-narration" },
     { name = "argus-read-mcp-client" },
@@ -580,6 +615,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "argus-agent-runtime", editable = "modules/agent_runtime" },
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-narration", editable = "modules/narration" },
     { name = "argus-read-mcp-client", editable = "modules/read_mcp_client" },
@@ -633,7 +669,6 @@ name = "argus-core"
 version = "0.1.0"
 source = { editable = "modules/core" }
 dependencies = [
-    { name = "opentelemetry-api" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
 ]
@@ -641,21 +676,16 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
-    { name = "opentelemetry-sdk" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "opentelemetry-api", specifier = ">=1.45" },
     { name = "pydantic", specifier = ">=2.0" },
     { name = "pydantic-settings", specifier = ">=2.0" },
 ]
 
 [package.metadata.requires-dev]
-dev = [
-    { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
-    { name = "opentelemetry-sdk", specifier = ">=1.45" },
-]
+dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
 
 [[package]]
 name = "argus-deployment-platform"
@@ -769,6 +799,7 @@ name = "argus-executive-synopsis"
 version = "0.1.0"
 source = { editable = "modules/executive_synopsis" }
 dependencies = [
+    { name = "argus-agent-runtime" },
     { name = "argus-core" },
     { name = "argus-incident-cost" },
     { name = "argus-postmortem-writing" },
@@ -782,6 +813,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "argus-agent-runtime", editable = "modules/agent_runtime" },
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-incident-cost", editable = "modules/incident_cost" },
     { name = "argus-postmortem-writing", editable = "modules/postmortem_writing" },
@@ -936,6 +968,7 @@ source = { editable = "modules/incident_record" }
 dependencies = [
     { name = "argus-core" },
     { name = "argus-postgres" },
+    { name = "opentelemetry-api" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic" },
 ]
@@ -951,6 +984,7 @@ dev = [
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-postgres", editable = "modules/postgres" },
+    { name = "opentelemetry-api", specifier = ">=1.45" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.1" },
     { name = "pydantic", specifier = ">=2.0" },
 ]
@@ -967,6 +1001,7 @@ name = "argus-investigation-agent"
 version = "0.1.0"
 source = { editable = "modules/investigation_agent" }
 dependencies = [
+    { name = "argus-agent-runtime" },
     { name = "argus-core" },
     { name = "argus-narration" },
     { name = "argus-read-mcp-client" },
@@ -979,6 +1014,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "argus-agent-runtime", editable = "modules/agent_runtime" },
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-narration", editable = "modules/narration" },
     { name = "argus-read-mcp-client", editable = "modules/read_mcp_client" },
@@ -993,6 +1029,7 @@ version = "0.1.0"
 source = { editable = "modules/llm_anthropic" }
 dependencies = [
     { name = "anthropic" },
+    { name = "argus-agent-runtime" },
     { name = "argus-core" },
     { name = "httpx2" },
 ]
@@ -1008,6 +1045,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "anthropic", specifier = ">=1.0" },
+    { name = "argus-agent-runtime", editable = "modules/agent_runtime" },
     { name = "argus-core", editable = "modules/core" },
     { name = "httpx2" },
 ]
@@ -1096,6 +1134,7 @@ name = "argus-message-intent"
 version = "0.1.0"
 source = { editable = "modules/message_intent" }
 dependencies = [
+    { name = "argus-agent-runtime" },
     { name = "argus-core" },
     { name = "argus-incident-record" },
     { name = "argus-narration" },
@@ -1109,6 +1148,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "argus-agent-runtime", editable = "modules/agent_runtime" },
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-incident-record", editable = "modules/incident_record" },
     { name = "argus-narration", editable = "modules/narration" },
@@ -1190,11 +1230,15 @@ name = "argus-model-provider-double"
 version = "0.1.0"
 source = { editable = "test_support/model_provider_double" }
 dependencies = [
+    { name = "argus-agent-runtime" },
     { name = "argus-core" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "argus-core", editable = "modules/core" }]
+requires-dist = [
+    { name = "argus-agent-runtime", editable = "modules/agent_runtime" },
+    { name = "argus-core", editable = "modules/core" },
+]
 
 [[package]]
 name = "argus-narration"
@@ -1274,6 +1318,7 @@ name = "argus-orchestrator"
 version = "0.1.0"
 source = { editable = "modules/orchestrator" }
 dependencies = [
+    { name = "argus-agent-runtime" },
     { name = "argus-codefix-agent" },
     { name = "argus-core" },
     { name = "argus-exchange-rate-source" },
@@ -1307,6 +1352,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "argus-agent-runtime", editable = "modules/agent_runtime" },
     { name = "argus-codefix-agent", editable = "modules/codefix_agent" },
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-exchange-rate-source", editable = "modules/exchange_rate_source" },
@@ -1488,6 +1534,7 @@ name = "argus-postmortem-writing"
 version = "0.1.0"
 source = { editable = "modules/postmortem_writing" }
 dependencies = [
+    { name = "argus-agent-runtime" },
     { name = "argus-core" },
     { name = "argus-incident-cost" },
     { name = "argus-narration" },
@@ -1500,6 +1547,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "argus-agent-runtime", editable = "modules/agent_runtime" },
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-incident-cost", editable = "modules/incident_cost" },
     { name = "argus-narration", editable = "modules/narration" },
@@ -1547,6 +1595,7 @@ name = "argus-read-mcp-client"
 version = "0.1.0"
 source = { editable = "modules/read_mcp_client" }
 dependencies = [
+    { name = "argus-agent-runtime" },
     { name = "argus-core" },
     { name = "argus-mcp-transport" },
 ]
@@ -1563,6 +1612,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "argus-agent-runtime", editable = "modules/agent_runtime" },
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-mcp-transport", editable = "modules/mcp_transport" },
 ]
@@ -1781,6 +1831,7 @@ version = "0.1.0"
 source = { editable = "modules/telemetry" }
 dependencies = [
     { name = "argus-core" },
+    { name = "opentelemetry-api" },
     { name = "opentelemetry-exporter-otlp-json-file" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-instrumentation-logging" },
@@ -1795,6 +1846,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
+    { name = "opentelemetry-api", specifier = ">=1.45" },
     { name = "opentelemetry-exporter-otlp-json-file", specifier = ">=0.66b1" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.45" },
     { name = "opentelemetry-instrumentation-logging", specifier = ">=0.66b1" },
@@ -1875,6 +1927,7 @@ dependencies = [
     { name = "fastapi" },
     { name = "jinja2" },
     { name = "markupsafe" },
+    { name = "opentelemetry-api" },
     { name = "python-multipart" },
     { name = "starlette" },
 ]
@@ -1905,6 +1958,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
     { name = "jinja2", specifier = ">=3.1" },
     { name = "markupsafe", specifier = ">=3.0" },
+    { name = "opentelemetry-api", specifier = ">=1.45" },
     { name = "python-multipart", specifier = ">=0.0.9" },
     { name = "starlette", specifier = ">=0.46.0" },
 ]

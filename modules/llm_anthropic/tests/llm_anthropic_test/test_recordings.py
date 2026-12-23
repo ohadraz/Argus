@@ -21,9 +21,10 @@ from typing import Any, Final
 import anthropic
 import httpx2
 import pytest
+from agent_runtime import Ask, ToolCall
 from anthropic_double import recordings
 from argus_testkit import Assertion, Scenario
-from core.models import Ask, ModelPolicy, ToolCall
+from core.models import ModelPolicy
 from llm_anthropic import (
     CONTENT_KEY,
     ID_KEY,

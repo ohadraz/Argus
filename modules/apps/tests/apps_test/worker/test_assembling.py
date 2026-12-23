@@ -29,6 +29,7 @@ from unittest.mock import create_autospec
 
 import psycopg
 import pytest
+from agent_runtime import ModelProvider
 from apps.worker.assembling import (
     IncidentMemorySettings,
     Models,
@@ -51,7 +52,6 @@ from argus_testkit import (
 )
 from codefix_agent import explanation_judge_policy
 from core import Holding, Settings, get_settings
-from core.llm import ModelProvider
 from core.models import ModelPolicy, Reasoning
 from incident_memory.records import RememberedIncident
 from llm_anthropic import AnthropicProvider, AnthropicSettings, context_window_of

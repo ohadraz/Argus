@@ -15,9 +15,9 @@ from __future__ import annotations
 from typing import Final
 
 import pytest
+from agent_runtime import Ask, build_llm_client
 from argus_testkit import Kept, Scenario
-from core.llm import build_llm_client
-from core.models import Ask, ModelPolicy
+from core.models import ModelPolicy
 from core.replay import Replay, ReplayEntry
 from llm_anthropic import AnthropicProvider
 

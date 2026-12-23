@@ -19,8 +19,8 @@ import logging
 from collections.abc import Collection, Mapping, Sequence
 from typing import Final
 
-from core.llm import fenced, served_by_name
-from core.models import CodeSearch, ToolCall, ToolDefinition, ToolResult
+from agent_runtime import ToolCall, ToolDefinition, ToolResult, fenced, served_by_name
+from core.models import CodeSearch
 
 from codefix_agent.changed_since import nothing_to_say
 from codefix_agent.prompting import ANSWER_QUESTION, REPORT_NOTHING_TO_CHANGE, SUBMIT_FIX

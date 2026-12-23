@@ -5,8 +5,8 @@ from __future__ import annotations
 
 from unittest.mock import Mock
 
+from agent_runtime import Turn
 from argus_testkit import Assertion
-from core.models import Turn
 from llm_anthropic import MAX_TOKENS_KEY
 
 

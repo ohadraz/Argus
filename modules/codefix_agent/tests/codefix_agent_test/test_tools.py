@@ -20,6 +20,7 @@ from collections.abc import Collection, Mapping
 from unittest.mock import Mock, create_autospec
 
 import pytest
+from agent_runtime import RETRIEVED_TAG, ToolCall, ToolDefinition, ToolResult, fenced
 from argus_testkit import Assertion, Scenario, all_of
 from codefix_agent.retrieval import (
     FileLister,
@@ -40,8 +41,7 @@ from codefix_agent.tools import (
     the_answer_to,
     tools_for,
 )
-from core.llm import RETRIEVED_TAG, fenced
-from core.models import CodeSearch, ToolCall, ToolDefinition, ToolResult
+from core.models import CodeSearch
 
 # A file the model asks to read, what it searches for, by text and by meaning,
 # and the commit it is read at - which no case is about.

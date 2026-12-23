@@ -19,15 +19,14 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, NamedTuple
 
+from agent_runtime import FlaggedClaim, LLMClient, ToolCall, ToolDefinition, Transcript, Turn
 from argus_testkit import Kept
 from core.anomaly import AnomalyThresholds
-from core.llm import LLMClient
 from core.models import (
     ActionProgress,
     AlertRuleStanding,
     ChangeEvent,
     ChannelReading,
-    FlaggedClaim,
     Meaning,
     MetricBucket,
     OpenedPullRequest,
@@ -36,10 +35,6 @@ from core.models import (
     SeriesQuery,
     ThreadMessage,
     TimelineEntry,
-    ToolCall,
-    ToolDefinition,
-    Transcript,
-    Turn,
     Unit,
     Verdict,
     Weighing,

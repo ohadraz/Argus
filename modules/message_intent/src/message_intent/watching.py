@@ -34,9 +34,9 @@ from datetime import datetime
 from functools import partial
 from typing import Final, NoReturn, Protocol
 
+from agent_runtime import LLMClient
 from core import utc_now
 from core.events import IncidentEvent
-from core.llm import LLMClient
 from core.models import (
     FailedSoFar,
     IncidentStatus,

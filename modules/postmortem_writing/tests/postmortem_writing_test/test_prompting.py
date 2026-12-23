@@ -31,12 +31,11 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
+from agent_runtime import Ask, ToolCall, ToolDefinition, ToolResults, Transcript, Turn, fenced
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import parse_iso, to_iso
-from core.llm import fenced
 from core.models import (
     ActionProgress,
-    Ask,
     ChangeEvent,
     ChangeKind,
     ChannelReading,
@@ -50,11 +49,6 @@ from core.models import (
     SeriesQuery,
     ServiceDependency,
     Standing,
-    ToolCall,
-    ToolDefinition,
-    ToolResults,
-    Transcript,
-    Turn,
     Unit,
     Verdict,
     Weighing,

@@ -19,7 +19,6 @@ from typing import Any, Protocol, TypeIs, assert_never
 from core import said_in_its_words, sleep_on_the_clock, utc_now, was_lost
 from core.anomaly import AnomalyThresholds
 from core.autonomy import Admitted
-from core.budget import StillWanted, wanted_throughout
 from core.events import Publisher, nobody
 from core.models import (
     ActionType,
@@ -35,6 +34,7 @@ from core.models import (
     changes_something_persistent,
 )
 from core.replay import Replay, receipted
+from core.still_wanted import StillWanted, wanted_throughout
 
 from mitigation.actions import (
     Action,

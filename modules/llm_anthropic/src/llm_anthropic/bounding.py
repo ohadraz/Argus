@@ -20,7 +20,7 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 
-from core.llm import OutOfTime
+from agent_runtime import OutOfTime
 
 
 def within_the_time[T](attempt: Callable[[threading.Event], T], seconds: float) -> T:

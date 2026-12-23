@@ -18,7 +18,8 @@ from collections.abc import Mapping, Sequence
 from enum import StrEnum
 from typing import Final
 
-from core.models import Ask, ModelPolicy, Reasoning, SynopsisFigure, ToolDefinition, Transcript
+from agent_runtime import Ask, ToolDefinition, Transcript
+from core.models import ModelPolicy, Reasoning, SynopsisFigure
 
 OVERVIEW_TOOL_NAME: Final = "submit_executive_overview"
 OVERVIEW_FIELD: Final = "overview"

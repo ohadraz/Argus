@@ -11,9 +11,9 @@ where a channel returned nothing, Argus's words are all there is, unfenced.
 from __future__ import annotations
 
 import pytest
+from agent_runtime import RETRIEVED_TAG, ToolCall, fenced
 from argus_testkit import Assertion, Scenario, all_of
-from core.llm import RETRIEVED_TAG, fenced
-from core.models import Reading, RetrievalChannel, ToolCall
+from core.models import Reading, RetrievalChannel
 from investigation_agent.tools.results import (
     Served,
     Unanswered,

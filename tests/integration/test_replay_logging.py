@@ -22,10 +22,10 @@ from collections.abc import Iterator
 import httpx2
 import psycopg
 import pytest
+from agent_runtime import conversations_through
 from anthropic_double.server import DEFAULT_BASE_URL
 from argus_testkit import Assertion, Scenario, all_of, calling
 from core import get_settings, utc_now
-from core.llm import conversations_through
 from core.models import Alert
 from core.replay import CallType, ReplayEntry
 from incident_record.publishing import calls_into

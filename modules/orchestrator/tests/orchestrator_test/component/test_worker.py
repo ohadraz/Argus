@@ -10,6 +10,7 @@ from typing import Any
 
 import psycopg
 import pytest
+from agent_runtime import ModelUnavailable
 from argus_testkit import (
     Assertion,
     Kept,
@@ -24,7 +25,6 @@ from argus_testkit import (
 )
 from core import Fence, Holding, RunLost, get_settings, utc_now
 from core.events import StatusChanged
-from core.llm import ModelUnavailable
 from core.models import (
     RESTART_SERVICE,
     REVERT_FEATURE_FLAG,

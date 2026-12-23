@@ -7,6 +7,9 @@ dependencies = [
     "argus-postgres",
     "psycopg[binary]>=3.1",
     "pydantic>=2.0",
+    # The API alone, which the trace an incident keeps is written against: a
+    # span through it is a no-op until a process installs an SDK.
+    "opentelemetry-api>=1.45",
 ]
 
 [dependency-groups]

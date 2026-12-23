@@ -18,7 +18,7 @@ from collections.abc import Collection, Mapping, Sequence
 from functools import partial
 from typing import Final, Protocol
 
-from core.models import ToolDefinition
+from agent_runtime import ToolDefinition
 from read_mcp_client import ReadTier
 
 from investigation_agent.tools.answer import answer_tool

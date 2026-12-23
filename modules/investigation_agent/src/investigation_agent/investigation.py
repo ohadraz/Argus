@@ -24,13 +24,31 @@ import time
 from collections.abc import Callable, Sequence
 from typing import Any, Final, NamedTuple, NoReturn
 
+from agent_runtime import (
+    RETRIEVED_TEXT_IS_DATA,
+    AnswerTruncated,
+    Ask,
+    Conversations,
+    Ended,
+    Exchange,
+    ModelRefused,
+    OutOfTime,
+    ToolCall,
+    ToolDefinition,
+    ToolResult,
+    Turn,
+    converse_until,
+    on_one_line,
+    the_calls,
+    told_next,
+    within_room,
+)
 from core import parse_iso, said_in_its_words, to_iso
 from core.anomaly import (
     AnomalyThresholds,
     earliest_bucket_is_anomalous,
     has_a_reading_since,
 )
-from core.budget import StillWanted, wanted_throughout
 from core.events import (
     ChannelsUnread,
     MetricsRetrieved,
@@ -41,26 +59,11 @@ from core.events import (
     RetrievalUnanswered,
     nobody,
 )
-from core.llm import (
-    RETRIEVED_TEXT_IS_DATA,
-    AnswerTruncated,
-    Conversations,
-    Ended,
-    ModelRefused,
-    OutOfTime,
-    converse_until,
-    on_one_line,
-    the_calls,
-    told_next,
-    within_room,
-)
 from core.models import (
     Alert,
-    Ask,
     Attempt,
     EstablishedOnset,
     Evidence,
-    Exchange,
     FailureMode,
     Findings,
     HowTheMinuteIsKnown,
@@ -73,10 +76,6 @@ from core.models import (
     RetrievalChannel,
     Standing,
     ThreadMessage,
-    ToolCall,
-    ToolDefinition,
-    ToolResult,
-    Turn,
     Weighing,
     labelled,
     no_leads,
@@ -88,6 +87,7 @@ from core.models import (
 # holds both, where one of the two names has to say which it is.
 from core.replay import CallType, Recorder, Replay
 from core.replay import nobody as records_nothing
+from core.still_wanted import StillWanted, wanted_throughout
 from pydantic import ValidationError
 
 from investigation_agent.budget import (

@@ -22,8 +22,8 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from decimal import Decimal
 
+from agent_runtime import LLMClient
 from argus_testkit import Assertion
-from core.llm import LLMClient
 from core.models import PostmortemDocument, TitleMinutes
 from postmortem_writing.reviewing import ANALYSIS_COMPLETE
 

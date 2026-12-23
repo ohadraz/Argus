@@ -25,18 +25,11 @@ from typing import Any, Final
 
 import httpx2
 import pytest
+from agent_runtime import ToolDefinition, conversations_through
 from argus_testkit import Assertion, Scenario, all_of, calling
 from codefix_agent import FixSettings, propose_fix
 from core import Fence, Holding, WriteMcpEndpoint, get_settings, utc_now
-from core.llm import conversations_through
-from core.models import (
-    Alert,
-    CodeOutsideThePatch,
-    FailureMode,
-    Hypothesis,
-    ProposedFix,
-    ToolDefinition,
-)
+from core.models import Alert, CodeOutsideThePatch, FailureMode, Hypothesis, ProposedFix
 from incident_record.publishing import events_into_connection
 from incident_record.repository import incidents, runs
 from llm_anthropic import AnthropicSettings

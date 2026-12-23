@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Protocol
 
-from core.llm import LLMClient
+from agent_runtime import LLMClient
 from core.models import ExecutiveSynopsisDocument, PostmortemDocument, PricedResponse
 from postmortem_writing import SHARED_PAGE_ASSUMPTION_LABEL, the_pull_request_named
 

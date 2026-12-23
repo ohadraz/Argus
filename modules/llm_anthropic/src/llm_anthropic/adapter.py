@@ -35,6 +35,19 @@ from typing import Final, Literal, Self, cast
 
 import anthropic
 import httpx2
+from agent_runtime import (
+    AnswerTruncated,
+    LLMClient,
+    ModelDidNotAnswer,
+    ModelRefused,
+    ModelUnavailable,
+    OutOfTime,
+    RequestRejected,
+    ToolDefinition,
+    Transcript,
+    Turn,
+    TurnPaused,
+)
 from anthropic.types import (
     Message,
     OutputConfigParam,
@@ -45,24 +58,7 @@ from anthropic.types import (
 )
 from anthropic.types.message_create_params import MessageCreateParamsBase
 from core import AdapterSettings, said_in_its_words
-from core.llm import (
-    AnswerTruncated,
-    LLMClient,
-    ModelDidNotAnswer,
-    ModelRefused,
-    ModelUnavailable,
-    OutOfTime,
-    RequestRejected,
-    TurnPaused,
-)
-from core.models import (
-    DEFAULT_MAX_OUTPUT_TOKENS,
-    ModelPolicy,
-    Reasoning,
-    ToolDefinition,
-    Transcript,
-    Turn,
-)
+from core.models import DEFAULT_MAX_OUTPUT_TOKENS, ModelPolicy, Reasoning
 from pydantic import Field
 
 from llm_anthropic.bounding import within_the_time

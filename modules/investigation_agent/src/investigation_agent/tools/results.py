@@ -16,9 +16,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import NamedTuple
 
+from agent_runtime import ToolCall, ToolResult, fenced
 from core import said_in_its_words
-from core.llm import fenced
-from core.models import DeploymentChanges, Reading, ToolCall, ToolResult
+from core.models import DeploymentChanges, Reading
 
 
 class DeploymentRead(NamedTuple):

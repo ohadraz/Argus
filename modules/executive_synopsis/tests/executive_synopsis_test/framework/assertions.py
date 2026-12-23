@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 
+from agent_runtime import LLMClient
 from argus_testkit import Assertion
-from core.llm import LLMClient
 
 from executive_synopsis_test.framework.builders import AGrounding
 

@@ -12,8 +12,8 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 
+from agent_runtime import Budget
 from core import SettingsSlice
-from core.budget import Budget
 from core.models import CodeSearch, Reasoning
 
 

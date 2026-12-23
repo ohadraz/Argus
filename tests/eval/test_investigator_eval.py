@@ -8,10 +8,10 @@ from datetime import UTC, datetime, timedelta
 from fractions import Fraction
 
 import pytest
+from agent_runtime import Conversation, ToolCall, ToolDefinition, Transcript, Turn, build_llm_client
 from argus_testkit.assertions import Assertion, all_of, at_least
 from argus_testkit.scenario import Scenario
 from core import get_settings, new_id, parse_iso, to_iso
-from core.llm import Conversation, build_llm_client
 from core.models import (
     REVERT_FEATURE_FLAG,
     ActionIdentity,
@@ -41,10 +41,6 @@ from core.models import (
     ServiceDependency,
     Standing,
     ThreadMessage,
-    ToolCall,
-    ToolDefinition,
-    Transcript,
-    Turn,
     a_chat_message,
     as_a_change,
     the_changed_file_it_names,

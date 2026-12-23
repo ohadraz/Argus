@@ -19,8 +19,8 @@ import logging
 from collections.abc import Sequence
 from typing import Final
 
+from agent_runtime import fenced
 from core import to_iso
-from core.llm import fenced
 from core.models import CodeSearch, FailureMode, Hypothesis, ThreadMessage, WhatArgusDid
 from narration import what_was_done
 

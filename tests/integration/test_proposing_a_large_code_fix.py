@@ -41,21 +41,14 @@ from typing import Any, Final
 
 import httpx2
 import pytest
+from agent_runtime import ToolDefinition, conversations_through
 from anthropic.types import Message
 from anthropic_double import recordings
 from argus_testkit import Assertion, Scenario, all_of, calling
 from code_host.github import GitHubReadSettings
 from codefix_agent import SUBMIT_FIX, FixSettings, SubmittedFix, propose_fix
 from core import Fence, Holding, WriteMcpEndpoint, get_settings, utc_now
-from core.llm import conversations_through
-from core.models import (
-    Alert,
-    CodeOutsideThePatch,
-    FailureMode,
-    Hypothesis,
-    ProposedFix,
-    ToolDefinition,
-)
+from core.models import Alert, CodeOutsideThePatch, FailureMode, Hypothesis, ProposedFix
 from github_double.server import DEFAULT_BASE_URL as GITHUB_DOUBLE_BASE_URL
 from incident_record.repository import incidents, runs
 from llm_anthropic import AnthropicSettings, to_turn

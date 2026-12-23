@@ -7,6 +7,7 @@ dependencies = [
     # Without `llm_anthropic`: the model provider's adapter, which imports the
     # vendor's SDK, is built by the process's root (`apps.intent_reader`) and
     # handed in as the port.
+    "argus-agent_runtime",
     "argus-core",
     "argus-postgres",
     "argus-incident_record",
@@ -23,6 +24,7 @@ dev = [
 
 
 [tool.uv.sources]
+argus-agent_runtime = { workspace = true }
 argus-core = { workspace = true }
 argus-postgres = { workspace = true }
 argus-incident_record = { workspace = true }

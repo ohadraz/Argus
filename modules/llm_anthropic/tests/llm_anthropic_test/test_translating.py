@@ -33,6 +33,18 @@ import logging
 from typing import Any, Final
 
 import pytest
+from agent_runtime import (
+    Ask,
+    Exchange,
+    Notice,
+    ToolCall,
+    ToolDefinition,
+    ToolResult,
+    ToolResults,
+    Transcript,
+    Turn,
+    Verbatim,
+)
 from anthropic.types import (
     ContentBlock,
     Message,
@@ -53,18 +65,6 @@ from argus_testkit import (
     one_record_was_logged,
     the_answer_was,
     the_error_mentioned,
-)
-from core.models import (
-    Ask,
-    Exchange,
-    Notice,
-    ToolCall,
-    ToolDefinition,
-    ToolResult,
-    ToolResults,
-    Transcript,
-    Turn,
-    Verbatim,
 )
 from llm_anthropic import (
     ADDITIONAL_PROPERTIES_KEY,

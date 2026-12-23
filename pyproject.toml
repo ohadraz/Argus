@@ -185,6 +185,7 @@ markers = [
 # be broken by it.
 [tool.importlinter]
 root_packages = [
+    "agent_runtime",
     "alert_source",
     "alerting_platform",
     "apps",
@@ -288,6 +289,21 @@ ignore_imports = [
 unmatched_ignore_imports_alerting = "warn"
 
 [[tool.importlinter.contracts]]
+name = "agent_runtime is how an agent asks a model, and knows only the kernel"
+type = "forbidden"
+source_modules = ["agent_runtime"]
+forbidden_modules = ["*"]
+# Every agent and the model vendor's adapter take this, so whatever it imports
+# each of them installs. The kernel, for the policy a client is built with, the
+# replay it records into and whether the incident is still wanted - and nothing
+# else: an agent here would be an agent installed by all the others, and the
+# vendor would be installed by every process that only names the port.
+ignore_imports = [
+    "agent_runtime.** -> core.**",
+]
+unmatched_ignore_imports_alerting = "warn"
+
+[[tool.importlinter.contracts]]
 name = "chat_platform is the chat platform's port and adapter and knows only the kernel"
 type = "forbidden"
 source_modules = ["chat_platform"]
@@ -350,12 +366,10 @@ ignore_imports = [
     # process opens spans - the walk names the incident on its, the servers
     # the tool on theirs - and a name spelled twice is a name that drifts.
     "** -> core.telemetry",
-    # What bounds an agent loop, reached by both agents that keep one. A
-    # door rather than a shared module by accident: the bounds moved here
-    # when Code-Fix came to need the same three, and an agent reaching
-    # into the other for them is the import this whole contract exists to
-    # refuse.
-    "** -> core.budget",
+    # Whether anybody still wants an incident worked on, asked by the loops of
+    # two agents and by the Mitigator, which asks a model nothing and so
+    # installs no agent runtime to ask it.
+    "** -> core.still_wanted",
     "** -> core.source_scope",
     # The embedder's port, and a door for everyone, like the vector store's: it
     # imports no third party, so naming it installs nothing. The model behind
@@ -371,10 +385,6 @@ ignore_imports = [
     # that stores a model's dump - the incident record and the memory alike -
     # reads it back through this.
     "** -> core.stored",
-    # The model's port, and a door for everyone, like the vector store's: the
-    # client interface, the provider port, the factory and the conversations
-    # import no third party, so naming them installs nothing.
-    "** -> core.llm",
     # The autonomy policy (spec §13), and narrow for a reason of its own: the
     # walk asks it, and the Mitigator names the admission its
     # write accepts. Nobody else has any business with it. A door opens the
@@ -685,10 +695,10 @@ name = "an agent knows the kernel and its own sources, never another agent"
 type = "independence"
 # The five delegates of the multi-agent system, and the Intent Reader, which no walk
 # delegates to but which is a part of Argus all the same. What they share is the
-# kernel and the incident record, and anything two of them both need belongs
-# there - which is the rule `CLAUDE.md` has stated all along and nothing
-# enforced, so the first agent-to-agent edge arrived and no build failed. A
-# human found it in review.
+# kernel, the agent runtime and the incident record, and anything two of them
+# both need belongs there - which is the rule `CLAUDE.md` has stated all along
+# and nothing enforced, so the first agent-to-agent edge arrived and no build
+# failed. A human found it in review.
 #
 # `orchestrator` is deliberately absent rather than exempted. It is the thing
 # that delegates: importing all five is its whole job, and a contract naming it

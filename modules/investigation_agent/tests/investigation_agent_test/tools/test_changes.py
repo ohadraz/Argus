@@ -12,10 +12,10 @@ from datetime import timedelta
 from unittest.mock import Mock, call, create_autospec
 
 import pytest
+from agent_runtime import RETRIEVED_TAG, ToolResult
 from argus_testkit import Assertion, Scenario, all_of
 from core import get_settings, parse_iso, to_iso
-from core.llm import RETRIEVED_TAG
-from core.models import ChangeEvent, ChangeKind, RevisionSource, ToolResult
+from core.models import ChangeEvent, ChangeKind, RevisionSource
 from investigation_agent.retrieval import ChangeFetcher
 from investigation_agent.tools import CHANGES_TOOL
 

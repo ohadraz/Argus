@@ -12,9 +12,9 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
+from agent_runtime import RETRIEVED_TAG, fenced
 from argus_testkit import Assertion, Scenario, all_of
 from core import parse_iso, to_iso, to_iso_minute
-from core.llm import RETRIEVED_TAG, fenced
 from core.models import (
     DISCARD_CACHE_ENTRIES,
     PIN_AUTOSCALER,

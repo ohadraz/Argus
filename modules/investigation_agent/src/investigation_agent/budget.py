@@ -3,8 +3,8 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 
+from agent_runtime import Bound, Budget
 from core import SettingsSlice
-from core.budget import Bound, Budget
 from core.models import Reasoning
 
 

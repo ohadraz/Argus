@@ -12,9 +12,9 @@ import logging
 from functools import partial
 from typing import Final
 
+from agent_runtime import build_llm_client
 from chat_platform.slack import SlackSettings, slack_from
 from core import DatabaseSettings, Settings, TelemetrySettings, get_settings, the_clock
-from core.llm import build_llm_client
 from core.models import ModelPolicy
 from llm_anthropic import AnthropicProvider, AnthropicSettings, a_provider_at
 from message_intent.answering import answering_policy

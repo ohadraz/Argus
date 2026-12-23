@@ -13,8 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from core.llm import LLMClient
-from core.models import ToolDefinition, Transcript, Turn
+from agent_runtime import LLMClient, ToolDefinition, Transcript, Turn
 
 
 @dataclass(frozen=True)

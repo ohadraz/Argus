@@ -4,17 +4,12 @@ version = "0.1.0"
 requires-python = ">=3.14"
 
 # What every module gets by depending on the kernel at all - and no more than
-# that: the settings it is configured by, the models two modules both name, and
-# the API instrumented code is written against. No driver, no SDK, no server -
-# each lives in the package that speaks it, taken by the modules that need it.
+# that: the settings it is configured by and the models two modules both name.
+# No driver, no SDK, no server, not even the telemetry API - each lives in the
+# package that speaks it, taken by the modules that need it.
 dependencies = [
     "pydantic>=2.0",
     "pydantic-settings>=2.0",
-    # The API alone, which is all instrumented code ever names: a span or a
-    # metric through it is a no-op until a process installs an SDK, and only
-    # `telemetry` does. Light and pure Python, which is why it is a
-    # dependency of the kernel rather than an extra.
-    "opentelemetry-api>=1.45",
 ]
 
 # `test_module` resolves each module against its own dependencies alone, so a
@@ -23,10 +18,6 @@ dependencies = [
 [dependency-groups]
 dev = [
     "argus-argus_testkit",
-    # What an instrumented call is asserted through: an SDK's in-memory
-    # exporter and reader, handed to the code under test as its tracer and
-    # meter. Never a runtime dependency - the kernel carries the API alone.
-    "opentelemetry-sdk>=1.45",
 ]
 
 

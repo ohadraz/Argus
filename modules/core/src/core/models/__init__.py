@@ -107,7 +107,6 @@ from core.models.fix import (
     nothing_claimed,
 )
 from core.models.flag_change import FlagChange, FlagHistory, flag_state_name
-from core.models.flagged_claim import FlaggedClaim
 from core.models.hypothesis import Hypothesis
 from core.models.incident import Incident, IncidentStanding
 from core.models.incident_status import IncidentStatus
@@ -230,16 +229,6 @@ from core.models.thread_message import (
     no_leads,
     not_yet_shown,
 )
-from core.models.tool_definition import ToolDefinition
-from core.models.transcript import (
-    Ask,
-    Exchange,
-    Notice,
-    ToolResult,
-    ToolResults,
-    Transcript,
-)
-from core.models.turn import ToolCall, Turn, Verbatim
 from core.models.undo_descriptor import (
     AcceleratorPinUndo,
     AutoscalerUndo,
@@ -281,7 +270,6 @@ __all__ = [
     "Actor",
     "AlarmClaim",
     "Alert",
-    "Ask",
     "Attempt",
     "FailureMode",
     "FailedSoFar",
@@ -319,14 +307,12 @@ __all__ = [
     "Disproof",
     "EstablishedOnset",
     "Evidence",
-    "Exchange",
     "ExecutiveSynopsis",
     "ExecutiveSynopsisDocument",
     "FileAsItRan",
     "Findings",
     "FixOutcome",
     "FlagChange",
-    "FlaggedClaim",
     "FlagHistory",
     "flag_state_name",
     "FlagState",
@@ -352,7 +338,6 @@ __all__ = [
     "MetricBucket",
     "DEFAULT_MAX_OUTPUT_TOKENS",
     "ModelPolicy",
-    "Notice",
     "Reasoning",
     "Offer",
     "OfferedEnding",
@@ -472,16 +457,9 @@ __all__ = [
     "ThreadMessage",
     "TitleCost",
     "TitleMinutes",
-    "ToolCall",
-    "ToolDefinition",
-    "ToolResult",
-    "ToolResults",
-    "Transcript",
-    "Turn",
     "UndoDescriptor",
     "Undone",
     "Unit",
-    "Verbatim",
     "Weighing",
     "WhatArgusDid",
     "WhatWasTried",

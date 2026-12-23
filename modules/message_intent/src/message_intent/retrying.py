@@ -35,7 +35,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Final
 
-from core.llm import ModelUnavailable, RequestRejected
+from agent_runtime import ModelUnavailable, RequestRejected
 from core.models import FailedSoFar
 from core.stored import NewerShape
 

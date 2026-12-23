@@ -30,11 +30,11 @@ from typing import Any
 from unittest.mock import create_autospec
 
 import pytest
+from agent_runtime import RETRIEVED_TAG, ToolCall, fenced
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import new_id
 from core.events import DeploymentChangesRead, IncidentEvent, Narrator
-from core.llm import RETRIEVED_TAG, fenced
-from core.models import DeploymentChanges, DeploymentComparison, FileRead, Side, ToolCall
+from core.models import DeploymentChanges, DeploymentComparison, FileRead, Side
 from investigation_agent.retrieval import DeploymentDiffFetcher
 from investigation_agent.tools.deployments import (
     DEPLOYMENT_DIFF_TOOL,

@@ -5,7 +5,7 @@ person's words go to it exactly as written: a paraphrase on the way in would be
 Argus deciding what they meant before asking.
 
 How it is asked - again where the answer cannot be used, and never more than
-the attempts it is given - is `core.llm.ask_until_answered`'s, and tested there.
+the attempts it is given - is `agent_runtime.ask_until_answered`'s, and tested there.
 What is this module's is the question, the tool, the reading of an answer, and
 that it is asked twice: never more, because the intent reader takes every
 message in order and a message that is never classified holds up every message
@@ -20,8 +20,9 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
+from agent_runtime import ToolCall, Turn
 from argus_testkit import Kept, Scenario, the_answer_was
-from core.models import Meaning, ToolCall, Turn
+from core.models import Meaning
 from message_intent.classifying import classify
 from message_intent.prompting import MEANING_FIELD, SUBMIT_TOOL_NAME
 

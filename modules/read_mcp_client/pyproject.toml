@@ -5,6 +5,9 @@ requires-python = ">=3.14"
 dependencies = [
     "argus-core",
     "argus-mcp_transport",
+    # For `ToolDefinition`, which the tools the server lists are offered to a
+    # model as.
+    "argus-agent_runtime",
 ]
 
 [dependency-groups]
@@ -35,6 +38,7 @@ dev = [
 argus-postgres_testkit = { workspace = true }
 argus-core = { workspace = true }
 argus-mcp_transport = { workspace = true }
+argus-agent_runtime = { workspace = true }
 argus-argocd_double = { workspace = true }
 argus-argus_testkit = { workspace = true }
 argus-apps = { workspace = true }

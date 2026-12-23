@@ -21,6 +21,7 @@ import threading
 from collections.abc import Callable
 
 import pytest
+from agent_runtime import OutOfTime
 from argus_testkit import (
     Assertion,
     Kept,
@@ -31,7 +32,6 @@ from argus_testkit import (
     the_same_error_reached_the_caller,
     these_were_collected,
 )
-from core.llm import OutOfTime
 from llm_anthropic import within_the_time
 
 # Longer than any of these attempts takes, so a case that is not about running

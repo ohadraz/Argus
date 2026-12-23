@@ -15,7 +15,6 @@ from datetime import datetime, timedelta
 from typing import Any, Protocol
 
 from core.autonomy import Admitted
-from core.budget import StillWanted
 from core.events import IncidentEvent, Publisher, nobody
 from core.models import (
     ActionProgress,
@@ -56,6 +55,7 @@ from core.models import (
 # holds both.
 from core.replay import Recorder, Replay
 from core.replay import nobody as records_nothing
+from core.still_wanted import StillWanted
 from incident_memory.records import RememberedIncident
 from mitigation import (
     Action,

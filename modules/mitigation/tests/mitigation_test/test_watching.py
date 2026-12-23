@@ -19,7 +19,6 @@ from argus_testkit import (
 )
 from core import new_id, to_iso_minute
 from core.anomaly import AnomalyThresholds
-from core.budget import StillWanted, wanted_throughout
 from core.events import AwaitingRecovery, IncidentEvent, RecoveryChecked, RetrievalUnanswered
 from core.models import (
     DISCARD_CACHE_ENTRIES,
@@ -30,6 +29,7 @@ from core.models import (
     AlertRuleStanding,
     MetricBucket,
 )
+from core.still_wanted import StillWanted, wanted_throughout
 from mcp_transport import McpToolError
 from mitigation import Verdict
 from mitigation.tools import Arrival, MitigationSettings, Sleeper, an_action_in_force_at_once

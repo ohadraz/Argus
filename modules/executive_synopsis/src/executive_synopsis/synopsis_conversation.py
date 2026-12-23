@@ -18,15 +18,17 @@ import logging
 from collections.abc import Mapping, Sequence
 from typing import Final
 
-from core.llm import (
+from agent_runtime import (
+    Ask,
     LLMClient,
     ModelDidNotAnswer,
     ModelUnavailable,
     RequestRejected,
+    Transcript,
+    Turn,
     sent_back,
     the_call,
 )
-from core.models import Ask, Transcript, Turn
 from postmortem_writing import (
     Figure,
     Flagging,

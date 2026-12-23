@@ -13,11 +13,10 @@ from collections.abc import Callable
 from typing import NamedTuple
 from unittest.mock import Mock, create_autospec
 
+from agent_runtime import Conversation, Conversations, ToolDefinition
 from argus_testkit import dont_care_sleep, raising, returning
 from core import new_id
-from core.budget import StillWanted, wanted_throughout
 from core.events import Publisher, nobody
-from core.llm import Conversation, Conversations
 from core.models import (
     Alert,
     Attempt,
@@ -28,10 +27,10 @@ from core.models import (
     ModelPolicy,
     PodPlacement,
     ServiceDependency,
-    ToolDefinition,
     no_leads,
 )
 from core.replay import Recorder
+from core.still_wanted import StillWanted, wanted_throughout
 from investigation_agent import Findings, Reading, investigate
 from investigation_agent.budget import Budget, InvestigationSettings
 from investigation_agent.opening import OpeningMessage, the_opening_message

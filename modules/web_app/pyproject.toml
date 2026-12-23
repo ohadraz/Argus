@@ -30,6 +30,9 @@ dependencies = [
     # What FastAPI is built on. An address no route answers is refused with
     # Starlette's own exception, so the handler that answers one names it.
     "starlette>=0.46.0",
+    # The API alone, which the app's spans are written against: a span through
+    # it is a no-op until the process's root installs an SDK.
+    "opentelemetry-api>=1.45",
 ]
 
 # `reset_schema` runs the migration chain, so this suite needs the extra the

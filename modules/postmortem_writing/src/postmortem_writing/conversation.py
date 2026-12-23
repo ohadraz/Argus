@@ -17,24 +17,18 @@ from datetime import date
 from enum import StrEnum
 from typing import Final, NamedTuple
 
-from core.llm import (
+from agent_runtime import (
+    Ask,
+    FlaggedClaim,
     LLMClient,
     ModelDidNotAnswer,
     ModelUnavailable,
     RequestRejected,
-    the_call,
-)
-from core.models import (
-    Ask,
-    ChangeKind,
-    CitedChange,
-    FlaggedClaim,
-    OpenedPullRequest,
-    ThreadMessage,
-    TimelineEntry,
     Transcript,
     Turn,
+    the_call,
 )
+from core.models import ChangeKind, CitedChange, OpenedPullRequest, ThreadMessage, TimelineEntry
 from narration import A_REVISION, the_short_forms
 
 from postmortem_writing.answer import (

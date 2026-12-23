@@ -5,9 +5,10 @@ requires-python = ">=3.14"
 
 # The adapter, and so the one distribution that installs the model vendor's SDK.
 # Taken by the processes whose root builds a model provider - the worker and the
-# Intent Reader - and by nothing that only names the port, which lives in the
-# kernel (`core.llm`) and installs nothing.
+# Intent Reader - and by nothing that only names the port, which lives in
+# `agent_runtime` and installs no vendor.
 dependencies = [
+    "argus-agent_runtime",
     "argus-core",
     "anthropic>=1.0",
     # The SDK's own transport, whose errors say a stream was cut while it was
@@ -29,6 +30,7 @@ dev = [
 
 
 [tool.uv.sources]
+argus-agent_runtime = { workspace = true }
 argus-core = { workspace = true }
 argus-argus_testkit = { workspace = true }
 argus-anthropic_double = { workspace = true }

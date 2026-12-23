@@ -21,7 +21,7 @@ import logging
 from collections.abc import Sequence
 from typing import Final, Protocol
 
-from core.llm import LLMClient
+from agent_runtime import FlaggedClaim, LLMClient
 from core.models import (
     ActionItem,
     ActionItemStatus,
@@ -29,7 +29,6 @@ from core.models import (
     ChainStep,
     CitedEvidence,
     ContributingFactor,
-    FlaggedClaim,
     PostmortemDocument,
     PostmortemLead,
     ReviewCriterion,

@@ -11,9 +11,9 @@ filtering, and the listing itself is the transport's.
 from __future__ import annotations
 
 import pytest
+from agent_runtime import ToolDefinition
 from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
 from argus_testkit.assertions import the_error_mentioned
-from core.models import ToolDefinition
 from mcp.types import Tool
 from read_mcp_client import NotServed, offered
 

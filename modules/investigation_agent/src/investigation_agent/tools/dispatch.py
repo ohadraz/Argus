@@ -13,15 +13,9 @@ import logging
 from collections.abc import Callable, Collection, Sequence
 from typing import NamedTuple
 
+from agent_runtime import ToolCall, ToolResult, served_by_name
 from core.events import Narrator, ResultWithheld, RetrievalUnanswered, nobody
-from core.llm import served_by_name
-from core.models import (
-    DeploymentChanges,
-    Reading,
-    RetrievalChannel,
-    ToolCall,
-    ToolResult,
-)
+from core.models import DeploymentChanges, Reading, RetrievalChannel
 from core.replay import CallType, Replay
 
 from investigation_agent.budget import InvestigationSettings

@@ -25,13 +25,12 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from typing import Any, Final, NamedTuple
 
+from agent_runtime import Ask, ToolDefinition, Transcript, Turn, fenced, sent_back
 from core import parse_iso, to_iso
 from core.anomaly import the_end_of_the_onset
-from core.llm import fenced, sent_back
 from core.models import (
     NOTHING_RECORDED_AFTER_IT_WAS_OPENED,
     ActionItemType,
-    Ask,
     ChangeEvent,
     ChannelReading,
     CitedChange,
@@ -45,9 +44,6 @@ from core.models import (
     OpenedPullRequest,
     SeriesQuery,
     ThreadMessage,
-    ToolDefinition,
-    Transcript,
-    Turn,
     Unit,
     labelled,
 )

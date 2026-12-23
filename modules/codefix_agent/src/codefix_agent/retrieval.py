@@ -11,7 +11,8 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from core.models import CodeOutsideThePatch, ToolDefinition
+from agent_runtime import ToolDefinition
+from core.models import CodeOutsideThePatch
 
 # `Protocol` rather than a `Callable` alias throughout, for the reason the
 # investigator's retrieval channels are: a test stands each of these in with

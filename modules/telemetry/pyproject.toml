@@ -3,16 +3,17 @@ name = "argus-telemetry"
 version = "0.1.0"
 requires-python = ">=3.14"
 
-# The OpenTelemetry SDK and where it sends what it collects. A module of its own
-# rather than part of the kernel, because the kernel carries the API alone: an
-# instrumented call there is a no-op until a process installs an SDK, and only a
-# process's `main` installs one. Every other module stays free of exporters, an
-# HTTP client and a batching thread it never asked for.
+# The OpenTelemetry SDK and where it sends what it collects. A module of its own,
+# because an instrumented module takes the API alone: a call through it is a
+# no-op until a process installs an SDK, and only a process's `main` installs
+# one. Every other module stays free of exporters, an HTTP client and a
+# batching thread it never asked for.
 #
 # The file exporter is OTel's own and still beta, released in lockstep with the
 # SDK - an SDK upgrade waits for the matching exporter, which uv resolves.
 dependencies = [
     "argus-core",
+    "opentelemetry-api>=1.45",
     "opentelemetry-sdk>=1.45",
     "opentelemetry-exporter-otlp-proto-http>=1.45",
     "opentelemetry-exporter-otlp-json-file>=0.66b1",

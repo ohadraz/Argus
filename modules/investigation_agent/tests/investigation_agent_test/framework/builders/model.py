@@ -19,14 +19,16 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from unittest.mock import Mock, create_autospec
 
-from core.llm import (
+from agent_runtime import (
     AnswerTruncated,
     Conversation,
     ModelDidNotAnswer,
     ModelRefused,
     OutOfTime,
+    ToolCall,
+    Turn,
 )
-from core.models import Evidence, Standing, ToolCall, Turn
+from core.models import Evidence, Standing
 
 METRICS_TOOL = "get_metrics"
 LOGS_TOOL = "get_logs"

@@ -11,8 +11,9 @@ would move them too, and they would not see it.
 from __future__ import annotations
 
 import pytest
+from agent_runtime import ToolDefinition
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
-from core.models import Standing, ToolDefinition
+from core.models import Standing
 from investigation_agent.tools.weighing import (
     LEAD_ARG,
     REASON_ARG,

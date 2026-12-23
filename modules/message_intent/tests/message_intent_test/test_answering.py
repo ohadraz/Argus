@@ -11,7 +11,7 @@ The answer is a tool the model must call, naming the lines it rests on, by
 label. What is posted is the answer and those lines' moments, said in Argus's
 words, or Argus's own sentence where the model says the record is silent. How
 it is asked - again where the answer cannot be used, and never more than the
-attempts it is given - is `core.llm.ask_until_answered`'s, and tested there.
+attempts it is given - is `agent_runtime.ask_until_answered`'s, and tested there.
 What is this module's is the question, the brief, the tool, the reading of an
 answer, and that it is asked twice. What the person is told where there is no
 answer, and who else is, is `understanding`'s to say.
@@ -24,9 +24,10 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+from agent_runtime import Ask, ToolCall, Turn
 from argus_testkit import Assertion, Kept, Scenario, all_of, the_answer_was
 from core import to_iso
-from core.models import Ask, ModelPolicy, Reasoning, ToolCall, Turn
+from core.models import ModelPolicy, Reasoning
 from message_intent.answering import (
     ANSWER_FIELD,
     ANSWER_TOOL_NAME,

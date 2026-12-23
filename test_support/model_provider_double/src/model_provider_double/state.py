@@ -16,7 +16,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from core.models import Exchange, ModelPolicy, ToolDefinition, Turn
+from agent_runtime import Exchange, ToolDefinition, Turn
+from core.models import ModelPolicy
 
 
 @dataclass(frozen=True)

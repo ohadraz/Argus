@@ -22,6 +22,7 @@ from contextlib import AbstractContextManager
 from datetime import datetime
 from typing import Final, NamedTuple, get_args
 
+from agent_runtime import LLMClient
 from core import parse_iso
 from core.events import (
     ActionRecommended,
@@ -51,7 +52,6 @@ from core.events import (
     WithdrawalOffered,
     the_escalations,
 )
-from core.llm import LLMClient
 from core.models import (
     AcceleratorPinUndo,
     ActionIdentity,

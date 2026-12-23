@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
 
-from core.models import ToolDefinition
+from agent_runtime import ToolDefinition
 from mcp.types import Tool
 
 

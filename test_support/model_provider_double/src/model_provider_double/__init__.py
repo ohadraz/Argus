@@ -1,6 +1,6 @@
 """The model provider, held in memory: a double of the port, for suites.
 
-A second adapter of `core.llm`'s `ModelProvider`, and never one a process runs:
+A second adapter of `agent_runtime`'s `ModelProvider`, and never one a process runs:
 an answer read from memory would have Argus act on a judgement no model made,
 so it lives where nothing that ships can install it. It is held to the port by
 the port's own suite, which runs it beside the vendor's adapter over one seed

@@ -21,6 +21,22 @@ from typing import Any, cast
 from unittest.mock import Mock, create_autospec
 
 import pytest
+from agent_runtime import (
+    FLAGS_FIELD,
+    JUDGE_TOOL_NAME,
+    QUOTE_FIELD,
+    RETRIEVED_TEXT_IS_DATA,
+    ROWS_FIELD,
+    SUPPORTED_FIELD,
+    WHY_FIELD,
+    Ask,
+    FlaggedClaim,
+    LLMClient,
+    ModelUnavailable,
+    ToolCall,
+    Transcript,
+    Turn,
+)
 from argus_testkit import (
     Assertion,
     Kept,
@@ -31,18 +47,7 @@ from argus_testkit import (
     the_answer_was,
     the_same_error_reached_the_caller,
 )
-from core.llm import (
-    FLAGS_FIELD,
-    JUDGE_TOOL_NAME,
-    QUOTE_FIELD,
-    RETRIEVED_TEXT_IS_DATA,
-    ROWS_FIELD,
-    SUPPORTED_FIELD,
-    WHY_FIELD,
-    LLMClient,
-    ModelUnavailable,
-)
-from core.models import Ask, FlaggedClaim, ModelPolicy, Reasoning, ToolCall, Transcript, Turn
+from core.models import ModelPolicy, Reasoning
 from postmortem_writing.answer import WENT_WRONG_FIELD
 from postmortem_writing.grounding import (
     JUDGE_BRIEF,

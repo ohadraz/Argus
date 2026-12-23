@@ -15,8 +15,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Final
 
+from agent_runtime import FlaggedClaim
 from core.models import (
-    FlaggedClaim,
     HypothesisConsidered,
     ImpactExtent,
     PostmortemDocument,

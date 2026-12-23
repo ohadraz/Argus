@@ -16,7 +16,8 @@ from __future__ import annotations
 
 from typing import Any, Final
 
-from core.models import FailureMode, ToolDefinition
+from agent_runtime import ToolDefinition
+from core.models import FailureMode
 
 ANSWER_TOOL: Final = "final_answer"
 

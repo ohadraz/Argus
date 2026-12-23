@@ -50,8 +50,8 @@ from functools import partial
 from itertools import pairwise
 from typing import Final
 
-from core.llm import the_calls
-from core.models import CodeUse, ThreadMessage, TimelineEntry, Turn, labelled
+from agent_runtime import Turn, the_calls
+from core.models import CodeUse, ThreadMessage, TimelineEntry, labelled
 from narration import A_REVISION, the_revision_named
 from pydantic import BaseModel
 

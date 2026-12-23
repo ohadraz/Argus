@@ -28,10 +28,11 @@ from typing import Any
 from unittest.mock import create_autospec
 
 import pytest
+from agent_runtime import ToolCall
 from argus_testkit import Assertion, Scenario, all_of
 from core import new_id
 from core.events import IncidentEvent, Narrator, RolloutRead
-from core.models import ChangeEvent, ChangeKind, RolloutAccount, RolloutProgress, ToolCall
+from core.models import ChangeEvent, ChangeKind, RolloutAccount, RolloutProgress
 from investigation_agent.retrieval import RolloutFetcher
 from investigation_agent.tools.rollouts import ROLLOUT_TOOL, read_the_rollout
 

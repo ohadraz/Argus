@@ -18,11 +18,10 @@ from typing import Any, NamedTuple
 from unittest.mock import Mock, call, create_autospec
 
 import pytest
+from agent_runtime import RETRIEVED_TAG, ToolCall, ToolDefinition, ToolResult
 from argus_testkit import Assertion, Scenario, all_of, calling
 from core import get_settings, parse_iso, to_iso
 from core.events import IncidentEvent, LogsRetrieved, Narrator, RetrievalRequested
-from core.llm import RETRIEVED_TAG
-from core.models import ToolCall, ToolDefinition, ToolResult
 from investigation_agent.retrieval import LogFetcher
 from investigation_agent.tools import LOGS_TOOL
 from investigation_agent.tools.logs import logs_tool, read_logs

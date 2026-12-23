@@ -23,12 +23,12 @@ from dataclasses import dataclass
 from datetime import timedelta
 from functools import partial
 
+from agent_runtime import ModelProvider, build_llm_client, conversations_through
 from codefix_agent import FixSettings, explanation_judge_over, fixes_over
 from core import Holding, Settings, SettingsSlice
 from core.anomaly import AnomalyThresholds
 from core.autonomy import admit
 from core.embedding import collection_for
-from core.llm import ModelProvider, build_llm_client, conversations_through
 from core.models import DEFAULT_MAX_OUTPUT_TOKENS
 from core.vector_store import VectorSearch
 from embedding_fastembed import an_embedder
@@ -115,7 +115,7 @@ def bounds_within_their_windows(settings: Settings, models: AnthropicSettings) -
     reach past its model's context window.
 
     Each agent keeps its next request and that request's answer inside its token
-    bound (`core.llm.within_room`), so a bound that fits the window, with the
+    bound (`agent_runtime.within_room`), so a bound that fits the window, with the
     answer's room on top, keeps every request inside it too - whether or not the
     provider counts the answer against the window. Checked where the process
     starts, since a deployment that set either too high should learn it before

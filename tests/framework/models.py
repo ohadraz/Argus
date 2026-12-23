@@ -9,7 +9,7 @@ is, as they do for the worker.
 
 from __future__ import annotations
 
-from core.llm import ModelProvider
+from agent_runtime import ModelProvider
 from llm_anthropic import AnthropicProvider, AnthropicSettings
 
 

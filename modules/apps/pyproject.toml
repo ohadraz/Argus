@@ -20,7 +20,9 @@ dependencies = [
 worker = [
     # The model provider's adapter (`llm_anthropic`) and the embedder recall
     # searches with (`embedding_fastembed`) are built here; the tiers'
-    # transport arrives with their clients.
+    # transport arrives with their clients. The clients a conversation runs on
+    # are built from the provider here too (`agent_runtime`).
+    "argus-agent_runtime",
     "argus-llm_anthropic",
     "argus-embedding_fastembed",
     "argus-orchestrator",
@@ -86,7 +88,8 @@ relay = [
     "argus-incident_record",
 ]
 intent_reader = [
-    # The model provider's adapter is built here.
+    # The model provider's adapter is built here, and the client on it.
+    "argus-agent_runtime",
     "argus-llm_anthropic",
     "argus-message_intent",
     "argus-chat_platform",
@@ -110,6 +113,7 @@ dev = [
 argus-core = { workspace = true }
 argus-postgres = { workspace = true }
 argus-telemetry = { workspace = true }
+argus-agent_runtime = { workspace = true }
 argus-orchestrator = { workspace = true }
 argus-incident_record = { workspace = true }
 argus-incident_memory = { workspace = true }

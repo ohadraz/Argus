@@ -3,7 +3,7 @@ builds it."""
 
 from __future__ import annotations
 
-from core.models import Notice, ToolDefinition, ToolResult, ToolResults, Transcript
+from agent_runtime import Notice, ToolDefinition, ToolResult, ToolResults, Transcript
 
 
 def a_result_then_a_notice(call_id: str, content: str, notice: str) -> Transcript:

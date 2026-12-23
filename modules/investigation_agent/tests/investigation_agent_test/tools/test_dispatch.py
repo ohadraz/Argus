@@ -24,6 +24,7 @@ from typing import Any
 from unittest.mock import Mock, create_autospec
 
 import pytest
+from agent_runtime import ToolResult
 from argus_testkit import (
     Assertion,
     Kept,
@@ -41,7 +42,7 @@ from core.events import (
     RetrievalRequested,
     nobody,
 )
-from core.models import DeploymentChanges, FileRead, RetrievalChannel, Side, ToolResult
+from core.models import DeploymentChanges, FileRead, RetrievalChannel, Side
 from core.replay import CallType, Replay, ReplayEntry
 from investigation_agent.retrieval import (
     ChangeFetcher,

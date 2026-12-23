@@ -20,7 +20,6 @@ from argus_testkit import (
 )
 from core import RunLost, new_id, to_iso_minute
 from core.anomaly import AnomalyThresholds
-from core.budget import StillWanted, wanted_throughout
 from core.events import IncidentEvent
 from core.models import (
     DEPLOYMENT_PLATFORM,
@@ -47,6 +46,7 @@ from core.models import (
     with_what_it_left,
 )
 from core.replay import CallType, Replay, ReplayEntry
+from core.still_wanted import StillWanted, wanted_throughout
 from mitigation import (
     Action,
     ChangeMade,

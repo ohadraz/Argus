@@ -14,8 +14,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from agent_runtime import ModelUnavailable, RequestRejected
 from argus_testkit import Scenario, the_answer_was
-from core.llm import ModelUnavailable, RequestRejected
 from core.models import FailedSoFar
 from core.stored import NewerShape, RowUnreadable
 from message_intent.retrying import (

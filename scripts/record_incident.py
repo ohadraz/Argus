@@ -53,6 +53,7 @@ from typing import Any, Final, NamedTuple
 
 import httpx2
 import psycopg
+from agent_runtime import FLAGS_FIELD, JUDGE_TOOL_NAME, QUOTE_FIELD, ROWS_FIELD, WHY_FIELD
 from alert_source.grafana import (
     ALERT_NAME_LABEL,
     ALERTS,
@@ -90,7 +91,6 @@ from core.events import (
     SimilarIncidentsRecalled,
     VerdictReached,
 )
-from core.llm import FLAGS_FIELD, JUDGE_TOOL_NAME, QUOTE_FIELD, ROWS_FIELD, WHY_FIELD
 from core.models import ROLL_BACK_DEPLOYMENT, FixOutcome, IncidentStatus, Verdict
 from executive_synopsis import OVERVIEW_TOOL_NAME
 from incident_record.repository import runs, synopses
