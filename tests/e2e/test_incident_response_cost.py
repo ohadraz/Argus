@@ -28,8 +28,8 @@ from argus_testkit import Assertion, Scenario, all_of, calling
 from argus_testkit.assertions import eventually
 from core import utc_now
 from incident_cost import PAY_BAND_ASSUMPTION_LABEL, WORKING_YEAR_ASSUMPTION_LABEL
-from incident_record.repository import postmortems, synopses
-from orchestrator.sources import CostSettings
+from incident_record import incident_reads_on
+from orchestrator import CostSettings
 from postmortem_contract import ExecutiveSynopsis, Postmortem
 
 from tests.e2e.framework.argus import (
@@ -243,7 +243,7 @@ def _the_postmortem_for(response: httpx2.Response) -> Postmortem:
     incident_id = incident_id_from(response)
 
     with psycopg.connect(DATABASE_URL) as conn:
-        postmortem = postmortems.get_by_incident(conn, incident_id)
+        postmortem = incident_reads_on(conn).postmortem(incident_id)
 
     if postmortem is None:
         raise AssertionError(f"No postmortem exists for incident [{incident_id}].")
@@ -255,7 +255,7 @@ def _the_synopsis_for(response: httpx2.Response) -> ExecutiveSynopsis:
     incident_id = incident_id_from(response)
 
     with psycopg.connect(DATABASE_URL) as conn:
-        synopsis = synopses.get_by_incident(conn, incident_id)
+        synopsis = incident_reads_on(conn).synopsis(incident_id)
 
     if synopsis is None:
         raise AssertionError(f"No executive synopsis exists for incident [{incident_id}].")

@@ -28,6 +28,8 @@ from agent_runtime import (
     RETRIEVED_TEXT_IS_DATA,
     AnswerTruncated,
     Ask,
+    Bound,
+    Budget,
     Conversations,
     Ended,
     Exchange,
@@ -91,12 +93,7 @@ from investigation_contract import (
 from mitigation_contract import Attempt
 from pydantic import ValidationError
 
-from investigation_agent.budget import (
-    Bound,
-    Budget,
-    InvestigationSettings,
-    a_budget_for,
-)
+from investigation_agent.budget import InvestigationSettings, a_budget_for
 from investigation_agent.candidates import say_formed, undetermined_hypothesis
 from investigation_agent.onset import (
     a_flat_window_short_of_the_alarms_minute,

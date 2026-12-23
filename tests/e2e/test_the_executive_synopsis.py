@@ -28,7 +28,7 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, eventually
 from chat_platform.slack import SlackSettings
 from core import utc_now
-from incident_record.repository import synopses
+from incident_record import incident_reads_on
 from narration import said_as_money
 
 from tests.e2e.framework.argus import (
@@ -121,7 +121,7 @@ def _the_response_cost_of(response: httpx2.Response) -> str:
     incident_id = incident_id_from(response)
 
     with psycopg.connect(DATABASE_URL) as conn:
-        synopsis = synopses.get_by_incident(conn, incident_id)
+        synopsis = incident_reads_on(conn).synopsis(incident_id)
 
     if synopsis is None or synopsis.responder_cost_estimate is None:
         raise AssertionError(

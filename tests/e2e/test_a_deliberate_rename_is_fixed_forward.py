@@ -51,7 +51,7 @@ from core.models import IncidentStatus
 from fix_contract import FixOutcome
 from github_double.server import DEFAULT_BASE_URL as GITHUB_DOUBLE_BASE_URL
 from incident_events import ActionTaken, FixAttempted
-from incident_record.repository import events
+from incident_record import incident_reads_on
 from investigation_contract import FailureMode
 
 from tests.e2e.framework.argus import (
@@ -218,7 +218,7 @@ def _metrics_still_not_collected() -> Assertion[httpx2.Response]:
 
 def _the_events_of(incident_id: str) -> list[Any]:
     with psycopg.connect(DATABASE_URL) as conn:
-        published: list[Any] = events.get_by_incident(conn, incident_id)
+        published: list[Any] = incident_reads_on(conn).account(incident_id)
 
     return published
 

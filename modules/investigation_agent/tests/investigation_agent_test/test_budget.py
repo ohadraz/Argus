@@ -25,7 +25,7 @@ from __future__ import annotations
 import math
 
 import pytest
-from agent_runtime import Budget, ToolCall, Turn
+from agent_runtime import Bound, Budget, ToolCall, Turn
 from argus_testkit import (
     Assertion,
     Scenario,
@@ -35,7 +35,7 @@ from argus_testkit import (
     attempting,
     the_error_mentioned,
 )
-from investigation_agent.budget import Bound, InvestigationSettings, a_budget_for
+from investigation_agent.budget import InvestigationSettings, a_budget_for
 from pydantic import ValidationError
 
 from investigation_agent_test.framework.builders.budget import a_clock_that_reads

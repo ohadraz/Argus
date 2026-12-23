@@ -34,7 +34,7 @@ from anthropic_double.clock import instants_in, moved_in
 from anthropic_double.recordings import RECORDINGS_DIR, load, load_arrival
 from anthropic_double.server import DEFAULT_BASE_URL as ANTHROPIC_DOUBLE_BASE_URL
 from argus_testkit import Assertion, all_of
-from codefix_agent.prompting import FILES_FIELD, SUBMIT_FIX
+from codefix_agent import FILES_FIELD, SUBMIT_FIX
 from core import parse_iso, to_iso, utc_now
 from core.models import IncidentStatus
 from core.replay import CallType
@@ -50,11 +50,13 @@ from incident_record.repository import (
     synopses,
 )
 from incident_record.repository.runs import RunState
-from investigation_agent import InvestigationSettings
-from investigation_agent.tools.answer import ANSWER_TOOL
-from investigation_agent.tools.changes import CHANGES_TOOL
-from investigation_agent.tools.logs import LOGS_TOOL
-from investigation_agent.tools.metrics import METRICS_TOOL
+from investigation_agent import (
+    ANSWER_TOOL,
+    CHANGES_TOOL,
+    LOGS_TOOL,
+    METRICS_TOOL,
+    InvestigationSettings,
+)
 from investigation_contract import FailureMode
 from llm_anthropic import (
     CONTENT_KEY,
@@ -69,9 +71,9 @@ from llm_anthropic import (
 from mitigation import MitigationSettings
 from mitigation_contract import ROLL_BACK_DEPLOYMENT
 from postgres import DatabaseSettings
-from postmortem_writing.answer import SUBMIT_TOOL_NAME
+from postmortem_writing import SUBMIT_TOOL_NAME
 from pydantic import JsonValue
-from repository_index.building import IndexSettings
+from repository_index import IndexSettings
 from target_repository import RepositorySettings
 
 from tests.e2e.framework.builders import a_link_to_the_rule

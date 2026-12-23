@@ -3,7 +3,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 
-from agent_runtime import DEFAULT_EFFORT, Bound, Budget, Reasoning
+from agent_runtime import DEFAULT_EFFORT, Budget, Reasoning
 from core import DeclaredSettings
 from pydantic import Field
 
@@ -22,7 +22,7 @@ class InvestigationSettings(DeclaredSettings):
     ones; which model answers is the provider's. Both arrive as parameters.
 
     The three bounds fail differently and none implies the others; the
-    reasoning is on `Budget` below, which enforces them.
+    reasoning is on `agent_runtime.Budget`, which enforces them.
     """
 
     # What bounds one investigation once the model, rather than a schedule,
@@ -121,10 +121,10 @@ def a_budget_for(settings: InvestigationSettings,
                  now: Callable[[], float] = time.monotonic) -> Budget:
     """The budget one investigation gets, as this deployment configures it.
 
-    Here rather than on `Budget` itself, which moved to the kernel when
-    Code-Fix came to need the same three bounds. What the two agents share is
+    Here rather than on `Budget` itself, which is the agent runtime's, since
+    Code-Fix is held to the same three bounds. What the two agents share is
     the arithmetic; what they do not share is what their numbers are called,
-    and a kernel that knew `investigation_max_tool_calls` would be a kernel
+    and a runtime that knew `investigation_max_tool_calls` would be a runtime
     that knew one of its callers by name.
 
     Read once, here, rather than per check: how far an investigation may reach
@@ -137,11 +137,3 @@ def a_budget_for(settings: InvestigationSettings,
         max_seconds=settings.investigation_max_seconds,
         now=now
     )
-
-
-# Re-exported rather than re-declared. The bounds moved to the kernel when
-# Code-Fix needed the same three, and this is still where the investigator's
-# own numbers live - so a reader who comes looking for what bounds an
-# investigation finds both halves in one place, and every caller that already
-# named them here goes on working.
-__all__ = ["Bound", "Budget", "InvestigationSettings", "a_budget_for"]

@@ -25,7 +25,7 @@ from pathlib import Path
 import pytest
 from agent_runtime import ToolDefinition
 from argus_testkit import Assertion, Scenario
-from codefix_agent.tools import (
+from codefix_agent import (
     DESCRIPTION_ARGUMENT,
     LIST_FILES_TOOL,
     PATH_ARGUMENT,

@@ -53,10 +53,10 @@ from mitigation import (
     Outcome,
     PutBackOwed,
     Resuming,
+    TakeAction,
     Verdict,
 )
 from mitigation.autonomy import Admitted, admit
-from mitigation.ports import TakeAction
 from mitigation_contract import (
     ActionProgress,
     AlreadyClaimed,

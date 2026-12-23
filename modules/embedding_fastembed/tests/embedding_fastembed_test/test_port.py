@@ -25,8 +25,8 @@ from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting, 
 from core.embedding import Embedder
 from embedder_double import EmbedderState, HeldVector, InMemoryEmbedder
 from embedding_fastembed import an_embedder
-from incident_memory.settings import IncidentMemorySettings
-from repository_index.building import IndexSettings
+from incident_memory import IncidentMemorySettings
+from repository_index import IndexSettings
 
 # Each distinct model a deployment configures: the repository index's and
 # long-term memory's. One row where the two name the same model, since a row

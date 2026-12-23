@@ -35,15 +35,16 @@ from argus_testkit import (
 from conversation_contract import Report, ReportChannel
 from core.models import ON_CALL_INCIDENT, Lifespan, Reference
 from incident_record import EndedAsSaid, ReadPagesLife
-from oncall_source import OnCallUnavailable, ReportedIncident
-from oncall_source.platform import (
+from oncall_source import (
     Delivery,
     Irrelevant,
     Merged,
     OnCallDeliveryUnreadable,
     OnCallDeliveryUnverified,
     OnCallPlatform,
+    OnCallUnavailable,
     Reopened,
+    ReportedIncident,
     ResolvedByAPerson,
     ResolvedWithoutAPerson,
 )

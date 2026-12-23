@@ -33,8 +33,8 @@ from mcp_transport import ReadMcpEndpoint
 from metrics_source import MetricsSource, SeriesClassifier
 from postgres import Connections
 from read_mcp_client import offered
-from read_mcp_server.server import build_server
-from repository_index.building import IndexSettings
+from read_mcp_server import build_server
+from repository_index import IndexSettings
 from service_register import ServiceRegister
 from target_repository import CodeSearch, RepositorySettings
 

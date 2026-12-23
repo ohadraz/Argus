@@ -11,9 +11,7 @@ from argus_testkit.assertions import Assertion, at_least
 from argus_testkit.scenario import Scenario
 from conversation_contract import Meaning
 from llm_anthropic import AnthropicSettings, to_tool
-from message_intent.classifying import classify
-from message_intent.prompting import SUBMIT_MEANING, opening_ask
-from message_intent.settings import IntentSettings
+from message_intent import SUBMIT_MEANING, IntentSettings, classify, opening_ask
 
 from tests.framework.models import the_configured_models
 from tests.framework.pooling import Outcome, Setup, the_samples_taken

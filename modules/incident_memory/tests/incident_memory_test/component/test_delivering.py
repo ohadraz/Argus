@@ -23,7 +23,7 @@ from argus_testkit import Assertion, Scenario, all_of, attempting, calling, one_
 from core.telemetry import ARGUS_INCIDENT_ID
 from core.vector_store import VectorSearch
 from incident_memory.delivering import deliver_on, holding_the_delivery
-from incident_memory.filing import file, get_undelivered
+from incident_memory.filing import file_a_memory, get_undelivered
 from incident_memory.keeping import Keeper
 from incident_memory.recalling import recalling_from
 from incident_memory.records import RememberedIncident
@@ -71,7 +71,7 @@ def test_a_filed_record_is_found_in_the_store_once_delivered(
     Scenario() \
         .given(
             calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
-            calling(lambda: file(records, a_remembered_incident(SOME_INCIDENT)))
+            calling(lambda: file_a_memory(records, a_remembered_incident(SOME_INCIDENT)))
         ) \
         .when(lambda: deliver_on(records, a_keeper_in(store), deliverer=SOME_DELIVERER,
                                  embedded_with=SOME_EMBEDDING_MODEL)) \
@@ -86,7 +86,7 @@ def test_a_delivered_record_waits_no_longer(
     Scenario() \
         .given(
             calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
-            calling(lambda: file(records, a_remembered_incident(SOME_INCIDENT)))
+            calling(lambda: file_a_memory(records, a_remembered_incident(SOME_INCIDENT)))
         ) \
         .when(lambda: deliver_on(records, a_keeper_in(store), deliverer=SOME_DELIVERER,
                                  embedded_with=SOME_EMBEDDING_MODEL)) \
@@ -102,7 +102,7 @@ def test_a_pass_marks_the_record_for_its_own_embedding_model_alone(
     Scenario() \
         .given(
             calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
-            calling(lambda: file(records, a_remembered_incident(SOME_INCIDENT)))
+            calling(lambda: file_a_memory(records, a_remembered_incident(SOME_INCIDENT)))
         ) \
         .when(lambda: deliver_on(records, a_keeper_in(store), deliverer=SOME_DELIVERER,
                                  embedded_with=SOME_EMBEDDING_MODEL)) \
@@ -127,7 +127,7 @@ def test_a_record_refiled_while_it_was_delivered_waits_again(
     Scenario() \
         .given(
             calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
-            calling(lambda: file(records, a_remembered_incident(
+            calling(lambda: file_a_memory(records, a_remembered_incident(
                 SOME_INCIDENT, tried=[(an_identity("new-checkout-flow"), Verdict.REFUTED)]
             )))
         ) \
@@ -149,7 +149,7 @@ def test_a_pass_while_another_deliverer_is_in_one_delivers_nothing(
         Scenario() \
             .given(
                 calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
-                calling(lambda: file(records, a_remembered_incident(SOME_INCIDENT)))
+                calling(lambda: file_a_memory(records, a_remembered_incident(SOME_INCIDENT)))
             ) \
             .when(lambda: deliver_on(records, a_keeper_in(store), deliverer=SOME_DELIVERER,
                                      embedded_with=SOME_EMBEDDING_MODEL)) \
@@ -171,7 +171,7 @@ def test_a_pass_that_failed_leaves_the_record_for_the_next(
     Scenario() \
         .given(
             calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
-            calling(lambda: file(records, a_remembered_incident(SOME_INCIDENT))),
+            calling(lambda: file_a_memory(records, a_remembered_incident(SOME_INCIDENT))),
             calling(attempting(lambda: deliver_on(records, _a_store_that_is_down(),
                                                   deliverer=SOME_DELIVERER,
                                                   embedded_with=SOME_EMBEDDING_MODEL)))
@@ -195,8 +195,8 @@ def test_a_record_that_cannot_be_read_is_parked_and_the_rest_delivered(
         .given(
             calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
             calling(lambda: an_incident_on_record(records, ANOTHER_INCIDENT)),
-            calling(lambda: file(records, a_remembered_incident(SOME_INCIDENT))),
-            calling(lambda: file(records, a_remembered_incident(ANOTHER_INCIDENT))),
+            calling(lambda: file_a_memory(records, a_remembered_incident(SOME_INCIDENT))),
+            calling(lambda: file_a_memory(records, a_remembered_incident(ANOTHER_INCIDENT))),
             calling(lambda: filed_unreadable(records, SOME_INCIDENT))
         ) \
         .when(lambda: deliver_on(records, a_keeper_in(store), deliverer=SOME_DELIVERER,

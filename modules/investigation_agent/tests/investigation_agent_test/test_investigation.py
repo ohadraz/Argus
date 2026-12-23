@@ -23,6 +23,7 @@ import pytest
 from agent_runtime import (
     RETRIEVED_TEXT_IS_DATA,
     Ask,
+    Budget,
     Conversations,
     ModelDidNotAnswer,
     ModelPolicy,
@@ -71,7 +72,6 @@ from incident_events import (
     RetrievalUnanswered,
 )
 from investigation_agent import Findings, investigate
-from investigation_agent.budget import Budget
 from investigation_agent.investigation import BRIEF
 from investigation_agent.opening import OpeningMessage
 from investigation_agent.retrieval import (

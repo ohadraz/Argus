@@ -12,7 +12,7 @@ import hmac
 import json
 from typing import Final
 
-from oncall_source.platform import Delivery
+from oncall_source import Delivery
 
 # Where this double's signature travels: a header no platform sends, so a
 # delivery signed for another platform is unsigned here.

@@ -27,7 +27,7 @@ from core import utc_now
 from core.models import Alert, IncidentStatus
 from core.stored import SHIPPED
 from incident_events import AlertAcknowledged, IncidentEvent, StatusChanged
-from incident_record.following import CHAT_RELAY, events_since, place_for
+from incident_record import CHAT_RELAY, events_since, place_for
 from incident_record.repository import events, incidents
 from postgres import connect_from_env
 from slack_sdk import WebClient

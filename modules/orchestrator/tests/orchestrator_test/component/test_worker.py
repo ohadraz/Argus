@@ -29,7 +29,7 @@ from core.models import Alert, IncidentStatus
 from core.stored import ALERT, SHIPPED, NewerShape
 from core.telemetry import ARGUS_INCIDENT_ID, ARGUS_RUN_ID
 from incident_events import StatusChanged
-from incident_record.ending import EndedByAPerson, ended_by_a_person_via
+from incident_record import EndedByAPerson, ended_by_a_person_via
 from incident_record.repository import events, hypotheses, incidents, runs, taken_actions
 from mitigation_contract import (
     RESTART_SERVICE,

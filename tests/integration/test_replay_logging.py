@@ -29,7 +29,7 @@ from core import utc_now
 from core.models import Alert
 from core.replay import CallType, ReplayEntry
 from evidence_contract import EvidenceWindows
-from incident_record.publishing import calls_into
+from incident_record import calls_into
 from incident_record.repository import incidents, replay
 from investigation_agent import InvestigationSettings, investigate
 from llm_anthropic import AnthropicSettings

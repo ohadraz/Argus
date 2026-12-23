@@ -24,7 +24,7 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, eventually
 from core.models import IncidentStatus
 from incident_events import ActionTaken, VerdictReached
-from incident_record.repository import incidents
+from incident_record import incident_reads_on
 from mitigation_contract import REVERT_FEATURE_FLAG, ActionType, Verdict
 
 from tests.e2e.framework.argus import (
@@ -119,7 +119,7 @@ def _the_incident_did_not_end_mitigated() -> Assertion[httpx2.Response]:
         incident_id = incident_id_from(response)
 
         with psycopg.connect(DATABASE_URL) as conn:
-            incident = incidents.get(conn, incident_id)
+            incident = incident_reads_on(conn).incident(incident_id)
 
         if incident is None:
             raise AssertionError(f"No incident found with id [{incident_id}].")

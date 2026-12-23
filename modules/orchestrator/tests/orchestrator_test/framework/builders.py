@@ -17,7 +17,7 @@ from evidence_contract import (
     RecordedPlacement,
     ServiceDependency,
 )
-from incident_record.ending import EndedByAPerson
+from incident_record import EndedByAPerson
 from investigation_contract import (
     EstablishedOnset,
     Evidence,

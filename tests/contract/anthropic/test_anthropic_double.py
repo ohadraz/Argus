@@ -24,7 +24,7 @@ from anthropic.types import ToolParam
 from anthropic_double.server import DEFAULT_BASE_URL
 from anthropic_double.streaming import SSE_MEDIA_TYPE, from_stream
 from argus_testkit import Assertion, Scenario, all_of, calling
-from investigation_agent.tools import investigator_tools
+from investigation_agent import investigator_tools
 from llm_anthropic import (
     ADDITIONAL_PROPERTIES_KEY,
     CONTENT_KEY,

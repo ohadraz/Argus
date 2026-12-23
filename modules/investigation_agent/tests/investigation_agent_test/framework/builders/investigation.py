@@ -13,7 +13,7 @@ from collections.abc import Callable
 from typing import NamedTuple
 from unittest.mock import Mock, create_autospec
 
-from agent_runtime import Conversation, Conversations, ModelPolicy, ToolDefinition
+from agent_runtime import Budget, Conversation, Conversations, ModelPolicy, ToolDefinition
 from argus_testkit import dont_care_sleep, raising, returning
 from conversation_contract import Leads, no_leads
 from core import new_id
@@ -29,7 +29,7 @@ from evidence_contract import (
 )
 from incident_events import Publisher, nobody
 from investigation_agent import Findings, Reading, investigate
-from investigation_agent.budget import Budget, InvestigationSettings
+from investigation_agent.budget import InvestigationSettings
 from investigation_agent.opening import OpeningMessage, the_opening_message
 from investigation_agent.retrieval import (
     ChangeFetcher,

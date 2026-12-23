@@ -31,8 +31,7 @@ from incident_events import (
     LeadWeighed,
     PostmortemWritten,
 )
-from incident_memory import VERDICTS_THAT_JUDGE_AN_ACTION, RememberedIncident
-from incident_memory import file as file_for_memory
+from incident_memory import VERDICTS_THAT_JUDGE_AN_ACTION, RememberedIncident, file_a_memory
 from incident_record import (
     PublisherFor,
     incident_reads_over,
@@ -231,7 +230,7 @@ class Records:
         is filled from these rows by a process of its own.
         """
         with self._connections() as work:
-            file_for_memory(work, record)
+            file_a_memory(work, record)
 
     def weighing(self, lead: ThreadMessage, /) -> None:
         """Keeps what the Investigator made of a lead, then says so.

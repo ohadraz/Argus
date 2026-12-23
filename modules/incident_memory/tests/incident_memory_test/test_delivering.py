@@ -31,7 +31,7 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from incident_memory.delivering import Pass, deliver_forever, deliver_on, holding_the_delivery
-from incident_memory.filing import file, get_undelivered
+from incident_memory.filing import file_a_memory, get_undelivered
 from postgres import connect_from_env
 from vector_store_qdrant.indexing import QdrantIndex
 
@@ -85,7 +85,7 @@ def test_a_parked_record_is_not_marked_delivered(
     Scenario() \
         .given(
             calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
-            calling(lambda: file(records, a_remembered_incident(SOME_INCIDENT))),
+            calling(lambda: file_a_memory(records, a_remembered_incident(SOME_INCIDENT))),
             calling(lambda: filed_unreadable(records, SOME_INCIDENT)),
             calling(lambda: deliver_on(records, a_keeper_in(store), deliverer=SOME_DELIVERER,
                                        embedded_with=SOME_EMBEDDING_MODEL))

@@ -69,7 +69,7 @@ class UnreadableRecord:
     unreadable: Unreadable
 
 
-def file(work: UnitOfWork, record: RememberedIncident) -> None:
+def file_a_memory(work: UnitOfWork, record: RememberedIncident) -> None:
     """Files what this incident tried, for the store to be given.
 
     One row per incident, so a walk that was resumed files over its own record

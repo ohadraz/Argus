@@ -26,7 +26,7 @@ import httpx2
 import psycopg
 from argus_testkit import Assertion
 from deployment_platform.argocd import AUTOMATED, ENABLED, SPEC, SYNC_POLICY
-from incident_record.repository import events
+from incident_record import incident_reads_on
 
 from tests.e2e.framework.argus import (
     DATABASE_URL,
@@ -190,7 +190,7 @@ def the_shops_window() -> list[dict[str, Any]]:
 def the_incidents_events(incident_id: str) -> list[Any]:
     """Everything the walk published for one incident, in the order it happened."""
     with psycopg.connect(DATABASE_URL) as conn:
-        return events.get_by_incident(conn, incident_id)
+        return incident_reads_on(conn).account(incident_id)
 
 
 def the_middle_of(figures: Iterable[float]) -> float:

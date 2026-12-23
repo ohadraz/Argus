@@ -38,8 +38,13 @@ from core.models import (
 )
 from incident_record.repository import incidents, references
 from mcp_transport import McpClient
-from oncall_source import Acknowledgement, OnCallUnavailable, ReportedIncident
-from oncall_source.platform import OnCallPlatform, PagedIncident
+from oncall_source import (
+    Acknowledgement,
+    OnCallPlatform,
+    OnCallUnavailable,
+    PagedIncident,
+    ReportedIncident,
+)
 from orchestrator.sources import CostSettings, the_real_sources
 from postgres import connect_from_env
 from postmortem_writing import EngagementAnswer, NotPaged, Sources

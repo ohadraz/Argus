@@ -54,7 +54,7 @@ from read_mcp_server.meaning import IndexUnreachable
 from read_mcp_server.placements import PlacementUnreadable
 from read_mcp_server.rollouts import RolloutUnreadable
 from read_mcp_server.server import build_server
-from repository_index.building import IndexSettings
+from repository_index import IndexSettings
 from service_register import RegistryUnavailable, ServiceRegister
 from target_repository import CodeSearch, RepositorySettings
 

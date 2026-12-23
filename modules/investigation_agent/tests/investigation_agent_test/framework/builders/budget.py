@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from investigation_agent.budget import Budget
+from agent_runtime import Budget
 
 ROOM_TO_SPARE_IN_TOOL_CALLS = 99
 ROOM_TO_SPARE_IN_TOKENS = 1_000_000

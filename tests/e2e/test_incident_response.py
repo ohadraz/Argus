@@ -25,7 +25,7 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from argus_testkit.assertions import eventually
 from core import utc_now
-from incident_record.repository import postmortems
+from incident_record import incident_reads_on
 from postmortem_contract import Postmortem
 
 from tests.e2e.framework.argus import (
@@ -147,7 +147,7 @@ def _the_responders_were_counted(expected: int) -> Assertion[httpx2.Response]:
 
 def _the_postmortem_for(incident_id: str) -> Postmortem:
     with psycopg.connect(DATABASE_URL) as conn:
-        postmortem = postmortems.get_by_incident(conn, incident_id)
+        postmortem = incident_reads_on(conn).postmortem(incident_id)
 
     if postmortem is None:
         raise AssertionError(f"No postmortem exists for incident [{incident_id}].")

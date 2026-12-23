@@ -19,7 +19,7 @@ from functools import partial
 
 from apps.write_mcp import main
 from core import Fence
-from write_mcp_server.fencing import HoldForAChange
+from write_mcp_server import HoldForAChange
 
 THE_RUN_HELD = Fence(run_id="6f1c1d2e-0000-4000-8000-000000000001", epoch=3)
 

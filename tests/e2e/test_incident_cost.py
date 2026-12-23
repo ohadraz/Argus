@@ -28,7 +28,7 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from argus_testkit.assertions import eventually
 from incident_cost import EXCHANGE_RATE_ASSUMPTION_LABEL
-from incident_record.repository import postmortems
+from incident_record import incident_reads_on
 
 from tests.e2e.framework.argus import (
     DATABASE_URL,
@@ -90,7 +90,7 @@ def _the_postmortem_estimates_a_loss() -> Assertion[httpx2.Response]:
         incident_id = incident_id_from(response)
 
         with psycopg.connect(DATABASE_URL) as conn:
-            postmortem = postmortems.get_by_incident(conn, incident_id)
+            postmortem = incident_reads_on(conn).postmortem(incident_id)
 
         if postmortem is None:
             raise AssertionError(f"No postmortem exists for incident [{incident_id}].")
@@ -124,7 +124,7 @@ def _the_conversion_was_disclosed() -> Assertion[httpx2.Response]:
         incident_id = incident_id_from(response)
 
         with psycopg.connect(DATABASE_URL) as conn:
-            postmortem = postmortems.get_by_incident(conn, incident_id)
+            postmortem = incident_reads_on(conn).postmortem(incident_id)
 
         if postmortem is None:
             raise AssertionError(f"No postmortem exists for incident [{incident_id}].")

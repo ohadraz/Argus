@@ -48,11 +48,11 @@ from push_source.github import (
     SIGNATURE_PREFIX,
     GitHubPushSettings,
 )
-from repository_index.building import IndexSettings
+from repository_index import IndexSettings
 from repository_index.records import RepositoryIndex
 from repository_index.records import get as the_index_recorded_for
 from target_repository import RepositorySettings
-from web_app.pushes import BRANCH_REF_PREFIX
+from web_app import BRANCH_REF_PREFIX
 
 from tests.e2e.framework.argus import (
     ARGUS_WEB_BASE_URL,

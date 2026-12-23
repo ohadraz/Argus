@@ -25,13 +25,13 @@ from pathlib import Path
 import pytest
 from agent_runtime import ToolDefinition
 from argus_testkit import Assertion, Scenario
-from investigation_agent.tools import (
+from investigation_agent import (
     DEPENDENCIES_TOOL,
     DEPLOYMENT_DIFF_TOOL,
     READ_TIER_HELD,
+    REVISION_ARG,
     ROLLOUT_TOOL,
 )
-from investigation_agent.tools.deployments import REVISION_ARG
 from llm_anthropic import to_tool
 
 from tests.framework.read_tier import what_the_read_tier_offers

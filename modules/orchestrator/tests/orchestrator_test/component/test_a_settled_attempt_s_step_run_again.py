@@ -34,11 +34,18 @@ from incident_events import (
     StepRunAgain,
     VerdictReached,
 )
-from incident_record import AttemptsOnRecord
-from incident_record.publishing import events_into, events_into_connection
+from incident_record import AttemptsOnRecord, events_into, events_into_connection
 from incident_record.repository import events, hypotheses, incidents
 from investigation_contract import FailureMode, Hypothesis
-from mitigation import Attempts, Resuming, ports
+from mitigation import (
+    Attempts,
+    Resuming,
+    SettleTheRefutation,
+    StillArgusS,
+    TakeAction,
+    WatchWhatWasPerformed,
+    WhetherItWasMade,
+)
 from mitigation_contract import FlagUndo, Outcome, RevertFeatureFlag, Undone, Verdict
 from orchestrator.records import Records
 from orchestrator.walk.discarding import discarding_the_interrupted_step
@@ -72,7 +79,9 @@ DONT_CARE_STEP_NAME: Final = "mitigation"
 
 
 @pytest.mark.component
-def test_a_settled_attempt_s_step_run_again_keeps_what_the_attempt_did_and_reached() -> None:
+def test_a_settled_attempt_s_step_run_again_keeps_what_the_attempt_did_and_reached(
+    a_clean_database: None
+) -> None:
     the_incident = _an_incident_reverting_a_flag()
     the_look = _a_look_at_the_service(the_incident)
     take = _an_agent_putting_its_refuted_change_back(the_look)
@@ -97,7 +106,9 @@ def test_a_settled_attempt_s_step_run_again_keeps_what_the_attempt_did_and_reach
 
 
 @pytest.mark.component
-def test_a_step_run_again_owing_its_put_back_keeps_the_looks_that_refuted_the_change() -> None:
+def test_a_step_run_again_owing_its_put_back_keeps_the_looks_that_refuted_the_change(
+    a_clean_database: None
+) -> None:
     # Not watched again, so nothing would say the looks a second time: they are
     # the account's only record of what the service did after the change.
     the_incident = _an_incident_reverting_a_flag()
@@ -144,7 +155,7 @@ def _an_agent_putting_its_refuted_change_back(look: RecoveryChecked) -> MagicMoc
 
         return THE_REFUTATION
 
-    take = cast(MagicMock, create_autospec(ports.TakeAction, instance=True))
+    take = cast(MagicMock, create_autospec(TakeAction, instance=True))
     take.side_effect = taking
 
     return take
@@ -152,10 +163,10 @@ def _an_agent_putting_its_refuted_change_back(look: RecoveryChecked) -> MagicMoc
 
 def _an_estate_that_puts_the_change_back() -> Resuming:
     return Resuming(
-        whether_it_was_made=create_autospec(ports.WhetherItWasMade, instance=True),
-        still_argus_s=create_autospec(ports.StillArgusS, instance=True),
-        watch=create_autospec(ports.WatchWhatWasPerformed, instance=True),
-        settle=create_autospec(ports.SettleTheRefutation, instance=True,
+        whether_it_was_made=create_autospec(WhetherItWasMade, instance=True),
+        still_argus_s=create_autospec(StillArgusS, instance=True),
+        watch=create_autospec(WatchWhatWasPerformed, instance=True),
+        settle=create_autospec(SettleTheRefutation, instance=True,
                                return_value=THE_REFUTATION),
         metrics_window=DONT_CARE_METRICS_WINDOW
     )
@@ -171,7 +182,7 @@ def _an_agent_dying_with_its_put_back_owed(look: RecoveryChecked) -> MagicMock:
 
         raise RuntimeError("the worker died")
 
-    take = cast(MagicMock, create_autospec(ports.TakeAction, instance=True))
+    take = cast(MagicMock, create_autospec(TakeAction, instance=True))
     take.side_effect = taking
 
     return take

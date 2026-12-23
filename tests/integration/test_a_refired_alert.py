@@ -57,13 +57,12 @@ from core import utc_now
 from core.models import NOTIFICATION_KEY, IncidentStatus
 from fastapi.testclient import TestClient
 from incident_record.repository import incidents, references
-from oncall_source import ReportedIncident
+from oncall_source import OnCallPlatform, ReportedIncident, ResolvedByAPerson
 from oncall_source.pagerduty_settings import PagerDutyDeliverySettings
-from oncall_source.platform import OnCallPlatform, ResolvedByAPerson
 from postgres import DatabaseSettings, connect_from_env
 from push_source.github import GitHubPushSettings
 from target_repository import RepositorySettings
-from web_app.app import oncall_platform_of
+from web_app import oncall_platform_of
 
 from tests.framework.grafana import (
     ENDS_AT,

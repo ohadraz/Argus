@@ -44,7 +44,7 @@ from core.models import IncidentStatus
 from fix_contract import FixOutcome
 from github_double.server import DEFAULT_BASE_URL as GITHUB_DOUBLE_BASE_URL
 from incident_events import FixAttempted
-from incident_record.repository import events
+from incident_record import incident_reads_on
 from target_repository import RepositorySettings
 
 from tests.e2e.framework.argus import (
@@ -209,7 +209,7 @@ def _the_fix_attempted_on(incident_id: str) -> FixAttempted:
     incident ended up reporting is what a reader is shown.
     """
     with psycopg.connect(DATABASE_URL) as conn:
-        published = events.get_by_incident(conn, incident_id)
+        published = incident_reads_on(conn).account(incident_id)
 
     attempts = [event for event in published if isinstance(event, FixAttempted)]
 

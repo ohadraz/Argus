@@ -21,15 +21,17 @@ from collections.abc import Iterable, Mapping
 from typing import Final
 
 from core.models import Lifespan
-from oncall_source import Acknowledgement, OnCallUnavailable, ReportedIncident
-from oncall_source.platform import (
+from oncall_source import (
+    Acknowledgement,
     Delivery,
     Irrelevant,
     Merged,
     OnCallDeliveryUnreadable,
     OnCallDeliveryUnverified,
+    OnCallUnavailable,
     PagedIncident,
     Reopened,
+    ReportedIncident,
     ResolvedByAPerson,
     ResolvedWithoutAPerson,
 )

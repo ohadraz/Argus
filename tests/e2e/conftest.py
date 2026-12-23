@@ -16,9 +16,8 @@ import httpx2
 import pytest
 from anthropic_double.server import DEFAULT_BASE_URL as ANTHROPIC_DOUBLE_BASE_URL
 from github_double.server import DEFAULT_BASE_URL as GITHUB_DOUBLE_BASE_URL
-from incident_record.repository import incidents
-from incident_record.repository.runs import RunState
-from postgres import connect_from_env
+from incident_record import incidents_on_show_on
+from postgres import RunState, connect_from_env
 from slack_double.server import DEFAULT_BASE_URL as SLACK_DOUBLE_BASE_URL
 from target_repository import RepositorySettings
 
@@ -268,7 +267,7 @@ def _every_live_incident_was_withdrawn() -> None:
     with connect_from_env() as conn:
         live = [
             incident
-            for incident in incidents.get_recent(conn)
+            for incident in incidents_on_show_on(conn).recent()
             if not incident.status.is_terminal()
         ]
 

@@ -38,15 +38,15 @@ from argus_testkit.assertions import Assertion, at_least
 from argus_testkit.scenario import Scenario
 from core import parse_iso
 from llm_anthropic import AnthropicSettings, to_tool
-from message_intent.answering import (
+from message_intent import (
     ANSWERING_BRIEF,
     SUBMIT_ANSWER,
     THE_RECORD_IS_SILENT,
+    IntentSettings,
     answer,
     answering_policy,
     the_question_asked,
 )
-from message_intent.settings import IntentSettings
 from narration import NarrationLine, said_as_a_time
 
 from tests.framework.models import the_configured_models

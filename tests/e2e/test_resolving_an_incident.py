@@ -44,7 +44,7 @@ from conversation_contract import Report, ReportChannel
 from core import utc_now
 from core.models import IncidentStatus
 from incident_events import FixAttempted, StatusChanged
-from incident_record.repository import events
+from incident_record import incident_reads_on
 
 from tests.e2e.framework.argus import (
     ARGUS_WEB_BASE_URL,
@@ -361,7 +361,7 @@ def _the_account_says_it_was_resolved(expected: Report) -> Assertion[httpx2.Resp
         incident_id = incident_id_from(response)
 
         with psycopg.connect(DATABASE_URL) as conn:
-            recorded = events.get_by_incident(conn, incident_id)
+            recorded = incident_reads_on(conn).account(incident_id)
 
         reported = [event.reported for event in recorded
                     if isinstance(event, StatusChanged)
@@ -383,7 +383,7 @@ def _no_fix_was_looked_for() -> Assertion[httpx2.Response]:
         incident_id = incident_id_from(response)
 
         with psycopg.connect(DATABASE_URL) as conn:
-            recorded = events.get_by_incident(conn, incident_id)
+            recorded = incident_reads_on(conn).account(incident_id)
 
         attempts = [event for event in recorded if isinstance(event, FixAttempted)]
 

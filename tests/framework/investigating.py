@@ -30,7 +30,7 @@ from evidence_contract import (
     RolloutAccount,
     ServiceDependency,
 )
-from investigation_agent.tools import READ_TIER_HELD
+from investigation_agent import READ_TIER_HELD
 
 from tests.framework.read_tier import what_the_read_tier_offers
 

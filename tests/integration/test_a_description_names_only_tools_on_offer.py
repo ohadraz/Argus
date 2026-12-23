@@ -20,11 +20,10 @@ import re
 import pytest
 from agent_runtime import ToolDefinition
 from argus_testkit import Assertion, Scenario
-from codefix_agent.tools import READ_TIER_HELD as CODE_FIX_HELD
-from codefix_agent.tools import tools_for
-from investigation_agent.tools import READ_TIER_HELD as INVESTIGATOR_HELD
-from investigation_agent.tools import investigator_tools
-from investigation_agent.tools.weighing import weigh_lead_tool
+from codefix_agent import READ_TIER_HELD as CODE_FIX_HELD
+from codefix_agent import tools_for
+from investigation_agent import READ_TIER_HELD as INVESTIGATOR_HELD
+from investigation_agent import investigator_tools, weigh_lead_tool
 from target_repository import CodeSearch
 
 from tests.framework.read_tier import every_tool_the_read_tier_lists, what_the_read_tier_offers

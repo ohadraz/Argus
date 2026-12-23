@@ -53,7 +53,7 @@ from chat_platform.slack_deliveries import (
 from chat_platform.slack_posting import ACTIONS_BLOCK, BLOCK_TYPE, BUTTON_ELEMENT, ELEMENTS
 from core import utc_now
 from core.models import CHAT_THREAD, the_place_of
-from incident_record.repository import conversation, references
+from incident_record import incident_names_on, incident_reads_on
 
 from tests.e2e.framework.argus import (
     A_POLL_SECONDS,
@@ -130,7 +130,7 @@ def the_thread_of(incident_id: str) -> tuple[str, str]:
 
     while time.monotonic() < deadline:
         with psycopg.connect(DATABASE_URL) as conn:
-            values = references.get_values_for(conn, incident_id, CHAT_THREAD)
+            values = incident_names_on(conn).values_for(incident_id, CHAT_THREAD)
 
         if values:
             return the_place_of(values[0])
@@ -168,7 +168,7 @@ def the_message_became_a_lead(incident_id: str) -> None:
 
     while time.monotonic() < deadline:
         with psycopg.connect(DATABASE_URL) as conn:
-            leads = conversation.get_leads_by_incident(conn, incident_id)
+            leads = incident_reads_on(conn).leads(incident_id)
 
         if leads:
             return

@@ -19,7 +19,7 @@ import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from argus_testkit.assertions import eventually
-from incident_record.repository import postmortems
+from incident_record import incident_reads_on
 from postmortem_contract import ActionItemStatus, Postmortem, TimelineMarker
 from postmortem_writing import (
     ANALYSIS_COMPLETE,
@@ -180,7 +180,7 @@ def _the_postmortem_for(response: httpx2.Response) -> Postmortem:
     incident_id = incident_id_from(response)
 
     with psycopg.connect(DATABASE_URL) as conn:
-        postmortem = postmortems.get_by_incident(conn, incident_id)
+        postmortem = incident_reads_on(conn).postmortem(incident_id)
 
     if postmortem is None:
         raise AssertionError(f"No postmortem exists for incident [{incident_id}].")

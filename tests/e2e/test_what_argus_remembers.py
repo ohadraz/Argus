@@ -24,12 +24,10 @@ from core.embedding import collection_for
 from core.models import IncidentStatus
 from embedding_fastembed import an_embedder
 from incident_events import SimilarIncidentsRecalled
-from incident_memory.recalling import recalled
-from incident_memory.settings import IncidentMemorySettings
-from incident_record.repository import events
+from incident_memory import IncidentMemorySettings, recalled
+from incident_record import incident_reads_on
 from mitigation_contract import Verdict
-from vector_store_qdrant import the_search_at
-from vector_store_qdrant.settings import QdrantSettings
+from vector_store_qdrant import QdrantSettings, the_search_at
 
 from tests.e2e.framework.argus import (
     DATABASE_URL,
@@ -180,7 +178,7 @@ def _the_walk_said_it_recalled(incident_id: str) -> Assertion[httpx2.Response]:
     """
     def assertion(response: httpx2.Response) -> bool:
         with psycopg.connect(DATABASE_URL) as conn:
-            recorded = events.get_by_incident(conn, incident_id_from(response))
+            recorded = incident_reads_on(conn).account(incident_id_from(response))
 
         said = [
             event for event in recorded

@@ -33,7 +33,7 @@ import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, eventually
 from conversation_contract import ThreadMessage
-from incident_record.repository import conversation, postmortems
+from incident_record import incident_reads_on
 from postmortem_contract import PostmortemLead
 
 from tests.e2e.framework.argus import (
@@ -252,7 +252,7 @@ def _the_postmortem_reports_the_lead(written_by: str) -> Assertion[httpx2.Respon
 def _the_lead_reported_in(incident_id: str, lead: ThreadMessage) -> PostmortemLead:
     """The postmortem's line for this lead, found by its words."""
     with psycopg.connect(DATABASE_URL) as conn:
-        postmortem = postmortems.get_by_incident(conn, incident_id)
+        postmortem = incident_reads_on(conn).postmortem(incident_id)
 
     if postmortem is None:
         raise AssertionError(f"No postmortem exists for incident [{incident_id}].")
@@ -271,7 +271,7 @@ def _the_lead_reported_in(incident_id: str, lead: ThreadMessage) -> PostmortemLe
 def _the_one_lead_of(incident_id: str) -> ThreadMessage:
     """The incident's lead, of which each case writes exactly one."""
     with psycopg.connect(DATABASE_URL) as conn:
-        leads = conversation.get_leads_by_incident(conn, incident_id)
+        leads = incident_reads_on(conn).leads(incident_id)
 
     if len(leads) != 1:
         raise AssertionError(

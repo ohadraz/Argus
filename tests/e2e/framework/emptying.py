@@ -18,17 +18,16 @@ import time
 
 from code_host.github import GitHubReads, GitHubReadSettings
 from core.embedding import collection_for
-from incident_memory.filing import UnreadableRecord, get_undelivered
-from incident_memory.settings import IncidentMemorySettings
+from incident_memory import IncidentMemorySettings, UnreadableRecord, get_undelivered
 from mitigation import MitigationSettings
 from postgres import connect_from_env
 from psycopg import sql
 from psycopg.errors import DeadlockDetected, LockNotAvailable
 from qdrant_client import QdrantClient
-from repository_index.building import IndexSettings
+from repository_index import IndexSettings
 from repository_index.records import get as the_index_recorded_for
 from target_repository import CodeSearch, RepositorySettings
-from vector_store_qdrant.settings import QdrantSettings
+from vector_store_qdrant import QdrantSettings
 
 from tests.e2e.framework.argus import INVESTIGATION_TIMEOUT_SECONDS, THE_INDEX_CATCHES_UP_SECONDS
 

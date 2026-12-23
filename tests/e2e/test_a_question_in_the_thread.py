@@ -21,8 +21,8 @@ import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, calling, eventually
 from incident_events import QuestionAnswered
-from incident_record.repository import events
-from message_intent.understanding import COULD_NOT_ANSWER
+from incident_record import incident_reads_on
+from message_intent import COULD_NOT_ANSWER
 
 from tests.e2e.framework.argus import (
     DATABASE_URL,
@@ -102,7 +102,7 @@ def _the_thread_was_told_the_answer() -> Assertion[httpx2.Response]:
         _, thread = the_thread_of(incident_id)
 
         with psycopg.connect(DATABASE_URL) as conn:
-            recorded = events.get_by_incident(conn, incident_id)
+            recorded = incident_reads_on(conn).account(incident_id)
 
         answers = [event.answer for event in recorded if isinstance(event, QuestionAnswered)]
 

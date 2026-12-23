@@ -23,7 +23,7 @@ from core.stored import REMEMBERED_INCIDENT, Shapes, Stored
 from incident_memory.filing import (
     Filed,
     UnreadableRecord,
-    file,
+    file_a_memory,
     get_undelivered,
     give_back_the_delivery,
     hold_the_delivery,
@@ -76,7 +76,7 @@ def test_a_record_filed_waits_to_be_delivered_whole(records: psycopg.Connection)
     Scenario() \
         .given(
             calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
-            calling(lambda: file(records, the_record))
+            calling(lambda: file_a_memory(records, the_record))
         ) \
         .when(lambda: get_undelivered(records, ENOUGH_ROOM_FOR_THEM_ALL,
                                       deliverer=SOME_DELIVERER,
@@ -94,10 +94,10 @@ def test_the_same_record_filed_again_is_not_a_new_version(records: psycopg.Conne
     Scenario() \
         .given(
             calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
-            calling(lambda: file(records, the_record)),
+            calling(lambda: file_a_memory(records, the_record)),
             calling(lambda: record_delivered(records, SOME_INCIDENT, version=1,
                                              embedded_with=SOME_EMBEDDING_MODEL)),
-            calling(lambda: file(records, the_record))
+            calling(lambda: file_a_memory(records, the_record))
         ) \
         .when(lambda: get_undelivered(records, ENOUGH_ROOM_FOR_THEM_ALL,
                                       deliverer=SOME_DELIVERER,
@@ -115,10 +115,10 @@ def test_a_record_that_changed_is_a_new_version(records: psycopg.Connection) -> 
     Scenario() \
         .given(
             calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
-            calling(lambda: file(records, what_it_said_first)),
+            calling(lambda: file_a_memory(records, what_it_said_first)),
             calling(lambda: record_delivered(records, SOME_INCIDENT, version=1,
                                              embedded_with=SOME_EMBEDDING_MODEL)),
-            calling(lambda: file(records, what_it_says_now))
+            calling(lambda: file_a_memory(records, what_it_says_now))
         ) \
         .when(lambda: get_undelivered(records, ENOUGH_ROOM_FOR_THEM_ALL,
                                       deliverer=SOME_DELIVERER,
@@ -131,8 +131,8 @@ def test_a_record_delivered_at_its_version_waits_no_longer(records: psycopg.Conn
     Scenario() \
         .given(
             calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
-            calling(lambda: file(records, _a_record_trying("new-checkout-flow",
-                                                           Verdict.REFUTED))),
+            calling(lambda: file_a_memory(records, _a_record_trying("new-checkout-flow",
+                                                                    Verdict.REFUTED))),
             calling(lambda: record_delivered(records, SOME_INCIDENT, version=1,
                                              embedded_with=SOME_EMBEDDING_MODEL))
         ) \
@@ -154,9 +154,9 @@ def test_a_delivery_of_an_older_version_leaves_the_newer_one_waiting(
     Scenario() \
         .given(
             calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
-            calling(lambda: file(records, _a_record_trying("new-checkout-flow",
-                                                           Verdict.REFUTED))),
-            calling(lambda: file(records, what_it_says_now)),
+            calling(lambda: file_a_memory(records, _a_record_trying("new-checkout-flow",
+                                                                    Verdict.REFUTED))),
+            calling(lambda: file_a_memory(records, what_it_says_now)),
             calling(lambda: record_delivered(records, SOME_INCIDENT, version=1,
                                              embedded_with=SOME_EMBEDDING_MODEL))
         ) \
@@ -177,10 +177,10 @@ def test_a_late_mark_for_an_older_version_moves_nothing_back(
     Scenario() \
         .given(
             calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
-            calling(lambda: file(records, _a_record_trying("new-checkout-flow",
-                                                           Verdict.REFUTED))),
-            calling(lambda: file(records, _a_record_trying("new-checkout-flow",
-                                                           Verdict.CONFIRMED))),
+            calling(lambda: file_a_memory(records, _a_record_trying("new-checkout-flow",
+                                                                    Verdict.REFUTED))),
+            calling(lambda: file_a_memory(records, _a_record_trying("new-checkout-flow",
+                                                                    Verdict.CONFIRMED))),
             calling(lambda: record_delivered(records, SOME_INCIDENT, version=2,
                                              embedded_with=SOME_EMBEDDING_MODEL)),
             calling(lambda: record_delivered(records, SOME_INCIDENT, version=1,
@@ -204,7 +204,7 @@ def test_a_record_another_embedding_model_holds_waits_for_this_ones(
     Scenario() \
         .given(
             calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
-            calling(lambda: file(records, the_record)),
+            calling(lambda: file_a_memory(records, the_record)),
             calling(lambda: record_delivered(records, SOME_INCIDENT, version=1,
                                              embedded_with=ANOTHER_EMBEDDING_MODEL))
         ) \
@@ -224,10 +224,10 @@ def test_a_mark_for_another_embedding_model_moves_this_ones_nowhere(
     Scenario() \
         .given(
             calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
-            calling(lambda: file(records, _a_record_trying("new-checkout-flow",
-                                                           Verdict.REFUTED))),
-            calling(lambda: file(records, _a_record_trying("new-checkout-flow",
-                                                           Verdict.CONFIRMED))),
+            calling(lambda: file_a_memory(records, _a_record_trying("new-checkout-flow",
+                                                                    Verdict.REFUTED))),
+            calling(lambda: file_a_memory(records, _a_record_trying("new-checkout-flow",
+                                                                    Verdict.CONFIRMED))),
             calling(lambda: record_delivered(records, SOME_INCIDENT, version=2,
                                              embedded_with=SOME_EMBEDDING_MODEL)),
             calling(lambda: record_delivered(records, SOME_INCIDENT, version=1,
@@ -254,8 +254,8 @@ def test_the_oldest_filing_is_handed_over_first(records: psycopg.Connection) -> 
         .given(
             calling(lambda: an_incident_on_record(records, filed_first)),
             calling(lambda: an_incident_on_record(records, filed_second)),
-            calling(lambda: file(records, a_remembered_incident(filed_first))),
-            calling(lambda: file(records, a_remembered_incident(filed_second)))
+            calling(lambda: file_a_memory(records, a_remembered_incident(filed_first))),
+            calling(lambda: file_a_memory(records, a_remembered_incident(filed_second)))
         ) \
         .when(lambda: get_undelivered(records, room_for_one,
                                       deliverer=SOME_DELIVERER,
@@ -295,11 +295,11 @@ def test_a_record_filed_again_in_another_shape_is_a_new_version(
     Scenario() \
         .given(
             calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
-            calling(lambda: file(records, the_record)),
+            calling(lambda: file_a_memory(records, the_record)),
             calling(lambda: record_delivered(records, SOME_INCIDENT, version=1,
                                              embedded_with=SOME_EMBEDDING_MODEL)),
             calling(lambda: filed_by_a_newer_release(records, SOME_INCIDENT)),
-            calling(lambda: file(records, the_record))
+            calling(lambda: file_a_memory(records, the_record))
         ) \
         .when(lambda: get_undelivered(records, ENOUGH_ROOM_FOR_THEM_ALL,
                                       deliverer=SOME_DELIVERER,
@@ -317,7 +317,7 @@ def test_a_record_a_newer_release_filed_waits_for_a_deliverer_that_knows_it(
     Scenario() \
         .given(
             calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
-            calling(lambda: file(records, a_remembered_incident(SOME_INCIDENT))),
+            calling(lambda: file_a_memory(records, a_remembered_incident(SOME_INCIDENT))),
             calling(lambda: filed_by_a_newer_release(records, SOME_INCIDENT))
         ) \
         .when(lambda: get_undelivered(records, ENOUGH_ROOM_FOR_THEM_ALL,
@@ -338,7 +338,7 @@ def test_a_record_in_an_older_shape_is_brought_up_before_it_is_handed_over(
     Scenario() \
         .given(
             calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
-            calling(lambda: file(records, the_record))
+            calling(lambda: file_a_memory(records, the_record))
         ) \
         .when(lambda: get_undelivered(records, ENOUGH_ROOM_FOR_THEM_ALL,
                                       deliverer=SOME_DELIVERER,
@@ -359,7 +359,7 @@ def test_a_record_that_cannot_be_read_is_handed_over_as_what_stopped_it(
     Scenario() \
         .given(
             calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
-            calling(lambda: file(records, a_remembered_incident(SOME_INCIDENT))),
+            calling(lambda: file_a_memory(records, a_remembered_incident(SOME_INCIDENT))),
             calling(lambda: filed_unreadable(records, SOME_INCIDENT))
         ) \
         .when(lambda: get_undelivered(records, ENOUGH_ROOM_FOR_THEM_ALL,
@@ -375,7 +375,7 @@ def test_a_record_this_deliverer_parked_waits_no_longer_for_it(
     Scenario() \
         .given(
             calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
-            calling(lambda: file(records, a_remembered_incident(SOME_INCIDENT))),
+            calling(lambda: file_a_memory(records, a_remembered_incident(SOME_INCIDENT))),
             calling(lambda: park(records, SOME_INCIDENT, SOME_DELIVERER))
         ) \
         .when(lambda: get_undelivered(records, ENOUGH_ROOM_FOR_THEM_ALL,
@@ -396,7 +396,7 @@ def test_a_record_another_deliverer_parked_waits_for_this_one(
     Scenario() \
         .given(
             calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
-            calling(lambda: file(records, the_record)),
+            calling(lambda: file_a_memory(records, the_record)),
             calling(lambda: park(records, SOME_INCIDENT, ANOTHER_DELIVERER))
         ) \
         .when(lambda: get_undelivered(records, ENOUGH_ROOM_FOR_THEM_ALL,
@@ -414,10 +414,10 @@ def test_a_parked_record_filed_again_waits_again(records: psycopg.Connection) ->
     Scenario() \
         .given(
             calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
-            calling(lambda: file(records, _a_record_trying("new-checkout-flow",
-                                                           Verdict.REFUTED))),
+            calling(lambda: file_a_memory(records, _a_record_trying("new-checkout-flow",
+                                                                    Verdict.REFUTED))),
             calling(lambda: park(records, SOME_INCIDENT, SOME_DELIVERER)),
-            calling(lambda: file(records, what_it_says_now))
+            calling(lambda: file_a_memory(records, what_it_says_now))
         ) \
         .when(lambda: get_undelivered(records, ENOUGH_ROOM_FOR_THEM_ALL,
                                       deliverer=SOME_DELIVERER,
@@ -597,7 +597,7 @@ def _filed_for(claim: Fence, record: RememberedIncident) -> None:
     """Files `record` on a connection fenced with `claim`, as a worker's is."""
     with connect_from_env() as the_walks:
         fence(the_walks, claim)
-        file(the_walks, record)
+        file_a_memory(the_walks, record)
 
 
 def _the_run_was_lost() -> Assertion[Exception | None]:

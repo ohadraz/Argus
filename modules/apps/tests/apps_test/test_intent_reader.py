@@ -13,8 +13,7 @@ from agent_runtime import ModelPolicy, Reasoning
 from apps.intent_reader import the_models_for
 from argus_testkit import Assertion, Scenario, all_of, as_handed
 from llm_anthropic import AnthropicProvider, AnthropicSettings
-from message_intent.answering import answering_policy
-from message_intent.settings import IntentSettings
+from message_intent import IntentSettings, answering_policy
 
 # Where this process's model is reached, and which model and effort each of the
 # Intent Reader's two calls asks - none of them the defaults, and no two alike,

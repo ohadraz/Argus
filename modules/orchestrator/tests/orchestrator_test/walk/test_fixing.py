@@ -30,7 +30,7 @@ from argus_testkit import (
     calling,
     one_record_was_logged,
 )
-from codefix_agent.proposing import FixDeclined, FixNotAnswered, FixNotProposed, FixStopped
+from codefix_agent import FixDeclined, FixNotAnswered, FixNotProposed, FixStopped
 from conversation_contract import Leads, ThreadMessage, no_leads
 from core import RunLost
 from core.models import Alert, IncidentStatus

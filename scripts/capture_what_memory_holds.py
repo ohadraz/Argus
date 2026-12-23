@@ -48,7 +48,7 @@ from typing import Any
 import httpx
 import psycopg
 from incident_memory import VERDICTS_THAT_JUDGE_AN_ACTION, what_it_looked_like
-from incident_record.repository import hypotheses, incidents
+from incident_record import incident_reads_on
 from postgres import DatabaseSettings
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -136,7 +136,7 @@ def _one_look(database: str, seen: dict[str, Seen]) -> bool:
 
         for incident_id in ids:
             if incident_id not in seen:
-                incident = incidents.get(conn, incident_id)
+                incident = incident_reads_on(conn).incident(incident_id)
 
                 if incident is None:
                     continue
@@ -186,14 +186,14 @@ def _the_rounds_kept(conn: psycopg.Connection[Any], kept: Seen) -> bool:
     since numbers count across rounds. The alert is read again for each, which
     is cheap and keeps the text exactly what the walk built.
     """
-    incident = incidents.get(conn, kept.incident_id)
+    incident = incident_reads_on(conn).incident(kept.incident_id)
 
     if incident is None:
         return False
 
     changed = False
 
-    for candidate in hypotheses.get_all_by_incident(conn, kept.incident_id):
+    for candidate in incident_reads_on(conn).candidates(kept.incident_id):
         if candidate.rank == 1 and candidate.number not in kept.queries:
             kept.queries[candidate.number] = Query(
                 number=candidate.number,

@@ -56,7 +56,7 @@ from conversation_contract import Meaning
 from core import utc_now
 from core.models import a_chat_message
 from incident_events import PersonWrote
-from incident_record.repository import events
+from incident_record import incident_reads_on
 from llm_anthropic import TOOL_USE_TYPE, AnthropicProvider, AnthropicSettings
 from message_intent import IntentSettings, answer, answering_policy, classify
 from narration import NarrationLine, build_narration
@@ -159,7 +159,7 @@ def _the_timeline_of(incident_id: str, message: str) -> list[NarrationLine]:
     """The incident's timeline, read as the intent reader reads it when it
     answers: the record's events, then the message as it would be filed."""
     with open_pool(DatabaseSettings()) as pool, pool.connection() as conn:
-        recorded = events.get_by_incident(conn, incident_id)
+        recorded = incident_reads_on(conn).account(incident_id)
 
     if not recorded:
         sys.exit(f"The record holds nothing for incident [{incident_id}], so there "

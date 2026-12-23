@@ -65,7 +65,7 @@ from incident_events import (
     RetrievalUnanswered,
     SimilarIncidentsRecalled,
 )
-from incident_memory.records import RememberedIncident
+from incident_memory import RememberedIncident
 from incident_record import IsStillWanted
 from investigation_contract import (
     Disproof,

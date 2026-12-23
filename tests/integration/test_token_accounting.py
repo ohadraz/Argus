@@ -30,10 +30,9 @@ from argus_testkit import Assertion, Scenario, all_of, calling
 from core import utc_now
 from core.models import Alert
 from evidence_contract import EvidenceWindows
-from incident_record.publishing import calls_into
+from incident_record import calls_into
 from incident_record.repository import incidents, replay
-from investigation_agent import investigate
-from investigation_agent.budget import InvestigationSettings, a_budget_for
+from investigation_agent import InvestigationSettings, a_budget_for, investigate
 from llm_anthropic import AnthropicSettings
 from postgres import DatabaseSettings, connect_from_env
 

@@ -25,6 +25,7 @@ from argus_testkit import as_handed
 from argus_testkit.assertions import Assertion, all_of, an_error_was_raised
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting
+from core.embedding import Embedder
 from core.vector_store import (
     VectorQueryRefused,
     VectorStoreUnavailable,
@@ -39,9 +40,7 @@ from read_mcp_server.meaning import (
     search_repository_by_meaning,
     the_index_notice,
 )
-from repository_index.chunking import Chunk
-from repository_index.indexing import Embedder
-from repository_index.store import Found
+from repository_index import Chunk, Found
 from target_repository import RepositorySettings
 
 THE_COMMIT_DEPLOYED = "77296acf1d2b4e5a6c7d8e9f0a1b2c3d4e5f6a7b"

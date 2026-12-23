@@ -27,11 +27,10 @@ from argus_testkit import Assertion, Scenario, all_of, calling
 from core import utc_now
 from core.models import Alert, IncidentStatus
 from incident_events import ActionRefused, nobody
-from incident_record import AttemptsOnRecord, IsStillWanted
-from incident_record.publishing import events_into_connection
+from incident_record import AttemptsOnRecord, IsStillWanted, events_into_connection
 from incident_record.repository import events, hypotheses, incidents, taken_actions
 from investigation_contract import FailureMode, Hypothesis
-from mitigation import Attempts, Resuming, ports
+from mitigation import Attempts, Resuming, TakeAction
 from mitigation_contract import (
     Action,
     ClaimAnswer,
@@ -67,13 +66,15 @@ DONT_CARE_CONFIDENCE: Final = 0.9
 
 
 @pytest.mark.component
-def test_a_change_to_a_flag_another_incident_s_change_holds_escalates_naming_it() -> None:
+def test_a_change_to_a_flag_another_incident_s_change_holds_escalates_naming_it(
+    a_clean_database: None
+) -> None:
     ledger = AttemptsOnRecord(connect_from_env, publisher_for=events_into_connection)
     first_incident_id = _an_incident()
     _a_change_made_to_the_flag_in(first_incident_id, ledger)
     the_second_candidate = _a_candidate_blaming_the_flag(_an_incident())
     second = _an_incident_reverting_the_flag(the_second_candidate)
-    take = cast(MagicMock, create_autospec(ports.TakeAction, instance=True))
+    take = cast(MagicMock, create_autospec(TakeAction, instance=True))
 
     Scenario() \
         .given(
@@ -91,7 +92,9 @@ def test_a_change_to_a_flag_another_incident_s_change_holds_escalates_naming_it(
 
 
 @pytest.mark.integration
-def test_a_subject_whose_change_was_put_back_is_claimed_by_a_third_incident() -> None:
+def test_a_subject_whose_change_was_put_back_is_claimed_by_a_third_incident(
+    a_clean_database: None
+) -> None:
     ledger = AttemptsOnRecord(connect_from_env, publisher_for=events_into_connection)
     first_incident_id = _an_incident()
     the_first_change = _a_change_made_to_the_flag_in(first_incident_id, ledger)
@@ -175,7 +178,7 @@ def _an_incident_reverting_the_flag(candidate: Hypothesis) -> IncidentState:
 
 def _mitigating(state: IncidentState,
                 ledger: AttemptsOnRecord,
-                take: ports.TakeAction) -> StateDelta:
+                take: TakeAction) -> StateDelta:
     """The node, handed attempts over the ledger the graph is assembled with, and
     with stand-ins for everything the claim decides is never reached."""
     still_wanted = cast(MagicMock, create_autospec(IsStillWanted, instance=True))
@@ -200,7 +203,7 @@ def _put_back(action_id: str) -> None:
 
 
 def _nothing_is_taken() -> MagicMock:
-    return cast(MagicMock, create_autospec(ports.TakeAction, instance=True))
+    return cast(MagicMock, create_autospec(TakeAction, instance=True))
 
 
 def _no_plan(dont_care_action: Action, /, **dont_care_keywords: object) -> None:

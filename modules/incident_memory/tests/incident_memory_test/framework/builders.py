@@ -22,7 +22,7 @@ from core import new_id
 from core.embedding import Embedder
 from core.models import Alert
 from core.vector_store import VectorIndex
-from incident_memory.filing import file
+from incident_memory.filing import file_a_memory
 from incident_memory.keeping import Keeper, kept_in
 from incident_memory.records import RememberedIncident
 from investigation_contract import Evidence, FailureMode, Hypothesis
@@ -196,6 +196,6 @@ def a_keeper_in(store: VectorIndex,
 
         if then_refiling is not None:
             with connect_from_env() as the_walks:
-                file(the_walks, then_refiling)
+                file_a_memory(the_walks, then_refiling)
 
     return keeping

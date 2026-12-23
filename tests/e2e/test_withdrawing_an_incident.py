@@ -43,7 +43,7 @@ from conversation_contract import Report, ReportChannel
 from core.models import IncidentStatus
 from deployment_platform.argocd import AUTOMATED, ENABLED, SPEC, SYNC_POLICY
 from incident_events import ActionTaken, ChangeUndone, StatusChanged
-from incident_record.repository import events, postmortems
+from incident_record import incident_reads_on
 from mitigation import Undone
 
 from tests.e2e.framework.argus import (
@@ -504,7 +504,7 @@ def _the_account_says_it_was_withdrawn(expected: Report) -> Assertion[httpx2.Res
         incident_id = incident_id_from(response)
 
         with psycopg.connect(DATABASE_URL) as conn:
-            recorded = events.get_by_incident(conn, incident_id)
+            recorded = incident_reads_on(conn).account(incident_id)
 
         reported = [event.reported for event in recorded
                     if isinstance(event, StatusChanged)
@@ -527,7 +527,7 @@ def _argus_changed_nothing() -> Assertion[httpx2.Response]:
         incident_id = incident_id_from(response)
 
         with psycopg.connect(DATABASE_URL) as conn:
-            recorded = events.get_by_incident(conn, incident_id)
+            recorded = incident_reads_on(conn).account(incident_id)
 
         taken = [event for event in recorded if isinstance(event, ActionTaken)]
 
@@ -595,7 +595,7 @@ def _nothing_was_written_up() -> Assertion[httpx2.Response]:
         incident_id = incident_id_from(response)
 
         with psycopg.connect(DATABASE_URL) as conn:
-            postmortem = postmortems.get_by_incident(conn, incident_id)
+            postmortem = incident_reads_on(conn).postmortem(incident_id)
 
         if postmortem is not None:
             raise AssertionError(
@@ -624,7 +624,7 @@ def _the_incident_left_the_flag_as_found() -> Assertion[httpx2.Response]:
         incident_id = incident_id_from(response)
 
         with psycopg.connect(DATABASE_URL) as conn:
-            recorded = events.get_by_incident(conn, incident_id)
+            recorded = incident_reads_on(conn).account(incident_id)
 
         unwound = [event.outcome for event in recorded
                    if isinstance(event, ChangeUndone)]

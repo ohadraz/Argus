@@ -32,8 +32,7 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
 from core.models import Alert, IncidentStatus
 from incident_events import Actor, StatusChanged
-from incident_record.ending import EndedByAPerson
-from incident_record.waiting import WaitForPeople
+from incident_record import EndedByAPerson, WaitForPeople
 from investigation_contract import FailureMode, Hypothesis
 from orchestrator.walk.deltas import Narration, StateDelta
 from orchestrator.walk.discarding import Discard, discards_nothing
