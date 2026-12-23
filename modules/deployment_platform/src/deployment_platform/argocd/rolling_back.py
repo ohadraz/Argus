@@ -30,17 +30,19 @@ returns records two things. The repository still holds the change that caused
 the incident - a values file or the source, according to what broke - and the
 deployment is merely no longer running it, with reconciliation off so that it
 stays that way. Both have to be put back by a withdrawal, and only this module
-ever knew either. It records the revision it rolled back to beside them, which
+ever knew either. It records the deployment it rolled back to beside them, which
 is what that withdrawal compares the platform against.
 
 A withdrawal puts back only what is still Argus's, and reads the platform before
 it writes to find out. Still Argus's is the newest entry in the history being
 Argus's own rollback - by the account Argus signs in as, of the revision it went
-to - and the Deployment running the images the platform renders for that
-revision. The images because a `kubectl set image` or a `rollout undo` leaves no
-entry in the history and changes exactly them; images alone because the live
-template carries defaulted fields git never states. A deployment already back on
-the revision Argus found, running what that renders, needs no rollback. Anything
+to, straight after the entry it found running - and the Deployment running the
+images the platform renders for that revision. The images because a `kubectl set
+image` or a `rollout undo` leaves no entry in the history and changes exactly
+them; images alone because the live template carries defaulted fields git never
+states. A deployment already back on what Argus found - that revision from that
+whole source, as the platform itself tells one sync from another - running what
+that renders, needs no rollback. Anything
 else is somebody's change since, and is left as they set it - with the
 reconciliation Argus suspended left suspended too, because resuming it would
 have the platform re-apply git over them. What is read decides it; the marks on
@@ -52,7 +54,9 @@ admission webhook that rewrites images reads as a person's change on every
 rollback, which overwrites nothing and escalates each one. And resuming the
 reconciliation re-applies git to every object of the application, so a person's
 change to another of its objects, made while Argus held it off, is reverted with
-it.
+it. An application deployed from several sources is beyond it altogether: the
+platform records such a deployment with no single revision, so its history
+cannot be read, and its rollback is refused and its put-back left to a person.
 """
 
 from __future__ import annotations
@@ -61,11 +65,12 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum, auto
-from typing import Final, assert_never
+from typing import Final, Protocol, assert_never
 
 from core.models import (
     ChangeFound,
     ChangeRefused,
+    DeploymentRef,
     DeploymentRestored,
     DeploymentRollbackUndo,
     Made,
@@ -78,7 +83,9 @@ from core.models import (
 )
 
 from deployment_platform.argocd.server import (
+    Applied,
     ArgoCdServer,
+    HistoryEntry,
     MarkedObject,
     RequestedSync,
     SyncOperations,
@@ -94,7 +101,7 @@ from deployment_platform.argocd.sync_switch import (
     tried,
 )
 from deployment_platform.failures import DeploymentPlatformError
-from deployment_platform.port import DeploymentRecord, Mark
+from deployment_platform.port import Mark
 from deployment_platform.refusing import a_platform_refusal
 
 logger = logging.getLogger(__name__)
@@ -106,10 +113,14 @@ logger = logging.getLogger(__name__)
 _STOPPED: Final = frozenset({SyncPhase.TERMINATING, SyncPhase.TERMINATED})
 # What a stopped run is said as having been: who stopped it is not known.
 _STOPPED_BY: Final = "by somebody or by the platform's own sync timeout where one is set"
-# Why nobody can say whose a rollback is whose newest entry is Argus's own, at a
-# revision it did not roll back to: Argus's account is Argus's, whichever walk or
-# person used it, so it is no change of somebody else's - and not this rollback.
-_ARGUS_S_ACCOUNT_ELSEWHERE: Final = "Argus's account at a revision this rollback did not go to"
+# Why nobody can say whose a rollback is whose newest entry is Argus's own, of a
+# deployment it did not roll back to: Argus's account is Argus's, whichever walk
+# or person used it, so it is no change of somebody else's - and not this rollback.
+_ARGUS_S_ACCOUNT_ELSEWHERE: Final = (
+    "Argus's account, of a deployment this rollback did not return to"
+)
+# How the platform's own sync is said where an account would be.
+_THE_PLATFORM_S_OWN: Final = "the platform's own sync"
 
 
 class RollbackStanding(Enum):
@@ -126,6 +137,9 @@ class RollbackStanding(Enum):
     # Argus's own rollback, asked or running and not yet in the history: Argus's
     # change on its way, and nothing a put-back can be asked beside either.
     UNDER_WAY = auto()
+    # The entry Argus found running is no longer in the history, so what it
+    # applied - what being back would be - cannot be read.
+    NOT_ESTABLISHED = auto()
 
 
 class NoEarlierRevision(ChangeRefused):
@@ -172,20 +186,23 @@ def plan_rollback(application: str,
     The entry returned to is worked out from the history alone, the way
     `argocd app rollback APPNAME` chooses with its id omitted, once the history
     is read for what it is. The platform adds an entry on every full sync, so a
-    run of entries of one revision is one deployment, and the entry returned to
-    is the last of the run before the one running. Where the running revision
-    appears earlier in the history, the newest run is itself a return - a
-    rollback already made, whoever made it, or a revision deployed again - and
-    rolling back from it would roll forward to what that return went away from,
-    so it is refused as having nothing earlier to return to. Nobody's account is
-    read for that.
+    run of entries applying one source at one revision is one deployment, and
+    the entry returned to is the last of the run before the one running. One
+    source at one revision as the platform compares two syncs - the revision
+    and the whole source - so a source edited at one commit is a deployment of
+    its own. Where what the newest run changed from the one before it - its
+    revision, or its whole source - goes back to a value an earlier run held,
+    the newest run is itself a return - a rollback already made, whoever made
+    it, a revert, or a deployment made again - and rolling back from it would
+    roll forward to what that return went away from, so it is refused as having
+    nothing earlier to return to. Nobody's account is read for that.
 
     Dated by the platform's clock, read before anything it dates. An application
     with nothing to return to raises here, before a claim is written for it.
     """
     try:
         since = platform.now(application)
-        history = platform.deployments_of(application)
+        history = platform.history_of(application)
     except DeploymentPlatformError as error:
         raise _refusing(f"could not read [{application}]: {error}", error,
                         asked_to_change=False) from error
@@ -213,11 +230,9 @@ def plan_rollback(application: str,
     return Planned(
         descriptor=DeploymentRollbackUndo(
             application=application,
-            was_on_history_id=running.history_id,
-            was_on_revision=running.revision,
-            rolled_back_to_revision=previous.revision,
-            rolled_back_to_history_id=previous.history_id,
-            was_reconciling_itself=was_reconciling_itself
+            was_on=_ref(running),
+            was_reconciling_itself=was_reconciling_itself,
+            rolled_back_to=_ref(previous)
         ),
         since=since
     )
@@ -234,22 +249,33 @@ def roll_back_deployment(planned: Planned[DeploymentRollbackUndo],
     under whose account it was made - `argus_account`, for Argus's - and its
     request has nowhere to put more.
 
-    Every comparison is made before anything is written. The plan is first held
-    to this module's own rule: the entry it returns to has to be the one the rule
-    gives over the history up to the entry it found running, holding the
-    revision it names - anything else is refused plainly, nothing written.
+    Every comparison is made before anything is written. A plan naming either
+    deployment by an id that names no entry is refused plainly, nothing written.
+    Then the platform is compared with the plan - a compare and swap. Since the
+    plan, for the history, is every entry after the one the plan found running,
+    by identity rather than by time: the history is append-only and numbered,
+    that entry was its newest when the plan read it, and the platform dates an
+    entry by a clock other than the one that dated the plan. Where that entry
+    has left the history, every entry in it is taken as since, since carrying
+    too much of the claim's out there is safe and carrying too little is not.
+    For syncs, which carry no number, since the plan is by its `since`.
 
-    Then the platform is compared with it, from the plan's `since` on. Running
-    the revision the plan found, with no entry since by any named account and no
-    sync asked by one, is written - to the entry the plan names, never one worked
-    out again. This rollback already made is answered with the plan and nothing
-    written: running the revision the plan returns to with an entry of it since
-    by Argus's account and by no other, or - before the platform has written that
-    entry - a sync to it asked by Argus's account and not yet finished, or one
-    running or finished since the plan. A sync of Argus's that failed is not
-    made, and leaves nothing behind it. Anything else is somebody's change since
-    - a named account's entry since the plan among it, even where the running
-    revision has come back to the one found; a sync another account asked for
+    The entry the plan found running still the newest, by its number and of its
+    revision, with no sync asked by a named account, is the one case that
+    writes, and only there is the plan held to this module's own rule: the
+    entry it returns to has to be the one the rule gives over that history, of
+    the revision it names - anything else is refused plainly, nothing written.
+    Written, it is to the entry the plan names, never one worked out again. This
+    rollback already made is answered with the plan and nothing written, its
+    plan not held to the rule - the platform may since have trimmed from its
+    history an entry the rule reads: every
+    entry since the plan Argus's, applying what the entry the plan returns to
+    applied, or - before the platform has written that entry - a sync applying
+    it asked by Argus's account and not yet finished, or one running or
+    finished since the plan. A sync of Argus's that failed is not made, and
+    leaves nothing behind it. Anything else is somebody's change since - any
+    entry since the plan that is not this rollback's among it, named or not,
+    even where it applies what the plan found; a sync another account asked for
     that is still being run, or started since the plan however it ended; and
     this rollback's own sync being terminated or ended by termination - by
     somebody, or by the platform's own sync timeout where one is set, which
@@ -258,27 +284,24 @@ def roll_back_deployment(planned: Planned[DeploymentRollbackUndo],
 
     Every refusal after the platform is read carries the plan where this
     claim's suspension or rollback shows part of it landed, so a re-ask finding
-    this claim's work out there never says it left nothing. An entry naming nobody is the
-    platform's own sync, and is no change of anybody's - but a sync of its own
-    still being run is refused plainly, nothing written, because a rollback asked
-    beside it can only come back as an answer nobody can read. The sync switch is
-    held to the same rule (`sync_switch`).
+    this claim's work out there never says it left nothing. An entry naming
+    nobody is the platform's own sync of a source somebody changed, and is
+    somebody's change like any other. A sync of its own still being run is
+    refused plainly, nothing written, because a rollback asked beside it can
+    only come back as an answer nobody can read. The sync switch is held to the
+    same rule (`sync_switch`).
 
     With no `argus_account` to look for, Argus's own entries cannot be told from
     anybody's. Where no named account has deployed or asked for a sync since the
     plan, the rollback is written as above; where one has, nobody can say whose
     it was, and the refusal says nothing it cannot establish - not said to be
     all it left, and carrying the suspension where this claim's still stands.
-    A history whose times cannot be read cannot say either - an entry of this
-    rollback's may be among them - so it is refused with nothing written,
-    carrying what the other reads show of this claim's out there, and not said
-    to be all it left.
 
     The answer is the plan dated, on the platform's own clock, by when the
     change was made: the rollback's answer, for one written here; for one
-    already made, Argus's entry in the history, else the start of the sync
-    Argus asked for, else nothing - a sync still only asked has no moment yet.
-    `None` is unknown, never a time.
+    already made, Argus's entry in the history - unknown where its time cannot
+    be read - else the start of the sync Argus asked for, else nothing - a sync
+    still only asked has no moment yet. `None` is unknown, never a time.
 
     Raises rather than half-succeeding. A platform that refuses the rollback
     after sync was suspended leaves the suspension in place and says so -
@@ -313,7 +336,7 @@ def roll_back_deployment(planned: Planned[DeploymentRollbackUndo],
 
     logger.info("deployment rolled back", extra={
         "application": application,
-        "from_history_id": descriptor.was_on_history_id,
+        "from_history_id": descriptor.was_on.id,
         "to_history_id": target_entry
     })
 
@@ -333,13 +356,13 @@ def whether_it_was_made(planned: Planned[DeploymentRollbackUndo],
 
     Made is answered with what the write would answer, dated as it dates it:
     by Argus's entry, else by the start of Argus's run of it, else `None` for a
-    rollback the platform has taken and not yet started. Running the revision
-    the plan found, with nothing of this rollback's in the history or under
-    way, is nothing landed - carrying the plan where this claim's suspension of
+    rollback the platform has taken and not yet started. The entry the plan
+    found running still the newest, with nothing of this rollback's in the
+    history or under way, is nothing landed - carrying the plan where this claim's suspension of
     the sync stands, since that is the claim's all the same, and nothing where
     it does not. Anything else is refused exactly as the write refuses it on
-    the same estate, since the two are one compare - an empty `argus_account`
-    among it.
+    the same estate, since the two are one compare - an empty `argus_account`,
+    and an id that names no entry, among it.
 
     `action_id` is the claim the sync switch is compared under, as the write's
     mark is. Writes nothing.
@@ -380,17 +403,27 @@ def _compared_with_the_plan(planned: Planned[DeploymentRollbackUndo],
     read share it, so the two cannot come to read one estate two ways."""
     descriptor = planned.descriptor
     application = descriptor.application
-    target_revision = descriptor.rolled_back_to_revision
-    target_entry = descriptor.rolled_back_to_history_id
+    rolled_back_to = descriptor.rolled_back_to
+    refs = _refs_of(descriptor)
 
-    if target_revision is None or target_entry is None:
+    if refs is None:
+        named, what = ((rolled_back_to, "returns to")
+                       if _entry_ref_of(rolled_back_to) is None
+                       else (descriptor.was_on, "found running"))
         raise RollbackRefused(a_refusal_saying_what_it_left(
-            f"the rollback of [{application}] names no entry to return to"
+            f"the rollback of [{application}] {what} [{named.id}], which "
+            f"names no entry of the platform's history"
         ))
 
+    # The syncs before the history, as the put-back's check reads them: a sync
+    # still running when the syncs are read is caught by its request, which the
+    # platform keeps until the run completes, and one that finished before that
+    # read is in the history read after it. Read the other way round, a sync
+    # finishing between the two reads would show in neither, and the rollback
+    # would be written over what it just deployed.
     try:
-        history = platform.deployments_of(application)
         operations = platform.sync_operations_of(application)
+        history = platform.history_of(application)
         syncing_now = platform.is_syncing_itself(application)
         switch_marked_by = platform.mark_on(application, MarkedObject.APPLICATION)
     except DeploymentPlatformError as error:
@@ -404,49 +437,30 @@ def _compared_with_the_plan(planned: Planned[DeploymentRollbackUndo],
     # this claim's mark, and the rollback itself - asked and not yet finished,
     # running, done or stopped, or in the history.
     requested, last_run = operations.requested, operations.last_run
+    target = _Deployment(refs.rolled_back_to, _the_entry_of(refs.rolled_back_to, history))
     suspension_stands = this_claim_s_suspension_stands(
         was_reconciling_itself=descriptor.was_reconciling_itself, syncing_now=syncing_now,
         marked_by=switch_marked_by, claim=claim
     )
-    asked = _asked_by_argus(operations, target_revision)
-    run = _run_by_argus_since(operations, target_revision, planned.since)
+    asked = _asked_by_argus(operations, target)
+    run = _run_by_argus_since(operations, target, planned.since)
     rollback_under_way = asked or run is not None
     # Asked, running or done - or stopped, which only a sync that was asked can
     # be: the change itself has been made, whatever came of it after.
     stopped = (last_run is not None and last_run.started_at >= planned.since
-               and bool(last_run.made_by_argus) and last_run.revision == target_revision
+               and bool(last_run.made_by_argus) and target.is_applied_by(last_run)
                and last_run.phase in _STOPPED)
 
-    # A history that cannot be read may hold an entry of this rollback's, so
-    # what the other reads show landed is carried, and never said to be all.
-    try:
-        since_the_plan = [entry for entry in history
-                          if datetime.fromisoformat(entry.deployed_at) >= planned.since]
-    except ValueError as error:
-        landed = rollback_under_way or stopped or suspension_stands
-        raise RollbackRefused(with_what_it_left(
-            f"[{application}]'s history says a time that is not one: {error}",
-            descriptor if landed else None
-        )) from error
-
-    named_since = [entry for entry in since_the_plan if entry.initiated_by]
-    this_rollback_s = [entry for entry in named_since
-                       if entry.made_by_argus and entry.revision == target_revision]
+    # Since the plan by identity: the entries after the one found running,
+    # which was the newest when the plan read it. Where it has left the
+    # history, all of it - carrying too much of the claim's is safe.
+    found_running = _the_entry_of(refs.was_on, history)
+    since_the_plan = (history if found_running is None
+                      else history[history.index(found_running) + 1:])
+    this_rollback_s = [entry for entry in since_the_plan
+                       if entry.made_by_argus and target.is_applied_by(entry)]
     performed = bool(this_rollback_s) or rollback_under_way or stopped
     left_behind = descriptor if performed or suspension_stands else None
-
-    the_rule_s = _the_entry_to_return_to(
-        [entry for entry in history if entry.history_id <= descriptor.was_on_history_id]
-    )
-
-    if the_rule_s is None or (the_rule_s.history_id, the_rule_s.revision) != (
-            target_entry, target_revision):
-        raise RollbackRefused(a_refusal_saying_what_it_left(
-            f"the rollback of [{application}] asks to return to entry [{target_entry}] "
-            f"of revision [{target_revision}], which is not the entry before the one it "
-            f"found running",
-            left_behind
-        ))
 
     # The platform's own sync, still being run: nobody's change, and nothing to
     # roll back beside - the platform refuses a rollback asked while it runs,
@@ -459,6 +473,9 @@ def _compared_with_the_plan(planned: Planned[DeploymentRollbackUndo],
             left_behind
         ))
 
+    # Only a named entry can be Argus's rollback, so only one leaves whose it is
+    # an open question; one naming nobody is somebody's change, found below.
+    named_since = [entry for entry in since_the_plan if entry.initiated_by]
     named_sync_since = (
         (requested is not None and requested.initiated_by is not None)
         or (last_run is not None and last_run.initiated_by is not None
@@ -473,7 +490,7 @@ def _compared_with_the_plan(planned: Planned[DeploymentRollbackUndo],
             left_behind
         ))
 
-    somebody_s = [entry for entry in named_since if entry not in this_rollback_s]
+    somebody_s = [entry for entry in since_the_plan if entry not in this_rollback_s]
     somebody_asked = (requested is not None and requested.initiated_by is not None
                       and not asked)
     # A sync another account started since the plan, however it ended; and this
@@ -483,35 +500,54 @@ def _compared_with_the_plan(planned: Planned[DeploymentRollbackUndo],
         last_run is not None and last_run.started_at >= planned.since
         and last_run.initiated_by is not None and not last_run.made_by_argus
     )
-    running = history[-1].revision if history else None
+    newest = history[-1] if history else None
 
     switch = the_switch(was_reconciling_itself=descriptor.was_reconciling_itself,
                         syncing_now=syncing_now, marked_by=switch_marked_by, claim=claim)
-    nobody_else_s = not somebody_s and not somebody_asked and not somebody_ran
+    nobody_else_s = (found_running is not None and not somebody_s and not somebody_asked
+                     and not somebody_ran)
     made = nobody_else_s and (
-        (bool(this_rollback_s) and running == target_revision)
+        newest in this_rollback_s
         # The history gains its entry only once the sync finishes.
-        or (rollback_under_way
-            and running in (target_revision, descriptor.was_on_revision))
+        or (rollback_under_way and newest == found_running)
     )
+    # The compare the swap is made on: the entry found running, by its number
+    # and of its revision, still the newest.
     still_as_found = (nobody_else_s and not this_rollback_s and not rollback_under_way
-                      and running == descriptor.was_on_revision)
+                      and newest == found_running)
 
     if switch is Switch.CHANGED_SINCE or not (made or still_as_found) or (
             made and switch is Switch.TO_SUSPEND):
         raise RollbackRefused(a_change_made_since(
-            f"[{application}] is running revision [{running}] with "
+            f"[{application}] is running revision "
+            f"[{newest.revision if newest is not None else None}] with "
             f"{_who_deployed(somebody_s)} since the plan"
             f"{_and_who_asked(requested) if somebody_asked else ''}"
             f"{_and_who_ran(last_run) if somebody_ran else ''}, and "
             f"{'is' if syncing_now else 'is not'} syncing itself, which is not where "
-            f"the rollback from [{descriptor.was_on_revision}] to [{target_revision}] "
-            f"found it or would leave it",
+            f"the rollback from [{descriptor.was_on.revision}] to "
+            f"[{rolled_back_to.revision}] found it or would leave it",
             left_behind,
             performed=performed
         ))
 
-    return target_entry, _Compared(
+    # Only the branch that writes holds the plan to the rule, over the history
+    # as the plan found it: its newest is still the entry found running. A
+    # rollback already made writes nothing, and the platform may since have
+    # trimmed an entry the rule reads.
+    the_rule_s = _the_entry_to_return_to(history) if still_as_found else None
+
+    if still_as_found and (the_rule_s is None
+                           or _entry_ref_of_entry(the_rule_s) != refs.rolled_back_to):
+        raise RollbackRefused(a_refusal_saying_what_it_left(
+            f"the rollback of [{application}] asks to return to entry "
+            f"[{rolled_back_to.id}] of revision [{rolled_back_to.revision}], which is not "
+            f"the entry before entry [{descriptor.was_on.id}] of revision "
+            f"[{descriptor.was_on.revision}] that it found running",
+            left_behind
+        ))
+
+    return refs.rolled_back_to.entry_id, _Compared(
         switch=switch,
         made=made,
         made_at=_when_argus_s_rollback_landed(this_rollback_s, run) if made else None,
@@ -519,41 +555,135 @@ def _compared_with_the_plan(planned: Planned[DeploymentRollbackUndo],
     )
 
 
-def _when_argus_s_rollback_landed(entries: list[DeploymentRecord],
+class _Applying(Protocol):
+    """A history entry or a sync, as far as what it applies goes."""
+
+    @property
+    def revision(self) -> str | None: ...
+
+    @property
+    def applied(self) -> Applied | None: ...
+
+
+@dataclass(frozen=True)
+class _EntryRef:
+    """A deployment a rollback names, its id read as the number the platform
+    gave its entry."""
+
+    entry_id: int
+    revision: str
+
+
+@dataclass(frozen=True)
+class _Refs:
+    """Both deployments a rollback names, read."""
+
+    was_on: _EntryRef
+    rolled_back_to: _EntryRef
+
+
+def _entry_ref_of(ref: DeploymentRef) -> _EntryRef | None:
+    """`ref` read - or `None` where its id names no entry of the platform's
+    history, which no entry can then be."""
+    try:
+        return _EntryRef(entry_id=int(ref.id), revision=ref.revision)
+    except ValueError:
+        return None
+
+
+def _refs_of(descriptor: DeploymentRollbackUndo) -> _Refs | None:
+    """Both deployments `descriptor` names, read once where a check begins -
+    or `None` where either names no entry."""
+    was_on = _entry_ref_of(descriptor.was_on)
+    rolled_back_to = _entry_ref_of(descriptor.rolled_back_to)
+
+    if was_on is None or rolled_back_to is None:
+        return None
+
+    return _Refs(was_on=was_on, rolled_back_to=rolled_back_to)
+
+
+def _entry_ref_of_entry(entry: HistoryEntry) -> _EntryRef:
+    """`entry` as a rollback names it, read."""
+    return _EntryRef(entry_id=entry.id, revision=entry.revision)
+
+
+@dataclass(frozen=True)
+class _Deployment:
+    """A deployment a rollback names, with its entry where the history still
+    holds it."""
+
+    ref: _EntryRef
+    entry: HistoryEntry | None
+
+    def is_applied_by(self, applying: _Applying) -> bool:
+        """Whether `applying` applies what this deployment applied - its whole
+        source and revision, as the platform tells one sync from another, where
+        the history still holds its entry. Once the platform has trimmed that
+        entry from a full history - which a rollback's own entry does to the
+        entry it returned to, wherever the history keeps few - by the revision
+        alone. That is a cross-check, never what identifies an entry: this
+        rollback's entry is told by where it stands, straight after the entry
+        found running by its number, and by Argus's account, and the revision
+        confirms it as it confirms the entry found running."""
+        if self.entry is not None:
+            return applying.applied == self.entry.applied
+
+        return applying.revision == self.ref.revision
+
+
+def _the_entry_of(ref: _EntryRef, history: list[HistoryEntry]) -> HistoryEntry | None:
+    """The entry of `history` that `ref` names - by its number, and of the
+    revision it names - or `None` where there is none."""
+    return next((entry for entry in history
+                 if entry.id == ref.entry_id and entry.revision == ref.revision), None)
+
+
+def _ref(entry: HistoryEntry) -> DeploymentRef:
+    """`entry` as a change records the deployment it is."""
+    return DeploymentRef(id=str(entry.id), revision=entry.revision)
+
+
+def _when_argus_s_rollback_landed(entries: list[HistoryEntry],
                                   run: SyncRun | None) -> datetime | None:
     """When the platform says this rollback, already made, was made - on its own
     clock: its history entry where it has written one, else when it started the
     sync Argus asked for, else `None` for a sync still only asked.
 
-    The first entry, as the change is dated by its first landing. Never the mark's
-    moment, which is Argus's clock.
+    The first entry, as the change is dated by its first landing - `None`
+    where its time cannot be read, since unknown is never a time. Never the
+    mark's moment, which is Argus's clock.
     """
     if entries:
-        return datetime.fromisoformat(entries[0].deployed_at)
+        try:
+            return datetime.fromisoformat(entries[0].deployed_at)
+        except ValueError:
+            return None
 
     return run.started_at if run is not None else None
 
 
-def _asked_by_argus(operations: SyncOperations, revision: str) -> bool:
-    """Whether the sync asked and not yet finished is one to `revision` asked by
-    Argus's account - which, pending, is the rollback whose answer was lost."""
+def _asked_by_argus(operations: SyncOperations, target: _Deployment) -> bool:
+    """Whether the sync asked and not yet finished is one applying `target`
+    asked by Argus's account - which, pending, is the rollback whose answer was
+    lost."""
     requested = operations.requested
 
     return (requested is not None and bool(requested.made_by_argus)
-            and requested.revision == revision)
+            and target.is_applied_by(requested))
 
 
 def _run_by_argus_since(operations: SyncOperations,
-                        revision: str,
+                        target: _Deployment,
                         since: datetime) -> SyncRun | None:
-    """The last sync the platform ran, where it is one to `revision` asked by
-    Argus's account, started at or after `since`, and running or done - a sync
-    that failed made nothing, and one terminated - by somebody, or by the
+    """The last sync the platform ran, where it is one applying `target` asked
+    by Argus's account, started at or after `since`, and running or done - a
+    sync that failed made nothing, and one terminated - by somebody, or by the
     platform's own sync timeout where one is set - is not Argus's to read as
     done."""
     run = operations.last_run
 
-    if run is None or not run.made_by_argus or run.revision != revision:
+    if run is None or not run.made_by_argus or not target.is_applied_by(run):
         return None
 
     if run.started_at < since or run.phase not in (SyncPhase.RUNNING, SyncPhase.SUCCEEDED):
@@ -580,25 +710,47 @@ def _and_who_ran(run: SyncRun | None) -> str:
             f"now [{run.phase.name.lower()}]")
 
 
-def _the_entry_to_return_to(history: list[DeploymentRecord]) -> DeploymentRecord | None:
+def _the_entry_to_return_to(history: list[HistoryEntry]) -> HistoryEntry | None:
     """The entry a rollback from the newest of `history` returns to: the last of
     the run before the one running - or `None` where there is none, or where the
-    newest run is itself a return to a revision earlier in the history."""
+    newest run is itself a return (`_is_a_return`)."""
     runs = _runs_of(history)
 
-    if len(runs) < 2 or runs[-1].revision in {run.revision for run in runs[:-1]}:
+    if len(runs) < 2 or _is_a_return(runs):
         return None
 
     return runs[-2]
 
 
-def _runs_of(history: list[DeploymentRecord]) -> list[DeploymentRecord]:
-    """The last entry of each run of one revision, oldest first: consecutive
-    entries of one revision are one deployment synced more than once."""
-    runs: list[DeploymentRecord] = []
+def _is_a_return(runs: list[HistoryEntry]) -> bool:
+    """Whether the newest of `runs` goes back on something: whether either part
+    of what it changed from the run before it - the revision, or the whole
+    source - is back to a value an earlier run held.
+
+    Either part apart, because a deployment goes back on either alone. Whole
+    entries compared would miss a revision reverted while the source has moved
+    on, and a rollback from that would re-apply the revision somebody
+    reverted. And only what it changed, because a part it left alone holding
+    an earlier value is no going back: a source edited at an unchanged
+    revision is a change of its own to roll back."""
+    newest, before = runs[-1].applied, runs[-2].applied
+    earlier = [run.applied for run in runs[:-1]]
+
+    return ((newest.revision != before.revision
+             and newest.revision in {applied.revision for applied in earlier})
+            or (newest.source != before.source
+                and newest.source in {applied.source for applied in earlier}))
+
+
+def _runs_of(history: list[HistoryEntry]) -> list[HistoryEntry]:
+    """The last entry of each run applying one source at one revision, oldest
+    first: consecutive entries applying the same are one deployment synced more
+    than once. A revision alone is not one deployment - a source edited at one
+    commit is a sync the platform runs and records as a deployment of its own."""
+    runs: list[HistoryEntry] = []
 
     for entry in history:
-        if runs and runs[-1].revision == entry.revision:
+        if runs and runs[-1].applied == entry.applied:
             runs[-1] = entry
         else:
             runs.append(entry)
@@ -606,14 +758,20 @@ def _runs_of(history: list[DeploymentRecord]) -> list[DeploymentRecord]:
     return runs
 
 
-def _who_deployed(entries: list[DeploymentRecord]) -> str:
-    """The accounts named on `entries`, as a sentence says them."""
+def _who_deployed(entries: list[HistoryEntry]) -> str:
+    """Who made `entries`, as a sentence says them."""
     if not entries:
         return "no deployment by anybody else"
 
-    accounts = ", ".join(sorted({f"[{entry.initiated_by}]" for entry in entries}))
+    accounts = ", ".join(sorted({_whose(entry) for entry in entries}))
 
     return f"deployments by {accounts}"
+
+
+def _whose(entry: HistoryEntry) -> str:
+    """The account that made `entry`, as a sentence says it - an entry naming
+    nobody is the platform's own sync."""
+    return f"[{entry.initiated_by}]" if entry.initiated_by else _THE_PLATFORM_S_OWN
 
 
 def _refusing_a_change(said: str, error: DeploymentPlatformError) -> RollbackRefused:
@@ -638,10 +796,13 @@ def restore_deployment(descriptor: DeploymentRollbackUndo,
 
     The platform is read before anything is written, and what it says decides
     how much is. A rollback still Argus's - the newest entry Argus's by the
-    platform's word (`made_by_argus`), of the revision recorded as rolled back
-    to, and the Deployment running what that revision renders - is put back. A
-    deployment already back on the revision Argus found, running what that
-    renders, needs no rollback, and counts as put back. Anything else is
+    platform's word (`made_by_argus`), straight after the entry it found
+    running, applying what the entry it returned to applied - or its revision,
+    where the platform has trimmed that entry from a full history - and the
+    Deployment running what that revision renders - is put back. A deployment already back
+    on what Argus found - the revision and whole source of the entry it found
+    running - running what that renders, needs no rollback, and counts as put
+    back. Anything else is
     somebody's change since: nothing is written, sync is not resumed, and the
     answer says what was found and whether Argus's suspension still stands. A
     sync of Argus's - the rollback or an earlier put-back - that is being
@@ -652,11 +813,12 @@ def restore_deployment(descriptor: DeploymentRollbackUndo,
     not stand, which is not its question to answer.
 
     A read that never came back writes nothing and claims nothing - neither
-    half back, nothing found - and neither does a descriptor recorded without
-    the revision it rolled back to, nor an empty `argus_account`, since whose
-    the newest entry is cannot be asked without both. A put-back made blind is
-    the one the check exists to prevent. Nor does a platform in the middle of a
-    sync of its own, or of Argus's rollback not yet finished: nobody else's
+    half back, nothing found - and neither does an empty `argus_account`, since
+    whose the newest entry is cannot be asked without it, nor an entry found
+    running that the platform's history no longer holds, or that names no entry
+    of it, since what being back would be cannot be read. A put-back made blind
+    is the one the check exists to prevent. Nor does a platform in the middle of
+    a sync of its own, or of Argus's rollback not yet finished: nobody else's
     change, and nothing a rollback can be asked beside.
 
     The revision first and reconciliation second, which is the order the
@@ -665,11 +827,11 @@ def restore_deployment(descriptor: DeploymentRollbackUndo,
     impossible.
     """
     application = descriptor.application
-    rolled_back_to = descriptor.rolled_back_to_revision
+    refs = _refs_of(descriptor)
 
-    if rolled_back_to is None:
+    if refs is None:
         logger.error("restore check impossible", extra={
-            "application": application, "missing": "rolled_back_to_revision"
+            "application": application, "unreadable": "a deployment's id"
         })
         return _said(_nothing_established(), application)
 
@@ -682,7 +844,7 @@ def restore_deployment(descriptor: DeploymentRollbackUndo,
         return _said(_nothing_established(), application)
 
     try:
-        found = what_became_of_the_rollback(descriptor, platform)
+        found = _in_words_where_said(_read_what_became_of(descriptor, refs, platform))
     except DeploymentPlatformError:
         logger.error("restore check failed", exc_info=True,
                      extra={"application": application, "read": "the deployment"})
@@ -700,6 +862,11 @@ def restore_deployment(descriptor: DeploymentRollbackUndo,
             # does.
             logger.warning("restore impossible mid-sync", extra={"application": application})
             return _said(_nothing_established(), application)
+        case RollbackStanding.NOT_ESTABLISHED:
+            logger.error("restore check impossible", extra={
+                "application": application, "missing": "the entry found running"
+            })
+            return _said(_nothing_established(), application)
         case RollbackStanding.ALREADY_BACK:
             # Already where Argus found it, whoever put it there: nothing is
             # written for the revision, and it counts as put back.
@@ -707,7 +874,7 @@ def restore_deployment(descriptor: DeploymentRollbackUndo,
         case RollbackStanding.STILL_ARGUS_S:
             revision = tried(
                 application, "revision",
-                lambda: platform.roll_back(application, descriptor.was_on_history_id),
+                lambda: platform.roll_back(application, refs.was_on.entry_id),
                 logger
             )
         case _:
@@ -744,33 +911,62 @@ def what_became_of_the_rollback(descriptor: DeploymentRollbackUndo,
     and a walk resumed after the worker that made the rollback died, before it
     watches it again - so the two cannot come to read one platform two ways.
 
-    Reads the syncs first, the last run before the request. A sync of Argus's
-    to either revision this rollback names that somebody is terminating or has
-    terminated is their change, said as what was found - read off the run
-    first, because the platform keeps the request while a run is terminated,
-    and the request alone would read as Argus's change on its way. A put-back
-    somebody stopped is not already back. The history gains its entry only when
-    a sync finishes, so a sync of Argus's already asked for or running shows
-    only there: one back to the revision Argus found is the put-back whose
-    answer was lost, taken as the revision put back rather than asked again; one
-    to the revision the rollback went to is the rollback itself still under way;
-    Argus's to any other revision, and the platform's own, are nobody else's
-    change and nothing a put-back can be asked beside. A sync somebody else
-    asked for and that is still being run is their change. Then the history,
-    then the images: the Deployment's, and those the platform renders for the
-    revision the newest entry says it should be on.
+    Reads the syncs first, the last run before the request, and the history
+    straight after them, then holds them all against the two entries this
+    rollback names - each sync and entry compared with what an entry applied,
+    the platform's own test of one sync against another. A sync of Argus's
+    applying either that somebody is terminating or has terminated is their
+    change, said as what was found - read off the run first, because the
+    platform keeps the request while a run is terminated, and the request alone
+    would read as Argus's change on its way. A put-back somebody stopped is not
+    already back. An entry found running that the history no longer holds is
+    not established: what being back would be cannot be read. The history gains
+    its entry only when a sync finishes, so a sync of Argus's already asked for
+    or running shows only in the syncs: one applying what Argus found is the
+    put-back whose answer was lost, taken as the revision put back rather than
+    asked again; one applying what the rollback returned to is the rollback
+    itself still under way; Argus's applying anything else, and the platform's
+    own, are nobody else's change and nothing a put-back can be asked beside. A
+    sync somebody else asked for and that is still being run is their change.
+    Then the history, then the images: the Deployment's, and those the platform
+    renders for the revision the newest entry says it should be on.
 
-    The newest entry is Argus's rollback only where it is of the revision the
-    descriptor records as rolled back to, so a descriptor recorded without one
-    finds none - its callers ask without it no question. One by Argus's account
-    at another revision is not this rollback, and is said so. Whose an entry or
-    a sync is, the platform says (`made_by_argus`), and with no account of
+    The newest entry is back where Argus found it where it applies what the
+    entry found running applied. It is Argus's rollback only where it applies
+    what the entry returned to applied and the entry before it is the one found
+    running, by its number and of its revision; Argus's rollback anywhere else
+    is somebody's change, said as what was found. One by Argus's account
+    applying anything else is not this rollback, and is said so. Whose an entry
+    or a sync is, the platform says (`made_by_argus`), and with no account of
     Argus's configured nothing is Argus's. Raises `DeploymentPlatformError`
-    where any read fails, so the caller can write nothing on it.
+    where any read fails, so the caller can write nothing on it. Either
+    deployment named by an id that names no entry is not established, and
+    nothing is read.
     """
-    found = _what_became_of(descriptor, platform.sync_operations_of(descriptor.application),
-                            platform)
+    refs = _refs_of(descriptor)
 
+    if refs is None:
+        return RollbackStanding.NOT_ESTABLISHED
+
+    return _in_words_where_said(_read_what_became_of(descriptor, refs, platform))
+
+
+def _read_what_became_of(descriptor: DeploymentRollbackUndo,
+                         refs: _Refs,
+                         platform: ArgoCdServer
+                         ) -> RollbackStanding | str | _ArgusSAccountElsewhere:
+    """`_what_became_of`, over the syncs and the history read now - the syncs
+    first, then the history straight after them."""
+    operations = platform.sync_operations_of(descriptor.application)
+    history = platform.history_of(descriptor.application)
+
+    return _what_became_of(descriptor, refs, operations, history, platform)
+
+
+def _in_words_where_said(found: RollbackStanding | str | _ArgusSAccountElsewhere
+                         ) -> RollbackStanding | str:
+    """`found`, with a newest entry by Argus's account of another deployment
+    said as what was found."""
     return found.said if isinstance(found, _ArgusSAccountElsewhere) else found
 
 
@@ -788,19 +984,13 @@ def still_argus_s(descriptor: DeploymentRollbackUndo,
     change since, saying what was found; so is a rollback whose run of Argus's
     failed of itself, with no entry of it and the deployment not on it - said as
     that, rather than read as somebody having put it back. The platform in a
-    sync of its own or of Argus's to another revision, a newest entry by Argus's
-    account at a revision this rollback did not go to, a read that never came
-    back, a rollback recorded without the revision it went to, and no account
-    of Argus's to look for are questions nobody can answer. Writes nothing.
+    sync of its own or of Argus's applying anything else, a newest entry by
+    Argus's account of a deployment this rollback did not return to, an entry
+    found running that the history no longer holds, a read that never came
+    back, no account of Argus's to look for, and a deployment named by an id
+    that names no entry are questions nobody can answer. Writes nothing.
     """
     application = descriptor.application
-
-    if descriptor.rolled_back_to_revision is None:
-        return ChangeFound(
-            still_argus_s=None,
-            found=f"the rollback of [{application}] was recorded without the revision it "
-                  f"went to"
-        )
 
     # No history entry is ever made by nobody, so with no account to look for,
     # Argus's own rollback would read as somebody else's.
@@ -811,9 +1001,20 @@ def still_argus_s(descriptor: DeploymentRollbackUndo,
                   f"of [{application}] is cannot be said"
         )
 
+    refs = _refs_of(descriptor)
+
+    if refs is None:
+        return ChangeFound(
+            still_argus_s=None,
+            found=f"the rollback of [{application}] names a deployment by an id that "
+                  f"names no entry of the platform's history, so whether it is still "
+                  f"Argus's cannot be said"
+        )
+
     try:
         operations = platform.sync_operations_of(application)
-        found = _what_became_of(descriptor, operations, platform)
+        history = platform.history_of(application)
+        found = _what_became_of(descriptor, refs, operations, history, platform)
         syncing_now = platform.is_syncing_itself(application)
     except DeploymentPlatformError as error:
         logger.warning("still-argus-s check failed", exc_info=True,
@@ -831,7 +1032,7 @@ def still_argus_s(descriptor: DeploymentRollbackUndo,
                   f"{'' if isinstance(found, RollbackStanding) else f', and {_in_words(found)}'}"
         )
 
-    failed = _argus_s_failed_run(descriptor, operations)
+    failed = _argus_s_failed_run(operations, _returned_to(refs, history))
 
     # Every standing by name, so "already back" is said only of a deployment
     # found back, and a standing added later is a type error here rather than
@@ -847,11 +1048,19 @@ def still_argus_s(descriptor: DeploymentRollbackUndo,
             )
         case _ArgusSAccountElsewhere():
             return ChangeFound(still_argus_s=None, found=found.said)
+        case RollbackStanding.NOT_ESTABLISHED:
+            return ChangeFound(
+                still_argus_s=None,
+                found=f"[{application}]'s history no longer holds entry "
+                      f"[{descriptor.was_on.id}] of revision [{descriptor.was_on.revision}], "
+                      f"which the rollback found running, so whether it is back there "
+                      f"cannot be said"
+            )
         case str() | RollbackStanding.ALREADY_BACK if failed is not None:
             return ChangeFound(
                 still_argus_s=False,
                 found=f"the rollback's run failed: the platform's last sync of "
-                      f"[{application}] to revision [{descriptor.rolled_back_to_revision}], "
+                      f"[{application}] to revision [{descriptor.rolled_back_to.revision}], "
                       f"asked by Argus, ended [{failed.phase.name.lower()}], and no "
                       f"deployment of it was made"
             )
@@ -861,22 +1070,28 @@ def still_argus_s(descriptor: DeploymentRollbackUndo,
             return ChangeFound(
                 still_argus_s=False,
                 found=f"[{application}] is already back on revision "
-                      f"[{descriptor.was_on_revision}], where Argus found it"
+                      f"[{descriptor.was_on.revision}], where Argus found it"
             )
         case _:
             assert_never(found)
 
 
 def _what_became_of(descriptor: DeploymentRollbackUndo,
+                    refs: _Refs,
                     operations: SyncOperations,
+                    history: list[HistoryEntry],
                     platform: ArgoCdServer
                     ) -> RollbackStanding | str | _ArgusSAccountElsewhere:
-    """`what_became_of_the_rollback`, over the syncs `operations` already read -
-    with a newest entry by Argus's account at another revision kept apart from
-    somebody's change, for `still_argus_s` to say nobody can answer it."""
+    """`what_became_of_the_rollback`, over the syncs `operations` and the
+    `history` already read - with a newest entry by Argus's account of another
+    deployment kept apart from somebody's change, for `still_argus_s` to say
+    nobody can answer it."""
     application = descriptor.application
-    rolled_back_to = descriptor.rolled_back_to_revision
+    rolled_back_to = descriptor.rolled_back_to
     requested, run = operations.requested, operations.last_run
+    found = _the_entry_of(refs.was_on, history)
+    returned_to = _returned_to(refs, history)
+    was_on = _Deployment(refs.was_on, found)
 
     # A sync of Argus's being terminated or terminated - as the write reads it.
     # Being terminated, the run comes before the request, which the platform
@@ -885,28 +1100,31 @@ def _what_became_of(descriptor: DeploymentRollbackUndo,
     if (run is not None and run.made_by_argus
             and (run.phase is SyncPhase.TERMINATING
                  or (run.phase is SyncPhase.TERMINATED and requested is None))):
-        if run.revision == rolled_back_to:
+        if returned_to.is_applied_by(run):
             return (
-                f"the sync of [{application}] to revision [{rolled_back_to}] that Argus's "
-                f"rollback asked for was {_stopped(run.phase)}, {_STOPPED_BY}"
+                f"the sync of [{application}] to revision [{rolled_back_to.revision}] that "
+                f"Argus's rollback asked for was {_stopped(run.phase)}, {_STOPPED_BY}"
             )
 
-        if run.revision == descriptor.was_on_revision:
+        if was_on.is_applied_by(run):
             return (
                 f"the sync of [{application}] back to revision "
-                f"[{descriptor.was_on_revision}] that Argus's put-back asked for was "
+                f"[{descriptor.was_on.revision}] that Argus's put-back asked for was "
                 f"{_stopped(run.phase)}, {_STOPPED_BY}"
             )
 
+    if found is None:
+        return RollbackStanding.NOT_ESTABLISHED
+
     if (requested is not None and requested.made_by_argus
-            and requested.revision == descriptor.was_on_revision):
+            and was_on.is_applied_by(requested)):
         return RollbackStanding.ALREADY_BACK
 
     if requested is not None:
-        if requested.made_by_argus and requested.revision == rolled_back_to:
+        if requested.made_by_argus and returned_to.is_applied_by(requested):
             return RollbackStanding.UNDER_WAY
 
-        # The platform's own sync, or one of Argus's to neither revision this
+        # The platform's own sync, or one of Argus's applying neither entry this
         # rollback names: nobody else's change, and nothing to put back beside.
         if requested.initiated_by is None or requested.made_by_argus:
             return RollbackStanding.MID_SYNC
@@ -917,46 +1135,55 @@ def _what_became_of(descriptor: DeploymentRollbackUndo,
         )
 
     if run is not None and run.phase is SyncPhase.RUNNING and run.made_by_argus:
-        if run.revision == descriptor.was_on_revision:
+        if was_on.is_applied_by(run):
             return RollbackStanding.ALREADY_BACK
 
-        if run.revision == rolled_back_to:
+        if returned_to.is_applied_by(run):
             return RollbackStanding.UNDER_WAY
 
-    history = platform.deployments_of(application)
-
-    if not history:
-        return f"the platform records no deployment of [{application}] at all"
-
+    # The entry found running is in the history, so it has a newest.
     newest = history[-1]
 
-    if (newest.made_by_argus and rolled_back_to is not None
-            and newest.revision == rolled_back_to):
-        return _by_its_images(application, rolled_back_to, RollbackStanding.STILL_ARGUS_S,
+    if newest.applied == found.applied:
+        return _by_its_images(application, found.revision, RollbackStanding.ALREADY_BACK,
                               platform)
 
-    if newest.revision == descriptor.was_on_revision:
-        return _by_its_images(application, descriptor.was_on_revision,
-                              RollbackStanding.ALREADY_BACK, platform)
+    if newest.made_by_argus and returned_to.is_applied_by(newest):
+        if history[-2:-1] == [found]:
+            return _by_its_images(application, newest.revision,
+                                  RollbackStanding.STILL_ARGUS_S, platform)
+
+        return (
+            f"the newest deployment of [{application}] is Argus's return to revision "
+            f"[{newest.revision}], but the one before it is not entry "
+            f"[{descriptor.was_on.id}] of revision [{descriptor.was_on.revision}], which "
+            f"the rollback found running"
+        )
 
     if newest.made_by_argus:
         return _ArgusSAccountElsewhere(
             said=f"the newest deployment of [{application}] is by "
                  f"{_ARGUS_S_ACCOUNT_ELSEWHERE}: revision [{newest.revision}], where the "
-                 f"rollback went to [{rolled_back_to}]"
+                 f"rollback went to [{rolled_back_to.revision}]"
         )
 
     return (
         f"the newest deployment of [{application}] is of revision "
-        f"[{newest.revision}], made by [{newest.initiated_by or 'an unnamed account'}] "
-        f"rather than by Argus's own rollback"
+        f"[{newest.revision}], made by {_whose(newest)} rather than by Argus's own "
+        f"rollback"
     )
+
+
+def _returned_to(refs: _Refs, history: list[HistoryEntry]) -> _Deployment:
+    """The deployment the rollback `refs` names returned to, with its entry
+    where `history` still holds it."""
+    return _Deployment(refs.rolled_back_to, _the_entry_of(refs.rolled_back_to, history))
 
 
 @dataclass(frozen=True)
 class _ArgusSAccountElsewhere:
-    """A newest entry by Argus's own account, at a revision this rollback did
-    not go to: not this rollback, and not somebody else's change either -
+    """A newest entry by Argus's own account, of a deployment this rollback did
+    not return to: not this rollback, and not somebody else's change either -
     `said`, what was found."""
 
     said: str
@@ -972,17 +1199,17 @@ def _stopped(phase: SyncPhase) -> str:
     return "being terminated" if phase is SyncPhase.TERMINATING else "terminated"
 
 
-def _argus_s_failed_run(descriptor: DeploymentRollbackUndo,
-                        operations: SyncOperations) -> SyncRun | None:
-    """The platform's last run, where it is Argus's sync to the revision the
-    rollback went to and it failed or errored - a rollback that never landed,
-    whatever the history shows instead."""
+def _argus_s_failed_run(operations: SyncOperations,
+                        returned_to: _Deployment) -> SyncRun | None:
+    """The platform's last run, where it is Argus's sync applying what the
+    rollback returned to and it failed or errored - a rollback that never
+    landed, whatever the history shows instead."""
     run = operations.last_run
 
     if run is None or run.phase not in (SyncPhase.FAILED, SyncPhase.ERROR):
         return None
 
-    if not run.made_by_argus or run.revision != descriptor.rolled_back_to_revision:
+    if not run.made_by_argus or not returned_to.is_applied_by(run):
         return None
 
     return run

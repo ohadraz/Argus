@@ -373,6 +373,11 @@ SHAPED_LIKE_ITS_VENDOR: dict[str, dict[str, str]] = {
                        "its patch",
         "SourceDifference": "git's words for a comparison: a base, a head and the files between"
     },
+    "deployment_platform.port": {
+        "DeploymentRecord": "git's own address for a set of manifests - the repository, the "
+                            "path in it and the revision - and what any deployment is asked: "
+                            "when it landed and who started it"
+    },
     "push_source.port": {
         "Pushed": "what git's own update hook is handed for a push: the repository, the ref "
                   "and the commit it now points to"

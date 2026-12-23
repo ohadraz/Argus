@@ -452,7 +452,7 @@ class RollBackDeploymentKind:
         # address nobody can read once the history moves on. Where it went is
         # "the one before", by construction.
         return (f"rolled [{action.application}] back off revision "
-                f"[{descriptor.was_on_revision}]")
+                f"[{descriptor.was_on.revision}]")
 
     def whether_it_was_made(self,
                             action: RollBackDeployment,
@@ -545,8 +545,8 @@ class RollBackDeploymentKind:
                 subject=application,
                 outcome=Undone.NOT_ESTABLISHED,
                 detail=(
-                    f"could not be put back on the revision at "
-                    f"history entry [{descriptor.was_on_history_id}]: {said_in_its_words(error)}"
+                    f"could not be put back on revision [{descriptor.was_on.revision}]: "
+                    f"{said_in_its_words(error)}"
                 )
             )
 
@@ -560,8 +560,7 @@ class RollBackDeploymentKind:
                 outcome=Undone.RESTORED,
                 reconciliation_put_back=restored.reconciliation_put_back,
                 detail=(
-                    f"was put back on the revision at history "
-                    f"entry [{descriptor.was_on_history_id}], and its "
+                    f"was put back on revision [{descriptor.was_on.revision}], and its "
                     f"automated sync was restored"
                 )
             )
@@ -571,7 +570,7 @@ class RollBackDeploymentKind:
                                      reconciliation_put_back=restored.reconciliation_put_back)
 
     def put_back_as(self, descriptor: DeploymentRollbackUndo, /) -> str:
-        return f"to revision [{descriptor.was_on_revision}]"
+        return f"to revision [{descriptor.was_on.revision}]"
 
 
 class ScaleOutKind:

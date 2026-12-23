@@ -350,7 +350,7 @@ def test_a_verdict_survives_a_narration_that_could_not_be_written(
 
 
 @pytest.mark.component
-def test_a_verdict_keeps_whether_its_put_back_restored_the_sync(
+def test_a_verdict_keeps_whether_its_put_back_restored_the_reconciliation(
     a_clean_database: None
 ) -> None:
     # A put-back not established may have left either half: the row keeps
@@ -393,7 +393,7 @@ def test_a_verdict_keeps_whether_its_put_back_restored_the_sync(
             )
         ) \
         .then(
-            _the_action_keeps_its_sync_as(incident_id, a_candidate.id, expected=True)
+            _the_action_keeps_its_reconciliation_as(incident_id, a_candidate.id, expected=True)
         )
 
 
@@ -1219,7 +1219,7 @@ def _the_action_records_the_outcome(incident_id: str,
     return assertion
 
 
-def _the_action_keeps_its_sync_as(incident_id: str,
+def _the_action_keeps_its_reconciliation_as(incident_id: str,
                                   hypothesis_id: str,
                                   *, expected: bool | None) -> Assertion[None]:
     def assertion(_result: None) -> bool:

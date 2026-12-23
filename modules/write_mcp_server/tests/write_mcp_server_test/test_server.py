@@ -58,6 +58,7 @@ from core.models import (
     ChangeRefusal,
     ChangeRefusalKind,
     ChangeRefused,
+    DeploymentRef,
     DeploymentRestored,
     DeploymentRollbackUndo,
     FlagChange,
@@ -558,10 +559,9 @@ def _a_rollback() -> DeploymentRollbackUndo:
     reconciliation."""
     return DeploymentRollbackUndo(
         application=SOME_APPLICATION,
-        was_on_history_id=THE_ENTRY_IT_WAS_ON,
-        was_on_revision=THE_REVISION_IT_WAS_ON,
-        rolled_back_to_history_id=THE_ENTRY_ROLLED_BACK_TO,
-        rolled_back_to_revision=THE_REVISION_ROLLED_BACK_TO,
+        was_on=DeploymentRef(id=str(THE_ENTRY_IT_WAS_ON), revision=THE_REVISION_IT_WAS_ON),
+        rolled_back_to=DeploymentRef(id=str(THE_ENTRY_ROLLED_BACK_TO),
+                                     revision=THE_REVISION_ROLLED_BACK_TO),
         was_reconciling_itself=True
     )
 

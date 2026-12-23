@@ -17,6 +17,7 @@ from core.models import (
     ChangeRefusal,
     ChangeRefusalKind,
     ChangeRefused,
+    DeploymentRef,
     DeploymentRollbackUndo,
     a_change_made_since,
     a_lost_run,
@@ -31,8 +32,8 @@ SOME_WORDS = "the platform said no"
 SOME_PLATFORM = "some-deployment-platform"
 SOME_SUSPENSION = DeploymentRollbackUndo(
     application="some-application",
-    was_on_history_id=41,
-    was_on_revision="0f1e2d3",
+    was_on=DeploymentRef(id="41", revision="0f1e2d3"),
+    rolled_back_to=DeploymentRef(id="40", revision="9e8d7c6"),
     was_reconciling_itself=True
 )
 # Every kind but the one a platform is named on, the one a change is performed

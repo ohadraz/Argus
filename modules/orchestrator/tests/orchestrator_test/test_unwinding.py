@@ -811,17 +811,19 @@ def test_what_the_unwind_did_with_a_change_is_kept_on_its_row(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("sync_put_back", [True, False, None],
-                         ids=["its-sync-came-back", "its-sync-did-not", "nobody-can-say"])
-def test_whether_the_unwind_restored_a_change_s_sync_is_kept_on_its_row(
-    *, sync_put_back: bool | None, undo: MagicMock
+@pytest.mark.parametrize("reconciliation_put_back", [True, False, None],
+                         ids=["its-reconciliation-came-back", "its-reconciliation-did-not",
+                              "nobody-can-say"])
+def test_whether_the_unwind_restored_a_change_s_reconciliation_is_kept_on_its_row(
+    *, reconciliation_put_back: bool | None, undo: MagicMock
 ) -> None:
     # A put-back with two halves is not established where either fails, and
     # the outcome alone cannot say which remains: kept beside it, so the
     # account does not name a stopped sync the unwind resumed.
     kept: list[tuple[str, Undone, bool | None]] = []
     undo.return_value = UndoAttempt(subject=_DONT_CARE_FLAG, outcome=Undone.NOT_ESTABLISHED,
-                                    detail="dont care", reconciliation_put_back=sync_put_back)
+                                    detail="dont care",
+                                    reconciliation_put_back=reconciliation_put_back)
 
     Scenario() \
         .given(
@@ -833,16 +835,17 @@ def test_whether_the_unwind_restored_a_change_s_sync_is_kept_on_its_row(
                 taken_actions_of=_reading([a_change]),
                 undo=undo,
                 acting_for=_acting_for_whichever,
-                record_undone=_keeping_whether_its_sync_came_back(kept)
+                record_undone=_keeping_whether_its_reconciliation_came_back(kept)
             )
         ) \
         .then(
-            _what_was_kept_is(kept, [(a_change.id, Undone.NOT_ESTABLISHED, sync_put_back)])
+            _what_was_kept_is(kept, [(a_change.id, Undone.NOT_ESTABLISHED,
+                                      reconciliation_put_back)])
         )
 
 
 @pytest.mark.unit
-def test_a_row_no_undo_was_asked_of_is_kept_saying_nothing_of_its_sync() -> None:
+def test_a_row_no_undo_was_asked_of_is_kept_saying_nothing_of_its_reconciliation() -> None:
     # Nothing was put back, so nothing answered about a sync.
     kept: list[tuple[str, Undone, bool | None]] = []
 
@@ -859,7 +862,7 @@ def test_a_row_no_undo_was_asked_of_is_kept_saying_nothing_of_its_sync() -> None
                 taken_actions_of=_reading(rows_no_undo_is_asked_of),
                 undo=_an_undo_never_asked(),
                 acting_for=_acting_for_whichever,
-                record_undone=_keeping_whether_its_sync_came_back(kept)
+                record_undone=_keeping_whether_its_reconciliation_came_back(kept)
             )
         ) \
         .then(
@@ -1131,7 +1134,7 @@ def _keeping(kept: list[tuple[str, Undone]]) -> unwinding.RecordUndone:
     return record_undone
 
 
-def _keeping_whether_its_sync_came_back(
+def _keeping_whether_its_reconciliation_came_back(
     kept: list[tuple[str, Undone, bool | None]]
 ) -> unwinding.RecordUndone:
     """Where a case about the row keeps which row, what it was kept as, and

@@ -26,6 +26,7 @@ from core.models import (
     DEPLOYMENT_PLATFORM,
     AlertRuleStanding,
     ChangeRefused,
+    DeploymentRef,
     DeploymentRollbackUndo,
     DiscardCacheEntries,
     Made,
@@ -177,6 +178,7 @@ _CLAIMED_AT = ACTION_TIME - timedelta(seconds=1)
 
 SOME_APPLICATION = "io-shop"
 THE_REVISION_IT_WAS_ON = "0d8e826225f0de73958a8a8dd3d867b2ae249e72"
+THE_REVISION_IT_ROLLED_BACK_TO = "9b1c4e7a2f3d5c6b8a9e0f1d2c3b4a5e6f7d8c9b"
 
 # The ceiling's refusal, in the words the write tier raises it with. Quoted
 # rather than paraphrased, because what these cases are about is that those
@@ -216,8 +218,8 @@ THE_ROLLBACK_WAS_REFUSED = (
 # value reaches the outcome.
 WHAT_THE_ROLLBACK_LEFT = DeploymentRollbackUndo(
     application=SOME_APPLICATION,
-    was_on_history_id=41,
-    was_on_revision="0f1e2d3",
+    was_on=DeploymentRef(id="41", revision="0f1e2d3"),
+    rolled_back_to=DeploymentRef(id="40", revision="9e8d7c6"),
     was_reconciling_itself=True
 )
 
@@ -922,10 +924,10 @@ def test_a_refuted_change_put_back_as_its_undo_told_it_ends_as_the_undo_said() -
 
 @pytest.mark.unit
 @pytest.mark.parametrize("undone", list(Undone))
-@pytest.mark.parametrize("sync_put_back", [True, False],
-                         ids=["its-sync-came-back", "its-sync-did-not"])
-def test_whether_a_refuted_change_s_sync_came_back_travels_on_the_outcome(
-    undone: Undone, *, sync_put_back: bool
+@pytest.mark.parametrize("reconciliation_put_back", [True, False],
+                         ids=["its-reconciliation-came-back", "its-reconciliation-did-not"])
+def test_whether_a_refuted_change_s_reconciliation_came_back_travels_on_the_outcome(
+    undone: Undone, *, reconciliation_put_back: bool
 ) -> None:
     # Two halves put back, and either failing is not established - which alone
     # cannot say whether the sync Argus suspended is still suspended. The row
@@ -933,7 +935,7 @@ def test_whether_a_refuted_change_s_sync_came_back_travels_on_the_outcome(
     # name a stopped sync that was resumed.
     Scenario() \
         .given(
-            undo := _an_undo_answering(undone, reconciliation_put_back=sync_put_back)
+            undo := _an_undo_answering(undone, reconciliation_put_back=reconciliation_put_back)
         ) \
         .when(
             lambda: take_action(
@@ -947,7 +949,7 @@ def test_whether_a_refuted_change_s_sync_came_back_travels_on_the_outcome(
             )
         ) \
         .then(
-            _whether_its_sync_came_back_is_carried_as(expected=sync_put_back)
+            _whether_its_reconciliation_came_back_is_carried_as(expected=reconciliation_put_back)
         )
 
 
@@ -2164,7 +2166,9 @@ def _putting_it_back_is_carried_as(expected: Undone,
     return assertion
 
 
-def _whether_its_sync_came_back_is_carried_as(*, expected: bool | None) -> Assertion[Outcome]:
+def _whether_its_reconciliation_came_back_is_carried_as(
+    *, expected: bool | None
+) -> Assertion[Outcome]:
     """What the undo said of the sync Argus suspended, carried for the action's
     row, which keeps which half of a put-back came back."""
     def assertion(outcome: Outcome) -> bool:
@@ -2246,8 +2250,8 @@ def _a_rollback_descriptor_for(application: str,
                                *, was_reconciling_itself: bool = True) -> DeploymentRollbackUndo:
     return DeploymentRollbackUndo(
         application=application,
-        was_on_history_id=2,
-        was_on_revision=THE_REVISION_IT_WAS_ON,
+        was_on=DeploymentRef(id="2", revision=THE_REVISION_IT_WAS_ON),
+        rolled_back_to=DeploymentRef(id="1", revision=THE_REVISION_IT_ROLLED_BACK_TO),
         was_reconciling_itself=was_reconciling_itself
     )
 

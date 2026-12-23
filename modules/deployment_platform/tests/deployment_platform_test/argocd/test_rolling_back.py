@@ -6,37 +6,64 @@ The plan reads and changes nothing. It finds the entry running and the entry to
 return to, and whether the platform reconciles the application itself - and an
 application with nothing earlier to return to is found out here, before
 anything is touched. Which entry is "earlier" is worked out from the history
-alone: every full sync the platform makes adds an entry, so runs of one revision
-are one deployment, and a newest run that returns to a revision already in the
-history is a rollback somebody - Argus or a person - has already made. Rolling
-back from it would roll forward to the revision that was rolled away from.
+alone: every full sync the platform makes adds an entry, so runs of entries
+applying one source at one revision are one deployment - a source edited at one
+commit is a deployment of its own - and a newest run whose revision or source
+goes back to one an earlier run held is a return somebody - Argus or a person -
+has already made. Rolling back from it would roll forward to what that return
+went away from.
 
 The rollback is made from the plan and only where the platform still stands as
-the plan found it, every comparison made before anything is written - and the
-plan is first held to this module's own rule, so one naming any entry but the one
-the rule gives is refused plainly. Running the revision the plan found -
-whatever the entry's number - with no named account's entry since, is written.
-Running the revision the plan returns to, newest entry Argus's own and dated at
-or after the plan was read, is this rollback already made, and answered as made
-- at or after, because both times are whole seconds, and a rollback landing in
-the plan's own second is still this one. So is a sync to that revision Argus
-asked for and the platform has not finished, whose history entry does not exist
-yet. Anything else is somebody's change since, and nothing is written: the
-revision alone cannot say who put it there. The sync switch is held to the same
-rule, where the only suspension that is not somebody's change is one carrying
-this action's own mark - and the switch back on under that mark is somebody
-resuming it. A refusal says what this action's marks show already landed: where
-its suspension still stands, the plan travels on the refusal as what it left
-behind. What a rollback answers with is the plan, undated: the platform's own
-time for the write is not carried yet.
+the plan found it, every comparison made before anything is written. A plan
+naming either deployment by an id that is no number is refused plainly. Since
+the plan, for the history, is every entry after the one the plan found running -
+by identity, never by the clock: the platform dates its entries by a clock other
+than the one that dated the plan. Where that entry has left the history, every
+entry it holds is taken as since: carrying too much of the claim's is safe. The
+entry the plan found running still the
+newest, by its number and of its revision, with no sync asked or started since
+by a named account, is written: a compare and swap, so any entry since the plan
+that is not this rollback's - even the platform's own re-sync of what the plan
+found - refuses it. Only there is the plan held to this module's own rule, so
+one naming any entry but the one the rule gives is refused plainly. The
+platform's own sync still being run is refused plainly too: no change of
+anybody's, and nothing a rollback can be asked beside. Every entry since the
+plan Argus's own, applying what the entry the plan returns to applied - or,
+where the platform has trimmed that entry, of its revision - is this rollback
+already made, and answered as made - its plan not held to the rule, since the
+platform may since have trimmed an entry the rule reads. So is a sync applying
+that which Argus asked for and the platform has not finished, whose history
+entry does not exist yet - a sync, which carries no number, is since the plan by
+the plan's time, at or after it, because both times are whole seconds. With no
+account of Argus's to look for, an entry or a sync since the plan by a named
+account could be this rollback or anybody's, and is refused as unanswerable,
+nothing said known of what landed. Anything else is somebody's change since, and
+nothing is written: the revision alone cannot say who put it there. The sync
+switch is held to the same rule, where the only suspension that is not
+somebody's change is one carrying this action's own mark - and the switch back
+on under that mark is somebody resuming it. A refusal says what this action's
+marks show already landed: where its suspension still stands, the plan travels
+on the refusal as what it left behind. What a rollback answers with is the plan,
+dated by the platform's own clock for when the change was made - undated where
+that cannot be read.
 
 A withdrawal puts back only what is still Argus's. The newest entry in the
-history has to be Argus's own rollback, by the account Argus signs in as, and the
-images the Deployment runs have to be the ones the platform renders for the
-revision Argus rolled back to - a `kubectl set image` leaves no history entry, and
-the images are what it changes. Anything else is somebody's change since, and is
-left as they set it, with the reconciliation Argus suspended left suspended where
-it still is: resuming it would have the platform re-apply git over them.
+history has to be Argus's own rollback, by the account Argus signs in as,
+applying what the entry it returned to applied - or, where the platform has
+trimmed that entry, of its revision - straight after the entry it found running
+- and the images the Deployment runs have to be the ones the
+platform renders for the revision Argus rolled back to - a `kubectl set image`
+leaves no history entry, and the images are what it changes. A deployment back on
+what Argus found - that entry's revision and whole source - needs no rollback.
+An entry found running that the history no longer holds, or either deployment
+named by an id that is no number, leaves nothing to compare with, and nothing is
+written. So does a sync still being run that is the platform's own, Argus's
+rollback still under way, or one of Argus's applying neither entry the rollback
+names - nobody else's change, and nothing a put-back can be asked beside - and so
+does an empty account, with which whose the newest entry is cannot be asked.
+Anything else is somebody's change since, and is left as they set it, with the
+reconciliation Argus suspended left suspended where it still is: resuming it
+would have the platform re-apply git over them.
 
 How each of those is asked of Argo CD - the routes, the merge patch, the rollback
 body - is the client's, and pinned in its own suite. This one stands the server
@@ -65,11 +92,12 @@ from argus_testkit import (
 from core.models import (
     ChangeRefusalKind,
     ChangeRefused,
+    DeploymentRef,
     DeploymentRestored,
     DeploymentRollbackUndo,
     Planned,
 )
-from deployment_platform import DeploymentRecord, PlatformRefused, PlatformUnreachable
+from deployment_platform import PlatformRefused, PlatformUnreachable
 from deployment_platform.argocd.rolling_back import (
     NoEarlierRevision,
     RollbackRefused,
@@ -82,7 +110,9 @@ from deployment_platform.argocd.rolling_back import (
     whether_it_was_made,
 )
 from deployment_platform.argocd.server import (
+    Applied,
     ArgoCdServer,
+    HistoryEntry,
     MarkedObject,
     RequestedSync,
     SyncOperations,
@@ -108,6 +138,7 @@ from deployment_platform_test.framework.refusals import (
     it_was_refused_as,
     it_was_refused_as_changed_since,
     its_change_is_said_performed,
+    its_kind_is,
     what_it_left_is_known,
 )
 from deployment_platform_test.framework.resuming import (
@@ -136,6 +167,10 @@ DONT_CARE_PLATFORM_WORDS = "the platform did not do it"
 SOME_PLATFORM_TIME = datetime(2026, 11, 18, 13, 4, tzinfo=UTC)
 BEFORE_THE_PLAN = SOME_PLATFORM_TIME - timedelta(hours=1)
 AFTER_THE_PLAN = SOME_PLATFORM_TIME + timedelta(minutes=1)
+# A sync the platform started in the second it answered the plan's read: both
+# times are whole seconds, so it carries the plan's own time - and is since the
+# plan, at or after it.
+IN_THE_PLAN_S_OWN_SECOND = SOME_PLATFORM_TIME
 # When the platform answered the rollback it was asked for, by its own clock.
 THE_MOMENT_THE_PLATFORM_ANSWERED = AFTER_THE_PLAN + timedelta(seconds=2)
 # When Argus's run of a rollback started, after the plan and before the entry
@@ -146,6 +181,11 @@ THE_ENTRY_RUNNING = 2
 THE_ENTRY_BEFORE_IT = 1
 THE_REVISION_RUNNING = "0d8e826225f0de73958a8a8dd3d867b2ae249e72"
 THE_REVISION_BEFORE_IT = "544cef36a8eaf45c5b030c3d5c21473d8176cef3"
+# Where every deployment here was synced from, unless a case says otherwise -
+# and the same commit's manifests from somewhere else, which a source edited at
+# an unchanged revision syncs from.
+THE_SOURCE = "the application's one source"
+AN_EDITED_SOURCE = "the same repository, the manifests moved"
 # A revision deployed before both of the above, which no rollback here goes to.
 AN_OLDER_REVISION = "3e1d9a7c5b2f4e6d8c0a1b3d5f7e9c2a4b6d8f0e"
 # The entries the history gains after the two above, by position: whose each
@@ -173,10 +213,8 @@ AN_IMAGE_SET_BY_HAND = "io-shop:hand-built"
 # the plan it was made from, whole.
 THE_SUSPENSION = DeploymentRollbackUndo(
     application=SOME_APPLICATION,
-    was_on_history_id=THE_ENTRY_RUNNING,
-    was_on_revision=THE_REVISION_RUNNING,
-    rolled_back_to_revision=THE_REVISION_BEFORE_IT,
-    rolled_back_to_history_id=THE_ENTRY_BEFORE_IT,
+    was_on=DeploymentRef(id=str(THE_ENTRY_RUNNING), revision=THE_REVISION_RUNNING),
+    rolled_back_to=DeploymentRef(id=str(THE_ENTRY_BEFORE_IT), revision=THE_REVISION_BEFORE_IT),
     was_reconciling_itself=True
 )
 
@@ -205,7 +243,7 @@ THE_RUN_FAILED = "the rollback's run failed"
 # Why nobody can say whose a rollback is whose newest entry is Argus's own, of a
 # revision it did not roll back to - not a change since: Argus's account is
 # Argus's, whichever walk or person used it.
-ARGUS_S_ACCOUNT_ELSEWHERE = "Argus's account at a revision this rollback did not go to"
+ARGUS_S_ACCOUNT_ELSEWHERE = "Argus's account, of a deployment this rollback did not return to"
 # The platform in the middle of a sync of its own - asked by nobody, to the
 # revision it already runs - as an automated sync is.
 THE_PLATFORM_MID_SYNC = SyncOperations(
@@ -243,10 +281,11 @@ EVERY_WAY_A_ROLLBACK_BECOMES_SOMEBODY_S = [
     )
 ]
 
-# Every history whose newest run returns to a revision already in it - a
-# rollback already made, whoever made it, or the revision deployed again after
-# another. Rolling back from any of them would roll forward to the revision the
-# return went away from.
+# Every history whose newest run is a return: what it changed from the run
+# before it - its revision, or its whole source - goes back to a value an
+# earlier run held. A rollback already made, whoever made it, a revision
+# deployed again after another, or a source put back. Rolling back from any of
+# them would roll forward to what the return went away from.
 EVERY_HISTORY_WHOSE_NEWEST_RUN_IS_A_RETURN = [
     pytest.param(
         lambda: [*_two_deployments(),
@@ -263,7 +302,108 @@ EVERY_HISTORY_WHOSE_NEWEST_RUN_IS_A_RETURN = [
     pytest.param(
         lambda: _a_history(THE_REVISION_RUNNING, THE_REVISION_BEFORE_IT, THE_REVISION_RUNNING),
         id="a-revision-deployed-again-after-another"
+    ),
+    # Either part of what the newest run changed going back is a return - the
+    # revision while the source has moved on, or the source while the revision
+    # has.
+    pytest.param(
+        lambda: _a_history_from((THE_REVISION_BEFORE_IT, THE_SOURCE),
+                                (THE_REVISION_RUNNING, AN_EDITED_SOURCE),
+                                (THE_REVISION_BEFORE_IT, AN_EDITED_SOURCE)),
+        id="the-revision-reverted-under-an-edited-source"
+    ),
+    pytest.param(
+        lambda: _a_history_from((THE_REVISION_BEFORE_IT, THE_SOURCE),
+                                (THE_REVISION_RUNNING, AN_EDITED_SOURCE),
+                                (THE_REVISION_RUNNING, THE_SOURCE)),
+        id="the-source-reverted-at-a-new-revision"
     )
+]
+
+# Every history whose newest run edits the source and leaves the revision
+# alone: the source edited at one commit is a deployment of its own, and the
+# part it left holding an earlier value is no going back.
+EVERY_SOURCE_EDITED_AT_AN_UNCHANGED_REVISION = [
+    pytest.param(
+        lambda: _a_history_from((THE_REVISION_BEFORE_IT, THE_SOURCE),
+                                (THE_REVISION_BEFORE_IT, AN_EDITED_SOURCE)),
+        id="right-after-the-first-deployment"
+    ),
+    pytest.param(
+        lambda: _a_history_from((THE_REVISION_BEFORE_IT, THE_SOURCE),
+                                (THE_REVISION_RUNNING, THE_SOURCE),
+                                (THE_REVISION_RUNNING, AN_EDITED_SOURCE)),
+        id="after-a-new-revision"
+    )
+]
+
+# An entry's number as no history writes one.
+AN_ID_THAT_IS_NO_NUMBER = "the entry before"
+
+# Every way the entry a rollback found running is not in the history the
+# platform serves: aged out of it, aged out with its revision deployed again
+# under a later number, or a number that is now another revision's. Each with
+# the history the platform serves.
+EVERY_ENTRY_FOUND_RUNNING_NOT_IN_THE_HISTORY = [
+    pytest.param(
+        DeploymentRef(id=str(THE_ENTRY_RUNNING), revision=THE_REVISION_RUNNING),
+        lambda: [_argus_s_rollback()],
+        id="aged-out-of-the-history"
+    ),
+    pytest.param(
+        DeploymentRef(id=str(THE_ENTRY_RUNNING), revision=THE_REVISION_RUNNING),
+        lambda: [_argus_s_rollback(),
+                 _a_deployment(THE_ENTRY_AFTER_THAT, THE_REVISION_RUNNING,
+                               initiated_by=SOME_PERSON)],
+        id="aged-out-and-its-revision-deployed-again"
+    ),
+    pytest.param(
+        DeploymentRef(id=str(THE_ENTRY_RUNNING), revision=AN_OLDER_REVISION),
+        lambda: [*_two_deployments(), _argus_s_rollback()],
+        id="another-revision-under-its-number"
+    )
+]
+
+# Every way the entry a rollback's plan found running has left the history by
+# the time it is written, each with the history the platform then serves and
+# whether this rollback's own entry is among it: aged out, with this rollback
+# made and somebody's deployment after it, or aged out, its revision deployed
+# again under a later number, or a number now another revision's.
+EVERY_ENTRY_FOUND_RUNNING_GONE_BEFORE_THE_WRITE = [
+    pytest.param(
+        DeploymentRef(id=str(THE_ENTRY_RUNNING), revision=THE_REVISION_RUNNING),
+        lambda: [_argus_s_rollback_since_the_plan(),
+                 _a_deployment(THE_ENTRY_AFTER_THAT, A_REVISION_SOMEBODY_ELSE_DEPLOYED,
+                               deployed_at=AFTER_THE_PLAN, initiated_by=SOME_PERSON)],
+        True,
+        id="aged-out-after-this-rollback-and-somebody-s"
+    ),
+    pytest.param(
+        DeploymentRef(id=str(THE_ENTRY_RUNNING), revision=THE_REVISION_RUNNING),
+        lambda: [_argus_s_rollback_since_the_plan(),
+                 _a_deployment(THE_ENTRY_AFTER_THAT, THE_REVISION_RUNNING,
+                               deployed_at=AFTER_THE_PLAN, initiated_by=SOME_PERSON)],
+        True,
+        id="aged-out-and-its-revision-deployed-again-since"
+    ),
+    pytest.param(
+        DeploymentRef(id=str(THE_ENTRY_RUNNING), revision=AN_OLDER_REVISION),
+        lambda: _two_deployments(),
+        False,
+        id="another-revision-under-its-number"
+    )
+]
+
+# Every deployment a rollback names, recorded by an id that is no number - which
+# no entry of the platform's history can be. Each as the update to the rollback's
+# record that names it so.
+EVERY_DEPLOYMENT_NAMED_BY_NO_NUMBER = [
+    pytest.param({"was_on": DeploymentRef(id=AN_ID_THAT_IS_NO_NUMBER,
+                                          revision=THE_REVISION_RUNNING)},
+                 id="the-one-it-found-running"),
+    pytest.param({"rolled_back_to": DeploymentRef(id=AN_ID_THAT_IS_NO_NUMBER,
+                                                  revision=THE_REVISION_BEFORE_IT)},
+                 id="the-one-it-returned-to")
 ]
 
 # Every way the sync switch is found other than the plan found it, before
@@ -277,51 +417,48 @@ EVERY_WAY_THE_SYNC_CHANGED_SINCE = [
                  id="somebody-resumed-what-this-action-suspended")
 ]
 
-# Every newest entry of the revision a plan returns to that is not this
-# rollback: a person's since the plan, and Argus's own from before it. Lambdas,
-# so the builders they call can be defined further down.
-EVERY_RETURN_TO_THE_TARGET_NOT_ARGUS_S = [
-    pytest.param(
-        lambda: _a_deployment(THE_NEXT_ENTRY, THE_REVISION_BEFORE_IT,
-                              deployed_at=AFTER_THE_PLAN, initiated_by=SOME_PERSON),
-        id="a-person-s-rollback-since-the-plan"
-    ),
-    pytest.param(
-        lambda: _a_deployment(THE_NEXT_ENTRY, THE_REVISION_BEFORE_IT,
-                              deployed_at=BEFORE_THE_PLAN, initiated_by=SOME_ARGUS_ACCOUNT,
-                              made_by_argus=True),
-        id="argus-s-rollback-from-before-the-plan"
-    )
-]
-
 # Every write the server has. A plan asks none of them.
 EVERY_WRITE = ["suspend_sync", "resume_sync", "roll_back", "scale", "set_autoscaler_floor",
                "set_accelerator_pin"]
 
 
-def _a_deployment(history_id: int,
+def _a_deployment(entry: int,
                   revision: str,
                   deployed_at: datetime = BEFORE_THE_PLAN,
                   initiated_by: str | None = None,
-                  *, made_by_argus: bool | None = None) -> DeploymentRecord:
-    """Landed before any plan here was read, unless a case says otherwise -
-    and stamped as the platform stamps it, whose it is included."""
-    return DeploymentRecord(
-        history_id=history_id,
+                  *, made_by_argus: bool | None = None,
+                  source: str = THE_SOURCE) -> HistoryEntry:
+    """Landed before any plan here was read, from the application's one
+    source, unless a case says otherwise - and stamped as the platform stamps
+    it, whose it is included."""
+    return HistoryEntry(
+        id=entry,
         revision=revision,
         deployed_at=deployed_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        repo_url=None,
-        path=None,
+        applied=_applying(revision, source),
         initiated_by=initiated_by,
         made_by_argus=made_by_argus
     )
 
 
-def _a_history(*revisions: str) -> list[DeploymentRecord]:
+def _applying(revision: str, source: str = THE_SOURCE) -> Applied:
+    """What an entry or a sync of `revision` from `source` applies. Spelled as
+    the client spells it or not, the choreography only ever compares two."""
+    return Applied(revision=revision, source=source)
+
+
+def _a_history(*revisions: str) -> list[HistoryEntry]:
     """One entry per revision, oldest first and numbered from 1, as the platform
     serves them."""
-    return [_a_deployment(history_id, revision)
-            for history_id, revision in enumerate(revisions, start=1)]
+    return [_a_deployment(entry, revision)
+            for entry, revision in enumerate(revisions, start=1)]
+
+
+def _a_history_from(*deployed: tuple[str, str]) -> list[HistoryEntry]:
+    """One entry per revision and the source it was synced from, oldest first
+    and numbered from 1, as the platform serves them."""
+    return [_a_deployment(entry, revision, source=source)
+            for entry, (revision, source) in enumerate(deployed, start=1)]
 
 
 def _the_images_rendered_for(revision: str) -> dict[str, str]:
@@ -330,14 +467,14 @@ def _the_images_rendered_for(revision: str) -> dict[str, str]:
     return {SOME_CONTAINER: f"{SOME_CONTAINER}:{revision[:7]}"}
 
 
-def _argus_s_rollback() -> DeploymentRecord:
+def _argus_s_rollback() -> HistoryEntry:
     """The entry Argus's rollback added: by Argus's account, of the revision
     before the one that was running."""
     return _a_deployment(THE_NEXT_ENTRY, THE_REVISION_BEFORE_IT,
                          initiated_by=SOME_ARGUS_ACCOUNT, made_by_argus=True)
 
 
-def _argus_s_rollback_since_the_plan() -> DeploymentRecord:
+def _argus_s_rollback_since_the_plan() -> HistoryEntry:
     """The entry this rollback adds: Argus's own, of the revision the plan
     returns to, landed after the plan was read."""
     return _a_deployment(THE_NEXT_ENTRY, THE_REVISION_BEFORE_IT,
@@ -365,15 +502,16 @@ def _a_run(phase: SyncPhase,
     return SyncOperations(
         requested=(
             RequestedSync(revision=revision, initiated_by=SOME_ARGUS_ACCOUNT,
-                          made_by_argus=made_by_argus)
+                          made_by_argus=made_by_argus, applied=_applying(revision))
             if phase in THE_PHASES_A_REQUEST_IS_KEPT_THROUGH else None
         ),
         last_run=SyncRun(revision=revision, initiated_by=SOME_ARGUS_ACCOUNT,
-                         made_by_argus=made_by_argus, started_at=started_at, phase=phase)
+                         made_by_argus=made_by_argus, started_at=started_at, phase=phase,
+                         applied=_applying(revision))
     )
 
 
-def _as_told_with_no_account(entry: DeploymentRecord) -> DeploymentRecord:
+def _as_told_with_no_account(entry: HistoryEntry) -> HistoryEntry:
     """`entry` as the platform tells it where no account is configured as
     Argus's: the account it names still named, and nobody able to say whether
     that is Argus's."""
@@ -403,7 +541,7 @@ def _a_platform_where_somebody_terminated_this_rollback() -> Any:
     return platform
 
 
-def a_platform_as_the_rollback_left_it(newest: DeploymentRecord | None = None,
+def a_platform_as_the_rollback_left_it(newest: HistoryEntry | None = None,
                                        images_running: dict[str, str] | None = None,
                                        *, syncing_itself: bool = False,
                                        operations: SyncOperations = NO_SYNC_ASKED_OR_RUN
@@ -429,7 +567,58 @@ def a_platform_as_the_rollback_left_it(newest: DeploymentRecord | None = None,
     return platform
 
 
-def _two_deployments() -> list[DeploymentRecord]:
+def a_platform_whose_history_was_trimmed(newest: HistoryEntry | None = None) -> Any:
+    """A platform a rollback of Argus's has been through, as
+    `a_platform_as_the_rollback_left_it` - but keeping too short a history to
+    hold the entry the rollback returned to: the entry found running, then
+    `newest`."""
+    platform = a_platform_as_the_rollback_left_it(newest)
+    platform.history_of.return_value = [
+        _a_deployment(THE_ENTRY_RUNNING, THE_REVISION_RUNNING),
+        newest if newest is not None else _argus_s_rollback()
+    ]
+
+    return platform
+
+
+def _a_person_s_sync_finishing_between_the_reads(platform: Any,
+                                                 history: list[HistoryEntry]) -> Any:
+    """`platform`, where a person's sync - started before the plan - is still
+    running at the first read of either the syncs or the history, and finished
+    by the next: running, it shows in the syncs and the history is `history`;
+    finished, the syncs no longer ask it and its entry is on top of `history`."""
+    still_running = SyncOperations(
+        requested=RequestedSync(revision=A_REVISION_SOMEBODY_ELSE_DEPLOYED,
+                                initiated_by=SOME_PERSON),
+        last_run=SyncRun(revision=A_REVISION_SOMEBODY_ELSE_DEPLOYED, initiated_by=SOME_PERSON,
+                         started_at=BEFORE_THE_PLAN, phase=SyncPhase.RUNNING)
+    )
+    finished = SyncOperations(
+        requested=None,
+        last_run=SyncRun(revision=A_REVISION_SOMEBODY_ELSE_DEPLOYED, initiated_by=SOME_PERSON,
+                         started_at=BEFORE_THE_PLAN, phase=SyncPhase.SUCCEEDED)
+    )
+    its_entry = _a_deployment(history[-1].id + 1, A_REVISION_SOMEBODY_ELSE_DEPLOYED,
+                              initiated_by=SOME_PERSON)
+    reads: list[str] = []
+
+    def the_syncs(dont_care_application: str) -> SyncOperations:
+        read_first = not reads
+        reads.append("syncs")
+        return still_running if read_first else finished
+
+    def the_history(dont_care_application: str) -> list[HistoryEntry]:
+        read_first = not reads
+        reads.append("history")
+        return history if read_first else [*history, its_entry]
+
+    platform.sync_operations_of.side_effect = the_syncs
+    platform.history_of.side_effect = the_history
+
+    return platform
+
+
+def _two_deployments() -> list[HistoryEntry]:
     """In the order the platform serves them: the one running is last."""
     return [
         _a_deployment(THE_ENTRY_BEFORE_IT, THE_REVISION_BEFORE_IT),
@@ -437,11 +626,11 @@ def _two_deployments() -> list[DeploymentRecord]:
     ]
 
 
-def _a_platform_holding(history: list[DeploymentRecord] | None,
+def _a_platform_holding(history: list[HistoryEntry] | None,
                         *, syncing_itself: bool,
                         operations: SyncOperations = NO_SYNC_ASKED_OR_RUN) -> Any:
     platform = create_autospec(ArgoCdServer, instance=True)
-    platform.deployments_of.return_value = (
+    platform.history_of.return_value = (
         history if history is not None else _two_deployments()
     )
     platform.is_syncing_itself.return_value = syncing_itself
@@ -450,7 +639,7 @@ def _a_platform_holding(history: list[DeploymentRecord] | None,
     return platform
 
 
-def a_platform(history: list[DeploymentRecord] | None = None,
+def a_platform(history: list[HistoryEntry] | None = None,
                *, syncing_itself: bool = True,
                marked_by: str | None = None,
                operations: SyncOperations = NO_SYNC_ASKED_OR_RUN) -> Any:
@@ -481,10 +670,9 @@ def test_a_plan_returns_to_the_entry_before_the_one_running() -> None:
         .when(lambda: plan_rollback(SOME_APPLICATION, platform)) \
         .then(_it_planned(DeploymentRollbackUndo(
             application=SOME_APPLICATION,
-            was_on_history_id=THE_ENTRY_RUNNING,
-            was_on_revision=THE_REVISION_RUNNING,
-            rolled_back_to_revision=THE_REVISION_BEFORE_IT,
-            rolled_back_to_history_id=THE_ENTRY_BEFORE_IT,
+            was_on=DeploymentRef(id=str(THE_ENTRY_RUNNING), revision=THE_REVISION_RUNNING),
+            rolled_back_to=DeploymentRef(id=str(THE_ENTRY_BEFORE_IT),
+                                         revision=THE_REVISION_BEFORE_IT),
             was_reconciling_itself=True
         )))
 
@@ -540,10 +728,8 @@ def test_a_plan_does_not_return_to_a_re_sync_of_the_revision_running() -> None:
         .when(lambda: plan_rollback(SOME_APPLICATION, platform)) \
         .then(_it_planned(DeploymentRollbackUndo(
             application=SOME_APPLICATION,
-            was_on_history_id=history[-1].history_id,
-            was_on_revision=THE_REVISION_RUNNING,
-            rolled_back_to_revision=THE_REVISION_BEFORE_IT,
-            rolled_back_to_history_id=history[0].history_id,
+            was_on=DeploymentRef(id=str(history[-1].id), revision=THE_REVISION_RUNNING),
+            rolled_back_to=DeploymentRef(id=str(history[0].id), revision=THE_REVISION_BEFORE_IT),
             was_reconciling_itself=True
         )))
 
@@ -562,23 +748,45 @@ def test_a_plan_returns_to_the_last_entry_of_the_run_before_the_one_running() ->
         .when(lambda: plan_rollback(SOME_APPLICATION, platform)) \
         .then(_it_planned(DeploymentRollbackUndo(
             application=SOME_APPLICATION,
-            was_on_history_id=history[-1].history_id,
-            was_on_revision=THE_REVISION_RUNNING,
-            rolled_back_to_revision=THE_REVISION_BEFORE_IT,
-            rolled_back_to_history_id=the_last_entry_of_the_run_before.history_id,
+            was_on=DeploymentRef(id=str(history[-1].id), revision=THE_REVISION_RUNNING),
+            rolled_back_to=DeploymentRef(id=str(the_last_entry_of_the_run_before.id),
+                                         revision=THE_REVISION_BEFORE_IT),
+            was_reconciling_itself=True
+        )))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("a_history_ending_in_an_edit",
+                         EVERY_SOURCE_EDITED_AT_AN_UNCHANGED_REVISION)
+def test_a_plan_rolls_back_a_source_edited_at_an_unchanged_revision(
+    a_history_ending_in_an_edit: Callable[[], list[HistoryEntry]]
+) -> None:
+    # The platform runs and records the edit as a deployment of its own, so the
+    # entry before it is a different deployment at the same revision - the one
+    # a rollback returns to.
+    history = a_history_ending_in_an_edit()
+    platform = a_platform(history=history, syncing_itself=True)
+
+    Scenario() \
+        .given(platform) \
+        .when(lambda: plan_rollback(SOME_APPLICATION, platform)) \
+        .then(_it_planned(DeploymentRollbackUndo(
+            application=SOME_APPLICATION,
+            was_on=DeploymentRef(id=str(history[-1].id), revision=history[-1].revision),
+            rolled_back_to=DeploymentRef(id=str(history[-2].id), revision=history[-2].revision),
             was_reconciling_itself=True
         )))
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("a_history_ending_in_a_return", EVERY_HISTORY_WHOSE_NEWEST_RUN_IS_A_RETURN)
-def test_a_history_whose_newest_run_returns_to_an_earlier_revision_is_refused(
-    a_history_ending_in_a_return: Callable[[], list[DeploymentRecord]]
+def test_a_history_whose_newest_run_is_a_return_is_refused(
+    a_history_ending_in_a_return: Callable[[], list[HistoryEntry]]
 ) -> None:
-    # The deployment is already back on a revision it ran before. The entry
-    # before the newest is the one that return went away from, and rolling back
-    # to it would undo the rollback - Argus's own or a person's alike, which is
-    # why nobody's account is read.
+    # The deployment has gone back on what it changed - its revision, or its
+    # source - to what it ran before. The entry before the newest is the one
+    # that return went away from, and rolling back to it would undo the return
+    # - Argus's own or a person's alike, which is why nobody's account is read.
     platform = a_platform(history=a_history_ending_in_a_return())
 
     Scenario() \
@@ -655,7 +863,7 @@ def test_a_platform_that_never_answered_the_read_is_reported_as_unreachable() ->
     # honest: the walk is told that four actions are unavailable and told
     # nothing about a state somebody has to put back.
     platform = a_platform()
-    platform.deployments_of.side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
+    platform.history_of.side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(platform) \
@@ -669,7 +877,7 @@ def test_a_history_the_platform_would_not_give_is_known_to_have_changed_nothing(
     # here says it left nothing - and is not written up as nobody knowing
     # whether anything was changed.
     platform = a_platform()
-    platform.deployments_of.side_effect = PlatformRefused(DONT_CARE_PLATFORM_WORDS)
+    platform.history_of.side_effect = PlatformRefused(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(platform) \
@@ -683,48 +891,27 @@ def test_a_history_the_platform_would_not_give_is_known_to_have_changed_nothing(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(
-    ("was_reconciling_itself", "syncing_itself", "marked_by", "operations", "something_landed"),
-    [
-        pytest.param(True, True, None, NO_SYNC_ASKED_OR_RUN, False, id="nothing-landed"),
-        pytest.param(True, False, THIS_CLAIM, NO_SYNC_ASKED_OR_RUN, True,
-                     id="its-suspension-stands"),
-        pytest.param(False, False, None, SyncOperations(
-            requested=RequestedSync(revision=THE_REVISION_BEFORE_IT,
-                                    initiated_by=SOME_ARGUS_ACCOUNT, made_by_argus=True),
-            last_run=None
-        ), True, id="its-rollback-asked"),
-        pytest.param(False, False, None, _a_run(SyncPhase.TERMINATED, started_at=AFTER_THE_PLAN),
-                     True, id="its-rollback-stopped")
-    ]
-)
-def test_a_history_saying_a_time_that_is_not_one_is_refused_carrying_what_landed(
-    *, was_reconciling_itself: bool, syncing_itself: bool, marked_by: str | None,
-    operations: SyncOperations, something_landed: bool
-) -> None:
-    # A history whose times cannot be read says nothing of what happened since
-    # the plan, so nothing is written. What this claim already put out there -
-    # its suspension, or the rollback it asked for, even one since stopped - is
-    # known from the reads beside it, and travels on the refusal for the walk to
-    # put back; where none of it is out there, nothing does. Never said to be
-    # all it left: an entry of this rollback's may be among the ones that
-    # cannot be read.
+def test_a_rollback_made_whose_entry_says_a_time_that_is_not_one_is_answered_undated() -> None:
+    # Which entries are since the plan is read off their place in the history,
+    # never their times, so this rollback's own entry is found made whatever
+    # time it says. When it was made is that time, and it cannot be read - so
+    # the answer says no moment rather than one made up here, and nothing is
+    # written. Not the start of Argus's run of it either, which is on record
+    # beside it: a run starts before the change it makes lands.
+    no_moment = None
     platform = a_platform(
         history=[*_two_deployments(),
                  replace(_argus_s_rollback_since_the_plan(), deployed_at=A_TIME_THAT_IS_NOT_ONE)],
-        syncing_itself=syncing_itself, marked_by=marked_by, operations=operations
+        syncing_itself=False, marked_by=THIS_CLAIM,
+        operations=_a_run(SyncPhase.SUCCEEDED, started_at=A_RUN_STARTED_BEFORE_ITS_ENTRY)
     )
 
     Scenario() \
-        .given(planned := _a_plan(was_reconciling_itself=was_reconciling_itself)) \
-        .when(attempting(
-            lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
-        )) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
+        .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
-            it_was_refused_as(RollbackRefused),
-            it_left_behind(planned.descriptor if something_landed else None),
-            what_it_left_is_known(expected=False),
-            _no_write_was_asked(platform)
+            _no_write_was_asked(platform),
+            _it_answered_with(_dated(planned.descriptor, no_moment))
         ))
 
 
@@ -749,19 +936,9 @@ def test_asking_whether_it_syncs_itself_is_a_read_and_changes_nothing() -> None:
 
 @pytest.mark.unit
 def test_a_rollback_goes_to_the_entry_its_plan_names() -> None:
-    # Not the entry before the newest, re-derived: the plan is what the claim
-    # recorded, and the entry it names is what the action is. The history only
-    # ever grows, so the plan's two entries are still in it - and the platform's
-    # own sync, which names nobody, has deployed another revision since and then
-    # the one the plan found again. The running revision is the one the plan
-    # found, under an entry of another number, and a target worked out again
-    # from this history would be the revision the sync passed through.
-    live = [*_two_deployments(),
-            _a_deployment(THE_NEXT_ENTRY, A_REVISION_SOMEBODY_ELSE_DEPLOYED,
-                          deployed_at=AFTER_THE_PLAN),
-            _a_deployment(THE_ENTRY_AFTER_THAT, THE_REVISION_RUNNING,
-                          deployed_at=AFTER_THE_PLAN)]
-    platform = a_platform(history=live, syncing_itself=True)
+    # By its number: the plan is what the claim recorded, and the entry it
+    # names is what the action is - never one worked out again.
+    platform = a_platform(syncing_itself=True)
 
     Scenario() \
         .given(planned := _a_plan(was_reconciling_itself=True)) \
@@ -819,24 +996,66 @@ def test_a_rollback_argus_made_since_the_plan_is_answered_as_made() -> None:
 
 
 @pytest.mark.unit
-def test_a_rollback_argus_made_in_the_plan_s_own_second_is_answered_as_made() -> None:
-    # The platform dates its entries and its answers in whole seconds, so a
-    # rollback landing in the second the plan was read carries the plan's own
-    # time. "Since the plan" is at or after it: read as strictly after, this
-    # action's own rollback would be refused as somebody's.
-    in_the_plan_s_second = _a_deployment(THE_NEXT_ENTRY, THE_REVISION_BEFORE_IT,
-                                         deployed_at=SOME_PLATFORM_TIME,
-                                         initiated_by=SOME_ARGUS_ACCOUNT, made_by_argus=True)
-    platform = a_platform(history=[*_two_deployments(), in_the_plan_s_second],
-                          syncing_itself=False,
-                          marked_by=THIS_CLAIM)
+def test_a_rollback_argus_made_dated_before_the_plan_is_answered_as_made() -> None:
+    # The platform dates its entries by its application controller's clock and
+    # the plan by its API server's, and the two need not agree: a controller
+    # running behind dates this rollback's own entry before the plan was read.
+    # Its place says it came after - straight after the entry the plan found
+    # running - so it is this rollback, made, dated by the platform's own word,
+    # and nothing is written. Planned with the sync off and no mark on it, so
+    # nothing but the history says the rollback is this claim's.
+    behind_the_plan = _a_deployment(THE_NEXT_ENTRY, THE_REVISION_BEFORE_IT,
+                                    deployed_at=BEFORE_THE_PLAN,
+                                    initiated_by=SOME_ARGUS_ACCOUNT, made_by_argus=True)
+    platform = a_platform(history=[*_two_deployments(), behind_the_plan], syncing_itself=False)
+
+    Scenario() \
+        .given(planned := _a_plan(was_reconciling_itself=False)) \
+        .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
+        .then(all_of(
+            _no_write_was_asked(platform),
+            _it_answered_with(_dated(planned.descriptor, BEFORE_THE_PLAN))
+        ))
+
+
+@pytest.mark.unit
+def test_the_entry_found_running_dated_after_the_plan_is_rolled_back_from() -> None:
+    # The other way round: a controller running ahead dates the entry the plan
+    # found running after the plan was read. It is still the newest, by its
+    # number and of its revision - nothing has landed since - so the rollback is
+    # written.
+    ahead_of_the_plan = _a_deployment(THE_ENTRY_RUNNING, THE_REVISION_RUNNING,
+                                      deployed_at=AFTER_THE_PLAN)
+    platform = a_platform(history=[_a_deployment(THE_ENTRY_BEFORE_IT, THE_REVISION_BEFORE_IT),
+                                   ahead_of_the_plan],
+                          syncing_itself=True)
+
+    Scenario() \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
+        .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
+        .then(_it_rolled_back_to(platform, THE_ENTRY_BEFORE_IT))
+
+
+@pytest.mark.unit
+def test_a_rollback_made_after_the_platform_trimmed_the_entry_it_returned_to_is_answered_as_made(
+) -> None:
+    # A history the platform keeps short drops its oldest entry as each new one
+    # lands, so this rollback's own entry can push out the entry it returned to.
+    # The rule would read that history as returning to the entry found running
+    # itself, not to the entry the plan names - but a rollback made writes
+    # nothing, so its plan is not held to the rule: its
+    # entry is told by its place, straight after the entry found running, and
+    # by Argus's account, and its revision confirms it.
+    trimmed = [_a_deployment(THE_ENTRY_RUNNING, THE_REVISION_RUNNING),
+               _argus_s_rollback_since_the_plan()]
+    platform = a_platform(history=trimmed, syncing_itself=False, marked_by=THIS_CLAIM)
 
     Scenario() \
         .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _no_write_was_asked(platform),
-            _it_answered_with(_dated(planned.descriptor, SOME_PLATFORM_TIME))
+            _it_answered_with(_dated(planned.descriptor, AFTER_THE_PLAN))
         ))
 
 
@@ -852,7 +1071,8 @@ def test_a_rollback_argus_asked_for_that_the_platform_has_not_run_is_answered_as
                           operations=SyncOperations(
                               requested=RequestedSync(revision=THE_REVISION_BEFORE_IT,
                                                       initiated_by=SOME_ARGUS_ACCOUNT,
-                                                      made_by_argus=True),
+                                                      made_by_argus=True,
+                                                      applied=_applying(THE_REVISION_BEFORE_IT)),
                               last_run=None
                           ))
 
@@ -1049,12 +1269,123 @@ def test_a_sync_another_account_started_since_the_plan_is_a_change_since(
 
 
 @pytest.mark.unit
+def test_a_sync_that_finished_between_the_write_s_reads_is_a_change_since() -> None:
+    # A person's sync, started before the plan, is still running at the write's
+    # first read of the platform and finished by its second. Running, it shows
+    # in the syncs and not yet in the history; finished, in the history and no
+    # longer in the syncs. The syncs are read first, so it is caught wherever it
+    # stands - read the other way round, it would show in neither, and the
+    # rollback would be written over what it had just deployed.
+    platform = _a_person_s_sync_finishing_between_the_reads(a_platform(syncing_itself=True),
+                                                            _two_deployments())
+
+    Scenario() \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
+        .when(attempting(
+            lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
+        )) \
+        .then(all_of(
+            it_was_refused_as_changed_since(),
+            its_change_is_said_performed(expected=False),
+            it_left_behind(None),
+            _no_write_was_asked(platform)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("started_in_the_plan_s_second", "this_rollback_s", "left_behind"),
+    [
+        pytest.param(_a_run(SyncPhase.TERMINATED, started_at=IN_THE_PLAN_S_OWN_SECOND), True,
+                     THE_SUSPENSION, id="this-rollback-s-run-somebody-terminated"),
+        pytest.param(SyncOperations(
+            requested=None,
+            last_run=SyncRun(revision=A_REVISION_SOMEBODY_ELSE_DEPLOYED, initiated_by=SOME_PERSON,
+                             started_at=IN_THE_PLAN_S_OWN_SECOND, phase=SyncPhase.FAILED)
+        ), False, THE_SUSPENSION, id="a-person-s-run-that-failed")
+    ]
+)
+def test_a_run_started_in_the_plan_s_own_second_is_since_the_plan(
+    started_in_the_plan_s_second: SyncOperations, *, this_rollback_s: bool,
+    left_behind: DeploymentRollbackUndo
+) -> None:
+    # A sync carries no number, so it is since the plan by its start - at or
+    # after the plan's time, both whole seconds. Read as strictly after, this
+    # rollback's own run somebody stopped would be asked again over their stop,
+    # and a person's failed deploy would have the rollback written beside them.
+    platform = a_platform(syncing_itself=False, marked_by=THIS_CLAIM,
+                          operations=started_in_the_plan_s_second)
+
+    Scenario() \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
+        .when(attempting(
+            lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
+        )) \
+        .then(all_of(
+            it_was_refused_as_changed_since(),
+            its_change_is_said_performed(expected=this_rollback_s),
+            it_left_behind(left_behind),
+            _no_write_was_asked(platform)
+        ))
+
+
+@pytest.mark.unit
+def test_argus_s_run_finished_in_the_plan_s_own_second_is_answered_as_made() -> None:
+    # Finished before its entry was read, and started in the second the plan
+    # was read: since the plan, so this rollback made - dated by the start of
+    # its run, the platform's own word for it.
+    platform = a_platform(syncing_itself=False, marked_by=THIS_CLAIM,
+                          operations=_a_run(SyncPhase.SUCCEEDED,
+                                            started_at=IN_THE_PLAN_S_OWN_SECOND))
+
+    Scenario() \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
+        .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
+        .then(all_of(
+            _no_write_was_asked(platform),
+            _it_answered_with(_dated(planned.descriptor, IN_THE_PLAN_S_OWN_SECOND))
+        ))
+
+
+@pytest.mark.unit
+def test_argus_s_account_asking_the_revision_from_another_source_is_a_change_since() -> None:
+    # A sync by Argus's account, still asked, of the revision the plan returns
+    # to - but from a source that entry never applied. The platform tells one
+    # sync from another by revision and whole source, so this is not this
+    # rollback under way: it deploys something the rollback did not, and is
+    # somebody's change since. This claim's suspension still stands, and is
+    # carried.
+    platform = a_platform(syncing_itself=False, marked_by=THIS_CLAIM,
+                          operations=SyncOperations(
+                              requested=RequestedSync(
+                                  revision=THE_REVISION_BEFORE_IT,
+                                  initiated_by=SOME_ARGUS_ACCOUNT, made_by_argus=True,
+                                  applied=_applying(THE_REVISION_BEFORE_IT, AN_EDITED_SOURCE)
+                              ),
+                              last_run=None
+                          ))
+
+    Scenario() \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
+        .when(attempting(
+            lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
+        )) \
+        .then(all_of(
+            it_was_refused_as_changed_since(),
+            its_change_is_said_performed(expected=False),
+            it_left_behind(THE_SUSPENSION),
+            _no_write_was_asked(platform)
+        ))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(
     "this_rollback_under_way",
     [
         pytest.param(SyncOperations(
             requested=RequestedSync(revision=THE_REVISION_BEFORE_IT,
-                                    initiated_by=SOME_ARGUS_ACCOUNT, made_by_argus=True),
+                                    initiated_by=SOME_ARGUS_ACCOUNT, made_by_argus=True,
+                                    applied=_applying(THE_REVISION_BEFORE_IT)),
             last_run=None
         ), id="asked-and-not-yet-run"),
         pytest.param(_a_run(SyncPhase.RUNNING, started_at=AFTER_THE_PLAN), id="running")
@@ -1088,13 +1419,15 @@ def test_a_rollback_under_way_when_somebody_deployed_is_said_performed(
 @pytest.mark.parametrize(
     "a_plan_the_rule_does_not_give",
     [
-        pytest.param({"rolled_back_to_history_id": THE_ENTRY_RUNNING,
-                      "rolled_back_to_revision": THE_REVISION_RUNNING},
+        pytest.param({"rolled_back_to": DeploymentRef(id=str(THE_ENTRY_RUNNING),
+                                                      revision=THE_REVISION_RUNNING)},
                      id="the-entry-it-found-running"),
-        pytest.param({"rolled_back_to_revision": AN_OLDER_REVISION},
+        pytest.param({"rolled_back_to": DeploymentRef(id=str(THE_ENTRY_BEFORE_IT),
+                                                      revision=AN_OLDER_REVISION)},
                      id="another-revision-under-the-entry-before"),
-        pytest.param({"rolled_back_to_revision": None}, id="no-revision"),
-        pytest.param({"rolled_back_to_history_id": None}, id="no-entry")
+        pytest.param({"rolled_back_to": DeploymentRef(id=str(THE_ENTRY_RUNNING),
+                                                      revision=THE_REVISION_BEFORE_IT)},
+                     id="the-revision-before-under-another-entry-s-number")
     ]
 )
 def test_a_plan_the_module_s_own_rule_does_not_give_is_refused_by_the_write(
@@ -1102,9 +1435,9 @@ def test_a_plan_the_module_s_own_rule_does_not_give_is_refused_by_the_write(
 ) -> None:
     # The write returns to the entry the plan names rather than working one
     # out, so it holds the plan to the rule the plan step follows, over the
-    # history up to the entry the plan found running: a plan built any other
-    # way is no licence to send a deployment somewhere else. Refused plainly,
-    # before the sync switch is touched.
+    # history whose newest is still the entry the plan found running: a plan
+    # built any other way is no licence to send a deployment somewhere else.
+    # Refused plainly, before the sync switch is touched.
     platform = a_platform(syncing_itself=True)
     off_the_rule = Planned[DeploymentRollbackUndo](
         descriptor=_a_descriptor(was_reconciling_itself=True).model_copy(
@@ -1120,7 +1453,75 @@ def test_a_plan_the_module_s_own_rule_does_not_give_is_refused_by_the_write(
         )) \
         .then(all_of(
             it_was_refused_as(RollbackRefused),
+            its_kind_is(ChangeRefusalKind.LEFT_BEHIND_KNOWN),
             it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=True),
+            it_left_behind(None),
+            _no_write_was_asked(platform)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("was_on", "history", "this_rollback_landed"),
+                         EVERY_ENTRY_FOUND_RUNNING_GONE_BEFORE_THE_WRITE)
+def test_a_plan_whose_entry_found_running_has_left_the_history_is_a_change_since(
+    was_on: DeploymentRef, history: Callable[[], list[HistoryEntry]],
+    *, this_rollback_landed: bool
+) -> None:
+    # Since the plan is every entry after the one it found running, and with
+    # that one gone every entry the history holds is taken as since: carrying
+    # too much of the claim's is safe, carrying too little is not. So any entry
+    # not this rollback's is a change since - and this rollback's own entry,
+    # where it is there, says the change was made and carries the plan that
+    # puts it back. Planned with the sync off, so nothing but that entry puts
+    # the plan on the refusal.
+    planned = Planned[DeploymentRollbackUndo](
+        descriptor=_a_descriptor(was_reconciling_itself=False).model_copy(
+            update={"was_on": was_on}
+        ),
+        since=SOME_PLATFORM_TIME
+    )
+    platform = a_platform(history=history(), syncing_itself=False)
+
+    Scenario() \
+        .given(planned) \
+        .when(attempting(
+            lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
+        )) \
+        .then(all_of(
+            it_was_refused_as_changed_since(),
+            its_change_is_said_performed(expected=this_rollback_landed),
+            it_left_behind(planned.descriptor if this_rollback_landed else None),
+            _no_write_was_asked(platform)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("named_by_no_number", EVERY_DEPLOYMENT_NAMED_BY_NO_NUMBER)
+def test_a_plan_naming_a_deployment_by_no_number_is_refused_by_the_write(
+    named_by_no_number: dict[str, Any]
+) -> None:
+    # The platform numbers every entry of its history, so an id that is no
+    # number names none of them: there is no entry to return to, or none to
+    # hold the platform against. Refused plainly, before the sync switch is
+    # touched, and carrying nothing - however the platform stands, nothing of
+    # this claim's could be told from it.
+    platform = a_platform(syncing_itself=True)
+    no_number = Planned[DeploymentRollbackUndo](
+        descriptor=_a_descriptor(was_reconciling_itself=True).model_copy(
+            update=named_by_no_number
+        ),
+        since=SOME_PLATFORM_TIME
+    )
+
+    Scenario() \
+        .given(no_number) \
+        .when(attempting(
+            lambda: roll_back_deployment(no_number, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
+        )) \
+        .then(all_of(
+            it_was_refused_as(RollbackRefused),
+            its_kind_is(ChangeRefusalKind.LEFT_BEHIND_KNOWN),
             what_it_left_is_known(expected=True),
             it_left_behind(None),
             _no_write_was_asked(platform)
@@ -1168,13 +1569,22 @@ def test_a_rollback_with_no_account_to_look_for_is_unanswerable_once_somebody_na
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    "since_the_plan",
+    [
+        pytest.param(AFTER_THE_PLAN, id="after-the-plan"),
+        pytest.param(IN_THE_PLAN_S_OWN_SECOND, id="in-the-plan-s-own-second")
+    ]
+)
 def test_a_rollback_with_no_account_to_look_for_is_unanswerable_once_somebody_named_ran_a_sync(
+    since_the_plan: datetime
 ) -> None:
-    # This rollback's own sync, started since the plan and failed, so it left
+    # This rollback's own sync, started since the plan - in the plan's own
+    # second too, since both times are whole seconds - and failed, so it left
     # no entry. With no account to look for, the account it names is any
     # account's: nothing says it was not a person's deploy.
     platform = a_platform(syncing_itself=True,
-                          operations=_a_run(SyncPhase.FAILED, started_at=AFTER_THE_PLAN,
+                          operations=_a_run(SyncPhase.FAILED, started_at=since_the_plan,
                                             made_by_argus=None))
 
     Scenario() \
@@ -1214,16 +1624,15 @@ def test_a_rollback_with_no_account_to_look_for_is_made_past_a_named_sync_from_b
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("a_return_not_argus_s", EVERY_RETURN_TO_THE_TARGET_NOT_ARGUS_S)
-def test_the_revision_rolled_back_to_reached_other_than_by_this_rollback_is_a_change_since(
-    a_return_not_argus_s: Callable[[], DeploymentRecord]
-) -> None:
+def test_a_person_s_return_to_the_revision_rolled_back_to_is_a_change_since() -> None:
     # The value alone cannot say who put it there. A person's rollback to the
-    # same revision, or one of Argus's from before the plan was read, is not
+    # same revision, straight after the entry the plan found running, is not
     # this action's - and answering it as made would judge the service against
     # a mitigation nobody here performed. This action's suspension did land,
     # and still stands, so the refusal carries it.
-    platform = a_platform(history=[*_two_deployments(), a_return_not_argus_s()],
+    a_person_s_return = _a_deployment(THE_NEXT_ENTRY, THE_REVISION_BEFORE_IT,
+                                      deployed_at=AFTER_THE_PLAN, initiated_by=SOME_PERSON)
+    platform = a_platform(history=[*_two_deployments(), a_person_s_return],
                           syncing_itself=False,
                           marked_by=THIS_CLAIM)
 
@@ -1294,21 +1703,53 @@ def test_a_revision_somebody_deployed_under_this_action_s_suspension_leaves_the_
 
 
 @pytest.mark.unit
-def test_a_re_sync_of_the_revision_the_plan_found_is_not_a_change_since() -> None:
-    # The platform syncing itself adds an entry of the same revision between the
-    # plan and the rollback. The running revision is compared, never the entry,
-    # so what runs is still what the plan found and the rollback is made to the
-    # entry the plan names.
+def test_a_re_sync_of_what_the_plan_found_since_the_plan_is_a_change_since() -> None:
+    # The platform syncing itself adds an entry between the plan and the
+    # rollback, of the revision and source the plan found. The rollback is a
+    # compare and swap on the entry the plan found running, by its number: that
+    # is no longer the newest, and a sync naming nobody is the platform applying
+    # a source somebody may have changed. Nothing is written.
     re_synced = _a_deployment(THE_NEXT_ENTRY, THE_REVISION_RUNNING,
                               deployed_at=AFTER_THE_PLAN)
     platform = a_platform(history=[*_two_deployments(), re_synced], syncing_itself=True)
 
     Scenario() \
         .given(planned := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
+        .when(attempting(
+            lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
+        )) \
         .then(all_of(
-            _it_was_asked_in_order(platform, "suspend_sync", "roll_back"),
-            _it_rolled_back_to(platform, THE_ENTRY_BEFORE_IT)
+            it_was_refused_as_changed_since(),
+            its_change_is_said_performed(expected=False),
+            it_left_behind(None),
+            _no_write_was_asked(platform)
+        ))
+
+
+@pytest.mark.unit
+def test_argus_s_account_returning_to_the_revision_from_another_source_is_not_this_rollback(
+) -> None:
+    # Argus's account, since the plan, of the revision the plan returns to - but
+    # synced from a source that entry never applied. The platform tells one sync
+    # from another by revision and whole source, so this deploys something the
+    # rollback did not: not made, and somebody's change since.
+    from_another_source = _a_deployment(THE_NEXT_ENTRY, THE_REVISION_BEFORE_IT,
+                                        deployed_at=AFTER_THE_PLAN,
+                                        initiated_by=SOME_ARGUS_ACCOUNT, made_by_argus=True,
+                                        source=AN_EDITED_SOURCE)
+    platform = a_platform(history=[*_two_deployments(), from_another_source],
+                          syncing_itself=False, marked_by=THIS_CLAIM)
+
+    Scenario() \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
+        .when(attempting(
+            lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
+        )) \
+        .then(all_of(
+            it_was_refused_as_changed_since(),
+            its_change_is_said_performed(expected=False),
+            it_left_behind(THE_SUSPENSION),
+            _no_write_was_asked(platform)
         ))
 
 
@@ -1411,7 +1852,7 @@ def test_a_suspension_carrying_this_action_s_own_mark_is_rolled_back_under() -> 
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("read", ["deployments_of", "sync_operations_of", "is_syncing_itself"])
+@pytest.mark.parametrize("read", ["history_of", "sync_operations_of", "is_syncing_itself"])
 def test_a_rollback_that_could_not_read_the_platform_writes_nothing(read: str) -> None:
     # The live state is read before anything is written, so a read that never
     # came back took nothing with it: the platform is reported as gone and the
@@ -1553,6 +1994,42 @@ def test_a_rollback_still_argus_s_is_put_back_and_said_to_be_nobody_else_s() -> 
 
 
 @pytest.mark.unit
+def test_a_rollback_whose_entry_returned_to_was_trimmed_is_still_put_back() -> None:
+    # A platform keeping a history of two drops the entry a rollback returned to
+    # as the rollback's own entry lands. Argus's entry is still told by its
+    # place, straight after the entry found running, and by Argus's account,
+    # with its revision as the cross-check - so it is put back.
+    platform = a_platform_whose_history_was_trimmed()
+
+    Scenario() \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
+        .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
+        .then(all_of(
+            _it_rolled_back_to(platform, THE_ENTRY_RUNNING),
+            _it_reports_restored(revision=True, automated_sync=True),
+            it_was_not_left_alone()
+        ))
+
+
+@pytest.mark.unit
+def test_argus_s_entry_of_another_revision_after_a_trimmed_history_is_not_put_back() -> None:
+    # The cross-check, where the entry returned to is gone: Argus's account,
+    # straight after the entry found running, of a revision this rollback did
+    # not return to, is not this rollback - and nothing is written over it.
+    elsewhere = _a_deployment(THE_NEXT_ENTRY, AN_OLDER_REVISION,
+                              initiated_by=SOME_ARGUS_ACCOUNT, made_by_argus=True)
+    platform = a_platform_whose_history_was_trimmed(elsewhere)
+
+    Scenario() \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
+        .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
+        .then(all_of(
+            _nothing_was_written(platform),
+            it_was_left_because(AN_OLDER_REVISION)
+        ))
+
+
+@pytest.mark.unit
 def test_the_images_running_are_compared_with_those_of_the_revision_rolled_back_to() -> None:
     # What the platform renders for that revision, and not for any other: an
     # image compared with the wrong revision's would call Argus's own rollback
@@ -1592,16 +2069,19 @@ def test_a_deployment_already_back_on_its_revision_is_not_rolled_back_again() ->
     [
         pytest.param(SyncOperations(
             requested=RequestedSync(revision=THE_REVISION_RUNNING,
-                                    initiated_by=SOME_ARGUS_ACCOUNT, made_by_argus=True),
+                                    initiated_by=SOME_ARGUS_ACCOUNT, made_by_argus=True,
+                                    applied=_applying(THE_REVISION_RUNNING)),
             last_run=None
         ), id="asked-and-not-yet-run"),
         pytest.param(SyncOperations(
             # Kept beside the run while it runs, as the platform keeps it.
             requested=RequestedSync(revision=THE_REVISION_RUNNING,
-                                    initiated_by=SOME_ARGUS_ACCOUNT, made_by_argus=True),
+                                    initiated_by=SOME_ARGUS_ACCOUNT, made_by_argus=True,
+                                    applied=_applying(THE_REVISION_RUNNING)),
             last_run=SyncRun(revision=THE_REVISION_RUNNING, initiated_by=SOME_ARGUS_ACCOUNT,
                              made_by_argus=True,
-                             started_at=AFTER_THE_PLAN, phase=SyncPhase.RUNNING)
+                             started_at=AFTER_THE_PLAN, phase=SyncPhase.RUNNING,
+                             applied=_applying(THE_REVISION_RUNNING))
         ), id="running")
     ]
 )
@@ -1666,6 +2146,31 @@ def test_a_restore_while_somebody_is_terminating_argus_s_rollback_leaves_it_as_t
 
 
 @pytest.mark.unit
+def test_a_restore_is_not_asked_while_argus_s_account_syncs_the_revision_from_another_source(
+) -> None:
+    # A sync by Argus's account of the revision Argus found - from a source the
+    # entry found running never applied. Not already back, as the platform tells
+    # syncs apart, and not this rollback: nothing a put-back can be asked beside.
+    # Nothing is written, sync is not resumed over it, and it is not said to be
+    # somebody's.
+    platform = a_platform_as_the_rollback_left_it(operations=SyncOperations(
+        requested=RequestedSync(revision=THE_REVISION_RUNNING, initiated_by=SOME_ARGUS_ACCOUNT,
+                                made_by_argus=True,
+                                applied=_applying(THE_REVISION_RUNNING, AN_EDITED_SOURCE)),
+        last_run=None
+    ))
+
+    Scenario() \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
+        .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
+        .then(all_of(
+            _nothing_was_written(platform),
+            _it_reports_restored(revision=False, automated_sync=False),
+            it_was_not_left_alone()
+        ))
+
+
+@pytest.mark.unit
 def test_a_restore_is_not_asked_while_the_platform_runs_a_sync_of_its_own() -> None:
     # Nobody's change, and nothing a rollback can be asked beside: the put-back
     # cannot be made now, so it is answered as one that could not be - nothing
@@ -1694,7 +2199,8 @@ def test_a_restore_is_not_asked_while_argus_s_own_rollback_is_still_being_run() 
                           operations=SyncOperations(
                               requested=RequestedSync(revision=THE_REVISION_BEFORE_IT,
                                                       initiated_by=SOME_ARGUS_ACCOUNT,
-                                                      made_by_argus=True),
+                                                      made_by_argus=True,
+                                                      applied=_applying(THE_REVISION_BEFORE_IT)),
                               last_run=None
                           ))
 
@@ -1705,6 +2211,26 @@ def test_a_restore_is_not_asked_while_argus_s_own_rollback_is_still_being_run() 
             _nothing_was_written(platform),
             _it_reports_restored(revision=False, automated_sync=False),
             it_was_not_left_alone()
+        ))
+
+
+@pytest.mark.unit
+def test_a_sync_that_finished_between_the_restore_s_reads_is_left_as_they_set_it() -> None:
+    # The put-back's check reads the syncs before the history, as the write
+    # does, and for its reason: a person's sync still running at the first read
+    # and finished by the second is caught wherever it stands. Read the other
+    # way round, it would show in neither, Argus's entry would read as still the
+    # newest, and the put-back would roll back over what they had just deployed.
+    platform = _a_person_s_sync_finishing_between_the_reads(
+        a_platform_as_the_rollback_left_it(), [*_two_deployments(), _argus_s_rollback()]
+    )
+
+    Scenario() \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
+        .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
+        .then(all_of(
+            _nothing_was_written(platform),
+            it_was_left_because(A_REVISION_SOMEBODY_ELSE_DEPLOYED, SOME_PERSON)
         ))
 
 
@@ -1803,23 +2329,88 @@ def test_a_deployment_back_on_its_revision_running_an_image_set_by_hand_is_left_
 
 
 @pytest.mark.unit
-def test_a_rollback_recorded_without_the_revision_it_went_to_is_not_written_over() -> None:
-    # A row written before the descriptor said where the rollback went. Whose
-    # the newest entry is cannot be asked without it, so the restore answers as
-    # a read that never came back does: nothing written, neither half back,
-    # nothing found.
-    from_before = _a_descriptor(was_reconciling_itself=True).model_copy(
-        update={"rolled_back_to_revision": None}
-    )
+@pytest.mark.parametrize(("was_on", "history"), EVERY_ENTRY_FOUND_RUNNING_NOT_IN_THE_HISTORY)
+def test_a_rollback_whose_entry_found_running_is_not_in_the_history_is_not_written_over(
+    was_on: DeploymentRef, history: Callable[[], list[HistoryEntry]]
+) -> None:
+    # What being back would be is what that entry applied, and only the history
+    # says it. So the restore answers as a read that never came back does:
+    # nothing written, neither half back, nothing found.
+    descriptor = _a_descriptor(was_reconciling_itself=True).model_copy(update={"was_on": was_on})
     platform = a_platform_as_the_rollback_left_it()
+    platform.history_of.return_value = history()
 
     Scenario() \
-        .given(from_before) \
-        .when(lambda: restore_deployment(from_before, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
+        .given(descriptor) \
+        .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _nothing_was_written(platform),
             _it_reports_restored(revision=False, automated_sync=False),
             it_was_not_left_alone()
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("named_by_no_number", EVERY_DEPLOYMENT_NAMED_BY_NO_NUMBER)
+def test_a_rollback_naming_a_deployment_by_no_number_is_not_written_over(
+    named_by_no_number: dict[str, Any]
+) -> None:
+    # No entry can be what such an id names - neither the one to put back to,
+    # nor the one Argus's rollback is told apart by. On a platform as Argus's
+    # rollback left it, read by its revision alone, the one it returned to
+    # would pass for still Argus's: so the restore answers as a read that never
+    # came back does, nothing written, neither half back, nothing found.
+    descriptor = _a_descriptor(was_reconciling_itself=True).model_copy(update=named_by_no_number)
+    platform = a_platform_as_the_rollback_left_it()
+
+    Scenario() \
+        .given(descriptor) \
+        .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
+        .then(all_of(
+            _nothing_was_written(platform),
+            _it_reports_restored(revision=False, automated_sync=False),
+            it_was_not_left_alone()
+        ))
+
+
+@pytest.mark.unit
+def test_a_deployment_back_on_its_revision_from_another_source_is_left_as_somebody_set_it(
+) -> None:
+    # The revision Argus found, synced from a source the entry found running
+    # never applied: a deployment of its own as the platform tells them apart,
+    # and somebody's - not already back.
+    from_another_source = _a_deployment(THE_NEXT_ENTRY, THE_REVISION_RUNNING,
+                                        initiated_by=SOME_PERSON, source=AN_EDITED_SOURCE)
+    platform = a_platform_as_the_rollback_left_it(newest=from_another_source)
+
+    Scenario() \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
+        .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
+        .then(all_of(
+            _nothing_was_written(platform),
+            it_was_left_because(SOME_PERSON)
+        ))
+
+
+@pytest.mark.unit
+def test_argus_s_return_after_an_entry_other_than_the_one_found_running_is_not_put_back() -> None:
+    # The newest entry is Argus's, applying what the rollback returned to - but
+    # somebody deployed between the entry Argus found running and it. Whatever
+    # that return was, it is not this rollback, and putting back from it would
+    # overwrite them.
+    somebody_s = _a_deployment(THE_NEXT_ENTRY, A_REVISION_SOMEBODY_ELSE_DEPLOYED,
+                               initiated_by=SOME_PERSON)
+    argus_s_return = _a_deployment(THE_ENTRY_AFTER_THAT, THE_REVISION_BEFORE_IT,
+                                   initiated_by=SOME_ARGUS_ACCOUNT, made_by_argus=True)
+    platform = a_platform_as_the_rollback_left_it(newest=argus_s_return)
+    platform.history_of.return_value = [*_two_deployments(), somebody_s, argus_s_return]
+
+    Scenario() \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
+        .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
+        .then(all_of(
+            _nothing_was_written(platform),
+            it_was_left_because(f"[{THE_ENTRY_RUNNING}]", f"[{THE_REVISION_RUNNING}]")
         ))
 
 
@@ -1870,7 +2461,7 @@ def test_a_rollback_left_as_somebody_set_it_says_whether_argus_s_suspension_stil
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("read", ["sync_operations_of", "deployments_of", "images_running",
+@pytest.mark.parametrize("read", ["sync_operations_of", "history_of", "images_running",
                                   "images_at"])
 def test_a_restore_that_could_not_read_whose_the_rollback_is_writes_nothing(read: str) -> None:
     # Writing on a reading that never came back is the blind put-back the check
@@ -2198,10 +2789,8 @@ def _a_descriptor(*, was_reconciling_itself: bool) -> DeploymentRollbackUndo:
     the one before it - which is also the record a restore puts back from."""
     return DeploymentRollbackUndo(
         application=SOME_APPLICATION,
-        was_on_history_id=THE_ENTRY_RUNNING,
-        was_on_revision=THE_REVISION_RUNNING,
-        rolled_back_to_revision=THE_REVISION_BEFORE_IT,
-        rolled_back_to_history_id=THE_ENTRY_BEFORE_IT,
+        was_on=DeploymentRef(id=str(THE_ENTRY_RUNNING), revision=THE_REVISION_RUNNING),
+        rolled_back_to=DeploymentRef(id=str(THE_ENTRY_BEFORE_IT), revision=THE_REVISION_BEFORE_IT),
         was_reconciling_itself=was_reconciling_itself
     )
 
@@ -2494,7 +3083,8 @@ def _dated(descriptor: DeploymentRollbackUndo, at: datetime | None) -> Deploymen
 EVERY_WAY_ARGUS_S_ROLLBACK_IS_UNDER_WAY = [
     pytest.param(SyncOperations(
         requested=RequestedSync(revision=THE_REVISION_BEFORE_IT,
-                                initiated_by=SOME_ARGUS_ACCOUNT, made_by_argus=True),
+                                initiated_by=SOME_ARGUS_ACCOUNT, made_by_argus=True,
+                                applied=_applying(THE_REVISION_BEFORE_IT)),
         last_run=None
     ), id="asked-and-not-yet-run"),
     pytest.param(_a_run(SyncPhase.RUNNING, started_at=AFTER_THE_PLAN), id="running")
@@ -2502,7 +3092,7 @@ EVERY_WAY_ARGUS_S_ROLLBACK_IS_UNDER_WAY = [
 
 # Every read the check on where a rollback stands makes - the one the put-back
 # and the resumed walk share. One that never comes back establishes nothing.
-EVERY_READ_THE_CHECK_MAKES = ["sync_operations_of", "deployments_of", "images_running",
+EVERY_READ_THE_CHECK_MAKES = ["sync_operations_of", "history_of", "images_running",
                               "images_at"]
 # And the resumed walk's, which reads the sync switch beside it: a rollback the
 # platform reconciles again is no longer where Argus left it.
@@ -2608,10 +3198,12 @@ def test_argus_s_rollback_asked_again_after_a_terminated_run_stands_as_under_way
     # rollback is on its way - not stopped.
     platform = _a_platform_mid_way_through_argus_s_rollback(SyncOperations(
         requested=RequestedSync(revision=THE_REVISION_BEFORE_IT,
-                                initiated_by=SOME_ARGUS_ACCOUNT, made_by_argus=True),
+                                initiated_by=SOME_ARGUS_ACCOUNT, made_by_argus=True,
+                                applied=_applying(THE_REVISION_BEFORE_IT)),
         last_run=SyncRun(revision=THE_REVISION_BEFORE_IT, initiated_by=SOME_ARGUS_ACCOUNT,
                          made_by_argus=True,
-                         started_at=AFTER_THE_PLAN, phase=SyncPhase.TERMINATED)
+                         started_at=AFTER_THE_PLAN, phase=SyncPhase.TERMINATED,
+                         applied=_applying(THE_REVISION_BEFORE_IT))
     ))
 
     Scenario() \
@@ -2725,6 +3317,34 @@ def test_a_rollback_as_argus_left_it_is_still_argus_s(*, was_reconciling_itself:
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=was_reconciling_itself)) \
         .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
         .then(it_is_still_argus_s())
+
+
+@pytest.mark.unit
+def test_a_rollback_whose_entry_returned_to_was_trimmed_is_still_argus_s() -> None:
+    # The put-back's own check: Argus's entry, by its place and account and of
+    # the revision it went to, where the history no longer holds the entry it
+    # returned to.
+    platform = a_platform_whose_history_was_trimmed()
+
+    Scenario() \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
+        .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
+        .then(it_is_still_argus_s())
+
+
+@pytest.mark.unit
+def test_a_sync_that_finished_between_the_check_s_reads_is_a_change_since() -> None:
+    # The same check, for a walk resumed after the worker that made the rollback
+    # died: syncs first, then the history, so a person's sync finishing between
+    # the two is their change since rather than nothing at all.
+    platform = _a_person_s_sync_finishing_between_the_reads(
+        a_platform_as_the_rollback_left_it(), [*_two_deployments(), _argus_s_rollback()]
+    )
+
+    Scenario() \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
+        .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
+        .then(it_was_changed_since(SOME_PERSON))
 
 
 @pytest.mark.unit
@@ -2880,16 +3500,57 @@ def test_a_rollback_whose_platform_could_not_be_read_is_nobody_s_to_say(read: st
 
 
 @pytest.mark.unit
-def test_a_rollback_recorded_without_the_revision_it_went_to_is_nobody_s_to_say() -> None:
-    # Whether the newest entry is Argus's rollback cannot be asked without the
-    # revision it rolled back to.
+@pytest.mark.parametrize(("was_on", "history"), EVERY_ENTRY_FOUND_RUNNING_NOT_IN_THE_HISTORY)
+def test_a_rollback_whose_entry_found_running_is_not_in_the_history_is_nobody_s_to_say(
+    was_on: DeploymentRef, history: Callable[[], list[HistoryEntry]]
+) -> None:
+    # Whether it is back where Argus found it cannot be asked without what that
+    # entry applied.
+    a_descriptor = _a_descriptor(was_reconciling_itself=True).model_copy(update={"was_on": was_on})
+    platform = a_platform_as_the_rollback_left_it()
+    platform.history_of.return_value = history()
+
+    Scenario() \
+        .given(a_descriptor) \
+        .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
+        .then(nobody_can_say())
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("named_by_no_number", EVERY_DEPLOYMENT_NAMED_BY_NO_NUMBER)
+def test_a_rollback_naming_a_deployment_by_no_number_is_nobody_s_to_say(
+    named_by_no_number: dict[str, Any]
+) -> None:
+    # Whose the newest entry is, and whether it is back, are both asked of the
+    # entries the rollback names - and no entry is named by such an id.
+    a_descriptor = _a_descriptor(was_reconciling_itself=True).model_copy(
+        update=named_by_no_number
+    )
     platform = a_platform_as_the_rollback_left_it()
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True).model_copy(
-            update={"rolled_back_to_revision": None})) \
+        .given(a_descriptor) \
         .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
         .then(nobody_can_say())
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("named_by_no_number", EVERY_DEPLOYMENT_NAMED_BY_NO_NUMBER)
+def test_a_rollback_naming_a_deployment_by_no_number_stands_as_not_established(
+    named_by_no_number: dict[str, Any]
+) -> None:
+    # The check both callers share says it as it says an entry found running
+    # that the history no longer holds: what being back, or still Argus's,
+    # would be cannot be read.
+    a_descriptor = _a_descriptor(was_reconciling_itself=True).model_copy(
+        update=named_by_no_number
+    )
+    platform = a_platform_as_the_rollback_left_it()
+
+    Scenario() \
+        .given(a_descriptor) \
+        .when(lambda: what_became_of_the_rollback(a_descriptor, platform)) \
+        .then(_it_stands(RollbackStanding.NOT_ESTABLISHED))
 
 
 @pytest.mark.unit
@@ -2967,7 +3628,8 @@ def test_argus_s_sync_to_another_revision_stands_as_mid_sync() -> None:
     # beside.
     platform = _a_platform_mid_way_through_argus_s_rollback(SyncOperations(
         requested=RequestedSync(revision=AN_OLDER_REVISION, initiated_by=SOME_ARGUS_ACCOUNT,
-                                made_by_argus=True),
+                                made_by_argus=True,
+                                applied=_applying(AN_OLDER_REVISION)),
         last_run=None
     ))
 
@@ -2984,7 +3646,8 @@ def test_argus_s_sync_to_another_revision_is_nobody_s_to_say() -> None:
     # whatever it lands is not known yet.
     platform = _a_platform_mid_way_through_argus_s_rollback(SyncOperations(
         requested=RequestedSync(revision=AN_OLDER_REVISION, initiated_by=SOME_ARGUS_ACCOUNT,
-                                made_by_argus=True),
+                                made_by_argus=True,
+                                applied=_applying(AN_OLDER_REVISION)),
         last_run=None
     ))
 
@@ -3005,7 +3668,8 @@ def test_a_rollback_whose_run_failed_is_a_change_since_saying_so(phase: SyncPhas
         requested=None,
         last_run=SyncRun(revision=THE_REVISION_BEFORE_IT, initiated_by=SOME_ARGUS_ACCOUNT,
                          made_by_argus=True,
-                         started_at=AFTER_THE_PLAN, phase=phase)
+                         started_at=AFTER_THE_PLAN, phase=phase,
+                         applied=_applying(THE_REVISION_BEFORE_IT))
     ))
 
     Scenario() \
@@ -3041,6 +3705,105 @@ def test_a_rollback_argus_made_since_the_plan_is_found_made_and_dated_by_its_ent
 
 
 @pytest.mark.unit
+def test_a_rollback_argus_made_dated_before_the_plan_is_found_made() -> None:
+    # The write's own compare, so the same estate reads the same: an entry of
+    # this rollback's that a controller running behind dated before the plan is
+    # still straight after the entry the plan found running, and made - dated
+    # by the platform's own word for it.
+    behind_the_plan = _a_deployment(THE_NEXT_ENTRY, THE_REVISION_BEFORE_IT,
+                                    deployed_at=BEFORE_THE_PLAN,
+                                    initiated_by=SOME_ARGUS_ACCOUNT, made_by_argus=True)
+    platform = a_platform(history=[*_two_deployments(), behind_the_plan], syncing_itself=False)
+
+    Scenario() \
+        .given(planned := _a_plan(was_reconciling_itself=False)) \
+        .when(lambda: whether_it_was_made(planned, platform, THIS_CLAIM, SOME_ARGUS_ACCOUNT)) \
+        .then(all_of(
+            it_was_made(_dated(planned.descriptor, BEFORE_THE_PLAN), made_at=BEFORE_THE_PLAN),
+            _no_write_was_asked(platform)
+        ))
+
+
+@pytest.mark.unit
+def test_a_rollback_made_after_the_platform_trimmed_the_entry_it_returned_to_is_found_made(
+) -> None:
+    # The write's own compare again: a rollback made is not held to the rule,
+    # which would read the trimmed history as returning to the entry found
+    # running itself.
+    trimmed = [_a_deployment(THE_ENTRY_RUNNING, THE_REVISION_RUNNING),
+               _argus_s_rollback_since_the_plan()]
+    platform = a_platform(history=trimmed, syncing_itself=False, marked_by=THIS_CLAIM)
+
+    Scenario() \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
+        .when(lambda: whether_it_was_made(planned, platform, THIS_CLAIM, SOME_ARGUS_ACCOUNT)) \
+        .then(all_of(
+            it_was_made(_dated(planned.descriptor, AFTER_THE_PLAN), made_at=AFTER_THE_PLAN),
+            _no_write_was_asked(platform)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("was_on", "history", "this_rollback_landed"),
+                         EVERY_ENTRY_FOUND_RUNNING_GONE_BEFORE_THE_WRITE)
+def test_a_plan_whose_entry_found_running_has_left_the_history_is_refused_as_the_write_does(
+    was_on: DeploymentRef, history: Callable[[], list[HistoryEntry]],
+    *, this_rollback_landed: bool
+) -> None:
+    # The write's own compare, so the same estate refuses the same way.
+    planned = Planned[DeploymentRollbackUndo](
+        descriptor=_a_descriptor(was_reconciling_itself=False).model_copy(
+            update={"was_on": was_on}
+        ),
+        since=SOME_PLATFORM_TIME
+    )
+    platform = a_platform(history=history(), syncing_itself=False)
+
+    Scenario() \
+        .given(planned) \
+        .when(attempting(lambda: whether_it_was_made(planned, platform, THIS_CLAIM,
+                                                     SOME_ARGUS_ACCOUNT))) \
+        .then(all_of(
+            it_was_refused_as_changed_since(),
+            its_change_is_said_performed(expected=this_rollback_landed),
+            it_refused_as_the_write_does(
+                lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
+            ),
+            _no_write_was_asked(platform)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("named_by_no_number", EVERY_DEPLOYMENT_NAMED_BY_NO_NUMBER)
+def test_a_plan_naming_a_deployment_by_no_number_is_refused_as_the_write_refuses_it(
+    named_by_no_number: dict[str, Any]
+) -> None:
+    # Refused plainly by the write, nothing said known of what landed - and so
+    # by the read: whether it was made is asked of entries such an id names
+    # none of.
+    platform = a_platform(syncing_itself=True)
+    no_number = Planned[DeploymentRollbackUndo](
+        descriptor=_a_descriptor(was_reconciling_itself=True).model_copy(
+            update=named_by_no_number
+        ),
+        since=SOME_PLATFORM_TIME
+    )
+
+    Scenario() \
+        .given(no_number) \
+        .when(attempting(lambda: whether_it_was_made(no_number, platform, THIS_CLAIM,
+                                                     SOME_ARGUS_ACCOUNT))) \
+        .then(all_of(
+            it_was_refused_as(RollbackRefused),
+            it_is_not_said_changed_since(),
+            it_refused_as_the_write_does(
+                lambda: roll_back_deployment(no_number, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
+            ),
+            _no_write_was_asked(platform)
+        ))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("phase", [SyncPhase.RUNNING, SyncPhase.SUCCEEDED])
 def test_a_rollback_argus_s_run_started_since_the_plan_is_found_made_and_dated_by_its_start(
     phase: SyncPhase
@@ -3069,7 +3832,8 @@ def test_a_rollback_argus_asked_for_that_has_not_started_is_found_made_with_no_m
                           operations=SyncOperations(
                               requested=RequestedSync(revision=THE_REVISION_BEFORE_IT,
                                                       initiated_by=SOME_ARGUS_ACCOUNT,
-                                                      made_by_argus=True),
+                                                      made_by_argus=True,
+                                                      applied=_applying(THE_REVISION_BEFORE_IT)),
                               last_run=None
                           ))
 
@@ -3199,7 +3963,7 @@ def test_a_rollback_changed_since_its_plan_is_refused_as_the_write_refuses_it(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("read", ["deployments_of", "sync_operations_of", "is_syncing_itself",
+@pytest.mark.parametrize("read", ["history_of", "sync_operations_of", "is_syncing_itself",
                                   "mark_on"])
 def test_a_rollback_whose_platform_could_not_be_read_is_refused_as_the_write_refuses_it(
     read: str

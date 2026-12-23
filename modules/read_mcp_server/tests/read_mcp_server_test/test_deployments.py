@@ -700,14 +700,13 @@ def _a_history_of(*deployed: tuple[str, str]) -> Any:
     platform = create_autospec(DeploymentPlatformReads, instance=True)
     platform.deployments_of.return_value = [
         DeploymentRecord(
-            history_id=index,
             revision=revision,
             deployed_at=moment,
             repo_url=None,
             path=None,
             initiated_by=None
         )
-        for index, (revision, moment) in enumerate(deployed, start=1)
+        for revision, moment in deployed
     ]
 
     return platform

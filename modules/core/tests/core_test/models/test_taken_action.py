@@ -28,6 +28,7 @@ from core.models.action import UnreadVerdict, Verdict
 from core.models.planned import Planned
 from core.models.taken_action import ActionProgress, TakenAction
 from core.models.undo_descriptor import (
+    DeploymentRef,
     DeploymentRollbackUndo,
     UndoDescriptor,
 )
@@ -40,7 +41,10 @@ THE_MOMENT_IT_WAS_CLAIMED = datetime(2026, 9, 19, 11, 4, tzinfo=UTC)
 # which is before the claim.
 SOME_MOMENT_THE_STATE_WAS_READ = datetime(2026, 9, 19, 11, 3, 52, tzinfo=UTC)
 SOME_APPLICATION = "io-shop"
-SOME_ENTRY_IT_WAS_ON = 2
+SOME_DEPLOYMENT_IT_WAS_ON = "2"
+SOME_REVISION_IT_WAS_ON = "0d8e826225f0de73958a8a8dd3d867b2ae249e72"
+SOME_DEPLOYMENT_IT_ROLLED_BACK_TO = "1"
+SOME_REVISION_IT_ROLLED_BACK_TO = "544cef36a8eaf45c5b030c3d5c21473d8176cef3"
 # What the watch found that left a change owing its put-back, in its own words.
 SOME_FINDING = "the rule that fired was still firing when the time it allows ran out"
 # When the walk recorded the change made, on its own clock.
@@ -112,10 +116,9 @@ def test_a_row_claimed_with_a_plan_reads_back_the_change_it_planned() -> None:
     # was read, neither of which means anything without the other.
     some_plan = DeploymentRollbackUndo(
         application=SOME_APPLICATION,
-        was_on_history_id=SOME_ENTRY_IT_WAS_ON,
-        was_on_revision="0d8e826225f0de73958a8a8dd3d867b2ae249e72",
-        rolled_back_to_revision="544cef36a8eaf45c5b030c3d5c21473d8176cef3",
-        rolled_back_to_history_id=SOME_ENTRY_IT_WAS_ON - 1,
+        was_on=DeploymentRef(id=SOME_DEPLOYMENT_IT_WAS_ON, revision=SOME_REVISION_IT_WAS_ON),
+        rolled_back_to=DeploymentRef(id=SOME_DEPLOYMENT_IT_ROLLED_BACK_TO,
+                                     revision=SOME_REVISION_IT_ROLLED_BACK_TO),
         was_reconciling_itself=True
     )
     a_row = {
@@ -123,10 +126,9 @@ def test_a_row_claimed_with_a_plan_reads_back_the_change_it_planned() -> None:
         "plan": {
             "kind": "deployment-revision",
             "application": some_plan.application,
-            "was_on_history_id": some_plan.was_on_history_id,
-            "was_on_revision": some_plan.was_on_revision,
-            "rolled_back_to_revision": some_plan.rolled_back_to_revision,
-            "rolled_back_to_history_id": some_plan.rolled_back_to_history_id,
+            "was_on": {"id": some_plan.was_on.id, "revision": some_plan.was_on.revision},
+            "rolled_back_to": {"id": some_plan.rolled_back_to.id,
+                               "revision": some_plan.rolled_back_to.revision},
             "was_reconciling_itself": some_plan.was_reconciling_itself,
             "written_at": None
         },

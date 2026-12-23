@@ -60,19 +60,20 @@ THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR: Final = 12
 
 @dataclass(frozen=True)
 class DeploymentRecord:
-    """One deployment the platform recorded of an application.
+    """One deployment the platform recorded of an application, as a reader of
+    its history is told it.
 
-    `history_id` is how the platform names the entry, and what a rollback is asked
-    to return to. `deployed_at` is when it landed, which is the moment its symptoms
-    could start. Where it was synced from and who started it are `None` where the
-    platform did not say.
+    `deployed_at` is when it landed, which is the moment its symptoms could
+    start. Where it was synced from - the repository, the directory within it
+    and the commit, git's own address for a set of manifests - and who started
+    it are `None` where the platform did not say. How the platform names the
+    deployment is its adapter's alone: no reader asks for one by it.
 
     `made_by_argus` is whether the account that started it is the one Argus
     goes by on the platform - which only the adapter knows - and `None` where
     that cannot be told: no account recorded, or none configured as Argus's.
     """
 
-    history_id: int
     revision: str
     deployed_at: str
     repo_url: str | None

@@ -31,8 +31,10 @@ from core.models import PodPlacement, RolloutProgress
 from http_applying import known_not_applied, the_date_on
 
 from deployment_platform.argocd.server import (
+    Applied,
     Autoscaler,
     AutoscalerBounds,
+    HistoryEntry,
     MarkedObject,
     MarkFound,
     RequestedSync,
@@ -365,14 +367,18 @@ class _OneServer[S: ArgoCdServerSettings]:
         `history` is `omitempty` in Argo CD's own type, so an application that has
         never deployed has no such key - an ordinary answer, not a malformed one.
         """
-        state = self._get(self._settings.argocd_application_path, application)
-        history = state.get(_STATUS, {}).get(_HISTORY, [])
-
         return [
             _parsed(partial(_a_record_of, entry, self._settings.argocd_actor),
                     f"[{application}]'s deployment history")
-            for entry in history
+            for entry in self._history_served(application)
         ]
+
+    def _history_served(self, application: str) -> list[dict[str, Any]]:
+        """The application's history as the platform serves it, each entry
+        unread. `history` is `omitempty`, so none is an empty one."""
+        state = self._get(self._settings.argocd_application_path, application)
+
+        return list(state.get(_STATUS, {}).get(_HISTORY, []))
 
     def rollout_of(self, application: str, /) -> RolloutProgress:
         """How far the running Deployment has got, read from the live resource.
@@ -580,6 +586,16 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
 
         return served_at
 
+    def history_of(self, application: str, /) -> list[HistoryEntry]:
+        """Every entry recorded, in the order the platform serves them, each
+        with its `id` and what it applied as well as what `deployments_of`
+        reads of it."""
+        return [
+            _parsed(partial(_an_entry_of, entry, self._settings.argocd_actor),
+                    f"[{application}]'s deployment history")
+            for entry in self._history_served(application)
+        ]
+
     def sync_operations_of(self, application: str, /) -> SyncOperations:
         """The application's `operation` and its `status.operationState`.
 
@@ -602,14 +618,16 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
                 requested=None if requested is None else RequestedSync(
                     revision=_the_revision_synced_by(requested),
                     initiated_by=asked_by,
-                    made_by_argus=_whether_argus_started(asked_by, argus)
+                    made_by_argus=_whether_argus_started(asked_by, argus),
+                    applied=_what_a_sync_applies(requested)
                 ),
                 last_run=None if run is None else SyncRun(
                     revision=_the_revision_synced_by(run[_OPERATION]),
                     initiated_by=run_by,
                     started_at=datetime.fromisoformat(str(run[_STARTED_AT])),
                     phase=_the_phase_of(run),
-                    made_by_argus=_whether_argus_started(run_by, argus)
+                    made_by_argus=_whether_argus_started(run_by, argus),
+                    applied=_what_a_sync_applies(run[_OPERATION])
                 )
             )
 
@@ -696,7 +714,7 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
             body=json.dumps({**_marked(mark), SPEC: {_REPLICAS: replicas}})
         )
 
-    def roll_back(self, application: str, to_history_id: int, /) -> datetime | None:
+    def roll_back(self, application: str, to_entry: int, /) -> datetime | None:
         """The rollback route, answered with the answer's `Date`.
 
         Read as `now` reads it, off the answer to the write itself, so dating
@@ -708,7 +726,7 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
             "POST",
             self._settings.argocd_rollback_path,
             application,
-            body={"name": application, "id": to_history_id}
+            body={"name": application, "id": to_entry}
         )
 
     def restart(self, service: str, /) -> None:
@@ -1060,12 +1078,43 @@ def _who_asked_for(operation: dict[str, Any]) -> str | None:
     return str(username) if username else None
 
 
+def _what_a_sync_applies(operation: dict[str, Any]) -> Applied | None:
+    """What a sync applies, as `HistoryEntry.applied` holds it - or `None`
+    where it names no source of its own, an ordinary sync of whatever the
+    application declares."""
+    sync = operation.get(_SYNC) or {}
+
+    if not sync.get(_SOURCE):
+        return None
+
+    return _what_was_applied(sync)
+
+
+def _what_was_applied(applying: dict[str, Any]) -> Applied:
+    """The revision and source an entry or a sync applies, as `Applied` spells
+    them: an empty field as an absent one, and the source's keys sorted."""
+    return Applied(revision=str(applying.get(_REVISION) or ""),
+                   source=json.dumps(applying.get(_SOURCE) or {}, sort_keys=True))
+
+
+def _an_entry_of(entry: dict[str, Any], argus: str) -> HistoryEntry:
+    initiated_by = (entry.get(_INITIATED_BY) or {}).get(_USERNAME)
+
+    return HistoryEntry(
+        id=int(entry[_HISTORY_ID]),
+        revision=str(entry[_REVISION]),
+        deployed_at=str(entry[_DEPLOYED_AT]),
+        applied=_what_was_applied(entry),
+        initiated_by=initiated_by,
+        made_by_argus=_whether_argus_started(initiated_by, argus)
+    )
+
+
 def _a_record_of(entry: dict[str, Any], argus: str) -> DeploymentRecord:
     source = entry.get(_SOURCE) or {}
     initiated_by = (entry.get(_INITIATED_BY) or {}).get(_USERNAME)
 
     return DeploymentRecord(
-        history_id=int(entry[_HISTORY_ID]),
         revision=str(entry[_REVISION]),
         deployed_at=str(entry[_DEPLOYED_AT]),
         # Argo CD always writes a source, and one it does not know - an entry of

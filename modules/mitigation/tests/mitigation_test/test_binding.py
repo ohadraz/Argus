@@ -23,7 +23,7 @@ from unittest.mock import Mock, create_autospec
 
 import pytest
 from argus_testkit import Assertion, Scenario
-from core.models import AcceleratorPinUndo, DeploymentRollbackUndo, FlagUndo
+from core.models import AcceleratorPinUndo, DeploymentRef, DeploymentRollbackUndo, FlagUndo
 from mcp_transport import McpClient
 from mitigation import an_undo_over
 from write_mcp_client import WriteTier
@@ -43,8 +43,8 @@ A_FLAG_TO_PUT_BACK = FlagUndo(
 
 A_ROLLBACK_TO_PUT_BACK = DeploymentRollbackUndo(
     application=SOME_APPLICATION,
-    was_on_history_id=2,
-    was_on_revision="0d8e826225f0de73958a8a8dd3d867b2ae249e72",
+    was_on=DeploymentRef(id="2", revision="0d8e826225f0de73958a8a8dd3d867b2ae249e72"),
+    rolled_back_to=DeploymentRef(id="1", revision="544cef36a8eaf45c5b030c3d5c21473d8176cef3"),
     was_reconciling_itself=True
 )
 

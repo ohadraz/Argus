@@ -27,6 +27,7 @@ from core.models import (
     AlreadyClaimed,
     ClaimAnswer,
     Claimed,
+    DeploymentRef,
     DeploymentRollbackUndo,
     FailureMode,
     FlagUndo,
@@ -66,10 +67,10 @@ SOME_ENTRY_IT_WAS_ON = 2
 # no moment to date a write by.
 SOME_ROLLBACK_PLAN = DeploymentRollbackUndo(
     application="io-shop",
-    was_on_history_id=SOME_ENTRY_IT_WAS_ON,
-    was_on_revision="0d8e826225f0de73958a8a8dd3d867b2ae249e72",
-    rolled_back_to_revision="544cef36a8eaf45c5b030c3d5c21473d8176cef3",
-    rolled_back_to_history_id=SOME_ENTRY_IT_WAS_ON - 1,
+    was_on=DeploymentRef(id=str(SOME_ENTRY_IT_WAS_ON),
+                         revision="0d8e826225f0de73958a8a8dd3d867b2ae249e72"),
+    rolled_back_to=DeploymentRef(id=str(SOME_ENTRY_IT_WAS_ON - 1),
+                                 revision="544cef36a8eaf45c5b030c3d5c21473d8176cef3"),
     was_reconciling_itself=True
 )
 # The plan as the claim keeps it: the rollback, and when the platform said what
@@ -347,8 +348,10 @@ def test_a_second_claim_on_a_candidate_leaves_the_first_claims_plan() -> None:
     # resume compare the estate with something that attempt never planned.
     dont_care_alert = Alert(service="io-shop", alert_name="HighErrorRate")
     some_later_plan = SOME_ROLLBACK_PLAN.model_copy(
-        update={"was_on_history_id": SOME_ENTRY_IT_WAS_ON + 1,
-                "rolled_back_to_history_id": SOME_ENTRY_IT_WAS_ON}
+        update={"was_on": SOME_ROLLBACK_PLAN.was_on.model_copy(
+                    update={"id": str(SOME_ENTRY_IT_WAS_ON + 1)}),
+                "rolled_back_to": SOME_ROLLBACK_PLAN.rolled_back_to.model_copy(
+                    update={"id": str(SOME_ENTRY_IT_WAS_ON)})}
     )
 
     with connect_from_env() as conn:
@@ -699,10 +702,11 @@ def test_what_the_cleanup_did_with_a_change_is_kept_on_its_row() -> None:
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("sync_put_back", [True, False, None],
-                         ids=["its-sync-came-back", "its-sync-did-not", "nobody-can-say"])
-def test_a_completed_action_keeps_whether_its_own_putting_back_restored_its_sync(
-        *, sync_put_back: bool | None) -> None:
+@pytest.mark.parametrize("reconciliation_put_back", [True, False, None],
+                         ids=["its-reconciliation-came-back", "its-reconciliation-did-not",
+                              "nobody-can-say"])
+def test_a_completed_action_keeps_whether_its_own_putting_back_restored_its_reconciliation(
+        *, reconciliation_put_back: bool | None) -> None:
     # A put-back with two halves is not established where either fails, and
     # the outcome alone cannot say which half remains - so the row keeps
     # whether the sync Argus suspended came back, as the undo said it.
@@ -730,17 +734,17 @@ def test_a_completed_action_keeps_whether_its_own_putting_back_restored_its_sync
                     at=DONT_CARE_INSTANT,
                     left_behind_known=True,
                     undone=Undone.NOT_ESTABLISHED,
-                    reconciliation_put_back=sync_put_back
+                    reconciliation_put_back=reconciliation_put_back
                 )
             ) \
             .then(
-                _whether_its_sync_came_back_is_read_back_as(conn, incident_id,
-                                                            expected=sync_put_back)
+                _whether_its_reconciliation_came_back_is_read_back_as(conn, incident_id,
+                                                            expected=reconciliation_put_back)
             )
 
 
 @pytest.mark.integration
-def test_an_action_nothing_put_back_says_nothing_of_whether_its_sync_came_back() -> None:
+def test_an_action_nothing_put_back_says_nothing_of_whether_its_reconciliation_came_back() -> None:
     # Nothing attempted a put-back, so nothing said anything about the sync: a
     # row with no answer reads as stopped wherever Argus stopped it.
     some_alert = Alert(service="buki-service", alert_name="HighErrorRate")
@@ -769,15 +773,16 @@ def test_an_action_nothing_put_back_says_nothing_of_whether_its_sync_came_back()
                 )
             ) \
             .then(
-                _whether_its_sync_came_back_is_read_back_as(conn, incident_id, expected=None)
+                _whether_its_reconciliation_came_back_is_read_back_as(conn, incident_id,
+                                                                      expected=None)
             )
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("sync_put_back", [True, False],
-                         ids=["its-sync-came-back", "its-sync-did-not"])
-def test_whether_the_cleanup_restored_a_change_s_sync_is_kept_on_its_row(
-        *, sync_put_back: bool) -> None:
+@pytest.mark.parametrize("reconciliation_put_back", [True, False],
+                         ids=["its-reconciliation-came-back", "its-reconciliation-did-not"])
+def test_whether_the_cleanup_restored_a_change_s_reconciliation_is_kept_on_its_row(
+        *, reconciliation_put_back: bool) -> None:
     # The cleanup's put-back has the same two halves as the walk's own, and the
     # same row keeps which came back.
     some_alert = Alert(service="buki-service", alert_name="HighErrorRate")
@@ -797,12 +802,12 @@ def test_whether_the_cleanup_restored_a_change_s_sync_is_kept_on_its_row(
             ) \
             .when(
                 lambda: taken_actions.record_undone(conn, action_id, Undone.NOT_ESTABLISHED,
-                                                    reconciliation_put_back=sync_put_back)
+                                                    reconciliation_put_back=reconciliation_put_back)
             ) \
             .then(all_of(
                 _what_was_undone_is_read_back_as(conn, incident_id, Undone.NOT_ESTABLISHED),
-                _whether_its_sync_came_back_is_read_back_as(conn, incident_id,
-                                                            expected=sync_put_back)
+                _whether_its_reconciliation_came_back_is_read_back_as(conn, incident_id,
+                                                            expected=reconciliation_put_back)
             ))
 
 
@@ -813,7 +818,7 @@ def test_whether_the_cleanup_restored_a_change_s_sync_is_kept_on_its_row(
     pytest.param(False, True, True, id="not-back-then-a-put-back-that-resumed-it"),
     pytest.param(False, None, False, id="not-back-then-a-put-back-that-raised")
 ])
-def test_a_sync_s_return_once_known_is_kept_and_any_answer_is_kept_over_none(
+def test_a_reconciliation_s_return_once_known_is_kept_and_any_answer_is_kept_over_none(
     *, earlier_answer: bool, later_answer: bool | None, kept: bool
 ) -> None:
     # No put-back suspends sync, so a sync once resumed stays resumed: a later
@@ -848,7 +853,8 @@ def test_a_sync_s_return_once_known_is_kept_and_any_answer_is_kept_over_none(
                                                     reconciliation_put_back=later_answer)
             ) \
             .then(
-                _whether_its_sync_came_back_is_read_back_as(conn, incident_id, expected=kept)
+                _whether_its_reconciliation_came_back_is_read_back_as(conn, incident_id,
+                                                                      expected=kept)
             )
 
 
@@ -1884,7 +1890,7 @@ def _what_was_undone_is_read_back_as(conn: psycopg.Connection,
     return assertion
 
 
-def _whether_its_sync_came_back_is_read_back_as(conn: psycopg.Connection,
+def _whether_its_reconciliation_came_back_is_read_back_as(conn: psycopg.Connection,
                                                 incident_id: str,
                                                 *, expected: bool | None) -> Assertion[object]:
     def assertion(_result: object) -> bool:
@@ -3213,14 +3219,16 @@ def _another_incident_s_claim_on(conn: psycopg.Connection,
 
 def _a_step_writing_the_entry(raw: Stored) -> Stored:
     """Passes on anything it cannot write to, as a shipped step does."""
-    if not isinstance(raw, dict):
+    if not isinstance(raw, dict) or not isinstance(was_on := raw.get("was_on"), dict):
         return raw
 
-    return {**raw, "was_on_history_id": AN_ENTRY_A_STEP_WROTE}
+    return {**raw, "was_on": {**was_on, "id": str(AN_ENTRY_A_STEP_WROTE)}}
 
 
 def _at_the_step_s_entry(descriptor: DeploymentRollbackUndo) -> DeploymentRollbackUndo:
-    return descriptor.model_copy(update={"was_on_history_id": AN_ENTRY_A_STEP_WROTE})
+    return descriptor.model_copy(update={
+        "was_on": descriptor.was_on.model_copy(update={"id": str(AN_ENTRY_A_STEP_WROTE)})
+    })
 
 
 def _both_descriptors_read_back_as(planned: Planned[Any],

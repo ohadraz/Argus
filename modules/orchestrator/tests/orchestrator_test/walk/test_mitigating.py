@@ -696,10 +696,11 @@ def test_the_action_row_and_its_line_keep_what_putting_it_back_did(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("sync_put_back", [True, False, None],
-                         ids=["its-sync-came-back", "its-sync-did-not", "nobody-can-say"])
-def test_the_action_row_keeps_whether_putting_it_back_restored_its_sync(
-    *, sync_put_back: bool | None,
+@pytest.mark.parametrize("reconciliation_put_back", [True, False, None],
+                         ids=["its-reconciliation-came-back", "its-reconciliation-did-not",
+                              "nobody-can-say"])
+def test_the_action_row_keeps_whether_putting_it_back_restored_its_reconciliation(
+    *, reconciliation_put_back: bool | None,
     take: MagicMock,
     stand_ins: _StandInsWith,
     complete_action: MagicMock
@@ -716,7 +717,7 @@ def test_the_action_row_keeps_whether_putting_it_back_restored_its_sync(
                                                  ),
                                                  undone=Undone.NOT_ESTABLISHED,
                                                  undone_detail=dont_care_what_it_said,
-                                                 reconciliation_put_back=sync_put_back)),
+                                                 reconciliation_put_back=reconciliation_put_back)),
             an_action_taking_incident := a_mitigating_incident(
                 proposing=an_action_with_an_undo_descriptor(),
                 about=a_determined_hypothesis(a_random_id())
@@ -725,7 +726,7 @@ def test_the_action_row_keeps_whether_putting_it_back_restored_its_sync(
         .when(lambda: mitigation_node(an_action_taking_incident,
                                       **stand_ins())) \
         .then(
-            _whether_its_sync_came_back_was_kept_as(expected=sync_put_back,
+            _whether_its_reconciliation_came_back_was_kept_as(expected=reconciliation_put_back,
                                                     complete_action=complete_action)
         )
 
@@ -1988,7 +1989,7 @@ def _putting_it_back_was_kept_as(expected: Undone,
     return assertion
 
 
-def _whether_its_sync_came_back_was_kept_as(*, expected: bool | None,
+def _whether_its_reconciliation_came_back_was_kept_as(*, expected: bool | None,
                                             complete_action: MagicMock
                                             ) -> Assertion[StateDelta]:
     def assertion(dont_care_result: StateDelta) -> bool:

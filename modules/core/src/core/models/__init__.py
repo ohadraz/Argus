@@ -243,6 +243,7 @@ from core.models.turn import ToolCall, Turn, Verbatim
 from core.models.undo_descriptor import (
     AcceleratorPinUndo,
     AutoscalerUndo,
+    DeploymentRef,
     DeploymentRollbackUndo,
     FlagUndo,
     ReplicaUndo,
@@ -333,6 +334,7 @@ __all__ = [
     "AutoscalingRestored",
     "CacheEntriesDiscarded",
     "CapacityRestored",
+    "DeploymentRef",
     "DeploymentRollbackUndo",
     "DeploymentRestored",
     "DiscardCacheEntries",

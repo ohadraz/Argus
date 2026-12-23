@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
-from core.models import ChangeRefusal, DeploymentRollbackUndo
+from core.models import ChangeRefusal, DeploymentRef, DeploymentRollbackUndo
 from deployment_platform import (
     DeploymentPlatformError,
     PlatformRefused,
@@ -32,8 +32,8 @@ SOME_REFUSAL = "[io-shop] could not be rolled back to history entry [1]"
 
 A_SUSPENSION = DeploymentRollbackUndo(
     application="io-shop",
-    was_on_history_id=2,
-    was_on_revision="0d8e826225f0de73958a8a8dd3d867b2ae249e72",
+    was_on=DeploymentRef(id="2", revision="0d8e826225f0de73958a8a8dd3d867b2ae249e72"),
+    rolled_back_to=DeploymentRef(id="1", revision="544cef36a8eaf45c5b030c3d5c21473d8176cef3"),
     was_reconciling_itself=True
 )
 

@@ -33,6 +33,7 @@ from core.models import (
     AcceleratorPinUndo,
     AutoscalerUndo,
     ChangeEvent,
+    DeploymentRef,
     DeploymentRollbackUndo,
     FlagChange,
     FlagHistory,
@@ -97,8 +98,8 @@ SOME_INCIDENT_ID = "3f9b2c71-8e4d-4a06-b5c2-d17e9a0f6b38"
 SOME_APPLICATION = "io-shop"
 A_ROLLBACK_TO_PUT_BACK = DeploymentRollbackUndo(
     application=SOME_APPLICATION,
-    was_on_history_id=2,
-    was_on_revision="0d8e826225f0de73958a8a8dd3d867b2ae249e72",
+    was_on=DeploymentRef(id="2", revision="0d8e826225f0de73958a8a8dd3d867b2ae249e72"),
+    rolled_back_to=DeploymentRef(id="1", revision="544cef36a8eaf45c5b030c3d5c21473d8176cef3"),
     was_reconciling_itself=True
 )
 A_ROLLBACK_PLAN = Planned(descriptor=A_ROLLBACK_TO_PUT_BACK, since=SOME_MOMENT_THE_PLAN_WAS_READ)
@@ -932,8 +933,6 @@ def _it_returned_the_deployments(
     return assertion
 
 
-SOME_REVISION_ROLLED_BACK_TO = "9a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
-SOME_ENTRY_ROLLED_BACK_TO = 1
 SOME_COUNT_IT_WAS_RUNNING = 3
 SOME_COUNT_ASKED_FOR = SOME_COUNT_IT_WAS_RUNNING * 2
 SOME_FLOOR_IT_HAD = 2
@@ -942,10 +941,6 @@ SOME_FLOOR_ASKED_FOR = 8
 # One change of each undoable kind, as a row records it once it was made.
 A_FLAG_ARGUS_SET = FlagUndo(flag=SOME_FLAG, was_enabled=False,
                             written_at=SOME_MOMENT_THE_PLAN_WAS_READ)
-A_ROLLBACK_ARGUS_MADE = A_ROLLBACK_TO_PUT_BACK.model_copy(update={
-    "rolled_back_to_revision": SOME_REVISION_ROLLED_BACK_TO,
-    "rolled_back_to_history_id": SOME_ENTRY_ROLLED_BACK_TO
-})
 A_SCALE_OUT_ARGUS_MADE = ReplicaUndo(application=SOME_APPLICATION,
                                      was_replicas=SOME_COUNT_IT_WAS_RUNNING,
                                      replicas_asked_for=SOME_COUNT_ASKED_FOR,
@@ -961,8 +956,8 @@ A_PIN_ARGUS_MADE = AutoscalerUndo(application=SOME_APPLICATION,
     pytest.param(lambda writes: writes.flag_still_argus_s(A_FLAG_PLAN, A_FLAG_ARGUS_SET),
                  {"planned": A_FLAG_PLAN, "descriptor": A_FLAG_ARGUS_SET},
                  FLAG_STILL_ARGUS_S_TOOL, id="flag"),
-    pytest.param(lambda writes: writes.rollback_still_argus_s(A_ROLLBACK_ARGUS_MADE),
-                 {"descriptor": A_ROLLBACK_ARGUS_MADE}, ROLLBACK_STILL_ARGUS_S_TOOL,
+    pytest.param(lambda writes: writes.rollback_still_argus_s(A_ROLLBACK_TO_PUT_BACK),
+                 {"descriptor": A_ROLLBACK_TO_PUT_BACK}, ROLLBACK_STILL_ARGUS_S_TOOL,
                  id="rollback"),
     pytest.param(lambda writes: writes.scale_out_still_argus_s(A_SCALE_OUT_ARGUS_MADE),
                  {"descriptor": A_SCALE_OUT_ARGUS_MADE}, SCALE_OUT_STILL_ARGUS_S_TOOL,

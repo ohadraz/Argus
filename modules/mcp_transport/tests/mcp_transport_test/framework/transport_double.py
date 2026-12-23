@@ -40,6 +40,7 @@ from argus_testkit import a_free_port
 from core import Fence
 from core.models import (
     ChangeRefused,
+    DeploymentRef,
     DeploymentRollbackUndo,
     a_change_made_since,
     a_lost_run,
@@ -142,8 +143,8 @@ _RESET_PATH: Final = "/double-control/reset"
 # rollback's shape leaves it.
 _A_SUSPENSION = DeploymentRollbackUndo(
     application="some-application",
-    was_on_history_id=41,
-    was_on_revision="0f1e2d3",
+    was_on=DeploymentRef(id="41", revision="0f1e2d3"),
+    rolled_back_to=DeploymentRef(id="40", revision="9e8d7c6"),
     was_reconciling_itself=True
 )
 

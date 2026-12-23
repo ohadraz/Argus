@@ -80,16 +80,65 @@ class SyncPhase(Enum):
 
 
 @dataclass(frozen=True)
+class Applied:
+    """What an entry or a sync applies, in the two parts the platform compares
+    to tell whether one sync is already made: the revision, and the whole
+    source (`alreadyAttemptedSync`, controller/appcontroller.go). Each in one
+    spelling - an empty field as an absent one, since to the platform's own
+    types the two are one value, and the source's keys sorted - so two compare
+    equal exactly where the platform's test does. Apart, because a deployment
+    can go back on either alone.
+
+    One source, because an application with several is one this adapter cannot
+    read the history of: the platform records its deployments with no single
+    revision."""
+
+    revision: str
+    source: str
+
+
+@dataclass(frozen=True)
+class HistoryEntry:
+    """One entry of an application's deployment history, as the choreography
+    reads it: the number the platform gives it, the revision it applied, when
+    it landed, who started it, and the whole of what it applied.
+
+    `id` is what a rollback is addressed to, and the deployment's identity: the
+    platform numbers every entry anew, so two entries are one deployment only
+    where they are one entry.
+
+    `applied` is what the entry applied, as the platform compares it: the
+    revision and the whole source, never the revision alone. A source edited
+    at one commit is a sync the platform runs and records, so two entries of
+    one revision may be two different deployments, and only this tells them
+    apart.
+
+    `initiated_by` and `made_by_argus` as `DeploymentRecord` has them.
+    """
+
+    id: int
+    revision: str
+    deployed_at: str
+    applied: Applied
+    initiated_by: str | None
+    made_by_argus: bool | None = None
+
+
+@dataclass(frozen=True)
 class RequestedSync:
     """A sync asked of the platform and not yet finished - a rollback among
     them, from the moment the request is answered: the revision it is to, and
     the account that asked, `None` where it names none (the platform's own).
 
-    `made_by_argus` as `DeploymentRecord` has it."""
+    `made_by_argus` as `DeploymentRecord` has it. `applied` as `HistoryEntry`
+    has it, and `None` where the sync names no source of its own - an ordinary
+    sync, which applies whatever the application declares. A rollback always
+    names one: the source of the entry it returns to."""
 
     revision: str | None
     initiated_by: str | None
     made_by_argus: bool | None = None
+    applied: Applied | None = None
 
 
 @dataclass(frozen=True)
@@ -97,13 +146,15 @@ class SyncRun:
     """The last sync the platform started running: the revision it is to, the
     account that asked, when it started, and where it stands.
 
-    `made_by_argus` as `DeploymentRecord` has it."""
+    `made_by_argus` as `DeploymentRecord` has it, and `applied` as
+    `RequestedSync` has it."""
 
     revision: str | None
     initiated_by: str | None
     started_at: datetime
     phase: SyncPhase
     made_by_argus: bool | None = None
+    applied: Applied | None = None
 
 
 @dataclass(frozen=True)
@@ -160,6 +211,12 @@ class ArgoCdServer(DeploymentPlatformReads, Protocol):
         it carries none, or where the application has no such object."""
         ...
 
+    def history_of(self, application: str, /) -> list[HistoryEntry]:
+        """Every entry of the application's deployment history, in the order the
+        platform serves them - what `deployments_of` says of each to a reader,
+        with what only the choreography asks of them."""
+        ...
+
     def sync_operations_of(self, application: str, /) -> SyncOperations:
         """The application's sync asked and not yet finished, and the last one
         the platform ran."""
@@ -182,8 +239,8 @@ class ArgoCdServer(DeploymentPlatformReads, Protocol):
         with when the platform answered, by its own clock - see `roll_back`."""
         ...
 
-    def roll_back(self, application: str, to_history_id: int, /) -> datetime | None:
-        """Returns the application to the recorded deployment named, and answers
+    def roll_back(self, application: str, to_entry: int, /) -> datetime | None:
+        """Returns the application to the history entry numbered, and answers
         with when the platform answered, by its own clock.
 
         What the change's way back is dated by. `None` where the answer did not

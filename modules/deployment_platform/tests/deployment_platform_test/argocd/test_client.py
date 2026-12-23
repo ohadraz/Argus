@@ -52,6 +52,7 @@ from deployment_platform import (
 from deployment_platform.argocd import ArgoCdReads, ArgoCdReadSettings, ArgoCdSettings
 from deployment_platform.argocd.client import ANOTHER_OPERATION_IN_PROGRESS, ArgoCdClient
 from deployment_platform.argocd.server import (
+    Applied,
     Autoscaler,
     AutoscalerBounds,
     MarkedObject,
@@ -61,6 +62,7 @@ from deployment_platform.argocd.server import (
     SyncPhase,
     SyncRun,
 )
+from deployment_platform.argocd.server import HistoryEntry as AnEntryRead
 
 from deployment_platform_test.framework import (
     ApplicationState,
@@ -570,7 +572,6 @@ def test_an_applications_deployments_are_read_from_its_history() -> None:
         .when(lambda: argo_cd.deployments_of(SOME_APPLICATION)) \
         .then(the_answer_was([
             DeploymentRecord(
-                history_id=7,
                 revision="26f1d7e",
                 deployed_at="2026-10-07T09:14:00Z",
                 repo_url="https://github.com/kuki/configs",
@@ -605,19 +606,18 @@ def test_whether_argus_started_a_deployment_is_told_by_the_account_it_signs_in_a
 def test_deployments_come_back_in_the_order_the_platform_served_them() -> None:
     # Ordering by time is a reader's decision, and the rollback's "the one before
     # the one running" is the platform's own order - so this keeps it.
+    the_newer = _a_history_entry(history_id=2, deployed_at="2026-10-07T10:00:00Z")
+    the_older = _a_history_entry(history_id=1, deployed_at="2026-10-07T09:00:00Z")
     platform = _Platform().answering(GET, THE_APPLICATION, _ok(_an_application(
-        history=[
-            _a_history_entry(history_id=2, deployed_at="2026-10-07T10:00:00Z"),
-            _a_history_entry(history_id=1, deployed_at="2026-10-07T09:00:00Z")
-        ]
+        history=[the_newer, the_older]
     )))
 
     Scenario() \
         .given(argo_cd := _argo_cd_over(platform)) \
         .when(lambda: [
-            record.history_id for record in argo_cd.deployments_of(SOME_APPLICATION)
+            record.revision for record in argo_cd.deployments_of(SOME_APPLICATION)
         ]) \
-        .then(the_answer_was([2, 1]))
+        .then(the_answer_was([the_newer["revision"], the_older["revision"]]))
 
 
 @pytest.mark.integration
@@ -643,7 +643,6 @@ def test_a_deployment_naming_no_source_or_initiator_says_so() -> None:
         .when(lambda: argo_cd.deployments_of(SOME_APPLICATION)) \
         .then(the_answer_was([
             DeploymentRecord(
-                history_id=3,
                 revision="abc1234",
                 deployed_at="2026-10-07T09:00:00Z",
                 repo_url=None,
@@ -651,6 +650,126 @@ def test_a_deployment_naming_no_source_or_initiator_says_so() -> None:
                 initiated_by=None
             )
         ]))
+
+
+# A source as the platform serves one, the same source with its keys served in
+# the other order - which the platform's own comparison takes as one value - and
+# a source somewhere else.
+SOME_SOURCE = {"repoURL": "https://github.com/kuki/configs", "path": "apps/shop"}
+THE_SAME_SOURCE_REORDERED = {"path": "apps/shop", "repoURL": "https://github.com/kuki/configs"}
+ANOTHER_SOURCE = {"repoURL": "https://github.com/kuki/configs", "path": "apps/shop-canary"}
+# When an entry landed, as the platform writes it.
+SOME_MOMENT_AN_ENTRY_LANDED = "2026-10-07T09:14:00Z"
+# Two entries' numbers and when each landed, which a comparison of what they
+# applied never reads.
+DONT_CARE_EARLIER_HISTORY_ID = 1
+DONT_CARE_LATER_HISTORY_ID = 2
+DONT_CARE_MOMENT_THE_EARLIER_LANDED = "2026-10-07T09:00:00Z"
+DONT_CARE_MOMENT_THE_LATER_LANDED = "2026-10-07T10:00:00Z"
+# A second revision an entry of several sources names beside SOME_REVISION.
+DONT_CARE_REVISION_OF_ANOTHER_SOURCE = "26f1d7e"
+
+
+@pytest.mark.integration
+def test_an_applications_history_is_read_with_each_entry_s_number_and_what_it_applied() -> None:
+    # What the rollback's choreography reads of each entry: the number a
+    # rollback is addressed to, and what it applied - its revision and its
+    # whole source, the source spelled with its keys sorted - beside what the
+    # read tier reads of it.
+    platform = _Platform().answering(GET, THE_APPLICATION, _ok(_an_application(
+        history=[{
+            "id": SOME_HISTORY_ID,
+            "revision": SOME_REVISION,
+            "deployedAt": SOME_MOMENT_AN_ENTRY_LANDED,
+            "source": SOME_SOURCE,
+            "initiatedBy": {"username": SOMEBODY_ELSE}
+        }]
+    )))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(lambda: argo_cd.history_of(SOME_APPLICATION)) \
+        .then(the_answer_was([
+            AnEntryRead(
+                id=SOME_HISTORY_ID,
+                revision=SOME_REVISION,
+                deployed_at=SOME_MOMENT_AN_ENTRY_LANDED,
+                applied=Applied(revision=SOME_REVISION,
+                                source=json.dumps(SOME_SOURCE, sort_keys=True)),
+                initiated_by=SOMEBODY_ELSE,
+                made_by_argus=False
+            )
+        ]))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("one", "the_other", "alike"),
+    [
+        pytest.param({"source": SOME_SOURCE}, {"source": THE_SAME_SOURCE_REORDERED}, True,
+                     id="one-source-its-keys-in-another-order"),
+        pytest.param({}, {"source": None}, True, id="no-source-absent-or-null"),
+        pytest.param({}, {"source": {}}, True, id="no-source-absent-or-empty"),
+        pytest.param({"source": SOME_SOURCE}, {"source": ANOTHER_SOURCE}, False,
+                     id="two-sources")
+    ]
+)
+def test_what_two_entries_applied_compares_as_the_platform_compares_it(
+    one: dict[str, Any], the_other: dict[str, Any], *, alike: bool
+) -> None:
+    # One revision from one source is one deployment however the platform's
+    # JSON happens to spell the source: its keys in either order, or none
+    # served, written null or written empty, which to the platform's own types
+    # are one value. A source somewhere else is a deployment of its own.
+    platform = _Platform().answering(GET, THE_APPLICATION, _ok(_an_application(
+        history=[{"id": DONT_CARE_EARLIER_HISTORY_ID, "revision": SOME_REVISION,
+                  "deployedAt": DONT_CARE_MOMENT_THE_EARLIER_LANDED, **one},
+                 {"id": DONT_CARE_LATER_HISTORY_ID, "revision": SOME_REVISION,
+                  "deployedAt": DONT_CARE_MOMENT_THE_LATER_LANDED, **the_other}]
+    )))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(lambda: [entry.applied for entry in argo_cd.history_of(SOME_APPLICATION)]) \
+        .then(_the_two_applied_alike(expected=alike))
+
+
+@pytest.mark.integration
+def test_a_history_entry_of_several_sources_is_refused_as_unreadable() -> None:
+    # An application deployed from several sources has its entries written with
+    # `revisions` and `sources` and no single `revision`, so there is no one
+    # revision to read. Refused rather than read short - and as a read's refusal,
+    # known to have changed nothing.
+    platform = _Platform().answering(GET, THE_APPLICATION, _ok(_an_application(
+        history=[{"id": SOME_HISTORY_ID,
+                  "revisions": [SOME_REVISION, DONT_CARE_REVISION_OF_ANOTHER_SOURCE],
+                  "sources": [SOME_SOURCE, ANOTHER_SOURCE],
+                  "deployedAt": SOME_MOMENT_AN_ENTRY_LANDED}]
+    )))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(attempting(lambda: argo_cd.history_of(SOME_APPLICATION))) \
+        .then(all_of(
+            an_error_was_raised(PlatformRefused),
+            _it_was_known_not_applied(expected=True)
+        ))
+
+
+def _the_two_applied_alike(*, expected: bool) -> Assertion[list[Applied]]:
+    def assertion(applied: list[Applied]) -> bool:
+        one, the_other = applied
+
+        if (one == the_other) is not expected:
+            raise AssertionError(
+                f"Expected what the two entries applied to read "
+                f"{'alike' if expected else 'apart'}, and they read [{one}] and "
+                f"[{the_other}]."
+            )
+
+        return True
+
+    return assertion
 
 
 @pytest.mark.integration
@@ -1693,6 +1812,37 @@ def test_a_sync_asked_by_the_platform_itself_names_nobody() -> None:
 
 
 @pytest.mark.integration
+def test_a_sync_naming_a_source_of_its_own_says_what_it_applies() -> None:
+    # A rollback is a sync naming the revision and the source of the entry it
+    # returns to, and the platform's request and its run both carry them - read
+    # as an entry's are, which is what tells a rollback's own sync from anybody
+    # else's. An ordinary sync names no source, and says nothing it applies.
+    operation = {"sync": {"revision": SOME_REVISION, "source": SOME_SOURCE},
+                 "initiatedBy": {"username": SOME_ACCOUNT}}
+    platform = _Platform().answering(GET, THE_APPLICATION, _ok({
+        **_an_application(),
+        "operation": operation,
+        "status": {"operationState": {"operation": operation, "phase": "Running",
+                                      "startedAt": SOME_SYNC_START}}
+    }))
+    what_it_applies = Applied(revision=SOME_REVISION,
+                              source=json.dumps(SOME_SOURCE, sort_keys=True))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(lambda: argo_cd.sync_operations_of(SOME_APPLICATION)) \
+        .then(the_answer_was(SyncOperations(
+            requested=RequestedSync(revision=SOME_REVISION, initiated_by=SOME_ACCOUNT,
+                                    made_by_argus=SOME_ACCOUNT_IS_ARGUS_S,
+                                    applied=what_it_applies),
+            last_run=SyncRun(revision=SOME_REVISION, initiated_by=SOME_ACCOUNT,
+                             started_at=THE_SYNC_START_READ, phase=SyncPhase.RUNNING,
+                             made_by_argus=SOME_ACCOUNT_IS_ARGUS_S,
+                             applied=what_it_applies)
+        )))
+
+
+@pytest.mark.integration
 def test_a_rollback_refused_while_another_operation_is_in_progress_may_yet_land() -> None:
     # Argo CD answers a rollback asked while a sync is still being run with a
     # 400 - and that sync may be the very rollback asked a moment before, whose
@@ -2238,6 +2388,12 @@ THE_IMAGES_RUNNING = {SOME_APPLICATION: "io-shop:0d8e826",
                       "migrate": "io-shop-migrations:0d8e826"}
 THE_EARLIER_IMAGES = {SOME_APPLICATION: "io-shop:544cef3",
                       "migrate": "io-shop-migrations:544cef3"}
+# What the earlier entry applied, as the client reads it off the server: its
+# revision, and the source it was synced from with its keys sorted.
+WHAT_THE_EARLIER_ENTRY_APPLIED = Applied(
+    revision=SOME_EARLIER_REVISION,
+    source=json.dumps({"repoURL": SOME_REPOSITORY, "path": SOME_PATH}, sort_keys=True)
+)
 # One the repository has, whose manifests hold no Deployment of the application's.
 A_REVISION_RENDERING_NOTHING = "26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2"
 # One the repository does not have.
@@ -2542,8 +2698,7 @@ def test_a_finished_rollback_is_recorded_as_argus_s_and_runs_what_it_returned_to
         ))) \
         .when(rolled_back) \
         .then(the_answer_was((
-            DeploymentRecord(history_id=THE_ENTRY_RUNNING.history_id + 1,
-                             revision=SOME_EARLIER_REVISION,
+            DeploymentRecord(revision=SOME_EARLIER_REVISION,
                              deployed_at=THE_MOMENT_AS_RECORDED,
                              repo_url=SOME_REPOSITORY,
                              path=SOME_PATH,
@@ -2572,8 +2727,32 @@ def test_a_finished_rollback_is_the_last_sync_run_argus_s_and_succeeded() -> Non
             initiated_by=AS_THE_PLATFORM_RECORDS_IT,
             started_at=THE_MOMENT_TO_THE_SECOND,
             phase=SyncPhase.SUCCEEDED,
-            made_by_argus=True
+            made_by_argus=True,
+            applied=WHAT_THE_EARLIER_ENTRY_APPLIED
         ))))
+
+
+@pytest.mark.integration
+def test_a_rollback_asked_applies_what_the_entry_it_returns_to_applied() -> None:
+    # The choreography tells this rollback's own sync - asked and not yet run,
+    # running, or done - from anybody else's by what it applies, held against
+    # what the entry it returns to applied. So the server's request and the
+    # history it serves read alike: the entry's revision and source, copied onto
+    # the sync a rollback to it asks for.
+    def asked() -> tuple[Applied | None, Applied]:
+        a_held.client.roll_back(SOME_APPLICATION, THE_EARLIER_ENTRY.history_id)
+        requested = a_held.client.sync_operations_of(SOME_APPLICATION).requested
+        returned_to = next(entry for entry in a_held.client.history_of(SOME_APPLICATION)
+                           if entry.id == THE_EARLIER_ENTRY.history_id)
+
+        return (None if requested is None else requested.applied), returned_to.applied
+
+    Scenario() \
+        .given(a_held := _a_client_on(_a_server_holding(
+            _a_seeded_application(syncs_itself=False), signed_in_as=AS_THE_PLATFORM_RECORDS_IT
+        ))) \
+        .when(asked) \
+        .then(the_answer_was((WHAT_THE_EARLIER_ENTRY_APPLIED, WHAT_THE_EARLIER_ENTRY_APPLIED)))
 
 
 @pytest.mark.integration

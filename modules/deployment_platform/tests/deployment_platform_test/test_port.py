@@ -685,8 +685,7 @@ def _an_application(**changed: Any) -> ApplicationState:
 
 def _as_recorded(entry: HistoryEntry, *, made_by_argus: bool | None) -> DeploymentRecord:
     """`entry` as the port says a deployment, told as `made_by_argus` says."""
-    return DeploymentRecord(history_id=entry.history_id,
-                            revision=entry.revision,
+    return DeploymentRecord(revision=entry.revision,
                             deployed_at=entry.deployed_at,
                             repo_url=entry.repo_url,
                             path=entry.path,

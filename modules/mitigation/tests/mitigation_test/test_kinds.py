@@ -58,6 +58,7 @@ from core.models import (
     CapacityRestored,
     ChangeFound,
     ChangeRefused,
+    DeploymentRef,
     DeploymentRestored,
     DeploymentRollbackUndo,
     DiscardCacheEntries,
@@ -1763,7 +1764,10 @@ def test_a_rollback_is_put_back_by_the_restorer_rather_than_the_flag_setter() ->
         ) \
         .then(all_of(
             _it_reports(Undone.RESTORED),
-            _nothing_was_written(set_state)
+            _nothing_was_written(set_state),
+            _it_says_what_is_still_changed(
+                f"put back on revision [{descriptor.was_on.revision}], and"
+            )
         ))
 
 
@@ -1786,7 +1790,7 @@ def test_a_rollback_put_back_reports_the_application_as_its_subject() -> None:
 
 
 @pytest.mark.unit
-def test_a_rollback_whose_sync_could_not_be_restored_is_not_counted_as_undone() -> None:
+def test_a_rollback_whose_reconciliation_could_not_be_restored_is_not_counted_as_undone() -> None:
     # The half that is easy to lose. The revision is back, so the deployment
     # looks right - and it is silently receiving nothing anybody ships to it,
     # because the reconciliation Argus suspended is still suspended. Reported
@@ -1830,7 +1834,10 @@ def test_a_restorer_that_raises_leaves_the_rollback_not_established() -> None:
         ) \
         .then(all_of(
             _it_reports(Undone.NOT_ESTABLISHED),
-            _it_says_what_is_still_changed(some_failure)
+            _it_says_what_is_still_changed(some_failure),
+            _it_says_what_is_still_changed(
+                f"put back on revision [{descriptor.was_on.revision}]:"
+            )
         ))
 
 
@@ -1900,7 +1907,7 @@ def test_a_scale_out_put_back_says_the_count_and_the_reconciliation_both_went() 
 
 
 @pytest.mark.unit
-def test_a_resize_whose_sync_could_not_be_restored_is_not_counted_as_undone() -> None:
+def test_a_resize_whose_reconciliation_could_not_be_restored_is_not_counted_as_undone() -> None:
     # The quiet half. A deployment back at its declared size while the platform
     # is still not reconciling it looks right from every angle a reader has, and
     # receives nothing anybody ships to it.
@@ -2018,7 +2025,7 @@ def test_a_pin_put_back_reports_the_application_as_its_subject() -> None:
 
 
 @pytest.mark.unit
-def test_a_pin_whose_sync_could_not_be_restored_is_not_counted_as_undone() -> None:
+def test_a_pin_whose_reconciliation_could_not_be_restored_is_not_counted_as_undone() -> None:
     # The half that is easy to lose, and the same half a rollback and a resize
     # can lose. The floor is back, so the controller is free to move again - and
     # the deployment is silently receiving nothing anybody ships to it, because
@@ -2091,7 +2098,8 @@ def test_a_pin_to_a_card_is_put_back_by_its_own_restorer_and_nothing_else() -> N
 
 
 @pytest.mark.unit
-def test_a_pin_to_a_card_whose_sync_could_not_be_restored_is_not_counted_as_undone() -> None:
+def test_a_pin_to_a_card_whose_reconciliation_could_not_be_restored_is_not_counted_as_undone(
+) -> None:
     # The same half every action under a GitOps controller can lose. The pods
     # may land on any card again, and the deployment is silently receiving
     # nothing anybody ships to it.
@@ -2162,7 +2170,7 @@ def test_a_change_somebody_made_their_own_while_argus_s_suspension_stands_is_lef
             _it_says_what_is_still_changed(SOME_FINDING),
             _it_says_what_is_still_changed("left as they set it"),
             _it_says_what_is_still_changed("suspended still stands"),
-            _its_sync_was_put_back(expected=False)
+            _its_reconciliation_was_put_back(expected=False)
         ))
 
 
@@ -2193,7 +2201,7 @@ def test_a_change_somebody_made_their_own_with_nothing_of_argus_s_standing_is_le
         .then(all_of(
             _it_reports(Undone.LEFT_AS_FOUND),
             _it_says_exactly(f"was left as found: {SOME_FINDING}"),
-            _its_sync_was_put_back(expected=True)
+            _its_reconciliation_was_put_back(expected=True)
         ))
 
 
@@ -2240,12 +2248,13 @@ def test_a_change_the_write_tier_could_not_read_is_not_established(
 @pytest.mark.unit
 @pytest.mark.parametrize(("kind", "a_descriptor", "write", "a_restorer_putting_back"),
                          EVERY_TWO_HALVED_RESTORE)
-@pytest.mark.parametrize(("change_put_back", "sync_put_back"), [(False, True), (True, False)],
-                         ids=["only-the-sync-came-back", "only-the-change-came-back"])
-def test_a_change_only_partly_put_back_keeps_whether_its_sync_came_back(
+@pytest.mark.parametrize(("change_put_back", "reconciliation_put_back"),
+                         [(False, True), (True, False)],
+                         ids=["only-the-reconciliation-came-back", "only-the-change-came-back"])
+def test_a_change_only_partly_put_back_keeps_whether_its_reconciliation_came_back(
     kind: UndoableKind[Any], a_descriptor: Callable[[], UndoDescriptor], write: str,
     a_restorer_putting_back: Callable[[bool, bool], MagicMock],
-    *, change_put_back: bool, sync_put_back: bool
+    *, change_put_back: bool, reconciliation_put_back: bool
 ) -> None:
     # Either half failing is not established, and that alone cannot say which
     # half remains. A change whose own half failed while its sync was resumed
@@ -2254,7 +2263,7 @@ def test_a_change_only_partly_put_back_keeps_whether_its_sync_came_back(
     Scenario() \
         .given(
             putting_back := the_way_back(**{
-                write: a_restorer_putting_back(change_put_back, sync_put_back)
+                write: a_restorer_putting_back(change_put_back, reconciliation_put_back)
             })
         ) \
         .when(
@@ -2262,14 +2271,14 @@ def test_a_change_only_partly_put_back_keeps_whether_its_sync_came_back(
         ) \
         .then(all_of(
             _it_reports(Undone.NOT_ESTABLISHED),
-            _its_sync_was_put_back(expected=sync_put_back)
+            _its_reconciliation_was_put_back(expected=reconciliation_put_back)
         ))
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("kind", "a_descriptor", "write", "a_whole_restore"),
                          [case for case in EVERY_WHOLE_RESTORE if case.id != "flag"])
-def test_a_change_put_back_whole_keeps_that_its_sync_came_back(
+def test_a_change_put_back_whole_keeps_that_its_reconciliation_came_back(
     kind: UndoableKind[Any], a_descriptor: Callable[[], UndoDescriptor], write: str,
     a_whole_restore: Callable[[], MagicMock]
 ) -> None:
@@ -2282,14 +2291,14 @@ def test_a_change_put_back_whole_keeps_that_its_sync_came_back(
         ) \
         .then(all_of(
             _it_reports(Undone.RESTORED),
-            _its_sync_was_put_back(expected=True)
+            _its_reconciliation_was_put_back(expected=True)
         ))
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("kind", "a_descriptor", "write", "spec", "dont_care_subject"),
                          EVERY_KIND_OF_RESTORE)
-def test_a_restore_that_raised_says_nothing_of_whether_its_sync_came_back(
+def test_a_restore_that_raised_says_nothing_of_whether_its_reconciliation_came_back(
     kind: UndoableKind[Any], a_descriptor: Callable[[], UndoDescriptor], write: str, spec: type,
     dont_care_subject: str
 ) -> None:
@@ -2304,7 +2313,7 @@ def test_a_restore_that_raised_says_nothing_of_whether_its_sync_came_back(
         ) \
         .then(all_of(
             _it_reports(Undone.NOT_ESTABLISHED),
-            _its_sync_was_put_back(expected=None)
+            _its_reconciliation_was_put_back(expected=None)
         ))
 
 
@@ -2563,9 +2572,8 @@ def a_rollback_descriptor_for(application: str,
                               *, was_reconciling_itself: bool = True) -> DeploymentRollbackUndo:
     return DeploymentRollbackUndo(
         application=application,
-        was_on_history_id=2,
-        was_on_revision=THE_REVISION_IT_WAS_ON,
-        rolled_back_to_revision=THE_REVISION_IT_ROLLED_BACK_TO,
+        was_on=DeploymentRef(id="2", revision=THE_REVISION_IT_WAS_ON),
+        rolled_back_to=DeploymentRef(id="1", revision=THE_REVISION_IT_ROLLED_BACK_TO),
         was_reconciling_itself=was_reconciling_itself
     )
 
@@ -2841,7 +2849,7 @@ def _it_reports(expected: Undone) -> Assertion[UndoAttempt]:
     return assertion
 
 
-def _its_sync_was_put_back(*, expected: bool | None) -> Assertion[UndoAttempt]:
+def _its_reconciliation_was_put_back(*, expected: bool | None) -> Assertion[UndoAttempt]:
     def assertion(attempt: UndoAttempt) -> bool:
         if attempt.reconciliation_put_back is not expected:
             raise AssertionError(

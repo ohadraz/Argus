@@ -83,6 +83,7 @@ from core.models import (
     CodeUse,
     DeploymentChanges,
     DeploymentComparison,
+    DeploymentRef,
     DeploymentRollbackUndo,
     ExecutiveSynopsisDocument,
     FailureMode,
@@ -210,9 +211,8 @@ READ = "read"
 # itself - the change a person can make their own while the suspension stands.
 A_ROLLBACK_THAT_SUSPENDED_SYNC = DeploymentRollbackUndo(
     application="io-shop",
-    was_on_history_id=2,
-    was_on_revision="7c3ca00c7528df68d533f6e87acd4f23a55ab342",
-    rolled_back_to_revision="544cef36a8eaf45c5b030c3d5c21473d8176cef3",
+    was_on=DeploymentRef(id="2", revision="7c3ca00c7528df68d533f6e87acd4f23a55ab342"),
+    rolled_back_to=DeploymentRef(id="1", revision="544cef36a8eaf45c5b030c3d5c21473d8176cef3"),
     was_reconciling_itself=True
 )
 
@@ -2311,8 +2311,10 @@ def test_an_action_whose_answer_was_lost_after_a_suspension_says_both(
             .given(
                 calling(lambda: _an_action_taken(
                     conn, incident_id, ROLL_BACK_DEPLOYMENT, Verdict.ESCALATED,
-                    DeploymentRollbackUndo(application=SOME_FLAG, was_on_history_id=41,
-                                           was_on_revision="0f1e2d3",
+                    DeploymentRollbackUndo(application=SOME_FLAG,
+                                           was_on=DeploymentRef(id="41", revision="0f1e2d3"),
+                                           rolled_back_to=DeploymentRef(id="40",
+                                                                        revision="9e8d7c6"),
                                            was_reconciling_itself=True),
                     performed=False, left_behind_known=False))
             ) \
@@ -2387,8 +2389,10 @@ def test_an_action_never_performed_that_left_something_on_the_way_says_it_is_in_
             .given(
                 calling(lambda: _an_action_taken(
                     conn, incident_id, ROLL_BACK_DEPLOYMENT, Verdict.PLATFORM_UNREACHABLE,
-                    DeploymentRollbackUndo(application=SOME_FLAG, was_on_history_id=41,
-                                           was_on_revision="0f1e2d3",
+                    DeploymentRollbackUndo(application=SOME_FLAG,
+                                           was_on=DeploymentRef(id="41", revision="0f1e2d3"),
+                                           rolled_back_to=DeploymentRef(id="40",
+                                                                        revision="9e8d7c6"),
                                            was_reconciling_itself=True),
                     performed=False))
             ) \
@@ -2452,8 +2456,12 @@ def test_an_action_standing_with_automatic_sync_stopped_says_whose(
                     conn, incident_id, ROLL_BACK_DEPLOYMENT, outcome,
                     DeploymentRollbackUndo(
                         application="io-shop",
-                        was_on_history_id=2,
-                        was_on_revision="7c3ca00c7528df68d533f6e87acd4f23a55ab342",
+                        was_on=DeploymentRef(
+                            id="2", revision="7c3ca00c7528df68d533f6e87acd4f23a55ab342"
+                        ),
+                        rolled_back_to=DeploymentRef(
+                            id="1", revision="544cef36a8eaf45c5b030c3d5c21473d8176cef3"
+                        ),
                         was_reconciling_itself=was_reconciling_itself),
                     undone=undone))
             ) \
@@ -5190,13 +5198,14 @@ def test_a_refuted_action_s_sync_is_said_stopped_unless_its_put_back_resumed_it(
 
 
 @pytest.mark.component
-@pytest.mark.parametrize(("sync_put_back", "paused"), [
-    pytest.param(True, None, id="its-sync-came-back"),
-    pytest.param(False, A_ROLLBACK_THAT_SUSPENDED_SYNC.application, id="its-sync-did-not"),
+@pytest.mark.parametrize(("reconciliation_put_back", "paused"), [
+    pytest.param(True, None, id="its-reconciliation-came-back"),
+    pytest.param(False, A_ROLLBACK_THAT_SUSPENDED_SYNC.application,
+                 id="its-reconciliation-did-not"),
     pytest.param(None, A_ROLLBACK_THAT_SUSPENDED_SYNC.application, id="nobody-can-say")
 ])
 def test_a_put_back_not_established_names_a_stopped_sync_only_where_it_did_not_come_back(
-    *, sync_put_back: bool | None,
+    *, reconciliation_put_back: bool | None,
     paused: str | None,
     a_clean_database: None
 ) -> None:
@@ -5212,7 +5221,7 @@ def test_a_put_back_not_established_names_a_stopped_sync_only_where_it_did_not_c
                 calling(lambda: _an_action_taken(
                     conn, incident_id, ROLL_BACK_DEPLOYMENT, Verdict.ESCALATED,
                     A_ROLLBACK_THAT_SUSPENDED_SYNC, undone=Undone.NOT_ESTABLISHED,
-                    reconciliation_put_back=sync_put_back))
+                    reconciliation_put_back=reconciliation_put_back))
             ) \
             .when(
                 lambda: [action.paused_sync_of

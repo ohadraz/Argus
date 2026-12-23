@@ -26,6 +26,7 @@ from core.models import (
     ChangeEvent,
     ChangeFound,
     ChangeKind,
+    DeploymentRef,
     DeploymentRollbackUndo,
     EstablishedOnset,
     Evidence,
@@ -630,8 +631,9 @@ def a_plan_of(action: Action) -> Planned[Any]:
                                                   was_enabled=not action.enabled)
         case RollBackDeployment():
             descriptor = DeploymentRollbackUndo(
-                application=action.application, was_on_history_id=7, was_on_revision="b2",
-                rolled_back_to_revision="a1", rolled_back_to_history_id=6,
+                application=action.application,
+                was_on=DeploymentRef(id="7", revision="b2"),
+                rolled_back_to=DeploymentRef(id="6", revision="a1"),
                 was_reconciling_itself=True)
         case ScaleOut():
             descriptor = ReplicaUndo(application=action.application, was_replicas=3,

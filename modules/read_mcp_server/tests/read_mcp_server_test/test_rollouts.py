@@ -236,7 +236,6 @@ def deployed_twice() -> list[DeploymentRecord]:
 
 def _a_deployment_of(revision: str, at: str) -> DeploymentRecord:
     return DeploymentRecord(
-        history_id=1,
         revision=revision,
         deployed_at=at,
         repo_url=None,

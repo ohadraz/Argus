@@ -27,6 +27,7 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
 from core.models.undo_descriptor import (
     AcceleratorPinUndo,
+    DeploymentRef,
     DeploymentRollbackUndo,
     FlagUndo,
     ReplicaUndo,
@@ -48,15 +49,16 @@ THE_MOMENT_ARGUS_WROTE = datetime(2026, 9, 20, 12, 15, tzinfo=UTC)
 # The count the deployment was running before Argus made it larger.
 THE_COUNT_IT_WAS_RUNNING = 3
 THE_REVISION_IT_WAS_ON = "0d8e826225f0de73958a8a8dd3d867b2ae249e72"
-THE_ENTRY_IT_WAS_ON = 2
-# The revision a rollback returned the deployment to, and the count a scale-out
-# asked for - what a withdrawal compares the platform with to find out whether
-# the change is still Argus's.
-THE_REVISION_IT_ROLLED_BACK_TO = "544cef36a8eaf45c5b030c3d5c21473d8176cef3"
-THE_COUNT_IT_ASKED_FOR = THE_COUNT_IT_WAS_RUNNING * 2
-# The entry before the one running - the entry the plan chose and the write is
+# How the platform names the deployment it was on: opaque, and a string, because
+# only some platforms number their deployments.
+THE_DEPLOYMENT_IT_WAS_ON = "2"
+# The deployment a rollback returned to, and the count a scale-out asked for -
+# what a withdrawal compares the platform with to find out whether the change is
+# still Argus's. The deployment is the one the plan chose and the write is
 # addressed to.
-THE_ENTRY_IT_ROLLED_BACK_TO = THE_ENTRY_IT_WAS_ON - 1
+THE_REVISION_IT_ROLLED_BACK_TO = "544cef36a8eaf45c5b030c3d5c21473d8176cef3"
+THE_DEPLOYMENT_IT_ROLLED_BACK_TO = "1"
+THE_COUNT_IT_ASKED_FOR = THE_COUNT_IT_WAS_RUNNING * 2
 
 
 @pytest.mark.unit
@@ -234,55 +236,19 @@ def test_a_rollback_descriptor_records_both_things_it_changed() -> None:
             lambda: parse_undo_descriptor(a_rollback)
         ) \
         .then(all_of(
-            _it_returns_to(THE_REVISION_IT_WAS_ON, history_id=THE_ENTRY_IT_WAS_ON),
-            _it_restores_automated_sync_to(syncing=True)
+            _it_returns_to(DeploymentRef(id=THE_DEPLOYMENT_IT_WAS_ON,
+                                         revision=THE_REVISION_IT_WAS_ON)),
+            _it_restores_reconciliation_to(reconciling=True)
         ))
 
 
 @pytest.mark.unit
-def test_a_rollback_descriptor_records_the_revision_it_rolled_back_to() -> None:
-    # What a withdrawal asks the platform about: whether the newest entry is
-    # still Argus's rollback to this revision, running what it renders.
-    Scenario() \
-        .given(
-            a_rollback := _the_wire_shape_of_a_rollback(was_reconciling_itself=True)
-        ) \
-        .when(
-            lambda: parse_undo_descriptor(a_rollback)
-        ) \
-        .then(
-            _it_rolled_back_to(THE_REVISION_IT_ROLLED_BACK_TO)
-        )
-
-
-@pytest.mark.unit
-def test_a_rollback_recorded_before_it_said_where_it_went_is_still_a_descriptor() -> None:
-    # A row written before the descriptor carried the revision. Refused here,
-    # the change could not be read back at all; read as a guess, a withdrawal
-    # would put back a deployment somebody has since made their own. Absent is
-    # the honest reading, and the undo answers that it could not establish
-    # whether the change is still Argus's.
-    from_before = _the_wire_shape_of_a_rollback(was_reconciling_itself=True)
-    del from_before["rolled_back_to_revision"]
-
-    Scenario() \
-        .given(
-            from_before
-        ) \
-        .when(
-            lambda: parse_undo_descriptor(from_before)
-        ) \
-        .then(
-            _it_rolled_back_to(None)
-        )
-
-
-@pytest.mark.unit
-def test_a_rollback_descriptor_records_the_entry_it_rolls_back_to() -> None:
+def test_a_rollback_descriptor_records_the_deployment_it_rolls_back_to() -> None:
     # Chosen when the rollback is planned and never again. The write is handed
-    # the plan and returns to the entry the claim recorded; worked out afresh
-    # from a history that has moved since, it would return somewhere the claim
-    # never said.
+    # the plan and returns to the deployment the claim recorded - worked out
+    # afresh from a history that has moved since, it would return somewhere the
+    # claim never said - and a withdrawal asks the platform whether the newest
+    # deployment is still Argus's return to it.
     Scenario() \
         .given(
             a_rollback := _the_wire_shape_of_a_rollback(was_reconciling_itself=True)
@@ -291,32 +257,61 @@ def test_a_rollback_descriptor_records_the_entry_it_rolls_back_to() -> None:
             lambda: parse_undo_descriptor(a_rollback)
         ) \
         .then(
-            _it_is_addressed_to_entry(THE_ENTRY_IT_ROLLED_BACK_TO)
+            _it_rolled_back_to(DeploymentRef(id=THE_DEPLOYMENT_IT_ROLLED_BACK_TO,
+                                             revision=THE_REVISION_IT_ROLLED_BACK_TO))
         )
 
 
 @pytest.mark.unit
-def test_a_rollback_recorded_before_it_said_which_entry_it_went_to_is_still_a_descriptor() -> None:
-    # A row stored before the plan chose the entry. Refused, every rollback on
-    # file from before would stop reading back - the withdrawal that has to put
-    # it back included. Absent is what it is.
-    from_before = _the_wire_shape_of_a_rollback(was_reconciling_itself=True)
-    del from_before["rolled_back_to_history_id"]
+@pytest.mark.parametrize("deployment", ["was_on", "rolled_back_to"])
+def test_a_rollback_descriptor_that_does_not_say_which_deployment_is_rejected(
+    deployment: str
+) -> None:
+    # No default for either. Without the one it was on there is nothing to put
+    # back; without the one it went to, a withdrawal cannot ask whether the
+    # change is still Argus's, and read as a guess would put back a deployment
+    # somebody has since made their own.
+    incomplete = _the_wire_shape_of_a_rollback(was_reconciling_itself=True)
+    del incomplete[deployment]
 
     Scenario() \
         .given(
-            from_before
+            incomplete
         ) \
         .when(
-            lambda: parse_undo_descriptor(from_before)
+            attempting(lambda: parse_undo_descriptor(incomplete))
         ) \
-        .then(
-            _it_is_addressed_to_entry(None)
-        )
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            _it_complains_about(deployment)
+        ))
 
 
 @pytest.mark.unit
-def test_a_rollback_descriptor_keeps_sync_off_where_it_was_found_off() -> None:
+@pytest.mark.parametrize("half", ["id", "revision"])
+def test_a_deployment_named_by_only_half_of_its_reference_is_rejected(half: str) -> None:
+    # Both, because they answer different questions: the platform's name is what
+    # a rollback is addressed to, and the commit is what a person reading the
+    # record can look up. A revision alone does not name a deployment, and a name
+    # alone is a number nobody can read once the history has moved on.
+    incomplete = _the_wire_shape_of_a_rollback(was_reconciling_itself=True)
+    del incomplete["rolled_back_to"][half]
+
+    Scenario() \
+        .given(
+            incomplete
+        ) \
+        .when(
+            attempting(lambda: parse_undo_descriptor(incomplete))
+        ) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            _it_complains_about(f"rolled_back_to.{half}")
+        ))
+
+
+@pytest.mark.unit
+def test_a_rollback_descriptor_keeps_reconciliation_off_where_it_was_found_off() -> None:
     # An application somebody had already stopped reconciling must be left
     # stopped. Restoring it to "on" because that is the usual arrangement
     # would be Argus turning on a thing it did not turn off.
@@ -328,12 +323,12 @@ def test_a_rollback_descriptor_keeps_sync_off_where_it_was_found_off() -> None:
             lambda: parse_undo_descriptor(a_rollback)
         ) \
         .then(
-            _it_restores_automated_sync_to(syncing=False)
+            _it_restores_reconciliation_to(reconciling=False)
         )
 
 
 @pytest.mark.unit
-def test_a_rollback_descriptor_that_does_not_say_what_sync_was_is_rejected() -> None:
+def test_a_rollback_descriptor_that_does_not_say_what_reconciliation_was_is_rejected() -> None:
     # No default, for the reason `was_enabled` has none: both states are
     # equally real, and a guess would be recorded as a restore.
     incomplete = _the_wire_shape_of_a_rollback(was_reconciling_itself=True)
@@ -400,7 +395,7 @@ def test_a_scale_out_descriptor_records_both_things_it_changed() -> None:
         ) \
         .then(all_of(
             _it_restores_the_count(THE_COUNT_IT_WAS_RUNNING),
-            _it_restores_automated_sync_to(syncing=True)
+            _it_restores_reconciliation_to(reconciling=True)
         ))
 
 
@@ -422,7 +417,8 @@ def test_a_scale_out_descriptor_records_the_count_it_asked_for() -> None:
 
 @pytest.mark.unit
 def test_a_scale_out_recorded_before_it_said_what_it_asked_for_is_still_a_descriptor() -> None:
-    # The rollback's case for a resize: absent, and read as absent.
+    # A row written before the descriptor carried the count: absent, and read
+    # as absent.
     from_before = _the_wire_shape_of_a_scale_out(was_reconciling_itself=True)
     del from_before["replicas_asked_for"]
 
@@ -439,7 +435,7 @@ def test_a_scale_out_recorded_before_it_said_what_it_asked_for_is_still_a_descri
 
 
 @pytest.mark.unit
-def test_a_scale_out_descriptor_keeps_sync_off_where_it_was_found_off() -> None:
+def test_a_scale_out_descriptor_keeps_reconciliation_off_where_it_was_found_off() -> None:
     Scenario() \
         .given(
             a_scale_out := _the_wire_shape_of_a_scale_out(was_reconciling_itself=False)
@@ -448,13 +444,13 @@ def test_a_scale_out_descriptor_keeps_sync_off_where_it_was_found_off() -> None:
             lambda: parse_undo_descriptor(a_scale_out)
         ) \
         .then(
-            _it_restores_automated_sync_to(syncing=False)
+            _it_restores_reconciliation_to(reconciling=False)
         )
 
 
 @pytest.mark.unit
 def test_a_scale_out_descriptor_that_does_not_say_the_count_is_rejected() -> None:
-    # No default, for the reason the sync policy has none: a count guessed here
+    # No default, for the reason the reconciliation setting has none: a count guessed here
     # would be recorded as the size the deployment had, and a withdrawal would
     # leave the shop at a size nobody chose.
     incomplete = _the_wire_shape_of_a_scale_out(was_reconciling_itself=True)
@@ -515,7 +511,7 @@ def test_an_accelerator_pin_descriptor_records_the_selector_it_replaced() -> Non
         .then(all_of(
             _it_is_a(AcceleratorPinUndo),
             _it_puts_the_selector_back_to(None),
-            _it_restores_automated_sync_to(syncing=True)
+            _it_restores_reconciliation_to(reconciling=True)
         ))
 
 
@@ -593,10 +589,9 @@ def _the_wire_shape_of_a_rollback(*, was_reconciling_itself: bool) -> dict[str, 
     return {
         "kind": A_CONFIG_ROLLBACK,
         "application": SOME_APPLICATION,
-        "was_on_history_id": THE_ENTRY_IT_WAS_ON,
-        "was_on_revision": THE_REVISION_IT_WAS_ON,
-        "rolled_back_to_revision": THE_REVISION_IT_ROLLED_BACK_TO,
-        "rolled_back_to_history_id": THE_ENTRY_IT_ROLLED_BACK_TO,
+        "was_on": {"id": THE_DEPLOYMENT_IT_WAS_ON, "revision": THE_REVISION_IT_WAS_ON},
+        "rolled_back_to": {"id": THE_DEPLOYMENT_IT_ROLLED_BACK_TO,
+                           "revision": THE_REVISION_IT_ROLLED_BACK_TO},
         "was_reconciling_itself": was_reconciling_itself,
         "written_at": to_iso(THE_MOMENT_ARGUS_WROTE)
     }
@@ -682,7 +677,7 @@ def _it_complains_about(field: str) -> Assertion[Exception | None]:
     return assertion
 
 
-def _it_returns_to(revision: str, history_id: int) -> Assertion[UndoDescriptor]:
+def _it_returns_to(deployment: DeploymentRef) -> Assertion[UndoDescriptor]:
     def assertion(descriptor: UndoDescriptor) -> bool:
         if not isinstance(descriptor, DeploymentRollbackUndo):
             raise AssertionError(
@@ -690,13 +685,10 @@ def _it_returns_to(revision: str, history_id: int) -> Assertion[UndoDescriptor]:
                 f"[{descriptor.kind}] one."
             )
 
-        if (descriptor.was_on_revision, descriptor.was_on_history_id) != (
-            revision, history_id
-        ):
+        if descriptor.was_on != deployment:
             raise AssertionError(
-                f"Expected a descriptor returning to [{revision}] at entry "
-                f"[{history_id}], got [{descriptor.was_on_revision}] at "
-                f"[{descriptor.was_on_history_id}]."
+                f"Expected a descriptor returning to [{deployment}], got "
+                f"[{descriptor.was_on}]."
             )
 
         return True
@@ -704,7 +696,7 @@ def _it_returns_to(revision: str, history_id: int) -> Assertion[UndoDescriptor]:
     return assertion
 
 
-def _it_restores_automated_sync_to(*, syncing: bool) -> Assertion[UndoDescriptor]:
+def _it_restores_reconciliation_to(*, reconciling: bool) -> Assertion[UndoDescriptor]:
     """Whichever kind of change suspended the platform's own reconciliation.
 
     Two of the three do - a rollback and a resize both change live state a
@@ -717,13 +709,13 @@ def _it_restores_automated_sync_to(*, syncing: bool) -> Assertion[UndoDescriptor
             raise AssertionError(
                 f"Expected a descriptor that suspended the platform's own "
                 f"reconciliation, got a [{descriptor.kind}] one, which has no "
-                f"sync policy to put back."
+                f"reconciliation to put back."
             )
 
-        if descriptor.was_reconciling_itself != syncing:
+        if descriptor.was_reconciling_itself != reconciling:
             raise AssertionError(
-                f"Expected the deployment's automated sync to be restored to "
-                f"[{syncing}], and it was [{descriptor.was_reconciling_itself}]."
+                f"Expected the deployment's reconciliation to be restored to "
+                f"[{reconciling}], and it was [{descriptor.was_reconciling_itself}]."
             )
 
         return True
@@ -763,7 +755,7 @@ def _it_restores_the_count(replicas: int) -> Assertion[UndoDescriptor]:
     return assertion
 
 
-def _it_rolled_back_to(revision: str | None) -> Assertion[UndoDescriptor]:
+def _it_rolled_back_to(deployment: DeploymentRef) -> Assertion[UndoDescriptor]:
     def assertion(descriptor: UndoDescriptor) -> bool:
         if not isinstance(descriptor, DeploymentRollbackUndo):
             raise AssertionError(
@@ -771,29 +763,10 @@ def _it_rolled_back_to(revision: str | None) -> Assertion[UndoDescriptor]:
                 f"[{descriptor.kind}] one."
             )
 
-        if descriptor.rolled_back_to_revision != revision:
+        if descriptor.rolled_back_to != deployment:
             raise AssertionError(
-                f"Expected the rollback recorded as going to [{revision}], got "
-                f"[{descriptor.rolled_back_to_revision}]."
-            )
-
-        return True
-
-    return assertion
-
-
-def _it_is_addressed_to_entry(history_id: int | None) -> Assertion[UndoDescriptor]:
-    def assertion(descriptor: UndoDescriptor) -> bool:
-        if not isinstance(descriptor, DeploymentRollbackUndo):
-            raise AssertionError(
-                f"Expected a descriptor returning a deployment, got a "
-                f"[{descriptor.kind}] one."
-            )
-
-        if descriptor.rolled_back_to_history_id != history_id:
-            raise AssertionError(
-                f"Expected the rollback addressed to entry [{history_id}], got "
-                f"[{descriptor.rolled_back_to_history_id}]."
+                f"Expected the rollback recorded as going to [{deployment}], got "
+                f"[{descriptor.rolled_back_to}]."
             )
 
         return True

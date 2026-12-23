@@ -375,7 +375,6 @@ def a_deployment_of(revision: str,
                     *, made_by_argus: bool | None = None
                     ) -> DeploymentRecord:
     return DeploymentRecord(
-        history_id=12,
         revision=revision,
         deployed_at=at,
         repo_url=repo_url,

@@ -20,6 +20,7 @@ from core.models import (
     ChangeFound,
     ChangeRefusalKind,
     ChangeRefused,
+    DeploymentRef,
     DeploymentRestored,
     DeploymentRollbackUndo,
     FlagChange,
@@ -82,10 +83,8 @@ AFTER_THE_PROVIDER_S_PLAN = THE_PROVIDER_S_TIME + timedelta(minutes=1)
 # one before it, from a platform reconciling the application itself.
 THE_ROLLBACK_PLANNED = DeploymentRollbackUndo(
     application=SOME_APPLICATION,
-    was_on_history_id=THE_HISTORY_RUNNING_NOW,
-    was_on_revision=THE_REVISION_RUNNING_NOW,
-    rolled_back_to_revision=THE_REVISION_BEFORE_IT,
-    rolled_back_to_history_id=THE_HISTORY_BEFORE_IT,
+    was_on=DeploymentRef(id=str(THE_HISTORY_RUNNING_NOW), revision=THE_REVISION_RUNNING_NOW),
+    rolled_back_to=DeploymentRef(id=str(THE_HISTORY_BEFORE_IT), revision=THE_REVISION_BEFORE_IT),
     was_reconciling_itself=True
 )
 
@@ -461,11 +460,11 @@ def test_rolling_a_configuration_back_reaches_the_platform_through_the_real_writ
                 running_write_mcp_over_a_platform, THE_HISTORY_BEFORE_IT
             ),
             the_descriptor_records_what_it_came_from(
-                history_id=THE_HISTORY_RUNNING_NOW,
+                entry=THE_HISTORY_RUNNING_NOW,
                 revision=THE_REVISION_RUNNING_NOW,
                 was_reconciling_itself=True
             ),
-            _the_descriptor_records_it_went_to(THE_REVISION_BEFORE_IT)
+            _the_descriptor_records_it_went_to(THE_HISTORY_BEFORE_IT, THE_REVISION_BEFORE_IT)
         ))
 
 
@@ -1329,7 +1328,7 @@ def the_platform_stopped_reconciling(
 
 
 def the_platform_was_rolled_back_to(
-    platform: HeldByArgoCd, history_id: int
+    platform: HeldByArgoCd, entry: int
 ) -> Assertion[object]:
     """The entry the platform was actually returned to.
 
@@ -1340,10 +1339,10 @@ def the_platform_was_rolled_back_to(
     def assertion(dont_care_result: object) -> bool:
         rolled_back_to = platform.written(Write.ROLLBACK)
 
-        if history_id not in rolled_back_to:
+        if entry not in rolled_back_to:
             raise AssertionError(
                 f"Expected the platform to be rolled back to history entry "
-                f"[{history_id}], and it was asked for {rolled_back_to}."
+                f"[{entry}], and it was asked for {rolled_back_to}."
             )
 
         return True
@@ -1352,7 +1351,7 @@ def the_platform_was_rolled_back_to(
 
 
 def the_descriptor_records_what_it_came_from(
-    history_id: int, revision: str, *, was_reconciling_itself: bool
+    entry: int, revision: str, *, was_reconciling_itself: bool
 ) -> Assertion[DeploymentRollbackUndo]:
     """Both pieces of prior state, carried back through the round trip.
 
@@ -1361,17 +1360,12 @@ def the_descriptor_records_what_it_came_from(
     hours later, and a field lost in transit is a change nobody can put back.
     """
     def assertion(descriptor: DeploymentRollbackUndo) -> bool:
-        if descriptor.was_on_history_id != history_id:
-            raise AssertionError(
-                f"Expected the descriptor to record coming from history entry "
-                f"[{history_id}], and it records "
-                f"[{descriptor.was_on_history_id}]."
-            )
+        came_from = DeploymentRef(id=str(entry), revision=revision)
 
-        if descriptor.was_on_revision != revision:
+        if descriptor.was_on != came_from:
             raise AssertionError(
-                f"Expected the descriptor to record the revision [{revision}], "
-                f"and it records [{descriptor.was_on_revision}]."
+                f"Expected the descriptor to record coming from {came_from!r}, and "
+                f"it records {descriptor.was_on!r}."
             )
 
         if descriptor.was_reconciling_itself is not was_reconciling_itself:
@@ -1513,14 +1507,18 @@ def _rolled_back_and_then_deployed_over(platform: HeldByArgoCd,
     return rolled_back
 
 
-def _the_descriptor_records_it_went_to(revision: str) -> Assertion[DeploymentRollbackUndo]:
-    """The revision rolled back to, carried back through the round trip - what
-    a withdrawal hours later compares the platform with."""
+def _the_descriptor_records_it_went_to(entry: int,
+                                       revision: str) -> Assertion[DeploymentRollbackUndo]:
+    """The deployment rolled back to - its entry and its revision - carried back
+    through the round trip: what a withdrawal hours later compares the platform
+    with."""
     def assertion(descriptor: DeploymentRollbackUndo) -> bool:
-        if descriptor.rolled_back_to_revision != revision:
+        went_to = DeploymentRef(id=str(entry), revision=revision)
+
+        if descriptor.rolled_back_to != went_to:
             raise AssertionError(
-                f"Expected the descriptor to record rolling back to [{revision}], and "
-                f"it records [{descriptor.rolled_back_to_revision}]."
+                f"Expected the descriptor to record rolling back to {went_to!r}, and "
+                f"it records {descriptor.rolled_back_to!r}."
             )
 
         return True

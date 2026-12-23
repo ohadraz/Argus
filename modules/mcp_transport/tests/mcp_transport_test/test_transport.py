@@ -22,6 +22,7 @@ from argus_testkit.scenario import Scenario, attempting
 from core.models import (
     AcceleratorPinUndo,
     ChangeRefusal,
+    DeploymentRef,
     DeploymentRollbackUndo,
     UndoDescriptor,
     a_refusal_saying_what_it_left,
@@ -84,8 +85,8 @@ PLATFORM = "some-deployment-platform"
 WHAT_THE_TIER_SAID = "stopped answering after reconciliation was suspended"
 WHAT_WAS_LEFT_BEHIND = DeploymentRollbackUndo(
     application="some-application",
-    was_on_history_id=41,
-    was_on_revision="0f1e2d3",
+    was_on=DeploymentRef(id="41", revision="0f1e2d3"),
+    rolled_back_to=DeploymentRef(id="40", revision="9e8d7c6"),
     was_reconciling_itself=True
 )
 

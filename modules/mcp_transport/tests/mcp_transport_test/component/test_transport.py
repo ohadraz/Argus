@@ -32,7 +32,13 @@ from argus_testkit.assertions import Assertion, all_of, an_error_was_raised, the
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting, calling
 from core import Fence, Holding, RunLost
-from core.models import ChangeRefusal, ChangeRefusalKind, DeploymentRollbackUndo, UndoDescriptor
+from core.models import (
+    ChangeRefusal,
+    ChangeRefusalKind,
+    DeploymentRef,
+    DeploymentRollbackUndo,
+    UndoDescriptor,
+)
 from core.telemetry import (
     ERROR_TYPE,
     GEN_AI_TOOL_NAME,
@@ -177,8 +183,8 @@ PLATFORM = "some-deployment-platform"
 WHAT_THE_TIER_SAID = "stopped answering after reconciliation was suspended"
 WHAT_WAS_LEFT_BEHIND = DeploymentRollbackUndo(
     application="some-application",
-    was_on_history_id=41,
-    was_on_revision="0f1e2d3",
+    was_on=DeploymentRef(id="41", revision="0f1e2d3"),
+    rolled_back_to=DeploymentRef(id="40", revision="9e8d7c6"),
     was_reconciling_itself=True
 )
 

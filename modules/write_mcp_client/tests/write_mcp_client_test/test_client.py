@@ -13,6 +13,7 @@ from core.models import (
     AutoscalerUndo,
     ChangeRefusal,
     ChangeRefused,
+    DeploymentRef,
     DeploymentRollbackUndo,
     FlagUndo,
     OutcomeUnknown,
@@ -48,10 +49,8 @@ SOME_FLAG = "monthly-spend-feature"
 # one before it, from a platform reconciling the application itself.
 THE_ROLLBACK_PLANNED = DeploymentRollbackUndo(
     application=SOME_APPLICATION,
-    was_on_history_id=THE_HISTORY_RUNNING_NOW,
-    was_on_revision=THE_REVISION_RUNNING_NOW,
-    rolled_back_to_revision=THE_REVISION_BEFORE_IT,
-    rolled_back_to_history_id=THE_HISTORY_BEFORE_IT,
+    was_on=DeploymentRef(id=str(THE_HISTORY_RUNNING_NOW), revision=THE_REVISION_RUNNING_NOW),
+    rolled_back_to=DeploymentRef(id=str(THE_HISTORY_BEFORE_IT), revision=THE_REVISION_BEFORE_IT),
     was_reconciling_itself=True
 )
 

@@ -54,6 +54,27 @@ class FlagUndo(BaseModel):
     written_at: datetime | None = None
 
 
+class DeploymentRef(BaseModel):
+    """One deployment the platform recorded, as a change names it: the
+    platform's own name for it, and the source revision it applied.
+
+    `id` is opaque to everything but the adapter of the platform that minted
+    it - a numbered history entry on one platform, a release revision or a task
+    definition's address on another - and is what a rollback is addressed to. A
+    string, because only some platforms number their deployments. A revision
+    alone does not name a deployment: one commit is deployed from different
+    sources, paths or values, and a source edited at the same commit is a new
+    deployment of it.
+
+    `revision` is the commit that deployment applied, which is what a person
+    reading the record can look up. Both, because they answer different
+    questions, and together so neither is ever recorded without the other.
+    """
+
+    id: str
+    revision: str
+
+
 class DeploymentRollbackUndo(BaseModel):
     """The record of a deployment rolled back, in the shape that puts it back.
 
@@ -65,39 +86,26 @@ class DeploymentRollbackUndo(BaseModel):
     only the revision would leave the deployment silently receiving nothing
     anybody ships to it.
 
-    `was_on_history_id` is what a rollback is addressed to, and
-    `was_on_revision` is the commit that entry deployed. Both, because they
-    answer different questions: the identifier is what the platform's API
-    takes, and the commit is what a human reading the record can look up. A
-    descriptor holding only the identifier would be a number nobody can
-    interpret once the history has moved on.
+    `was_on` is the deployment the rollback found running, which is what a
+    withdrawal returns to.
 
     `was_reconciling_itself` is the setting as it was found, never a default.
     An application somebody had already stopped reconciling must be left
     stopped - putting it back to "on" because that is the usual arrangement
     would be Argus turning on a thing it did not turn off.
 
-    `rolled_back_to_revision` is the commit the rollback returned the deployment
-    to, which is what a withdrawal asks the platform about: whether the newest
-    entry is still Argus's rollback to it, running the images it renders. `None`
-    only on a row recorded before it was kept, and a put-back answers that as
-    not established - read as a guess, it would put back a deployment somebody
-    has since made their own.
-
-    `rolled_back_to_history_id` is the entry the rollback is addressed to, chosen
-    when the rollback is planned and never again: the write it is handed to
-    returns to the entry the claim recorded rather than one worked out from a
-    history that may have moved since. `None` only on a row recorded before it
-    was kept.
+    `rolled_back_to` is the deployment the rollback returns to, chosen when the
+    rollback is planned and never again: the write it is handed to returns to
+    the one the claim recorded rather than one worked out from a history that
+    may have moved since, and a withdrawal asks the platform whether the newest
+    deployment is still Argus's return to it.
     """
 
     kind: Literal["deployment-revision"] = "deployment-revision"
     application: str
-    was_on_history_id: int
-    was_on_revision: str
+    was_on: DeploymentRef
     was_reconciling_itself: bool
-    rolled_back_to_revision: str | None = None
-    rolled_back_to_history_id: int | None = None
+    rolled_back_to: DeploymentRef
     written_at: datetime | None = None
 
 

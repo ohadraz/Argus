@@ -38,8 +38,8 @@ SOME_FLAG = "monthly-spend-feature"
 SOME_CARD = "Tesla-V100-SXM2-16GB"
 SOME_REVISION_IT_WAS_ON = "0d8e826225f0de73958a8a8dd3d867b2ae249e72"
 SOME_REVISION_TO_ROLL_BACK_TO = "544cef36a8eaf45c5b030c3d5c21473d8176cef3"
-SOME_ENTRY_IT_WAS_ON = 2
-SOME_ENTRY_TO_ROLL_BACK_TO = SOME_ENTRY_IT_WAS_ON - 1
+SOME_DEPLOYMENT_IT_WAS_ON = "2"
+SOME_DEPLOYMENT_TO_ROLL_BACK_TO = "1"
 SOME_COUNT_IT_WAS_RUNNING = 3
 SOME_COUNT_TO_ASK_FOR = SOME_COUNT_IT_WAS_RUNNING * 2
 SOME_FLOOR_IT_HAD = 2
@@ -65,14 +65,14 @@ def _the_wire_shape_of_a_planned_flag_change() -> dict[str, Any]:
 
 
 def _the_wire_shape_of_a_planned_rollback() -> dict[str, Any]:
-    """A rollback worked out and not yet made, the entry it returns to chosen."""
+    """A rollback worked out and not yet made, the deployment it returns to
+    chosen."""
     return {
         "kind": "deployment-revision",
         "application": SOME_APPLICATION,
-        "was_on_history_id": SOME_ENTRY_IT_WAS_ON,
-        "was_on_revision": SOME_REVISION_IT_WAS_ON,
-        "rolled_back_to_revision": SOME_REVISION_TO_ROLL_BACK_TO,
-        "rolled_back_to_history_id": SOME_ENTRY_TO_ROLL_BACK_TO,
+        "was_on": {"id": SOME_DEPLOYMENT_IT_WAS_ON, "revision": SOME_REVISION_IT_WAS_ON},
+        "rolled_back_to": {"id": SOME_DEPLOYMENT_TO_ROLL_BACK_TO,
+                           "revision": SOME_REVISION_TO_ROLL_BACK_TO},
         "was_reconciling_itself": True,
         "written_at": None
     }
