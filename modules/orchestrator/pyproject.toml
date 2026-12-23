@@ -9,6 +9,7 @@ dependencies = [
     "argus-agent_runtime",
     "argus-anomaly",
     "argus-core",
+    "argus-incident_events",
     "argus-postgres",
     "argus-mcp_transport",
     "argus-incident_record",
@@ -59,6 +60,7 @@ argus-postgres_testkit = { workspace = true }
 argus-agent_runtime = { workspace = true }
 argus-anomaly = { workspace = true }
 argus-core = { workspace = true }
+argus-incident_events = { workspace = true }
 argus-postgres = { workspace = true }
 argus-mcp_transport = { workspace = true }
 argus-incident_memory = { workspace = true }

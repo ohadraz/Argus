@@ -15,8 +15,8 @@ from typing import Any, Final
 import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, the_answer_was
-from core.events import AgentInvoked, IncidentEvent
 from core.models import Actor, Alert, FailureMode, Hypothesis, IncidentStatus, RunState
+from incident_events import AgentInvoked, IncidentEvent
 from incident_record import incident_reads_on, incident_reads_over
 from incident_record.repository import events, hypotheses, runs
 from postgres import connect_from_env

@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from core.events import (
+from incident_events import (
     ActionRecommended,
     ActionRefused,
     ActionTaken,

@@ -11,8 +11,8 @@ from __future__ import annotations
 import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, calling, the_answer_was
-from core.events import AgentInvoked
 from core.models import CHAT_THREAD, Actor, Alert, FailureMode, Hypothesis, Reference
+from incident_events import AgentInvoked
 from incident_record import (
     IncidentSnapshot,
     incident_names_on,

@@ -14,7 +14,6 @@ from collections.abc import Sequence
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from core import utc_now
-from core.events import ChangeUndone, IncidentEvent, Publisher
 from core.models import (
     REVERT_FEATURE_FLAG,
     Alert,
@@ -24,6 +23,7 @@ from core.models import (
     UnreadableAction,
     Verdict,
 )
+from incident_events import ChangeUndone, IncidentEvent, Publisher
 from incident_record import events_into_connection
 from incident_record.repository import events, hypotheses, incidents, taken_actions
 from orchestrator.unwinding import taken_actions_from, undone_recorded_through

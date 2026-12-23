@@ -12,8 +12,8 @@ import logging
 from collections.abc import Callable
 from typing import Any, Final
 
-from core.events import StatusChanged
 from core.models import IncidentStatus, Meaning
+from incident_events import StatusChanged
 from incident_record import EndedByAPerson, WaitForPeople
 
 from orchestrator.walk.deltas import StateDelta

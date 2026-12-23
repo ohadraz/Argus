@@ -15,10 +15,10 @@ import httpx2
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
 from core import utc_now
-from core.events import StatusChanged
 from core.models import Alert, IncidentStatus, Report, ReportChannel
 from core.telemetry import ARGUS_INCIDENT_ID
 from fastapi.testclient import TestClient
+from incident_events import StatusChanged
 from incident_record.repository import events, incidents
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from postgres import connect_from_env

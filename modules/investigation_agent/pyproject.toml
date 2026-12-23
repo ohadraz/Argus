@@ -9,6 +9,7 @@ dependencies = [
     "argus-agent_runtime",
     "argus-anomaly",
     "argus-core",
+    "argus-incident_events",
     # How an action already tried is said, in the words every other line that
     # names a tried action uses.
     "argus-narration",
@@ -29,6 +30,7 @@ dev = [
 argus-agent_runtime = { workspace = true }
 argus-anomaly = { workspace = true }
 argus-core = { workspace = true }
+argus-incident_events = { workspace = true }
 argus-narration = { workspace = true }
 argus-read_mcp_client = { workspace = true }
 argus-argus_testkit = { workspace = true }

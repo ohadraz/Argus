@@ -19,7 +19,6 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from core import new_id, to_iso_minute
-from core.events import AwaitingRecovery, IncidentEvent, RecoveryChecked, RetrievalUnanswered
 from core.models import (
     DISCARD_CACHE_ENTRIES,
     RESTART_SERVICE,
@@ -30,6 +29,7 @@ from core.models import (
     MetricBucket,
 )
 from core.still_wanted import StillWanted, wanted_throughout
+from incident_events import AwaitingRecovery, IncidentEvent, RecoveryChecked, RetrievalUnanswered
 from mcp_transport import McpToolError
 from mitigation import Verdict
 from mitigation.tools import Arrival, MitigationSettings, Sleeper, an_action_in_force_at_once

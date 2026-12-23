@@ -24,7 +24,6 @@ from argus_testkit import (
     these_were_collected,
 )
 from core import Fence, Holding, RunLost, get_settings, utc_now
-from core.events import StatusChanged
 from core.models import (
     RESTART_SERVICE,
     REVERT_FEATURE_FLAG,
@@ -39,6 +38,7 @@ from core.models import (
 )
 from core.stored import ALERT, SHIPPED, NewerShape
 from core.telemetry import ARGUS_INCIDENT_ID, ARGUS_RUN_ID
+from incident_events import StatusChanged
 from incident_record.ending import EndedByAPerson, ended_by_a_person_via
 from incident_record.repository import events, hypotheses, incidents, runs, taken_actions
 from opentelemetry import baggage

@@ -80,7 +80,9 @@ from anthropic_double.recordings import (
 )
 from codefix_agent import SUBMIT_FIX
 from core import get_settings, to_iso, utc_now
-from core.events import (
+from core.models import ROLL_BACK_DEPLOYMENT, FixOutcome, IncidentStatus, Verdict
+from executive_synopsis import OVERVIEW_TOOL_NAME
+from incident_events import (
     ActionRecommended,
     ActionRefused,
     ActionTaken,
@@ -91,8 +93,6 @@ from core.events import (
     SimilarIncidentsRecalled,
     VerdictReached,
 )
-from core.models import ROLL_BACK_DEPLOYMENT, FixOutcome, IncidentStatus, Verdict
-from executive_synopsis import OVERVIEW_TOOL_NAME
 from incident_record.repository import runs, synopses
 from incident_record.repository.runs import RunState
 from investigation_agent.tools.answer import ANSWER_TOOL

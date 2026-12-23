@@ -27,7 +27,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Protocol
 
-from core.events import StepRunAgain
+from incident_events import StepRunAgain
 from incident_record import the_current_step
 
 from orchestrator.walk.ports import DiscardTheInterruptedAttempt

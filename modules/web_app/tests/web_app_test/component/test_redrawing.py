@@ -14,8 +14,8 @@ from typing import Final
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import utc_now
-from core.events import OnsetDetected
 from core.models import Alert, IncidentStatus
+from incident_events import OnsetDetected
 from incident_record.repository import events, incidents
 from postgres import connect_from_env
 

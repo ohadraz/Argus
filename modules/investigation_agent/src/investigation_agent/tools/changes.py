@@ -23,8 +23,8 @@ from typing import Final
 from agent_runtime import ToolCall, ToolDefinition
 from anomaly import the_end_of_the_onset
 from core import parse_iso, to_iso
-from core.events import ChangesRetrieved, Narrator, RetrievalRequested
 from core.models import Reading, RetrievalChannel
+from incident_events import ChangesRetrieved, Narrator, RetrievalRequested
 
 from investigation_agent.budget import InvestigationSettings
 from investigation_agent.retrieval import ChangeFetcher

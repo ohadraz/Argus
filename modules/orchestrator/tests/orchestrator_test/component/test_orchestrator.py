@@ -26,7 +26,6 @@ import pytest
 from argus_testkit import Assertion, Kept, Scenario, all_of, an_error_was_raised, attempting
 from core import RunLost, get_settings
 from core.autonomy import Admitted, admit
-from core.events import IncidentEvent, Publisher, StepRunAgain, nobody
 from core.models import (
     ActionProgress,
     Alert,
@@ -66,6 +65,7 @@ from core.replay import CallType, Recorder, Replay, ReplayEntry
 from core.replay import nobody as records_nothing
 from core.still_wanted import StillWanted, wanted_throughout
 from core.stored import NewerShape
+from incident_events import IncidentEvent, Publisher, StepRunAgain, nobody
 from incident_record import EndedByAPerson, WaitForPeople, the_current_step
 from investigation_agent import Findings
 from langgraph.checkpoint.memory import MemorySaver

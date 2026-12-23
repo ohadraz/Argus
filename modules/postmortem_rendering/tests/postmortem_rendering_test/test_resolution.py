@@ -13,8 +13,8 @@ from datetime import UTC, datetime
 import pytest
 from argus_testkit import Scenario, the_answer_was
 from core import new_id
-from core.events import IncidentEvent, StatusChanged
 from core.models import IncidentStatus
+from incident_events import IncidentEvent, StatusChanged
 from postmortem_rendering.resolution import (
     Escalation,
     ReportedResolution,

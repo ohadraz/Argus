@@ -56,14 +56,6 @@ from argus_testkit import (
     the_same_error_reached_the_caller,
 )
 from core import new_id
-from core.events import (
-    IncidentEvent,
-    MessageUnderstood,
-    Offered,
-    QuestionAnswered,
-    ResolutionOffered,
-    WithdrawalOffered,
-)
 from core.models import (
     IncidentStatus,
     Meaning,
@@ -72,6 +64,14 @@ from core.models import (
     a_chat_message,
 )
 from core.stored import NewerShape, RowUnreadable
+from incident_events import (
+    IncidentEvent,
+    MessageUnderstood,
+    Offered,
+    QuestionAnswered,
+    ResolutionOffered,
+    WithdrawalOffered,
+)
 from message_intent.understanding import (
     COULD_NOT_ANSWER,
     answer_awaiting,

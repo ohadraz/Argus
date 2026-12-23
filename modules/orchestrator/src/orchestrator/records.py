@@ -19,14 +19,6 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from core.events import (
-    ActionTaken,
-    ExecutiveSynopsisWithheld,
-    ExecutiveSynopsisWritten,
-    IncidentEvent,
-    LeadWeighed,
-    PostmortemWritten,
-)
 from core.models import (
     ActionProgress,
     ActionType,
@@ -44,6 +36,14 @@ from core.models import (
     Verdict,
     WhatArgusDid,
     the_identity_recorded,
+)
+from incident_events import (
+    ActionTaken,
+    ExecutiveSynopsisWithheld,
+    ExecutiveSynopsisWritten,
+    IncidentEvent,
+    LeadWeighed,
+    PostmortemWritten,
 )
 from incident_memory import filing
 from incident_memory.composing import VERDICTS_THAT_JUDGE_AN_ACTION

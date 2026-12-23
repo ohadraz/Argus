@@ -15,8 +15,8 @@ from typing import Final, NamedTuple
 
 from agent_runtime import ToolCall, ToolDefinition
 from core import parse_iso, to_iso
-from core.events import LogsRetrieved, Narrator, RetrievalRequested
 from core.models import Reading, RetrievalChannel
+from incident_events import LogsRetrieved, Narrator, RetrievalRequested
 
 from investigation_agent.budget import InvestigationSettings
 from investigation_agent.retrieval import LogFetcher

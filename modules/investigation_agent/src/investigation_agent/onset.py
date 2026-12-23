@@ -18,7 +18,6 @@ from typing import NamedTuple
 
 from anomaly import AnomalyThresholds, find_onset, signals_judged_in
 from core import to_iso, to_iso_minute
-from core.events import AnchoredOnTheAlarm, Narrator, OnsetDetected
 from core.models import (
     AlarmClaim,
     Alert,
@@ -29,6 +28,7 @@ from core.models import (
     MetricBucket,
     WorseWhen,
 )
+from incident_events import AnchoredOnTheAlarm, Narrator, OnsetDetected
 
 from investigation_agent.candidates import say_formed, undetermined_hypothesis
 

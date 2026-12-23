@@ -189,7 +189,7 @@ _A_TIMED_ITEM_S_OPENINGS: Final = frozenset({"The", "A", "An", "Argus"})
 # still open the item with who did it.
 _A_WORD_S_TAIL: Final = re.compile(r"(?:['’]s)?\W*$")
 
-# The kinds of the timeline's two lines that date the incident (`core.events`):
+# The kinds of the timeline's two lines that date the incident (`incident_events`):
 # by what the metrics or the alert show, or by the alarm where neither does.
 _DATING_THE_INCIDENT: Final = frozenset({"onset-detected", "anchored-on-the-alarm"})
 

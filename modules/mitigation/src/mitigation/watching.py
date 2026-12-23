@@ -27,7 +27,9 @@ from anomaly import (
     minutes_a_recovery_must_hold,
 )
 from core import said_in_its_words, to_iso_minute
-from core.events import (
+from core.models import ActionType, AlertRuleStanding, MetricBucket, the_kind
+from core.still_wanted import StillWanted
+from incident_events import (
     AwaitingRecovery,
     Publisher,
     RecoveryChecked,
@@ -35,8 +37,6 @@ from core.events import (
     nobody,
     publish,
 )
-from core.models import ActionType, AlertRuleStanding, MetricBucket, the_kind
-from core.still_wanted import StillWanted
 
 from mitigation.actions import Verdict
 from mitigation.tools import Arrival, Clock, HasArrived, MitigationSettings, Sleeper

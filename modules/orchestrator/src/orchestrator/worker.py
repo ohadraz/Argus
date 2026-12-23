@@ -26,9 +26,9 @@ from os import getpid
 from typing import Final
 
 from core import Fence, Holding, SettingsSlice, said_with_its_type, utc_now, was_lost
-from core.events import StatusChanged, publish
 from core.models import IncidentStatus
 from core.telemetry import ARGUS_RUN_ID
+from incident_events import StatusChanged, publish
 from incident_record import (
     NO_TRACE_CONTEXT,
     EndedByAPerson,

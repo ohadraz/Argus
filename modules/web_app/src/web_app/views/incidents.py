@@ -17,7 +17,6 @@ from types import MappingProxyType
 from typing import Final
 
 from core import UuidStr, to_iso, utc_now
-from core.events import IncidentEvent
 from core.models import (
     Alert,
     FailureMode,
@@ -29,6 +28,7 @@ from core.models import (
     Undone,
     Verdict,
 )
+from incident_events import IncidentEvent
 from incident_record import when_it_was_taken
 from narration import (
     Finding,

@@ -23,7 +23,6 @@ from datetime import datetime
 from hashlib import sha256
 
 from core import UuidStr, to_iso, utc_now
-from core.events import ChangesRetrieved, IncidentEvent, StatusChanged
 from core.models import (
     Alert,
     ChangeEvent,
@@ -34,6 +33,7 @@ from core.models import (
     as_a_change,
     the_identity_of_change,
 )
+from incident_events import ChangesRetrieved, IncidentEvent, StatusChanged
 from narration import (
     BucketRow,
     FlagToggleRow,

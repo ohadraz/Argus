@@ -42,14 +42,6 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from core import parse_iso, to_iso
-from core.events import (
-    AlarmDisproven,
-    CandidatesReordered,
-    FlagChangesRetrieved,
-    IncidentEvent,
-    RetrievalUnanswered,
-    SimilarIncidentsRecalled,
-)
 from core.models import (
     ActionIdentity,
     Actor,
@@ -78,6 +70,14 @@ from core.models import (
     WhatWasTried,
 )
 from core.replay import CallType, ReplayEntry
+from incident_events import (
+    AlarmDisproven,
+    CandidatesReordered,
+    FlagChangesRetrieved,
+    IncidentEvent,
+    RetrievalUnanswered,
+    SimilarIncidentsRecalled,
+)
 from incident_memory.records import RememberedIncident
 from incident_record import IsStillWanted
 from orchestrator.walk import ports

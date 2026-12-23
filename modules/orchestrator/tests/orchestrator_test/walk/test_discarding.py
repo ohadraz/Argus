@@ -22,8 +22,8 @@ from argus_testkit import (
     attempting,
     the_answer_was,
 )
-from core.events import IncidentEvent, StepRunAgain
 from core.models import Alert, IncidentStatus
+from incident_events import IncidentEvent, StepRunAgain
 from incident_record import within_step
 from orchestrator.walk.discarding import (
     Discard,

@@ -14,9 +14,9 @@ from collections.abc import Callable, Collection, Sequence
 from typing import NamedTuple
 
 from agent_runtime import ToolCall, ToolResult, served_by_name
-from core.events import Narrator, ResultWithheld, RetrievalUnanswered, nobody
 from core.models import DeploymentChanges, Reading, RetrievalChannel
 from core.replay import CallType, Replay
+from incident_events import Narrator, ResultWithheld, RetrievalUnanswered, nobody
 
 from investigation_agent.budget import InvestigationSettings
 from investigation_agent.retrieval import (

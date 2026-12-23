@@ -21,7 +21,6 @@ import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
 from core import utc_now
-from core.events import IncidentEvent, Publisher, StatusChanged
 from core.models import (
     REVERT_FEATURE_FLAG,
     ActionProgress,
@@ -35,6 +34,7 @@ from core.models import (
     ReportChannel,
     SubjectOpen,
 )
+from incident_events import IncidentEvent, Publisher, StatusChanged
 from incident_record import PublisherFor
 from incident_record.repository import hypotheses, incidents, taken_actions
 from incident_record.resolution import resolve_incident

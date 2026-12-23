@@ -10,7 +10,6 @@ from typing import TypedDict, Unpack
 
 import psycopg
 from core import utc_now
-from core.events import MessageUnderstood
 from core.models import (
     NOTIFICATION_KEY,
     ActionItem,
@@ -50,6 +49,7 @@ from core.models import (
     WhyNoTrigger,
     a_chat_message,
 )
+from incident_events import MessageUnderstood
 from incident_record import ingest_a_message
 from incident_record.repository import incidents
 from postgres import connect_from_env

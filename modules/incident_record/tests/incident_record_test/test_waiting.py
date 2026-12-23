@@ -23,8 +23,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
 from core import new_id
-from core.events import OfferExpired
 from core.models import IncidentStatus, Meaning, Offer, Reference, ThreadMessage
+from incident_events import OfferExpired
 from incident_record.ending import EndedByAPerson
 from incident_record.waiting import (
     HOW_LONG_A_PERSON_IS_WAITED_FOR,

@@ -14,8 +14,8 @@ from datetime import date
 from string import digits
 from typing import Any, Final
 
-from core.events import IncidentEvent
 from core.models import Alert, Postmortem
+from incident_events import IncidentEvent
 from narration import as_shown, said_short, the_short_forms
 from pydantic import BaseModel, ConfigDict
 

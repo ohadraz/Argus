@@ -11,8 +11,8 @@ from __future__ import annotations
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import new_id
-from core.events import HypothesisFormed, IncidentEvent, Narrator
 from core.models import Alert, Evidence, FailureMode, Hypothesis
+from incident_events import HypothesisFormed, IncidentEvent, Narrator
 from investigation_agent.candidates import say_formed, undetermined_hypothesis
 
 from investigation_agent_test.framework.builders.incident import AN_ALERT_TIME, an_alert

@@ -30,18 +30,6 @@ from argus_testkit import (
     the_answer_was,
 )
 from core import utc_now
-from core.events import (
-    ActionTaken,
-    ExecutiveSynopsisWithheld,
-    ExecutiveSynopsisWritten,
-    IncidentEvent,
-    LeadWeighed,
-    PostmortemWritten,
-    Publisher,
-    StatusChanged,
-    StepRunAgain,
-    VerdictReached,
-)
 from core.models import (
     REVERT_FEATURE_FLAG,
     ActionIdentity,
@@ -67,6 +55,18 @@ from core.models import (
     Weighing,
     WhatArgusDid,
     WhatWasTried,
+)
+from incident_events import (
+    ActionTaken,
+    ExecutiveSynopsisWithheld,
+    ExecutiveSynopsisWritten,
+    IncidentEvent,
+    LeadWeighed,
+    PostmortemWritten,
+    Publisher,
+    StatusChanged,
+    StepRunAgain,
+    VerdictReached,
 )
 from incident_memory.filing import UnreadableRecord, get_undelivered
 from incident_memory.records import RememberedIncident

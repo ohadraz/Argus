@@ -26,21 +26,6 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import new_id, to_iso
-from core.events import (
-    ActionTaken,
-    AlertAcknowledged,
-    ChangesRetrieved,
-    FixAttempted,
-    FlagChangesRetrieved,
-    IncidentEvent,
-    LogsRetrieved,
-    MetricsRetrieved,
-    OnsetDetected,
-    PersonWrote,
-    PostmortemWritten,
-    RecoveryChecked,
-    StatusChanged,
-)
 from core.models import (
     REVERT_FEATURE_FLAG,
     Alert,
@@ -55,6 +40,21 @@ from core.models import (
     Reference,
     RevisionSource,
     as_a_change,
+)
+from incident_events import (
+    ActionTaken,
+    AlertAcknowledged,
+    ChangesRetrieved,
+    FixAttempted,
+    FlagChangesRetrieved,
+    IncidentEvent,
+    LogsRetrieved,
+    MetricsRetrieved,
+    OnsetDetected,
+    PersonWrote,
+    PostmortemWritten,
+    RecoveryChecked,
+    StatusChanged,
 )
 from narration import short_form
 from postmortem_rendering import Role, Run

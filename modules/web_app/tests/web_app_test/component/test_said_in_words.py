@@ -13,7 +13,6 @@ from typing import Final
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import to_iso, utc_now
-from core.events import IncidentEvent, LogsRetrieved, MetricsRetrieved
 from core.models import (
     Alert,
     Detection,
@@ -21,6 +20,7 @@ from core.models import (
     PostmortemDocument,
     ReviewCriterion,
 )
+from incident_events import IncidentEvent, LogsRetrieved, MetricsRetrieved
 from incident_record.repository import events, incidents, postmortems
 from postgres import connect_from_env
 

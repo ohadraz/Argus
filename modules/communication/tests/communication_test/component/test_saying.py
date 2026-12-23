@@ -47,22 +47,6 @@ from communication.saying import (
     a_destination_per_register,
 )
 from core import new_id, to_iso, utc_now
-from core.events import (
-    ActionTaken,
-    ChangesRetrieved,
-    CommunicationFailed,
-    ExecutiveSynopsisWritten,
-    FixAttempted,
-    HypothesisFormed,
-    IncidentEvent,
-    OfferExpired,
-    OnsetDetected,
-    PostmortemWritten,
-    QuestionAnswered,
-    ResolutionOffered,
-    StatusChanged,
-    WithdrawalOffered,
-)
 from core.models import (
     CHAT_RESOLUTION_OFFER,
     CHAT_THREAD,
@@ -85,6 +69,22 @@ from core.models import (
     the_place_of,
 )
 from core.stored import EXECUTIVE_SYNOPSIS, SHIPPED
+from incident_events import (
+    ActionTaken,
+    ChangesRetrieved,
+    CommunicationFailed,
+    ExecutiveSynopsisWritten,
+    FixAttempted,
+    HypothesisFormed,
+    IncidentEvent,
+    OfferExpired,
+    OnsetDetected,
+    PostmortemWritten,
+    QuestionAnswered,
+    ResolutionOffered,
+    StatusChanged,
+    WithdrawalOffered,
+)
 from incident_record.repository import events, incidents, postmortems, references, synopses
 from narration import NarrationLine, a_narration_line
 from postgres import connect_from_env

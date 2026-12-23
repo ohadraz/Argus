@@ -23,8 +23,8 @@ import pytest
 from agent_runtime import RETRIEVED_TAG, ToolCall
 from argus_testkit import Assertion, Scenario, all_of
 from core import new_id
-from core.events import IncidentEvent, Narrator, ServiceRegisterRead
 from core.models import Ownership, ServiceDependency
+from incident_events import IncidentEvent, Narrator, ServiceRegisterRead
 from investigation_agent.retrieval import DependencyFetcher
 from investigation_agent.tools.dependencies import DEPENDENCIES_TOOL, read_dependencies
 

@@ -27,7 +27,7 @@ from __future__ import annotations
 from typing import Any, Final
 
 from agent_runtime import ToolCall
-from core.events import DeploymentChangesRead, Narrator
+from incident_events import DeploymentChangesRead, Narrator
 
 from investigation_agent.retrieval import DeploymentDiffFetcher
 from investigation_agent.tools.results import (

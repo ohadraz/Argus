@@ -41,7 +41,9 @@ import logging
 from collections.abc import Callable, Sequence
 from typing import Final, Protocol
 
-from core.events import (
+from core.models import IncidentStatus, Meaning, Reference, ThreadMessage
+from core.stored import RowUnreadable
+from incident_events import (
     IncidentEvent,
     MessageUnderstood,
     Offered,
@@ -49,8 +51,6 @@ from core.events import (
     ResolutionOffered,
     WithdrawalOffered,
 )
-from core.models import IncidentStatus, Meaning, Reference, ThreadMessage
-from core.stored import RowUnreadable
 
 logger = logging.getLogger(__name__)
 

@@ -24,7 +24,6 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from core import utc_now
-from core.events import ActionRefused, IncidentEvent, Publisher
 from core.models import (
     Action,
     ActionProgress,
@@ -40,6 +39,7 @@ from core.models import (
     Undone,
     why_it_was_refused,
 )
+from incident_events import ActionRefused, IncidentEvent, Publisher
 from incident_record import IsStillWanted
 from incident_record.publishing import events_into_connection
 from incident_record.repository import hypotheses, incidents, taken_actions

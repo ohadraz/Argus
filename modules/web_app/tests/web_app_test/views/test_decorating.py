@@ -19,7 +19,14 @@ import pytest
 import web_app
 from argus_testkit import Assertion, Scenario, all_of
 from core import new_id
-from core.events import (
+from core.models import (
+    FixOutcome,
+    IncidentStatus,
+    OpenedPullRequest,
+    RecalledIncident,
+    Verdict,
+)
+from incident_events import (
     ActionTaken,
     AnchoredOnTheAlarm,
     FixAttempted,
@@ -27,13 +34,6 @@ from core.events import (
     SimilarIncidentsRecalled,
     StatusChanged,
     VerdictReached,
-)
-from core.models import (
-    FixOutcome,
-    IncidentStatus,
-    OpenedPullRequest,
-    RecalledIncident,
-    Verdict,
 )
 from narration import NarrationLine, a_narration_line, shown
 from web_app.views.decorating import DecoratedLine, RowsHeld, decorated

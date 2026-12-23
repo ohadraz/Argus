@@ -203,6 +203,7 @@ root_packages = [
     "flag_provider",
     "http_applying",
     "incident_cost",
+    "incident_events",
     "incident_memory",
     "incident_record",
     "investigation_agent",
@@ -271,13 +272,31 @@ forbidden_modules = ["*"]
 # `incident_record` contract below writes its own.
 
 [[tool.importlinter.contracts]]
-name = "incident_record knows only the kernel and the database"
+name = "incident_events is what Argus says about its work and knows only the kernel"
+type = "forbidden"
+source_modules = ["incident_events"]
+forbidden_modules = ["*"]
+# Every part of Argus that narrates installs this, and so does every reader of
+# the story - the record, the page, the thread - so whatever it imports all of
+# them install. The kernel, for the values an event carries, and nothing else:
+# an agent here would be an agent the page installed to tell a story. Which of
+# the kernel's modules it may reach is the front-door contract's to say.
+ignore_imports = [
+    "incident_events.** -> core",
+    "incident_events.** -> core.**",
+]
+unmatched_ignore_imports_alerting = "warn"
+
+[[tool.importlinter.contracts]]
+name = "incident_record knows only the kernel, the events and the database"
 type = "forbidden"
 source_modules = ["incident_record"]
 forbidden_modules = ["*"]
 ignore_imports = [
     "incident_record.** -> core",
     "incident_record.** -> core.**",
+    # What Argus said about its work, which the record keeps and reads back.
+    "incident_record.** -> incident_events",
     "incident_record.** -> postgres",
     # The driver beneath a unit of work, which the record makes its statements
     # on. Its own line because the front door does not hand it out.
@@ -358,8 +377,8 @@ type = "forbidden"
 source_modules = ["*"]
 forbidden_modules = ["core.**"]
 # Direct imports only. Without this the contract would fail on every chain that
-# merely passes through the kernel - a caller reaching `core.events`,
-# which reaches `core.models.reading` - and would be a rule about what the
+# merely passes through the kernel - a caller reaching `core.config`,
+# which reaches `core.models.code_search` - and would be a rule about what the
 # kernel does internally rather than about how it is addressed from outside.
 allow_indirect_imports = true
 # The front doors, and the whole of what may be named. Everything else under
@@ -367,8 +386,8 @@ allow_indirect_imports = true
 # is unreachable by path on the day it exists, and making it public is a line
 # somebody had to write here.
 #
-# The kernel reaching into itself is the first allowance: `events` names
-# `models.reading`, and a package that had to go through its own front door
+# The kernel reaching into itself is the first allowance: `config` names
+# `models.code_search`, and a package that had to go through its own front door
 # would import itself while still importing.
 #
 # Some doors are narrower than the rest: the allowance names the modules that
@@ -377,7 +396,6 @@ allow_indirect_imports = true
 ignore_imports = [
     "core.** -> core.**",
     "** -> core.models",
-    "** -> core.events",
     "** -> core.replay",
     # The names telemetry is spelled in. A door for everyone, because every
     # process opens spans - the walk names the incident on its, the servers
@@ -494,14 +512,16 @@ name = "postmortem_rendering says what a postmortem says from values it is hande
 type = "forbidden"
 source_modules = ["postmortem_rendering"]
 forbidden_modules = ["*"]
-# The kernel and the narration, and nothing else. The page and the Communicator
-# both read this, so whatever it imports both install: an agent here is one
-# the web process may not have and the Communicator may not name, and the
-# incident record here is a second module opening a connection to rows its
-# caller has already read.
+# The kernel, the events and the narration, and nothing else - the events for
+# the timeline and whether Argus handed the incident over. The page and the
+# Communicator both read this, so whatever it imports both install: an agent
+# here is one the web process may not have and the Communicator may not name,
+# and the incident record here is a second module opening a connection to rows
+# its caller has already read.
 ignore_imports = [
     "postmortem_rendering.** -> core",
     "postmortem_rendering.** -> core.**",
+    "postmortem_rendering.** -> incident_events",
     "postmortem_rendering.** -> narration",
 ]
 unmatched_ignore_imports_alerting = "warn"
@@ -519,6 +539,8 @@ forbidden_modules = ["*"]
 ignore_imports = [
     "web_app.** -> core",
     "web_app.** -> core.**",
+    # The incident's events, which the page tells its story from.
+    "web_app.** -> incident_events",
     "web_app.** -> postgres",
     "web_app.** -> incident_record",
     "web_app.** -> narration",
@@ -712,11 +734,11 @@ name = "an agent knows the kernel and its own sources, never another agent"
 type = "independence"
 # The five delegates of the multi-agent system, and the Intent Reader, which no walk
 # delegates to but which is a part of Argus all the same. What they share is the
-# kernel, the agent runtime, the incident record and how a window of minutes
-# is read (`anomaly`), and anything two of them both need belongs there -
-# which is the rule `CLAUDE.md` has stated all along and nothing enforced, so
-# the first agent-to-agent edge arrived and no build
-# failed. A human found it in review.
+# kernel, the agent runtime, the incident record, the events they say
+# (`incident_events`) and how a window of minutes is read (`anomaly`), and
+# anything two of them both need belongs there - which is the rule `CLAUDE.md`
+# has stated all along and nothing enforced, so the first agent-to-agent edge
+# arrived and no build failed. A human found it in review.
 #
 # `orchestrator` is deliberately absent rather than exempted. It is the thing
 # that delegates: importing all five is its whole job, and a contract naming it

@@ -9,8 +9,8 @@ from __future__ import annotations
 import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, the_answer_was
-from core.events import AgentInvoked
 from core.models import Actor, Alert, FailureMode, Hypothesis
+from incident_events import AgentInvoked
 from incident_record import TheWalksWrites, incident_reads_on, the_walks_writes_on, within_step
 from incident_record.repository import events
 from postgres import connect_from_env

@@ -24,9 +24,9 @@ from chat_platform.slack import Slack, SlackSettings
 from communication.relaying import Destination, relay_once
 from communication.saying import a_chat_destination
 from core import utc_now
-from core.events import AlertAcknowledged, IncidentEvent, StatusChanged
 from core.models import Alert, IncidentStatus
 from core.stored import SHIPPED
+from incident_events import AlertAcknowledged, IncidentEvent, StatusChanged
 from incident_record.following import CHAT_RELAY, events_since, place_for
 from incident_record.repository import events, incidents
 from postgres import connect_from_env

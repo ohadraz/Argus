@@ -1858,9 +1858,9 @@ def test_the_kernel_importing_a_third_party_beyond_its_own_is_refused() -> None:
     # The kernel is installed by every module, so a driver it imported would be
     # in every process - the web page as much as the walk.
     Scenario() \
-        .given(a_graph := _a_graph_with(("core.events", "psycopg"))) \
+        .given(a_graph := _a_graph_with(("core.stored", "psycopg"))) \
         .when(lambda: the_kernel_s_imports_past_its_third_parties(a_graph)) \
-        .then(_these_are_refused([("core.events", "psycopg")]))
+        .then(_these_are_refused([("core.stored", "psycopg")]))
 
 
 @pytest.mark.unit

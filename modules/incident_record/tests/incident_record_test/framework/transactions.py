@@ -19,8 +19,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 import psycopg
-from core.events import IncidentEvent, Publisher
 from core.models import IncidentStatus
+from incident_events import IncidentEvent, Publisher
 from incident_record import PublisherFor
 from incident_record.repository import incidents
 from postgres import UnitOfWork, connect_from_env

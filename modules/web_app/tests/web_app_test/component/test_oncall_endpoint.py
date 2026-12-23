@@ -28,7 +28,6 @@ import httpx2
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
 from core import utc_now
-from core.events import StatusChanged
 from core.models import (
     NOTIFICATION_KEY,
     Alert,
@@ -39,6 +38,7 @@ from core.models import (
 )
 from core.telemetry import ARGUS_INCIDENT_ID
 from fastapi.testclient import TestClient
+from incident_events import StatusChanged
 from incident_record.repository import events, incidents, references
 from oncall_source import OnCallUnavailable, ReportedIncident
 from oncall_source.platform import (

@@ -7,8 +7,8 @@ from chat_platform import Link
 from communication.offers import OfferFacts
 from communication.policy import Register
 from communication.relaying import Outcome
-from core.events import ActionTaken, IncidentEvent, OnsetDetected, StatusChanged
 from core.models import IncidentStatus
+from incident_events import ActionTaken, IncidentEvent, OnsetDetected, StatusChanged
 from narration import NarrationLine
 
 

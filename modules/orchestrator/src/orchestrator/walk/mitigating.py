@@ -9,14 +9,6 @@ from typing import Any, Protocol
 
 from core import utc_now
 from core.autonomy import Admitted, admit
-from core.events import (
-    ActionRefused,
-    ActionTaken,
-    AgentInvoked,
-    Publisher,
-    nobody,
-    publish,
-)
 from core.models import (
     Action,
     Actor,
@@ -31,6 +23,14 @@ from core.models import (
 )
 from core.replay import Recorder, Replay
 from core.replay import nobody as records_nothing
+from incident_events import (
+    ActionRefused,
+    ActionTaken,
+    AgentInvoked,
+    Publisher,
+    nobody,
+    publish,
+)
 from incident_record import IsStillWanted
 from mitigation import (
     Outcome,

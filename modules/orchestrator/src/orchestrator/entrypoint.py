@@ -15,7 +15,6 @@ import time
 from collections.abc import Callable
 from typing import Any, Final
 
-from core.events import StatusChanged
 from core.models import IncidentStatus
 from core.stored import NewerShape
 from core.telemetry import (
@@ -27,6 +26,7 @@ from core.telemetry import (
     UNIT_SECONDS,
     UNIT_WALKS,
 )
+from incident_events import StatusChanged
 from incident_record import (
     events_into_connection,
     incident_reads_on,

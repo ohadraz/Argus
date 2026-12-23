@@ -27,8 +27,8 @@ from enum import StrEnum
 from typing import Final, Protocol
 
 from chat_platform import Link
-from core.events import UnreadableEvent
 from core.telemetry import ARGUS_INCIDENT_ID
+from incident_events import UnreadableEvent
 from incident_record import Backlog, Place
 from narration import NarrationLine, a_narration_line
 

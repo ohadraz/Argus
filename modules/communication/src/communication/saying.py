@@ -21,7 +21,6 @@ from collections.abc import Mapping
 from typing import Final
 
 from chat_platform import ChatPlatformWrites, Line, Link, Offer
-from core.events import CommunicationFailed
 from core.models import (
     CHAT_BRIEFING,
     CHAT_THREAD,
@@ -34,6 +33,7 @@ from core.models import (
 )
 from core.stored import Unreadable
 from core.telemetry import ARGUS_INCIDENT_ID
+from incident_events import CommunicationFailed
 from incident_record import events_into, incident_names_over, incident_reads_over
 from narration import (
     NarrationLine,

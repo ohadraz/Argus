@@ -16,18 +16,18 @@ anywhere else - only the buttons already posted are done with.
 
 from __future__ import annotations
 
-from core.events import (
-    IncidentEvent,
-    OfferExpired,
-    ResolutionOffered,
-    StatusChanged,
-    WithdrawalOffered,
-)
 from core.models import (
     CHAT_RESOLUTION_OFFER,
     CHAT_WITHDRAWAL_OFFER,
     IncidentStatus,
     Reference,
+)
+from incident_events import (
+    IncidentEvent,
+    OfferExpired,
+    ResolutionOffered,
+    StatusChanged,
+    WithdrawalOffered,
 )
 from pydantic import BaseModel
 

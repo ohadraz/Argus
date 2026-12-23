@@ -16,17 +16,6 @@ from functools import partial
 from typing import Final
 
 from core import said_in_its_words, to_iso
-from core.events import (
-    AgentInvoked,
-    AlarmDisproven,
-    CandidatesReordered,
-    FlagChangesRetrieved,
-    Publisher,
-    RetrievalUnanswered,
-    SimilarIncidentsRecalled,
-    nobody,
-    publish,
-)
 from core.models import (
     Actor,
     ChangeEvent,
@@ -44,6 +33,17 @@ from core.models import (
 # holds both.
 from core.replay import Recorder, Replay, receipted
 from core.replay import nobody as records_nothing
+from incident_events import (
+    AgentInvoked,
+    AlarmDisproven,
+    CandidatesReordered,
+    FlagChangesRetrieved,
+    Publisher,
+    RetrievalUnanswered,
+    SimilarIncidentsRecalled,
+    nobody,
+    publish,
+)
 from incident_memory.describing import what_it_looked_like
 from incident_memory.ordering import demoting_what_was_refuted
 from incident_record import IsStillWanted

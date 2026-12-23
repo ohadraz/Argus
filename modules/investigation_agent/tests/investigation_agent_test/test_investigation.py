@@ -44,18 +44,6 @@ from argus_testkit import (
     the_answer_was,
 )
 from core import new_id, parse_iso, to_iso, to_iso_minute
-from core.events import (
-    ChannelsUnread,
-    HypothesisFormed,
-    IncidentEvent,
-    LogsRetrieved,
-    MetricsRetrieved,
-    OnsetDetected,
-    PlacementRecorded,
-    ResultWithheld,
-    RetrievalRequested,
-    RetrievalUnanswered,
-)
 from core.models import (
     REVERT_FEATURE_FLAG,
     ActionIdentity,
@@ -82,6 +70,18 @@ from core.models import (
     Weighing,
 )
 from core.replay import CallType, ReplayEntry
+from incident_events import (
+    ChannelsUnread,
+    HypothesisFormed,
+    IncidentEvent,
+    LogsRetrieved,
+    MetricsRetrieved,
+    OnsetDetected,
+    PlacementRecorded,
+    ResultWithheld,
+    RetrievalRequested,
+    RetrievalUnanswered,
+)
 from investigation_agent import Findings, investigate
 from investigation_agent.budget import Budget
 from investigation_agent.investigation import BRIEF

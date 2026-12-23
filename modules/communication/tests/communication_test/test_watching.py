@@ -22,7 +22,7 @@ from argus_testkit import (
 )
 from communication.watching import watch_forever
 from core import new_id
-from core.events import UnreadableEvent
+from incident_events import UnreadableEvent
 from incident_record import Backlog, Place
 from incident_record.repository import events
 from postgres import StoreUnavailable

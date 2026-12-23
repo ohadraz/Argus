@@ -26,7 +26,6 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from core import RunLost
-from core.events import ActionTaken, IncidentEvent, nobody
 from core.models import (
     Action,
     ActionProgress,
@@ -38,6 +37,7 @@ from core.models import (
     PinToAccelerator,
     RestartService,
 )
+from incident_events import ActionTaken, IncidentEvent, nobody
 from orchestrator.walk.attempting import (
     the_change_was_made,
     the_claim_is_told,

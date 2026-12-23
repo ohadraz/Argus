@@ -18,7 +18,6 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import new_id
-from core.events import ActionTaken, IncidentEvent
 from core.models import (
     RESTART_SERVICE,
     REVERT_FEATURE_FLAG,
@@ -34,6 +33,7 @@ from core.models import (
     Undone,
     Verdict,
 )
+from incident_events import ActionTaken, IncidentEvent
 from narration import ShownRevision
 from web_app.views import a_version_of
 from web_app.views.incidents import (

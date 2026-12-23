@@ -6,7 +6,7 @@ its thread together. Read part by part as each is wanted, the account alone was
 read ten times for one postmortem, and two reads of it could disagree.
 
 Here rather than in `core.models`, where a value two modules name would usually
-live: it holds the account's events, and `core.events` imports `core.models`, so
+live: it holds the account's events, and `incident_events` imports `core.models`, so
 a snapshot there would close a cycle. Its readers depend on this package
 already.
 """
@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from core.events import IncidentEvent
 from core.models import (
     CHAT_THREAD,
     Hypothesis,
@@ -24,6 +23,7 @@ from core.models import (
     TakenAction,
     ThreadMessage,
 )
+from incident_events import IncidentEvent
 from postgres import UnitOfWork
 
 from incident_record.incident_names import incident_names_on

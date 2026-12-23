@@ -21,8 +21,8 @@ from datetime import datetime
 
 import psycopg
 from core import utc_now
-from core.events import IncidentEvent, PersonWrote
 from core.models import Reference, ThreadMessage
+from incident_events import IncidentEvent, PersonWrote
 from postgres import Connections
 from postgres.driver import driver_of
 

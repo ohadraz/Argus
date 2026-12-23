@@ -14,14 +14,14 @@ from __future__ import annotations
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, attempting, calling
 from core import new_id
-from core.events import (
+from core.models import IncidentStatus, Meaning, OfferedEnding
+from incident_events import (
     MessageUnderstood,
     Offered,
     QuestionAnswered,
     ResolutionOffered,
     WithdrawalOffered,
 )
-from core.models import IncidentStatus, Meaning, OfferedEnding
 from incident_record import incident_conversation_over, incident_reads_over
 from postgres import StoreError, connect_from_env
 from psycopg.errors import ForeignKeyViolation

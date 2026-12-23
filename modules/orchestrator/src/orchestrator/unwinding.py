@@ -19,7 +19,6 @@ from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from typing import Protocol
 
-from core.events import ChangeUndone
 from core.models import (
     Leaves,
     TakenAction,
@@ -32,6 +31,7 @@ from core.models import (
 from core.replay import Recorder, Replay
 from core.replay import nobody as records_nothing
 from core.stored import NewerShape
+from incident_events import ChangeUndone
 from incident_record import (
     PublisherFor,
     events_into_connection,

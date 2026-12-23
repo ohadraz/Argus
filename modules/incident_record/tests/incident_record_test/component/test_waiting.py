@@ -13,8 +13,8 @@ from datetime import UTC, datetime
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import utc_now
-from core.events import OfferExpired
 from core.models import Alert, IncidentStatus, Meaning, Reference
+from incident_events import OfferExpired
 from incident_record.publishing import events_into
 from incident_record.repository import conversation, events, incidents
 from incident_record.waiting import waiting_for_people_via

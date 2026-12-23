@@ -5,13 +5,6 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 
-from core.events import (
-    ActionRecommended,
-    ActionRefused,
-    Publisher,
-    nobody,
-    publish,
-)
 from core.models import (
     Action,
     Attempt,
@@ -22,6 +15,13 @@ from core.models import (
     the_identity_of,
     the_kind,
     why_it_was_refused,
+)
+from incident_events import (
+    ActionRecommended,
+    ActionRefused,
+    Publisher,
+    nobody,
+    publish,
 )
 from mitigation import why_nothing_was_proposed
 

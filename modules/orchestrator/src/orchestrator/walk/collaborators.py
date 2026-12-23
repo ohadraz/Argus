@@ -18,8 +18,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from core.events import Publisher
 from core.replay import Recorder
+from incident_events import Publisher
 from incident_record import EndedByAPerson, StillHeld, WaitForPeople
 
 from orchestrator.walk.ports import (

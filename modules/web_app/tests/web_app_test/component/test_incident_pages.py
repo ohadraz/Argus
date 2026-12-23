@@ -20,16 +20,6 @@ import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import new_id, to_iso, utc_now
-from core.events import (
-    ActionRefused,
-    ChangesRetrieved,
-    HypothesisFormed,
-    LogsRetrieved,
-    MetricsRetrieved,
-    PostmortemWritten,
-    QuestionAnswered,
-    StatusChanged,
-)
 from core.models import (
     REVERT_FEATURE_FLAG,
     ActionItem,
@@ -82,6 +72,16 @@ from core.models import (
     WhyNoTrigger,
 )
 from fastapi.testclient import TestClient
+from incident_events import (
+    ActionRefused,
+    ChangesRetrieved,
+    HypothesisFormed,
+    LogsRetrieved,
+    MetricsRetrieved,
+    PostmortemWritten,
+    QuestionAnswered,
+    StatusChanged,
+)
 from incident_record.repository import (
     events,
     hypotheses,

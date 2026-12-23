@@ -19,8 +19,8 @@ import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from core import utc_now
-from core.events import AlertAcknowledged, IncidentEvent, nobody
 from core.models import Alert
+from incident_events import AlertAcknowledged, IncidentEvent, nobody
 from incident_record.publishing import acknowledge_alert
 
 SOME_INCIDENT_ID = "some-incident"

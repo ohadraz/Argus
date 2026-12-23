@@ -20,14 +20,14 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Protocol, assert_never
 
-from core.events import (
+from core.models import FailedSoFar, IncidentStatus, OfferedEnding, Reference, ThreadMessage
+from incident_events import (
     MessageUnderstood,
     Offered,
     QuestionAnswered,
     ResolutionOffered,
     WithdrawalOffered,
 )
-from core.models import FailedSoFar, IncidentStatus, OfferedEnding, Reference, ThreadMessage
 from postgres import Connections, UnitOfWork, unit_of_work
 from postgres.driver import driver_of
 

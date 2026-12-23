@@ -32,7 +32,6 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from core import RunLost
-from core.events import IncidentEvent
 from core.models import (
     REVERT_FEATURE_FLAG,
     Alert,
@@ -40,6 +39,7 @@ from core.models import (
     TakenAction,
     Verdict,
 )
+from incident_events import IncidentEvent
 from incident_memory.records import RememberedIncident
 from orchestrator.walk.ports import ActionsTaken, RememberIncident
 from orchestrator.walk.remembering import remembering_node

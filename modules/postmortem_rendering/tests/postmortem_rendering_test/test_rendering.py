@@ -13,7 +13,6 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import new_id
-from core.events import StatusChanged
 from core.models import (
     ActionItem,
     ActionItemStatus,
@@ -33,6 +32,7 @@ from core.models import (
     TimelineEntry,
     TimelineMarker,
 )
+from incident_events import StatusChanged
 from postmortem_rendering.lines import Line, Role, Run
 from postmortem_rendering.rendering import RenderedPostmortem, render
 from postmortem_rendering.section_keys import SectionKey

@@ -24,34 +24,6 @@ from typing import Final, NamedTuple, get_args
 
 from agent_runtime import LLMClient
 from core import parse_iso
-from core.events import (
-    ActionRecommended,
-    ActionRefused,
-    ActionTaken,
-    AgentInvoked,
-    AnchoredOnTheAlarm,
-    ChangesRetrieved,
-    DeploymentChangesRead,
-    FixAttempted,
-    FlagChangesRetrieved,
-    IncidentEvent,
-    IncidentRemembered,
-    LeadWeighed,
-    LogsRetrieved,
-    MessageUnderstood,
-    OnsetDetected,
-    PersonWrote,
-    QuestionAnswered,
-    RecoveryChecked,
-    RememberingFailed,
-    ResolutionOffered,
-    RetrievalRequested,
-    RetrievalUnanswered,
-    SimilarIncidentsRecalled,
-    StatusChanged,
-    WithdrawalOffered,
-    the_escalations,
-)
 from core.models import (
     AcceleratorPinUndo,
     ActionIdentity,
@@ -89,6 +61,34 @@ from core.replay import Recorder, Replay
 from core.replay import nobody as records_nothing
 from executive_synopsis import the_response_priced, write_executive_synopsis
 from incident_cost import MoneySources
+from incident_events import (
+    ActionRecommended,
+    ActionRefused,
+    ActionTaken,
+    AgentInvoked,
+    AnchoredOnTheAlarm,
+    ChangesRetrieved,
+    DeploymentChangesRead,
+    FixAttempted,
+    FlagChangesRetrieved,
+    IncidentEvent,
+    IncidentRemembered,
+    LeadWeighed,
+    LogsRetrieved,
+    MessageUnderstood,
+    OnsetDetected,
+    PersonWrote,
+    QuestionAnswered,
+    RecoveryChecked,
+    RememberingFailed,
+    ResolutionOffered,
+    RetrievalRequested,
+    RetrievalUnanswered,
+    SimilarIncidentsRecalled,
+    StatusChanged,
+    WithdrawalOffered,
+    the_escalations,
+)
 from incident_record import incident_reads_on, the_snapshot_of, when_it_was_taken
 from narration import (
     NarrationLine,

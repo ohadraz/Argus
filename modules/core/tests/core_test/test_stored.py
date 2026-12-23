@@ -24,10 +24,11 @@ from argus_testkit import (
     the_answer_was,
     the_error_mentioned,
 )
-from core.events import LogsRetrieved, RetrievalRequested
 from core.stored import (
     FIRST_SHAPE,
+    LOGS_RETRIEVED,
     POSTMORTEM,
+    RETRIEVAL_REQUESTED,
     SHIPPED,
     NewerShape,
     Shapes,
@@ -43,12 +44,13 @@ SOME_ROW: Stored = {"said": "something"}
 # A row holding no fields by name - nothing a shipped step can write a field to.
 SOME_ROW_THAT_IS_NO_MAPPING: Stored = ["said", "something"]
 # The kinds a log read narrowed to the lines containing a text added a field
-# to: the request for the logs and the read that answered it, each by its
-# event's own `kind`, and the postmortem, whose gap in the logs says what the
-# reads were narrowed to.
+# to: the request for the logs and the read that answered it, and the
+# postmortem, whose gap in the logs says what the reads were narrowed to - each
+# by the name the kernel ships its steps under. That the events spell their own
+# `kind` the same way is `incident_events`'s to hold.
 THE_KINDS_A_NARROWED_READ_ADDED_A_FIELD_TO = [
-    RetrievalRequested.model_fields["kind"].default,
-    LogsRetrieved.model_fields["kind"].default,
+    RETRIEVAL_REQUESTED,
+    LOGS_RETRIEVED,
     POSTMORTEM
 ]
 

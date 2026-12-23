@@ -22,9 +22,9 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, eventually
 from core import get_settings
 from core.embedding import collection_for
-from core.events import SimilarIncidentsRecalled
 from core.models import IncidentStatus, Verdict
 from embedding_fastembed import an_embedder
+from incident_events import SimilarIncidentsRecalled
 from incident_memory.recalling import recalled
 from incident_record.repository import events
 from vector_store_qdrant import the_search_at

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import psycopg
-from core.events import IncidentEvent
+from incident_events import IncidentEvent
 from incident_record.repository import events
 
 

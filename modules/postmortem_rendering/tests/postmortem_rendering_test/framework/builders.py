@@ -12,7 +12,6 @@ from decimal import Decimal
 from typing import TypedDict, Unpack
 
 from core import new_id
-from core.events import StatusChanged
 from core.models import (
     ActionItem,
     ActionItemStatus,
@@ -50,6 +49,7 @@ from core.models import (
     Trigger,
     Weighing,
 )
+from incident_events import StatusChanged
 from postmortem_rendering.pdf_sheet import Sheet, a_sheet
 
 DONT_CARE_MOMENT = datetime(2026, 10, 11, 14, 30, tzinfo=UTC)

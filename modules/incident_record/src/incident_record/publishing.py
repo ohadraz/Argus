@@ -17,9 +17,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import datetime
 
-from core.events import AlertAcknowledged, IncidentEvent, Publisher, publish
 from core.models import Alert
 from core.replay import Recorder, ReplayEntry
+from incident_events import AlertAcknowledged, IncidentEvent, Publisher, publish
 from postgres import Connections, UnitOfWork, atomic, unit_of_work
 from postgres.driver import driver_of
 
@@ -82,7 +82,7 @@ def events_into(connections: Connections) -> Publisher:
     handed. Where the connections come from is settled once, by the process that
     has them.
 
-    The subscriber it returns is free to raise. `core.events.publish` is
+    The subscriber it returns is free to raise. `incident_events.publish` is
     where a failure here is caught and dropped, and that seam is what makes
     raising harmless.
     """

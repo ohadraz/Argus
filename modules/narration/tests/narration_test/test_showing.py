@@ -28,7 +28,6 @@ from datetime import UTC, datetime
 import pytest
 from argus_testkit import Scenario, the_answer_was
 from core import new_id
-from core.events import ChangesRetrieved, FixAttempted
 from core.models import (
     ChangeEvent,
     ChangeKind,
@@ -37,6 +36,7 @@ from core.models import (
     OpenedPullRequest,
     RevisionSource,
 )
+from incident_events import ChangesRetrieved, FixAttempted
 from narration import CandidateLine, Finding, NarrationLine
 from narration.showing import (
     ShownRevision,

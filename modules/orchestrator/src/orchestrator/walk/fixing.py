@@ -9,7 +9,6 @@ from functools import partial
 
 from codefix_agent import FixDeclined, FixNotAnswered, FixNotProposed, FixStopped
 from core import parse_iso, said_in_its_words, utc_now, was_lost
-from core.events import FixAttempted, Narrator, Publisher, nobody
 from core.models import (
     ChangeKind,
     ClaimedFix,
@@ -19,6 +18,7 @@ from core.models import (
     ThreadMessage,
     WhatArgusDid,
 )
+from incident_events import FixAttempted, Narrator, Publisher, nobody
 from incident_record import IsStillWanted
 
 from orchestrator.later_tries import A_LATER_TRY_MAY_PASS

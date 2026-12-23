@@ -9,6 +9,7 @@ dependencies = [
     # handed in as the port.
     "argus-agent_runtime",
     "argus-core",
+    "argus-incident_events",
     "argus-postgres",
     "argus-incident_record",
     # The incident's timeline said in words, for one question: what a person
@@ -26,6 +27,7 @@ dev = [
 [tool.uv.sources]
 argus-agent_runtime = { workspace = true }
 argus-core = { workspace = true }
+argus-incident_events = { workspace = true }
 argus-postgres = { workspace = true }
 argus-incident_record = { workspace = true }
 argus-narration = { workspace = true }

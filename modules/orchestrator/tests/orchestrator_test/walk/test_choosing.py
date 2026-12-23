@@ -29,7 +29,6 @@ from datetime import UTC, datetime
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
 from core import to_iso
-from core.events import CandidateSelected, IncidentEvent
 from core.models import (
     DEPLOYMENT_PLATFORM,
     Action,
@@ -49,6 +48,7 @@ from core.models import (
     the_actions_through,
     the_identity_of,
 )
+from incident_events import CandidateSelected, IncidentEvent
 from orchestrator.walk.choosing import next_candidate_node, route_after_next_candidate
 from orchestrator.walk.deltas import StateDelta
 from orchestrator.walk.routes import (

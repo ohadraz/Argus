@@ -26,12 +26,12 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from core import utc_now
-from core.events import OnsetDetected
 from core.models import Alert
 from core.stored import ALERT, SHIPPED, NewerShape, RowUnreadable
 from core.telemetry import ARGUS_INCIDENT_ID
 from fastapi.testclient import TestClient
 from httpx2 import Response
+from incident_events import OnsetDetected
 from incident_record import CurrentIncidentUnreadable
 from incident_record.repository import events, incidents
 from postgres import StoreUnavailable, connect_from_env, translating

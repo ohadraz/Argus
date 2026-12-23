@@ -19,7 +19,14 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from communication.offers import OfferFacts, nothing_offered, the_offers_in
 from core import new_id
-from core.events import (
+from core.models import (
+    CHAT_RESOLUTION_OFFER,
+    CHAT_WITHDRAWAL_OFFER,
+    IncidentStatus,
+    Meaning,
+    Reference,
+)
+from incident_events import (
     IncidentEvent,
     MessageUnderstood,
     OfferExpired,
@@ -27,13 +34,6 @@ from core.events import (
     ResolutionOffered,
     StatusChanged,
     WithdrawalOffered,
-)
-from core.models import (
-    CHAT_RESOLUTION_OFFER,
-    CHAT_WITHDRAWAL_OFFER,
-    IncidentStatus,
-    Meaning,
-    Reference,
 )
 
 from communication_test.framework.builders import three_steps_of

@@ -13,7 +13,6 @@ import pytest
 from anomaly import THE_JUDGED_SIGNALS
 from argus_testkit import Assertion, Scenario, all_of
 from core import new_id, to_iso_minute
-from core.events import IncidentEvent, Narrator
 from core.models import (
     AlarmClaim,
     EstablishedOnset,
@@ -22,6 +21,7 @@ from core.models import (
     MetricBucket,
     RuleReading,
 )
+from incident_events import IncidentEvent, Narrator
 from investigation_agent.onset import TheOnset, the_onset_or_an_ending
 
 from investigation_agent_test.framework.assertions.conclusions import (

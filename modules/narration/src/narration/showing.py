@@ -39,8 +39,8 @@ import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Final
 
-from core.events import ChangesRetrieved, FixAttempted, IncidentEvent
 from core.models import CitedChange
+from incident_events import ChangesRetrieved, FixAttempted, IncidentEvent
 from pydantic import BaseModel, ConfigDict
 
 from narration.narrating import NarrationLine

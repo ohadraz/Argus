@@ -44,35 +44,6 @@ from argus_testkit import Assertion, Scenario, all_of, calling, the_answer_was
 from argus_testkit.assertions import an_error_was_raised
 from argus_testkit.scenario import attempting
 from core import new_id, parse_iso, to_iso, utc_now
-from core.events import (
-    ActionRecommended,
-    ActionRefused,
-    ActionTaken,
-    AgentInvoked,
-    AlertAcknowledged,
-    AnchoredOnTheAlarm,
-    ChangesRetrieved,
-    DeploymentChangesRead,
-    FixAttempted,
-    FlagChangesRetrieved,
-    HypothesisFormed,
-    IncidentEvent,
-    IncidentRemembered,
-    LeadWeighed,
-    LogsRetrieved,
-    MessageUnderstood,
-    OnsetDetected,
-    PersonWrote,
-    QuestionAnswered,
-    RecoveryChecked,
-    RememberingFailed,
-    ResolutionOffered,
-    RetrievalRequested,
-    RetrievalUnanswered,
-    SimilarIncidentsRecalled,
-    StatusChanged,
-    VerdictReached,
-)
 from core.models import (
     CHAT_THREAD,
     DISCARD_CACHE_ENTRIES,
@@ -131,6 +102,35 @@ from core.models import (
 from core.replay import CallType, Replay
 from executive_synopsis import OVERVIEW_FIELD
 from incident_cost import MoneySources
+from incident_events import (
+    ActionRecommended,
+    ActionRefused,
+    ActionTaken,
+    AgentInvoked,
+    AlertAcknowledged,
+    AnchoredOnTheAlarm,
+    ChangesRetrieved,
+    DeploymentChangesRead,
+    FixAttempted,
+    FlagChangesRetrieved,
+    HypothesisFormed,
+    IncidentEvent,
+    IncidentRemembered,
+    LeadWeighed,
+    LogsRetrieved,
+    MessageUnderstood,
+    OnsetDetected,
+    PersonWrote,
+    QuestionAnswered,
+    RecoveryChecked,
+    RememberingFailed,
+    ResolutionOffered,
+    RetrievalRequested,
+    RetrievalUnanswered,
+    SimilarIncidentsRecalled,
+    StatusChanged,
+    VerdictReached,
+)
 from incident_record import calls_into
 from incident_record.repository import (
     conversation,

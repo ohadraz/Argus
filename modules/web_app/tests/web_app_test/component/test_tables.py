@@ -16,12 +16,6 @@ from xml.etree.ElementTree import Element
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import to_iso, utc_now
-from core.events import (
-    ChangesRetrieved,
-    FlagChangesRetrieved,
-    LogsRetrieved,
-    MetricsRetrieved,
-)
 from core.models import (
     ActionItem,
     ActionItemStatus,
@@ -38,6 +32,12 @@ from core.models import (
     PostmortemDocument,
     ResolutionStep,
     TimelineEntry,
+)
+from incident_events import (
+    ChangesRetrieved,
+    FlagChangesRetrieved,
+    LogsRetrieved,
+    MetricsRetrieved,
 )
 from incident_record.repository import events, incidents, postmortems
 from postgres import connect_from_env

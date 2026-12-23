@@ -19,7 +19,6 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from core.events import IncidentEvent
 from core.models import (
     ClaimedFix,
     ExecutiveSynopsis,
@@ -32,6 +31,7 @@ from core.models import (
     ThreadMessage,
     UnreadableAction,
 )
+from incident_events import IncidentEvent
 from postgres import Connections, UnitOfWork
 from postgres.driver import driver_of
 

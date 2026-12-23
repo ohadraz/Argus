@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from typing import Final, Protocol
 
-from core.events import RecordedEvent, UnreadableEvent
+from incident_events import RecordedEvent, UnreadableEvent
 from postgres import Connections
 from postgres.driver import driver_of
 

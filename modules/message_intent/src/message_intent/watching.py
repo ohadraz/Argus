@@ -13,7 +13,7 @@ in the walk - the two share a table and no code, as the relay and the walk do.
 It finds its work on the record rather than by following the event log: a
 message is the Intent Reader's to understand until the record says what it meant, and
 an account that could decide what is done would be a participant
-(`core.events`).
+(`incident_events`).
 
 A process of its own rather than a part of the worker or the web: the worker
 walks incidents for minutes at a time and a message is not a walk, and the web
@@ -36,7 +36,6 @@ from typing import Final, NoReturn, Protocol
 
 from agent_runtime import LLMClient
 from core import utc_now
-from core.events import IncidentEvent
 from core.models import (
     FailedSoFar,
     IncidentStatus,
@@ -44,6 +43,7 @@ from core.models import (
     ThreadMessage,
 )
 from core.replay import Replay
+from incident_events import IncidentEvent
 from incident_record import (
     IncidentReads,
     calls_into,

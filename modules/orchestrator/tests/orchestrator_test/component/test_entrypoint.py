@@ -10,7 +10,6 @@ from argus_testkit import an_error_was_raised, one_record_was_logged
 from argus_testkit.assertions import Assertion, all_of
 from argus_testkit.scenario import Scenario, attempting, calling
 from core import utc_now
-from core.events import StatusChanged
 from core.models import Alert, IncidentStatus
 from core.stored import FIRST_SHAPE, NewerShape
 from core.telemetry import (
@@ -19,6 +18,7 @@ from core.telemetry import (
     ARGUS_INCIDENT_WALK_DURATION,
     ARGUS_INCIDENT_WALKS,
 )
+from incident_events import StatusChanged
 from incident_record.repository import events, incidents
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph

@@ -44,15 +44,6 @@ from argus_testkit import (
 )
 from core import RunLost
 from core.autonomy import Admitted
-from core.events import (
-    ActionRefused,
-    ActionTaken,
-    IncidentEvent,
-    PlatformUnavailable,
-    Publisher,
-    VerdictReached,
-    nobody,
-)
 from core.models import (
     DEPLOYMENT_PLATFORM,
     FLAG_PROVIDER,
@@ -80,6 +71,15 @@ from core.models import (
     why_it_was_refused,
 )
 from core.replay import CallType, ReplayEntry
+from incident_events import (
+    ActionRefused,
+    ActionTaken,
+    IncidentEvent,
+    PlatformUnavailable,
+    Publisher,
+    VerdictReached,
+    nobody,
+)
 from incident_record import IsStillWanted
 from mitigation import ChangeMade, PutBackOwed
 from orchestrator.walk import ports

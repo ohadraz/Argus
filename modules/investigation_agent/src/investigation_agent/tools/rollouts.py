@@ -27,8 +27,8 @@ from __future__ import annotations
 from typing import Final
 
 from agent_runtime import ToolCall
-from core.events import Narrator, RolloutRead
 from core.models import ChangeEvent, RolloutAccount
+from incident_events import Narrator, RolloutRead
 
 from investigation_agent.retrieval import RolloutFetcher
 from investigation_agent.tools.results import Served, answered, could_not_be_read

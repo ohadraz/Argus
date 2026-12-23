@@ -4,6 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
     "argus-core",
+    "argus-incident_events",
     "argus-postgres",
     "psycopg[binary]>=3.1",
     "pydantic>=2.0",
@@ -24,6 +25,7 @@ dev = [
 [tool.uv.sources]
 argus-postgres_testkit = { workspace = true }
 argus-core = { workspace = true }
+argus-incident_events = { workspace = true }
 argus-postgres = { workspace = true }
 argus-argus_testkit = { workspace = true }
 

@@ -22,8 +22,8 @@ import httpx2
 import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, eventually
-from core.events import ActionTaken, VerdictReached
 from core.models import REVERT_FEATURE_FLAG, ActionType, IncidentStatus, Verdict
+from incident_events import ActionTaken, VerdictReached
 from incident_record.repository import incidents
 
 from tests.e2e.framework.argus import (

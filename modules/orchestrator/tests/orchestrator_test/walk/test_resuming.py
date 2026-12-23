@@ -33,7 +33,6 @@ from argus_testkit import (
 )
 from core import RunLost, utc_now
 from core.autonomy import Admitted, admit
-from core.events import ActionTaken, IncidentEvent, MitigationResumed, Publisher, nobody
 from core.models import (
     Action,
     ActionProgress,
@@ -64,6 +63,7 @@ from core.models import (
 )
 from core.replay import Recorder, Replay, ReplayEntry
 from core.replay import nobody as records_nothing
+from incident_events import ActionTaken, IncidentEvent, MitigationResumed, Publisher, nobody
 from incident_record import IsStillWanted
 from mitigation import ChangeMade, NobodyCanSay, Performed
 from orchestrator.walk import ports

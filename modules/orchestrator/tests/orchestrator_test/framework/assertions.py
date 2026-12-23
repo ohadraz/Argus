@@ -6,9 +6,9 @@ from unittest.mock import MagicMock, call
 
 from argus_testkit import Assertion, Kept
 from core.autonomy import Admitted
-from core.events import ActionTaken, AgentInvoked, IncidentEvent
 from core.models import Action, ActionProgress, Actor, Hypothesis, Planned, UndoDescriptor
 from core.replay import CallType, Replay, ReplayEntry
+from incident_events import ActionTaken, AgentInvoked, IncidentEvent
 from orchestrator.walk import ports
 from orchestrator.walk.deltas import StateDelta
 from orchestrator.walk.state import Ending, Escalated, IncidentState

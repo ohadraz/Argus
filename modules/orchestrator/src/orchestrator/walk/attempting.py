@@ -13,13 +13,6 @@ from typing import Any, Final
 
 from core import was_lost
 from core.autonomy import Admitted
-from core.events import (
-    ActionTaken,
-    PlatformUnavailable,
-    Publisher,
-    VerdictReached,
-    publish,
-)
 from core.models import (
     Action,
     ActionProgress,
@@ -30,6 +23,13 @@ from core.models import (
     the_kind,
 )
 from core.replay import Replay
+from incident_events import (
+    ActionTaken,
+    PlatformUnavailable,
+    Publisher,
+    VerdictReached,
+    publish,
+)
 from incident_record import IsStillWanted
 from mitigation import (
     Outcome,

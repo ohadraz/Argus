@@ -34,7 +34,9 @@ from argus_testkit import (
     one_record_was_logged,
     the_answer_was,
 )
-from core.events import (
+from core.models import DeploymentChanges, FileRead, RetrievalChannel, Side
+from core.replay import CallType, Replay, ReplayEntry
+from incident_events import (
     IncidentEvent,
     LogsRetrieved,
     Narrator,
@@ -42,8 +44,6 @@ from core.events import (
     RetrievalRequested,
     nobody,
 )
-from core.models import DeploymentChanges, FileRead, RetrievalChannel, Side
-from core.replay import CallType, Replay, ReplayEntry
 from investigation_agent.retrieval import (
     ChangeFetcher,
     DependencyFetcher,

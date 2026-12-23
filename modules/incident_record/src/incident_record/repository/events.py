@@ -3,8 +3,8 @@ from __future__ import annotations
 from typing import Any
 
 import psycopg
-from core.events import IncidentEvent, RecordedEvent, UnreadableEvent, parse_stored_event
 from core.stored import SHIPPED, Shapes, Unreadable
+from incident_events import IncidentEvent, RecordedEvent, UnreadableEvent, parse_stored_event
 from psycopg.types.json import Jsonb
 
 from incident_record.repository.rows import reading_what_was_stored

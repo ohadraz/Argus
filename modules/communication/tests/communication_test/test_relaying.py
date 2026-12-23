@@ -34,14 +34,14 @@ from communication.offers import the_offers_in
 from communication.policy import Register
 from communication.relaying import Destination, Outcome, relay_once
 from core import new_id
-from core.events import (
+from core.models import RetrievalChannel
+from core.stored import Unreadable
+from core.telemetry import ARGUS_INCIDENT_ID
+from incident_events import (
     IncidentEvent,
     RetrievalRequested,
     UnreadableEvent,
 )
-from core.models import RetrievalChannel
-from core.stored import Unreadable
-from core.telemetry import ARGUS_INCIDENT_ID
 from incident_record.repository import events
 from narration import a_narration_line
 

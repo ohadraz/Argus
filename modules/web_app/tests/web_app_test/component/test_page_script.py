@@ -17,9 +17,9 @@ from typing import Final
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from core import utc_now
-from core.events import OnsetDetected
 from core.models import Alert, IncidentStatus
 from fastapi.testclient import TestClient
+from incident_events import OnsetDetected
 from incident_record.repository import events, incidents
 from playwright.sync_api import Browser, Dialog, Page, Route, expect, sync_playwright
 from postgres import connect_from_env

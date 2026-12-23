@@ -25,7 +25,30 @@ from datetime import datetime
 from typing import Final, NamedTuple, assert_never
 
 from core import to_iso
-from core.events import (
+from core.models import (
+    RULE_READING_FIELD,
+    ActionType,
+    Actor,
+    ChangeEvent,
+    ChangeKind,
+    DeploymentComparison,
+    FixOutcome,
+    FlagChange,
+    IncidentStatus,
+    Meaning,
+    PodPlacement,
+    RecalledIncident,
+    RecordedPlacement,
+    Refusal,
+    Report,
+    RetrievalChannel,
+    RolloutAccount,
+    Verdict,
+    flag_state_name,
+    whose_open_change,
+    why_it_was_refused,
+)
+from incident_events import (
     ActionRecommended,
     ActionRefused,
     ActionTaken,
@@ -73,29 +96,6 @@ from core.events import (
     StepRunAgain,
     VerdictReached,
     WithdrawalOffered,
-)
-from core.models import (
-    RULE_READING_FIELD,
-    ActionType,
-    Actor,
-    ChangeEvent,
-    ChangeKind,
-    DeploymentComparison,
-    FixOutcome,
-    FlagChange,
-    IncidentStatus,
-    Meaning,
-    PodPlacement,
-    RecalledIncident,
-    RecordedPlacement,
-    Refusal,
-    Report,
-    RetrievalChannel,
-    RolloutAccount,
-    Verdict,
-    flag_state_name,
-    whose_open_change,
-    why_it_was_refused,
 )
 from pydantic import BaseModel, Field
 

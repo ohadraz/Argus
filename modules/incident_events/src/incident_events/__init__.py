@@ -1,0 +1,140 @@
+"""What Argus says about its own work as it does it (spec §4 principle 8).
+
+The incident tables record conclusions - which candidate was blamed, what was
+done, where the incident ended. These record the work: which window was asked
+for, what came back, which minute was called the onset, what was formed from
+it. Nothing here is read by anything that decides: an event is an account, and
+an account that could change the outcome would be a participant.
+
+Each event is its own type rather than a `kind` with a bag of fields, because a
+reader has to be able to hold one and know what it is holding. `kind` is on
+each of them all the same - it is what a stored row is read back by.
+
+The events are kept per context - lifecycle, investigation, mitigation, fix,
+write-up, memory, conversation - none knowing another, and assembled into one
+union in `stream`. A caller names this package and nothing under it.
+"""
+
+from incident_events.conversation import (
+    CommunicationFailed,
+    MessageUnderstood,
+    Offered,
+    OfferExpired,
+    PersonWrote,
+    QuestionAnswered,
+    ResolutionOffered,
+    WithdrawalOffered,
+)
+from incident_events.fix import FixAttempted
+from incident_events.investigation import (
+    AlarmDisproven,
+    AnchoredOnTheAlarm,
+    ChangesRetrieved,
+    ChannelsUnread,
+    DeploymentChangesRead,
+    HypothesisFormed,
+    LeadWeighed,
+    LogsRetrieved,
+    MetricsRetrieved,
+    OnsetDetected,
+    ResultWithheld,
+    RetrievalRequested,
+    RetrievalUnanswered,
+    RolloutRead,
+    ServiceRegisterRead,
+)
+from incident_events.lifecycle import AgentInvoked, AlertAcknowledged, StatusChanged, StepRunAgain
+from incident_events.memory import (
+    CandidatesReordered,
+    IncidentRemembered,
+    RememberingFailed,
+    SimilarIncidentsRecalled,
+)
+from incident_events.mitigation import (
+    ActionRecommended,
+    ActionRefused,
+    ActionTaken,
+    AwaitingRecovery,
+    CandidateSelected,
+    ChangeUndone,
+    FlagChangesRetrieved,
+    MitigationResumed,
+    PlacementRecorded,
+    PlatformUnavailable,
+    RecoveryChecked,
+    VerdictReached,
+)
+from incident_events.publishing import Narrator, Publisher, nobody, publish
+from incident_events.stream import (
+    IncidentEvent,
+    RecordedEvent,
+    UnreadableEvent,
+    parse_event,
+    parse_stored_event,
+    the_escalations,
+)
+from incident_events.write_up import (
+    ExecutiveSynopsisWithheld,
+    ExecutiveSynopsisWritten,
+    PostmortemWritten,
+)
+
+__all__ = [
+    "ActionRecommended",
+    "ActionRefused",
+    "ActionTaken",
+    "AgentInvoked",
+    "AlarmDisproven",
+    "AlertAcknowledged",
+    "AnchoredOnTheAlarm",
+    "AwaitingRecovery",
+    "CandidateSelected",
+    "CandidatesReordered",
+    "ChangeUndone",
+    "ChangesRetrieved",
+    "ChannelsUnread",
+    "CommunicationFailed",
+    "DeploymentChangesRead",
+    "ExecutiveSynopsisWithheld",
+    "ExecutiveSynopsisWritten",
+    "FixAttempted",
+    "FlagChangesRetrieved",
+    "HypothesisFormed",
+    "IncidentEvent",
+    "IncidentRemembered",
+    "LeadWeighed",
+    "LogsRetrieved",
+    "MessageUnderstood",
+    "MetricsRetrieved",
+    "MitigationResumed",
+    "Narrator",
+    "OfferExpired",
+    "Offered",
+    "OnsetDetected",
+    "PersonWrote",
+    "PlacementRecorded",
+    "PlatformUnavailable",
+    "PostmortemWritten",
+    "Publisher",
+    "QuestionAnswered",
+    "RecordedEvent",
+    "RecoveryChecked",
+    "RememberingFailed",
+    "ResolutionOffered",
+    "ResultWithheld",
+    "RetrievalRequested",
+    "RetrievalUnanswered",
+    "RolloutRead",
+    "ServiceRegisterRead",
+    "SimilarIncidentsRecalled",
+    "StatusChanged",
+    "StepRunAgain",
+    "UnreadableEvent",
+    "VerdictReached",
+    "WithdrawalOffered",
+    "nobody",
+    "parse_event",
+    "parse_stored_event",
+    "publish",
+    "the_escalations"
+]

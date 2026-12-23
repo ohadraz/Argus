@@ -13,8 +13,8 @@ from collections.abc import Sequence
 from typing import Final
 
 from agent_runtime import ToolCall, ToolDefinition
-from core.events import MetricsRetrieved, Narrator, RetrievalRequested
 from core.models import Reading, RetrievalChannel
+from incident_events import MetricsRetrieved, Narrator, RetrievalRequested
 
 from investigation_agent.retrieval import MetricsFetcher
 from investigation_agent.tools.results import (
