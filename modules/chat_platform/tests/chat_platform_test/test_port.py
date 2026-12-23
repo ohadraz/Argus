@@ -22,7 +22,14 @@ from typing import Any, Protocol
 
 import httpx2
 import pytest
-from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting, the_answer_was
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    an_error_was_raised,
+    as_handed,
+    attempting,
+    the_answer_was,
+)
 from chat_platform import (
     ChatDeliveryUnreadable,
     ChatDeliveryUnverified,
@@ -135,9 +142,11 @@ def _slack(state: ChatState,
         return WebClient(**{**given, "timeout": NOT_LONG, "retry_handlers": []})
 
     return _Platform(
-        Slack(SlackSettings(slack_bot_token="xoxb-dont-care",
-                            slack_base_url=A_PORT_NOTHING_LISTENS_ON if unreachable else slack,
-                            slack_signing_secret=secret),
+        Slack(as_handed(SlackSettings)(
+                  slack_bot_token="xoxb-dont-care",
+                  slack_base_url=A_PORT_NOTHING_LISTENS_ON if unreachable else slack,
+                  slack_signing_secret=secret
+              ),
               client_of=a_client_that_gives_up_at_once if unreachable else WebClient,
               clock=lambda: NOW),
         as_slack_sends,

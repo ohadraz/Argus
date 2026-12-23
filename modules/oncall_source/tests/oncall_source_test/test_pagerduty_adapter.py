@@ -32,6 +32,7 @@ from argus_testkit import (
     Scenario,
     a_factory_that_must_not_be_called,
     all_of,
+    as_handed,
     attempting,
     nothing_was_collected,
     one_record_was_logged,
@@ -962,7 +963,7 @@ def _settings_with(api_key: str) -> PagerDutySettings:
     dont_care_base_url = ""
     dont_care_verify_tls = True
 
-    return PagerDutySettings(
+    return as_handed(PagerDutySettings)(
         pagerduty_api_key=api_key,
         pagerduty_base_url=dont_care_base_url,
         pagerduty_verify_tls=dont_care_verify_tls

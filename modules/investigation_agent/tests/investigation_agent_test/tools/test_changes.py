@@ -13,8 +13,8 @@ from unittest.mock import Mock, call, create_autospec
 
 import pytest
 from agent_runtime import RETRIEVED_TAG, ToolResult
-from argus_testkit import Assertion, Scenario, all_of
-from core import get_settings, parse_iso, to_iso
+from argus_testkit import Assertion, Scenario, all_of, as_handed
+from core import Settings, parse_iso, to_iso
 from core.models import ChangeEvent, ChangeKind, RevisionSource
 from investigation_agent.retrieval import ChangeFetcher
 from investigation_agent.tools import CHANGES_TOOL
@@ -46,7 +46,7 @@ def test_a_change_call_naming_no_window_ends_with_the_onset_s_minute() -> None:
     some_fetch_changes = create_autospec(ChangeFetcher, instance=True, return_value=[])
     the_default_start = to_iso(
         parse_iso(AN_ONSET)
-        - timedelta(minutes=get_settings().change_lookback_minutes)
+        - timedelta(minutes=as_handed(Settings)().change_lookback_minutes)
     )
 
     Scenario() \
@@ -107,7 +107,7 @@ def test_a_change_call_whose_window_stops_at_the_incident_ends_at_the_alert() ->
     some_fetch_changes = create_autospec(ChangeFetcher, instance=True, return_value=[])
     the_default_start = to_iso(
         parse_iso(AN_ONSET)
-        - timedelta(minutes=get_settings().change_lookback_minutes)
+        - timedelta(minutes=as_handed(Settings)().change_lookback_minutes)
     )
 
     Scenario() \

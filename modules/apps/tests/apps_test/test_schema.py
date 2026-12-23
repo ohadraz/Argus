@@ -27,6 +27,7 @@ from argus_testkit import (
     Scenario,
     all_of,
     an_error_was_raised,
+    as_handed,
     attempting,
     the_answer_was,
     the_error_mentioned,
@@ -214,7 +215,7 @@ def _the_order_of(*, applying: MagicMock, resetting: MagicMock,
 
 
 def _settings_where(*, may_be_destroyed: bool) -> SchemaSettings:
-    return SchemaSettings(schema_may_be_destroyed=may_be_destroyed)
+    return as_handed(SchemaSettings)(schema_may_be_destroyed=may_be_destroyed)
 
 
 def _it_was_done_once_to(done: MagicMock,

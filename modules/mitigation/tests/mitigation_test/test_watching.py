@@ -14,6 +14,7 @@ from argus_testkit import (
     Kept,
     Scenario,
     all_of,
+    as_handed,
     dont_care_sleep,
     it_waited,
     one_record_was_logged,
@@ -2505,7 +2506,7 @@ def _some_mitigation_settings(reporting_lag_minutes: int = 0) -> MitigationSetti
     reporting lag is 0 unless a test names it: a source that reports the minute
     in progress, which is what every other case here reads.
     """
-    return MitigationSettings(
+    return as_handed(MitigationSettings)(
         mitigation_change_lookback_minutes=60,
         mitigation_verification_timeout_seconds=A_SHORT_WAIT_IN_SECONDS,
         mitigation_attempts_per_subject=1,

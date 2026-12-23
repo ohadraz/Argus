@@ -19,6 +19,7 @@ import pytest
 from argus_testkit import (
     Scenario,
     an_error_was_raised,
+    as_handed,
     attempting,
     calling,
     the_answer_was,
@@ -54,7 +55,7 @@ SOME_OTHER_DEPENDENCY = _a_dependency("io-pay", Ownership.THIRD_PARTY)
 A_DEPENDENCY_NOBODY_KNOWS_THE_OWNERSHIP_OF = _a_dependency("io-partner",
                                                            AN_OWNERSHIP_NOBODY_KNOWS)
 
-DONT_CARE_SETTINGS = TargetServiceRegisterSettings(
+DONT_CARE_SETTINGS = as_handed(TargetServiceRegisterSettings)(
     service_registry_base_url="http://registry.invalid",
     service_registry_service_path="/registry/services/{service}"
 )

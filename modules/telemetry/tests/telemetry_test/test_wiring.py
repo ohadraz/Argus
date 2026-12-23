@@ -28,6 +28,7 @@ from argus_testkit import (
     Assertion,
     Scenario,
     all_of,
+    as_handed,
     calling,
     one_record_was_logged,
     the_answer_was,
@@ -343,7 +344,7 @@ def test_a_directory_that_cannot_be_written_leaves_the_process_working(
 
 
 def _settings_writing_under(directory: Path) -> TelemetrySettings:
-    return TelemetrySettings(
+    return as_handed(TelemetrySettings)(
         telemetry_directory=str(directory),
         otel_exporter_otlp_endpoint="",
         otel_exporter_otlp_headers="",

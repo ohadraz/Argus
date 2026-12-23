@@ -39,7 +39,7 @@ from agent_runtime import (
     Turn,
     fenced,
 )
-from argus_testkit import Kept
+from argus_testkit import Kept, as_handed
 from argus_testkit.assertions import (
     Assertion,
     all_of,
@@ -5792,7 +5792,7 @@ def some_settings(max_tool_calls: int = 12,
                   ) -> FixSettings:
     """What one attempt at a fix may spend, how hard it thinks and how much
     room its answer gets (`a_configuration`)."""
-    return FixSettings(
+    return as_handed(FixSettings)(
         codefix_max_tool_calls=max_tool_calls,
         codefix_max_tokens=max_tokens,
         codefix_max_seconds=max_seconds,
@@ -5805,7 +5805,7 @@ def some_repository(base_branch: str = SOME_DEPLOYED_BRANCH,
                     retrieval: CodeSearch = CodeSearch.BOTH) -> Settings:
     """The target repository as a fix reads it: the branch it is cut from and
     the ways its code is searched (`a_configuration`)."""
-    return Settings(deployed_branch=base_branch, code_search=retrieval)
+    return as_handed(Settings)(deployed_branch=base_branch, code_search=retrieval)
 
 
 # ---- what it is bound over ----

@@ -24,6 +24,7 @@ from argus_testkit import (
     Scenario,
     all_of,
     an_error_was_raised,
+    as_handed,
     attempting,
     the_answer_was,
 )
@@ -234,7 +235,7 @@ def test_the_store_is_configured_by_the_variable_it_always_was(tmp_path: Path) -
     Scenario() \
         .given(an_env_file) \
         .when(lambda: _settings_read_from(an_env_file).model_dump()) \
-        .then(the_answer_was(RedisSettings(cache_url=some_cache_url).model_dump()))
+        .then(the_answer_was(as_handed(RedisSettings)(cache_url=some_cache_url).model_dump()))
 
 
 @pytest.mark.unit
@@ -252,7 +253,7 @@ def test_an_unconfigured_store_is_the_demos() -> None:
 
 
 def _some_settings(cache_url: str = SOME_CACHE_URL) -> RedisSettings:
-    return RedisSettings(cache_url=cache_url)
+    return as_handed(RedisSettings)(cache_url=cache_url)
 
 
 def _a_redis_reached_through(client: StoreClient) -> RedisStore:

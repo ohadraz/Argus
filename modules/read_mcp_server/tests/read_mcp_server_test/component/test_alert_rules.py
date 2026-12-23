@@ -60,6 +60,7 @@ from alerting_platform.grafana import (
     Grafana,
     GrafanaSettings,
 )
+from argus_testkit import as_handed
 from argus_testkit.assertions import Assertion
 from argus_testkit.scenario import Scenario
 from core.models import AlertRuleStanding, SeriesQuery, Unit
@@ -124,7 +125,7 @@ def test_a_rule_whose_panel_shows_no_unit_reads_in_the_unit_its_metric_s_name_ca
 
 
 def a_grafana_settings() -> GrafanaSettings:
-    return GrafanaSettings(grafana_base_url=SOME_BASE_URL, grafana_auth_token="")
+    return as_handed(GrafanaSettings)(grafana_base_url=SOME_BASE_URL, grafana_auth_token="")
 
 
 def a_grafana_over_http(query: str, panel_unit: str | None) -> Any:

@@ -4,7 +4,7 @@ from __future__ import annotations
 from urllib.parse import unquote, urlsplit
 
 import pytest
-from argus_testkit import Assertion, Scenario
+from argus_testkit import Assertion, Scenario, as_handed
 from postgres import DatabaseSettings
 
 
@@ -21,7 +21,7 @@ def test_the_database_url_is_composed_from_the_four_settings() -> None:
             some_port := 6543
         ) \
         .when(
-            lambda: DatabaseSettings(
+            lambda: as_handed(DatabaseSettings)(
                 database_user=some_user,
                 database_password=some_password,
                 database_host=some_host,
@@ -47,7 +47,7 @@ def test_a_login_is_read_back_from_the_database_url_as_it_was_configured() -> No
             some_host := "some-host"
         ) \
         .when(
-            lambda: DatabaseSettings(
+            lambda: as_handed(DatabaseSettings)(
                 database_user=user_holding_what_a_url_reserves,
                 database_password=password_holding_what_a_url_reserves,
                 database_host=some_host

@@ -5,6 +5,7 @@ from typing import Any
 from unittest.mock import create_autospec
 
 import pytest
+from argus_testkit import as_handed
 from argus_testkit.assertions import Assertion
 from argus_testkit.scenario import Scenario, attempting
 from mcp.types import Tool
@@ -25,7 +26,7 @@ SOME_REVISION = "53f02e9f6cb774f7f5869637bcc879941dcbc82d"
 SOME_ANSWER_BOUND = 90.0
 DONT_CARE_HOST = "dont-care-host"
 DONT_CARE_PORT = 8199
-AN_ENDPOINT_WAITING_SOME_BOUND = ReadMcpEndpoint(
+AN_ENDPOINT_WAITING_SOME_BOUND = as_handed(ReadMcpEndpoint)(
     read_mcp_host=DONT_CARE_HOST,
     read_mcp_port=DONT_CARE_PORT,
     read_mcp_answered_within_seconds=SOME_ANSWER_BOUND

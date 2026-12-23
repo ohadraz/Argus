@@ -47,6 +47,7 @@ from argus_testkit import (
     Scenario,
     all_of,
     an_error_was_raised,
+    as_handed,
     attempting,
     the_answer_was,
     the_error_mentioned,
@@ -207,7 +208,7 @@ def test_the_grounding_judge_is_reached_at_its_own_address_where_one_is_set() ->
     # judge from another, each in the order its own calls were recorded.
     Scenario() \
         .given(
-            some_settings := AnthropicSettings(
+            some_settings := as_handed(AnthropicSettings)(
                 anthropic_api_key=SOME_KEY,
                 anthropic_base_url=SOME_STAND_IN,
                 grounding_judge_anthropic_base_url=SOME_STAND_IN_FOR_THE_GROUNDING_JUDGE)
@@ -224,9 +225,9 @@ def test_the_grounding_judge_is_reached_at_its_own_address_where_one_is_set() ->
 def test_the_grounding_judge_reaches_the_real_api_where_every_agent_does() -> None:
     Scenario() \
         .given(
-            some_settings := AnthropicSettings(anthropic_api_key=SOME_KEY,
-                                               anthropic_base_url=THE_REAL_API,
-                                               grounding_judge_anthropic_base_url=THE_REAL_API)
+            some_settings := as_handed(AnthropicSettings)(anthropic_api_key=SOME_KEY,
+                                                          anthropic_base_url=THE_REAL_API,
+                                                          grounding_judge_anthropic_base_url=THE_REAL_API)
         ) \
         .when(
             lambda: some_settings.for_the_grounding_judge()
@@ -243,9 +244,9 @@ def test_a_grounding_judge_with_no_address_where_every_agent_has_a_stand_in_is_r
     # writer's scenario; the real API would spend on every write-up judged.
     Scenario() \
         .given(
-            some_settings := AnthropicSettings(anthropic_api_key=SOME_KEY,
-                                               anthropic_base_url=SOME_STAND_IN,
-                                               grounding_judge_anthropic_base_url=THE_REAL_API)
+            some_settings := as_handed(AnthropicSettings)(anthropic_api_key=SOME_KEY,
+                                                          anthropic_base_url=SOME_STAND_IN,
+                                                          grounding_judge_anthropic_base_url=THE_REAL_API)
         ) \
         .when(
             attempting(lambda: some_settings.for_the_grounding_judge())
@@ -373,7 +374,7 @@ def test_a_provider_a_root_opens_talks_through_an_sdk_built_from_its_settings() 
     # the address it was built with are every agent's.
     Scenario() \
         .given(
-            a_provider_a_root_opens := a_provider_at(AnthropicSettings(
+            a_provider_a_root_opens := a_provider_at(as_handed(AnthropicSettings)(
                 anthropic_api_key=SOME_KEY, anthropic_base_url=SOME_ADDRESS))
         ) \
         .when(
@@ -416,8 +417,8 @@ def test_an_sdk_sent_elsewhere_than_anthropic_is_built_there_with_a_key_it_can_s
     # refuses to build a request with none, so it is handed a placeholder that
     # says what it is - and never one for the real API.
     Scenario() \
-        .given(some_settings := AnthropicSettings(anthropic_api_key=configured_key,
-                                                  anthropic_base_url=SOME_ADDRESS)) \
+        .given(some_settings := as_handed(AnthropicSettings)(anthropic_api_key=configured_key,
+                                                             anthropic_base_url=SOME_ADDRESS)) \
         .when(lambda: an_sdk_for(some_settings)) \
         .then(_built_with(api_key=expected, base_url=SOME_ADDRESS))
 
@@ -435,8 +436,8 @@ def test_an_sdk_sent_to_anthropic_is_handed_the_configured_key_as_it_is(
     # of the environment. The address is not read: handed none, the SDK reads
     # `ANTHROPIC_BASE_URL` from whatever the shell exports.
     Scenario() \
-        .given(some_settings := AnthropicSettings(anthropic_api_key=configured_key,
-                                                  anthropic_base_url=THE_REAL_API)) \
+        .given(some_settings := as_handed(AnthropicSettings)(anthropic_api_key=configured_key,
+                                                             anthropic_base_url=THE_REAL_API)) \
         .when(lambda: an_sdk_for(some_settings)) \
         .then(_built_with(api_key=configured_key))
 
@@ -546,8 +547,8 @@ def test_a_provider_handed_settings_of_its_own_reaches_the_model_where_they_say(
         Scenario() \
             .given(
                 a_judge := build_llm_client(
-                    AnthropicProvider(AnthropicSettings(anthropic_api_key=DONT_CARE_KEY,
-                                                        anthropic_base_url=an_api.address)),
+                    AnthropicProvider(as_handed(AnthropicSettings)(anthropic_api_key=DONT_CARE_KEY,
+                                                                   anthropic_base_url=an_api.address)),
                     None,
                     DONT_CARE_POLICY
                 )

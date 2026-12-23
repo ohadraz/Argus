@@ -21,6 +21,7 @@ from argus_testkit import (
     Assertion,
     Scenario,
     an_error_was_raised,
+    as_handed,
     attempting,
     the_answer_was,
 )
@@ -93,7 +94,7 @@ def test_an_address_that_is_no_url_is_unavailable() -> None:
     # A deployment's typo, refused by the client before anything is asked - and
     # still a register that could not be read, so still the port's failure.
     Scenario() \
-        .given(register := TargetServiceRegister(TargetServiceRegisterSettings(
+        .given(register := TargetServiceRegister(as_handed(TargetServiceRegisterSettings)(
             service_registry_base_url=AN_ADDRESS_THAT_IS_NO_URL,
             service_registry_service_path=SOME_SERVICE_PATH
         ))) \
@@ -185,7 +186,7 @@ def test_the_register_is_configured_by_the_variables_it_always_was(
     Scenario() \
         .given(an_env_file) \
         .when(lambda: _settings_read_from(an_env_file).model_dump()) \
-        .then(the_answer_was(TargetServiceRegisterSettings(
+        .then(the_answer_was(as_handed(TargetServiceRegisterSettings)(
             service_registry_base_url=some_base_url,
             service_registry_service_path=some_service_path
         ).model_dump()))
@@ -210,8 +211,8 @@ def test_an_unconfigured_register_is_the_demos() -> None:
 
 
 def _some_registry_settings() -> TargetServiceRegisterSettings:
-    return TargetServiceRegisterSettings(service_registry_base_url=SOME_BASE_URL,
-                                         service_registry_service_path=SOME_SERVICE_PATH)
+    return as_handed(TargetServiceRegisterSettings)(service_registry_base_url=SOME_BASE_URL,
+                                                    service_registry_service_path=SOME_SERVICE_PATH)
 
 
 def _it_carries_exactly(field_names: set[str]) -> Assertion[TargetServiceRegisterSettings]:

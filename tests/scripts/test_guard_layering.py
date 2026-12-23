@@ -1,7 +1,7 @@
 """The layering guard's own rules that import-linter cannot hold, asked of
 graphs and sources built here.
 
-Eleven rules. No package that walks an incident may reach a store the fence cannot
+Twelve rules. No package that walks an incident may reach a store the fence cannot
 reach - a vector store, a chat platform's SDK - except recall's one read. No
 module but a vendor's adapter may import that vendor's SDK. No module but the
 database's own, the incident record's and the two repositories that write
@@ -27,8 +27,11 @@ environment - a connection to the database the environment names, `os.environ`, 
 any settings class built on `BaseSettings`, whatever it is handed - which is a
 name, not an import. No suite may import the autonomy policy unless its module
 may: import-linter never sees a suite, which is not in `root_packages`. No
-environment variable may be declared by two settings classes - reported, not
-yet refused - since which one a deployment sets is then a guess. And no
+environment variable may be declared by two settings classes - refused, with a
+name the guard cannot work out - since which one a deployment sets is then a
+guess. No variable the configuration a deployment is written from names may go
+undeclared by every settings class, unless listed with what reads it instead -
+reported, not yet refused - since a misspelt one is silently ignored. And no
 process's root may import a workspace package its process does not install,
 which is an extra of `apps` - something import-linter cannot read at all. Their
 failure is silent, like every guard's: a rule that stopped matching passes every
@@ -52,21 +55,24 @@ from scripts.guard_layering import (
     the_chains_to_a_store_the_fence_cannot_reach,
     the_doors_open_to,
     the_driver_spoken_past_the_store,
+    the_env_files_loaded_by,
     the_environment_read_outside_a_root,
     the_kernel_s_dependencies_past_its_own,
     the_kernel_s_imports_past_its_third_parties,
-    the_kernel_settings_an_adapter_declares_too,
     the_module_named_by,
     the_port_types_shaped_like_their_vendor,
     the_processes_reaching_past_their_extra,
     the_roots_reading_the_clock_late,
     the_stale_allowances,
+    the_stale_configured_allowances,
     the_stale_justifications,
     the_stale_own_words,
     the_stale_readers,
     the_suites_reaching_past,
     the_variable_names_not_worked_out,
+    the_variables_configured,
     the_variables_declared_twice,
+    the_variables_nothing_declares,
     the_vendors_named_outside_their_adapter,
     the_vendors_spoken_past_their_adapter,
     the_workspace_packages_named_by,
@@ -1004,51 +1010,6 @@ def test_a_module_named_like_a_root_is_not_one() -> None:
         .then(_the_reads_refused_are_on_lines([1]))
 
 
-# The kernel's settings, declaring one field of Argus's own.
-THE_KERNEL_S_SETTINGS = ("from pydantic_settings import BaseSettings",
-                         "class Settings(BaseSettings):",
-                         "    investigation_max_rounds: int = 3",
-                         "class AdapterSettings(BaseSettings): ...")
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(("declaring", "refused"), [
-    pytest.param(("from core import AdapterSettings",
-                  "class AnthropicSettings(AdapterSettings):",
-                  "    investigation_max_rounds: int = 3"),
-                 [("llm_anthropic.adapter", 3,
-                   "AnthropicSettings.investigation_max_rounds")],
-                 id="a-field-of-the-kernel-s"),
-    pytest.param(("from core import AdapterSettings",
-                  "class AnthropicSettings(AdapterSettings): ...",
-                  "class JudgeSettings(AnthropicSettings):",
-                  "    investigation_max_rounds: int = 3"),
-                 [("llm_anthropic.adapter", 4,
-                   "JudgeSettings.investigation_max_rounds")],
-                 id="a-field-of-the-kernel-s-further-down"),
-    pytest.param(("from core import AdapterSettings",
-                  "class AnthropicSettings(AdapterSettings):",
-                  "    investigation_model: str = 'some-model'"), [],
-                 id="a-field-of-its-own"),
-    pytest.param(("from core import DeclaredSettings",
-                  "class InvestigationSettings(DeclaredSettings):",
-                  "    investigation_max_rounds: int = 3"), [],
-                 id="a-module-s-own-settings-repeating-the-kernel-s")
-])
-def test_a_vendor_s_setting_the_kernel_declares_too_is_refused(
-    declaring: tuple[str, ...], refused: list[tuple[str, int, str]]
-) -> None:
-    # A field in both is a second place to configure the vendor, one every
-    # reader of the kernel's could reach - a model's name as much as a token,
-    # whatever its name says. A module's own settings repeating the kernel's is
-    # not a vendor's, and is the report on variables declared twice to say.
-    Scenario() \
-        .given(sources := {"core.config": _a_module_reading(*THE_KERNEL_S_SETTINGS),
-                           "llm_anthropic.adapter": _a_module_reading(*declaring)}) \
-        .when(lambda: the_kernel_settings_an_adapter_declares_too(sources)) \
-        .then(the_answer_was(refused))
-
-
 # The kernel's bases, as every module's settings and every adapter's are declared
 # on them, and its front door, which they are imported through.
 THE_KERNEL_S_BASES = ("from pydantic_settings import BaseSettings",
@@ -1076,6 +1037,12 @@ THE_RUN_S_DECLARATION = (A_MODULE_S_SETTINGS, 3, "RunSettings.run_attempts")
                   "class RetrySettings(DeclaredSettings):",
                   "    run_attempts: int = 3"), 3, "RetrySettings.run_attempts",
                  id="the-same-field"),
+    # A vendor's setting another package declares too, which the kernel's
+    # settings repeating an adapter's field is one case of.
+    pytest.param(("from core import AdapterSettings",
+                  "class QueueSettings(AdapterSettings):",
+                  "    run_attempts: int = 3"), 3, "QueueSettings.run_attempts",
+                 id="an-adapter-s-field-another-package-declares"),
     pytest.param(("from core import AdapterSettings",
                   "class QueueSettings(AdapterSettings):",
                   "    model_config = SettingsConfigDict(env_prefix='RUN_')",
@@ -1338,6 +1305,172 @@ def test_a_name_that_cannot_be_worked_out_is_reported_and_never_guessed(
         .when(lambda: (the_variables_declared_twice(sources),
                        the_variable_names_not_worked_out(sources))) \
         .then(the_answer_was(({}, [(ANOTHER_MODULE, *unread)])))
+
+
+# A variable no settings class declares - `RUN_ATTEMPTS` misspelt - and where
+# a configuration names it.
+A_MISSPELT_VARIABLE = "RUN_ATEMPTS"
+SOME_ENV_FILE = "compose/some.env"
+SOME_COMPOSE_FILE = "docker-compose.some.yml"
+
+# A variable no settings class declares that something else reads, as an
+# allowance names it.
+READ_BY_ANOTHER = "POSTGRES_USER"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("path", "configuring", "named_on"), [
+    pytest.param(SOME_ENV_FILE, ("RUN_ATEMPTS=3",), 1,
+                 id="assigned-in-an-env-file"),
+    pytest.param(SOME_ENV_FILE, ("# How often a run is tried.", "#RUN_ATEMPTS=3"), 2,
+                 id="commented-out-in-an-env-file"),
+    pytest.param(SOME_ENV_FILE, ("# RUN_ATEMPTS=3",), 1,
+                 id="commented-out-behind-a-space"),
+    pytest.param(SOME_COMPOSE_FILE, ("services:",
+                                     "  worker:",
+                                     "    environment:",
+                                     "      RUN_ATEMPTS: '3'"), 4,
+                 id="in-a-container-s-environment"),
+    pytest.param(SOME_COMPOSE_FILE, ("services:",
+                                     "  worker:",
+                                     "    environment:",
+                                     "      - RUN_ATEMPTS=3"), 4,
+                 id="in-an-environment-written-as-a-list"),
+    pytest.param(SOME_COMPOSE_FILE, ("x-runs: &runs",
+                                     "  RUN_ATEMPTS: '3'",
+                                     "services:",
+                                     "  worker:",
+                                     "    environment: *runs"), 2,
+                 id="in-an-anchor-an-environment-is"),
+    pytest.param(SOME_COMPOSE_FILE, ("x-runs: &runs",
+                                     "  RUN_ATEMPTS: '3'",
+                                     "x-declared: &declared",
+                                     "  RUN_ATTEMPTS: '3'",
+                                     "services:",
+                                     "  worker:",
+                                     "    environment:",
+                                     "      <<: [*declared, *runs]"), 2,
+                 id="in-an-anchor-an-environment-merges")
+])
+def test_a_variable_the_configuration_names_and_nothing_declares_is_reported(
+    path: str, configuring: tuple[str, ...], named_on: int
+) -> None:
+    # pydantic-settings ignores a variable no class declares, so a misspelt one
+    # is a setting a deployment believes it made, silently left at its default.
+    Scenario() \
+        .given(sources := _a_workspace_declaring(),
+               configured := {path: _a_module_reading(*configuring)}) \
+        .when(lambda: the_variables_nothing_declares(sources, configured, frozenset())) \
+        .then(the_answer_was([(path, named_on, A_MISSPELT_VARIABLE)]))
+
+
+@pytest.mark.unit
+def test_a_compose_file_is_read_by_its_suffix_and_any_other_as_an_env_file() -> None:
+    # The same line means different things in each: an assignment in an env
+    # file, and nothing at all in a compose file outside a container's
+    # environment.
+    Scenario() \
+        .given(configured := {
+            SOME_ENV_FILE: _a_module_reading("RUN_ATTEMPTS=3"),
+            SOME_COMPOSE_FILE: _a_module_reading("# RUN_ATTEMPTS=3",
+                                                 "services:",
+                                                 "  worker:",
+                                                 "    environment:",
+                                                 "      RUN_ATTEMPTS: '3'")
+        }) \
+        .when(lambda: the_variables_configured(configured)) \
+        .then(the_answer_was([(SOME_ENV_FILE, 1, RUN_ATTEMPTS),
+                              (SOME_COMPOSE_FILE, 5, RUN_ATTEMPTS)]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("path", "configuring"), [
+    pytest.param(SOME_ENV_FILE, ("RUN_ATTEMPTS=3",),
+                 id="a-declared-variable"),
+    pytest.param(SOME_ENV_FILE, ("run_attempts=3",),
+                 id="a-declared-variable-in-another-case"),
+    pytest.param(SOME_ENV_FILE, ("POSTGRES_USER=argus",),
+                 id="a-variable-another-reads"),
+    pytest.param(SOME_ENV_FILE, ("# Say how often a run is tried, as RUN_ATEMPTS says.",),
+                 id="prose-naming-a-variable"),
+    pytest.param(SOME_COMPOSE_FILE, ("services:",
+                                     "  worker:",
+                                     "    image: argus/worker",
+                                     "    build:",
+                                     "      args:",
+                                     "        RUN_ATEMPTS: '3'",
+                                     "    environment:",
+                                     "      - POSTGRES_USER=http://somewhere:5432"),
+                 id="a-key-outside-an-environment"),
+    pytest.param(SOME_COMPOSE_FILE, ("x-runs: &runs",
+                                     "  RUN_ATEMPTS: '3'",
+                                     "services:",
+                                     "  worker:",
+                                     "    <<: *runs"),
+                 id="an-anchor-no-environment-is")
+])
+def test_what_a_settings_class_declares_another_reads_or_is_no_variable_is_not_reported(
+    path: str, configuring: tuple[str, ...]
+) -> None:
+    # Declared by the name pydantic-settings reads, whatever its case; read by
+    # something that is no settings class, and said so; or never a variable.
+    Scenario() \
+        .given(sources := _a_workspace_declaring(),
+               configured := {path: _a_module_reading(*configuring)}) \
+        .when(lambda: the_variables_nothing_declares(sources, configured,
+                                                     frozenset({READ_BY_ANOTHER}))) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("configuring", "loaded"), [
+    pytest.param(("services:", "  worker:", "    env_file: compose/stack.env"),
+                 ["compose/stack.env"], id="one-path"),
+    pytest.param(("services:", "  worker:", "    env_file: [.env, compose/stack.env]"),
+                 [".env", "compose/stack.env"], id="a-list-in-a-line"),
+    pytest.param(("services:", "  worker:", "    env_file:", "      - .env",
+                  "      - compose/stack.env"),
+                 [".env", "compose/stack.env"], id="a-list"),
+    pytest.param(("services:", "  worker:", "    env_file:", "      - path: compose/stack.env",
+                  "        required: false"),
+                 ["compose/stack.env"], id="a-list-of-paths"),
+    pytest.param(("include:", "  - path:", "      - docker-compose.yml",
+                  "    env_file: compose/stack.env"),
+                 ["compose/stack.env"], id="beside-an-include")
+])
+def test_each_env_file_a_compose_file_loads_is_found(configuring: tuple[str, ...],
+                                                     loaded: list[str]) -> None:
+    # What an env file a stack loads names is configured as surely as what its
+    # compose file names, so each is read beside it.
+    Scenario() \
+        .given(compose := _a_module_reading(*configuring)) \
+        .when(lambda: the_env_files_loaded_by(compose)) \
+        .then(the_answer_was(loaded))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("configuring", "declaring", "stale"), [
+    pytest.param(("POSTGRES_USER=argus",), (), [],
+                 id="still-named"),
+    pytest.param(("RUN_ATTEMPTS=3",), (), [READ_BY_ANOTHER],
+                 id="named-by-nothing"),
+    pytest.param(("POSTGRES_USER=argus",),
+                 ("from core import AdapterSettings",
+                  "class PostgresSettings(AdapterSettings):",
+                  "    postgres_user: str = 'argus'"), [READ_BY_ANOTHER],
+                 id="declared-by-a-settings-class")
+])
+def test_an_allowance_for_a_variable_nothing_needs_is_stale(
+    configuring: tuple[str, ...], declaring: tuple[str, ...], stale: list[str]
+) -> None:
+    # An allowance outliving its reason would let a misspelling of the variable
+    # it names pass unsaid - or say a declared variable is read by another.
+    Scenario() \
+        .given(sources := _a_workspace_declaring(*declaring),
+               configured := {SOME_ENV_FILE: _a_module_reading(*configuring)}) \
+        .when(lambda: the_stale_configured_allowances(sources, configured,
+                                                      frozenset({READ_BY_ANOTHER}))) \
+        .then(the_answer_was(stale))
 
 
 # A module allowed to read the environment, as the database's connection is.

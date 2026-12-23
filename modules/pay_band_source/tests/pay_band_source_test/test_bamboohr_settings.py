@@ -8,7 +8,14 @@ and say so as though the HR system had been down.
 from __future__ import annotations
 
 import pytest
-from argus_testkit import Scenario, all_of, an_error_was_raised, attempting, the_error_mentioned
+from argus_testkit import (
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    as_handed,
+    attempting,
+    the_error_mentioned,
+)
 from pay_band_source.bamboohr_settings import BambooHrSettings
 from pydantic import ValidationError
 
@@ -22,7 +29,7 @@ THE_TIMEOUT = "hr_timeout_seconds"
 def test_a_timeout_giving_the_request_no_time_is_refused(timeout_seconds: float) -> None:
     Scenario() \
         .given(timeout_seconds) \
-        .when(attempting(lambda: BambooHrSettings(hr_timeout_seconds=timeout_seconds))) \
+        .when(attempting(lambda: as_handed(BambooHrSettings)(hr_timeout_seconds=timeout_seconds))) \
         .then(all_of(
             an_error_was_raised(ValidationError),
             the_error_mentioned(THE_TIMEOUT)

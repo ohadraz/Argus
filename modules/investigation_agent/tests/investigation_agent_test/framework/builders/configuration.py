@@ -13,6 +13,7 @@ for a reason the failure does not name.
 from __future__ import annotations
 
 from anomaly import AnomalyThresholds
+from argus_testkit import as_handed
 from core import Settings
 from core.models import Reasoning
 from investigation_agent.budget import InvestigationSettings
@@ -67,7 +68,7 @@ def some_investigation_settings(
     The windows it looks through are `some_evidence_windows`, and the model it
     asks is `SOME_MODEL`: neither is the investigation's to declare.
     """
-    return InvestigationSettings(
+    return as_handed(InvestigationSettings)(
         investigation_max_tool_calls=tool_calls,
         investigation_max_tokens=tokens,
         investigation_max_seconds=seconds,
@@ -92,7 +93,7 @@ def some_evidence_windows(
     of window arguments a scripted model asks with. Two different things, and
     one suite imports both.
     """
-    return Settings(
+    return as_handed(Settings)(
         log_initial_lookback_minutes=lookback_minutes,
         log_initial_lookahead_minutes=lookahead_minutes,
         log_max_window_minutes=log_ceiling_minutes,

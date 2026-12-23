@@ -17,6 +17,7 @@ from argus_testkit import (
     Scenario,
     a_sleep_that_ends_the_loop,
     all_of,
+    as_handed,
     attempting,
     calling,
     dont_care_sleep,
@@ -62,10 +63,12 @@ A_GENEROUS_LEASE = timedelta(minutes=5)
 DONT_CARE_TRYING_AGAIN = worker.TryingAgain(attempts=3, first_wait=timedelta(seconds=60))
 
 # How a worker paces itself where the case is about something else.
-DONT_CARE_RUN_SETTINGS = worker.RunSettings(run_lease_seconds=A_GENEROUS_LEASE.total_seconds(),
-                                            run_poll_interval_seconds=2.5,
-                                            run_attempts=3,
-                                            run_first_retry_wait_seconds=60)
+DONT_CARE_RUN_SETTINGS = as_handed(worker.RunSettings)(
+    run_lease_seconds=A_GENEROUS_LEASE.total_seconds(),
+    run_poll_interval_seconds=2.5,
+    run_attempts=3,
+    run_first_retry_wait_seconds=60
+)
 
 # Who takes a run back from a worker that was paused past its lease.
 THE_WORKER_THAT_TOOK_IT_BACK = "worker-that-took-it-back"
@@ -191,10 +194,12 @@ def test_the_worker_takes_the_next_run_at_once_and_waits_only_when_there_is_none
     # A wait between two runs already queued would be added to an incident that
     # was in line, and no wait at all would ask the database without end while
     # nothing is.
-    some_settings = worker.RunSettings(run_lease_seconds=A_GENEROUS_LEASE.total_seconds(),
-                                       run_poll_interval_seconds=2.5,
-                                       run_attempts=3,
-                                       run_first_retry_wait_seconds=60)
+    some_settings = as_handed(worker.RunSettings)(
+        run_lease_seconds=A_GENEROUS_LEASE.total_seconds(),
+        run_poll_interval_seconds=2.5,
+        run_attempts=3,
+        run_first_retry_wait_seconds=60
+    )
     happened = Kept[str | float]()
 
     with connect_from_env() as conn:
@@ -234,10 +239,12 @@ def test_a_claim_the_database_failed_is_slept_off_and_the_next_taken_on_a_new_co
     # the next look. A worker that died of it would leave every incident after
     # it in the queue until something restarted it, and in the e2e stack
     # nothing does.
-    some_settings = worker.RunSettings(run_lease_seconds=A_GENEROUS_LEASE.total_seconds(),
-                                       run_poll_interval_seconds=2.5,
-                                       run_attempts=3,
-                                       run_first_retry_wait_seconds=60)
+    some_settings = as_handed(worker.RunSettings)(
+        run_lease_seconds=A_GENEROUS_LEASE.total_seconds(),
+        run_poll_interval_seconds=2.5,
+        run_attempts=3,
+        run_first_retry_wait_seconds=60
+    )
     happened = Kept[str | float]()
 
     with connect_from_env() as conn:

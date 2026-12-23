@@ -21,7 +21,14 @@ from functools import partial
 from typing import Final, Protocol
 
 import pytest
-from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting, the_answer_was
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    an_error_was_raised,
+    as_handed,
+    attempting,
+    the_answer_was,
+)
 from revenue_source import Charge, Charges, RevenueUnavailable
 from revenue_source.stripe_adapter import charges_between
 from revenue_source.stripe_settings import StripeSettings
@@ -90,9 +97,9 @@ def _stripe(state: RevenueState,
 
     return partial(
         charges_between,
-        settings=StripeSettings(stripe_api_key=DONT_CARE_KEY,
-                                stripe_base_url=A_PORT_NOTHING_LISTENS_ON if unreachable
-                                else stripe),
+        settings=as_handed(StripeSettings)(stripe_api_key=DONT_CARE_KEY,
+                                           stripe_base_url=A_PORT_NOTHING_LISTENS_ON if unreachable
+                                           else stripe),
         client_of=partial(StripeClient, max_network_retries=0) if unreachable else StripeClient,
         http_client_of=(lambda: RequestsClient(timeout=NOT_LONG)) if unreachable
         else RequestsClient

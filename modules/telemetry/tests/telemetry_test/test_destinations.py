@@ -17,7 +17,7 @@ with a 404.
 from __future__ import annotations
 
 import pytest
-from argus_testkit import Scenario, the_answer_was
+from argus_testkit import Scenario, as_handed, the_answer_was
 from core import TelemetrySettings
 from telemetry import Destination, Signal, destinations_for
 
@@ -109,7 +109,7 @@ def test_a_vendors_backend_handed_over_is_sent_to_after_the_general_one() -> Non
 
 def _settings(otel_exporter_otlp_endpoint: str = "",
               otel_exporter_otlp_headers: str = "") -> TelemetrySettings:
-    return TelemetrySettings(
+    return as_handed(TelemetrySettings)(
         telemetry_directory=DONT_CARE_DIRECTORY,
         otel_exporter_otlp_endpoint=otel_exporter_otlp_endpoint,
         otel_exporter_otlp_headers=otel_exporter_otlp_headers,

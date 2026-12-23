@@ -19,7 +19,7 @@ from decimal import Decimal
 from functools import partial
 
 import pytest
-from argus_testkit import Scenario, an_error_was_raised, attempting, the_answer_was
+from argus_testkit import Scenario, an_error_was_raised, as_handed, attempting, the_answer_was
 from core.models import PublishedRates, RatesUnavailable
 from exchange_rate_source import PublishedRatesRead
 from exchange_rate_source.frankfurter import FrankfurterSettings, rates_published_for
@@ -48,7 +48,7 @@ def _in_memory(state: RatesState, *, unreachable: bool = False) -> PublishedRate
 
 def _frankfurter(state: RatesState, *, unreachable: bool = False) -> PublishedRatesRead:
     return partial(rates_published_for,
-                   settings=FrankfurterSettings(exchange_rate_base_url=DONT_CARE_URL),
+                   settings=as_handed(FrankfurterSettings)(exchange_rate_base_url=DONT_CARE_URL),
                    asking=frankfurter_nothing_reaches() if unreachable
                    else frankfurter_holding(state))
 

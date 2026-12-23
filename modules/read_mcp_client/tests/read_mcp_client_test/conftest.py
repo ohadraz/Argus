@@ -30,7 +30,7 @@ from argocd_double import (
     HeldByArgoCd,
     serving,
 )
-from argus_testkit import InTurn, a_free_port
+from argus_testkit import InTurn, a_free_port, as_handed
 from core import parse_iso
 from mcp.server.streamable_http import CONTENT_TYPE_JSON, CONTENT_TYPE_SSE
 from mcp.types import (
@@ -327,7 +327,8 @@ def a_read_server_for_every_test(postgres: None) -> Iterator[RunningReadServer]:
             read_mcp_process = subprocess.Popen([sys.executable, "-m", "apps.read_mcp"],
                                                 env=env)
 
-            endpoint = ReadMcpEndpoint(read_mcp_host=LOOPBACK, read_mcp_port=read_mcp_port)
+            endpoint = as_handed(ReadMcpEndpoint)(read_mcp_host=LOOPBACK,
+                                                  read_mcp_port=read_mcp_port)
 
             try:
                 _wait_for_read_mcp(read_mcp_process, f"{endpoint.read_mcp_url}{MCP_PATH}")

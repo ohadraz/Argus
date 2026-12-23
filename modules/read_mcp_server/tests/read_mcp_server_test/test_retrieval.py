@@ -29,6 +29,7 @@ from argus_testkit import (
     Scenario,
     all_of,
     an_error_was_raised,
+    as_handed,
     attempting,
     calling,
     raising,
@@ -71,7 +72,7 @@ A_CLAMP_WARNING = "WARN argus-read-mcp: requested window exceeded"
 # the environment. The clamp tests are arithmetic on the ceiling, and a
 # test taking it from the same configuration the code reads would agree
 # with itself whatever either said.
-CONFIGURED_WINDOWS = Settings(
+CONFIGURED_WINDOWS = as_handed(Settings)(
     log_initial_lookback_minutes=30,
     log_initial_lookahead_minutes=10,
     log_max_window_minutes=180,

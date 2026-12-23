@@ -18,7 +18,14 @@ from __future__ import annotations
 from typing import Final, Protocol
 
 import pytest
-from argus_testkit import Scenario, an_error_was_raised, attempting, calling, the_answer_was
+from argus_testkit import (
+    Scenario,
+    an_error_was_raised,
+    as_handed,
+    attempting,
+    calling,
+    the_answer_was,
+)
 from cache_store import CacheStore, StoreNotReached
 from cache_store.redis import RedisSettings, RedisStore
 from cache_store_double import CacheState, InMemoryCache
@@ -55,7 +62,7 @@ def _redis(state: CacheState, redis: Redis) -> CacheStore:
     for key in state.keys:
         redis.set(key, DONT_CARE_VALUE)
 
-    return RedisStore(RedisSettings(cache_url=state.endpoint))
+    return RedisStore(as_handed(RedisSettings)(cache_url=state.endpoint))
 
 
 EVERY_ADAPTER = pytest.mark.parametrize("stand_up", [

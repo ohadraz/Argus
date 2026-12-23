@@ -13,6 +13,7 @@ from typing import Any
 from unittest.mock import create_autospec
 
 import pytest
+from argus_testkit import as_handed
 from argus_testkit.assertions import Assertion, all_of, an_error_was_raised, the_answer_was
 from argus_testkit.scenario import Scenario, attempting
 from code_host import CodeHostReads, RepositoryUnreadable
@@ -349,7 +350,7 @@ def some_settings(source_paths: str = "") -> Settings:
     whole repository, which is right whenever the repository is nothing but the
     service.
     """
-    return Settings(service_source_paths=source_paths)
+    return as_handed(Settings)(service_source_paths=source_paths)
 
 
 def a_code_host_listing(*paths: str) -> Any:

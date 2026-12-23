@@ -23,6 +23,7 @@ from argus_testkit import (
     Scenario,
     a_factory_that_must_not_be_called,
     all_of,
+    as_handed,
     attempting,
     nothing_was_collected,
 )
@@ -450,7 +451,7 @@ def _settings_with(api_key: str, base_url: str = DONT_CARE_URL) -> BambooHrSetti
     """
     dont_care_timeout_seconds = 10.0
 
-    return BambooHrSettings(
+    return as_handed(BambooHrSettings)(
         hr_api_key=api_key,
         hr_base_url=base_url,
         hr_timeout_seconds=dont_care_timeout_seconds

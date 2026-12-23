@@ -82,6 +82,7 @@ from alerting_platform.grafana import (
     GrafanaSettings,
 )
 from alerting_platform_double import AlertingState
+from argus_testkit import as_handed
 from core.models import RuleSeries, Unit
 
 # Where the stand-in is addressed. Nothing listens there: `get` answers.
@@ -114,7 +115,7 @@ _EVALUATORS: Final = {(WORSE_WHEN[kind], kind in FIRES_ON_THE_LINE): kind for ki
 
 def grafana_settings() -> GrafanaSettings:
     """The adapter's settings, addressed at the stand-in."""
-    return GrafanaSettings(grafana_base_url=_BASE_URL)
+    return as_handed(GrafanaSettings)(grafana_base_url=_BASE_URL)
 
 
 class GrafanaWorld:

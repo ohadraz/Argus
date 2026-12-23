@@ -20,6 +20,7 @@ from unittest.mock import create_autospec
 
 from agent_runtime import ToolDefinition
 from alerting_platform import AlertingPlatform
+from argus_testkit import as_handed
 from code_host import CodeHostReads
 from core import Settings
 from core.embedding import Embedder
@@ -70,16 +71,16 @@ def _a_read_tier(mode: CodeSearch) -> MCPServer:
     """One deployment's read tier, reaching nothing."""
     # Windows that agree with each other, as the settings refuse any that do
     # not: the metrics span wider than the log ceiling.
-    target = Settings(log_initial_lookback_minutes=5,
-                      log_initial_lookahead_minutes=5,
-                      log_max_window_minutes=60,
-                      metrics_window_minutes=120,
-                      service_source_paths=DONT_CARE_SCOPE,
-                      code_search=mode)
+    target = as_handed(Settings)(log_initial_lookback_minutes=5,
+                                 log_initial_lookahead_minutes=5,
+                                 log_max_window_minutes=60,
+                                 metrics_window_minutes=120,
+                                 service_source_paths=DONT_CARE_SCOPE,
+                                 code_search=mode)
 
     return build_server(
-        ReadMcpEndpoint(read_mcp_host="127.0.0.1",
-                        read_mcp_port=8090),
+        as_handed(ReadMcpEndpoint)(read_mcp_host="127.0.0.1",
+                                   read_mcp_port=8090),
         target,
         create_autospec(LogSource, instance=True),
         create_autospec(MetricsSource, instance=True),
@@ -88,10 +89,10 @@ def _a_read_tier(mode: CodeSearch) -> MCPServer:
         create_autospec(CodeHostReads, instance=True),
         create_autospec(ServiceRegister, instance=True),
         target,
-        IndexSettings(repository_index_collection=DONT_CARE_COLLECTION,
-                      repository_index_embedding_model=DONT_CARE_EMBEDDING_MODEL,
-                      repository_index_max_lines=DONT_CARE_MAX_LINES,
-                      repository_index_chunk_overlap=DONT_CARE_OVERLAP),
+        as_handed(IndexSettings)(repository_index_collection=DONT_CARE_COLLECTION,
+                                 repository_index_embedding_model=DONT_CARE_EMBEDDING_MODEL,
+                                 repository_index_max_lines=DONT_CARE_MAX_LINES,
+                                 repository_index_chunk_overlap=DONT_CARE_OVERLAP),
         create_autospec(VectorSearch, instance=True),
         create_autospec(Embedder, instance=True),
         create_autospec(AlertingPlatform, instance=True),

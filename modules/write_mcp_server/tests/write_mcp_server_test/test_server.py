@@ -44,7 +44,7 @@ from typing import Any, Final
 from unittest.mock import Mock, create_autospec
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, the_answer_was
+from argus_testkit import Assertion, Scenario, all_of, as_handed, the_answer_was
 from cache_store import CacheStore
 from code_host import BranchNotWritten, CodeHostWrites, PullRequestNotOpened
 from core import Fence, to_iso
@@ -592,7 +592,7 @@ def _a_server(flags: Mock | None = None,
               hold: HoldForAChange | None = None,
               code: Mock | None = None) -> FencedMCPServer:
     return build_server(
-        WriteMcpEndpoint(write_mcp_host="127.0.0.1", write_mcp_port=8199),
+        as_handed(WriteMcpEndpoint)(write_mcp_host="127.0.0.1", write_mcp_port=8199),
         flags if flags is not None else _a_provider(),
         code if code is not None else create_autospec(CodeHostWrites, instance=True),
         platform if platform is not None else _a_platform(),

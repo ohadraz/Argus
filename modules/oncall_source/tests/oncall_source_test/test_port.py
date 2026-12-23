@@ -24,7 +24,14 @@ from typing import Any, Protocol
 
 import httpx2
 import pytest
-from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting, the_answer_was
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    an_error_was_raised,
+    as_handed,
+    attempting,
+    the_answer_was,
+)
 from core.models import Lifespan
 from oncall_source import Acknowledgement, OnCallUnavailable, ReportedIncident
 from oncall_source.pagerduty_adapter import PagerDuty
@@ -152,10 +159,12 @@ def _pagerduty(state: OnCallState,
         return client
 
     return _Platform(
-        PagerDuty(PagerDutySettings(pagerduty_api_key="dont-care",
-                                    pagerduty_base_url=(A_PORT_NOTHING_LISTENS_ON if unreachable
-                                                        else pagerduty),
-                                    pagerduty_verify_tls=False),
+        PagerDuty(as_handed(PagerDutySettings)(
+                      pagerduty_api_key="dont-care",
+                      pagerduty_base_url=(A_PORT_NOTHING_LISTENS_ON if unreachable
+                                          else pagerduty),
+                      pagerduty_verify_tls=False
+                  ),
                   webhook_secret=secret,
                   client_of=a_client_that_gives_up_at_once if unreachable else RestApiV2Client),
         as_pagerduty_sends,

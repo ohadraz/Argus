@@ -29,7 +29,7 @@ from typing import Final
 
 from argocd_double import HeldByArgoCd
 from argocd_double import serving as serving_a_platform
-from argus_testkit import InTurn, a_free_port
+from argus_testkit import InTurn, a_free_port, as_handed
 from mcp.server.streamable_http import CONTENT_TYPE_JSON, CONTENT_TYPE_SSE
 from mcp.types import (
     ClientCapabilities,
@@ -138,7 +138,8 @@ def a_running_write_mcp() -> Generator[RunningWriteServer]:
 
     with served(provider) as provider_url, served(platform) as platform_url:
         write_mcp_port = a_free_port()
-        endpoint = WriteMcpEndpoint(write_mcp_host=LOOPBACK, write_mcp_port=write_mcp_port)
+        endpoint = as_handed(WriteMcpEndpoint)(write_mcp_host=LOOPBACK,
+                                               write_mcp_port=write_mcp_port)
         env = os.environ.copy() | the_platform_settings(platform_url)
         env["WRITE_MCP_HOST"] = LOOPBACK
         env["WRITE_MCP_PORT"] = str(write_mcp_port)

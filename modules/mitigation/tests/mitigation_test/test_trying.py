@@ -14,6 +14,7 @@ from argus_testkit import (
     Scenario,
     all_of,
     an_error_was_raised,
+    as_handed,
     attempting,
     calling,
     dont_care_sleep,
@@ -2226,7 +2227,7 @@ def _some_mitigation_settings() -> MitigationSettings:
     attempt. The watch a case stands in is handed them, which is all they are
     for.
     """
-    return MitigationSettings(
+    return as_handed(MitigationSettings)(
         mitigation_change_lookback_minutes=60,
         mitigation_verification_timeout_seconds=A_SHORT_WAIT_IN_SECONDS,
         mitigation_attempts_per_subject=1,

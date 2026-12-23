@@ -84,6 +84,7 @@ from alerting_platform.grafana import (
     the_evaluation_of,
     the_series_the_rule_watches,
 )
+from argus_testkit import as_handed
 from argus_testkit.assertions import Assertion, all_of, an_error_was_raised
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting
@@ -839,7 +840,7 @@ def test_a_rule_grafana_will_not_define_is_logged_as_a_warning(
 
 
 def a_settings(token: str = "") -> GrafanaSettings:
-    return GrafanaSettings(grafana_base_url=SOME_BASE_URL, grafana_auth_token=token)
+    return as_handed(GrafanaSettings)(grafana_base_url=SOME_BASE_URL, grafana_auth_token=token)
 
 
 def a_request() -> httpx2.Request:

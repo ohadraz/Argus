@@ -27,7 +27,7 @@ from unittest.mock import call, create_autospec
 
 import pytest
 from anomaly import AnomalyThresholds
-from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
+from argus_testkit import Assertion, Scenario, all_of, as_handed, calling, one_record_was_logged
 from core import utc_now
 from core.models import (
     NOTIFICATION_KEY,
@@ -332,7 +332,7 @@ def _a_platform_holding(platform_incident: str, acknowledged_after: timedelta) -
 
 
 def _the_sources_over(platform: Any) -> Sources:
-    return the_real_sources(CostSettings(), connect_from_env,
+    return the_real_sources(as_handed(CostSettings)(), connect_from_env,
                             ReadTier(create_autospec(McpClient, instance=True)),
                             DONT_CARE_THRESHOLDS,
                             metrics_window_minutes=DONT_CARE_SERVED_WINDOW_IN_MINUTES,

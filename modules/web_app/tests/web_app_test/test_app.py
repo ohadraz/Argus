@@ -19,6 +19,7 @@ from argus_testkit import (
     Scenario,
     all_of,
     an_error_was_raised,
+    as_handed,
     attempting,
     the_error_mentioned,
 )
@@ -57,10 +58,10 @@ def test_an_app_told_to_hear_unnamed_a_sender_it_was_not_handed_is_refused() -> 
     Scenario() \
         .given(senders_heard := {SOME_SENDER: AlertsAsArgusWritesThem()}) \
         .when(attempting(lambda: an_app(
-            database=DatabaseSettings(database_host="dont-care"),
+            database=as_handed(DatabaseSettings)(database_host="dont-care"),
             watched=WatchedRepository(repository="dont-care/repository",
-                                      target=Settings(deployed_branch="dont-care-branch",
-                                                      code_search=CodeSearch.BOTH)),
+                                      target=as_handed(Settings)(deployed_branch="dont-care-branch",
+                                                                 code_search=CodeSearch.BOTH)),
             alert_sources=senders_heard,
             the_unnamed_senders_name=SOME_OTHER_SENDER,
             push_source=create_autospec(PushSource, instance=True),

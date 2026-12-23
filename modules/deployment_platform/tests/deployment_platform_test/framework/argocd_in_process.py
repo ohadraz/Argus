@@ -26,6 +26,7 @@ from argocd_double import (
     HeldByArgoCd,
     serving,
 )
+from argus_testkit import as_handed
 from deployment_platform.argocd import ArgoCdReadSettings, ArgoCdSettings
 from fastapi.testclient import TestClient
 
@@ -58,7 +59,7 @@ def argo_cd_settings(argus_account: str | None) -> ArgoCdSettings:
     """The write adapter's settings, addressing this stand-in, and recognising
     `argus_account` as Argus's - none, where it is `None`. Every field named, so a
     developer's own environment reaches no case."""
-    return ArgoCdSettings(
+    return as_handed(ArgoCdSettings)(
         argocd_base_url=_BASE_URL,
         argocd_actor=argus_account or "",
         argocd_auth_token="",
@@ -76,7 +77,7 @@ def argo_cd_settings(argus_account: str | None) -> ArgoCdSettings:
 def argo_cd_read_settings(argus_account: str | None) -> ArgoCdReadSettings:
     """The read adapter's settings for the same stand-in, naming none of the
     routes a write goes to."""
-    return ArgoCdReadSettings(
+    return as_handed(ArgoCdReadSettings)(
         argocd_base_url=_BASE_URL,
         argocd_actor=argus_account or "",
         argocd_read_token="",

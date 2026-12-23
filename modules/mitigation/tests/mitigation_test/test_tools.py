@@ -29,6 +29,7 @@ from argus_testkit import (
     Scenario,
     all_of,
     an_error_was_raised,
+    as_handed,
     attempting,
     calling,
     nothing_was_collected,
@@ -62,7 +63,6 @@ from mitigation_contract import (
     ReplicaUndo,
 )
 from pydantic import BaseModel, ValidationError
-from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 from write_mcp_client import WriteTier
 
 from mitigation_test.framework.builders import a_deployment
@@ -875,7 +875,7 @@ def _some_mitigation_settings(
     """
     a_wait_nothing_here_reaches = 180.0
 
-    return MitigationSettings(
+    return as_handed(MitigationSettings)(
         mitigation_change_lookback_minutes=int(lookback.total_seconds() // 60),
         mitigation_verification_timeout_seconds=a_wait_nothing_here_reaches,
         metrics_reporting_lag_minutes=0,
@@ -1094,7 +1094,7 @@ def test_a_setting_beyond_its_bound_is_refused(field: str, beyond_its_bound: flo
         ) \
         .when(
             attempting(
-                lambda: _MitigationSettingsAsHanded.model_validate({field: beyond_its_bound})
+                lambda: as_handed(MitigationSettings).model_validate({field: beyond_its_bound})
             )
         ) \
         .then(
@@ -1128,29 +1128,11 @@ def test_a_setting_at_the_edge_of_its_bound_is_kept(field: str, at_its_edge: flo
             at_its_edge
         ) \
         .when(
-            lambda: _MitigationSettingsAsHanded.model_validate({field: at_its_edge})
+            lambda: as_handed(MitigationSettings).model_validate({field: at_its_edge})
         ) \
         .then(
             _it_kept(field, at_its_edge)
         )
-
-
-class _MitigationSettingsAsHanded(MitigationSettings):
-    """`MitigationSettings`, reading what a case hands over and nothing else -
-    never the environment the suite runs in or a developer's `.env`, either of
-    which could hold a value for a field the case does not name."""
-
-    @classmethod
-    def settings_customise_sources(cls,
-                                   settings_cls: type[BaseSettings],
-                                   init_settings: PydanticBaseSettingsSource,
-                                   env_settings: PydanticBaseSettingsSource,
-                                   dotenv_settings: PydanticBaseSettingsSource,
-                                   file_secret_settings: PydanticBaseSettingsSource
-                                   ) -> tuple[PydanticBaseSettingsSource, ...]:
-        """What is handed over, and never the process's environment or a
-        `.env`: every field a case does not name is its declared default."""
-        return (init_settings,)
 
 
 def _it_kept(field: str, expected: float) -> Assertion[MitigationSettings]:

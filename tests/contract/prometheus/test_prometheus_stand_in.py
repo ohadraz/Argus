@@ -38,7 +38,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx2
 import pytest
-from argus_testkit import Assertion, Scenario, all_of
+from argus_testkit import Assertion, Scenario, all_of, as_handed
 from core.models import MetricBucket, RuleSeries, SeriesQuery, WorseWhen
 from log_source.target_service import TargetServiceLogSettings
 from metrics_source.prometheus_adapter import buckets_between
@@ -198,7 +198,7 @@ def _settings_for(base_url: str) -> PrometheusSettings:
             f"Prometheus [{THE_REAL_ONE}]."
         )
 
-    return PrometheusSettings(prometheus_base_url=base_url)
+    return as_handed(PrometheusSettings)(prometheus_base_url=base_url)
 
 
 def _some_minute_came_back() -> Assertion[list[MetricBucket]]:

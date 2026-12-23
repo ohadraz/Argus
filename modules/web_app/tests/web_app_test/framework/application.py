@@ -15,7 +15,8 @@ from __future__ import annotations
 from typing import Final
 from unittest.mock import create_autospec
 
-from core import get_settings
+from argus_testkit import as_handed
+from core import Settings
 from postgres import DatabaseSettings
 from push_source import PushSource
 from web_app.app import an_app
@@ -32,7 +33,7 @@ SOME_REPOSITORY: Final = "some-owner/some-repository"
 
 app = an_app(
     database=DatabaseSettings(),
-    watched=WatchedRepository(repository=SOME_REPOSITORY, target=get_settings()),
+    watched=WatchedRepository(repository=SOME_REPOSITORY, target=as_handed(Settings)()),
     alert_sources={SOME_SENDER: AlertsAsArgusWritesThem()},
     the_unnamed_senders_name=SOME_SENDER,
     push_source=create_autospec(PushSource, instance=True),

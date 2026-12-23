@@ -23,7 +23,7 @@ import httpx2
 import pytest
 from agent_runtime import Ask, ToolCall
 from anthropic_double import recordings
-from argus_testkit import Assertion, Scenario
+from argus_testkit import Assertion, Scenario, as_handed
 from core.models import ModelPolicy
 from llm_anthropic import (
     CONTENT_KEY,
@@ -75,7 +75,7 @@ def _a_provider_answering_with(stored: Mapping[str, dict[str, Any]]) -> Anthropi
         return httpx2.Response(OK, json=next(left))
 
     return AnthropicProvider(
-        AnthropicSettings(anthropic_api_key=DONT_CARE_KEY),
+        as_handed(AnthropicSettings)(anthropic_api_key=DONT_CARE_KEY),
         sdk=anthropic.Anthropic(
             api_key=DONT_CARE_KEY, http_client=httpx2.Client(transport=httpx2.MockTransport(serve))
         )

@@ -45,6 +45,7 @@ from argus_testkit import (
     Assertion,
     Scenario,
     an_error_was_raised,
+    as_handed,
     attempting,
     calling,
     the_answer_was,
@@ -156,7 +157,7 @@ def _anthropic(answers: tuple[Answer, ...], stand_in: str, *,
         httpx2.post(f"{stand_in}/double-control/seed", json=a_seed_for(answer)).raise_for_status()
 
     return AnthropicProvider(
-        AnthropicSettings(anthropic_api_key=DONT_CARE_KEY, anthropic_base_url=stand_in),
+        as_handed(AnthropicSettings)(anthropic_api_key=DONT_CARE_KEY, anthropic_base_url=stand_in),
         sdk=nowhere
     )
 

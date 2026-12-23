@@ -22,6 +22,7 @@ from argus_testkit import (
     Scenario,
     all_of,
     an_error_was_raised,
+    as_handed,
     attempting,
     one_record_was_logged,
     the_answer_was,
@@ -145,7 +146,7 @@ def test_every_question_is_put_to_prometheus_range_query_api() -> None:
         .when(
             lambda: buckets_between(
                 some_window_start, some_window_end,
-                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
                 get=_a_prometheus_answering({}, asked=asked))
         ) \
         .then(
@@ -184,7 +185,7 @@ def test_a_minutes_samples_become_that_minutes_bucket() -> None:
         .when(
             lambda: buckets_between(
                 some_minute, some_minute,
-                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
                 get=prometheus)
         ) \
         .then(
@@ -230,7 +231,7 @@ def test_a_minute_missing_a_reading_every_bucket_needs_is_not_reported() -> None
         .when(
             lambda: buckets_between(
                 some_minute, the_next_minute,
-                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
                 get=_a_prometheus_answering(samples))
         ) \
         .then(
@@ -258,7 +259,7 @@ def test_a_series_a_service_does_not_expose_is_reported_as_absent() -> None:
         .when(
             lambda: buckets_between(
                 some_minute, some_minute,
-                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
                 get=prometheus)
         ) \
         .then(
@@ -295,7 +296,7 @@ def test_a_minute_a_needed_reading_of_which_is_no_number_is_not_reported(field: 
         .when(
             lambda: buckets_between(
                 some_minute, the_next_minute,
-                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
                 get=_a_prometheus_answering(samples))
         ) \
         .then(
@@ -319,7 +320,7 @@ def test_a_reading_that_is_no_number_where_a_series_may_be_absent_is_absent() ->
         .when(
             lambda: buckets_between(
                 some_minute, some_minute,
-                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
                 get=prometheus)
         ) \
         .then(
@@ -361,7 +362,7 @@ def test_the_window_is_asked_for_by_the_ends_of_its_minutes() -> None:
         .when(
             lambda: buckets_between(
                 some_window_start, some_window_end,
-                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
                 get=_a_prometheus_answering({}, asked=asked))
         ) \
         .then(
@@ -386,7 +387,7 @@ def test_an_error_prometheus_reports_is_unavailability() -> None:
         .when(
             attempting(lambda: buckets_between(
                 some_window_start, some_window_end,
-                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
                 get=_a_prometheus_refusing_with(400, BAD_DATA, some_reason)))
         ) \
         .then(
@@ -408,7 +409,7 @@ def test_a_prometheus_nobody_can_reach_is_unavailability() -> None:
         .when(
             attempting(lambda: buckets_between(
                 some_window_start, some_window_end,
-                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
                 get=_a_prometheus_nobody_can_reach()))
         ) \
         .then(
@@ -424,7 +425,9 @@ def test_a_base_url_that_is_no_url_is_unavailability() -> None:
     some_window_end = some_window_start + timedelta(minutes=30)
 
     Scenario() \
-        .given(settings := PrometheusSettings(prometheus_base_url=A_BASE_URL_THAT_IS_NO_URL)) \
+        .given(
+            settings := as_handed(PrometheusSettings)(prometheus_base_url=A_BASE_URL_THAT_IS_NO_URL)
+        ) \
         .when(
             attempting(lambda: buckets_between(some_window_start, some_window_end,
                                                settings=settings))
@@ -447,7 +450,7 @@ def test_an_answer_in_a_shape_this_cannot_read_is_unavailability(answered: dict[
         .when(
             attempting(lambda: buckets_between(
                 some_window_start, some_window_end,
-                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
                 get=_a_prometheus_answering_every_query(**answered)))
         ) \
         .then(
@@ -466,7 +469,7 @@ def test_an_answer_in_a_shape_this_cannot_read_is_said_with_the_type_of_what_fai
         .when(
             attempting(lambda: buckets_between(
                 some_window_start, some_window_end,
-                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
                 get=_a_prometheus_answering_every_query(json={STATUS: SUCCESS})))
         ) \
         .then(
@@ -495,7 +498,7 @@ def test_the_paging_rules_query_rides_on_the_buckets_with_its_direction() -> Non
         .when(
             lambda: buckets_between(
                 some_minute, some_minute,
-                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
                 get=prometheus,
                 rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
         ) \
@@ -522,7 +525,7 @@ def test_the_paging_rules_line_rides_on_the_buckets_with_its_reading() -> None:
         .when(
             lambda: buckets_between(
                 some_minute, some_minute,
-                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
                 get=prometheus,
                 rule_series=RuleSeries(query=some_rule_query, worse_when="below",
                                        line=some_line))
@@ -557,7 +560,7 @@ def test_a_rule_over_a_query_already_read_is_given_that_reading(field: str) -> N
         .when(
             lambda: buckets_between(
                 some_minute, some_minute,
-                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
                 get=prometheus,
                 rule_series=RuleSeries(query=the_query_laid_out_differently,
                                        worse_when="above"))
@@ -586,7 +589,7 @@ def test_a_rules_query_prometheus_refuses_leaves_the_fixed_window_intact() -> No
         .when(
             lambda: buckets_between(
                 some_minute, some_minute,
-                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
                 get=prometheus,
                 rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
         ) \
@@ -619,7 +622,7 @@ def test_a_rules_query_answered_in_a_shape_this_cannot_read_leaves_the_fixed_win
         .when(
             lambda: buckets_between(
                 some_minute, some_minute,
-                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
                 get=prometheus,
                 rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
         ) \
@@ -648,7 +651,7 @@ def test_a_rules_reading_that_is_no_number_leaves_its_minute_without_one() -> No
         .when(
             lambda: buckets_between(
                 some_minute, some_minute,
-                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
                 get=prometheus,
                 rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
         ) \
@@ -674,7 +677,7 @@ def test_a_rules_query_with_no_samples_leaves_every_minute_without_a_reading() -
         .when(
             lambda: buckets_between(
                 some_minute, some_minute,
-                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
                 get=prometheus,
                 rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
         ) \
@@ -708,7 +711,7 @@ def test_a_rules_query_answered_in_several_series_leaves_every_minute_without_a_
         .when(
             lambda: buckets_between(
                 some_minute, some_minute,
-                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
                 get=prometheus,
                 rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
         ) \
@@ -740,7 +743,7 @@ def test_a_rules_query_prometheus_refuses_is_logged_as_a_warning(
         .when(
             lambda: buckets_between(
                 some_minute, some_minute,
-                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
                 get=prometheus,
                 rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
         ) \
@@ -771,7 +774,7 @@ def test_a_rules_query_answered_in_a_shape_this_cannot_read_is_logged_as_a_warni
         .when(
             lambda: buckets_between(
                 some_minute, some_minute,
-                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
                 get=prometheus,
                 rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
         ) \
@@ -805,7 +808,7 @@ def test_a_rules_query_answered_in_several_series_is_logged_as_a_warning(
         .when(
             lambda: buckets_between(
                 some_minute, some_minute,
-                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
                 get=prometheus,
                 rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
         ) \

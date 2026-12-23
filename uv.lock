@@ -497,11 +497,15 @@ name = "argus-argus-testkit"
 version = "0.1.0"
 source = { editable = "test_support/argus_testkit" }
 dependencies = [
+    { name = "pydantic-settings" },
     { name = "pytest" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pytest", specifier = ">=8.0" }]
+requires-dist = [
+    { name = "pydantic-settings", specifier = ">=2.0" },
+    { name = "pytest", specifier = ">=8.0" },
+]
 
 [[package]]
 name = "argus-cache-store"

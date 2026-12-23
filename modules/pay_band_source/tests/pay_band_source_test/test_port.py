@@ -19,7 +19,7 @@ from decimal import Decimal
 from functools import partial
 
 import pytest
-from argus_testkit import Scenario, an_error_was_raised, attempting, the_answer_was
+from argus_testkit import Scenario, an_error_was_raised, as_handed, attempting, the_answer_was
 from pay_band_source import PayBand, PayBandsRead, PayBandsUnavailable
 from pay_band_source.bamboohr_adapter import pay_bands
 from pay_band_source.bamboohr_settings import BambooHrSettings
@@ -54,9 +54,9 @@ def _in_memory(state: PayBandsState, *, unreachable: bool = False) -> PayBandsRe
 
 def _bamboohr(state: PayBandsState, *, unreachable: bool = False) -> PayBandsRead:
     return partial(pay_bands,
-                   BambooHrSettings(hr_api_key=DONT_CARE_KEY,
-                                    hr_base_url=DONT_CARE_URL,
-                                    hr_timeout_seconds=DONT_CARE_TIMEOUT_SECONDS),
+                   as_handed(BambooHrSettings)(hr_api_key=DONT_CARE_KEY,
+                                               hr_base_url=DONT_CARE_URL,
+                                               hr_timeout_seconds=DONT_CARE_TIMEOUT_SECONDS),
                    asking=bamboohr_nothing_reaches() if unreachable
                    else bamboohr_holding(state))
 

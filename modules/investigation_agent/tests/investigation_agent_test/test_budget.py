@@ -31,12 +31,12 @@ from argus_testkit import (
     Scenario,
     all_of,
     an_error_was_raised,
+    as_handed,
     attempting,
     the_error_mentioned,
 )
 from investigation_agent.budget import Bound, InvestigationSettings, a_budget_for
 from pydantic import ValidationError
-from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 
 from investigation_agent_test.framework.builders.budget import a_clock_that_reads
 from investigation_agent_test.framework.builders.configuration import some_investigation_settings
@@ -156,7 +156,7 @@ def test_a_setting_beyond_its_bound_is_refused(field: str, beyond_its_bound: flo
         ) \
         .when(
             attempting(
-                lambda: _InvestigationSettingsAsHanded.model_validate({field: beyond_its_bound})
+                lambda: as_handed(InvestigationSettings).model_validate({field: beyond_its_bound})
             )
         ) \
         .then(
@@ -201,27 +201,11 @@ def test_a_setting_at_the_edge_of_its_bound_is_kept(field: str, at_its_edge: flo
             at_its_edge
         ) \
         .when(
-            lambda: _InvestigationSettingsAsHanded.model_validate({field: at_its_edge})
+            lambda: as_handed(InvestigationSettings).model_validate({field: at_its_edge})
         ) \
         .then(
             _it_kept(field, at_its_edge)
         )
-
-
-class _InvestigationSettingsAsHanded(InvestigationSettings):
-    """`InvestigationSettings`, reading what a case hands over and nothing else."""
-
-    @classmethod
-    def settings_customise_sources(cls,
-                                   settings_cls: type[BaseSettings],
-                                   init_settings: PydanticBaseSettingsSource,
-                                   env_settings: PydanticBaseSettingsSource,
-                                   dotenv_settings: PydanticBaseSettingsSource,
-                                   file_secret_settings: PydanticBaseSettingsSource
-                                   ) -> tuple[PydanticBaseSettingsSource, ...]:
-        """What is handed over, and never the process's environment or a
-        `.env`: every field a case does not name is its declared default."""
-        return (init_settings,)
 
 
 def _having_charged(budget: Budget, turn: Turn) -> Budget:

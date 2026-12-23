@@ -26,6 +26,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
 import httpx2
+from argus_testkit import as_handed
 from core import parse_iso
 from metrics_source.prometheus_adapter import (
     A_MINUTE_STEP,
@@ -72,7 +73,7 @@ _FIELDS: Final = {query: field for field, query in QUERIES.items()}
 
 def prometheus_settings() -> PrometheusSettings:
     """The adapter's settings, addressed at the stand-in."""
-    return PrometheusSettings(prometheus_base_url=_BASE_URL)
+    return as_handed(PrometheusSettings)(prometheus_base_url=_BASE_URL)
 
 
 class PrometheusWorld:

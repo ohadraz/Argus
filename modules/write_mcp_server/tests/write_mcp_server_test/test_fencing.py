@@ -29,6 +29,7 @@ from argus_testkit import (
     Assertion,
     Scenario,
     all_of,
+    as_handed,
     attempting,
     one_record_was_logged,
     the_same_error_reached_the_caller,
@@ -52,7 +53,7 @@ from write_mcp_server.fencing import FencedMCPServer, HoldForAChange, holds_in_t
 from write_mcp_server_test.framework.marks import marked_are
 
 SOME_FENCE = Fence(run_id="6f1c1d2e-0000-4000-8000-000000000001", epoch=3)
-SOME_DATABASE = DatabaseSettings(database_host="some-database.invalid")
+SOME_DATABASE = as_handed(DatabaseSettings)(database_host="some-database.invalid")
 SOME_ACTION_ID = "6f1c1d2e-0000-4000-8000-0000000000a1"
 WHAT_THE_CHANGE_ANSWERS = ["changed"]
 DONT_CARE_WHY = "another change for the run is still being made"

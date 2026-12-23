@@ -12,7 +12,7 @@ from __future__ import annotations
 import base64
 
 import pytest
-from argus_testkit import Scenario, the_answer_was
+from argus_testkit import Scenario, as_handed, the_answer_was
 from core import AUTHORIZATION_HEADER, BASIC_SCHEME
 from telemetry import Destination, Signal
 from telemetry.langfuse import LangfuseSettings, to_langfuse
@@ -31,7 +31,7 @@ def test_langfuse_receives_traces_at_its_otel_path_with_its_key_pair_as_basic_au
 
     Scenario() \
         .given(
-            settings_naming_langfuse := LangfuseSettings(
+            settings_naming_langfuse := as_handed(LangfuseSettings)(
                 langfuse_base_url=some_base_url,
                 langfuse_public_key=some_public_key,
                 langfuse_secret_key=some_secret_key
@@ -56,7 +56,7 @@ def test_langfuse_with_any_of_its_three_values_missing_receives_nothing() -> Non
     # process; sending nothing is the configuration's honest reading.
     Scenario() \
         .given(
-            settings_naming_langfuse_without_its_secret := LangfuseSettings(
+            settings_naming_langfuse_without_its_secret := as_handed(LangfuseSettings)(
                 langfuse_base_url="https://cloud.langfuse.example",
                 langfuse_public_key="pk-lf-some-public-key",
                 langfuse_secret_key=""

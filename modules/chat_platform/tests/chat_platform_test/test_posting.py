@@ -16,7 +16,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of
+from argus_testkit import Assertion, Scenario, all_of, as_handed
 from chat_platform import Line, Posted
 from chat_platform.slack import Slack, SlackSettings
 from core import utc_now
@@ -75,9 +75,9 @@ def _slack_at(base_url: str) -> Slack:
     signing secret because nothing here reads a delivery.
     """
     return Slack(
-        SlackSettings(slack_bot_token="xoxb-dont-care",
-                      slack_base_url=base_url,
-                      slack_signing_secret=""),
+        as_handed(SlackSettings)(slack_bot_token="xoxb-dont-care",
+                                 slack_base_url=base_url,
+                                 slack_signing_secret=""),
         client_of=WebClient,
         clock=utc_now
     )

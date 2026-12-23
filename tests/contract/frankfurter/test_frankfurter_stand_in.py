@@ -28,6 +28,7 @@ from argus_testkit import (
     Scenario,
     all_of,
     an_error_was_raised,
+    as_handed,
     attempting,
 )
 from core.models import PublishedRates, RatesUnavailable
@@ -90,7 +91,7 @@ def _settings_for(base_url: str) -> FrankfurterSettings:
             f"Frankfurter itself [{FRANKFURTER_ITSELF}]."
         )
 
-    return FrankfurterSettings(exchange_rate_base_url=base_url)
+    return as_handed(FrankfurterSettings)(exchange_rate_base_url=base_url)
 
 
 def _it_was_published_by_today() -> Assertion[PublishedRates]:

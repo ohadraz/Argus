@@ -22,11 +22,12 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import timedelta
 from functools import partial
+from typing import Protocol
 
 from agent_runtime import ModelProvider, build_llm_client, conversations_through
 from anomaly import AnomalySettings, AnomalyThresholds
 from codefix_agent import FixSettings, explanation_judge_over, fixes_over
-from core import Holding, Settings, get_settings
+from core import DeclaredSettings, Holding, Settings
 from core.embedding import collection_for
 from core.models import DEFAULT_MAX_OUTPUT_TOKENS
 from core.vector_store import VectorSearch
@@ -84,6 +85,20 @@ from write_mcp_client import WriteTier
 _logger = logging.getLogger(__name__)
 
 
+class Reading(Protocol):
+    """Which class a settings class is read through: itself, reading this
+    process's environment and `.env`, where the process starts - and in a test,
+    one reading what the case hands it and nothing else."""
+
+    def __call__[S: DeclaredSettings](self, settings_class: type[S], /) -> type[S]: ...
+
+
+def _as_declared[S: DeclaredSettings](settings_class: type[S]) -> type[S]:
+    """Each settings class as its package declares it, reading this process's
+    environment."""
+    return settings_class
+
+
 @dataclass(frozen=True)
 class Vendors:
     """Every vendor's settings a walk is built from, beside the kernel's: the
@@ -103,13 +118,15 @@ class Vendors:
     pay_bands: BambooHrSettings
 
     @classmethod
-    def read(cls) -> Vendors:
-        """Each vendor's settings, as this process's environment says them."""
-        return cls(model_settings=AnthropicSettings(),
-                   oncall=PagerDutySettings(),
-                   revenue=StripeSettings(),
-                   rates=FrankfurterSettings(),
-                   pay_bands=BambooHrSettings())
+    def read(cls, reading: Reading = _as_declared) -> Vendors:
+        """Each vendor's settings, as this process's environment says them - or,
+        read through another class (`reading`), as that class reads them: a
+        test's reads what the case hands it alone."""
+        return cls(model_settings=reading(AnthropicSettings)(),
+                   oncall=reading(PagerDutySettings)(),
+                   revenue=reading(StripeSettings)(),
+                   rates=reading(FrankfurterSettings)(),
+                   pay_bands=reading(BambooHrSettings)())
 
 
 @dataclass(frozen=True)
@@ -137,17 +154,19 @@ class Configuration:
     address: ArgusAddressSettings
 
     @classmethod
-    def read(cls) -> Configuration:
-        """Each module's settings, as this process's environment says them."""
-        return cls(kernel=get_settings(),
-                   investigation=InvestigationSettings(),
-                   mitigation=MitigationSettings(),
-                   fixes=FixSettings(),
-                   memory=IncidentMemorySettings(),
-                   anomaly=AnomalySettings(),
-                   postmortem=PostmortemSettings(),
-                   costs=CostSettings(),
-                   address=ArgusAddressSettings())
+    def read(cls, reading: Reading = _as_declared) -> Configuration:
+        """Each module's settings, as this process's environment says them - or,
+        read through another class (`reading`), as that class reads them: a
+        test's reads what the case hands it alone."""
+        return cls(kernel=reading(Settings)(),
+                   investigation=reading(InvestigationSettings)(),
+                   mitigation=reading(MitigationSettings)(),
+                   fixes=reading(FixSettings)(),
+                   memory=reading(IncidentMemorySettings)(),
+                   anomaly=reading(AnomalySettings)(),
+                   postmortem=reading(PostmortemSettings)(),
+                   costs=reading(CostSettings)(),
+                   address=reading(ArgusAddressSettings)())
 
 
 def bounds_within_their_windows(investigation: InvestigationSettings,

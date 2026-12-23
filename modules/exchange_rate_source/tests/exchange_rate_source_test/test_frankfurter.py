@@ -22,7 +22,7 @@ from typing import Any
 
 import httpx2
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, attempting
+from argus_testkit import Assertion, Scenario, all_of, as_handed, attempting
 from argus_testkit.collecting import Kept
 from core.models import PublishedRates, RatesUnavailable
 from exchange_rate_source.frankfurter import (
@@ -243,7 +243,7 @@ def _a_provider_answering_bytes(content: bytes) -> Any:
 
 
 def _pointed_at(base_url: str) -> FrankfurterSettings:
-    return FrankfurterSettings(exchange_rate_base_url=base_url)
+    return as_handed(FrankfurterSettings)(exchange_rate_base_url=base_url)
 
 
 def _the_provider_publishing(on: date,

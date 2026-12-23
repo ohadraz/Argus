@@ -18,6 +18,7 @@ from argus_testkit import (
     Assertion,
     Scenario,
     an_error_was_raised,
+    as_handed,
     attempting,
     the_answer_was,
 )
@@ -105,7 +106,7 @@ def test_the_service_is_configured_by_the_variable_it_always_was(
     Scenario() \
         .given(an_env_file) \
         .when(lambda: _settings_read_from(an_env_file).model_dump()) \
-        .then(the_answer_was(TargetServiceLogSettings(target_service_url=some_url).model_dump()))
+        .then(the_answer_was(as_handed(TargetServiceLogSettings)(target_service_url=some_url).model_dump()))
 
 
 @pytest.mark.unit
@@ -122,7 +123,7 @@ def test_an_unconfigured_service_is_the_demos() -> None:
 
 
 def _some_settings(address: str = SOME_ADDRESS) -> TargetServiceLogSettings:
-    return TargetServiceLogSettings(target_service_url=address)
+    return as_handed(TargetServiceLogSettings)(target_service_url=address)
 
 
 def _the_url_asked_for(get: Mock, expected: str) -> Assertion[Any]:

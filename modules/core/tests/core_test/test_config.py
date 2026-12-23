@@ -19,6 +19,7 @@ from argus_testkit import (
     Scenario,
     all_of,
     an_error_was_raised,
+    as_handed,
     attempting,
     the_answer_was,
     the_error_mentioned,
@@ -51,7 +52,7 @@ def test_a_max_log_window_narrower_than_the_derived_window_is_rejected() -> None
         ) \
         .when(
             attempting(
-                lambda: _SettingsAsHanded(
+                lambda: as_handed(Settings)(
                     log_initial_lookback_minutes=some_lookback_minutes,
                     log_initial_lookahead_minutes=some_lookahead_minutes,
                     log_max_window_minutes=too_narrow_max_window,
@@ -80,7 +81,7 @@ def test_a_metrics_window_narrower_than_the_max_log_window_is_rejected() -> None
         ) \
         .when(
             attempting(
-                lambda: _SettingsAsHanded(
+                lambda: as_handed(Settings)(
                     log_initial_lookback_minutes=some_lookback_minutes,
                     log_initial_lookahead_minutes=some_lookahead_minutes,
                     log_max_window_minutes=some_max_log_window_minutes,
@@ -108,7 +109,7 @@ def test_a_max_log_window_exactly_matching_the_derived_window_is_accepted() -> N
             dont_care_metrics_window_minutes := 360
         ) \
         .when(
-            lambda: _SettingsAsHanded(
+            lambda: as_handed(Settings)(
                 log_initial_lookback_minutes=some_lookback_minutes,
                 log_initial_lookahead_minutes=some_lookahead_minutes,
                 log_max_window_minutes=max_window_exactly_the_derived_window,
@@ -132,7 +133,7 @@ def test_a_non_positive_change_lookback_is_rejected() -> None:
         ) \
         .when(
             attempting(
-                lambda: _SettingsAsHanded(
+                lambda: as_handed(Settings)(
                     change_lookback_minutes=a_change_lookback_that_can_hold_nothing
                 )
             )
@@ -159,7 +160,7 @@ def test_a_change_lookback_of_one_minute_is_accepted() -> None:
             a_change_lookback_of_one_minute := THE_CHANGE_LOOKBACK_FLOOR + 1
         ) \
         .when(
-            lambda: _SettingsAsHanded(
+            lambda: as_handed(Settings)(
                 log_initial_lookback_minutes=windows_of_nothing,
                 log_initial_lookahead_minutes=windows_of_nothing,
                 log_max_window_minutes=windows_of_nothing,
@@ -187,7 +188,7 @@ def test_a_change_lookback_no_wider_than_the_log_ceiling_is_rejected() -> None:
         ) \
         .when(
             attempting(
-                lambda: _SettingsAsHanded(
+                lambda: as_handed(Settings)(
                     log_initial_lookback_minutes=some_lookback_minutes,
                     log_initial_lookahead_minutes=some_lookahead_minutes,
                     log_max_window_minutes=some_max_log_window_minutes,
@@ -214,7 +215,7 @@ def test_declared_settings_cannot_be_edited_after_they_are_built() -> None:
 
     Scenario() \
         .given(
-            some_declared_settings := _SomeModulesSettings(),
+            some_declared_settings := as_handed(_SomeModulesSettings)(),
             some_other_value := 2
         ) \
         .when(
@@ -254,18 +255,18 @@ def test_the_telemetry_settings_carry_where_signals_go_and_the_log_level() -> No
 def test_telemetry_is_written_under_dot_telemetry_and_sent_nowhere_by_default() -> None:
     # The configuration a fresh checkout runs with: every signal on disk, in a
     # directory the repository ignores, and no backend - an empty endpoint is
-    # what switches each one off. Read off the declared defaults rather than off
-    # a `TelemetrySettings()`, which would read the developer's own `.env` and
-    # fail the day somebody points theirs at a backend.
+    # what switches each one off. Read off the declared defaults, handed nothing,
+    # rather than off a `TelemetrySettings()`, which would read the developer's
+    # own `.env` and fail the day somebody points theirs at a backend.
     Scenario() \
         .given(
-            the_telemetry_settings := TelemetrySettings
+            the_telemetry_settings := as_handed(TelemetrySettings)
         ) \
         .when(
-            lambda: the_telemetry_settings.model_construct()
+            lambda: the_telemetry_settings()
         ) \
         .then(
-            _it_is(TelemetrySettings(
+            _it_is(as_handed(TelemetrySettings)(
                 telemetry_directory=".telemetry",
                 otel_exporter_otlp_endpoint="",
                 otel_exporter_otlp_headers="",
@@ -342,25 +343,6 @@ def test_an_environment_naming_the_service_source_paths_is_read(tmp_path: Path) 
         .given(an_env_file) \
         .when(lambda: _settings_read_from(an_env_file).service_source_paths) \
         .then(the_answer_was(some_paths))
-
-
-class _SettingsAsHanded(Settings):
-    """`Settings`, reading what a case hands over and nothing else - never the
-    environment the suite runs in or a developer's `.env`, either of which
-    could hold a window the case does not name, and the relationships across
-    the windows are checked whichever of them a case names."""
-
-    @classmethod
-    def settings_customise_sources(cls,
-                                   settings_cls: type[BaseSettings],
-                                   init_settings: PydanticBaseSettingsSource,
-                                   env_settings: PydanticBaseSettingsSource,
-                                   dotenv_settings: PydanticBaseSettingsSource,
-                                   file_secret_settings: PydanticBaseSettingsSource
-                                   ) -> tuple[PydanticBaseSettingsSource, ...]:
-        """What is handed over, and never the process's environment or a
-        `.env`: every field a case does not name is its declared default."""
-        return (init_settings,)
 
 
 def _settings_read_from(env_file: Path) -> Settings:

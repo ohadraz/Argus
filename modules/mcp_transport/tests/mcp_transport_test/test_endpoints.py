@@ -16,6 +16,7 @@ from argus_testkit import (
     Scenario,
     all_of,
     an_error_was_raised,
+    as_handed,
     attempting,
     the_answer_was,
     the_error_mentioned,
@@ -23,50 +24,11 @@ from argus_testkit import (
 from core import DeclaredSettings
 from mcp_transport import ReadMcpEndpoint, WriteMcpEndpoint
 from pydantic import BaseModel, ValidationError
-from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 
 # Each tier's bound on the wait as its endpoint declares it, mirrored rather
 # than read off the field: where the line is drawn is the claim.
 THE_READ_WAIT_FLOOR = 0.0  # read_mcp_answered_within_seconds: gt
 THE_WRITE_WAIT_FLOOR = 0.0  # write_mcp_answered_within_seconds: gt
-
-
-class _ReadMcpEndpointAsHanded(ReadMcpEndpoint):
-    """`ReadMcpEndpoint`, reading what a case hands over and nothing else.
-
-    Declared above the cases, since they name it in their parameters.
-    """
-
-    @classmethod
-    def settings_customise_sources(cls,
-                                   settings_cls: type[BaseSettings],
-                                   init_settings: PydanticBaseSettingsSource,
-                                   env_settings: PydanticBaseSettingsSource,
-                                   dotenv_settings: PydanticBaseSettingsSource,
-                                   file_secret_settings: PydanticBaseSettingsSource
-                                   ) -> tuple[PydanticBaseSettingsSource, ...]:
-        """What is handed over, and never the process's environment or a
-        `.env`: every field a case does not name is its declared default."""
-        return (init_settings,)
-
-
-class _WriteMcpEndpointAsHanded(WriteMcpEndpoint):
-    """`WriteMcpEndpoint`, reading what a case hands over and nothing else.
-
-    Declared above the cases, since they name it in their parameters.
-    """
-
-    @classmethod
-    def settings_customise_sources(cls,
-                                   settings_cls: type[BaseSettings],
-                                   init_settings: PydanticBaseSettingsSource,
-                                   env_settings: PydanticBaseSettingsSource,
-                                   dotenv_settings: PydanticBaseSettingsSource,
-                                   file_secret_settings: PydanticBaseSettingsSource
-                                   ) -> tuple[PydanticBaseSettingsSource, ...]:
-        """What is handed over, and never the process's environment or a
-        `.env`: every field a case does not name is its declared default."""
-        return (init_settings,)
 
 
 @pytest.mark.unit
@@ -106,8 +68,8 @@ def test_the_read_tier_is_reached_at_the_url_its_host_and_port_compose() -> None
             some_port := 8123
         ) \
         .when(
-            lambda: _ReadMcpEndpointAsHanded(read_mcp_host=some_host, read_mcp_port=some_port
-                                             ).read_mcp_url
+            lambda: as_handed(ReadMcpEndpoint)(read_mcp_host=some_host, read_mcp_port=some_port
+                                               ).read_mcp_url
         ) \
         .then(
             the_answer_was(f"http://{some_host}:{some_port}")
@@ -123,8 +85,8 @@ def test_the_write_tier_is_reached_at_the_url_its_host_and_port_compose() -> Non
             some_port := 8124
         ) \
         .when(
-            lambda: _WriteMcpEndpointAsHanded(write_mcp_host=some_host, write_mcp_port=some_port
-                                              ).write_mcp_url
+            lambda: as_handed(WriteMcpEndpoint)(write_mcp_host=some_host, write_mcp_port=some_port
+                                                ).write_mcp_url
         ) \
         .then(
             the_answer_was(f"http://{some_host}:{some_port}")
@@ -135,9 +97,9 @@ def test_the_write_tier_is_reached_at_the_url_its_host_and_port_compose() -> Non
 @pytest.mark.parametrize(("an_endpoint", "field", "beyond_its_bound"), [
     # A caller that waits no time for an answer takes every call to be lost
     # the moment it is sent.
-    pytest.param(_ReadMcpEndpointAsHanded, "read_mcp_answered_within_seconds",
+    pytest.param(as_handed(ReadMcpEndpoint), "read_mcp_answered_within_seconds",
                  THE_READ_WAIT_FLOOR, id="the-read-tier-s"),
-    pytest.param(_WriteMcpEndpointAsHanded, "write_mcp_answered_within_seconds",
+    pytest.param(as_handed(WriteMcpEndpoint), "write_mcp_answered_within_seconds",
                  THE_WRITE_WAIT_FLOOR, id="the-write-tier-s")
 ])
 def test_a_wait_of_nothing_for_a_tier_s_answer_is_refused(
@@ -161,9 +123,9 @@ def test_a_wait_of_nothing_for_a_tier_s_answer_is_refused(
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("an_endpoint", "field", "at_its_edge"), [
-    pytest.param(_ReadMcpEndpointAsHanded, "read_mcp_answered_within_seconds",
+    pytest.param(as_handed(ReadMcpEndpoint), "read_mcp_answered_within_seconds",
                  math.nextafter(THE_READ_WAIT_FLOOR, math.inf), id="the-read-tier-s"),
-    pytest.param(_WriteMcpEndpointAsHanded, "write_mcp_answered_within_seconds",
+    pytest.param(as_handed(WriteMcpEndpoint), "write_mcp_answered_within_seconds",
                  math.nextafter(THE_WRITE_WAIT_FLOOR, math.inf), id="the-write-tier-s")
 ])
 def test_the_shortest_wait_for_a_tier_s_answer_is_kept(

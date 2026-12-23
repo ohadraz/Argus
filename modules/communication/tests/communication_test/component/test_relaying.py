@@ -19,7 +19,7 @@ from typing import Any
 
 import psycopg
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
+from argus_testkit import Assertion, Scenario, all_of, as_handed, calling, one_record_was_logged
 from chat_platform.slack import Slack, SlackSettings
 from communication.relaying import Destination, relay_once
 from communication.saying import a_chat_destination
@@ -141,9 +141,9 @@ def test_a_line_before_one_a_newer_release_wrote_is_said_and_the_relay_waits_aft
 
 def _the_war_room(base_url: str) -> Destination:
     """The chat destination the relay's process builds, aimed at `base_url`."""
-    chat = Slack(SlackSettings(slack_bot_token=DONT_CARE_TOKEN,
-                               slack_base_url=base_url,
-                               slack_signing_secret=DONT_CARE_SIGNING_SECRET),
+    chat = Slack(as_handed(SlackSettings)(slack_bot_token=DONT_CARE_TOKEN,
+                                          slack_base_url=base_url,
+                                          slack_signing_secret=DONT_CARE_SIGNING_SECRET),
                  client_of=WebClient,
                  clock=utc_now)
 

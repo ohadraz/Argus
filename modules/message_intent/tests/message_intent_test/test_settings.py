@@ -14,13 +14,13 @@ from argus_testkit import (
     Scenario,
     all_of,
     an_error_was_raised,
+    as_handed,
     attempting,
     the_answer_was,
     the_error_mentioned,
 )
 from message_intent.settings import IntentSettings
 from pydantic import ValidationError
-from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 
 # The pause's bound as `IntentSettings` declares it, mirrored rather than read
 # off the field: where the line is drawn is the claim.
@@ -37,7 +37,7 @@ def test_a_non_positive_intent_reader_pause_is_rejected() -> None:
         ) \
         .when(
             attempting(
-                lambda: _IntentSettingsAsHanded(intent_poll_seconds=a_pause_that_never_pauses)
+                lambda: as_handed(IntentSettings)(intent_poll_seconds=a_pause_that_never_pauses)
             )
         ) \
         .then(
@@ -58,25 +58,11 @@ def test_the_shortest_intent_reader_pause_is_kept() -> None:
             the_shortest_pause := math.nextafter(THE_PAUSE_FLOOR, math.inf)
         ) \
         .when(
-            lambda: _IntentSettingsAsHanded(intent_poll_seconds=the_shortest_pause
-                                            ).intent_poll_seconds
+            lambda: as_handed(IntentSettings)(intent_poll_seconds=the_shortest_pause
+                                              ).intent_poll_seconds
         ) \
         .then(
             the_answer_was(the_shortest_pause)
         )
 
 
-class _IntentSettingsAsHanded(IntentSettings):
-    """`IntentSettings`, reading what a case hands over and nothing else."""
-
-    @classmethod
-    def settings_customise_sources(cls,
-                                   settings_cls: type[BaseSettings],
-                                   init_settings: PydanticBaseSettingsSource,
-                                   env_settings: PydanticBaseSettingsSource,
-                                   dotenv_settings: PydanticBaseSettingsSource,
-                                   file_secret_settings: PydanticBaseSettingsSource
-                                   ) -> tuple[PydanticBaseSettingsSource, ...]:
-        """What is handed over, and never the process's environment or a
-        `.env`: every field a case does not name is its declared default."""
-        return (init_settings,)

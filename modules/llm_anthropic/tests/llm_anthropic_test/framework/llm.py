@@ -20,6 +20,7 @@ from unittest.mock import MagicMock, Mock
 
 import anthropic
 from anthropic.types import TextBlock
+from argus_testkit import as_handed
 from core.models import ModelPolicy
 from llm_anthropic import (
     END_TURN_STOP_REASON,
@@ -37,7 +38,7 @@ def settings_that_reach_no_api() -> AnthropicSettings:
     The key and the address are empty because nothing here authenticates or
     dials: the SDK client is injected.
     """
-    return AnthropicSettings(anthropic_api_key="", anthropic_base_url="")
+    return as_handed(AnthropicSettings)(anthropic_api_key="", anthropic_base_url="")
 
 
 def a_policy_naming_the_adapters_model() -> ModelPolicy:

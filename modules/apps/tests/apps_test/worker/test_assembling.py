@@ -44,19 +44,19 @@ from argus_testkit import (
     Scenario,
     all_of,
     an_error_was_raised,
+    as_handed,
     attempting,
     calling,
     one_record_was_logged,
     the_answer_was,
     the_error_mentioned,
 )
-from codefix_agent import FixSettings, explanation_judge_policy
+from codefix_agent import explanation_judge_policy
 from core import DeclaredSettings, Holding
 from core.models import ModelPolicy, Reasoning
 from incident_memory.records import RememberedIncident
 from incident_memory.settings import IncidentMemorySettings
-from investigation_agent import InvestigationSettings
-from llm_anthropic import AnthropicProvider, AnthropicSettings, context_window_of
+from llm_anthropic import AnthropicProvider, context_window_of
 from orchestrator.walk.collaborators import Collaborators
 from postgres import Connections
 from postmortem_writing import judge_policy, postmortem_policy
@@ -121,8 +121,8 @@ def test_assembling_the_collaborators_opens_no_connection() -> None:
                               _a_write_tier_that_must_not_be_reached(),
                               None,
                               Holding(),
-                              settings=Configuration.read(),
-                              vendors=Vendors.read(),
+                              settings=Configuration.read(as_handed),
+                              vendors=Vendors.read(as_handed),
                               models=_models_that_must_not_be_asked())) \
         .then(_every_collaborator_was_supplied())
 
@@ -142,8 +142,8 @@ def test_taking_an_action_is_bound_with_every_tool_it_needs() -> None:
                               _a_write_tier_that_must_not_be_reached(),
                               None,
                               Holding(),
-                              settings=Configuration.read(),
-                              vendors=Vendors.read(),
+                              settings=Configuration.read(as_handed),
+                              vendors=Vendors.read(as_handed),
                               models=_models_that_must_not_be_asked())) \
         .then(all_of(
             _taking_an_action_needs_only(WHAT_THE_MITIGATION_NODE_SUPPLIES),
@@ -165,8 +165,8 @@ def test_the_deploy_history_is_bound_with_everything_but_the_question() -> None:
                               _a_write_tier_that_must_not_be_reached(),
                               None,
                               Holding(),
-                              settings=Configuration.read(),
-                              vendors=Vendors.read(),
+                              settings=Configuration.read(as_handed),
+                              vendors=Vendors.read(as_handed),
                               models=_models_that_must_not_be_asked())) \
         .then(
             _reading_the_deploy_history_needs_only(WHAT_THE_INVESTIGATION_NODE_ASKS)
@@ -186,8 +186,8 @@ def test_the_investigation_is_bound_with_every_channel_it_reads() -> None:
                               _a_write_tier_that_must_not_be_reached(),
                               None,
                               Holding(),
-                              settings=Configuration.read(),
-                              vendors=Vendors.read(),
+                              settings=Configuration.read(as_handed),
+                              vendors=Vendors.read(as_handed),
                               models=_models_that_must_not_be_asked())) \
         .then(
             _investigating_needs_only(WHAT_AN_INVESTIGATION_IS_GIVEN)
@@ -209,8 +209,8 @@ def test_the_investigators_change_channel_asks_each_tier_for_the_history_it_keep
         .when(
             lambda: _the_changes_read_through(
                 against(_connections_that_must_not_be_opened(), read, write,
-                        None, Holding(), settings=Configuration.read(), vendors=Vendors.read(),
-                        models=_models_that_must_not_be_asked())
+                        None, Holding(), settings=Configuration.read(as_handed),
+                        vendors=Vendors.read(as_handed), models=_models_that_must_not_be_asked())
             )
         ) \
         .then(all_of(
@@ -226,8 +226,8 @@ def test_the_postmortem_is_written_by_a_model_given_its_brief() -> None:
     # would write every postmortem from the incident alone. The write-up would
     # still arrive in the right shape and read well, which is why nothing
     # downstream of here would notice.
-    settings = Configuration.read()
-    vendors = Vendors.read()
+    settings = Configuration.read(as_handed)
+    vendors = Vendors.read(as_handed)
 
     Scenario() \
         .given(no_connections := _connections_that_must_not_be_opened()) \
@@ -329,8 +329,8 @@ def test_every_agent_is_answered_by_the_provider_the_process_chose(agent: str) -
                               _a_write_tier_that_must_not_be_reached(),
                               None,
                               Holding(),
-                              settings=Configuration.read(),
-                              vendors=Vendors.read(),
+                              settings=Configuration.read(as_handed),
+                              vendors=Vendors.read(as_handed),
                               models=models)) \
         .then(
             _answered_by(agent, models.agents)
@@ -367,8 +367,8 @@ def test_a_process_that_searches_no_memory_still_files_what_was_tried() -> None:
                                      _a_write_tier_that_must_not_be_reached(),
                                      None,
                                      Holding(),
-                                     settings=Configuration.read(),
-                                     vendors=Vendors.read(),
+                                     settings=Configuration.read(as_handed),
+                                     vendors=Vendors.read(as_handed),
                                      models=_models_that_must_not_be_asked())
         ) \
         .when(attempting(lambda: collaborators.remember_incident(_a_record()))) \
@@ -389,8 +389,8 @@ def test_the_action_a_walk_acts_for_is_held_by_the_process_holding_its_run() -> 
                                      _a_write_tier_that_must_not_be_reached(),
                                      None,
                                      holding,
-                                     settings=Configuration.read(),
-                                     vendors=Vendors.read(),
+                                     settings=Configuration.read(as_handed),
+                                     vendors=Vendors.read(as_handed),
                                      models=_models_that_must_not_be_asked())
         ) \
         .when(lambda: _the_action_held_while(collaborators, some_action_id, holding)) \
@@ -407,7 +407,9 @@ def test_a_process_that_keeps_no_memory_says_so_when_it_starts(
     Scenario() \
         .given(
             calling(lambda: caplog.set_level(logging.INFO)),
-            settings_keeping_no_memory := IncidentMemorySettings(incident_memory_enabled=False)
+            settings_keeping_no_memory := as_handed(IncidentMemorySettings)(
+                incident_memory_enabled=False
+            )
         ) \
         .when(lambda: _what_is_held_inside(the_store_for(settings_keeping_no_memory))) \
         .then(
@@ -429,9 +431,9 @@ def test_a_token_bound_reaching_past_its_models_window_is_refused_as_the_process
     # there with the answer's room on top - so a bound of the whole window leaves
     # no room for an answer. Refused where the process starts, since the other
     # place a deployment would learn it is a request refused mid-incident.
-    models = Vendors.read().model_settings
+    models = Vendors.read(as_handed).model_settings
     the_model = getattr(models, model)
-    as_read = Configuration.read()
+    as_read = Configuration.read(as_handed)
     settings = replace(as_read, **{
         declared_by: getattr(as_read, declared_by).model_copy(
             update={bound: context_window_of(the_model)})
@@ -453,14 +455,11 @@ def test_a_token_bound_reaching_past_its_models_window_is_refused_as_the_process
 def test_the_token_bounds_a_deployment_is_given_by_default_fit_their_models_windows() -> None:
     # The other half: a check that refused the bounds and models a deployment
     # ships with would stop every worker from starting, for nothing anybody set.
-    # The declared defaults, not the settings as read, which this machine's
-    # environment may set.
-    investigation_by_default = InvestigationSettings.model_construct()
-    fixes_by_default = FixSettings.model_construct()
-    models_by_default = Vendors.read().model_settings.model_copy(update={
-        field: AnthropicSettings.model_fields[field].default
-        for field in ("investigation_model", "codefix_model")
-    })
+    # The declared defaults, as each class reads them when handed nothing.
+    as_read = Configuration.read(as_handed)
+    investigation_by_default = as_read.investigation
+    fixes_by_default = as_read.fixes
+    models_by_default = Vendors.read(as_handed).model_settings
 
     Scenario() \
         .when(attempting(lambda: bounds_within_their_windows(investigation_by_default,
@@ -486,7 +485,7 @@ def _nothing_was_refused() -> Assertion[Exception | None]:
 def _vendors_reaching_two_addresses() -> Vendors:
     """The process's vendors' settings, with the agents' model and the
     grounding judge's at two different addresses."""
-    every_vendor = Vendors.read()
+    every_vendor = Vendors.read(as_handed)
 
     return replace(every_vendor, model_settings=every_vendor.model_settings.model_copy(update={
         "anthropic_base_url": WHERE_THE_AGENTS_ARE_ANSWERED,
@@ -497,7 +496,7 @@ def _vendors_reaching_two_addresses() -> Vendors:
 def _settings_with_the_judges_effort_alone() -> Configuration:
     """The process's settings, with the judges asked at an effort no other
     agent is asked at - whichever module declares each effort."""
-    settings = Configuration.read()
+    settings = Configuration.read(as_handed)
 
     return replace(settings, **{
         part.name: _with_the_judges_effort_alone(getattr(settings, part.name))
@@ -517,7 +516,7 @@ def _with_the_judges_effort_alone[S: DeclaredSettings](declared: S) -> S:
 def _vendors_with_the_judges_model_alone() -> Vendors:
     """The process's vendors' settings, with the judges on a model no other
     agent runs on."""
-    every_vendor = Vendors.read()
+    every_vendor = Vendors.read(as_handed)
 
     return replace(every_vendor, model_settings=every_vendor.model_settings.model_copy(update={
         "judge_model": THE_JUDGES_MODEL

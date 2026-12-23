@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 from apps.intent_reader import the_models_for
-from argus_testkit import Assertion, Scenario, all_of
+from argus_testkit import Assertion, Scenario, all_of, as_handed
 from core.models import ModelPolicy, Reasoning
 from llm_anthropic import AnthropicProvider, AnthropicSettings
 from message_intent.answering import answering_policy
@@ -32,10 +32,10 @@ def test_each_call_is_answered_by_the_process_s_provider_under_its_own_policy() 
     # The one place this process chooses who answers. Read off the bindings,
     # because that is the only place it can be seen: a client built over
     # another provider or under the wrong model answers in the same shape.
-    the_provider = AnthropicProvider(AnthropicSettings(anthropic_api_key="",
-                                                       anthropic_base_url=SOME_ADDRESS,
-                                                       classifying_model=SOME_CLASSIFYING_MODEL,
-                                                       answering_model=SOME_ANSWERING_MODEL))
+    the_provider = AnthropicProvider(as_handed(AnthropicSettings)(anthropic_api_key="",
+                                                                  anthropic_base_url=SOME_ADDRESS,
+                                                                  classifying_model=SOME_CLASSIFYING_MODEL,
+                                                                  answering_model=SOME_ANSWERING_MODEL))
 
     Scenario() \
         .given(
@@ -56,7 +56,7 @@ def test_each_call_is_answered_by_the_process_s_provider_under_its_own_policy() 
 def _settings_asking_with(classifying: Reasoning, answering: Reasoning) -> IntentSettings:
     """The process's settings, classifying with `classifying` and answering
     with `answering`."""
-    return IntentSettings(classifying_effort=classifying, answering_effort=answering)
+    return as_handed(IntentSettings)(classifying_effort=classifying, answering_effort=answering)
 
 
 def _the_classifying_one(holds: Assertion[Any]) -> Assertion[tuple[Any, Any]]:

@@ -16,7 +16,14 @@ from __future__ import annotations
 from typing import Protocol
 
 import pytest
-from argus_testkit import Scenario, an_error_was_raised, attempting, calling, the_answer_was
+from argus_testkit import (
+    Scenario,
+    an_error_was_raised,
+    as_handed,
+    attempting,
+    calling,
+    the_answer_was,
+)
 from log_source import LogSource, LogsUnavailable
 from log_source.target_service import TargetServiceLogSettings, target_service_logs
 from log_source_double import InMemoryLogs, LogsState
@@ -40,7 +47,7 @@ def _in_memory(state: LogsState, *, unreachable: bool = False) -> LogSource:
 
 def _target_service(state: LogsState, *, unreachable: bool = False) -> LogSource:
     return target_service_logs(
-        TargetServiceLogSettings(target_service_url=DONT_CARE_ADDRESS),
+        as_handed(TargetServiceLogSettings)(target_service_url=DONT_CARE_ADDRESS),
         get=a_service_nothing_reaches() if unreachable else a_service_holding(state.lines)
     )
 

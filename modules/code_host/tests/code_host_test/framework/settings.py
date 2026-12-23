@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from argus_testkit import as_handed
 from code_host.github import GitHubReadSettings, GitHubSettings
 
 
@@ -18,7 +19,7 @@ def some_settings(api_url: str = "https://api.github.invalid",
     transport, so a request that escaped the double would fail as a connection
     error rather than quietly succeed against something real.
     """
-    return GitHubReadSettings(
+    return as_handed(GitHubReadSettings)(
         github_api_url=api_url,
         github_repository=repository,
         github_read_token=read_token
@@ -37,7 +38,7 @@ def some_repository_settings(api_url: str = "https://api.github.invalid",
     unreachable repository makes the one request it is about - and a test that
     asks waits nothing between them.
     """
-    return GitHubSettings(
+    return as_handed(GitHubSettings)(
         github_api_url=api_url,
         github_repository=repository,
         github_token=token,

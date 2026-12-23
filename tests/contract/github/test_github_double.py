@@ -30,7 +30,7 @@ from uuid import uuid4
 
 import httpx2
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, calling
+from argus_testkit import Assertion, Scenario, all_of, as_handed, calling
 from code_host import SourceDifference
 from code_host.github import GitHubReads, GitHubReadSettings
 from core import AUTHORIZATION_HEADER, BEARER_SCHEME
@@ -279,7 +279,7 @@ def _as_read(difference: SourceDifference) -> set[tuple[str, str]]:
 def _the_code_host_at(api_url: str, repository: str, token: str) -> GitHubReads:
     """The code host's adapter as the read tier builds it, reading `repository`
     at `api_url` - GitHub's, or the double's."""
-    return GitHubReads(GitHubReadSettings(
+    return GitHubReads(as_handed(GitHubReadSettings)(
         github_api_url=api_url,
         github_repository=repository,
         github_read_token=token

@@ -76,14 +76,18 @@ following class bases across the workspace - used anywhere that ships outside
 read for itself would read what the root that started its process cannot see,
 and a test wanting another value would have to change the environment to say
 so. Where each reader is defined is allowed, with its reason, and an allowance
-that no longer reads anything is reported. And the kernel's settings declare no
-field any adapter's settings declare - a model's name or a namespace as much as
-a `SLACK_` token - since a field in both is a second place to configure the
-vendor, and one every reader of the kernel's could reach. And it says, without
-refusing anything yet, each environment variable more than one settings class
-declares, by the name pydantic-settings reads it under: each is declared once,
-by the package that owns it. A name it cannot work out it says too, rather
-than guess one.
+that no longer reads anything is reported. And no environment variable is
+declared by two settings classes, by the name pydantic-settings reads it under -
+a vendor's setting the kernel's settings declare too as much as two modules'
+own - since which one a deployment set is then a guess: each is declared once,
+by the package that owns it. A name it cannot work out is refused too, rather
+than guessed, since a check passing what it cannot read would pass anything.
+And it says, without refusing anything yet, each variable that the
+configuration a deployment is written from names and no settings class
+declares - `.env.example`, the compose files' `environment:` and each env file
+they load - unless it is listed with what reads it instead: pydantic-settings
+ignores a variable nobody declares, so a misspelt one is a setting silently left
+at its default. Said and not refused until a run of CI has shown what it finds.
 
 And it holds the kernel to the two third parties it is written in - pydantic
 and its settings - both in what it imports and in what its configuration
@@ -290,11 +294,47 @@ READS_THE_ENVIRONMENT = frozenset({"get_settings", "connect_from_env",
 # handed comes from there.
 READS_ITS_FIELDS_FROM_THE_ENVIRONMENT = "BaseSettings"
 
-# The kernel's own settings, by module and class, and the base every adapter's
-# settings are declared on: no field of the one is a field of any class built
-# on the other.
-KERNEL_SETTINGS = ("core.config", "Settings")
-ADAPTER_SETTINGS = "AdapterSettings"
+# What a deployment's environment is written from, beside the code: the example
+# every `.env` is copied from, and the compose files the stacks are stood up
+# with - whose containers' `environment:` and each env file they load
+# (`env_file:`) name variables too. Each by its path from the repository's root.
+THE_EXAMPLE_ENVIRONMENT = ".env.example"
+COMPOSE_FILES = ("docker-compose*.yml", "compose/*.yml")
+ENVIRONMENT = "environment"
+ENV_FILE = "env_file"
+ENV_FILE_PATH = "path"
+MERGE = "<<"
+COMPOSE_SUFFIXES = (".yml", ".yaml")
+
+# An env file a compose file loads that is no file of this checkout's, and why.
+NOT_CHECKED_IN = {
+    ".env": "each developer's own, copied from `.env.example`, which is read in its place"
+}
+
+# A variable the configuration names that no settings class declares, and what
+# reads it instead. Each is reported stale the day nothing names it any more or a
+# settings class declares it.
+READ_BY_ANOTHER = {
+    "ARGOCD_ACCOUNTS": "the Target Service's Argo CD stand-in, which says which account "
+                       "each token is; the Target Environment's compose file hands it on",
+    "FAKETIME_DONT_FAKE_MONOTONIC": "libfaketime, which puts the stack's postgres on the "
+                                    "stack's clock",
+    "FAKETIME_NO_CACHE": "libfaketime, which puts the stack's postgres on the stack's clock",
+    "FAKETIME_TIMESTAMP_FILE": "libfaketime, which puts the stack's postgres on the stack's "
+                               "clock",
+    "LD_PRELOAD": "the dynamic loader, which loads libfaketime into the stack's postgres",
+    "POSTGRES_DB": "the postgres image's entrypoint, which creates the database",
+    "POSTGRES_PASSWORD": "the postgres image's entrypoint, which creates its first login",
+    "POSTGRES_USER": "the postgres image's entrypoint, which creates its first login",
+    "PROMETHEUS_REPORTING_LAG_MINUTES": "the Target Service's Prometheus stand-in, which "
+                                        "reports each minute that late - held equal to "
+                                        "METRICS_REPORTING_LAG_MINUTES by `noxfile.py`",
+    "PYTHONPATH": "the interpreter in the Target Service's container, under replay",
+    "SIM_CLOCK_SPEED": "the clock the stack runs on, read by name as each process starts "
+                       "(`core.clock`), and the Target Environment's clock and stand-ins",
+    "TARGET_SERVICE_DOUBLE": "the e2e suite's driver (`tests/e2e/framework/argus.py`), "
+                             "which stages its anchor through the shop's stand-in"
+}
 
 # How pydantic-settings (2.15, `PydanticBaseEnvSettingsSource._extract_field_info`)
 # is told the variables a field is read from. By the field's name behind its
@@ -2246,38 +2286,6 @@ def the_settings_classes_in(trees: Iterable[ast.AST]) -> set[str]:
     return _the_classes_built_on(trees, READS_ITS_FIELDS_FROM_THE_ENVIRONMENT)
 
 
-def the_kernel_settings_an_adapter_declares_too(
-    sources: Mapping[str, str]
-) -> list[tuple[str, int, str]]:
-    """Every field a class built on `AdapterSettings` declares that the
-    kernel's `Settings` declares too, as the adapter's module, the line and
-    the class's field. Empty where no vendor's setting is also the kernel's.
-
-    Raises `LookupError` where the kernel's settings are not where
-    `KERNEL_SETTINGS` says - a rule that found no kernel would pass on
-    anything.
-    """
-    trees = _the_trees_of(sources)
-    module, name = KERNEL_SETTINGS
-    kernel = [node for node in ast.walk(trees.get(module, ast.Module(body=[], type_ignores=[])))
-              if isinstance(node, ast.ClassDef) and node.name == name]
-
-    if not kernel:
-        raise LookupError(f"no class [{name}] in [{module}]")
-
-    the_kernel_s = {field for cls in kernel for field, _ in _the_fields_of(cls)}
-    adapters = _the_classes_built_on(trees.values(), ADAPTER_SETTINGS)
-
-    return sorted(
-        (owner, line, f"{node.name}.{field}")
-        for owner, tree in trees.items()
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ClassDef) and node.name in adapters
-        for field, line in _the_fields_of(node)
-        if field in the_kernel_s
-    )
-
-
 def the_variables_declared_twice(
     sources: Mapping[str, str]
 ) -> dict[str, list[tuple[str, int, str]]]:
@@ -2729,12 +2737,6 @@ def _the_variables_named(
     ], set()
 
 
-def _the_fields_of(cls: ast.ClassDef) -> list[tuple[str, int]]:
-    """Each field a class declares in its own body, and the line it is on."""
-    return [(node.target.id, node.lineno) for node in cls.body
-            if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)]
-
-
 def _the_classes_built_on(trees: Iterable[ast.AST], base: str) -> set[str]:
     """Every class these modules declare on `base`, by name - directly, or on
     another such class, however many classes down, whether a base is named
@@ -2919,12 +2921,10 @@ def _the_name_referred_to(node: ast.expr) -> str | None:
 
 
 def _every_variable_is_declared_once() -> None:
-    """Says each environment variable more than one settings class declares, and
-    each name a settings class gives a variable that cannot be worked out.
-
-    Reported and never refused, until a run has shown what it finds: a gate
-    that fails the build lands only once it is known to pass.
-    """
+    """Refuses each environment variable more than one settings class declares -
+    a vendor's setting the kernel's settings declare too among them - and each
+    name a settings class gives a variable that cannot be worked out, since a
+    check passing what it cannot read would pass anything."""
     modules = _the_shipped_modules()
     sources = {module: path.read_text(encoding="utf-8") for module, path in modules.items()}
     twice = the_variables_declared_twice(sources)
@@ -2932,20 +2932,21 @@ def _every_variable_is_declared_once() -> None:
 
     if unread:
         print(
-            "report only - these settings name a variable some way the check on variables "
-            "declared twice cannot work out:\n"
+            "these settings name a variable some way the check on variables declared "
+            "twice cannot work out:\n"
             + "\n".join(
                 f"  {modules[module].relative_to(REPOSITORY).as_posix()}:{line} -> {said}"
                 for module, line, said in unread
             )
             + "\nSpell it as a string, or a string the module names at its top, on a base "
-              "the module declares or imports by name."
+              "the module declares or imports by name.",
+            file=sys.stderr
         )
+        sys.exit(1)
 
     if twice:
         print(
-            "report only - these environment variables are declared by more than one "
-            "settings class:\n"
+            "these environment variables are declared by more than one settings class:\n"
             + "\n".join(
                 f"  {variable}\n"
                 + "\n".join(
@@ -2955,14 +2956,222 @@ def _every_variable_is_declared_once() -> None:
                 for variable, where in twice.items()
             )
             + "\nEach variable is declared once, by the package that owns it; whoever else "
-              "reads it is handed it as a parameter."
+              "reads it is handed it as a parameter.",
+            file=sys.stderr
+        )
+        sys.exit(1)
+
+
+def _every_configured_variable_is_declared() -> None:
+    """Says each variable the configuration a deployment is written from names
+    and no settings class declares, unless `READ_BY_ANOTHER` says what reads it,
+    each env file a compose file loads that is not in the checkout, unless
+    `NOT_CHECKED_IN` says why, and each allowance nothing needs any more.
+
+    Reported and never refused, until a run has shown what it finds: a gate
+    that fails the build lands only once it is known to pass.
+    """
+    sources = {module: path.read_text(encoding="utf-8")
+               for module, path in _the_shipped_modules().items()}
+    configured, missing = _the_configuration()
+    undeclared = the_variables_nothing_declares(sources, configured)
+    stale = the_stale_configured_allowances(sources, configured)
+
+    if undeclared:
+        print(
+            "report only - the configuration names these variables, and no settings class "
+            "declares them:\n"
+            + "\n".join(f"  {path}:{line} -> {variable}" for path, line, variable in undeclared)
+            + "\npydantic-settings ignores a variable nobody declares: correct the name, "
+              "or say what reads it in `READ_BY_ANOTHER` in scripts/guard_layering.py."
+        )
+
+    if missing:
+        print(
+            "report only - compose files load these env files, which are not in the "
+            "checkout:\n"
+            + "\n".join(f"  {path}" for path in missing)
+            + "\nSay why in `NOT_CHECKED_IN` in scripts/guard_layering.py."
+        )
+
+    if stale:
+        print(
+            "report only - these variables are named by no configuration any more, or "
+            "are declared by a settings class:\n"
+            + "\n".join(f"  {variable}" for variable in stale)
+            + "\nTake them out of `READ_BY_ANOTHER` in scripts/guard_layering.py."
         )
 
 
+def the_variables_configured(configured: Mapping[str, str]) -> list[tuple[str, int, str]]:
+    """Each variable these configuration files name, as the file's path, the line
+    and the variable as written - a compose file, by its suffix, by what its
+    containers' `environment:` sets, and any other as an env file, by each
+    assignment in it, commented out or not: a line a deployment uncomments is
+    one it configures."""
+    return sorted(
+        (path, line, variable)
+        for path, text in configured.items()
+        for line, variable in (_the_variables_composed(text)[0]
+                               if path.endswith(COMPOSE_SUFFIXES)
+                               else _the_variables_assigned(text))
+    )
+
+
+def the_env_files_loaded_by(compose: str) -> list[str]:
+    """Each env file a compose file loads into a container (`env_file:`), as it
+    is written there."""
+    return _the_variables_composed(compose)[1]
+
+
+def the_variables_nothing_declares(
+    sources: Mapping[str, str], configured: Mapping[str, str],
+    allowed: Collection[str] = frozenset(READ_BY_ANOTHER)
+) -> list[tuple[str, int, str]]:
+    """Each variable these configuration files name that no settings class in
+    these modules declares, by the name pydantic-settings reads it under, and
+    that is not `allowed` - as the file's path, the line and the variable."""
+    declared, _ = _the_variables_declared(sources)
+
+    return [(path, line, variable)
+            for path, line, variable in the_variables_configured(configured)
+            if variable.upper() not in declared and variable.upper() not in allowed]
+
+
+def the_stale_configured_allowances(
+    sources: Mapping[str, str], configured: Mapping[str, str],
+    allowed: Collection[str] = frozenset(READ_BY_ANOTHER)
+) -> list[str]:
+    """Each variable `allowed` that none of these configuration files names any
+    more, or that a settings class in these modules now declares - an allowance
+    outliving its reason, which would let a misspelling of it pass unsaid."""
+    declared, _ = _the_variables_declared(sources)
+    named = {variable.upper() for _, _, variable in the_variables_configured(configured)}
+
+    return sorted(variable for variable in allowed
+                  if variable not in named or variable in declared)
+
+
+def _the_configuration() -> tuple[dict[str, str], list[str]]:
+    """Every configuration file of this checkout's, by its path from the root -
+    the example environment, the compose files and each env file one of them
+    loads - and each env file a compose file loads that is not in the checkout
+    and not `NOT_CHECKED_IN`."""
+    configured = {THE_EXAMPLE_ENVIRONMENT:
+                  (REPOSITORY / THE_EXAMPLE_ENVIRONMENT).read_text(encoding="utf-8")}
+    missing: set[str] = set()
+
+    for compose in sorted({path for pattern in COMPOSE_FILES
+                           for path in REPOSITORY.glob(pattern)}):
+        text = compose.read_text(encoding="utf-8")
+        configured[compose.relative_to(REPOSITORY).as_posix()] = text
+
+        for loaded in the_env_files_loaded_by(text):
+            # Compose reads a path from the directory the project was started
+            # in, which is the root for every stack here, or else from the file's.
+            found = next((candidate for candidate in (REPOSITORY / loaded, compose.parent / loaded)
+                          if candidate.is_file()), None)
+
+            if found is not None:
+                configured[found.resolve().relative_to(REPOSITORY).as_posix()] = \
+                    found.read_text(encoding="utf-8")
+            elif loaded not in NOT_CHECKED_IN:
+                missing.add(loaded)
+
+    return configured, sorted(missing)
+
+
+# An assignment in an env file - `NAME=value`, commented out with a `#` and at
+# most one space, or not.
+ASSIGNMENT = re.compile(r"^(?:#\s?)?(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=")
+
+# A key of a YAML block mapping: one word, quoted or not, then a colon ending the
+# line or followed by a space - so `NAME=http://somewhere` is no key.
+YAML_KEY = re.compile(r"""^("[^"]*"|'[^']*'|[^\s"'#][^\s:]*):(?:\s+(.*))?$""")
+YAML_ALIAS = re.compile(r"\*([^\s,\]]+)")
+YAML_ANCHOR = re.compile(r"^&(\S+)$")
+
+
+def _the_variables_assigned(text: str) -> list[tuple[int, str]]:
+    """Each variable an env file assigns, as its line and name."""
+    return [(number, match.group(1)) for number, line in enumerate(text.splitlines(), 1)
+            if (match := ASSIGNMENT.match(line))]
+
+
+def _the_variables_composed(text: str) -> tuple[list[tuple[int, str]], list[str]]:
+    """Each variable a compose file sets in a container's environment, as its
+    line and name, and each env file it loads, as written.
+
+    Read as the block YAML compose files are written in, by indentation - no
+    YAML library is a dependency of this workspace. A container's
+    `environment:` is a mapping or a list of `NAME=value`, written out or
+    merged in from an anchor (`environment: *addresses`, `<<: *addresses`); a
+    variable an anchor holds is said on the anchor's line. `env_file:` is a
+    path, a list of paths or a list of `path:` entries.
+    """
+    # Each open key, as its indentation, its name and the anchor it defines.
+    open_keys: list[tuple[int, str, str | None]] = []
+    variables: set[tuple[int, str]] = set()
+    anchored: dict[str, list[tuple[int, str]]] = {}
+    merged: list[str] = []
+    loaded: list[str] = []
+
+    for number, line in enumerate(text.splitlines(), 1):
+        said = line.strip()
+
+        if not said or said.startswith("#"):
+            continue
+
+        indent = len(line) - len(line.lstrip(" "))
+        item = said == "-" or said.startswith("- ")
+
+        while open_keys and (open_keys[-1][0] > indent
+                             or (open_keys[-1][0] == indent and not item)):
+            open_keys.pop()
+
+        parent, anchor = (open_keys[-1][1], open_keys[-1][2]) if open_keys else ("", None)
+        content = said[1:].strip() if item else said
+        key = YAML_KEY.match(content)
+        name = key.group(1).strip("'\"") if key else None
+        value = (key.group(2) or "").strip() if key else content
+
+        variable: str | None = None
+
+        if item and key is None:
+            variable = content.split("=", 1)[0].strip("'\" ")
+        elif not item and name is not None and name != MERGE:
+            variable = name
+
+        if variable and parent == ENVIRONMENT:
+            variables.add((number, variable))
+
+        if variable and anchor is not None:
+            anchored.setdefault(anchor, []).append((number, variable))
+
+        if (parent == ENVIRONMENT and name == MERGE) or name == ENVIRONMENT:
+            merged.extend(YAML_ALIAS.findall(value))
+
+        if parent == ENV_FILE and item:
+            loaded.append(value if name == ENV_FILE_PATH else content.strip("'\" "))
+        elif name == ENV_FILE and value:
+            loaded.extend(path.strip("'\" ") for path in value.strip("[]").split(",")
+                          if path.strip())
+
+        if key is not None:
+            defined = YAML_ANCHOR.match(value)
+            open_keys.append((indent + 2 if item else indent, name or "",
+                              defined.group(1) if defined else None))
+
+    for alias in merged:
+        variables.update(anchored.get(alias, []))
+
+    return sorted(variables), loaded
+
+
+
 def _only_a_root_reads_the_environment() -> None:
-    """Refuses a shipped module outside `apps` that reads the environment, a
-    vendor's setting the kernel's settings declare too, and an allowance to
-    read the environment that nothing uses any more."""
+    """Refuses a shipped module outside `apps` that reads the environment, and an
+    allowance to read the environment that nothing uses any more."""
     modules = _the_shipped_modules()
     sources = {module: path.read_text(encoding="utf-8") for module, path in modules.items()}
     read = the_environment_read_outside_a_root(sources)
@@ -2977,20 +3186,6 @@ def _only_a_root_reads_the_environment() -> None:
             )
             + f"\nOnly a root, in `{APPS}`, reads the environment; take what it read as "
               "a parameter, and let the root hand it over.",
-            file=sys.stderr
-        )
-        sys.exit(1)
-
-    declared_twice = the_kernel_settings_an_adapter_declares_too(sources)
-
-    if declared_twice:
-        print(
-            "these vendors' settings declare a field the kernel's settings declare too:\n"
-            + "\n".join(
-                f"  {modules[module].relative_to(REPOSITORY).as_posix()}:{line} -> {field}"
-                for module, line, field in declared_twice
-            )
-            + "\nA vendor's setting is its adapter's alone; take it out of `Settings`.",
             file=sys.stderr
         )
         sys.exit(1)
@@ -3058,10 +3253,11 @@ def main() -> None:
     no port carries its vendor's shape unexplained, the kernel installs its own
     two third parties alone, the walk reaches no unfenced store, only the walk
     admits, only the write tier writes, every root imports what its process
-    installs and only a root reads the environment - then says, without
-    refusing anything, each environment variable more than one settings class
-    declares and each name of one it cannot work out - then checks every root
-    asks for the clock first, and runs every contract.
+    installs, only a root reads the environment and every environment variable
+    is declared by one settings class alone, by a name it can work out - then
+    says, without refusing anything, each variable the configuration names and
+    no settings class declares - then checks every root asks for the clock
+    first, and runs every contract.
 
     Those are checked before import-linter rather than after, because
     import-linter exits the process with its own status and anything after it
@@ -3092,6 +3288,7 @@ def main() -> None:
     _every_root_imports_what_its_process_installs(whole)
     _only_a_root_reads_the_environment()
     _every_variable_is_declared_once()
+    _every_configured_variable_is_declared()
     _every_root_reads_the_clock_first()
     # This repository's contracts by path: left to find its own, import-linter
     # reads the working directory's. With the packages already shown to be this

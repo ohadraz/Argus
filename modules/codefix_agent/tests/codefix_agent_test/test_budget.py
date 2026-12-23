@@ -17,12 +17,12 @@ from argus_testkit import (
     Scenario,
     all_of,
     an_error_was_raised,
+    as_handed,
     attempting,
     the_error_mentioned,
 )
 from codefix_agent.budget import FixSettings
 from pydantic import ValidationError
-from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 
 # Each bound as `FixSettings` declares it, mirrored rather than read off the
 # field: where the line is drawn is the claim.
@@ -55,7 +55,7 @@ def test_a_bound_beyond_its_limit_is_refused(field: str, beyond_its_bound: float
         ) \
         .when(
             attempting(
-                lambda: _FixSettingsAsHanded.model_validate({field: beyond_its_bound})
+                lambda: as_handed(FixSettings).model_validate({field: beyond_its_bound})
             )
         ) \
         .then(
@@ -86,27 +86,11 @@ def test_a_bound_at_the_edge_of_its_limit_is_kept(field: str, at_its_edge: float
             at_its_edge
         ) \
         .when(
-            lambda: _FixSettingsAsHanded.model_validate({field: at_its_edge})
+            lambda: as_handed(FixSettings).model_validate({field: at_its_edge})
         ) \
         .then(
             _it_kept(field, at_its_edge)
         )
-
-
-class _FixSettingsAsHanded(FixSettings):
-    """`FixSettings`, reading what a case hands over and nothing else."""
-
-    @classmethod
-    def settings_customise_sources(cls,
-                                   settings_cls: type[BaseSettings],
-                                   init_settings: PydanticBaseSettingsSource,
-                                   env_settings: PydanticBaseSettingsSource,
-                                   dotenv_settings: PydanticBaseSettingsSource,
-                                   file_secret_settings: PydanticBaseSettingsSource
-                                   ) -> tuple[PydanticBaseSettingsSource, ...]:
-        """What is handed over, and never the process's environment or a
-        `.env`: every field a case does not name is its declared default."""
-        return (init_settings,)
 
 
 def _it_kept(field: str, expected: float) -> Assertion[FixSettings]:

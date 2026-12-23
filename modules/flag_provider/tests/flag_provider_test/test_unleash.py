@@ -42,6 +42,7 @@ from argus_testkit import (
     Scenario,
     all_of,
     an_error_was_raised,
+    as_handed,
     attempting,
     dont_care_sleep,
     one_record_was_logged,
@@ -307,7 +308,7 @@ def _as_the_provider_dates(moment: datetime) -> str:
 def _settings(actor: str = SOME_ARGUS_ACTOR,
               environment: str = SOME_ENVIRONMENT) -> UnleashSettings:
     """Every field named, so a developer's own environment reaches no case."""
-    return UnleashSettings(
+    return as_handed(UnleashSettings)(
         base_url=DONT_CARE_BASE_URL,
         frontend_token=SOME_FRONTEND_TOKEN,
         admin_token=SOME_ADMIN_TOKEN,
@@ -335,8 +336,8 @@ def _unleash_over(provider: _Provider,
 
 def _frontend_over(provider: _Provider) -> UnleashFrontend:
     return UnleashFrontend(
-        UnleashFrontendSettings(base_url=DONT_CARE_BASE_URL,
-                                frontend_token=SOME_FRONTEND_TOKEN),
+        as_handed(UnleashFrontendSettings)(base_url=DONT_CARE_BASE_URL,
+                                           frontend_token=SOME_FRONTEND_TOKEN),
         transport=httpx2.MockTransport(provider)
     )
 
@@ -1579,14 +1580,14 @@ def test_the_provider_is_configured_by_the_variables_it_always_was(tmp_path: Pat
         .when(lambda: (_settings_read_from(an_env_file).model_dump(),
                        _frontend_settings_read_from(an_env_file).model_dump())) \
         .then(the_answer_was((
-            UnleashSettings(base_url=some_base_url,
-                            frontend_token=some_frontend_token,
-                            admin_token=some_admin_token,
-                            project=some_project,
-                            environment=some_environment,
-                            actor=some_actor).model_dump(),
-            UnleashFrontendSettings(base_url=some_base_url,
-                                    frontend_token=some_frontend_token).model_dump()
+            as_handed(UnleashSettings)(base_url=some_base_url,
+                                       frontend_token=some_frontend_token,
+                                       admin_token=some_admin_token,
+                                       project=some_project,
+                                       environment=some_environment,
+                                       actor=some_actor).model_dump(),
+            as_handed(UnleashFrontendSettings)(base_url=some_base_url,
+                                               frontend_token=some_frontend_token).model_dump()
         )))
 
 

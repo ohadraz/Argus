@@ -25,7 +25,7 @@ from uuid import uuid4
 
 import httpx2
 import pytest
-from argus_testkit import Assertion, Scenario, all_of
+from argus_testkit import Assertion, Scenario, all_of, as_handed
 from chat_platform import Line, Offer, Posted
 from chat_platform.slack import Slack, SlackSettings
 from core.models import a_chat_message
@@ -258,8 +258,8 @@ def _the_double_naming_somebody() -> str | None:
 
 
 def _the_platform_at(token: str, base_url: str) -> Slack:
-    return Slack(SlackSettings(slack_bot_token=token, slack_base_url=base_url,
-                               slack_signing_secret=""),
+    return Slack(as_handed(SlackSettings)(slack_bot_token=token, slack_base_url=base_url,
+                                          slack_signing_secret=""),
                  client_of=WebClient, clock=lambda: datetime.now(UTC))
 
 

@@ -24,6 +24,7 @@ from argus_testkit.logs import Captured, one_record_was_logged
 from argus_testkit.ports import a_free_port
 from argus_testkit.scenario import Scenario, attempting, calling
 from argus_testkit.serving import InTurn
+from argus_testkit.settings import as_handed
 
 __all__ = [
     "Assertion",
@@ -36,6 +37,7 @@ __all__ = [
     "a_sleep_that_ends_the_loop",
     "all_of",
     "an_error_was_raised",
+    "as_handed",
     "at_least",
     "attempting",
     "calling",

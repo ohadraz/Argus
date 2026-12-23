@@ -15,12 +15,12 @@ from argus_testkit import (
     Scenario,
     all_of,
     an_error_was_raised,
+    as_handed,
     attempting,
     the_error_mentioned,
 )
 from postmortem_writing import PostmortemSettings
 from pydantic import ValidationError
-from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 
 # The wait's bound as `PostmortemSettings` declares it, mirrored rather than
 # read off the field: where the line is drawn is the claim.
@@ -37,7 +37,7 @@ def test_a_negative_wait_for_the_relay_is_rejected() -> None:
         ) \
         .when(
             attempting(
-                lambda: _PostmortemSettingsAsHanded(
+                lambda: as_handed(PostmortemSettings)(
                     postmortem_waits_for_the_relay_seconds=a_wait_that_ends_before_it_starts
                 )
             )
@@ -59,29 +59,13 @@ def test_a_wait_of_nothing_for_the_relay_is_accepted() -> None:
             no_wait_at_all := THE_WAIT_FLOOR
         ) \
         .when(
-            lambda: _PostmortemSettingsAsHanded(
+            lambda: as_handed(PostmortemSettings)(
                 postmortem_waits_for_the_relay_seconds=no_wait_at_all
             )
         ) \
         .then(
             _the_wait_was_kept_as(no_wait_at_all)
         )
-
-
-class _PostmortemSettingsAsHanded(PostmortemSettings):
-    """`PostmortemSettings`, reading what a case hands over and nothing else."""
-
-    @classmethod
-    def settings_customise_sources(cls,
-                                   settings_cls: type[BaseSettings],
-                                   init_settings: PydanticBaseSettingsSource,
-                                   env_settings: PydanticBaseSettingsSource,
-                                   dotenv_settings: PydanticBaseSettingsSource,
-                                   file_secret_settings: PydanticBaseSettingsSource
-                                   ) -> tuple[PydanticBaseSettingsSource, ...]:
-        """What is handed over, and never the process's environment or a
-        `.env`: every field a case does not name is its declared default."""
-        return (init_settings,)
 
 
 def _the_wait_was_kept_as(expected: float) -> Assertion[PostmortemSettings]:

@@ -21,6 +21,7 @@ from typing import Any
 from unittest.mock import create_autospec
 
 import pytest
+from argus_testkit import as_handed
 from argus_testkit.assertions import Assertion, all_of, an_error_was_raised
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting
@@ -930,4 +931,4 @@ def some_settings(source_paths: str = "") -> Settings:
     """The repository's settings, which this tool shares with substring
     search - so a file one channel will not answer from is a file the other
     will not either."""
-    return Settings(service_source_paths=source_paths)
+    return as_handed(Settings)(service_source_paths=source_paths)

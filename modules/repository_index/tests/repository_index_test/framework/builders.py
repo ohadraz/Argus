@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from unittest.mock import Mock, create_autospec
 
+from argus_testkit import as_handed
 from core.embedding import Fits
 from repository_index.building import IndexSettings
 
@@ -62,7 +63,7 @@ def fits_in_weighing(lines: int, heavy: str, as_lines: int) -> Fits:
 
 
 def some_build_settings(embedding_model: str = SOME_EMBEDDING_MODEL) -> IndexSettings:
-    return IndexSettings(
+    return as_handed(IndexSettings)(
         repository_index_collection=DONT_CARE_COLLECTION,
         repository_index_embedding_model=embedding_model,
         repository_index_max_lines=SOME_MAX_LINES,

@@ -23,7 +23,7 @@ from unittest.mock import create_autospec
 
 import httpx2
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
+from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, as_handed, attempting
 from code_host import RepositoryUnreadable
 from code_host.github import GitHubReadSettings
 from code_host.github.reading import the_source_at
@@ -199,7 +199,7 @@ def _some_settings(
     repository: str = "dont-care/dont-care",
     read_token: str = "ghp_dont-care-read-token"
 ) -> GitHubReadSettings:
-    return GitHubReadSettings(
+    return as_handed(GitHubReadSettings)(
         github_api_url=api_url,
         github_repository=repository,
         github_read_token=read_token

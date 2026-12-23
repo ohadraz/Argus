@@ -31,6 +31,7 @@ from argus_testkit import (
     a_factory_that_must_not_be_called,
     all_of,
     an_error_was_raised,
+    as_handed,
     attempting,
     nothing_was_collected,
     one_record_was_logged,
@@ -175,9 +176,9 @@ def _settings_with(bot_token: str, signing_secret: str = "dont care") -> SlackSe
     address is ever dialled."""
     dont_care_base_url = ""
 
-    return SlackSettings(slack_bot_token=bot_token,
-                         slack_base_url=dont_care_base_url,
-                         slack_signing_secret=signing_secret)
+    return as_handed(SlackSettings)(slack_bot_token=bot_token,
+                                    slack_base_url=dont_care_base_url,
+                                    slack_signing_secret=signing_secret)
 
 
 def _signed_by(secret: str, at: datetime, body: bytes) -> dict[str, str]:
@@ -268,9 +269,9 @@ def test_a_fresh_checkout_believes_no_delivery_from_slack() -> None:
 # Both channels Argus posts to, each with the one keyword that configures it.
 for_each_slack_channel = pytest.mark.parametrize(("field", "configured_with"), [
     ("slack_war_room_channel",
-     lambda channel: SlackSettings(slack_war_room_channel=channel)),
+     lambda channel: as_handed(SlackSettings)(slack_war_room_channel=channel)),
     ("slack_postmortem_channel",
-     lambda channel: SlackSettings(slack_postmortem_channel=channel))
+     lambda channel: as_handed(SlackSettings)(slack_postmortem_channel=channel))
 ], ids=["war-room", "postmortem"])
 
 

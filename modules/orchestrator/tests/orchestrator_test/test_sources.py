@@ -31,6 +31,7 @@ from argus_testkit import (
     Scenario,
     all_of,
     an_error_was_raised,
+    as_handed,
     attempting,
     one_record_was_logged,
     the_answer_was,
@@ -46,7 +47,6 @@ from pay_band_source import PayBandsByTitle, PayBandsUnavailable
 from postgres import Connections
 from postmortem_writing import Sources
 from pydantic import ValidationError
-from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 from read_mcp_client import ReadTier
 
 DONT_CARE_START = datetime(2026, 9, 2, 11, 0, tzinfo=UTC)
@@ -275,7 +275,7 @@ def test_a_reporting_currency_is_held_as_argus_spells_a_currency() -> None:
             some_currency_configured_upper_case := some_currency.upper()
         ) \
         .when(
-            lambda: _CostSettingsAsHanded(
+            lambda: as_handed(CostSettings)(
                 reporting_currency=some_currency_configured_upper_case
             ).reporting_currency
         ) \
@@ -294,7 +294,7 @@ def test_a_working_year_of_no_hours_is_refused() -> None:
         ) \
         .when(
             attempting(
-                lambda: _CostSettingsAsHanded(working_hours_a_year=a_year_of_no_hours)
+                lambda: as_handed(CostSettings)(working_hours_a_year=a_year_of_no_hours)
             )
         ) \
         .then(
@@ -315,37 +315,19 @@ def test_the_shortest_working_year_above_none_is_kept() -> None:
             the_shortest_year := math.nextafter(THE_WORKING_YEAR_FLOOR, math.inf)
         ) \
         .when(
-            lambda: _CostSettingsAsHanded(working_hours_a_year=the_shortest_year
-                                          ).working_hours_a_year
+            lambda: as_handed(CostSettings)(working_hours_a_year=the_shortest_year
+                                            ).working_hours_a_year
         ) \
         .then(
             the_answer_was(the_shortest_year)
         )
 
 
-class _CostSettingsAsHanded(CostSettings):
-    """`CostSettings`, reading what a case hands over and nothing else - never
-    the environment the suite runs in or a developer's `.env`, either of which
-    could hold a value for a field the case does not name."""
-
-    @classmethod
-    def settings_customise_sources(cls,
-                                   settings_cls: type[BaseSettings],
-                                   init_settings: PydanticBaseSettingsSource,
-                                   env_settings: PydanticBaseSettingsSource,
-                                   dotenv_settings: PydanticBaseSettingsSource,
-                                   file_secret_settings: PydanticBaseSettingsSource
-                                   ) -> tuple[PydanticBaseSettingsSource, ...]:
-        """What is handed over, and never the process's environment or a
-        `.env`: every field a case does not name is its declared default."""
-        return (init_settings,)
-
-
 def _the_sources_over(session: McpClient) -> Sources:
     """Every source, the read tier among them over `session`, and every vendor
     read one that must not be made."""
     return the_real_sources(
-        _CostSettingsAsHanded(), _connections_that_must_not_be_opened(), ReadTier(session),
+        as_handed(CostSettings)(), _connections_that_must_not_be_opened(), ReadTier(session),
         DONT_CARE_THRESHOLDS,
         metrics_window_minutes=SOME_SERVED_WINDOW_IN_MINUTES,
         metrics_reporting_lag_minutes=DONT_CARE_REPORTING_LAG_IN_MINUTES,
@@ -362,7 +344,7 @@ def _the_sources_whose_bands_cannot_be_read() -> Sources:
         raise PayBandsUnavailable(SOME_FAILURE)
 
     return the_real_sources(
-        _CostSettingsAsHanded(),
+        as_handed(CostSettings)(),
         _connections_that_must_not_be_opened(),
         ReadTier(_a_session_that_remembers_what_it_was_asked()),
         DONT_CARE_THRESHOLDS,

@@ -14,6 +14,7 @@ from datetime import datetime
 from typing import Final
 
 import httpx2
+from argus_testkit import as_handed
 from fastapi.testclient import TestClient
 from flag_provider.unleash import UnleashFrontendSettings, UnleashSettings
 from flag_provider_double import ProviderState
@@ -31,7 +32,7 @@ def unleash_settings(state: ProviderState, argus_actor: str | None) -> UnleashSe
     environment, and recognising `argus_actor` as Argus's - none, where it is
     `None`. Every field named, so a developer's own environment reaches no
     case."""
-    return UnleashSettings(
+    return as_handed(UnleashSettings)(
         base_url=_BASE_URL,
         frontend_token=_FRONTEND_TOKEN,
         admin_token=_ADMIN_TOKEN,
@@ -43,7 +44,7 @@ def unleash_settings(state: ProviderState, argus_actor: str | None) -> UnleashSe
 
 def unleash_frontend_settings() -> UnleashFrontendSettings:
     """The read adapter's settings, addressing this stand-in."""
-    return UnleashFrontendSettings(base_url=_BASE_URL, frontend_token=_FRONTEND_TOKEN)
+    return as_handed(UnleashFrontendSettings)(base_url=_BASE_URL, frontend_token=_FRONTEND_TOKEN)
 
 
 def unleash_holding(state: ProviderState,

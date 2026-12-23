@@ -34,6 +34,7 @@ from argus_testkit import (
     Scenario,
     all_of,
     an_error_was_raised,
+    as_handed,
     attempting,
     calling,
     one_record_was_logged,
@@ -272,7 +273,7 @@ def _argo_cd_over(platform: Any,
     as a connection error rather than reach anything real.
     """
     return ArgoCdClient(
-        ArgoCdSettings(
+        as_handed(ArgoCdSettings)(
             argocd_base_url=DONT_CARE_BASE_URL,
             argocd_auth_token=auth_token,
             argocd_actor=argus,
@@ -299,7 +300,7 @@ def _argo_cd_reads_over(platform: Any,
     """The read tier's adapter, configured as `_argo_cd_over`'s client is for the routes
     a read asks, and reaching only `platform`."""
     return ArgoCdReads(
-        ArgoCdReadSettings(
+        as_handed(ArgoCdReadSettings)(
             argocd_base_url=DONT_CARE_BASE_URL,
             argocd_read_token=read_token,
             argocd_actor=argus,

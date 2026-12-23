@@ -31,6 +31,7 @@ from argus_testkit import (
     Scenario,
     a_factory_that_must_not_be_called,
     all_of,
+    as_handed,
     attempting,
     nothing_was_collected,
 )
@@ -352,8 +353,8 @@ def _settings_with(api_key: str) -> StripeSettings:
     """
     dont_care_base_url = ""
 
-    return StripeSettings(stripe_api_key=api_key,
-                          stripe_base_url=dont_care_base_url)
+    return as_handed(StripeSettings)(stripe_api_key=api_key,
+                                     stripe_base_url=dont_care_base_url)
 
 
 def _an_http_client() -> Any:
