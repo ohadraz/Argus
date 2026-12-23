@@ -25,7 +25,6 @@ from datetime import timedelta
 from os import getpid
 from typing import Final
 
-import psycopg
 from core import Fence, Holding, SettingsSlice, said_with_its_type, utc_now, was_lost
 from core.events import StatusChanged, publish
 from core.models import IncidentStatus
@@ -42,7 +41,7 @@ from incident_record import (
 )
 from opentelemetry import baggage, context
 from opentelemetry.trace import Tracer
-from postgres import Connections, fence
+from postgres import Connections, StoreError, StoreUnavailable, UnitOfWork, atomic, fence
 from pydantic import BaseModel, ConfigDict
 
 from orchestrator.later_tries import A_LATER_TRY_MAY_PASS
@@ -124,7 +123,7 @@ def _the_claim_kept_alive(held: Run,
     another walk's name because both were live together.
 
     On its own connection and in its own thread: the connection this worker
-    claims with belongs to the caller, and a psycopg connection is not two
+    claims with belongs to the caller, and a database connection is not two
     threads' to share. How it renews is `keep_renewing`'s.
     """
     stop = threading.Event()
@@ -141,7 +140,7 @@ def _the_claim_kept_alive(held: Run,
         renewing.join(timeout=between_renewals(lease))
 
 
-def take_one_run(conn: psycopg.Connection,
+def take_one_run(work: UnitOfWork,
                  claimed_by: str,
                  lease: timedelta,
                  walk: Walk,
@@ -226,12 +225,12 @@ def take_one_run(conn: psycopg.Connection,
     nothing written after it. `holding` is the process's own where the walk's
     connections are fenced by it, and nobody's otherwise.
     """
-    claimed = run_queue_on(conn).claim(claimed_by, lease)
+    claimed = run_queue_on(work).claim(claimed_by, lease)
     # At once, and whether or not there was a run to take: a claim nobody else
     # can see yet is a run a second worker takes as well, and an empty claim
     # left open would hold this connection's transaction across the wait for
     # the next one.
-    conn.commit()
+    work.commit()
 
     if claimed is None:
         return False
@@ -243,7 +242,7 @@ def take_one_run(conn: psycopg.Connection,
     # may get past is requeued on any other.
     last_try = claimed.retries + 1 >= trying_again.attempts
 
-    # Read on a connection of its own, so that `conn` is the claim's, the
+    # Read on a connection of its own, so that `work` is the claim's, the
     # fence's and the settling's alone.
     with connections() as reading:
         kept = incident_reads_on(reading).trace_context(claimed.incident_id)
@@ -254,7 +253,7 @@ def take_one_run(conn: psycopg.Connection,
                                    RUN_SPAN, tracer=tracer) as span,
         _the_run_in_the_baggage(claimed.id),
         held_by.of(held, last_try=last_try),
-        _fenced(conn, held)
+        _fenced(work, held)
     ):
         span.set_attribute(ARGUS_RUN_ID, claimed.id)
         logger.info("run claimed", extra={"worker": claimed_by})
@@ -277,14 +276,14 @@ def take_one_run(conn: psycopg.Connection,
             if was_lost(failure):
                 _the_run_was_lost()
             elif isinstance(failure, A_LATER_TRY_MAY_PASS) and not last_try:
-                _requeue_to_try_again(conn, claimed, failure, trying_again,
+                _requeue_to_try_again(work, claimed, failure, trying_again,
                                       though_withdrawn=putting_back)
             else:
                 logger.exception("run failed")
-                _settle_the_failure(conn, claimed, failure, unwind, ended_by_a_person,
+                _settle_the_failure(work, claimed, failure, unwind, ended_by_a_person,
                                     connections)
         else:
-            if _settled_as_finished(conn, claimed):
+            if _settled_as_finished(work, claimed):
                 logger.info("run finished")
             else:
                 _the_run_was_lost()
@@ -293,18 +292,18 @@ def take_one_run(conn: psycopg.Connection,
 
 
 @contextmanager
-def _fenced(conn: psycopg.Connection, held: Fence) -> Generator[None]:
-    """`conn` writes for `held` while the run is worked, and for nothing after -
+def _fenced(work: UnitOfWork, held: Fence) -> Generator[None]:
+    """`work` writes for `held` while the run is worked, and for nothing after -
     however the run ended, its being lost included."""
-    fence(conn, held)
+    fence(work, held)
 
     try:
         yield
     finally:
-        fence(conn, None)
+        fence(work, None)
 
 
-def _requeue_to_try_again(conn: psycopg.Connection,
+def _requeue_to_try_again(work: UnitOfWork,
                           held: Run,
                           failure: Exception,
                           trying_again: TryingAgain,
@@ -313,18 +312,18 @@ def _requeue_to_try_again(conn: psycopg.Connection,
     """Requeues a run to be tried again, committed - or, where the run
     was taken back, does nothing and says so. Its wait is kept though the
     incident is withdrawn where `though_withdrawn`."""
-    if not run_queue_on(conn).try_again_later(held, trying_again.wait_after(held.retries),
+    if not run_queue_on(work).try_again_later(held, trying_again.wait_after(held.retries),
                                               though_withdrawn=though_withdrawn):
-        conn.rollback()
+        work.rollback()
         _the_run_was_lost()
         return
 
-    conn.commit()
+    work.commit()
     logger.warning("run requeued to try again", extra={"retries": held.retries + 1},
                    exc_info=failure)
 
 
-def _settle_the_failure(conn: psycopg.Connection,
+def _settle_the_failure(work: UnitOfWork,
                         held: Run,
                         failure: Exception,
                         unwind: Unwind,
@@ -349,7 +348,7 @@ def _settle_the_failure(conn: psycopg.Connection,
             _the_run_was_lost()
             return
 
-    if not _settled_as_failed(conn, held, failure):
+    if not _settled_as_failed(work, held, failure):
         _the_run_was_lost()
 
 
@@ -381,7 +380,7 @@ def _to_be_put_back(connections: Connections, incident_id: str) -> bool:
     return True
 
 
-def _settled_as_failed(conn: psycopg.Connection,
+def _settled_as_failed(work: UnitOfWork,
                        held: Run,
                        failure: Exception) -> bool:
     """Settles a run whose walk failed, and answers whether this claim still
@@ -396,23 +395,23 @@ def _settled_as_failed(conn: psycopg.Connection,
 
     Where the run was taken back, none of it is written: the incident is
     another walk's now, and failing it, escalating it or settling its claims
-    from here would end that walk part-way through. The fence on `conn` is
+    from here would end that walk part-way through. The fence on `work` is
     what says so, refusing the first write; the run's failure is written only
     for the claim that holds it, as a second guard.
     """
     try:
-        with conn.transaction() as settling:
-            run_queue_on(conn).settle_claims(held.incident_id)
-            _the_incident_needs_a_person(conn, held.incident_id, failure)
+        with atomic(work) as settling:
+            run_queue_on(work).settle_claims(held.incident_id)
+            _the_incident_needs_a_person(work, held.incident_id, failure)
             # After the escalation, which refuses an incident a person ended:
             # a withdrawal landing before it is then seen by this write, which
             # asks the incident's status itself.
-            _no_longer_open_once_settled(conn, held.incident_id)
-            settled = run_queue_on(conn).fail(held, said_with_its_type(failure))
+            _no_longer_open_once_settled(work, held.incident_id)
+            settled = run_queue_on(work).fail(held, said_with_its_type(failure))
 
             if not settled:
-                raise psycopg.Rollback(settling)
-    except psycopg.Error as refused:
+                settling.abandon()
+    except StoreError as refused:
         if not was_lost(refused):
             raise
 
@@ -421,7 +420,7 @@ def _settled_as_failed(conn: psycopg.Connection,
     return settled
 
 
-def _settled_as_finished(conn: psycopg.Connection, held: Run) -> bool:
+def _settled_as_finished(work: UnitOfWork, held: Run) -> bool:
     """Settles a run walked to its end, and answers whether this claim still
     held it to settle - in one commit, or in none where it was taken back.
 
@@ -430,14 +429,14 @@ def _settled_as_finished(conn: psycopg.Connection, held: Run) -> bool:
     unwound, never walked, and finished with the dead worker's claim still open.
     """
     try:
-        with conn.transaction() as settling:
-            run_queue_on(conn).settle_claims(held.incident_id)
-            _no_longer_open_once_settled(conn, held.incident_id)
-            settled = run_queue_on(conn).finish(held)
+        with atomic(work) as settling:
+            run_queue_on(work).settle_claims(held.incident_id)
+            _no_longer_open_once_settled(work, held.incident_id)
+            settled = run_queue_on(work).finish(held)
 
             if not settled:
-                raise psycopg.Rollback(settling)
-    except psycopg.Error as refused:
+                settling.abandon()
+    except StoreError as refused:
         if not was_lost(refused):
             raise
 
@@ -446,7 +445,7 @@ def _settled_as_finished(conn: psycopg.Connection, held: Run) -> bool:
     return settled
 
 
-def _no_longer_open_once_settled(conn: psycopg.Connection, incident_id: str) -> None:
+def _no_longer_open_once_settled(work: UnitOfWork, incident_id: str) -> None:
     """The incident's changes that stop being open on their subjects once its
     run settles, finished or failed (spec §11.1).
 
@@ -458,9 +457,9 @@ def _no_longer_open_once_settled(conn: psycopg.Connection, incident_id: str) -> 
     asked in the write, not read before it. Committing is the settling's.
     """
     at = utc_now()
-    run_queue_on(conn).no_longer_open(incident_id, at,
+    run_queue_on(work).no_longer_open(incident_id, at,
                                       which=NoLongerOpen.KINDS_WITH_NO_WAY_BACK)
-    run_queue_on(conn).no_longer_open(incident_id, at,
+    run_queue_on(work).no_longer_open(incident_id, at,
                                       which=NoLongerOpen.ROWS_OF_A_WITHDRAWN_INCIDENT)
 
 
@@ -481,7 +480,7 @@ def _the_run_in_the_baggage(run_id: str) -> Generator[None]:
         context.detach(named)
 
 
-def _the_incident_needs_a_person(conn: psycopg.Connection,
+def _the_incident_needs_a_person(work: UnitOfWork,
                                  incident_id: str,
                                  failure: Exception) -> None:
     """Moves an incident whose walk stopped to `escalated`, and says why.
@@ -528,15 +527,15 @@ def _the_incident_needs_a_person(conn: psycopg.Connection,
     that reason: whether there is anything to say is its answer.
     """
     try:
-        with conn.transaction():
+        with atomic(work):
             narrating = StatusChanged(incident_id=incident_id,
                                       to_status=IncidentStatus.ESCALATED,
                                       detail=f"the walk stopped without finishing: "
                                              f"{said_with_its_type(failure)}")
-            escalated = run_queue_on(conn).escalate_unless_ended(incident_id, at=narrating.at)
+            escalated = run_queue_on(work).escalate_unless_ended(incident_id, at=narrating.at)
 
             if escalated:
-                publish(narrating, events_into_connection(conn))
+                publish(narrating, events_into_connection(work))
     except Exception:
         logger.exception("incident could not be marked escalated after its run failed")
 
@@ -614,7 +613,7 @@ def work_forever(connections: Connections,
     does; a run it had claimed is taken back when its lease runs out, as
     from any worker that stopped answering for one. A warning, because nobody has to
     act. Only the database failing to answer for now
-    (`psycopg.OperationalError`, which a deadlock and a lost connection both
+    (`StoreUnavailable`, which a deadlock and a lost connection both
     are): anything else is a fault, and ends the process where somebody will
     see it.
 
@@ -629,13 +628,13 @@ def work_forever(connections: Connections,
 
     while True:
         try:
-            with connections() as conn:
+            with connections() as work:
                 while True:
-                    if not take_one_run(conn, me, lease, walk, unwind, ended_by_a_person,
+                    if not take_one_run(work, me, lease, walk, unwind, ended_by_a_person,
                                         connections, holding=holding,
                                         trying_again=trying_again):
                         sleep(idle_wait)
-        except psycopg.OperationalError:
+        except StoreUnavailable:
             logger.warning("taking a run failed", exc_info=True)
 
         sleep(idle_wait)

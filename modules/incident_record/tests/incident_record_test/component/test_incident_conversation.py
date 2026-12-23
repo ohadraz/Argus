@@ -12,7 +12,7 @@ connections, the role opens nothing until asked.
 from __future__ import annotations
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting, calling
+from argus_testkit import Assertion, Scenario, all_of, attempting, calling
 from core import new_id
 from core.events import (
     MessageUnderstood,
@@ -23,7 +23,7 @@ from core.events import (
 )
 from core.models import IncidentStatus, Meaning, OfferedEnding
 from incident_record import incident_conversation_over, incident_reads_over
-from postgres import connect_from_env
+from postgres import StoreError, connect_from_env
 from psycopg.errors import ForeignKeyViolation
 
 from incident_record_test.framework.assertions import (
@@ -96,7 +96,7 @@ def test_an_offer_that_could_not_be_told_leaves_the_message_to_be_understood_aga
             an_understanding_in(incident_id, Meaning.RESOLVE), person_name=SOME_NAME,
             offer=an_offer_the_account_refuses))) \
         .then(all_of(
-            an_error_was_raised(ForeignKeyViolation),
+            _refused_by_the_database_as(ForeignKeyViolation.sqlstate),
             _these_are_to_be_understood([(incident_id, SOME_MESSAGE.value)]),
             _the_message_is_kept_as(None, None, None),
             _what_was_made_of_it_is_told_as(incident_id, [])
@@ -191,6 +191,23 @@ def _an_offer_in(incident_id: str,
     incident."""
     return kind(incident_id=incident_id, message=SOME_MESSAGE, person_id=SOME_PERSON,
                 person_name=SOME_NAME, said=SOME_WORDS)
+
+
+def _refused_by_the_database_as(sqlstate: str | None) -> Assertion[object]:
+    """That the role raised the store's error, carrying the database's own word
+    for the refusal - which is what a caller outside the record holds."""
+    def assertion(raised: object) -> bool:
+        found = raised.sqlstate if isinstance(raised, StoreError) else None
+
+        if not isinstance(raised, StoreError) or found != sqlstate:
+            raise AssertionError(
+                f"Expected the store's error refused as [{sqlstate}], got "
+                f"[{type(raised).__name__}] as [{found}]: [{raised}]."
+            )
+
+        return True
+
+    return assertion
 
 
 def _the_answer_in(incident_id: str) -> QuestionAnswered:

@@ -5,11 +5,11 @@ claimed for one and how far it got, the fix Code-Fix claimed, what an
 interrupted step wrote taken back, the write-ups, what the Investigator made of
 a lead, and what putting a change back did.
 
-On a connection its caller holds and commits, and nothing else: each of these
-is written in one unit of work with the line that accounts for it, published
-beside it on the same connection - so the caller opens the unit, writes here,
-publishes, and commits once. A role that committed for itself would split the
-decision from its account.
+On a unit of work its caller holds and commits, and nothing else: each of these
+is written in it with the line that accounts for it, published beside it in
+the same unit - so the caller opens the unit, writes here, publishes, and
+commits once. A role that committed for itself would split the decision from
+its account.
 """
 
 from __future__ import annotations
@@ -17,7 +17,6 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Protocol
 
-import psycopg
 from core.models import (
     ActionProgress,
     ActionType,
@@ -34,6 +33,8 @@ from core.models import (
     Verdict,
     Weighing,
 )
+from postgres import UnitOfWork
+from postgres.driver import driver_of
 
 from incident_record.repository import (
     conversation,
@@ -133,8 +134,8 @@ class TheWalksWrites(Protocol):
 class _OnAConnection:
     """The walk's writes, on a connection somebody else holds and commits."""
 
-    def __init__(self, conn: psycopg.Connection) -> None:
-        self._conn = conn
+    def __init__(self, work: UnitOfWork) -> None:
+        self._conn = driver_of(work)
 
     def walk_in_shape(self, incident_id: str, shape: int, /) -> int:
         return incidents.walk_in_shape(self._conn, incident_id, shape)
@@ -205,7 +206,7 @@ class _OnAConnection:
         conversation.weighed(self._conn, message, weighing)
 
 
-def the_walks_writes_on(conn: psycopg.Connection) -> TheWalksWrites:
-    """The walk's writes, on `conn`, which the caller holds and commits with the
+def the_walks_writes_on(work: UnitOfWork) -> TheWalksWrites:
+    """The walk's writes, on `work`, which the caller holds and commits with the
     line it publishes beside each."""
-    return _OnAConnection(conn)
+    return _OnAConnection(work)

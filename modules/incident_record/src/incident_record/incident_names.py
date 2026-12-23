@@ -17,9 +17,9 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Protocol
 
-import psycopg
 from core.models import IncidentStanding, RecordedReference, Reference
-from postgres import Connections, unit_of_work
+from postgres import Connections, UnitOfWork, unit_of_work
+from postgres.driver import driver_of
 
 from incident_record.repository import references
 
@@ -49,8 +49,8 @@ class IncidentNames(Protocol):
 class _OnAConnection:
     """The names, on a connection somebody else holds and commits."""
 
-    def __init__(self, conn: psycopg.Connection) -> None:
-        self._conn = conn
+    def __init__(self, work: UnitOfWork) -> None:
+        self._conn = driver_of(work)
 
     def give(self, incident_id: str, names: Iterable[Reference], /) -> None:
         references.add(self._conn, incident_id, names)
@@ -72,25 +72,25 @@ class _OverConnections:
         self._connections = connections
 
     def give(self, incident_id: str, names: Iterable[Reference], /) -> None:
-        with unit_of_work(self._connections) as conn:
-            incident_names_on(conn).give(incident_id, names)
+        with unit_of_work(self._connections) as work:
+            incident_names_on(work).give(incident_id, names)
 
     def values_for(self, incident_id: str, kind: str, /) -> list[str]:
-        with self._connections() as conn:
-            return incident_names_on(conn).values_for(incident_id, kind)
+        with self._connections() as work:
+            return incident_names_on(work).values_for(incident_id, kind)
 
     def first_of_kind(self, incident_id: str, kind: str, /) -> RecordedReference | None:
-        with self._connections() as conn:
-            return incident_names_on(conn).first_of_kind(incident_id, kind)
+        with self._connections() as work:
+            return incident_names_on(work).first_of_kind(incident_id, kind)
 
     def incidents_known_as(self, kind: str, values: Iterable[str], /) -> list[IncidentStanding]:
-        with self._connections() as conn:
-            return incident_names_on(conn).incidents_known_as(kind, values)
+        with self._connections() as work:
+            return incident_names_on(work).incidents_known_as(kind, values)
 
 
-def incident_names_on(conn: psycopg.Connection) -> IncidentNames:
-    """The incident's names, on `conn`, which the caller holds and commits."""
-    return _OnAConnection(conn)
+def incident_names_on(work: UnitOfWork) -> IncidentNames:
+    """The incident's names, on `work`, which the caller holds and commits."""
+    return _OnAConnection(work)
 
 
 def incident_names_over(connections: Connections) -> IncidentNames:

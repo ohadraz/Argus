@@ -129,16 +129,16 @@ def main(argv: list[str] | None = None) -> None:
                 open between them is one the pool cannot give to anybody else
                 while this process sleeps.
                 """
-                with pool.connection() as conn:
+                with pool.connection() as work:
                     return catch_up(
                         settings=index_settings,
-                        recorded=partial(get, conn, repository, index_settings.recipe),
+                        recorded=partial(get, work, repository, index_settings.recipe),
                         head_of=code.head_of,
                         changed_between=code.paths_changed_between,
                         index=lambda sha, paths: index_repository(
                             sha,
                             settings=index_settings,
-                            conn=conn,
+                            work=work,
                             store=store,
                             embed=embed,
                             fits=fits,

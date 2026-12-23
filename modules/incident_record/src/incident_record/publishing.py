@@ -17,11 +17,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import datetime
 
-import psycopg
 from core.events import AlertAcknowledged, IncidentEvent, Publisher, publish
 from core.models import Alert
 from core.replay import Recorder, ReplayEntry
-from postgres import Connections, unit_of_work
+from postgres import Connections, UnitOfWork, atomic, unit_of_work
+from postgres.driver import driver_of
 
 from incident_record.repository import events, replay
 
@@ -29,10 +29,10 @@ from incident_record.repository import events, replay
 # it. A seam rather than a call, so what files an event stays injectable in the
 # one place it matters - the paired write, where a failing subscriber must be
 # provable not to take the decision down with it.
-type PublisherFor = Callable[[psycopg.Connection], Publisher]
+type PublisherFor = Callable[[UnitOfWork], Publisher]
 
 
-def events_into_connection(conn: psycopg.Connection) -> Publisher:
+def events_into_connection(work: UnitOfWork) -> Publisher:
     """The subscriber that files events onto a connection somebody else holds.
 
     What makes a decision and its account one write: the event goes onto the
@@ -41,13 +41,15 @@ def events_into_connection(conn: psycopg.Connection) -> Publisher:
     nothing to join - the walk's own publisher (`apps.worker.assembling`).
     """
 
+    conn = driver_of(work)
+
     def record_event(event: IncidentEvent) -> None:
         events.record(conn, event)
 
     return record_event
 
 
-def publish_beside(conn: psycopg.Connection,
+def publish_beside(work: UnitOfWork,
                    event: IncidentEvent,
                    publisher: Publisher) -> None:
     """Writes the account of what was just done, and cannot fail the doing.
@@ -65,7 +67,7 @@ def publish_beside(conn: psycopg.Connection,
     thing that fails.
     """
     def within_a_savepoint(narration: IncidentEvent) -> None:
-        with conn.transaction():
+        with atomic(work):
             publisher(narration)
 
     publish(event, within_a_savepoint)
@@ -86,8 +88,8 @@ def events_into(connections: Connections) -> Publisher:
     """
 
     def record_event(event: IncidentEvent) -> None:
-        with connections() as conn:
-            events.record(conn, event)
+        with connections() as work:
+            events.record(driver_of(work), event)
 
     return record_event
 
@@ -104,13 +106,13 @@ def calls_into(connections: Connections) -> Recorder:
     """
 
     def record_call(entry: ReplayEntry) -> None:
-        with unit_of_work(connections) as conn:
-            replay.record(conn, entry)
+        with unit_of_work(connections) as work:
+            replay.record(driver_of(work), entry)
 
     return record_call
 
 
-def acknowledge_alert(conn: psycopg.Connection,
+def acknowledge_alert(work: UnitOfWork,
                       incident_id: str,
                       alert: Alert,
                       publisher_for: PublisherFor,
@@ -137,7 +139,7 @@ def acknowledge_alert(conn: psycopg.Connection,
     account and the row it accounts for are one instant.
     """
     publish_beside(
-        conn,
+        work,
         AlertAcknowledged(incident_id=incident_id, alert=alert, at=at),
-        publisher_for(conn)
+        publisher_for(work)
     )

@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import logging
 
-import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
 from core import utc_now
@@ -27,7 +26,7 @@ from core.models import Alert, IncidentStatus, Report, ReportChannel
 from incident_record import PublisherFor
 from incident_record.repository import incidents
 from incident_record.withdrawal import withdraw_incident
-from postgres import connect_from_env
+from postgres import UnitOfWork, connect_from_env
 
 from incident_record_test.framework.assertions import the_account_was_written_inside_the_change
 from incident_record_test.framework.transactions import (
@@ -225,7 +224,7 @@ def test_a_withdrawal_whose_account_fails_still_withdraws(a_clean_database: None
 
 def _into(published: list[IncidentEvent]) -> PublisherFor:
     """A publisher that keeps what it is told, on whichever connection."""
-    def publisher_for(_conn: psycopg.Connection) -> Publisher:
+    def publisher_for(_work: UnitOfWork) -> Publisher:
         return published.append
 
     return publisher_for
@@ -253,7 +252,7 @@ def _it_ended_when_it_was_said_to(published: list[IncidentEvent],
     return assertion
 
 
-def _nobody_is_listening(_conn: psycopg.Connection) -> Publisher:
+def _nobody_is_listening(_work: UnitOfWork) -> Publisher:
     """A publisher for a case that is not about publishing."""
     def publisher(_event: IncidentEvent) -> None:
         return None

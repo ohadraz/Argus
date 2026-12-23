@@ -12,10 +12,9 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable, Mapping
-from typing import Any, Final, cast
+from collections.abc import Callable
+from typing import Any, Final
 
-import psycopg
 from core.events import StatusChanged
 from core.models import IncidentStatus
 from core.stored import NewerShape
@@ -34,14 +33,12 @@ from incident_record import (
     publish_beside,
     the_walks_writes_on,
 )
-from langgraph.checkpoint.postgres import PostgresSaver
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph.state import CompiledStateGraph
 from opentelemetry import metrics, trace
 from opentelemetry.metrics import Counter, Histogram, Meter
 from opentelemetry.trace import Status, StatusCode, Tracer
 from postgres import Connections
-from psycopg.rows import DictRow, dict_row
-from psycopg_pool import ConnectionPool
 
 from orchestrator.walk.collaborators import Collaborators
 from orchestrator.walk.graph import build_graph, recursion_limit
@@ -68,14 +65,6 @@ type Clock = Callable[[], float]
 # What one walk is called in a trace: the root every step of it hangs from.
 WALK_SPAN: Final = "walk"
 
-# What the checkpointer's connections must be, which is LangGraph's to say: the
-# settings its own `PostgresSaver.from_conn_string` opens a connection with.
-CHECKPOINTER_CONNECTIONS: Final[Mapping[str, Any]] = {
-    "autocommit": True,
-    "prepare_threshold": 0,
-    "row_factory": dict_row
-}
-
 # How a walk ended when it did not end at all - it raised, and the worker marks
 # the run failed. Not an incident status: the incident is wherever the walk left
 # it, and what the measurement is about is the walk.
@@ -95,7 +84,7 @@ class WalkStoppedShort(Exception):
     """
 
 
-def graph_for(checkpoints: ConnectionPool, collaborators: Collaborators) -> GraphOf:
+def graph_for(checkpointer: BaseCheckpointSaver[Any], collaborators: Collaborators) -> GraphOf:
     """The compiled graph, built once for the process that asks and kept.
 
     Built lazily and held, because compiling it wires every node, and a walk
@@ -108,9 +97,8 @@ def graph_for(checkpoints: ConnectionPool, collaborators: Collaborators) -> Grap
     (`apps.worker`): what this function owns is when the graph is compiled, not
     what the process it belongs to has opened or which vendor answers it.
 
-    The checkpointer writes on `checkpoints`, a pool whose connections are as
-    `CHECKPOINTER_CONNECTIONS` says, and never sets up its tables: the schema
-    job made them, and a process that walks runs applies no DDL.
+    The checkpointer is built by that root too, and never sets up its tables:
+    the schema job made them, and a process that walks runs applies no DDL.
     """
     graph: CompiledStateGraph[IncidentState] | None = None
 
@@ -118,10 +106,7 @@ def graph_for(checkpoints: ConnectionPool, collaborators: Collaborators) -> Grap
         nonlocal graph
 
         if graph is None:
-            # Rows of dicts, because the connections were opened to read them so
-            # - which is a setting the pool's type cannot see.
-            reading_dicts = cast(ConnectionPool[psycopg.Connection[DictRow]], checkpoints)
-            graph = build_graph(PostgresSaver(reading_dicts), collaborators)
+            graph = build_graph(checkpointer, collaborators)
 
         return graph
 
@@ -177,8 +162,8 @@ def run_incident(incident_id: str,
     ending: taken for a walk that finished, its run would be settled with the
     incident left mid-walk and nobody on it.
     """
-    with connections() as conn:
-        incident = incident_reads_on(conn).incident(incident_id)
+    with connections() as work:
+        incident = incident_reads_on(work).incident(incident_id)
 
     if incident is None:
         raise LookupError(f"no incident [{incident_id}] to run")
@@ -276,8 +261,8 @@ def _marked_as_walked_in(state_shape: int,
     Committed before the walk does anything, so no write of this walk's is ever
     in the record without the mark that keeps an older worker from it.
     """
-    with connections() as conn:
-        newest = the_walks_writes_on(conn).walk_in_shape(incident_id, state_shape)
+    with connections() as work:
+        newest = the_walks_writes_on(work).walk_in_shape(incident_id, state_shape)
 
     if newest > state_shape:
         raise NewerShape(f"a walk taken on in shape {newest}, and this worker knows "
@@ -291,8 +276,8 @@ def _taken_up(incident_id: str, connections: Connections) -> None:
                               to_status=IncidentStatus.INVESTIGATING,
                               detail="a worker took the incident up")
 
-    with connections() as conn:
-        taken_up = the_walks_writes_on(conn).transition(
+    with connections() as work:
+        taken_up = the_walks_writes_on(work).transition(
             incident_id, IncidentStatus.INVESTIGATING, at=taking_up.at)
 
         if taken_up:
@@ -301,7 +286,7 @@ def _taken_up(incident_id: str, connections: Connections) -> None:
             # account there is, and a walk that started without saying so
             # leaves a reader looking at an incident that was acknowledged and
             # then simply changed.
-            publish_beside(conn, taking_up, events_into_connection(conn))
+            publish_beside(work, taking_up, events_into_connection(work))
 
 
 def _how_it_ended(ended: Any) -> str:

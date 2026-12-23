@@ -19,12 +19,14 @@ dependencies = [
 migrations = ["alembic>=1.20.0"]
 
 # `test_module` resolves each module against its own dependencies alone, and
-# this suite applies the schema it runs against.
+# this suite applies the schema it runs against - and compares the checkpointer's
+# tables in it with what that checkpointer's own setup makes.
 [dependency-groups]
 dev = [
     "argus-postgres_testkit",
     "argus-postgres[migrations]",
     "argus-argus_testkit",
+    "langgraph-checkpoint-postgres>=2.0",
 ]
 
 

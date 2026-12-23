@@ -39,7 +39,8 @@ worker = [
     "argus-exchange_rate_source",
     "argus-read_mcp_client",
     "argus-write_mcp_client",
-    "psycopg-pool>=3.2",
+    # The walk's checkpointer is built here, on a pool of its own.
+    "langgraph-checkpoint-postgres>=2.0",
 ]
 web = [
     "argus-web_app",

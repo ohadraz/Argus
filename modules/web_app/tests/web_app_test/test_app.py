@@ -26,6 +26,7 @@ from core import DatabaseSettings
 from core.models import Alert, CodeSearch
 from jinja2 import UndefinedError
 from postgres import Connections, connect_from_env
+from postgres.driver import driver_of
 from push_source import PushSource
 from web_app.app import a_moment_of, an_app, templates
 from web_app.pushes import PushSettings
@@ -107,7 +108,7 @@ def test_a_moment_handed_to_a_page_reads_one_snapshot_and_writes_nothing(
 
 
 def _the_moment_of(connections: Connections) -> _Moment:
-    with connections() as conn, conn.cursor() as cursor:
+    with connections() as work, driver_of(work).cursor() as cursor:
         cursor.execute("SHOW transaction_isolation")
         isolation = cursor.fetchone()
         cursor.execute("SHOW transaction_read_only")

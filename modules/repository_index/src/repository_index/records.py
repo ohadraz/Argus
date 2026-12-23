@@ -23,7 +23,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
-import psycopg
+from postgres import UnitOfWork
+from postgres.driver import driver_of
 from pydantic import BaseModel
 
 
@@ -44,7 +45,7 @@ class RepositoryIndex(BaseModel):
     indexed_at: datetime | None = None
 
 
-def get(conn: psycopg.Connection, repository: str, built_with: str) -> RepositoryIndex | None:
+def get(work: UnitOfWork, repository: str, built_with: str) -> RepositoryIndex | None:
     """What is on record about `repository`, with what `built_with` built of
     it, or nothing.
 
@@ -56,6 +57,8 @@ def get(conn: psycopg.Connection, repository: str, built_with: str) -> Repositor
     different thing from one this recipe has not built - and only the second
     is work.
     """
+    conn = driver_of(work)
+
     with conn.cursor() as cursor:
         cursor.execute(
             """
@@ -82,7 +85,7 @@ def get(conn: psycopg.Connection, repository: str, built_with: str) -> Repositor
     )
 
 
-def record_pushed(conn: psycopg.Connection,
+def record_pushed(work: UnitOfWork,
                   repository: str,
                   sha: str) -> None:
     """Records where the repository now is.
@@ -96,6 +99,8 @@ def record_pushed(conn: psycopg.Connection,
     what makes that true without a queue to drain. Every build's mark is left
     where it was: a push says where the repository is, not what anybody built.
     """
+    conn = driver_of(work)
+
     with conn.cursor() as cursor:
         cursor.execute(
             """
@@ -109,7 +114,7 @@ def record_pushed(conn: psycopg.Connection,
     conn.commit()
 
 
-def record_indexed(conn: psycopg.Connection,
+def record_indexed(work: UnitOfWork,
                    repository: str,
                    sha: str,
                    built_with: str) -> None:
@@ -125,6 +130,8 @@ def record_indexed(conn: psycopg.Connection,
     Creates the repository's row where there is none, as `record_pushed` does:
     a first index finishes before any push has been reported.
     """
+    conn = driver_of(work)
+
     with conn.cursor() as cursor:
         cursor.execute(
             "INSERT INTO repository_index (repository) VALUES (%s) ON CONFLICT DO NOTHING",

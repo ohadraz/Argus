@@ -18,12 +18,16 @@ A moment is one connection and one read-only transaction on it, in which every
 read sees the database as it was at the first: what is committed elsewhere
 meanwhile is not seen, and nothing is written. The connection leaves it as it
 came, reading at the database's own isolation and free to write.
+
+Whatever the database fails inside any of the three is said in the store's
+words as it leaves (`postgres.store`), so no caller outside the record has to
+know the driver to tell a database gone for now from a statement it refused.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from contextlib import nullcontext
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from typing import Any, NamedTuple
 
 import psycopg
@@ -43,16 +47,23 @@ from core.stored import ALERT, SHIPPED
 from postgres import (
     Connections,
     SchemaNotApplied,
+    StoreError,
+    StoreUnavailable,
+    UnitOfWork,
     at_one_moment,
     connect,
     connect_from_env,
+    open_checkpoint_pool,
     open_pool,
     require_schema_at,
     reset_schema,
+    translating,
     unit_of_work,
 )
+from postgres.driver import driver_of
+from psycopg import sql
 from psycopg.pq import TransactionStatus
-from psycopg.rows import dict_row
+from psycopg.rows import DictRow, dict_row
 from psycopg_pool import ConnectionPool
 
 # What a worker's connections are called. Stated rather than imported, for the
@@ -71,6 +82,14 @@ THE_DATABASES_OWN_ISOLATION = "read committed"
 
 # `SHOW transaction_read_only`'s answer for a transaction free to write.
 FREE_TO_WRITE = "off"
+
+# How often a statement runs before psycopg prepares it on the server, as
+# LangGraph's own `PostgresSaver.from_conn_string` sets it: never.
+NEVER_PREPARED = 0
+
+# A column read back to see how a row is handed out, and what it holds.
+SOME_COLUMN = "some_column"
+SOME_VALUE = 7
 
 
 @pytest.mark.integration
@@ -151,6 +170,24 @@ def test_a_pool_opened_for_a_caller_with_wants_of_its_own_meets_them(
             ) \
             .then(
                 _the_answer_is(expected=True)
+            )
+
+
+@pytest.mark.integration
+def test_a_checkpointers_pool_hands_out_connections_as_the_checkpointer_asks(
+    a_clean_database: None
+) -> None:
+    # Committing as they go, never preparing a statement, and handing out rows
+    # by column name - what the checkpointer's own way of connecting asks for.
+    with open_checkpoint_pool(DatabaseSettings.of(get_settings())) as pool:
+        Scenario() \
+            .when(
+                lambda: _a_connection_from(pool)
+            ) \
+            .then(
+                _the_connection_is(_Connection(autocommit=True,
+                                               prepare_threshold=NEVER_PREPARED,
+                                               row={SOME_COLUMN: SOME_VALUE}))
             )
 
 
@@ -236,8 +273,8 @@ def test_what_a_unit_of_work_wrote_is_seen_by_every_connection_once_it_ends(
     some_reader = "some-reader"
 
     def a_cursor_kept_in_one() -> None:
-        with unit_of_work(connect_from_env) as conn:
-            _a_cursor_kept_by(conn, some_reader)
+        with unit_of_work(connect_from_env) as work:
+            _a_cursor_kept_by(work, some_reader)
 
     Scenario() \
         .when(
@@ -256,8 +293,8 @@ def test_a_unit_of_work_that_failed_leaves_nothing_it_wrote(a_clean_database: No
     some_failure = RuntimeError("dont care")
 
     def a_cursor_kept_and_then_a_failure() -> None:
-        with unit_of_work(connect_from_env) as conn:
-            _a_cursor_kept_by(conn, dont_care_reader)
+        with unit_of_work(connect_from_env) as work:
+            _a_cursor_kept_by(work, dont_care_reader)
             raise some_failure
 
     Scenario() \
@@ -277,16 +314,17 @@ def test_a_unit_of_work_refuses_a_commit_made_inside_it(a_clean_database: None) 
     dont_care_reader = "dont-care-reader"
 
     def a_cursor_kept_and_committed_inside_one() -> None:
-        with unit_of_work(connect_from_env) as conn:
-            _a_cursor_kept_by(conn, dont_care_reader)
-            conn.commit()
+        with unit_of_work(connect_from_env) as work:
+            _a_cursor_kept_by(work, dont_care_reader)
+            work.commit()
 
     Scenario() \
         .when(
             attempting(a_cursor_kept_and_committed_inside_one)
         ) \
         .then(all_of(
-            an_error_was_raised(psycopg.ProgrammingError),
+            an_error_was_raised(StoreError),
+            _caused_by_a(psycopg.ProgrammingError),
             _the_readers_seen_from_another_connection_are([])
         ))
 
@@ -319,15 +357,16 @@ def test_a_write_at_one_moment_is_refused(a_clean_database: None) -> None:
     dont_care_reader = "dont-care-reader"
 
     def a_cursor_kept_at_one_moment() -> None:
-        with at_one_moment(connect_from_env) as conn:
-            _a_cursor_kept_by(conn, dont_care_reader)
+        with at_one_moment(connect_from_env) as work:
+            _a_cursor_kept_by(work, dont_care_reader)
 
     Scenario() \
         .when(
             attempting(a_cursor_kept_at_one_moment)
         ) \
         .then(all_of(
-            an_error_was_raised(psycopg.errors.ReadOnlySqlTransaction),
+            an_error_was_raised(StoreError),
+            _caused_by_a(psycopg.errors.ReadOnlySqlTransaction),
             _the_readers_seen_from_another_connection_are([])
         ))
 
@@ -354,6 +393,60 @@ def test_a_connection_leaves_a_moment_as_it_came(a_clean_database: None) -> None
                 )),
                 _the_readers_seen_from_another_connection_are([some_reader])
             ))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("held_in", ["a-pools-connection", "a-unit-of-work", "a-moment",
+                                     "a-translated-connection"])
+def test_a_connection_the_database_dropped_is_said_as_the_store_unavailable(
+    held_in: str, postgres: None
+) -> None:
+    # The database ending this very connection, as a restart under a process
+    # does: what every loop sleeps off, and said so whichever way the caller
+    # held the connection.
+    Scenario() \
+        .when(
+            attempting(lambda: _its_connection_dropped_inside(_EACH_WAY_TO_HOLD_ONE[held_in]))
+        ) \
+        .then(
+            an_error_was_raised(StoreUnavailable)
+        )
+
+
+@contextmanager
+def _a_pools_connection() -> Iterator[UnitOfWork]:
+    with (open_pool(DatabaseSettings.of(get_settings())) as pool,
+          pool.connection() as work):
+        yield work
+
+
+@contextmanager
+def _a_unit_of_work() -> Iterator[UnitOfWork]:
+    with unit_of_work(connect_from_env) as work:
+        yield work
+
+
+@contextmanager
+def _a_moment() -> Iterator[UnitOfWork]:
+    with at_one_moment(connect_from_env) as work:
+        yield work
+
+
+# Each way a caller holds a connection, on the suite's database - a single
+# connection handed out as a pool's is among them.
+_EACH_WAY_TO_HOLD_ONE: dict[str, Callable[[], AbstractContextManager[UnitOfWork]]] = {
+    "a-pools-connection": _a_pools_connection,
+    "a-unit-of-work": _a_unit_of_work,
+    "a-moment": _a_moment,
+    "a-translated-connection": translating(connect_from_env)
+}
+
+
+def _its_connection_dropped_inside(held: Callable[[], AbstractContextManager[UnitOfWork]]
+                                   ) -> None:
+    """A connection held as `held` holds one, which the database then ends."""
+    with held() as work:
+        driver_of(work).execute("SELECT pg_terminate_backend(pg_backend_pid())")
 
 
 @pytest.fixture
@@ -469,7 +562,9 @@ def _written_for(pool: ConnectionPool,
                     _a_write_on(conn)
                 finally:
                     pool.putconn(conn)
-        except psycopg.Error as error:
+        # Either: a pool's `connection` says a refusal in the store's words, and
+        # `getconn` hands out the driver's connection bare.
+        except (StoreError, psycopg.Error) as error:
             return error
 
     return None
@@ -479,7 +574,7 @@ def _attempted_outside_any_run(pool: ConnectionPool) -> Exception | None:
     try:
         with pool.connection() as conn:
             _a_write_on(conn)
-    except psycopg.Error as error:
+    except StoreError as error:
         return error
 
     return None
@@ -502,6 +597,35 @@ def _committing_as_it_goes(pool: ConnectionPool) -> bool:
         return conn.autocommit
 
 
+class _Connection(NamedTuple):
+    """What a pool's connection is like, as the checkpointer would find it."""
+
+    autocommit: bool
+    prepare_threshold: int | None
+    row: Any
+
+
+def _a_connection_from(pool: ConnectionPool[psycopg.Connection[DictRow]]) -> _Connection:
+    with pool.connection() as conn:
+        row = conn.execute(
+            sql.SQL("SELECT %s AS {}").format(sql.Identifier(SOME_COLUMN)), (SOME_VALUE,)
+        ).fetchone()
+
+        return _Connection(autocommit=conn.autocommit,
+                           prepare_threshold=conn.prepare_threshold,
+                           row=row)
+
+
+def _the_connection_is(expected: _Connection) -> Assertion[_Connection]:
+    def assertion(found: _Connection) -> bool:
+        if found != expected:
+            raise AssertionError(f"Expected the pool's connections as {expected}, got {found}.")
+
+        return True
+
+    return assertion
+
+
 def _each_write_was_made() -> Assertion[Any]:
     def assertion(refusals: Any) -> bool:
         if any(refusal is not None for refusal in refusals):
@@ -517,7 +641,7 @@ def _each_write_was_made() -> Assertion[Any]:
 
 def _refused_as(sqlstate: str) -> Assertion[Exception | None]:
     def assertion(error: Exception | None) -> bool:
-        found = error.sqlstate if isinstance(error, psycopg.Error) else None
+        found = error.sqlstate if isinstance(error, (StoreError, psycopg.Error)) else None
 
         if found != sqlstate:
             raise AssertionError(
@@ -552,10 +676,10 @@ def _the_answer_is(*, expected: bool) -> Assertion[Any]:
     return assertion
 
 
-def _a_cursor_kept_by(conn: psycopg.Connection, reader: str) -> None:
+def _a_cursor_kept_by(work: UnitOfWork, reader: str) -> None:
     """A row in a table nothing else in these tests writes, as `_a_write_on`'s
     is - and left uncommitted, which is the unit of work's to do."""
-    conn.execute("INSERT INTO event_cursor (reader, seq) VALUES (%s, 0)", (reader,))
+    driver_of(work).execute("INSERT INTO event_cursor (reader, seq) VALUES (%s, 0)", (reader,))
 
 
 class _NextTransaction(NamedTuple):
@@ -573,8 +697,8 @@ def _connections(*, autocommit: bool) -> Connections:
     return lambda: connect(settings, connection={"autocommit": autocommit})
 
 
-def _the_readers_on(conn: psycopg.Connection) -> list[str]:
-    with conn.cursor() as cursor:
+def _the_readers_on(work: UnitOfWork) -> list[str]:
+    with driver_of(work).cursor() as cursor:
         cursor.execute("SELECT reader FROM event_cursor ORDER BY reader")
         return [reader for (reader,) in cursor.fetchall()]
 
@@ -583,19 +707,19 @@ def _read_twice_with_a_cursor_committed_between(connections: Connections,
                                                 reader: str) -> list[list[str]]:
     """Who keeps a cursor, read twice at one moment - with `reader`'s cursor
     committed on another connection between the two reads."""
-    with at_one_moment(connections) as conn:
-        first = _the_readers_on(conn)
+    with at_one_moment(connections) as work:
+        first = _the_readers_on(work)
 
         with connect_from_env() as another:
             _a_cursor_kept_by(another, reader)
             another.commit()
 
-        return [first, _the_readers_on(conn)]
+        return [first, _the_readers_on(work)]
 
 
 def _read_once_at_one_moment(connections: Connections) -> None:
-    with at_one_moment(connections) as conn:
-        _the_readers_on(conn)
+    with at_one_moment(connections) as work:
+        _the_readers_on(work)
 
 
 def _what_the_next_transaction_is(conn: psycopg.Connection, reader: str) -> _NextTransaction:
@@ -633,6 +757,22 @@ def _the_next_transaction_is(expected: _NextTransaction) -> Assertion[Any]:
         if found != expected:
             raise AssertionError(
                 f"Expected the connection to leave a moment as {expected}, got {found}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _caused_by_a(expected: type[Exception]) -> Assertion[Any]:
+    """That the store's error keeps the driver's of `expected`'s kind beneath it."""
+    def assertion(error: Any) -> bool:
+        cause = error.__cause__ if isinstance(error, BaseException) else None
+
+        if not isinstance(cause, expected):
+            raise AssertionError(
+                f"Expected the store's error to keep a [{expected.__name__}] from the "
+                f"driver as its cause, and it keeps [{cause!r}]."
             )
 
         return True

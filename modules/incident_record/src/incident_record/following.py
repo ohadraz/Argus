@@ -24,6 +24,7 @@ from typing import Final, Protocol
 
 from core.events import RecordedEvent, UnreadableEvent
 from postgres import Connections
+from postgres.driver import driver_of
 
 from incident_record.repository import cursors, events
 
@@ -70,7 +71,8 @@ def events_since(connections: Connections) -> Backlog:
     """
 
     def read_since(since: int, batch: int, /) -> list[RecordedEvent | UnreadableEvent]:
-        with connections() as conn:
+        with connections() as work:
+            conn = driver_of(work)
             return events.get_since(conn, since, batch)
 
     return read_since
@@ -93,7 +95,8 @@ def has_passed(connections: Connections, reader: str, incident_id: str) -> bool:
     An incident that published nothing has been passed: there is no line for
     a reader to be behind.
     """
-    with connections() as conn:
+    with connections() as work:
+        conn = driver_of(work)
         first = events.get_first_seq_of(conn, incident_id)
 
         if first is None:
@@ -115,7 +118,8 @@ class _AKeptPlace:
         self._reader = reader
 
     def where(self) -> int:
-        with self._connections() as conn:
+        with self._connections() as work:
+            conn = driver_of(work)
             return cursors.get(conn, self._reader)
 
     def move_to(self, seq: int, /) -> None:
@@ -126,5 +130,6 @@ class _AKeptPlace:
         it acted, and a place still sitting uncommitted when the next action
         fails is a place that never moved at all.
         """
-        with self._connections() as conn:
+        with self._connections() as work:
+            conn = driver_of(work)
             cursors.advance(conn, self._reader, seq)

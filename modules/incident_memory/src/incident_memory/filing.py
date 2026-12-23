@@ -32,14 +32,20 @@ starts, which may hold the step it needed, delivers it.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Final
 
-import psycopg
 from core.stored import REMEMBERED_INCIDENT, SHIPPED, Shapes, Unreadable, up_to_date
+from postgres import UnitOfWork
+from postgres.driver import driver_of
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
 from incident_memory.records import RememberedIncident
+
+# The lock a delivery pass is made holding, as Postgres names an advisory lock:
+# a number of the application's choosing. Arbitrary, and fixed - every
+# deliverer has to ask for the same one.
+_THE_DELIVERY: Final = 7_111_002
 
 
 class Filed(BaseModel):
@@ -63,7 +69,7 @@ class UnreadableRecord:
     unreadable: Unreadable
 
 
-def file(conn: psycopg.Connection, record: RememberedIncident) -> None:
+def file(work: UnitOfWork, record: RememberedIncident) -> None:
     """Files what this incident tried, for the store to be given.
 
     One row per incident, so a walk that was resumed files over its own record
@@ -77,6 +83,8 @@ def file(conn: psycopg.Connection, record: RememberedIncident) -> None:
     holds new data under an old shape. Filing again clears a park as well, for
     every deliverer: the record parked is not the record there now.
     """
+    conn = driver_of(work)
+
     with conn.cursor() as cursor:
         cursor.execute(
             """
@@ -97,7 +105,7 @@ def file(conn: psycopg.Connection, record: RememberedIncident) -> None:
     conn.commit()
 
 
-def get_undelivered(conn: psycopg.Connection,
+def get_undelivered(work: UnitOfWork,
                     limit: int,
                     *,
                     deliverer: str,
@@ -116,6 +124,8 @@ def get_undelivered(conn: psycopg.Connection,
     brought up comes back as what stopped it, in its place, for the caller to
     park - this reads, and writes nothing.
     """
+    conn = driver_of(work)
+
     with conn.cursor() as cursor:
         cursor.execute(
             """
@@ -137,7 +147,7 @@ def get_undelivered(conn: psycopg.Connection,
             for incident_id, record, shape, version in found]
 
 
-def park(conn: psycopg.Connection, incident_id: str, deliverer: str) -> None:
+def park(work: UnitOfWork, incident_id: str, deliverer: str) -> None:
     """Leaves the incident's record out of every pass `deliverer` makes, until
     it is filed anew.
 
@@ -147,6 +157,8 @@ def park(conn: psycopg.Connection, incident_id: str, deliverer: str) -> None:
     put the parks back. A park moves to whichever deliverer made it last: one
     that a second deliverer cannot read either is that one's to pass over now.
     """
+    conn = driver_of(work)
+
     with conn.cursor() as cursor:
         cursor.execute(
             "UPDATE incident_memory SET parked_by = %s WHERE incident_id = %s",
@@ -156,7 +168,7 @@ def park(conn: psycopg.Connection, incident_id: str, deliverer: str) -> None:
     conn.commit()
 
 
-def record_delivered(conn: psycopg.Connection,
+def record_delivered(work: UnitOfWork,
                      incident_id: str,
                      version: int,
                      embedded_with: str) -> None:
@@ -169,6 +181,8 @@ def record_delivered(conn: psycopg.Connection,
     That collection's mark alone: what another model's collection holds is
     another question.
     """
+    conn = driver_of(work)
+
     with conn.cursor() as cursor:
         cursor.execute(
             """
@@ -181,6 +195,36 @@ def record_delivered(conn: psycopg.Connection,
             (incident_id, embedded_with, version)
         )
 
+    conn.commit()
+
+
+def hold_the_delivery(work: UnitOfWork) -> bool:
+    """Whether this connection now holds the delivery (`delivering`).
+
+    Asked for rather than waited on, and for the session rather than a
+    transaction, because the reads and marks a pass makes commit as they go and
+    a transaction's lock would go with the first of them. Committed at once, so
+    nothing the pass does after it shares the asking's transaction.
+    """
+    conn = driver_of(work)
+
+    with conn.cursor() as cursor:
+        cursor.execute("SELECT pg_try_advisory_lock(%s)", (_THE_DELIVERY,))
+        held = cursor.fetchone()
+
+    conn.commit()
+
+    return held is not None and bool(held[0])
+
+
+def give_back_the_delivery(work: UnitOfWork) -> None:
+    """Gives back the delivery this connection holds.
+
+    Asked outside any transaction the database refused: an unlock asked inside
+    one is refused as well, so a caller ending in failure rolls back first.
+    """
+    conn = driver_of(work)
+    conn.execute("SELECT pg_advisory_unlock(%s)", (_THE_DELIVERY,))
     conn.commit()
 
 

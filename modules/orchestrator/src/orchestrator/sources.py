@@ -138,11 +138,11 @@ def _todays_rates(connections: Connections,
     a detail of where they are kept - so the connection is opened around the
     reads and closed again, and the decision happens with none held.
     """
-    with connections() as conn:
+    with connections() as work:
         return todays_rates(
             base,
-            held_rates=rates_cache_on(conn).latest_for,
-            hold_rates=rates_cache_on(conn).keep,
+            held_rates=rates_cache_on(work).latest_for,
+            hold_rates=rates_cache_on(work).keep,
             published=published
         )
 
@@ -217,8 +217,8 @@ def _the_others_paged_under(platform_incident: str,
     An incident still to come is not counted - nothing can be - which is why
     the one written last is the one that can say most.
     """
-    with connections() as conn:
-        linked = incident_names_on(conn).incidents_known_as(ON_CALL_INCIDENT,
+    with connections() as work:
+        linked = incident_names_on(work).incidents_known_as(ON_CALL_INCIDENT,
                                                             [platform_incident])
 
     return len([incident for incident in linked if incident.id != incident_id])
@@ -238,10 +238,10 @@ def _the_platform_incidents_of(incident_id: str,
     recorded, so the next question goes straight to it; several are not, since
     recording them would be choosing.
     """
-    with connections() as conn:
-        linked = incident_names_on(conn).values_for(incident_id, ON_CALL_INCIDENT)
-        keys = incident_names_on(conn).values_for(incident_id, NOTIFICATION_KEY)
-        incident = incident_reads_on(conn).incident(incident_id)
+    with connections() as work:
+        linked = incident_names_on(work).values_for(incident_id, ON_CALL_INCIDENT)
+        keys = incident_names_on(work).values_for(incident_id, NOTIFICATION_KEY)
+        incident = incident_reads_on(work).incident(incident_id)
 
     if linked:
         return linked
@@ -253,11 +253,11 @@ def _the_platform_incidents_of(incident_id: str,
              if paged.lifespan.overlaps(incident.lifespan)]
 
     if len(found) == 1:
-        with connections() as conn:
-            incident_names_on(conn).give(incident_id, [
+        with connections() as work:
+            incident_names_on(work).give(incident_id, [
                 Reference(source=platform.name, kind=ON_CALL_INCIDENT, value=found[0])
             ])
-            conn.commit()
+            work.commit()
 
     return found
 

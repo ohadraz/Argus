@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Annotated, Final, assert_never
 from uuid import UUID
 
-import psycopg
 from alert_source import AlertSource, AlertUnreadable, OnlyResolved
 from chat_platform import ChatDeliveryUnreadable, ChatDeliveryUnverified, ChatPlatformReads
 from core import DatabaseSettings
@@ -48,7 +47,7 @@ from oncall_source.platform import (
 )
 from opentelemetry import propagate, trace
 from opentelemetry.trace import SpanKind, Tracer
-from postgres import Connections, at_one_moment, open_pool
+from postgres import Connections, UnitOfWork, at_one_moment, open_pool
 from postmortem_rendering import (
     a_title,
     as_pdf,
@@ -683,8 +682,8 @@ def _the_watermark_kept_by(connections: Connections) -> Watermark:
     installing a vector store or an embedding model to do it.
     """
     def record(repository: str, sha: str, /) -> None:
-        with connections() as conn:
-            record_pushed(conn, repository, sha)
+        with connections() as work:
+            record_pushed(work, repository, sha)
 
     return record
 
@@ -800,8 +799,8 @@ def _what_is_happening(connections: Connections) -> dict[str, LiveIncident | str
     database that does not answer - is not something the page can say it knows.
     """
     try:
-        with connections() as conn:
-            return {"incident": reads.read_live_incident(conn), "unreadable": None}
+        with connections() as work:
+            return {"incident": reads.read_live_incident(work), "unreadable": None}
     except CurrentIncidentUnreadable as failure:
         logger.warning("current incident cannot be shown: its record cannot be read",
                        exc_info=True, extra={ARGUS_INCIDENT_ID: failure.incident_id})
@@ -816,8 +815,8 @@ def history_page(request: Request, connections: ReadingAtOneMoment) -> HTMLRespo
     The ordering is the repository's. Deciding what "recent" means would be
     this page having an opinion about incidents, which is not its job.
     """
-    with connections() as conn:
-        incidents = reads.read_history(conn)
+    with connections() as work:
+        incidents = reads.read_history(work)
 
     return templates.TemplateResponse(
         request,
@@ -834,8 +833,8 @@ def history_list(request: Request, connections: ReadingAtOneMoment) -> HTMLRespo
     incident ends there is nothing further to say of it, while the next incident
     is exactly what somebody watching this screen is waiting for.
     """
-    with connections() as conn:
-        incidents = reads.read_history(conn)
+    with connections() as work:
+        incidents = reads.read_history(work)
 
     return templates.TemplateResponse(
         request,
@@ -850,9 +849,9 @@ def incident_page(request: Request,
                   connections: ReadingAtOneMoment) -> HTMLResponse:
     """One incident's whole walk: the alert it opened on, every ranked
     candidate with what was tried for it, and the transitions it went through."""
-    with connections() as conn, _said_where_unreadable(incident_id):
-        story = reads.read_story(conn, incident_id)
-        incident = _an_incident_or_404(conn, incident_id, beside=story)
+    with connections() as work, _said_where_unreadable(incident_id):
+        story = reads.read_story(work, incident_id)
+        incident = _an_incident_or_404(work, incident_id, beside=story)
 
     return templates.TemplateResponse(
         request,
@@ -877,9 +876,9 @@ def incident_walk(request: Request,
     content htmx is swapping in - rendered into the full page it would put a
     second button on screen.
     """
-    with connections() as conn, _said_where_unreadable(incident_id):
-        story = reads.read_story(conn, incident_id)
-        incident = _an_incident_or_404(conn, incident_id, beside=story)
+    with connections() as work, _said_where_unreadable(incident_id):
+        story = reads.read_story(work, incident_id)
+        incident = _an_incident_or_404(work, incident_id, beside=story)
 
     return templates.TemplateResponse(
         request,
@@ -906,11 +905,11 @@ def postmortem_page(request: Request,
     one written before the report is not rewritten, and the person who ended
     the incident is part of what a reader of its write-up is owed.
     """
-    with connections() as conn, _said_where_unreadable(incident_id):
-        incident = _an_incident_or_404(conn, incident_id)
-        postmortem = reads.read_postmortem(conn, incident, _the_address_of(request))
-        resolution = reads.read_resolution(conn, incident_id)
-        may_come = reads.read_whether_a_postmortem_may_come(conn, incident)
+    with connections() as work, _said_where_unreadable(incident_id):
+        incident = _an_incident_or_404(work, incident_id)
+        postmortem = reads.read_postmortem(work, incident, _the_address_of(request))
+        resolution = reads.read_resolution(work, incident_id)
+        may_come = reads.read_whether_a_postmortem_may_come(work, incident)
 
     # Where nothing has been written, the page still names the incident and who
     # ended it, in the words the document would have used.
@@ -938,9 +937,9 @@ def postmortem_pdf(request: Request,
     where nothing has been written, unlike the page: a download of nothing has
     nothing to send.
     """
-    with connections() as conn, _said_where_unreadable(incident_id):
-        incident = _an_incident_or_404(conn, incident_id)
-        postmortem = reads.read_postmortem(conn, incident, _the_address_of(request))
+    with connections() as work, _said_where_unreadable(incident_id):
+        incident = _an_incident_or_404(work, incident_id)
+        postmortem = reads.read_postmortem(work, incident, _the_address_of(request))
 
     if postmortem is None:
         raise HTTPException(status_code=404, detail=f"incident {incident_id} has no postmortem")
@@ -962,10 +961,10 @@ def synopsis_pdf(request: Request,
     over a message carrying the whole of it. A 404 where none was written, or
     where it was given up and nothing was sent.
     """
-    with connections() as conn, _said_where_unreadable(incident_id):
-        incident = _an_incident_or_404(conn, incident_id)
+    with connections() as work, _said_where_unreadable(incident_id):
+        incident = _an_incident_or_404(work, incident_id)
         synopsis = reads.read_synopsis(
-            conn, incident, str(request.url_for("postmortem_page", incident_id=incident_id)))
+            work, incident, str(request.url_for("postmortem_page", incident_id=incident_id)))
 
     if synopsis is None:
         raise HTTPException(status_code=404,
@@ -1001,7 +1000,7 @@ def _said_where_unreadable(incident_id: str) -> Iterator[None]:
         ) from failure
 
 
-def _an_incident_or_404(conn: psycopg.Connection,
+def _an_incident_or_404(work: UnitOfWork,
                         incident_id: str,
                         beside: Story | None = None) -> IncidentDetail:
     """The incident, or the answer that there is no such incident.
@@ -1013,7 +1012,7 @@ def _an_incident_or_404(conn: psycopg.Connection,
     the walk's findings lead to, and whose revisions its candidates say alike.
     """
     held = the_rows_held(beside.metrics, beside.logs, beside.flag_changes) if beside else None
-    incident = reads.read_incident(conn, incident_id,
+    incident = reads.read_incident(work, incident_id,
                                    minutes=held.minutes if held else (),
                                    logged=held.logged if held else (),
                                    revisions=beside.revisions if beside else None)

@@ -39,7 +39,6 @@ from datetime import UTC, datetime
 from typing import NoReturn, Protocol
 from unittest.mock import Mock, create_autospec
 
-import psycopg
 import pytest
 from argus_testkit import (
     Assertion,
@@ -75,6 +74,7 @@ from message_intent.watching import (
     status_from,
     watch_once,
 )
+from postgres import StoreUnavailable
 
 # The chat platform's name, as its adapter gives it - what a reader is
 # told a report came from, and what its references are filed under.
@@ -406,7 +406,7 @@ def test_a_look_the_database_failed_is_logged_as_a_warning(
         .when(attempting(lambda: look_forever(_a_look_the_database_failed, dont_care_pause,
                                               sleep=a_sleep_that_ends_the_loop(dont_care_sleep)))) \
         .then(one_record_was_logged(caplog, THE_READER, logging.WARNING, "looking failed",
-                                    failure=psycopg.OperationalError))
+                                    failure=StoreUnavailable))
 
 
 @pytest.mark.unit
@@ -470,7 +470,7 @@ def _looks_doing(counts: list[int], happened: Kept[str | float]) -> Callable[[],
 
 
 def _a_look_the_database_failed() -> int:
-    raise psycopg.OperationalError("the database could not be reached")
+    raise StoreUnavailable("the database could not be reached", sqlstate=None)
 
 
 def _a_person_writing(words: str) -> ThreadMessage:

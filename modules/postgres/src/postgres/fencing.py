@@ -10,13 +10,14 @@ from __future__ import annotations
 
 from typing import Any, Final
 
-import psycopg
 from core import Fence, Holding
-from psycopg_pool import ConnectionPool
+
+from postgres.driver import driver_of
+from postgres.store import TranslatingPool, UnitOfWork
 
 
-def fence(conn: psycopg.Connection, held: Fence | None) -> None:
-    """Says on `conn` which claim it writes for from now on, or that it writes
+def fence(work: UnitOfWork, held: Fence | None) -> None:
+    """Says on `work` which claim it writes for from now on, or that it writes
     for none.
 
     For the session rather than the transaction, and committed as it is said:
@@ -24,12 +25,13 @@ def fence(conn: psycopg.Connection, held: Fence | None) -> None:
     those - or was taken down by a rollback - would leave the writes after it
     made for no run at all.
     """
+    conn = driver_of(work)
     conn.execute("SELECT set_config(%s, %s, false)",
                  (THE_FENCE, "" if held is None else held.spoken()))
     conn.commit()
 
 
-class FencedPool(ConnectionPool):
+class FencedPool(TranslatingPool):
     """A pool whose every connection is fenced with the run held as it is handed
     out.
 

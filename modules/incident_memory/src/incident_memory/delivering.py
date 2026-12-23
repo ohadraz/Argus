@@ -29,10 +29,17 @@ from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from typing import Final, Protocol
 
-import psycopg
 from core.telemetry import ARGUS_INCIDENT_ID
+from postgres import UnitOfWork
 
-from incident_memory.filing import UnreadableRecord, get_undelivered, park, record_delivered
+from incident_memory.filing import (
+    UnreadableRecord,
+    get_undelivered,
+    give_back_the_delivery,
+    hold_the_delivery,
+    park,
+    record_delivered,
+)
 from incident_memory.keeping import Keeper
 
 logger = logging.getLogger(__name__)
@@ -41,11 +48,6 @@ logger = logging.getLogger(__name__)
 # behind by a thousand incidents catches up a batch at a time, and a pass that
 # fails part of the way through loses at most this much work.
 A_BATCH: Final = 100
-
-# The lock a pass is made holding, as Postgres names an advisory lock: a number
-# of the application's choosing. Arbitrary, and fixed - every deliverer has to
-# ask for the same one.
-_THE_DELIVERY: Final = 7_111_002
 
 # How the wait between passes is spent. Injected so that a loop which never
 # returns can still be driven by a test, through a sleep that ends it.
@@ -59,7 +61,7 @@ class Pass(Protocol):
 
 
 @contextmanager
-def holding_the_delivery(conn: psycopg.Connection) -> Generator[bool]:
+def holding_the_delivery(work: UnitOfWork) -> Generator[bool]:
     """Whether this connection holds the delivery for the block - and, if it
     does, gives it back however the block ends.
 
@@ -76,25 +78,19 @@ def holding_the_delivery(conn: psycopg.Connection) -> Generator[bool]:
     outlives a rollback, so nothing the block committed, and not the lock, is
     lost by it.
     """
-    with conn.cursor() as cursor:
-        cursor.execute("SELECT pg_try_advisory_lock(%s)", (_THE_DELIVERY,))
-        held = cursor.fetchone()
-
-    conn.commit()
-    ours = held is not None and bool(held[0])
+    ours = hold_the_delivery(work)
 
     try:
         yield ours
     except BaseException:
-        conn.rollback()
+        work.rollback()
         raise
     finally:
         if ours:
-            conn.execute("SELECT pg_advisory_unlock(%s)", (_THE_DELIVERY,))
-            conn.commit()
+            give_back_the_delivery(work)
 
 
-def deliver_on(conn: psycopg.Connection,
+def deliver_on(work: UnitOfWork,
                keep: Keeper,
                *,
                deliverer: str,
@@ -117,24 +113,24 @@ def deliver_on(conn: psycopg.Connection,
     every batch and fail it. Parked rather than marked, since the store never
     took it - and parked for this deliverer only, so the next one tries it.
     """
-    with holding_the_delivery(conn) as ours:
+    with holding_the_delivery(work) as ours:
         if not ours:
             return 0
 
         delivered = 0
 
-        for filed in get_undelivered(conn, batch, deliverer=deliverer,
+        for filed in get_undelivered(work, batch, deliverer=deliverer,
                                      embedded_with=embedded_with):
             if isinstance(filed, UnreadableRecord):
                 logger.error("record parked: it cannot be read", extra={
                     ARGUS_INCIDENT_ID: filed.incident_id, "why": filed.unreadable.why
                 })
-                park(conn, filed.incident_id, deliverer)
+                park(work, filed.incident_id, deliverer)
 
                 continue
 
             keep(filed.record)
-            record_delivered(conn, filed.record.incident_id, filed.version, embedded_with)
+            record_delivered(work, filed.record.incident_id, filed.version, embedded_with)
             delivered += 1
 
     if delivered:

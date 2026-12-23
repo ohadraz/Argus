@@ -25,6 +25,9 @@ import psycopg
 from psycopg import sql
 from psycopg.rows import tuple_row
 
+from postgres.driver import driver_of
+from postgres.store import UnitOfWork
+
 
 def _upgrade_to_head() -> None:
     """Runs the chain, from wherever the database is to wherever it ends.
@@ -107,7 +110,7 @@ def require_schema(conn: psycopg.Connection,
         )
 
 
-def apply_schema(conn: psycopg.Connection) -> None:
+def apply_schema(work: UnitOfWork) -> None:
     """Runs the chain from wherever the database is to its head, dropping
     nothing.
 
@@ -116,7 +119,7 @@ def apply_schema(conn: psycopg.Connection) -> None:
     database gets every table, and one already at the head is left as it is,
     rows and all.
 
-    `conn` is the database being applied to, asked nothing: the chain opens a
+    `work` is the database being applied to, asked nothing: the chain opens a
     connection of its own (`_upgrade_to_head`), to the database the same
     `Settings` name. Taken all the same, so the two ways in are called alike
     and a caller cannot tell from the signature which one destroys.
@@ -124,7 +127,7 @@ def apply_schema(conn: psycopg.Connection) -> None:
     _upgrade_to_head()
 
 
-def reset_schema(conn: psycopg.Connection) -> None:
+def reset_schema(work: UnitOfWork) -> None:
     """Throws the schema away and runs the chain against what is left.
 
     What a development stack applies the schema with - the job, told to
@@ -155,6 +158,8 @@ def reset_schema(conn: psycopg.Connection) -> None:
     with no output is the hardest kind of failure to place. Given a bound it
     says which statement waited and for how long.
     """
+    conn = driver_of(work)
+
     with conn.cursor() as cursor:
         cursor.execute(sql.SQL("SET LOCAL lock_timeout = {}").format(
             sql.Literal(f"{_SECONDS_TO_WAIT_FOR_A_LOCK}s")

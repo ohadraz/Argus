@@ -24,17 +24,16 @@ import logging
 from collections.abc import Callable, Mapping, Sequence
 from typing import Final
 
-import psycopg
 from core import DatabaseSettings, Settings, get_settings, the_clock
-from postgres import ProcessRole, apply_schema, connect, reset_schema, set_logins
+from postgres import ProcessRole, UnitOfWork, apply_schema, connect, reset_schema, set_logins
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
 
-type ApplySchema = Callable[[psycopg.Connection], None]
+type ApplySchema = Callable[[UnitOfWork], None]
 type Logins = Mapping[ProcessRole, str | None]
-type SetLogins = Callable[[psycopg.Connection, Logins], None]
+type SetLogins = Callable[[UnitOfWork, Logins], None]
 
 
 class DestructionRefused(Exception):
@@ -84,7 +83,7 @@ class DatabaseLogins(BaseSettings):
                 for role, password in passwords.items()}
 
 
-def the_schema_applied(conn: psycopg.Connection,
+def the_schema_applied(work: UnitOfWork,
                        *,
                        destroy: bool,
                        settings: Settings,
@@ -92,7 +91,7 @@ def the_schema_applied(conn: psycopg.Connection,
                        apply: ApplySchema = apply_schema,
                        reset: ApplySchema = reset_schema,
                        let_in: SetLogins = set_logins) -> None:
-    """Applies the schema to `conn`'s database - dropping it first only where
+    """Applies the schema to `work`'s database - dropping it first only where
     `destroy` asks and `settings` allow it - then sets each role's login from
     `logins`.
 
@@ -117,11 +116,11 @@ def the_schema_applied(conn: psycopg.Connection,
         )
 
     if destroy:
-        reset(conn)
+        reset(work)
     else:
-        apply(conn)
+        apply(work)
 
-    let_in(conn, logins)
+    let_in(work, logins)
 
 
 def main(argv: Sequence[str] | None = None) -> None:

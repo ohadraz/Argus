@@ -20,11 +20,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-import psycopg
 from code_host import CodeHostReads
 from core import SettingsSlice
 from core.embedding import Fits, collection_for
 from core.vector_store import VectorIndex
+from postgres import UnitOfWork
 
 from repository_index.indexing import Candidate, Embedder, candidates_for, points_of
 from repository_index.recipe import built_with
@@ -79,7 +79,7 @@ class IndexSettings(SettingsSlice):
 def index_repository(sha: str,
                      *,
                      settings: IndexSettings,
-                     conn: psycopg.Connection,
+                     work: UnitOfWork,
                      store: VectorIndex,
                      embed: Embedder,
                      fits: Fits,
@@ -100,7 +100,7 @@ def index_repository(sha: str,
     for path in paths if paths is not None else _every_path_in(source, store):
         _bring_one_file_up_to_date(path, source, settings, store, embed, fits)
 
-    record_indexed(conn, code.repository, sha, settings.recipe)
+    record_indexed(work, code.repository, sha, settings.recipe)
 
 
 def _every_path_in(source: Mapping[str, str], store: VectorIndex) -> list[str]:

@@ -43,7 +43,8 @@ from core.telemetry import ARGUS_INCIDENT_ID
 from incident_record import events_into_connection, start_incident
 from incident_record.intake import Enqueue
 from incident_record.repository import events, incidents, references, runs
-from postgres import connect_from_env
+from postgres import UnitOfWork, connect_from_env
+from postgres.driver import driver_of
 
 from incident_record_test.framework.transactions import failing_on_its_connection
 
@@ -559,9 +560,9 @@ class _ADeliveryCaughtWriting:
         except Exception as raised:
             self._raised.append(raised)
 
-    def _held_while_writing(self, conn: psycopg.Connection) -> Publisher:
+    def _held_while_writing(self, work: UnitOfWork) -> Publisher:
         def publisher(event: IncidentEvent) -> None:
-            events.record(conn, event)
+            events.record(driver_of(work), event)
             self._inside.set()
             _until_another_waits()
 

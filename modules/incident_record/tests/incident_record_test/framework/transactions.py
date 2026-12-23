@@ -23,7 +23,8 @@ from core.events import IncidentEvent, Publisher
 from core.models import IncidentStatus
 from incident_record import PublisherFor
 from incident_record.repository import incidents
-from postgres import connect_from_env
+from postgres import UnitOfWork, connect_from_env
+from postgres.driver import driver_of
 
 
 def written_and_rolled_back(conn: psycopg.Connection,
@@ -66,9 +67,9 @@ def seen_from_both_sides(seen: list[Seen], incident_id: str) -> PublisherFor:
     Both are plain reads, so the one from outside cannot wait behind the change
     it is looking past.
     """
-    def publisher_for(conn: psycopg.Connection) -> Publisher:
+    def publisher_for(work: UnitOfWork) -> Publisher:
         def publisher(_event: IncidentEvent) -> None:
-            inside = incidents.get(conn, incident_id)
+            inside = incidents.get(driver_of(work), incident_id)
 
             with connect_from_env() as elsewhere:
                 outside = incidents.get(elsewhere, incident_id)
@@ -81,11 +82,11 @@ def seen_from_both_sides(seen: list[Seen], incident_id: str) -> PublisherFor:
     return publisher_for
 
 
-def failing_on_its_connection(conn: psycopg.Connection) -> Publisher:
+def failing_on_its_connection(work: UnitOfWork) -> Publisher:
     """A publisher whose every account fails on the connection it was handed -
     which, without a savepoint around it, aborts whatever that connection was
     in the middle of."""
     def publisher(_event: IncidentEvent) -> None:
-        conn.execute("SELECT 1/0")
+        driver_of(work).execute("SELECT 1/0")
 
     return publisher

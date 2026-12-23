@@ -34,9 +34,8 @@ from fastapi.testclient import TestClient
 from httpx2 import Response
 from incident_record import CurrentIncidentUnreadable
 from incident_record.repository import events, incidents
-from postgres import connect_from_env
+from postgres import StoreUnavailable, connect_from_env, translating
 from psycopg import sql
-from psycopg.errors import LockNotAvailable
 from web_app.app import connections_of
 
 from web_app_test.framework.application import app
@@ -295,10 +294,11 @@ def test_a_database_that_does_not_answer_is_not_said_to_be_an_incident_that_cann
     address: str, stopped_at: str
 ) -> None:
     # It is nothing about this incident, and a page saying it was would send
-    # somebody looking for a bad row while the database is down. Raised as
-    # itself, so the server answers it as any failure it did not foresee.
+    # somebody looking for a bad row while the database is down. Raised as the
+    # store says it, through connections as the process's pool hands them out,
+    # so the server answers it as any failure it did not foresee.
     readable = _a_readable_incident()
-    app.dependency_overrides[connections_of] = lambda: _giving_up_on_a_lock
+    app.dependency_overrides[connections_of] = lambda: translating(_giving_up_on_a_lock)
 
     try:
         with _held_by_somebody_else(stopped_at):
@@ -307,7 +307,7 @@ def test_a_database_that_does_not_answer_is_not_said_to_be_an_incident_that_cann
                     attempting(lambda: _answer_to(address.format(readable), accepting=A_BROWSER))
                 ) \
                 .then(
-                    an_error_was_raised(LockNotAvailable)
+                    an_error_was_raised(StoreUnavailable)
                 )
     finally:
         app.dependency_overrides.pop(connections_of, None)

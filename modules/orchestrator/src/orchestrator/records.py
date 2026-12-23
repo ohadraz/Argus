@@ -104,8 +104,8 @@ class Records:
                 f"formed outside any step of the walk"
             )
 
-        with unit_of_work(self._connections) as conn:
-            the_walks_writes_on(conn).hypothesis(hypothesis)
+        with unit_of_work(self._connections) as work:
+            the_walks_writes_on(work).hypothesis(hypothesis)
 
     def discard_the_interrupted_attempt(self,
                                         incident_id: str,
@@ -125,17 +125,17 @@ class Records:
         after the discard, separately, a worker stopping between the two would
         leave the next attempt with nothing to discard - and so nothing to say.
         """
-        with unit_of_work(self._connections) as conn:
-            taken_back = the_walks_writes_on(conn).take_back_step(incident_id, step)
+        with unit_of_work(self._connections) as work:
+            taken_back = the_walks_writes_on(work).take_back_step(incident_id, step)
 
             if taken_back:
-                publish_beside(conn, saying, self._publisher_for(conn))
+                publish_beside(work, saying, self._publisher_for(work))
 
         return taken_back > 0
 
     def outcome(self, hypothesis_id: str, *, tested: bool, result: str) -> None:
-        with unit_of_work(self._connections) as conn:
-            the_walks_writes_on(conn).outcome(hypothesis_id, tested=tested, result=result)
+        with unit_of_work(self._connections) as work:
+            the_walks_writes_on(work).outcome(hypothesis_id, tested=tested, result=result)
 
     def transition(
         self,
@@ -165,12 +165,12 @@ class Records:
         status the node would have written is the account contradicting the
         row it accounts for.
         """
-        with unit_of_work(self._connections) as conn:
-            moved = the_walks_writes_on(conn).transition(incident_id, to_status,
+        with unit_of_work(self._connections) as work:
+            moved = the_walks_writes_on(work).transition(incident_id, to_status,
                                                          at=narrating.at)
 
             if moved:
-                publish_beside(conn, narrating, self._publisher_for(conn))
+                publish_beside(work, narrating, self._publisher_for(work))
 
         return moved
 
@@ -184,8 +184,8 @@ class Records:
         *,
         planned: Planned[Any] | None = None
     ) -> ClaimAnswer:
-        with unit_of_work(self._connections) as conn:
-            return the_walks_writes_on(conn).claim(
+        with unit_of_work(self._connections) as work:
+            return the_walks_writes_on(work).claim(
                 incident_id,
                 hypothesis_id=hypothesis_id,
                 action_type=action_type,
@@ -215,8 +215,8 @@ class Records:
         *first* - a walk that stopped in between announced a verdict that was
         never recorded against the action it was about.
         """
-        with unit_of_work(self._connections) as conn:
-            the_walks_writes_on(conn).complete(
+        with unit_of_work(self._connections) as work:
+            the_walks_writes_on(work).complete(
                 incident_id,
                 hypothesis_id=hypothesis_id,
                 outcome=outcome,
@@ -226,7 +226,7 @@ class Records:
                 undone=undone,
                 reconciliation_put_back=reconciliation_put_back
             )
-            publish_beside(conn, narrating, self._publisher_for(conn))
+            publish_beside(work, narrating, self._publisher_for(work))
 
     def advance_action(
         self,
@@ -245,8 +245,8 @@ class Records:
         `performed_at` is the walk's moment for the change, on its own clock -
         `None` for a resumed walk's answer, which was not there when it was made.
         """
-        with unit_of_work(self._connections) as conn:
-            the_walks_writes_on(conn).advance(
+        with unit_of_work(self._connections) as work:
+            the_walks_writes_on(work).advance(
                 incident_id,
                 hypothesis_id=hypothesis_id,
                 to=to,
@@ -265,8 +265,8 @@ class Records:
         with lives on the claim - the next walk to find it asks after the
         change on it. Nothing said, as `advance_action` says nothing.
         """
-        with unit_of_work(self._connections) as conn:
-            the_walks_writes_on(conn).plan_the_claim(
+        with unit_of_work(self._connections) as work:
+            the_walks_writes_on(work).plan_the_claim(
                 incident_id,
                 hypothesis_id=hypothesis_id,
                 planned=planned
@@ -281,8 +281,8 @@ class Records:
         said, as `advance_action` says nothing: the verdict is narrated once,
         when the attempt completes.
         """
-        with unit_of_work(self._connections) as conn:
-            the_walks_writes_on(conn).owe_a_put_back(
+        with unit_of_work(self._connections) as work:
+            the_walks_writes_on(work).owe_a_put_back(
                 incident_id,
                 hypothesis_id=hypothesis_id,
                 because=because
@@ -324,8 +324,8 @@ class Records:
                   at: datetime) -> ClaimedFix:
         """Claims the fix Code-Fix is about to write, and answers the claim that
         stands - this one, or one an earlier attempt wrote first."""
-        with unit_of_work(self._connections) as conn:
-            return the_walks_writes_on(conn).claim_fix(incident_id, fix, at=at)
+        with unit_of_work(self._connections) as work:
+            return the_walks_writes_on(work).claim_fix(incident_id, fix, at=at)
 
     def claimed_fix(self, incident_id: str, /) -> ClaimedFix | None:
         """The fix an earlier attempt at Code-Fix claimed, where one did."""
@@ -370,9 +370,9 @@ class Records:
             engineer_minutes=document.engineer_minutes
         )
 
-        with unit_of_work(self._connections) as conn:
-            the_walks_writes_on(conn).postmortem(incident_id, document, at=written.at)
-            publish_beside(conn, written, self._publisher_for(conn))
+        with unit_of_work(self._connections) as work:
+            the_walks_writes_on(work).postmortem(incident_id, document, at=written.at)
+            publish_beside(work, written, self._publisher_for(work))
 
     def synopsis(self, incident_id: str, synopsis: ExecutiveSynopsisDocument, /) -> None:
         """Stores the executive synopsis, and says that there is one - or that
@@ -386,9 +386,9 @@ class Records:
             else ExecutiveSynopsisWithheld(incident_id=incident_id,
                                            reason=synopsis.withheld_because or ""))
 
-        with unit_of_work(self._connections) as conn:
-            the_walks_writes_on(conn).synopsis(incident_id, synopsis, at=said.at)
-            publish_beside(conn, said, self._publisher_for(conn))
+        with unit_of_work(self._connections) as work:
+            the_walks_writes_on(work).synopsis(incident_id, synopsis, at=said.at)
+            publish_beside(work, said, self._publisher_for(work))
 
     def memory(self, record: RememberedIncident, /) -> None:
         """Files what this incident tried, for long-term memory to be given.
@@ -398,8 +398,8 @@ class Records:
         connection the fence refuses for a run another claim holds. The store
         is filled from these rows by a process of its own.
         """
-        with self._connections() as conn:
-            filing.file(conn, record)
+        with self._connections() as work:
+            filing.file(work, record)
 
     def weighing(self, lead: ThreadMessage, /) -> None:
         """Keeps what the Investigator made of a lead, then says so.
@@ -416,14 +416,14 @@ class Records:
         if lead.weighing is None:
             raise ValueError(f"lead {lead.message} carries no weighing to keep")
 
-        with unit_of_work(self._connections) as conn:
-            the_walks_writes_on(conn).weighed(lead.message, lead.weighing)
-            publish_beside(conn, LeadWeighed(
+        with unit_of_work(self._connections) as work:
+            the_walks_writes_on(work).weighed(lead.message, lead.weighing)
+            publish_beside(work, LeadWeighed(
                 incident_id=lead.incident_id,
                 message=lead.message,
                 standing=lead.weighing.standing,
                 reason=lead.weighing.reason
-            ), self._publisher_for(conn))
+            ), self._publisher_for(work))
 
     def leads(self, incident_id: str, /) -> list[ThreadMessage]:
         """What people told this incident in its thread, as leads, with what an

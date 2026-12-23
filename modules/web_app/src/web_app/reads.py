@@ -11,11 +11,11 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 
-import psycopg
 from core.models import IncidentStatus
 from core.stored import RowUnreadable
 from incident_record import CurrentIncidentUnreadable, incident_reads_on, incidents_on_show_on
 from narration import ShownRevision
+from postgres import UnitOfWork
 from postmortem_rendering import (
     RenderedPostmortem,
     ReportedResolution,
@@ -37,13 +37,13 @@ from web_app.views import (
 )
 
 
-def read_history(conn: psycopg.Connection) -> list[IncidentSummary]:
+def read_history(work: UnitOfWork) -> list[IncidentSummary]:
     """Every incident, in the order the repository returns them."""
     return [build_incident_summary(incident)
-            for incident in incidents_on_show_on(conn).recent()]
+            for incident in incidents_on_show_on(work).recent()]
 
 
-def read_incident(conn: psycopg.Connection,
+def read_incident(work: UnitOfWork,
                   incident_id: str,
                   minutes: Sequence[str] = (),
                   logged: Sequence[str] = (),
@@ -60,7 +60,7 @@ def read_incident(conn: psycopg.Connection,
     page beside the walk holds, for its findings to lead to, and `revisions`
     the revisions it names short, for its candidates to say alike.
     """
-    reads = incident_reads_on(conn)
+    reads = incident_reads_on(work)
     incident = reads.incident(incident_id)
     if incident is None:
         return None
@@ -76,7 +76,7 @@ def read_incident(conn: psycopg.Connection,
     )
 
 
-def read_live_incident(conn: psycopg.Connection) -> LiveIncident | None:
+def read_live_incident(work: UnitOfWork) -> LiveIncident | None:
     """The incident somebody opening Argus is looking for, or `None` when there
     has never been one.
 
@@ -87,30 +87,30 @@ def read_live_incident(conn: psycopg.Connection) -> LiveIncident | None:
     Raises `CurrentIncidentUnreadable` where that incident's row, or any line of
     its account, cannot be read.
     """
-    incident = incidents_on_show_on(conn).current()
+    incident = incidents_on_show_on(work).current()
 
     if incident is None:
         return None
 
     try:
-        account = incident_reads_on(conn).account(incident.id)
+        account = incident_reads_on(work).account(incident.id)
     except RowUnreadable as failure:
         raise CurrentIncidentUnreadable(incident.id) from failure
 
     return build_live_incident(incident, account)
 
 
-def read_story(conn: psycopg.Connection, incident_id: str) -> Story:
+def read_story(work: UnitOfWork, incident_id: str) -> Story:
     """One incident's account of its own work: what it did, and what it read.
 
     Empty for an incident that recorded nothing, which is a real answer: an
     incident from before the stream existed, or one that escalated before
     anything looked at it.
     """
-    return build_story(incident_reads_on(conn).account(incident_id))
+    return build_story(incident_reads_on(work).account(incident_id))
 
 
-def read_postmortem(conn: psycopg.Connection,
+def read_postmortem(work: UnitOfWork,
                     incident: IncidentDetail,
                     address_of: Callable[[str], str]) -> RenderedPostmortem | None:
     """The postmortem as it is read, where one has been written.
@@ -119,7 +119,7 @@ def read_postmortem(conn: psycopg.Connection,
     PDF are handed the same document. `address_of` gives an incident's page by
     its full address, which only the request knows.
     """
-    reads = incident_reads_on(conn)
+    reads = incident_reads_on(work)
     postmortem = reads.postmortem(incident.id)
     if postmortem is None:
         return None
@@ -127,7 +127,7 @@ def read_postmortem(conn: psycopg.Connection,
     return render(postmortem, incident.alert, reads.account(incident.id), address_of)
 
 
-def read_whether_a_postmortem_may_come(conn: psycopg.Connection,
+def read_whether_a_postmortem_may_come(work: UnitOfWork,
                                        incident: IncidentDetail) -> bool:
     """Whether a postmortem not written yet may still be: Argus writes one as
     the last of its work on an incident, and none for one that was withdrawn.
@@ -137,16 +137,16 @@ def read_whether_a_postmortem_may_come(conn: psycopg.Connection,
     have it hours later.
     """
     return (incident.status is not IncidentStatus.WITHDRAWN
-            and incident_reads_on(conn).still_at_work(incident.id))
+            and incident_reads_on(work).still_at_work(incident.id))
 
 
-def read_synopsis(conn: psycopg.Connection,
+def read_synopsis(work: UnitOfWork,
                   incident: IncidentDetail,
                   postmortem_at: str) -> SynopsisLines | None:
     """The executive synopsis as it is read, where one was written and not
     given up - and so sent. `postmortem_at` is the full postmortem's address,
     which only the request knows."""
-    reads = incident_reads_on(conn)
+    reads = incident_reads_on(work)
     synopsis = reads.synopsis(incident.id)
     postmortem = reads.postmortem(incident.id)
     if synopsis is None or synopsis.overview is None or postmortem is None:
@@ -157,6 +157,6 @@ def read_synopsis(conn: psycopg.Connection,
                         postmortem_at)
 
 
-def read_resolution(conn: psycopg.Connection, incident_id: str) -> ReportedResolution | None:
+def read_resolution(work: UnitOfWork, incident_id: str) -> ReportedResolution | None:
     """Who resolved the incident, where a person did."""
-    return the_reported_resolution(incident_reads_on(conn).account(incident_id))
+    return the_reported_resolution(incident_reads_on(work).account(incident_id))

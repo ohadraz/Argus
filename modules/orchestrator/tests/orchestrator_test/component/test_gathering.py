@@ -146,7 +146,7 @@ from orchestrator.gathering import (
     write_synopsis_for,
 )
 from orchestrator.walk.investigating import ASKING_THE_FLAG_PROVIDER
-from postgres import Connections, connect_from_env
+from postgres import Connections, UnitOfWork, connect_from_env
 from postmortem_writing import CandidateRecord, DeploymentChangesRecord, IncidentEvidence, Sources
 
 # The chat platform's name, as its adapter gives it - what a reader is
@@ -5025,10 +5025,10 @@ def _a_moment_noted_in(entered: list[Connections]) -> ReadingAt:
     """A stand-in for the moment a write-up reads in, noting in `entered` the
     connections each was taken over, and handing out one of theirs."""
     @contextmanager
-    def a_moment(connections: Connections) -> Iterator[psycopg.Connection]:
+    def a_moment(connections: Connections) -> Iterator[UnitOfWork]:
         entered.append(connections)
-        with connections() as conn:
-            yield conn
+        with connections() as work:
+            yield work
 
     return a_moment
 
@@ -5037,10 +5037,10 @@ def _a_moment_noting_into(happened: list[str]) -> ReadingAt:
     """A stand-in for the moment a write-up reads in, noting `READ` in
     `happened` as it is entered, among whatever else is noted there."""
     @contextmanager
-    def a_moment(connections: Connections) -> Iterator[psycopg.Connection]:
+    def a_moment(connections: Connections) -> Iterator[UnitOfWork]:
         happened.append(READ)
-        with connections() as conn:
-            yield conn
+        with connections() as work:
+            yield work
 
     return a_moment
 

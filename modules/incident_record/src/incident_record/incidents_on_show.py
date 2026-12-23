@@ -6,15 +6,16 @@ among incidents rather than reading one: which incidents the history lists and
 which one counts as current are questions about the rows, and answered anywhere
 but here they would be a page deciding what counts as an incident.
 
-On a connection its caller holds, as the pages that ask it read.
+On a unit of work its caller holds, as the pages that ask it read.
 """
 
 from __future__ import annotations
 
 from typing import Protocol
 
-import psycopg
 from core.models import Incident
+from postgres import UnitOfWork
+from postgres.driver import driver_of
 
 from incident_record.repository import incidents
 
@@ -38,8 +39,8 @@ class IncidentsOnShow(Protocol):
 class _OnAConnection:
     """The incidents on show, read on a connection somebody else holds."""
 
-    def __init__(self, conn: psycopg.Connection) -> None:
-        self._conn = conn
+    def __init__(self, work: UnitOfWork) -> None:
+        self._conn = driver_of(work)
 
     def recent(self) -> list[Incident]:
         return incidents.get_recent(self._conn)
@@ -48,6 +49,6 @@ class _OnAConnection:
         return incidents.get_current(self._conn)
 
 
-def incidents_on_show_on(conn: psycopg.Connection) -> IncidentsOnShow:
-    """The incidents on show, read on `conn`, which the caller holds."""
-    return _OnAConnection(conn)
+def incidents_on_show_on(work: UnitOfWork) -> IncidentsOnShow:
+    """The incidents on show, read on `work`, which the caller holds."""
+    return _OnAConnection(work)

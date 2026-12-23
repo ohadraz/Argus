@@ -270,7 +270,7 @@ def _indexed(store: QdrantIndex,
     index_repository(
         sha,
         settings=some_build_settings(),
-        conn=records,
+        work=records,
         store=store,
         embed=embed or _an_embedder(),
         fits=everything_fits(),

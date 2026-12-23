@@ -12,12 +12,11 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Annotated
 
-import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario
 from fastapi import Depends
 from fastapi.testclient import TestClient
-from postgres import Connections
+from postgres import Connections, UnitOfWork
 from web_app.app import a_moment_of, connections_of
 
 from web_app_test.framework.application import app
@@ -61,10 +60,10 @@ def _a_moment_noted_in(entered: list[str]
     notes each connection it hands out in `entered`."""
     def a_moment(connections: Annotated[Connections, Depends(connections_of)]) -> Connections:
         @contextmanager
-        def noted() -> Iterator[psycopg.Connection]:
+        def noted() -> Iterator[UnitOfWork]:
             entered.append("entered")
-            with connections() as conn:
-                yield conn
+            with connections() as work:
+                yield work
 
         return noted
 

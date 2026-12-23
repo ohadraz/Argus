@@ -17,6 +17,7 @@ import logging
 from core.events import StatusChanged
 from core.models import IncidentStatus, Report
 from postgres import Connections, unit_of_work
+from postgres.driver import driver_of
 
 from incident_record.publishing import PublisherFor, publish_beside
 from incident_record.repository import incidents
@@ -54,7 +55,8 @@ def withdraw_incident(incident_id: str,
                               to_status=IncidentStatus.WITHDRAWN,
                               reported=reported)
 
-    with unit_of_work(connections) as conn:
+    with unit_of_work(connections) as work:
+        conn = driver_of(work)
         withdrawn = incidents.withdraw(conn, incident_id, at=narrating.at)
 
         if withdrawn:

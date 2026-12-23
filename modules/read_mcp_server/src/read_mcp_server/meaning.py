@@ -259,8 +259,8 @@ def the_commit_indexed_for(repository: str,
     has never been built, which is what both are.
     """
     def indexed_sha() -> str | None:
-        with connections() as conn:
-            recorded = records.get(conn, repository, recipe)
+        with connections() as work:
+            recorded = records.get(work, repository, recipe)
 
         return recorded.indexed_sha if recorded is not None else None
 

@@ -24,6 +24,7 @@ from core import sleep_on_the_clock, utc_now
 from core.events import OfferExpired, Publisher, publish
 from core.models import IncidentStatus, Reference, ThreadMessage
 from postgres import Connections, unit_of_work
+from postgres.driver import driver_of
 
 from incident_record.ending import EndedByAPerson, ended_by_a_person_via
 from incident_record.repository import conversation, incidents
@@ -113,15 +114,18 @@ def waiting_for_people_via(connections: Connections,
     """The real wait, bound to the connections that can answer it."""
 
     def messages_of(incident_id: str) -> list[ThreadMessage]:
-        with connections() as conn:
+        with connections() as work:
+            conn = driver_of(work)
             return conversation.get_all_by_incident(conn, incident_id)
 
     def expire(message: Reference) -> None:
-        with unit_of_work(connections) as conn:
+        with unit_of_work(connections) as work:
+            conn = driver_of(work)
             conversation.expired(conn, message)
 
     def status_of(incident_id: str) -> IncidentStatus:
-        with connections() as conn:
+        with connections() as work:
+            conn = driver_of(work)
             incident = incidents.get_standing(conn, incident_id)
 
         # A missing row is withdrawn, as the ending reads it, so a wait never

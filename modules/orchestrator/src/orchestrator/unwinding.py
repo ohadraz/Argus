@@ -213,11 +213,11 @@ def undone_recorded_through(connections: Connections,
                       said: ChangeUndone,
                       *,
                       reconciliation_put_back: bool | None) -> None:
-        with connections() as conn:
-            the_walks_writes_on(conn).record_undone(
+        with connections() as work:
+            the_walks_writes_on(work).record_undone(
                 action_id, said.outcome, reconciliation_put_back=reconciliation_put_back
             )
-            publish_beside(conn, said, publisher_for(conn))
+            publish_beside(work, said, publisher_for(work))
 
     return record_undone
 

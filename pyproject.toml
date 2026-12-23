@@ -277,6 +277,9 @@ ignore_imports = [
     "incident_record.** -> core",
     "incident_record.** -> core.**",
     "incident_record.** -> postgres",
+    # The driver beneath a unit of work, which the record makes its statements
+    # on. Its own line because the front door does not hand it out.
+    "incident_record.** -> postgres.driver",
 ]
 # A layer that stops importing something it was allowed to import is not a
 # failure, and an allowance is written for a package rather than for whichever
@@ -402,8 +405,13 @@ forbidden_modules = ["*"]
 # By module path: every side of it reaches the kernel through doors -
 # `core.models`, `core.embedding` - and never names it bare. The deliverer's
 # process, which does, is its root's (`apps.deliverer`).
+#
+# And the database's front door, which is how those rows are reached: a unit
+# of work handed in, and the driver beneath it for `filing` alone.
 ignore_imports = [
     "incident_memory.** -> core.**",
+    "incident_memory.** -> postgres",
+    "incident_memory.filing -> postgres.driver",
 ]
 unmatched_ignore_imports_alerting = "warn"
 

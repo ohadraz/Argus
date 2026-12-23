@@ -20,15 +20,16 @@ from core import (
     the_clock,
 )
 from incident_record import calls_into, ended_by_a_person_via
+from langgraph.checkpoint.postgres import PostgresSaver
 from mitigation import an_undo_over
-from orchestrator.entrypoint import CHECKPOINTER_CONNECTIONS, graph_for, run_incident
+from orchestrator.entrypoint import graph_for, run_incident
 from orchestrator.unwinding import (
     taken_actions_from,
     undone_recorded_through,
     unwind_incident,
 )
 from orchestrator.worker import RunSettings, work_forever
-from postgres import open_pool
+from postgres import open_checkpoint_pool, open_pool
 from read_mcp_client import read_mcp
 from telemetry import start_telemetry
 from telemetry.langfuse import LangfuseSettings, to_langfuse
@@ -74,6 +75,8 @@ def main() -> None:
     Both pools are fenced by what the process is holding, so every connection
     this process opens writes for the run it is walking or for none - the
     checkpointer's as much as a node's. Nothing here opens one any other way.
+    The checkpointer is built here as well, on its own pool: which store a walk
+    is saved in is the process's to say, not the graph's.
 
     The walk's collaborators are assembled here, once, and handed to the graph,
     which compiles them on the first run: assembling them reaches nothing.
@@ -97,7 +100,7 @@ def main() -> None:
         # it in would have marked an incident as being worked on by a process
         # that is about to die.
         open_pool(database, holding=holding) as pool,
-        open_pool(database, holding=holding, connection=CHECKPOINTER_CONNECTIONS) as checkpoints,
+        open_checkpoint_pool(database, holding=holding) as checkpoints,
         read_mcp(ReadMcpEndpoint.of(settings)) as read,
         # Only the write tier is told what is held: it makes changes, and a
         # change is made only for the claim that holds its run.
@@ -107,7 +110,7 @@ def main() -> None:
         connections = pool.connection
 
         graph_of = graph_for(
-            checkpoints,
+            PostgresSaver(checkpoints),
             against(connections, read, write, store, holding,
                     settings=settings, vendors=vendors, models=models)
         )

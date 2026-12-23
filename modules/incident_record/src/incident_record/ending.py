@@ -14,6 +14,7 @@ from typing import Final, Protocol
 from core import Holding, RunLost
 from core.models import IncidentStatus
 from postgres import Connections
+from postgres.driver import driver_of
 
 from incident_record.repository import incidents, runs
 
@@ -97,7 +98,8 @@ def still_held_via(connections: Connections, holding: Holding) -> StillHeld:
         if held is None:
             return True
 
-        with connections() as conn:
+        with connections() as work:
+            conn = driver_of(work)
             return runs.is_held(conn, held)
 
     return still_held
@@ -151,7 +153,8 @@ def _ended_by_a_person(incident_id: str, connections: Connections) -> IncidentSt
     Where it stands is all that is read, so an incident whose alert cannot be
     read is still known to be withdrawn, and has its changes put back.
     """
-    with connections() as conn:
+    with connections() as work:
+        conn = driver_of(work)
         incident = incidents.get_standing(conn, incident_id)
 
     if incident is None:

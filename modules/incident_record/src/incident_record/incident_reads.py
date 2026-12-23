@@ -7,7 +7,7 @@ its account, its candidates, its actions, what people told it, its write-ups,
 what its walk spent, and whether Argus is still at work on it.
 
 Built two ways, because readers hold two things. `incident_reads_on` reads on
-a connection its caller already holds, and nothing here commits: several reads
+a unit of work its caller already holds, and nothing here commits: several reads
 on it are one moment where the caller holds it inside `postgres.at_one_moment`,
 and otherwise each sees what was committed when it ran. `incident_reads_over`
 is for a caller that holds only where connections come from, and asks one
@@ -19,7 +19,6 @@ from __future__ import annotations
 
 from typing import Protocol
 
-import psycopg
 from core.events import IncidentEvent
 from core.models import (
     ClaimedFix,
@@ -33,7 +32,8 @@ from core.models import (
     ThreadMessage,
     UnreadableAction,
 )
-from postgres import Connections
+from postgres import Connections, UnitOfWork
+from postgres.driver import driver_of
 
 from incident_record.repository import (
     conversation,
@@ -128,8 +128,8 @@ class IncidentReads(Protocol):
 class _OnAConnection:
     """The reads, on a connection somebody else holds and commits."""
 
-    def __init__(self, conn: psycopg.Connection) -> None:
-        self._conn = conn
+    def __init__(self, work: UnitOfWork) -> None:
+        self._conn = driver_of(work)
 
     def incident(self, incident_id: str, /) -> Incident | None:
         return incidents.get(self._conn, incident_id)
@@ -186,71 +186,71 @@ class _OverConnections:
         self._connections = connections
 
     def incident(self, incident_id: str, /) -> Incident | None:
-        with self._connections() as conn:
-            return incident_reads_on(conn).incident(incident_id)
+        with self._connections() as work:
+            return incident_reads_on(work).incident(incident_id)
 
     def standing(self, incident_id: str, /) -> IncidentStanding | None:
-        with self._connections() as conn:
-            return incident_reads_on(conn).standing(incident_id)
+        with self._connections() as work:
+            return incident_reads_on(work).standing(incident_id)
 
     def trace_context(self, incident_id: str, /) -> dict[str, str] | None:
-        with self._connections() as conn:
-            return incident_reads_on(conn).trace_context(incident_id)
+        with self._connections() as work:
+            return incident_reads_on(work).trace_context(incident_id)
 
     def account(self, incident_id: str, /) -> list[IncidentEvent]:
-        with self._connections() as conn:
-            return incident_reads_on(conn).account(incident_id)
+        with self._connections() as work:
+            return incident_reads_on(work).account(incident_id)
 
     def readable_account(self, incident_id: str, /) -> list[IncidentEvent]:
-        with self._connections() as conn:
-            return incident_reads_on(conn).readable_account(incident_id)
+        with self._connections() as work:
+            return incident_reads_on(work).readable_account(incident_id)
 
     def candidates(self, incident_id: str, /) -> list[Hypothesis]:
-        with self._connections() as conn:
-            return incident_reads_on(conn).candidates(incident_id)
+        with self._connections() as work:
+            return incident_reads_on(work).candidates(incident_id)
 
     def actions(self, incident_id: str, /) -> list[TakenAction]:
-        with self._connections() as conn:
-            return incident_reads_on(conn).actions(incident_id)
+        with self._connections() as work:
+            return incident_reads_on(work).actions(incident_id)
 
     def each_action(self, incident_id: str, /) -> list[TakenAction | UnreadableAction]:
-        with self._connections() as conn:
-            return incident_reads_on(conn).each_action(incident_id)
+        with self._connections() as work:
+            return incident_reads_on(work).each_action(incident_id)
 
     def action_for(self, incident_id: str, hypothesis_id: str, /) -> TakenAction | None:
-        with self._connections() as conn:
-            return incident_reads_on(conn).action_for(incident_id, hypothesis_id)
+        with self._connections() as work:
+            return incident_reads_on(work).action_for(incident_id, hypothesis_id)
 
     def claimed_fix(self, incident_id: str, /) -> ClaimedFix | None:
-        with self._connections() as conn:
-            return incident_reads_on(conn).claimed_fix(incident_id)
+        with self._connections() as work:
+            return incident_reads_on(work).claimed_fix(incident_id)
 
     def leads(self, incident_id: str, /) -> list[ThreadMessage]:
-        with self._connections() as conn:
-            return incident_reads_on(conn).leads(incident_id)
+        with self._connections() as work:
+            return incident_reads_on(work).leads(incident_id)
 
     def postmortem(self, incident_id: str, /) -> Postmortem | None:
-        with self._connections() as conn:
-            return incident_reads_on(conn).postmortem(incident_id)
+        with self._connections() as work:
+            return incident_reads_on(work).postmortem(incident_id)
 
     def synopsis(self, incident_id: str, /) -> ExecutiveSynopsis | None:
-        with self._connections() as conn:
-            return incident_reads_on(conn).synopsis(incident_id)
+        with self._connections() as work:
+            return incident_reads_on(work).synopsis(incident_id)
 
     def tokens_spent(self, incident_id: str, /) -> int:
-        with self._connections() as conn:
-            return incident_reads_on(conn).tokens_spent(incident_id)
+        with self._connections() as work:
+            return incident_reads_on(work).tokens_spent(incident_id)
 
     def still_at_work(self, incident_id: str, /) -> bool:
-        with self._connections() as conn:
-            return incident_reads_on(conn).still_at_work(incident_id)
+        with self._connections() as work:
+            return incident_reads_on(work).still_at_work(incident_id)
 
 
-def incident_reads_on(conn: psycopg.Connection) -> IncidentReads:
-    """The incident's reads on `conn`, which the caller holds: every read made
+def incident_reads_on(work: UnitOfWork) -> IncidentReads:
+    """The incident's reads on `work`, which the caller holds: every read made
     through it sees what that connection sees - one moment inside
     `postgres.at_one_moment`, and otherwise the moment each read ran."""
-    return _OnAConnection(conn)
+    return _OnAConnection(work)
 
 
 def incident_reads_over(connections: Connections) -> IncidentReads:

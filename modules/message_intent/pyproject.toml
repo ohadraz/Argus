@@ -13,7 +13,6 @@ dependencies = [
     # The incident's timeline said in words, for one question: what a person
     # asking about it is answered from.
     "argus-narration",
-    "psycopg[binary]>=3.1",
 ]
 
 

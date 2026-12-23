@@ -16,8 +16,8 @@ import logging
 import time
 from collections.abc import Callable
 
-import psycopg
 from incident_record import Backlog, Place
+from postgres import StoreUnavailable
 
 from communication.relaying import Destination, relay_once
 
@@ -43,7 +43,7 @@ def watch_forever(backlog: Backlog,
     relay that died of one would leave every incident after it unheard of
     until something restarted it, and in the e2e stack nothing does. A
     warning, because nobody has to act. Only the database failing to answer
-    for now (`psycopg.OperationalError`): anything else is a fault, and ends
+    for now (`StoreUnavailable`): anything else is a fault, and ends
     the process where somebody will see it.
 
     `sleep` is how the pause is spent, injected so that a test can end a loop
@@ -52,7 +52,7 @@ def watch_forever(backlog: Backlog,
     while True:
         try:
             said = relay_once(backlog, place, say)
-        except psycopg.OperationalError:
+        except StoreUnavailable:
             logger.warning("relaying failed", exc_info=True)
             said = False
 

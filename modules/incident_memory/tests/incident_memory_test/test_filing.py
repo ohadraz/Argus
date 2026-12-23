@@ -13,6 +13,8 @@ carry.
 
 from __future__ import annotations
 
+from typing import Any
+
 import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, attempting, calling
@@ -24,6 +26,8 @@ from incident_memory.filing import (
     UnreadableRecord,
     file,
     get_undelivered,
+    give_back_the_delivery,
+    hold_the_delivery,
     park,
     record_delivered,
 )
@@ -419,6 +423,66 @@ def test_a_parked_record_filed_again_waits_again(records: psycopg.Connection) ->
                                       deliverer=SOME_DELIVERER,
                                       embedded_with=SOME_EMBEDDING_MODEL)) \
         .then(_these_wait(what_it_says_now, at_version=2))
+
+
+@pytest.mark.integration
+def test_the_delivery_held_on_one_connection_is_refused_to_another(
+    records: psycopg.Connection
+) -> None:
+    # One deliverer at a time, and the second told so at once rather than made
+    # to wait: its next interval is soon.
+    Scenario() \
+        .given(
+            calling(lambda: hold_the_delivery(records))
+        ) \
+        .when(
+            _held_on_a_connection_of_its_own
+        ) \
+        .then(
+            _the_delivery_was_held(expected=False)
+        )
+
+
+@pytest.mark.integration
+def test_the_delivery_given_back_is_free_for_another(records: psycopg.Connection) -> None:
+    # Given back however the pass ended, or every deliverer after it waits for
+    # good.
+    Scenario() \
+        .given(
+            calling(lambda: hold_the_delivery(records)),
+            calling(lambda: give_back_the_delivery(records))
+        ) \
+        .when(
+            _held_on_a_connection_of_its_own
+        ) \
+        .then(
+            _the_delivery_was_held(expected=True)
+        )
+
+
+def _held_on_a_connection_of_its_own() -> bool:
+    """Whether another deliverer, on a connection of its own, holds the
+    delivery - given back at once where it did."""
+    with connect_from_env() as theirs:
+        held = hold_the_delivery(theirs)
+
+        if held:
+            give_back_the_delivery(theirs)
+
+        return held
+
+
+def _the_delivery_was_held(*, expected: bool) -> Assertion[Any]:
+    def assertion(held: Any) -> bool:
+        if held is not expected:
+            raise AssertionError(
+                f"Expected another deliverer {'to hold' if expected else 'to be refused'} the "
+                f"delivery, and it was {'held' if held else 'refused'}."
+            )
+
+        return True
+
+    return assertion
 
 
 def _a_record_trying(subject: str, verdict: Verdict) -> RememberedIncident:

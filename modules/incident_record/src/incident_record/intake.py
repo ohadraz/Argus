@@ -23,6 +23,7 @@ from core import utc_now
 from core.models import ALERT_FIRING, Alert, IncidentStatus
 from core.telemetry import ARGUS_INCIDENT_ID
 from postgres import Connections, unit_of_work
+from postgres.driver import driver_of
 
 from incident_record.publishing import PublisherFor, acknowledge_alert
 from incident_record.repository import incidents, references, runs
@@ -84,7 +85,8 @@ def start_incident(alert: Alert,
     them from. They are said once the write has committed, so none speaks of
     an incident that was rolled back.
     """
-    with unit_of_work(connections) as conn:
+    with unit_of_work(connections) as work:
+        conn = driver_of(work)
         incidents.take_in_alone(conn, alert.service)
 
         joined = _the_incident_it_belongs_to(conn, alert)

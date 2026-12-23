@@ -43,7 +43,7 @@ from incident_record.ending import EndedByAPerson, ended_by_a_person_via
 from incident_record.repository import events, hypotheses, incidents, runs, taken_actions
 from opentelemetry import baggage
 from orchestrator import worker
-from postgres import Connections, connect_from_env, fence, unit_of_work
+from postgres import Connections, StoreUnavailable, connect_from_env, fence, translating
 from psycopg.pq import TransactionStatus
 
 from orchestrator_test.framework.builders import a_determined_hypothesis
@@ -287,7 +287,7 @@ def test_a_claim_the_database_failed_is_logged_as_a_warning(
         .then(
             one_record_was_logged(caplog, THE_WORKER, logging.WARNING,
                                   "taking a run failed",
-                                  failure=psycopg.OperationalError)
+                                  failure=StoreUnavailable)
         )
 
 
@@ -2643,7 +2643,7 @@ def _a_later_claim_on(action_type: ActionType,
     def assertion(_took_work: object) -> bool:
         dont_care_alert = Alert(service="nuki-service", alert_name="HighErrorRate")
 
-        with unit_of_work(connect_from_env) as conn:
+        with connect_from_env() as conn:
             a_later_incident = incidents.create(conn, dont_care_alert, at=utc_now())
             candidate = a_determined_hypothesis(a_later_incident)
             hypotheses.record(conn, candidate)
@@ -2669,14 +2669,14 @@ def _a_later_claim_on(action_type: ActionType,
 def _withdrawn_by_a_person(incident_id: str) -> None:
     """Withdrawn as a person withdraws one: on a connection of their own, and
     committed before the worker next asks how the incident stands."""
-    with unit_of_work(connect_from_env) as withdrawing:
+    with connect_from_env() as withdrawing:
         incidents.withdraw(withdrawing, incident_id, at=utc_now())
 
 
 def _resolved_by_a_person(incident_id: str) -> None:
     """Resolved as a person resolves one: on a connection of their own, and
     committed before the worker next asks how the incident stands."""
-    with unit_of_work(connect_from_env) as resolving:
+    with connect_from_env() as resolving:
         incidents.resolve(resolving, incident_id, at=utc_now())
 
 
@@ -3169,11 +3169,12 @@ def _a_queued_incident(conn: psycopg.Connection) -> str:
 
 
 def _connections_the_first_of_them_gone() -> Connections:
-    """Connections to the database, the first of them - the loop's own -
-    closed before it is handed over: a database gone from under the claim."""
+    """Connections to the database as a process's pool hands them out, the
+    first of them - the loop's own - closed before it is handed over: a
+    database gone from under the claim."""
     opened: list[psycopg.Connection] = []
 
-    def connections() -> psycopg.Connection:
+    def connect() -> psycopg.Connection:
         conn = connect_from_env()
 
         if not opened:
@@ -3183,7 +3184,7 @@ def _connections_the_first_of_them_gone() -> Connections:
 
         return conn
 
-    return connections
+    return translating(connect)
 
 
 def _a_sleep_that_ends_the_loop_the_second_time(keep: Callable[[float], None]

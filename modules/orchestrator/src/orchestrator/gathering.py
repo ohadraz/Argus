@@ -22,7 +22,6 @@ from contextlib import AbstractContextManager
 from datetime import datetime
 from typing import Final, NamedTuple, get_args
 
-import psycopg
 from core import parse_iso
 from core.events import (
     ActionRecommended,
@@ -103,7 +102,7 @@ from narration import (
     what_was_not_done,
     whether_it_can_be_put_back,
 )
-from postgres import Connections, at_one_moment
+from postgres import Connections, UnitOfWork, at_one_moment
 from postmortem_rendering import (
     as_text,
     render,
@@ -128,7 +127,7 @@ from orchestrator.walk.investigating import ASKING_THE_FLAG_PROVIDER
 # How a write-up reads the incident it is written from: one connection, every
 # read on it at one moment (`postgres.at_one_moment`). A parameter so a suite can
 # see that it was.
-type ReadingAt = Callable[[Connections], AbstractContextManager[psycopg.Connection]]
+type ReadingAt = Callable[[Connections], AbstractContextManager[UnitOfWork]]
 
 # The kind a line telling an announcement carries: the event's own, read off
 # its type rather than spelled a second time.
@@ -207,8 +206,8 @@ def write_postmortem_for(incident_id: str,
     """
     told_first(incident_id)
 
-    with reading_at(connections) as conn:
-        evidence = gather_evidence(conn, incident_id)
+    with reading_at(connections) as work:
+        evidence = gather_evidence(work, incident_id)
 
     document = write_postmortem(
         evidence, sources, client_for(Replay(incident_id, recorder)),
@@ -216,9 +215,9 @@ def write_postmortem_for(incident_id: str,
         outage_ends_it=last_try()
     )
 
-    with connections() as conn:
+    with connections() as work:
         return document.model_copy(
-            update={"tokens_spent": incident_reads_on(conn).tokens_spent(incident_id)}
+            update={"tokens_spent": incident_reads_on(work).tokens_spent(incident_id)}
         )
 
 
@@ -256,8 +255,8 @@ def write_synopsis_for(incident_id: str,
     The incident, its postmortem and its account are read at one moment
     (`reading_at`), as the postmortem's evidence is.
     """
-    with reading_at(connections) as conn:
-        reads = incident_reads_on(conn)
+    with reading_at(connections) as work:
+        reads = incident_reads_on(work)
         incident = reads.incident(incident_id)
         postmortem = reads.postmortem(incident_id)
         account = reads.account(incident_id)
@@ -285,14 +284,14 @@ def write_synopsis_for(incident_id: str,
         outage_ends_it=last_try())
 
 
-def gather_evidence(conn: psycopg.Connection, incident_id: str) -> IncidentEvidence:
+def gather_evidence(work: UnitOfWork, incident_id: str) -> IncidentEvidence:
     """Everything one incident left behind, in the order it left it.
 
     Refuses an incident that has not ended. A postmortem is written once, when
     the incident is over, and a duration measured to "now" instead would be a
     different number every time anyone asked for one.
     """
-    snapshot = the_snapshot_of(conn, incident_id)
+    snapshot = the_snapshot_of(work, incident_id)
     if snapshot is None:
         raise ValueError(f"no incident [{incident_id}] to write a postmortem for")
 

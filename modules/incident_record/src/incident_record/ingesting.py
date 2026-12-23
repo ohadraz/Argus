@@ -24,6 +24,7 @@ from core import utc_now
 from core.events import IncidentEvent, PersonWrote
 from core.models import Reference, ThreadMessage
 from postgres import Connections
+from postgres.driver import driver_of
 
 from incident_record.repository import conversation, events
 
@@ -47,7 +48,9 @@ def ingest_a_message(incident_id: str,
     """
     written_at = now()
 
-    with connections() as conn:
+    with connections() as work:
+        conn = driver_of(work)
+
         if not conversation.write(conn, ThreadMessage(incident_id=incident_id,
                                                       message=message,
                                                       person_id=person_id,

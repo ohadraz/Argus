@@ -1,33 +1,36 @@
 """The layering guard's own rules that import-linter cannot hold, asked of
 graphs and sources built here.
 
-Four rules. No package that walks an incident may reach a store the fence
-cannot reach - a vector store, a chat platform's SDK - except recall's one read.
-No module but a vendor's adapter may import that vendor's SDK. Both are about
-third parties, which import-linter sees only with a setting that is global and
-turns every other contract against the standard library. No module but a
-vendor's adapter, a process's root and the debts listed may name that vendor
-in code, which is no import at all. No module outside the walk, the worker's
-root and the kernel may make an admission: the Mitigator imports the autonomy
-policy for the type its write accepts, and import-linter cannot allow the type
-and forbid `admit` beside it. No module but a vendor's adapter and the write
-tier's root may name that adapter's write side - the class that writes and the
-settings holding the credential that does - since the read side is written in
-the same module and import-linter sees modules, not names. No port declares a
+Nine rules. No package that walks an incident may reach a store the fence cannot
+reach - a vector store, a chat platform's SDK - except recall's one read. No
+module but a vendor's adapter may import that vendor's SDK. No module but the
+database's own, the incident record's and the two repositories that write
+long-term memory's rows and the index's may import the database's driver, nor
+the database package's module that hands the driver back from a unit of work.
+All three are about third parties, which import-linter sees only with a setting
+that is global and turns every other contract against the standard library. No
+module but a vendor's adapter, a process's root and the debts listed may name
+that vendor in code, which is no import at all. No module outside the walk, the
+worker's root and the kernel may make an admission: the Mitigator imports the
+autonomy policy for the type its write accepts, and import-linter cannot allow
+the type and forbid `admit` beside it. No module but a vendor's adapter and the
+write tier's root may name that adapter's write side - the class that writes and
+the settings holding the credential that does - since the read side is written
+in the same module and import-linter sees modules, not names. No port declares a
 type, nor does an adapter import one from outside the adapters, two or more of
 whose names - its fields, its enum members, the strings of its `Literal`s - an
 adapter of that vendor puts on its wire, unless a reason lists those names - a
 vendor's shape is no name at all, so the lexical rule cannot see it. What an
-adapter says only to its log, and the words listed as Argus's, are not its
-wire; an f-string is one string. No module outside a process's root may read
-the environment - the kernel's settings, a connection from them, `os.environ`, or
+adapter says only to its log, and the words listed as Argus's, are not its wire;
+an f-string is one string. No module outside a process's root may read the
+environment - the kernel's settings, a connection from them, `os.environ`, or
 any settings class built on `BaseSettings`, whatever it is handed - which is a
-name, not an import. And no process's root may import a workspace
-package its process does not install, which is an extra of `apps` - something
-import-linter cannot read at all. Their failure is silent, like every guard's:
-a rule that stopped matching passes every build while the import it was
-written against comes back. So each case builds the graph or the source it is
-about, and asks the rule what it makes of it.
+name, not an import. And no process's root may import a workspace package its
+process does not install, which is an extra of `apps` - something import-linter
+cannot read at all. Their failure is silent, like every guard's: a rule that
+stopped matching passes every build while the import it was written against
+comes back. So each case builds the graph or the source it is about, and asks
+the rule what it makes of it.
 
 Built by hand rather than read from the workspace, because the cases are about
 imports the workspace must not have.
@@ -43,6 +46,7 @@ from scripts.guard_layering import (
     TELEMETRY_API,
     the_admissions_made_outside_the_walk,
     the_chains_to_a_store_the_fence_cannot_reach,
+    the_driver_spoken_past_the_store,
     the_environment_read_outside_a_root,
     the_kernel_s_dependencies_past_its_own,
     the_kernel_s_imports_past_its_third_parties,
@@ -69,7 +73,7 @@ THE_WALK = {"apps.worker", "orchestrator"}
 
 # The packages that are somebody else's, which the rules are about reaching - and
 # one of the standard library's, which a graph built with externals may hold too.
-THIRD_PARTIES = {"qdrant_client", "slack_sdk", "psycopg", "pydantic", "json"}
+THIRD_PARTIES = {"qdrant_client", "slack_sdk", "psycopg", "psycopg_pool", "pydantic", "json"}
 
 
 @pytest.mark.unit
@@ -231,6 +235,86 @@ def test_the_embedding_model_s_adapter_importing_its_library_passes() -> None:
     Scenario() \
         .given(a_graph := _a_graph_with(("embedding_fastembed.embedding", "fastembed"))) \
         .when(lambda: the_vendors_spoken_past_their_adapter(a_graph)) \
+        .then(_these_are_refused([]))
+
+
+@pytest.mark.unit
+def test_a_module_importing_the_database_driver_past_the_store_is_refused() -> None:
+    # A caller typed by the driver it happens to sit on: catching its errors by
+    # name, where the store says a failure in words of its own.
+    Scenario() \
+        .given(a_graph := _a_graph_with(("orchestrator.worker", "psycopg"))) \
+        .when(lambda: the_driver_spoken_past_the_store(a_graph)) \
+        .then(_these_are_refused([("orchestrator.worker", "psycopg")]))
+
+
+@pytest.mark.unit
+def test_the_driver_s_pool_imported_past_the_store_is_refused() -> None:
+    # The pool is the driver's as much as the connection is: how a checkpointer
+    # came to be built on one outside the store.
+    Scenario() \
+        .given(a_graph := _a_graph_with(("orchestrator.entrypoint", "psycopg_pool"))) \
+        .when(lambda: the_driver_spoken_past_the_store(a_graph)) \
+        .then(_these_are_refused([("orchestrator.entrypoint", "psycopg_pool")]))
+
+
+@pytest.mark.unit
+def test_the_store_the_record_and_the_two_repositories_importing_the_driver_pass() -> None:
+    # Where the driver is spoken: the database's own package, the record behind
+    # its facades, and the repositories of long-term memory's rows and the index.
+    Scenario() \
+        .given(a_graph := _a_graph_with(
+            ("postgres.db", "psycopg_pool"),
+            ("incident_record.repository.runs", "psycopg"),
+            ("incident_memory.filing", "psycopg"),
+            ("repository_index.records", "psycopg")
+        )) \
+        .when(lambda: the_driver_spoken_past_the_store(a_graph)) \
+        .then(_these_are_refused([]))
+
+
+@pytest.mark.unit
+def test_a_module_beside_a_repository_that_speaks_to_the_driver_is_refused() -> None:
+    # The allowance is the repository, not its package: the deliverer beside
+    # it holds a unit of work like any other caller.
+    Scenario() \
+        .given(a_graph := _a_graph_with(("incident_memory.delivering", "psycopg"))) \
+        .when(lambda: the_driver_spoken_past_the_store(a_graph)) \
+        .then(_these_are_refused([("incident_memory.delivering", "psycopg")]))
+
+
+@pytest.mark.unit
+def test_a_module_taking_the_driver_back_from_a_unit_of_work_past_the_store_is_refused() -> None:
+    # The driver's connection handed back from a unit of work is the driver,
+    # though nothing of the driver's own is imported: how a caller would come
+    # to make statements on it.
+    Scenario() \
+        .given(a_graph := _a_graph_with(("web_app.reads", "postgres.driver"))) \
+        .when(lambda: the_driver_spoken_past_the_store(a_graph)) \
+        .then(_these_are_refused([("web_app.reads", "postgres.driver")]))
+
+
+@pytest.mark.unit
+def test_the_record_and_a_repository_taking_the_driver_back_from_a_unit_of_work_pass() -> None:
+    Scenario() \
+        .given(a_graph := _a_graph_with(
+            ("incident_record.intake", "postgres.driver"),
+            ("incident_memory.filing", "postgres.driver"),
+            ("repository_index.records", "postgres.driver")
+        )) \
+        .when(lambda: the_driver_spoken_past_the_store(a_graph)) \
+        .then(_these_are_refused([]))
+
+
+@pytest.mark.unit
+def test_a_module_reaching_the_driver_through_the_store_passes() -> None:
+    # Holding what the store hands out is the boundary working, not reached past.
+    Scenario() \
+        .given(a_graph := _a_graph_with(
+            ("web_app.reads", "postgres.db"),
+            ("postgres.db", "psycopg")
+        )) \
+        .when(lambda: the_driver_spoken_past_the_store(a_graph)) \
         .then(_these_are_refused([]))
 
 

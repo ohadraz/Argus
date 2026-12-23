@@ -10,8 +10,9 @@ from __future__ import annotations
 
 from typing import Protocol
 
-import psycopg
 from core.models import PublishedRates
+from postgres import UnitOfWork
+from postgres.driver import driver_of
 
 from incident_record.repository import exchange_rates
 
@@ -31,8 +32,8 @@ class RatesCache(Protocol):
 class _OnAConnection:
     """The cache, on a connection somebody else holds."""
 
-    def __init__(self, conn: psycopg.Connection) -> None:
-        self._conn = conn
+    def __init__(self, work: UnitOfWork) -> None:
+        self._conn = driver_of(work)
 
     def latest_for(self, base: str, /) -> PublishedRates | None:
         return exchange_rates.get_latest_for(self._conn, base)
@@ -41,6 +42,6 @@ class _OnAConnection:
         exchange_rates.record(self._conn, rates)
 
 
-def rates_cache_on(conn: psycopg.Connection) -> RatesCache:
-    """The cache, on `conn`, which the caller holds."""
-    return _OnAConnection(conn)
+def rates_cache_on(work: UnitOfWork) -> RatesCache:
+    """The cache, on `work`, which the caller holds."""
+    return _OnAConnection(work)

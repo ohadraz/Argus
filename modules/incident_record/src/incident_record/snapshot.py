@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-import psycopg
 from core.events import IncidentEvent
 from core.models import (
     CHAT_THREAD,
@@ -25,6 +24,7 @@ from core.models import (
     TakenAction,
     ThreadMessage,
 )
+from postgres import UnitOfWork
 
 from incident_record.incident_names import incident_names_on
 from incident_record.incident_reads import incident_reads_on
@@ -45,14 +45,14 @@ class IncidentSnapshot:
     chat_thread: RecordedReference | None
 
 
-def the_snapshot_of(conn: psycopg.Connection, incident_id: str) -> IncidentSnapshot | None:
-    """The incident read whole on `conn`, which the caller holds - or `None`
+def the_snapshot_of(work: UnitOfWork, incident_id: str) -> IncidentSnapshot | None:
+    """The incident read whole on `work`, which the caller holds - or `None`
     where there is no such incident.
 
-    One moment only where `conn` is inside `postgres.at_one_moment`. On a
+    One moment only where `work` is inside `postgres.at_one_moment`. On a
     connection alone each part sees what was committed when it was read.
     """
-    reads = incident_reads_on(conn)
+    reads = incident_reads_on(work)
     incident = reads.incident(incident_id)
     if incident is None:
         return None
@@ -63,5 +63,5 @@ def the_snapshot_of(conn: psycopg.Connection, incident_id: str) -> IncidentSnaps
         candidates=reads.candidates(incident_id),
         actions=reads.actions(incident_id),
         leads=reads.leads(incident_id),
-        chat_thread=incident_names_on(conn).first_of_kind(incident_id, CHAT_THREAD)
+        chat_thread=incident_names_on(work).first_of_kind(incident_id, CHAT_THREAD)
     )

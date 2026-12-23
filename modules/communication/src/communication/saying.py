@@ -20,7 +20,6 @@ import logging
 from collections.abc import Mapping
 from typing import Final
 
-import psycopg
 from chat_platform import ChatPlatformWrites, Line, Link, Offer
 from core.events import CommunicationFailed
 from core.models import (
@@ -44,7 +43,7 @@ from narration import (
     the_pull_requests,
     the_revisions,
 )
-from postgres import Connections
+from postgres import Connections, StoreError
 
 from communication.offers import OfferFacts, nothing_offered
 from communication.policy import Register
@@ -297,7 +296,7 @@ def a_briefing(connections: Connections,
 
         try:
             said = _the_synopsis_line(connections, incident_id, line, argus_at)
-        except psycopg.Error:
+        except StoreError:
             # The database, not the synopsis: the pass fails, as any does.
             raise
         except Exception as failure:

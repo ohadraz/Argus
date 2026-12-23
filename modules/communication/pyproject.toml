@@ -9,7 +9,6 @@ dependencies = [
     "argus-incident_record",
     "argus-narration",
     "argus-chat_platform",
-    "psycopg[binary]>=3.1",
 ]
 
 

@@ -171,6 +171,24 @@ SPOKEN_ONLY_BY_ITS_ADAPTER = {
     "redis": "cache_store.redis"
 }
 
+# The database's driver and its pool, the database package's module that hands
+# the driver's connection back from a unit of work (`postgres.driver`, which the
+# front door does not re-export), and the only packages that may import them:
+# the database's own, the incident record behind its facades, and the two
+# repositories that write long-term memory's rows and the index's. Everything
+# else holds a `postgres.UnitOfWork` and says a failure as the store does
+# (`postgres.StoreError`), so a caller is never typed by the driver it happens
+# to sit on, and makes no statement on it. Several speakers rather than one
+# adapter, so held apart from `SPOKEN_ONLY_BY_ITS_ADAPTER`.
+THE_DRIVER = ("psycopg", "psycopg_pool", "postgres.driver")
+SPOKEN_TO_THE_DRIVER_BY = ("postgres", "incident_record", "incident_memory.filing",
+                           "repository_index.records")
+
+# Whether importing the driver past those fails the build or is only said. Said
+# alone until a run of CI has shown what it finds, because a check that fails the
+# build on its first run fails it on whatever it misreads too.
+DRIVER_IS_ENFORCED = False
+
 # What the kernel may import beyond the standard library, and so all it may
 # install: the library its models and settings are written in, and the API
 # instrumented code is written against. `pydantic_core` is pydantic's own, which
@@ -661,6 +679,42 @@ def the_vendors_spoken_past_their_adapter(graph: ImportGraph) -> list[tuple[str,
         for importer in graph.find_modules_that_directly_import(vendor)
         if importer != adapter and not importer.startswith(f"{adapter}.")
     )
+
+
+def the_driver_spoken_past_the_store(graph: ImportGraph) -> list[tuple[str, str]]:
+    """Every module that imports the database's driver without being one of
+    `SPOKEN_TO_THE_DRIVER_BY` or inside one, with the part of the driver it
+    imports.
+
+    Direct imports only, as for a vendor's SDK: a module reaching the driver
+    through `postgres` holds what `postgres` hands it. Empty where the driver
+    is spoken to by those alone.
+    """
+    return sorted(
+        (importer, driver)
+        for driver in THE_DRIVER if driver in graph.modules
+        for importer in graph.find_modules_that_directly_import(driver)
+        if not any(importer == speaker or importer.startswith(f"{speaker}.")
+                   for speaker in SPOKEN_TO_THE_DRIVER_BY)
+    )
+
+
+def _the_driver_is_spoken_to_by_the_store_alone(graph: ImportGraph) -> None:
+    """Says a module that imports the database's driver past the store -
+    refusing it once `DRIVER_IS_ENFORCED`."""
+    spoken = the_driver_spoken_past_the_store(graph)
+
+    if spoken:
+        print(
+            "these import the database's driver, which only "
+            + ", ".join(SPOKEN_TO_THE_DRIVER_BY) + " may:\n"
+            + "\n".join(f"  {importer} -> {driver}" for importer, driver in spoken)
+            + "\nHold a `postgres.UnitOfWork`, and catch `postgres.StoreError`.",
+            file=sys.stderr
+        )
+
+        if DRIVER_IS_ENFORCED:
+            sys.exit(1)
 
 
 def _the_whole_graph() -> ImportGraph:
@@ -2371,6 +2425,7 @@ def _every_root_reads_the_clock_first() -> None:
 def main() -> None:
     """Checks the graph is whole, the suites behave, no repository commits, every
     vendor's SDK is spoken by its adapter alone and its name named by it alone,
+    the database's driver by the store alone,
     no port carries its vendor's shape unexplained, the kernel installs its own
     three third parties alone, the walk reaches no unfenced store, only the walk
     admits, every root imports what its process installs, only a root reads the
@@ -2392,9 +2447,10 @@ def main() -> None:
     _the_suites_keep_the_agents_apart(_the_independent_modules())
     _no_repository_commits()
     # Built once: it is the whole workspace with every third party in it, and
-    # four rules read it.
+    # five rules read it.
     whole = _the_whole_graph()
     _every_vendor_is_spoken_by_its_adapter_alone(whole)
+    _the_driver_is_spoken_to_by_the_store_alone(whole)
     _every_vendor_is_named_by_its_adapter_alone()
     _no_port_carries_its_vendor_s_shape()
     _the_kernel_installs_its_own_three_alone(whole)

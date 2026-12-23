@@ -2,7 +2,7 @@
 walks it: claiming a run, keeping it, settling it, and holding it while the
 write tier makes a change for it.
 
-On a connection its caller holds, and never anything else. The queue is driven
+On a unit of work its caller holds, and never anything else. The queue is driven
 inside the caller's own transaction - a run settled with its claims settled
 beside it, a change made only while the connection holding the run stays open -
 so a queue that opened connections of its own would be one whose writes landed
@@ -16,8 +16,9 @@ from contextlib import AbstractContextManager, contextmanager
 from datetime import datetime, timedelta
 from typing import Protocol
 
-import psycopg
 from core import Fence
+from postgres import UnitOfWork
+from postgres.driver import driver_of
 
 from incident_record.repository import incidents, runs, taken_actions
 from incident_record.repository.runs import Run
@@ -75,8 +76,8 @@ class RunQueue(Protocol):
 class _OnAConnection:
     """The queue, on a connection somebody else holds and commits."""
 
-    def __init__(self, conn: psycopg.Connection) -> None:
-        self._conn = conn
+    def __init__(self, work: UnitOfWork) -> None:
+        self._conn = driver_of(work)
 
     def claim(self, claimed_by: str, lease: timedelta, /) -> Run | None:
         return runs.claim(self._conn, claimed_by, lease)
@@ -110,7 +111,7 @@ class _OnAConnection:
         taken_actions.no_longer_open(self._conn, incident_id, at, which=which)
 
 
-def run_queue_on(conn: psycopg.Connection) -> RunQueue:
-    """The queue, on `conn`, which the caller holds and commits - and whose
+def run_queue_on(work: UnitOfWork) -> RunQueue:
+    """The queue, on `work`, which the caller holds and commits - and whose
     fence every write made through it carries."""
-    return _OnAConnection(conn)
+    return _OnAConnection(work)

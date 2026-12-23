@@ -10,27 +10,36 @@ Neither is reached for. What a component needs is a way to get a connection, and
 it is given one: `Connections` is that, and both a pool's `connection` and the
 bare `connect` below satisfy it. Nothing below the process edge knows which it
 was handed, which is what keeps `psycopg_pool` out of every module that happens
-to write a row.
+to write a row - and what it is handed is a `UnitOfWork`, which keeps the driver
+out of them too.
+
+A failure of the database inside a block opened here - a pool's connection, a
+unit of work, a moment - is said in the store's words as it leaves
+(`postgres.store`). A bare `connect` is the driver's, for the scripts and
+suites that hold the driver anyway.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager
-from typing import Any, Final
+from typing import Any, Final, cast
 
 import psycopg
 from core import DatabaseSettings, Holding, get_settings
+from psycopg.rows import DictRow, dict_row
 from psycopg_pool import ConnectionPool
 
+from postgres.driver import driver_of
 from postgres.fencing import FencedPool
 from postgres.schema import require_schema
+from postgres.store import TranslatingPool, UnitOfWork, translated
 
 # How anything gets a connection: ask, use it for a block, and let go. The
 # narrowest thing a caller can depend on, and deliberately not `ConnectionPool` -
 # a repository that took a pool would be a repository that cannot be handed a
 # single connection.
-type Connections = Callable[[], AbstractContextManager[psycopg.Connection]]
+type Connections = Callable[[], AbstractContextManager[UnitOfWork]]
 
 # One connection is the resting state - a worker between runs, a web process
 # nobody is asking anything of - and the ceiling is what a single walk holds at
@@ -42,6 +51,15 @@ _MAX_CONNECTIONS = 10
 # What a transaction read at one moment is: one snapshot, taken at its first
 # read, and nothing written under it.
 _ONE_MOMENT: Final = "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"
+
+# What a walk's checkpointer needs its connections to be, which is LangGraph's
+# to say: the settings its own `PostgresSaver.from_conn_string` opens a
+# connection with.
+_CHECKPOINT_CONNECTIONS: Final[Mapping[str, Any]] = {
+    "autocommit": True,
+    "prepare_threshold": 0,
+    "row_factory": dict_row
+}
 
 
 def open_pool(settings: DatabaseSettings,
@@ -77,7 +95,7 @@ def open_pool(settings: DatabaseSettings,
                             "kwargs": dict(connection or {}),
                             "open": True}
 
-    opened = (ConnectionPool(settings.database_url, **pool) if holding is None
+    opened = (TranslatingPool(settings.database_url, **pool) if holding is None
               else FencedPool(settings.database_url, holding, **pool))
 
     try:
@@ -90,8 +108,41 @@ def open_pool(settings: DatabaseSettings,
     return opened
 
 
+def open_checkpoint_pool(
+    settings: DatabaseSettings,
+    holding: Holding | None = None
+) -> ConnectionPool[psycopg.Connection[DictRow]]:
+    """A pool for a walk's checkpointer, open and ready, as `open_pool` opens
+    one.
+
+    Its connections are as `_CHECKPOINT_CONNECTIONS` says, which is what the
+    checkpointer asks of them - and typed as reading rows of dicts, which the
+    pool's own type cannot see from the settings it was opened with. Here so
+    that the root that builds the checkpointer hands it a pool without naming
+    the driver.
+    """
+    opened = open_pool(settings, holding=holding, connection=_CHECKPOINT_CONNECTIONS)
+
+    return cast(ConnectionPool[psycopg.Connection[DictRow]], opened)
+
+
+def translating(connect: Callable[[], AbstractContextManager[psycopg.Connection]]) -> Connections:
+    """`connect`'s connections as a pool's `connection()` hands them out: a
+    failure of the database inside each block said in the store's words.
+
+    For a caller holding single connections that hands a component what a
+    process would - a suite, whose bare `connect_from_env` is the driver's.
+    """
+    @contextmanager
+    def connection() -> Iterator[UnitOfWork]:
+        with translated(), connect() as conn:
+            yield conn
+
+    return connection
+
+
 @contextmanager
-def unit_of_work(connections: Connections) -> Iterator[psycopg.Connection]:
+def unit_of_work(connections: Connections) -> Iterator[UnitOfWork]:
     """One connection holding one transaction, committed when the block ends
     and rolled back if it raises.
 
@@ -106,12 +157,12 @@ def unit_of_work(connections: Connections) -> Iterator[psycopg.Connection]:
     its own would make part of the unit permanent whatever became of the rest,
     and the refusal says so at the first call rather than in production.
     """
-    with connections() as conn, conn.transaction():
-        yield conn
+    with translated(), connections() as work, driver_of(work).transaction():
+        yield work
 
 
 @contextmanager
-def at_one_moment(connections: Connections) -> Iterator[psycopg.Connection]:
+def at_one_moment(connections: Connections) -> Iterator[UnitOfWork]:
     """One connection holding one read-only transaction, in which every read
     sees the database as it was at the first of them.
 
@@ -131,9 +182,9 @@ def at_one_moment(connections: Connections) -> Iterator[psycopg.Connection]:
     snapshot that cannot see what it races. The transaction ends with the
     block, and the connection leaves it with none open.
     """
-    with connections() as conn, conn.transaction():
-        conn.execute(_ONE_MOMENT)
-        yield conn
+    with translated(), connections() as work, driver_of(work).transaction() as held:
+        held.connection.execute(_ONE_MOMENT)
+        yield work
 
 
 def connect(settings: DatabaseSettings,

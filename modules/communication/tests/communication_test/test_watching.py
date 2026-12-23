@@ -10,7 +10,6 @@ from __future__ import annotations
 import logging
 from unittest.mock import Mock, create_autospec
 
-import psycopg
 import pytest
 from argus_testkit import (
     Kept,
@@ -26,6 +25,7 @@ from core import new_id
 from core.events import UnreadableEvent
 from incident_record import Backlog, Place
 from incident_record.repository import events
+from postgres import StoreUnavailable
 
 from communication_test.framework.builders import (
     a_destination_that_takes_everything,
@@ -86,7 +86,7 @@ def test_a_look_the_database_failed_is_logged_as_a_warning(
             _a_backlog_the_database_failed(), _a_place(), a_destination_that_takes_everything(),
             dont_care_pause, sleep=a_sleep_that_ends_the_loop(dont_care_sleep)))) \
         .then(one_record_was_logged(caplog, THE_RELAY, logging.WARNING, "relaying failed",
-                                    failure=psycopg.OperationalError))
+                                    failure=StoreUnavailable))
 
 
 def _three_steps_recorded() -> list[events.RecordedEvent | UnreadableEvent]:
@@ -115,7 +115,7 @@ def _a_backlog_the_database_failed() -> Mock:
     """A log the database could not be asked."""
     backlog: Mock = create_autospec(
         Backlog, instance=True,
-        side_effect=psycopg.OperationalError("the database could not be reached")
+        side_effect=StoreUnavailable("the database could not be reached", sqlstate=None)
     )
 
     return backlog

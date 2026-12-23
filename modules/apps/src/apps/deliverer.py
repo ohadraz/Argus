@@ -98,9 +98,9 @@ def main() -> None:
             def pass_over() -> int:
                 """One pass, on a connection of its own for the whole of it -
                 which is what the delivery's lock is held on."""
-                with pool.connection() as conn:
+                with pool.connection() as work:
                     return deliver_on(
-                        conn, keep, deliverer=deliverer,
+                        work, keep, deliverer=deliverer,
                         embedded_with=delivery.incident_memory_embedding_model
                     )
 

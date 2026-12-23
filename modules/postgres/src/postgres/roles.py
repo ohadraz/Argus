@@ -19,8 +19,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from enum import StrEnum
 
-import psycopg
 from psycopg import sql
+
+from postgres.driver import driver_of
+from postgres.store import UnitOfWork
 
 
 class ProcessRole(StrEnum):
@@ -37,7 +39,7 @@ class ProcessRole(StrEnum):
     INDEXER = "argus_indexer"
 
 
-def set_logins(conn: psycopg.Connection, logins: Mapping[ProcessRole, str | None]) -> None:
+def set_logins(work: UnitOfWork, logins: Mapping[ProcessRole, str | None]) -> None:
     """Lets each role in `logins` in with its password, and shuts each one whose
     password is `None`.
 
@@ -48,6 +50,8 @@ def set_logins(conn: psycopg.Connection, logins: Mapping[ProcessRole, str | None
     The password is sent as a literal rather than a parameter, because Postgres
     takes no parameter in `ALTER ROLE`; `sql.Literal` quotes it.
     """
+    conn = driver_of(work)
+
     with conn.cursor() as cursor:
         for role, password in logins.items():
             if password is None:

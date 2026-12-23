@@ -9,8 +9,8 @@ application finds the message a press answers. What the Investigator made of a
 lead is the walk's own write (`TheWalksWrites`), and the leads themselves are
 read with the rest of the incident (`IncidentReads`).
 
-Built two ways, as `IncidentReads` is: `incident_conversation_on` on a
-connection its caller holds and commits, and `incident_conversation_over` for a
+Built two ways, as `IncidentReads` is: `incident_conversation_on` on a unit
+of work its caller holds and commits, and `incident_conversation_over` for a
 caller holding only where connections come from, each write its own unit of
 work. Neither opens anything when it is built.
 """
@@ -20,7 +20,6 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Protocol, assert_never
 
-import psycopg
 from core.events import (
     MessageUnderstood,
     Offered,
@@ -29,7 +28,8 @@ from core.events import (
     WithdrawalOffered,
 )
 from core.models import FailedSoFar, IncidentStatus, OfferedEnding, Reference, ThreadMessage
-from postgres import Connections, unit_of_work
+from postgres import Connections, UnitOfWork, unit_of_work
+from postgres.driver import driver_of
 
 from incident_record.publishing import events_into_connection, publish_beside
 from incident_record.repository import conversation, events
@@ -109,8 +109,8 @@ class IncidentConversation(Protocol):
 class _OnAConnection:
     """The conversation, on a connection somebody else holds and commits."""
 
-    def __init__(self, conn: psycopg.Connection) -> None:
-        self._conn = conn
+    def __init__(self, work: UnitOfWork) -> None:
+        self._conn = driver_of(work)
 
     def understood(self,
                    understood: MessageUnderstood,
@@ -182,26 +182,26 @@ class _OverConnections:
                    *,
                    person_name: str | None = None,
                    offer: Offered | None = None) -> None:
-        with unit_of_work(self._connections) as conn:
-            incident_conversation_on(conn).understood(
+        with unit_of_work(self._connections) as work:
+            incident_conversation_on(work).understood(
                 understood, person_name=person_name, offer=offer
             )
 
     def answered(self, question: Reference, answer: QuestionAnswered | None, /) -> None:
-        with unit_of_work(self._connections) as conn:
-            incident_conversation_on(conn).answered(question, answer)
+        with unit_of_work(self._connections) as work:
+            incident_conversation_on(work).answered(question, answer)
 
     def message(self, message: Reference, /) -> ThreadMessage | None:
-        with self._connections() as conn:
-            return incident_conversation_on(conn).message(message)
+        with self._connections() as work:
+            return incident_conversation_on(work).message(message)
 
     def not_understood(self, now: datetime, limit: int, /) -> list[ThreadMessage]:
-        with self._connections() as conn:
-            return incident_conversation_on(conn).not_understood(now, limit)
+        with self._connections() as work:
+            return incident_conversation_on(work).not_understood(now, limit)
 
     def awaiting_an_answer(self, now: datetime, limit: int, /) -> list[ThreadMessage]:
-        with self._connections() as conn:
-            return incident_conversation_on(conn).awaiting_an_answer(now, limit)
+        with self._connections() as work:
+            return incident_conversation_on(work).awaiting_an_answer(now, limit)
 
     def not_understood_yet(self,
                            message: Reference,
@@ -210,8 +210,8 @@ class _OverConnections:
                            counted: bool,
                            now: datetime,
                            retry_at: datetime) -> FailedSoFar | None:
-        with unit_of_work(self._connections) as conn:
-            return incident_conversation_on(conn).not_understood_yet(
+        with unit_of_work(self._connections) as work:
+            return incident_conversation_on(work).not_understood_yet(
                 message, counted=counted, now=now, retry_at=retry_at
             )
 
@@ -222,16 +222,16 @@ class _OverConnections:
                          counted: bool,
                          now: datetime,
                          retry_at: datetime) -> FailedSoFar | None:
-        with unit_of_work(self._connections) as conn:
-            return incident_conversation_on(conn).not_answered_yet(
+        with unit_of_work(self._connections) as work:
+            return incident_conversation_on(work).not_answered_yet(
                 question, counted=counted, now=now, retry_at=retry_at
             )
 
 
-def incident_conversation_on(conn: psycopg.Connection) -> IncidentConversation:
-    """The incident's conversation, on `conn`, which the caller holds and
+def incident_conversation_on(work: UnitOfWork) -> IncidentConversation:
+    """The incident's conversation, on `work`, which the caller holds and
     commits."""
-    return _OnAConnection(conn)
+    return _OnAConnection(work)
 
 
 def incident_conversation_over(connections: Connections) -> IncidentConversation:

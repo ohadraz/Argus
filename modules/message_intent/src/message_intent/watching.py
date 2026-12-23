@@ -34,7 +34,6 @@ from datetime import datetime
 from functools import partial
 from typing import Final, NoReturn, Protocol
 
-import psycopg
 from core import utc_now
 from core.events import IncidentEvent
 from core.llm import LLMClient
@@ -52,7 +51,7 @@ from incident_record import (
     incident_reads_over,
 )
 from narration import build_narration
-from postgres import Connections
+from postgres import Connections, StoreUnavailable
 
 from message_intent.answering import answer
 from message_intent.classifying import classify
@@ -224,7 +223,7 @@ def look_forever(look: Look,
     on the record, so the next look finds it. A reader that died of one would
     leave every message after it ununderstood until something restarted it,
     and in the e2e stack nothing does. A warning, because nobody has to act.
-    Only the database failing to answer for now (`psycopg.OperationalError`):
+    Only the database failing to answer for now (`StoreUnavailable`):
     anything else is a fault, and ends the process where somebody will see
     it.
 
@@ -234,7 +233,7 @@ def look_forever(look: Look,
     while True:
         try:
             did = look()
-        except psycopg.OperationalError:
+        except StoreUnavailable:
             logger.warning("looking failed", exc_info=True)
             did = 0
 
