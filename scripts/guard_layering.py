@@ -184,11 +184,6 @@ THE_DRIVER = ("psycopg", "psycopg_pool", "postgres.driver")
 SPOKEN_TO_THE_DRIVER_BY = ("postgres", "incident_record", "incident_memory.filing",
                            "repository_index.records")
 
-# Whether importing the driver past those fails the build or is only said. Said
-# alone until a run of CI has shown what it finds, because a check that fails the
-# build on its first run fails it on whatever it misreads too.
-DRIVER_IS_ENFORCED = False
-
 # What the kernel may import beyond the standard library, and so all it may
 # install: the library its models and settings are written in, and the API
 # instrumented code is written against. `pydantic_core` is pydantic's own, which
@@ -700,8 +695,7 @@ def the_driver_spoken_past_the_store(graph: ImportGraph) -> list[tuple[str, str]
 
 
 def _the_driver_is_spoken_to_by_the_store_alone(graph: ImportGraph) -> None:
-    """Says a module that imports the database's driver past the store -
-    refusing it once `DRIVER_IS_ENFORCED`."""
+    """Refuses a module that imports the database's driver past the store."""
     spoken = the_driver_spoken_past_the_store(graph)
 
     if spoken:
@@ -712,9 +706,7 @@ def _the_driver_is_spoken_to_by_the_store_alone(graph: ImportGraph) -> None:
             + "\nHold a `postgres.UnitOfWork`, and catch `postgres.StoreError`.",
             file=sys.stderr
         )
-
-        if DRIVER_IS_ENFORCED:
-            sys.exit(1)
+        sys.exit(1)
 
 
 def _the_whole_graph() -> ImportGraph:
