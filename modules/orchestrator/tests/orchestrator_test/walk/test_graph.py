@@ -7,6 +7,10 @@ proves every edge exists, not that any router ever returns the key that takes
 one - nor which route takes which edge, since two routes to one node are drawn
 as a single edge. The walk itself is `component/`'s subject.
 
+And that the graph reads a saved walk back with the walk's own serializer,
+whatever checkpointer it was handed. What that serializer makes of each type is
+`test_serializing.py`'s.
+
 LangGraph ends a run that exceeds its recursion limit as failed, so the limit
 has to be derived from the graph rather than picked: a verdict with one more
 explanation than usual would otherwise end the incident on a recursion error,
@@ -21,6 +25,8 @@ from typing import Any, NoReturn
 
 import pytest
 from argus_testkit import Assertion, Scenario
+from core.models import IncidentStatus
+from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START
 from langgraph.graph.state import CompiledStateGraph
@@ -39,6 +45,8 @@ from orchestrator.walk.graph import (
     recursion_limit,
 )
 from orchestrator.walk.state import IncidentState
+
+from orchestrator_test.framework.builders import an_incident_in
 
 type Edge = tuple[str, str]
 
@@ -127,6 +135,8 @@ EVERY_EDGE_IN_THE_WALK: frozenset[Edge] = frozenset({
 DONT_CARE_ROUNDS = 3
 DONT_CARE_ATTEMPTS = 2
 
+SOME_WALKS_THREAD: RunnableConfig = {"configurable": {"thread_id": "some-incident"}}
+
 
 @pytest.mark.unit
 def test_every_node_of_the_walk_is_registered() -> None:
@@ -204,7 +214,25 @@ def test_every_extra_round_pays_for_its_investigation_and_its_candidates() -> No
                             + NODES_PER_ATTEMPT * some_candidates))
 
 
-def _a_graph_over_stand_ins() -> CompiledStateGraph[IncidentState]:
+@pytest.mark.unit
+def test_a_walk_saved_before_a_type_moved_is_read_back_over_any_checkpointer() -> None:
+    # The checkpointer is a plain one, as a process that knows nothing of the
+    # walk's types would build it: read with its own serializer, a status whose
+    # module is gone comes back as nothing at all.
+    a_plain_checkpointer = MemorySaver()
+    a_graph = _a_graph_over_stand_ins(a_plain_checkpointer)
+
+    Scenario() \
+        .given(a_walk := _saved_with_the_status_elsewhere(
+            an_incident_in(IncidentStatus.MITIGATING), a_graph, a_plain_checkpointer
+        )) \
+        .when(lambda: a_graph.get_state(SOME_WALKS_THREAD).values["status"]) \
+        .then(_the_status_read_is(a_walk.status))
+
+
+def _a_graph_over_stand_ins(
+    checkpointer: MemorySaver | None = None
+) -> CompiledStateGraph[IncidentState]:
     """The real graph, its nodes handed collaborators that are never asked.
 
     Its shape is decided as it is built, by the nodes and the routers, and no
@@ -217,10 +245,25 @@ def _a_graph_over_stand_ins() -> CompiledStateGraph[IncidentState]:
         field.name: _never_asked(field.name) for field in dataclasses.fields(Collaborators)
     }
 
-    return build_graph(MemorySaver(), Collaborators(**(stood_in | {
+    return build_graph(checkpointer or MemorySaver(), Collaborators(**(stood_in | {
         "max_rounds": DONT_CARE_ROUNDS,
         "attempts_per_subject": DONT_CARE_ATTEMPTS
     })))
+
+
+def _saved_with_the_status_elsewhere(walk: IncidentState,
+                                     graph: CompiledStateGraph[IncidentState],
+                                     checkpointer: MemorySaver) -> IncidentState:
+    """`walk`, saved through `graph`, as a release that had the status in a module
+    this one does not: its module struck out of what was saved, at the same
+    length, since what is around it says how long it is."""
+    graph.update_state(SOME_WALKS_THREAD, walk, as_node=START)
+    module = IncidentStatus.__module__.encode()
+
+    for saved_as, (kind, saved) in list(checkpointer.blobs.items()):
+        checkpointer.blobs[saved_as] = (kind, saved.replace(module, b"x" * len(module)))
+
+    return walk
 
 
 def _never_asked(collaborator: str) -> Callable[..., NoReturn]:
@@ -262,6 +305,18 @@ def _the_edges_are(expected: frozenset[Edge]) -> Assertion[frozenset[Edge]]:
                 f"  wired nowhere: {sorted(missing)}\n"
                 f"  wired but unspecified: {sorted(unexpected)}"
             )
+
+        return True
+
+    return assertion
+
+
+def _the_status_read_is(expected: IncidentStatus) -> Assertion[object]:
+    def assertion(read: object) -> bool:
+        # By the word: the state makes it the status when a step is handed it.
+        if read != expected.value:
+            raise AssertionError(f"Expected the status read back as it was saved, "
+                                 f"[{expected.value}], got [{read}].")
 
         return True
 

@@ -140,7 +140,7 @@ def transition(
     it, for the same reason the other way round: a walk's step run again from
     its checkpoint can take a different road than it took when interrupted -
     on from `disproven` to `mitigating` - and an incident still being worked
-    must not carry the end the first attempt wrote.
+    must not carry the end the interrupted step wrote.
 
     `at` is the moment of the `StatusChanged` that narrates the move, so the
     end the row says and the end the account says are one instant: a duration

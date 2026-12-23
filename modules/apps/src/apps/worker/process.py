@@ -21,7 +21,6 @@ from orchestrator.unwinding import (
     undone_recorded_through,
     unwind_incident,
 )
-from orchestrator.walk.serializing import the_walks_serializer
 from orchestrator.worker import RunSettings, work_forever
 from postgres import DatabaseSettings, open_checkpoint_pool, open_pool
 from read_mcp_client import read_mcp
@@ -70,8 +69,7 @@ def main() -> None:
     this process opens writes for the run it is walking or for none - the
     checkpointer's as much as a node's. Nothing here opens one any other way.
     The checkpointer is built here as well, on its own pool: which store a walk
-    is saved in is the process's to say, not the graph's. How its state is
-    written there and read back is the walk's (`the_walks_serializer`).
+    is saved in is the process's to say, not the graph's.
 
     The walk's collaborators are assembled here, once, and handed to the graph,
     which compiles them on the first run: assembling them reaches nothing.
@@ -105,7 +103,7 @@ def main() -> None:
         connections = pool.connection
 
         graph_of = graph_for(
-            PostgresSaver(checkpoints, serde=the_walks_serializer()),
+            PostgresSaver(checkpoints),
             against(connections, read, write, store, holding,
                     settings=settings, vendors=vendors, models=models)
         )

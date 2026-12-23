@@ -7,13 +7,14 @@ package names.
 
 from __future__ import annotations
 
-from typing import ClassVar, Literal
+from typing import ClassVar, Final, Literal
 
 from core import UuidStr
 from evidence_contract import FlagChange, RecordedPlacement, ServiceDependency
 from mitigation_contract import ActionType, Platform, Refusal, Undone, Verdict
 
 from incident_events.event import Event
+from incident_events.investigation import RetrievalUnanswered
 
 
 class FlagChangesRetrieved(Event):
@@ -400,3 +401,20 @@ class ChangeUndone(Event):
     subject: str
     outcome: Undone
     detail: str
+
+
+# What a step run again keeps of its account: every line up to the last of
+# these, or of a look that went unanswered (the kind below). An attempt is
+# picked up from its claim, so the change it made, the looks it took, answered
+# or not, and the verdict it reached are not said a second time, and what led up
+# to them stands with them. Only an attempt says any of them, so every other
+# step is taken back whole.
+KINDS_A_STEP_RUN_AGAIN_KEEPS: Final[tuple[str, ...]] = tuple(
+    event.model_fields["kind"].default
+    for event in (ActionTaken, RecoveryChecked, VerdictReached)
+)
+
+# Kept as those are, but only where the line names the minute a verdict is
+# judged on: that is a look an attempt took and was not answered. An
+# investigation's read that went unanswered names none, and is asked again.
+KIND_KEPT_WHERE_IT_NAMES_A_MINUTE: Final[str] = RetrievalUnanswered.model_fields["kind"].default

@@ -27,6 +27,7 @@ from investigation_contract import Hypothesis
 from mitigation_contract import (
     Action,
     ActionProgress,
+    CandidateResult,
     Outcome,
     Planned,
     Platform,
@@ -38,7 +39,7 @@ from mitigation_contract import (
 
 from mitigation.attempt_ledger import AttemptLedger
 from mitigation.autonomy import Admitted
-from mitigation.ports import ActingFor, RecordOutcome, Resuming, TakeAction
+from mitigation.ports import ActingFor, Resuming, TakeAction
 
 logger = logging.getLogger(__name__)
 
@@ -217,7 +218,6 @@ def the_attempt_recorded(attempt: AttemptFor,
                          result: Outcome,
                          acted_at: datetime | None,
                          ledger: AttemptLedger,
-                         record_outcome: RecordOutcome,
                          publisher: Publisher) -> Reached:
     """Records what came of the attempt on its claim and its candidate, and
     answers with the verdict the walk carries on with - whether the action was
@@ -226,9 +226,9 @@ def the_attempt_recorded(attempt: AttemptFor,
 
     outcome = result.verdict
 
-    # The verdict and the line reporting it, in that order and in one write.
-    # Announced first, as it was, a walk that stopped in between left a verdict
-    # every reader could see and no action recording it.
+    # The verdict, what the candidate learnt and the line reporting it, in that
+    # order and in one write. Announced first, as it was, a walk that stopped in
+    # between left a verdict every reader could see and no action recording it.
     ledger.settle(
         attempt.incident_id,
         # The candidate this attempt is about, named while it is still in hand.
@@ -250,6 +250,7 @@ def the_attempt_recorded(attempt: AttemptFor,
         # where it is not established. On the row and not the line: the line's
         # words already say which half remains.
         reconciliation_put_back=result.reconciliation_put_back,
+        learnt=_what_the_candidate_learnt(result),
         narrating=VerdictReached(
             incident_id=attempt.incident_id,
             hypothesis_id=hypothesis.id,
@@ -266,6 +267,68 @@ def the_attempt_recorded(attempt: AttemptFor,
             judged=result.judged
         )
     )
+
+    return Reached(
+        verdict=outcome,
+        # Carried for the round that reads this attempt, which is told how it
+        # did not help and nothing else about it.
+        because=result.because,
+        acted_at=acted_at,
+        unreachable=the_platform_found_unreachable(attempt, outcome, publisher),
+        course=Course.ATTEMPTED,
+        detail=result.detail
+    )
+
+
+def the_platform_found_unreachable(attempt: AttemptFor,
+                                   verdict: Verdict,
+                                   publisher: Publisher) -> Platform | None:
+    """The platform the attempt's verdict says does not answer, said as it is
+    learnt - or `None`, and nothing said, for every other verdict.
+
+    For the attempt that reached the verdict and for one that read it back off a
+    settled claim alike: the walk carries the platform on either way, and the
+    line is taken back with the rest of what followed the verdict when the step
+    is run again.
+    """
+    if verdict is not Verdict.PLATFORM_UNREACHABLE:
+        return None
+
+    # Recorded here because here is the only place that holds both halves:
+    # the verdict, and the action it came back from. Which platform an
+    # action acts through is a property of its kind, so the platform is
+    # derived from the action rather than named - the same verdict off a
+    # flag revert means the flag provider is what did not answer, and an
+    # attempt that named the deployment platform either way would have the
+    # walk pass over three candidates that were never affected.
+    unreachable = the_kind(attempt.action.action_type).platform
+    # Published here because here is where it was learnt, and before the
+    # candidate that follows - the stream is read as a story in the order it
+    # happened, and an event explaining why later candidates went untried is
+    # only an explanation if it stands before them.
+    #
+    # By the attempt rather than by the tier whose call failed. The tier
+    # reported a failed call, which is not yet the fact that a platform is
+    # unavailable to *this incident*, and a tier publishing against an
+    # incident would be publishing about work it cannot see the shape of.
+    #
+    # Once, not once per candidate passed over: the fact is about the
+    # platform, and this is the only place it is learnt.
+    publish(
+        PlatformUnavailable(
+            incident_id=attempt.incident_id,
+            platform=unreachable,
+            actions_unavailable=the_actions_through(unreachable)
+        ),
+        publisher
+    )
+
+    return unreachable
+
+
+def _what_the_candidate_learnt(result: Outcome) -> CandidateResult | None:
+    """What the attempt's candidate keeps on its own row of what came of it, or
+    `None` where it learnt nothing."""
     # This candidate was genuinely tested: an action was taken and the service
     # was watched to a verdict afterwards. The verdict is the answer it was
     # tested for, so it belongs on the candidate's own row and not only on the
@@ -276,7 +339,7 @@ def the_attempt_recorded(attempt: AttemptFor,
     # Marking it tested would leave the incident claiming an explanation was
     # ruled out by an experiment that reached no verdict - an abandoned
     # attempt, or a wait whose every look at the service went unanswered. The
-    # action row above still carries the change and its undo, because the flag
+    # action's row still carries the change and its undo, because the flag
     # really was set and something has to put it back.
     #
     # Two clauses, and they answer different questions. A stop judges nothing
@@ -287,56 +350,16 @@ def the_attempt_recorded(attempt: AttemptFor,
     # never saw the service *and* for a refutation whose change could not be put
     # back, and the second of those judged it.
     if result.verdict is not Verdict.STOPPED and result.judged:
-        record_outcome(hypothesis.id, tested=True, result=outcome)
+        return CandidateResult(tested=True, result=result.verdict)
+
     # Not performed, and a tier said why: the candidate was passed over untested,
     # and its row keeps the reason as the gate's refusals keep theirs - the one
     # thing a reader of the list has for why this explanation was never tried.
     # Untested, so nothing here reads as a verdict on it.
-    elif not result.performed and result.not_performed_because is not None:
-        record_outcome(hypothesis.id, tested=False, result=result.not_performed_because)
+    if not result.performed and result.not_performed_because is not None:
+        return CandidateResult(tested=False, result=result.not_performed_because)
 
-    unreachable: Platform | None = None
-
-    if result.verdict is Verdict.PLATFORM_UNREACHABLE:
-        # Recorded here because here is the only place that holds both halves:
-        # the verdict, and the action it came back from. Which platform an
-        # action acts through is a property of its kind, so the platform is
-        # derived from the action rather than named - the same verdict off a
-        # flag revert means the flag provider is what did not answer, and an
-        # attempt that named the deployment platform either way would have the
-        # walk pass over three candidates that were never affected.
-        unreachable = the_kind(attempt.action.action_type).platform
-        # Published here because here is where it was learnt, and before the
-        # candidate that follows - the stream is read as a story in the order it
-        # happened, and an event explaining why later candidates went untried is
-        # only an explanation if it stands before them.
-        #
-        # By the attempt rather than by the tier whose call failed. The tier
-        # reported a failed call, which is not yet the fact that a platform is
-        # unavailable to *this incident*, and a tier publishing against an
-        # incident would be publishing about work it cannot see the shape of.
-        #
-        # Once, not once per candidate passed over: the fact is about the
-        # platform, and this is the only place it is learnt.
-        publish(
-            PlatformUnavailable(
-                incident_id=attempt.incident_id,
-                platform=unreachable,
-                actions_unavailable=the_actions_through(unreachable)
-            ),
-            publisher
-        )
-
-    return Reached(
-        verdict=outcome,
-        # Carried for the round that reads this attempt, which is told how it
-        # did not help and nothing else about it.
-        because=result.because,
-        acted_at=acted_at,
-        unreachable=unreachable,
-        course=Course.ATTEMPTED,
-        detail=result.detail
-    )
+    return None
 
 
 def whose_dependency_was_acted_on(action: Action,
@@ -469,7 +492,6 @@ class AttemptCollaborators:
     estate: Resuming
     ledger: AttemptLedger
     take: TakeAction
-    record_outcome: RecordOutcome
     # The walk's question, already bound to this incident.
     still_wanted: StillWanted
     acting_for: ActingFor

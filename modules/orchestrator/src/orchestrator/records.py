@@ -87,7 +87,7 @@ class Records:
 
         A node's candidate always belongs to a step, and a row carrying none is
         one a step run again would never discard: the interrupted step's
-        candidates would stand beside the second attempt's, under the same
+        candidates would stand beside the second telling's, under the same
         numbers. Refused here, by the walk's one writer of candidates, rather
         than by the table, which rows written outside a walk reach too.
         """
@@ -104,27 +104,29 @@ class Records:
                                      incident_id: str,
                                      step: int,
                                      saying: IncidentEvent, /) -> bool:
-        """Takes back what an interrupted step of the walk wrote, says so
-        where it wrote anything, and answers whether it had.
+        """Takes back what an interrupted step of the walk will write again,
+        says so where it wrote anything, and answers whether it had.
 
-        The lines it said and the candidates it formed - the rows a step run
-        again writes again. Nothing else: an action claimed is a change in the
-        world the step resumes from, the calls it made were spent, and memory
-        and a lead's weighing are written over by the second attempt anyway.
+        The lines it will say again and the candidates it formed. Nothing else:
+        an attempt is picked up from its claim, so the change it made, the looks
+        it took and the verdict it reached stand, the calls it made were spent,
+        and memory and a lead's weighing are written over by the step run again
+        anyway.
 
-        `saying` is published in the same write, and only where something was
-        taken back: a channel already carried the interrupted step's lines,
-        and the line is what tells it why the step is told again. Published
+        `saying` is published in the same write, and wherever the step had
+        written anything, taken back or not: a channel already carried the
+        interrupted step's lines, an attempt picked up says again who was called
+        in, and the line is what tells either reader why. Published
         after the discard, separately, a worker stopping between the two would
-        leave the next attempt with nothing to discard - and so nothing to say.
+        leave the step's next run with nothing to discard - and so nothing to say.
         """
         with unit_of_work(self._connections) as work:
-            taken_back = the_walks_writes_on(work).take_back_step(incident_id, step)
+            written = the_walks_writes_on(work).take_back_step(incident_id, step)
 
-            if taken_back:
+            if written:
                 publish_beside(work, saying, self._publisher_for(work))
 
-        return taken_back > 0
+        return written > 0
 
     def outcome(self, hypothesis_id: str, *, tested: bool, result: str) -> None:
         with unit_of_work(self._connections) as work:
@@ -170,12 +172,12 @@ class Records:
     def claim_fix(self, incident_id: str, fix: ClaimedFix, /, *,
                   at: datetime) -> ClaimedFix:
         """Claims the fix Code-Fix is about to write, and answers the claim that
-        stands - this one, or one an earlier attempt wrote first."""
+        stands - this one, or one the interrupted step wrote first."""
         with unit_of_work(self._connections) as work:
             return the_walks_writes_on(work).claim_fix(incident_id, fix, at=at)
 
     def claimed_fix(self, incident_id: str, /) -> ClaimedFix | None:
-        """The fix an earlier attempt at Code-Fix claimed, where one did."""
+        """The fix an interrupted Code-Fix step claimed, where one did."""
         return self._reads.claimed_fix(incident_id)
 
     def postmortem(self, incident_id: str, document: PostmortemDocument, /) -> None:

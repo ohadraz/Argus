@@ -79,8 +79,8 @@ def record(conn: psycopg.Connection,
     `at` is the moment of the event that says the document was written, so the
     page's author line and the account's line are one instant on one clock.
 
-    One document per incident. A postmortem step run again - its first attempt
-    stored the document and stopped before the walk moved on - replaces the
+    One document per incident. A postmortem step run again - it stored the
+    document and was interrupted before the walk moved on - replaces the
     first, moment and all, so the row is the one the account's line was
     published beside. Taken out and written again rather than updated in
     place: an update would name every column a second time, in a list kept in

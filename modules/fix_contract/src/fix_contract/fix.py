@@ -157,8 +157,8 @@ class ClaimedFix(BaseModel):
 
     Everything pushing it takes, and everything the answer says, so a Code-Fix
     step run again pushes this and asks the model nothing. Asked again, the
-    model may write another patch, which the branch the first attempt wrote
-    would refuse as somebody else's work - and the pull request that attempt
+    model may write another patch, which the branch the first run wrote
+    would refuse as somebody else's work - and the pull request that run
     opened would be named nowhere.
 
     `base_commit` is the commit the branch is written on, read once before the
@@ -180,7 +180,7 @@ class ClaimedFix(BaseModel):
     reading: ProposedFix
 
 
-# What an earlier attempt at Code-Fix claimed for the incident it is working on,
+# What an earlier run of Code-Fix claimed for the incident it is working on,
 # where one did - and claiming a fix for it, answered with the claim that
 # stands. Bound to the incident by the walk, as `Leads` is: the agent asks
 # without knowing which incident it is fixing.
@@ -189,7 +189,7 @@ type ClaimFix = Callable[[ClaimedFix], ClaimedFix]
 
 
 def nothing_claimed() -> ClaimedFix | None:
-    """No earlier attempt claimed anything - the default wherever Code-Fix is
+    """No earlier run claimed anything - the default wherever Code-Fix is
     run with no record behind it."""
     return None
 

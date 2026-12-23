@@ -220,8 +220,9 @@ class TransitionIncident(Protocol):
 
 
 class DiscardTheInterruptedStep(Protocol):
-    """Takes back what an interrupted step of the walk wrote, says `saying` in
-    the same write where it wrote anything, and answers whether it had.
+    """Takes back what an interrupted step of the walk will write again, says
+    `saying` in the same write where it wrote anything, kept or not, and answers
+    whether it had.
 
     The step is the walk's count of steps taken before it
     (`IncidentState.steps`), which a step run again from its checkpoint reads
@@ -308,7 +309,7 @@ class ActionsTaken(Protocol):
 
 
 class FixClaimedIn(Protocol):
-    """The fix an earlier attempt at Code-Fix claimed for an incident, where
+    """The fix an interrupted Code-Fix step claimed for an incident, where
     one did. Takes the incident where the agent's own `FixClaimed` takes
     nothing, for `LeadsOf`'s reason."""
 
@@ -318,7 +319,7 @@ class FixClaimedIn(Protocol):
 
 class ClaimFixFor(Protocol):
     """Claims the fix Code-Fix is about to write for an incident, and answers
-    the claim that stands - this one, or one an earlier attempt wrote first."""
+    the claim that stands - this one, or one the interrupted step wrote first."""
 
     def __call__(self, incident_id: str, fix: ClaimedFix, /, *,
                  at: datetime) -> ClaimedFix: ...

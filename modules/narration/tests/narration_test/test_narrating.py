@@ -3054,16 +3054,18 @@ def test_a_memory_that_could_not_be_written_says_so_and_why() -> None:
 
 
 @pytest.mark.unit
-def test_a_step_run_again_says_which_step_and_that_what_follows_replaces_it() -> None:
+def test_a_step_run_again_says_which_step_and_that_only_what_is_said_again_replaces() -> None:
     # For whoever already heard the interrupted step: a channel carried its
-    # lines, and the lines after this one tell the same step again. The step
+    # lines, and some of the lines after this one say the same again. The step
     # as the walk names it, in words rather than as an identifier.
     # The facts a reader is given, rather than the prose around them: which
-    # step, that it was interrupted, and that what follows replaces it.
+    # step, that it was interrupted, and that what is said again replaces what
+    # was said - what is not, a change made or a look taken, stands.
     the_step_as_the_walk_names_it = "mitigation_proposal"
     the_step_in_words = "mitigation proposal"
     that_it_was_interrupted = "interrupted"
-    that_what_follows_replaces_it = "what follows replaces"
+    that_what_is_said_again_replaces = "anything said again below replaces"
+    that_it_starts_over = "from its start"
 
     a_step_run_again = StepRunAgain(incident_id=new_id(), step=the_step_as_the_walk_names_it)
 
@@ -3072,7 +3074,8 @@ def test_a_step_run_again_says_which_step_and_that_what_follows_replaces_it() ->
         .when(lambda: build_narration([a_step_run_again])) \
         .then(all_of(
             _the_only_line_marks(the_step_in_words),
-            _the_only_line_says(that_it_was_interrupted, that_what_follows_replaces_it),
+            _the_only_line_says(that_it_was_interrupted, that_what_is_said_again_replaces),
+            _the_only_line_does_not_say(that_it_starts_over),
             _the_lines_are_credited_to([ARGUS])))
 
 

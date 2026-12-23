@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from copy import copy
 from functools import partial
 from typing import Any, Final
 
@@ -47,6 +48,7 @@ from orchestrator.walk.routes import (
     RESOLVED_ROUTE,
     WITHDRAWN_ROUTE,
 )
+from orchestrator.walk.serializing import the_walks_serializer
 from orchestrator.walk.state import IncidentState
 from orchestrator.walk.stepping import stepped
 from orchestrator.walk.tracing import traced
@@ -105,6 +107,10 @@ def build_graph(checkpointer: BaseCheckpointSaver[Any],
     two together - so a walk in a different process, against a different pool,
     is the same graph built with a different record.
 
+    Where a walk is saved is the caller's to say, and how its state is written
+    there and read back is the walk's (`_reading_the_walk_back`), so no process
+    that builds a checkpointer has the serializer to remember.
+
     The graph is its steps (`_the_steps`) and the routes between them
     (`_the_routes`), registered in that order."""
     graph: StateGraph[IncidentState] = StateGraph(IncidentState)
@@ -112,7 +118,21 @@ def build_graph(checkpointer: BaseCheckpointSaver[Any],
     _the_steps(graph, collaborators)
     _the_routes(graph)
 
-    return graph.compile(checkpointer=checkpointer)
+    return graph.compile(checkpointer=_reading_the_walk_back(checkpointer))
+
+
+def _reading_the_walk_back(checkpointer: BaseCheckpointSaver[Any]) -> BaseCheckpointSaver[Any]:
+    """`checkpointer` over the same store, writing and reading with the walk's
+    own serializer.
+
+    A copy, as LangGraph's own `with_allowlist` makes one, so the caller's is
+    left as it was handed over. Not `with_allowlist` itself: that adds to the
+    list a serializer already has, and hands back a saver on the default one
+    unchanged."""
+    over_the_walk = copy(checkpointer)
+    over_the_walk.serde = the_walks_serializer()
+
+    return over_the_walk
 
 
 def _the_steps(graph: StateGraph[IncidentState], collaborators: Collaborators) -> None:
@@ -130,7 +150,7 @@ def _the_steps(graph: StateGraph[IncidentState], collaborators: Collaborators) -
     numbered step of the walk as well (`stepped`), inside the span, so every
     row the node writes says which step wrote it.
 
-    And every node takes back what its step wrote when it was interrupted
+    And every node takes back what its interrupted step will write again
     before it runs (`discarding`): inside `with_status`, after the ending is
     asked, for the nodes it wraps, and around the node for the two it does
     not. Code-Fix included: the fix it claimed before writing anything is no

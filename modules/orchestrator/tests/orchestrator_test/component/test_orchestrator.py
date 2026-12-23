@@ -152,7 +152,6 @@ def collaborators(transition_incident: MagicMock) -> Collaborators:
             plan=lambda dont_care_action, /, **dont_care_keywords: None,
             estate=_a_resumption_nothing_reaches(),
             acting_for=lambda dont_care_action_id: nullcontext(),
-            record_outcome=lambda *dont_care_args, **dont_care_keywords: None,
             publisher=nobody
         ),
         propose_fix=lambda dont_care_hypothesis, dont_care_incident_id, **dont_care_keywords: (

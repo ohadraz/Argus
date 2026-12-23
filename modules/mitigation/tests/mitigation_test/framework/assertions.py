@@ -10,7 +10,14 @@ from incident_events import ActionTaken, Actor, AgentInvoked, IncidentEvent
 from investigation_contract import Hypothesis
 from mitigation import Action, AttemptAnswer, Course, HandedOver, Reached, Resuming
 from mitigation.autonomy import Admitted
-from mitigation_contract import ActionProgress, Outcome, Planned, UndoDescriptor, Verdict
+from mitigation_contract import (
+    ActionProgress,
+    CandidateResult,
+    Outcome,
+    Planned,
+    UndoDescriptor,
+    Verdict,
+)
 
 # What a case files through the receipts a collaborator was handed, to see
 # where they lead: a tool, and nothing it asked or was told.
@@ -300,13 +307,12 @@ def no_action_was_announced(published: list[IncidentEvent]) -> Assertion[Attempt
     return assertion
 
 
-def no_verdict_was_written(ledger: MagicMock,
-                           record_outcome: MagicMock) -> Assertion[AttemptAnswer]:
+def no_verdict_was_written(ledger: MagicMock) -> Assertion[AttemptAnswer]:
     """Neither the claim's verdict nor the candidate's: nothing was judged, and
     nothing is known to have been done."""
     def assertion(dont_care_answer: AttemptAnswer) -> bool:
         written = {"the claim's verdict": ledger.settle.call_args_list,
-                   "the candidate's outcome": record_outcome.call_args_list}
+                   "the candidate's own result": ledger.pass_over.call_args_list}
         written = {what: calls for what, calls in written.items() if calls}
 
         if written:
@@ -455,13 +461,26 @@ def the_verdict_s_line_says_why_it_was_not_performed(reason: str,
     return assertion
 
 
+def _what_candidates_learnt(ledger: MagicMock) -> list[tuple[str, CandidateResult]]:
+    """Every result the ledger was handed for a candidate, beside whose it is:
+    the ones a settlement carried, then the ones a refusal passed over."""
+    settled = [(call.kwargs["hypothesis_id"], call.kwargs["learnt"])
+               for call in ledger.settle.call_args_list
+               if call.kwargs["learnt"] is not None]
+    passed_over = [(call.args[0],
+                    CandidateResult(tested=False, result=call.kwargs["because"]))
+                   for call in ledger.pass_over.call_args_list]
+
+    return settled + passed_over
+
+
 def the_candidate_was_left_untested_because(candidate: Hypothesis,
                                             reason: str,
-                                            record_outcome: MagicMock
+                                            ledger: MagicMock
                                             ) -> Assertion[AttemptAnswer]:
     def assertion(dont_care_answer: AttemptAnswer) -> bool:
-        recorded = [(call.args[0], call.kwargs) for call in record_outcome.call_args_list]
-        expected = [(candidate.id, {"tested": False, "result": reason})]
+        recorded = _what_candidates_learnt(ledger)
+        expected = [(candidate.id, CandidateResult(tested=False, result=reason))]
 
         if recorded != expected:
             raise AssertionError(
@@ -476,31 +495,16 @@ def the_candidate_was_left_untested_because(candidate: Hypothesis,
 
 def the_candidate_was_tested_and_settled(candidate: Hypothesis,
                                          verdict: str,
-                                         record_outcome: MagicMock
+                                         ledger: MagicMock
                                          ) -> Assertion[AttemptAnswer]:
     def assertion(dont_care_answer: AttemptAnswer) -> bool:
-        if record_outcome.call_args is None:
-            raise AssertionError(
-                f"Expected the candidate to record [{verdict}], nothing was recorded."
-            )
+        recorded = _what_candidates_learnt(ledger)
+        expected = [(candidate.id, CandidateResult(tested=True, result=verdict))]
 
-        recorded_about = record_outcome.call_args.args[0]
-        if recorded_about != candidate.id:
+        if recorded != expected:
             raise AssertionError(
-                f"Expected the outcome to be about [{candidate.id}], it was "
-                f"about [{recorded_about}]."
-            )
-
-        recorded = record_outcome.call_args.kwargs
-        if recorded["tested"] is not True:
-            raise AssertionError(
-                "Expected the candidate to be recorded as having been tested, it was not."
-            )
-
-        if recorded["result"] != verdict:
-            raise AssertionError(
-                f"Expected the candidate to record [{verdict}], it recorded "
-                f"[{recorded['result']}]."
+                f"Expected the candidate recorded once as tested, with [{verdict}], it "
+                f"was recorded as {recorded}."
             )
 
         return True

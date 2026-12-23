@@ -44,7 +44,7 @@ from mitigation.attempt_steps import (
     the_attempt_recorded,
 )
 from mitigation.autonomy import Admitted
-from mitigation.ports import ActingFor, PlanAction, RecordOutcome, Resuming, TakeAction
+from mitigation.ports import ActingFor, PlanAction, Resuming, TakeAction
 from mitigation.resuming import ResumeTheAttempt, the_earlier_attempt_resumed
 from mitigation.trying import stopped_before_it_was_taken
 
@@ -57,10 +57,10 @@ class Attempts:
     for the process, over the ledger and the tiers the worker's root holds.
 
     `ledger` is where the attempt is written down as it goes, over the worker's
-    fenced connections: the claim, the change made and owed back, and the
-    verdict with the line that reports it. Nothing else here writes an action's
-    row, and nothing here writes anything but an action's row and its
-    candidate's outcome (`record_outcome`).
+    fenced connections: the claim, the change made and owed back, the verdict
+    with what the candidate learnt and the line that reports it, and a refusal's
+    reason with its line. It is the attempt's only writer, and writes nothing but
+    an action's row and its candidate's result.
 
     `take` and `plan` are the agent's own, bound to the tiers: the change an
     action will make, worked out before the claim so the claim carries what the
@@ -81,7 +81,6 @@ class Attempts:
     plan: PlanAction
     estate: Resuming
     acting_for: ActingFor
-    record_outcome: RecordOutcome
     publisher: Publisher
     now: Callable[[], datetime] = utc_now
     resume_with: ResumeTheAttempt = the_earlier_attempt_resumed
@@ -129,9 +128,8 @@ class Attempts:
         """
         collaborators = AttemptCollaborators(
             estate=self.estate, ledger=self.ledger, take=self.take,
-            record_outcome=self.record_outcome, still_wanted=still_wanted,
-            acting_for=self.acting_for, publisher=self.publisher, now=self.now,
-            replay=replay
+            still_wanted=still_wanted, acting_for=self.acting_for,
+            publisher=self.publisher, now=self.now, replay=replay
         )
 
         if isinstance(admission, Refusal):
@@ -248,7 +246,7 @@ class Attempts:
         })
 
         return the_attempt_recorded(attempt, result, acted_at, self.ledger,
-                                    self.record_outcome, self.publisher)
+                                    self.publisher)
 
     def _the_subject_is_open(self, attempt: AttemptFor, open_in: str | None) -> HandedOver:
         """The incident handed to a person, nothing taken, where the claim was
@@ -267,16 +265,16 @@ class Attempts:
                    + whose_open_change(open_in, attempt.incident_id))
         logger.info("action refused, another change to its subject may still stand",
                     extra={"subject": attempt.action.subject, "open_in": open_in})
-        self.record_outcome(attempt.hypothesis.id, tested=False, result=because)
-        publish(
-            ActionRefused(
+        self.ledger.pass_over(
+            attempt.hypothesis.id,
+            because=because,
+            narrating=ActionRefused(
                 incident_id=attempt.incident_id,
                 hypothesis_id=attempt.hypothesis.id,
                 candidate_number=attempt.hypothesis.number,
                 refusal=Refusal.SUBJECT_ALREADY_OPEN,
                 open_in=open_in
-            ),
-            self.publisher
+            )
         )
 
         return HandedOver(course=Course.REFUSED, detail=because)
@@ -303,15 +301,15 @@ class Attempts:
                        extra={"refusal": refusal,
                               "action_type": attempt.action.action_type,
                               "subject": attempt.action.subject})
-        self.record_outcome(attempt.hypothesis.id, tested=False, result=because)
-        publish(
-            ActionRefused(
+        self.ledger.pass_over(
+            attempt.hypothesis.id,
+            because=because,
+            narrating=ActionRefused(
                 incident_id=attempt.incident_id,
                 hypothesis_id=attempt.hypothesis.id,
                 candidate_number=attempt.hypothesis.number,
                 refusal=refusal
-            ),
-            self.publisher
+            )
         )
 
         return HandedOver(course=Course.REFUSED, detail=because)

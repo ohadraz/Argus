@@ -208,9 +208,8 @@ def how_it_is_said(event: IncidentEvent) -> Register:
             return Register.FOLLOWED
         case StepRunAgain():
             # Followed, where the interrupted step's lines went: the thread
-            # heard that telling, and is about to hear the step told again. The
-            # page drops the first telling and needs no such line; the thread
-            # cannot unsay it, and without this would hear one step twice with
+            # heard them, and is about to hear some of them said again. It cannot
+            # unsay them, and without this would hear one thing twice with
             # nothing saying why.
             return Register.FOLLOWED
         case _:

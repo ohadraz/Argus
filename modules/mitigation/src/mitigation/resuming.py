@@ -45,6 +45,7 @@ from mitigation.attempt_steps import (
     taken,
     the_attempt_recorded,
     the_claim_is_told,
+    the_platform_found_unreachable,
     the_put_back_is_owed,
     what_the_wait_is_handed,
     whose_dependency_was_acted_on,
@@ -129,8 +130,8 @@ class Resumption(AttemptCollaborators):
         return cls(
             admission=admission, planned=planned, refused=refused,
             estate=collaborators.estate, ledger=collaborators.ledger,
-            take=collaborators.take, record_outcome=collaborators.record_outcome,
-            still_wanted=collaborators.still_wanted, acting_for=collaborators.acting_for,
+            take=collaborators.take, still_wanted=collaborators.still_wanted,
+            acting_for=collaborators.acting_for,
             publisher=collaborators.publisher, now=collaborators.now,
             replay=collaborators.replay
         )
@@ -183,9 +184,10 @@ def the_earlier_attempt_resumed(attempt: AttemptFor,
 
     if claimed is not None and outcome is not None:
         # The account of the gap, and not of the verdict: that was published by
-        # the attempt that reached it, in the transaction that recorded it. This
-        # says a second walk picked the incident up and read the answer back,
-        # which is the difference between Argus having tried once and twice.
+        # the attempt that reached it, in the transaction that recorded it, and
+        # its line stands when the step is run again. This says a second walk
+        # picked the incident up and read the answer back, which is the
+        # difference between Argus having tried once and twice.
         #
         # Published rather than narrated because this branch moves the incident
         # only for two of its three outcomes - a refuted attempt leaves it
@@ -202,12 +204,14 @@ def the_earlier_attempt_resumed(attempt: AttemptFor,
 
         return Reached(
             verdict=outcome,
-            # Told outright: the claim records the verdict and not the reason,
-            # and left unset the walk would keep an earlier round's reason and
-            # hand it on as this action's.
-            because=None,
+            # Why the change was owed back, which is how it did not help. Told
+            # outright, `None` included, where the change left nothing to put
+            # back and the claim keeps no reason: left unset, the walk would keep
+            # an earlier round's and hand it on as this action's.
+            because=claimed.put_back_because,
             acted_at=_when_it_was_made(claimed),
-            unreachable=None,
+            unreachable=the_platform_found_unreachable(attempt, outcome,
+                                                       resumption.publisher),
             course=Course.RESUMED,
             detail=f"an earlier attempt already acted on this explanation: {outcome}"
         )
@@ -270,7 +274,7 @@ def _the_claim_resumed(attempt: AttemptFor,
                       else stopped_before_it_was_taken())
 
             return the_attempt_recorded(attempt, result, None, resumption.ledger,
-                                        resumption.record_outcome, resumption.publisher)
+                                        resumption.publisher)
 
         the_claim_is_told(attempt, resumption.ledger, ActionProgress.UNKNOWN)
 
@@ -298,8 +302,7 @@ def _the_claim_resumed(attempt: AttemptFor,
             # overtook it - is dated by the claim, the estate giving no moment.
             return the_attempt_recorded(attempt, answer,
                                         claimed.claimed_at if answer.performed else None,
-                                        resumption.ledger,
-                                        resumption.record_outcome, resumption.publisher)
+                                        resumption.ledger, resumption.publisher)
 
         if isinstance(answer, Made):
             return _the_found_made_carried_on(attempt, claimed, answer, resumption)
@@ -350,7 +353,7 @@ def _the_claim_taken(attempt: AttemptFor,
             Outcome(verdict=Verdict.ESCALATED, detail=_THE_METRICS_NO_LONGER_REACH_BACK,
                     undo_descriptor=left_behind, left_behind_known=True, judged=False,
                     performed=False),
-            None, resumption.ledger, resumption.record_outcome, resumption.publisher
+            None, resumption.ledger, resumption.publisher
         )
 
         return _the_resumed_attempt_stops(_THE_METRICS_NO_LONGER_REACH_BACK)
@@ -376,8 +379,7 @@ def _the_claim_taken(attempt: AttemptFor,
         result = result.model_copy(update={"undo_descriptor": left_behind})
 
     return the_attempt_recorded(attempt, result, announced[0].at if announced else None,
-                                resumption.ledger, resumption.record_outcome,
-                                resumption.publisher)
+                                resumption.ledger, resumption.publisher)
 
 
 def _the_retake_refused(attempt: AttemptFor,
@@ -407,7 +409,7 @@ def _the_retake_refused(attempt: AttemptFor,
         Outcome(verdict=Verdict.ESCALATED, detail=because, undo_descriptor=left_behind,
                 left_behind_known=True, judged=False, performed=False,
                 not_performed_because=because),
-        None, resumption.ledger, resumption.record_outcome, resumption.publisher
+        None, resumption.ledger, resumption.publisher
     )
 
     return _the_resumed_attempt_stops(because)
@@ -432,14 +434,14 @@ def _the_change_made_resumed(attempt: AttemptFor,
     dead worker died before announcing it, dated when it was made.
     """
     descriptor = claimed.undo_descriptor
+    acted_at = _when_it_was_made(claimed)
+    _announced_where_none_is_on_file(attempt, acted_at, resumption)
 
     if descriptor is None:
         return _the_resumed_attempt_stops(_A_CHANGE_MADE_AND_NEVER_RECORDED)
 
     with resumption.acting_for(claimed.action_id):
         found = _whether_it_still_stands(attempt, claimed.planned, descriptor, resumption)
-        acted_at = _when_it_was_made(claimed)
-        _announced_where_none_is_on_file(attempt, acted_at, resumption)
 
         if found.still_argus_s is not True:
             return _the_resumed_attempt_stops(_said_with_what_was_found(
@@ -508,7 +510,7 @@ def _the_change_watched(attempt: AttemptFor,
     )
 
     return the_attempt_recorded(attempt, result, acted_at, resumption.ledger,
-                                resumption.record_outcome, resumption.publisher)
+                                resumption.publisher)
 
 
 def _the_put_back_resumed(attempt: AttemptFor,
@@ -538,8 +540,7 @@ def _the_put_back_resumed(attempt: AttemptFor,
         )
 
     return the_attempt_recorded(attempt, result, _when_it_was_made(claimed),
-                                resumption.ledger, resumption.record_outcome,
-                                resumption.publisher)
+                                resumption.ledger, resumption.publisher)
 
 
 def _the_change_was_found_made(resumption: Resumption,

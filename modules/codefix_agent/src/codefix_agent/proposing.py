@@ -476,16 +476,16 @@ def propose_fix(hypothesis: Hypothesis | None,
 
     A fix is claimed before any of it is written (`claim`): its files, the
     commit every file was read at, the pull request's words and the reading.
-    What the claim answers - this one, or one an earlier attempt claimed
-    first - is what is written, on its commit. `claimed` is
-    asked before anything else: a fix an earlier attempt at this step claimed
+    What the claim answers - this one, or one this step claimed when it was
+    interrupted - is what is written, on its commit. `claimed` is
+    asked before anything else: a fix the interrupted step claimed
     is written again as it was claimed, and nothing is read or asked of the
     model. Asked again, the model may write another patch, which the branch
-    the earlier attempt wrote would refuse; written again on the same commit,
+    the interrupted step wrote would refuse; written again on the same commit,
     the claim finds that branch, and the pull request it opened.
     """
-    # Before the claim is asked about, because a fix claimed by an earlier
-    # attempt is still written - and a write is a call out of the process
+    # Before the claim is asked about, because a fix claimed by the interrupted
+    # step is still written - and a write is a call out of the process
     # whichever path reached it.
     replay = Replay(incident_id, recorder)
     write_branch = receipted(replay, WRITE_BRANCH_TOOL, write_branch)
@@ -498,7 +498,7 @@ def propose_fix(hypothesis: Hypothesis | None,
             logger.info("fix not proposed again, incident no longer wanted")
             raise FixStopped("the incident is no longer wanted; the fix was not proposed")
 
-        logger.info("fix claimed by an earlier attempt, proposed again")
+        logger.info("fix claimed by the interrupted step, proposed again")
         return _the_claim_proposed(earlier, incident_id,
                                    write_branch=write_branch,
                                    open_pull_request=open_pull_request)

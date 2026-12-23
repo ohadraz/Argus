@@ -1267,7 +1267,7 @@ def _the_commits_in(path: Path) -> list[int]:
 def _no_repository_commits() -> None:
     """Refuses a repository function that commits.
 
-    A transaction belongs to whoever opened it (`core.unit_of_work`). A
+    A transaction belongs to whoever opened it (`postgres.unit_of_work`). A
     repository that commits ends its caller's unit part-way through, so a
     failure after it undoes only the half that came later - and inside a
     transaction block the commit is refused outright, so the function can

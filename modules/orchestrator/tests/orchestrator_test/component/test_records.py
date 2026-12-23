@@ -33,6 +33,7 @@ from conversation_contract import Meaning, Standing, ThreadMessage, Weighing
 from core import utc_now
 from core.models import Alert, IncidentStatus
 from incident_events import (
+    ActionTaken,
     Actor,
     ExecutiveSynopsisWithheld,
     ExecutiveSynopsisWritten,
@@ -930,6 +931,35 @@ def test_a_step_run_again_takes_back_what_it_wrote_when_interrupted_and_says_so(
             _the_lines_are(incident_id, [an_earlier_line.id, a_step_run_again.id]),
             _the_candidates_are(another_incident_id, [another_incidents_candidate.id]),
             _the_lines_are(another_incident_id, [another_incidents_line.id])
+        ))
+
+
+@pytest.mark.component
+def test_a_step_run_again_that_takes_nothing_back_says_so_where_it_had_spoken(
+    a_clean_database: None
+) -> None:
+    # An attempt's action stands, so nothing of the step is taken back - and the
+    # attempt picked up says it called the Mitigator in, and is waiting, a second
+    # time. The line is what says why.
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
+        the_action = ActionTaken(incident_id=incident_id, hypothesis_id=None,
+                                 action_type=REVERT_FEATURE_FLAG, subject=DONT_CARE_FLAG)
+        _inside_step(SOME_STEP, lambda: events.record(conn, the_action))
+
+    records = Records(connect_from_env, publisher_for=events_into_connection)
+
+    Scenario() \
+        .given(
+            a_step_run_again := StepRunAgain(incident_id=incident_id, step=SOME_NODE)
+        ) \
+        .when(
+            lambda: records.discard_the_interrupted_step(incident_id, SOME_STEP,
+                                                         a_step_run_again)
+        ) \
+        .then(all_of(
+            the_answer_was(expected=True),
+            _the_lines_are(incident_id, [the_action.id, a_step_run_again.id])
         ))
 
 

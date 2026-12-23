@@ -6,8 +6,9 @@ The port is the Mitigator's (`mitigation.AttemptLedger`), and this satisfies it
 without naming it, as the walk's roles satisfy the walk's ports: the record may
 not install the Mitigator. Every write is its own unit of work, committed before
 the attempt goes on, because a worker can die between any two of them and the
-row is what the next walk resumes from; the settlement publishes its line
-beside its verdict, in the same unit.
+row is what the next walk resumes from. The two that say anything - the
+settlement, and a candidate passed over - publish their line beside what they
+write, in the same unit.
 """
 
 from __future__ import annotations
@@ -15,10 +16,11 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from incident_events import ActionTaken, VerdictReached
+from incident_events import ActionRefused, ActionTaken, VerdictReached
 from mitigation_contract import (
     ActionProgress,
     ActionType,
+    CandidateResult,
     ClaimAnswer,
     ClaimedAction,
     Planned,
@@ -31,12 +33,12 @@ from postgres.driver import driver_of
 
 from incident_record.incident_reads import incident_reads_over
 from incident_record.publishing import PublisherFor, publish_beside
-from incident_record.repository import taken_actions
+from incident_record.repository import hypotheses, taken_actions
 
 
 class AttemptsOnRecord:
-    """The attempt's rows - the claim on a candidate, how far its change got and
-    what came of it - against one source of connections.
+    """The attempt's rows - the claim on a candidate, how far its change got, what
+    came of it and what the candidate learnt - against one source of connections.
 
     Built once where the worker assembles the walk, over the connections its
     fence guards, so a write for a run another claim holds is refused here as
@@ -175,8 +177,10 @@ class AttemptsOnRecord:
                performed: bool,
                left_behind_known: bool,
                undone: Undone | None,
-               reconciliation_put_back: bool | None) -> None:
-        """Records what came of the action, and says so, in one write.
+               reconciliation_put_back: bool | None,
+               learnt: CandidateResult | None) -> None:
+        """Records what came of the action and what its candidate learnt of it,
+        and says so, in one write.
 
         The same pairing a transition gets, for the same reason and in the same
         order: the verdict is written first and the sentence about it second,
@@ -190,4 +194,21 @@ class AttemptsOnRecord:
                                    undo_descriptor=undo_descriptor, performed=performed,
                                    left_behind_known=left_behind_known, undone=undone,
                                    reconciliation_put_back=reconciliation_put_back)
+
+            if learnt is not None:
+                hypotheses.record_outcome(driver_of(work), hypothesis_id,
+                                          tested=learnt.tested, result=learnt.result)
+
+            publish_beside(work, narrating, self._publisher_for(work))
+
+    def pass_over(self,
+                  hypothesis_id: str,
+                  because: str,
+                  narrating: ActionRefused) -> None:
+        """Records why the candidate was passed over untested, and says so, in
+        one write: the reason first and the refusal's line second, inside a
+        savepoint, as a settlement's are."""
+        with unit_of_work(self._connections) as work:
+            hypotheses.record_outcome(driver_of(work), hypothesis_id, tested=False,
+                                      result=because)
             publish_beside(work, narrating, self._publisher_for(work))

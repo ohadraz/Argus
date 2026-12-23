@@ -14,9 +14,10 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Protocol
 
-from incident_events import VerdictReached
+from incident_events import ActionRefused, VerdictReached
 from mitigation_contract import (
     ActionType,
+    CandidateResult,
     ClaimAnswer,
     ClaimedAction,
     Planned,
@@ -28,8 +29,9 @@ from mitigation_contract import (
 
 class AttemptLedger(Protocol):
     """The attempt's rows: the claim on one candidate of one incident, written
-    before anything is done and moved on as the attempt learns more, and the
-    two things a resumed walk reads back of it.
+    before anything is done and moved on as the attempt learns more, what the
+    candidate learnt of it, and the two things a resumed walk reads back. The
+    attempt writes no other row.
 
     Every write is its own commit. A worker can die between any two of them,
     and the row is what the next walk resumes from - so each step is on record
@@ -135,12 +137,20 @@ class AttemptLedger(Protocol):
                performed: bool,
                left_behind_known: bool,
                undone: Undone | None,
-               reconciliation_put_back: bool | None) -> None:
-        """Records what came of an action already claimed, and says so.
+               reconciliation_put_back: bool | None,
+               learnt: CandidateResult | None) -> None:
+        """Records what came of an action already claimed, and what its candidate
+        learnt of it, and says so.
 
         `narrating` because the verdict and the line reporting it are one fact,
         and two writes of one fact can end up disagreeing about it: the verdict
         is written first and the line beside it, in one commit.
+
+        `learnt` is in that commit too, for the candidate's own row: written
+        after it, a worker dying in between would leave the action settled and
+        its candidate untested for good, since a resumed attempt reads the
+        verdict back and settles nothing. `None` where nothing was judged and no
+        reason was given, which leaves the row as it was.
 
         `left_behind_known` is whether the descriptor is the whole of what the
         attempt left behind. `undone` is what the attempt's own putting back
@@ -150,4 +160,14 @@ class AttemptLedger(Protocol):
         `Outcome`'s are not: a settlement that forgot one would say something
         nobody decided.
         """
+        ...
+
+    def pass_over(self,
+                  hypothesis_id: str,
+                  because: str,
+                  narrating: ActionRefused) -> None:
+        """Records a candidate passed over untested, its action refused before
+        anything was claimed for it, and says so: `because` on the candidate's
+        own row and the refusal's line beside it, in one commit, as a
+        settlement's are."""
         ...

@@ -4,19 +4,27 @@ from typing import Any
 
 import psycopg
 from core.stored import SHIPPED, Shapes, Unreadable
-from incident_events import IncidentEvent, RecordedEvent, UnreadableEvent, parse_stored_event
+from incident_events import (
+    KIND_KEPT_WHERE_IT_NAMES_A_MINUTE,
+    KINDS_A_STEP_RUN_AGAIN_KEEPS,
+    IncidentEvent,
+    RecordedEvent,
+    UnreadableEvent,
+    parse_stored_event,
+)
 from psycopg.types.json import Jsonb
 
 from incident_record.repository.rows import reading_what_was_stored
 from incident_record.walk_step import the_current_step
 
-# `RecordedEvent` and `UnreadableEvent` are kernel contracts, named here as well
+# `RecordedEvent` and `UnreadableEvent` are `incident_events`', named here as well
 # because this is the table they are read from and every caller of `get_since`
 # already has this module open. The relay that follows the log names them from
-# the kernel instead - it has no business holding a repository to hold a row.
+# there instead - it has no business holding a repository to hold a row.
 __all__ = [
-    "RecordedEvent", "UnreadableEvent", "delete_by_step", "get_by_incident",
-    "get_first_seq_of", "get_readable_by_incident", "get_since", "record"
+    "RecordedEvent", "UnreadableEvent", "count_by_step", "delete_by_step",
+    "get_by_incident", "get_first_seq_of", "get_readable_by_incident", "get_since",
+    "record"
 ]
 
 
@@ -61,14 +69,31 @@ def record(conn: psycopg.Connection, event: IncidentEvent) -> None:
         )
 
 
+def count_by_step(conn: psycopg.Connection, incident_id: str, step: int) -> int:
+    """How many lines one step of an incident's walk has said."""
+    with conn.cursor() as cursor:
+        cursor.execute(
+            "SELECT count(*) FROM incident_event WHERE incident_id = %s AND walk_step = %s",
+            (incident_id, step)
+        )
+        row = cursor.fetchone()
+
+    return int(row[0]) if row is not None else 0
+
+
 def delete_by_step(conn: psycopg.Connection, incident_id: str, step: int) -> int:
-    """Takes back every line one step of an incident's walk said, and answers
-    how many there were.
+    """Takes back the lines one step of an incident's walk will say again, and
+    answers how many there were.
+
+    Everything after the last of `KINDS_A_STEP_RUN_AGAIN_KEEPS`, or of a look
+    that went unanswered (`KIND_KEPT_WHERE_IT_NAMES_A_MINUTE`), and everything
+    where the step said none of them. An attempt is picked up from its claim, so
+    the change it made, the looks it took, answered or not, and the verdict it
+    reached are never said again: taken back, they would be on no record at all.
 
     The one exception to an account that is only ever appended to, and it is
-    not an amendment: a step run again from its checkpoint tells itself again,
-    and what it said when it was interrupted is not a second telling of the step
-    but the first, unfinished. Kept, it would leave the account saying one
+    not an amendment: what goes is the first telling of what the step run again
+    from its checkpoint tells again. Kept, it would leave the account saying one
     step twice - two agents invoked, two sets of findings - where the walk took
     it once.
 
@@ -76,8 +101,17 @@ def delete_by_step(conn: psycopg.Connection, incident_id: str, step: int) -> int
     """
     with conn.cursor() as cursor:
         cursor.execute(
-            "DELETE FROM incident_event WHERE incident_id = %s AND walk_step = %s",
-            (incident_id, step)
+            "DELETE FROM incident_event "
+            " WHERE incident_id = %(incident_id)s AND walk_step = %(step)s "
+            "   AND seq > COALESCE("
+            "       (SELECT max(seq) FROM incident_event "
+            "         WHERE incident_id = %(incident_id)s AND walk_step = %(step)s "
+            "           AND (kind = ANY(%(kept)s) "
+            "                OR kind = %(kept_with_a_minute)s "
+            "                   AND payload ->> 'minute' IS NOT NULL)), 0)",
+            {"incident_id": incident_id, "step": step,
+             "kept": list(KINDS_A_STEP_RUN_AGAIN_KEEPS),
+             "kept_with_a_minute": KIND_KEPT_WHERE_IT_NAMES_A_MINUTE}
         )
 
         return cursor.rowcount

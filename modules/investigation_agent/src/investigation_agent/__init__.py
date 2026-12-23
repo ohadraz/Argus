@@ -3,7 +3,7 @@
 The package's front door is `investigate`, which runs one investigation as a
 conversation with the model. `Findings`, which is what it hands back, and
 `Reading`, which is what it read to get there, are named here as well - but
-both are kernel contracts, because the walk that calls this names them too.
+both are `investigation_contract`'s, because the walk that calls this names them too.
 
 None of the retrieval channels is defaulted, and each is a `Protocol`. Every
 one but the change channel is a single tool's call, which the read tier's own

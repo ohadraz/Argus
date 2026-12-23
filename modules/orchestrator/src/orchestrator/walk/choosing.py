@@ -239,8 +239,9 @@ def _what_was_just_tried(state: IncidentState) -> list[Attempt]:
             occurred_at=to_iso(action.acted_at),
             # Always a refutation's reason here: this node is reached after a
             # refuted action, and an escalated one ends the walk before it.
-            # `None` only where the walk resumed from a claim, whose recorded
-            # outcome carries the verdict and not the reason.
+            # `None` only where the walk resumed from a settled claim whose
+            # change left nothing to put back, since a claim keeps the reason
+            # as why its change is owed back.
             refuted_because=action.action_because
         )
     ]

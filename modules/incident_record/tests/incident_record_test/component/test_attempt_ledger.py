@@ -4,20 +4,30 @@ the ledger the worker builds over its connections (`AttemptsOnRecord`).
 Each write is committed on its own, before the attempt goes on, because a
 worker can die between any two of them and the row is what the next walk
 resumes from - so every case here reads what was written from a connection of
-its own. The settlement is the one write that says anything: its verdict and
-the line reporting it are one write, and the line fails alone (spec §4
-principle 8).
+its own. Two of the writes say anything: the settlement, whose verdict, what
+the candidate learnt and the line reporting them are one write, and a refusal
+that passes the candidate over, whose reason and line are one. Either line
+fails alone (spec §4 principle 8).
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Final
 
+import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import utc_now
-from incident_events import ActionTaken, IncidentEvent, Publisher, VerdictReached
+from incident_events import (
+    ActionRefused,
+    ActionTaken,
+    IncidentEvent,
+    Publisher,
+    VerdictReached,
+)
 from incident_record import AttemptsOnRecord, events_into_connection
 from incident_record.repository import events, hypotheses, taken_actions
 from investigation_contract import FailureMode, Hypothesis
@@ -25,17 +35,20 @@ from mitigation_contract import (
     REVERT_FEATURE_FLAG,
     ActionProgress,
     AlreadyClaimed,
+    CandidateResult,
     ClaimAnswer,
     Claimed,
     ClaimedAction,
     FlagUndo,
     Planned,
+    Refusal,
     SubjectOpen,
     UndoDescriptor,
     Undone,
     Verdict,
 )
-from postgres import connect_from_env
+from postgres import UnitOfWork, connect_from_env
+from postgres.driver import driver_of
 
 from incident_record_test.framework.builders import DONT_CARE_ALERT, an_incident_created_for
 
@@ -44,6 +57,9 @@ DONT_CARE_FLAG = "dont-care-flag"
 DONT_CARE_UNDO_DESCRIPTOR = FlagUndo(flag=DONT_CARE_FLAG, was_enabled=True)
 # What the watch found that left a change owing its put-back, in its words.
 SOME_FINDING = "the rule that fired was still firing when the time it allows ran out"
+# Why a candidate was passed over untested, in the refusal's words.
+SOME_REASON_IT_WAS_REFUSED = "another change to this may still be in place"
+DONT_CARE_REFUSAL: Final = Refusal.SUBJECT_ALREADY_OPEN
 DONT_CARE_SUMMARY = "kukibuki hypothesis"
 DONT_CARE_CONFIDENCE = 0.75
 
@@ -98,6 +114,7 @@ def test_a_verdict_is_not_durable_before_the_line_that_narrates_it() -> None:
                 left_behind_known=True,
                 undone=None,
                 reconciliation_put_back=None,
+                learnt=None,
                 narrating=VerdictReached(
                     incident_id=incident_id,
                     hypothesis_id=a_candidate.id,
@@ -109,6 +126,154 @@ def test_a_verdict_is_not_durable_before_the_line_that_narrates_it() -> None:
             _nothing_outside_saw_the_outcome(seen_mid_write, some_outcome),
             _the_action_records_the_outcome(incident_id, a_candidate.id, some_outcome),
             _the_narration_reports_the_verdict(incident_id, some_outcome)
+        ))
+
+
+@pytest.mark.component
+def test_what_a_candidate_learnt_is_written_in_the_commit_that_settles_its_action() -> None:
+    # Written after it, a worker dying between the two left an action settled
+    # and its candidate untested for good: the step run again reads the verdict
+    # back and settles nothing. So it is asked as the line is being written -
+    # there on the settlement's own connection, and not yet on any other.
+    some_outcome = Verdict.REFUTED
+    what_it_learnt = CandidateResult(tested=True, result=some_outcome)
+
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
+        a_candidate = _a_candidate_of(incident_id)
+        hypotheses.record(conn, a_candidate)
+        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
+                            action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
+                            at=utc_now())
+
+    seen = _SeenMidWrite()
+    ledger = AttemptsOnRecord(connect_from_env,
+                              publisher_for=partial(_a_publisher_that_looks_at_the_candidate,
+                                                    seen, incident_id))
+
+    Scenario() \
+        .given(
+            a_candidate.id
+        ) \
+        .when(
+            lambda: ledger.settle(
+                incident_id,
+                hypothesis_id=a_candidate.id,
+                outcome=some_outcome,
+                undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR,
+                performed=True,
+                left_behind_known=True,
+                undone=None,
+                reconciliation_put_back=None,
+                learnt=what_it_learnt,
+                narrating=VerdictReached(
+                    incident_id=incident_id,
+                    hypothesis_id=a_candidate.id,
+                    outcome=some_outcome
+                )
+            )
+        ) \
+        .then(all_of(
+            _the_candidate_was_seen_mid_write(seen, by_the_write=what_it_learnt,
+                                              from_outside=None),
+            _the_candidate_on_file_learnt(incident_id, what_it_learnt)
+        ))
+
+
+@pytest.mark.component
+def test_a_settlement_that_judged_nothing_leaves_its_candidate_as_it_was() -> None:
+    some_outcome = Verdict.STOPPED
+
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
+        a_candidate = _a_candidate_of(incident_id)
+        hypotheses.record(conn, a_candidate)
+        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
+                            action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
+                            at=utc_now())
+
+    ledger = AttemptsOnRecord(connect_from_env, publisher_for=events_into_connection)
+
+    Scenario() \
+        .given(
+            a_candidate.id
+        ) \
+        .when(
+            lambda: ledger.settle(
+                incident_id,
+                hypothesis_id=a_candidate.id,
+                outcome=some_outcome,
+                undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR,
+                performed=True,
+                left_behind_known=True,
+                undone=None,
+                reconciliation_put_back=None,
+                learnt=None,
+                narrating=VerdictReached(
+                    incident_id=incident_id,
+                    hypothesis_id=a_candidate.id,
+                    outcome=some_outcome
+                )
+            )
+        ) \
+        .then(all_of(
+            _the_action_records_the_outcome(incident_id, a_candidate.id, some_outcome),
+            _the_candidate_on_file_learnt(incident_id, None)
+        ))
+
+
+@pytest.mark.component
+def test_a_candidate_passed_over_keeps_why_in_the_commit_that_tells_the_refusal() -> None:
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
+        a_candidate = _a_candidate_of(incident_id)
+        hypotheses.record(conn, a_candidate)
+
+    passed_over = CandidateResult(tested=False, result=SOME_REASON_IT_WAS_REFUSED)
+    seen = _SeenMidWrite()
+    ledger = AttemptsOnRecord(connect_from_env,
+                              publisher_for=partial(_a_publisher_that_looks_at_the_candidate,
+                                                    seen, incident_id))
+
+    Scenario() \
+        .given(
+            the_refusal := _a_refusal_of(a_candidate)
+        ) \
+        .when(
+            lambda: ledger.pass_over(a_candidate.id, because=SOME_REASON_IT_WAS_REFUSED,
+                                     narrating=the_refusal)
+        ) \
+        .then(all_of(
+            _the_candidate_was_seen_mid_write(seen, by_the_write=passed_over,
+                                              from_outside=None),
+            _the_candidate_on_file_learnt(incident_id, passed_over),
+            _the_account_reads([the_refusal], incident_id)
+        ))
+
+
+@pytest.mark.component
+def test_a_candidate_passed_over_keeps_why_where_the_refusal_could_not_be_told() -> None:
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
+        a_candidate = _a_candidate_of(incident_id)
+        hypotheses.record(conn, a_candidate)
+
+    ledger = AttemptsOnRecord(connect_from_env,
+                              publisher_for=lambda dont_care_work: _nobody_can_write)
+
+    Scenario() \
+        .given(
+            the_refusal := _a_refusal_of(a_candidate)
+        ) \
+        .when(
+            lambda: ledger.pass_over(a_candidate.id, because=SOME_REASON_IT_WAS_REFUSED,
+                                     narrating=the_refusal)
+        ) \
+        .then(all_of(
+            _the_candidate_on_file_learnt(
+                incident_id, CandidateResult(tested=False, result=SOME_REASON_IT_WAS_REFUSED)
+            ),
+            _nothing_was_narrated(incident_id)
         ))
 
 
@@ -145,6 +310,7 @@ def test_a_verdict_survives_a_narration_that_could_not_be_written() -> None:
                 left_behind_known=True,
                 undone=None,
                 reconciliation_put_back=None,
+                learnt=None,
                 narrating=VerdictReached(
                     incident_id=incident_id,
                     hypothesis_id=a_candidate.id,
@@ -188,6 +354,7 @@ def test_a_verdict_keeps_whether_its_put_back_restored_the_reconciliation() -> N
                 left_behind_known=True,
                 undone=Undone.NOT_ESTABLISHED,
                 reconciliation_put_back=True,
+                learnt=None,
                 narrating=VerdictReached(
                     incident_id=incident_id,
                     hypothesis_id=a_candidate.id,
@@ -681,6 +848,93 @@ def _a_candidate_of(incident_id: str) -> Hypothesis:
                       failure_mode=FailureMode.FEATURE_FLAG_TOGGLE,
                       confidence=DONT_CARE_CONFIDENCE,
                       supporting_evidence=[])
+
+
+def _a_refusal_of(candidate: Hypothesis) -> ActionRefused:
+    return ActionRefused(incident_id=candidate.incident_id, hypothesis_id=candidate.id,
+                         refusal=DONT_CARE_REFUSAL)
+
+
+@dataclass
+class _SeenMidWrite:
+    """What an incident's one candidate had learnt while the line beside it was
+    being written, each time it was looked at - `None` where nothing."""
+
+    by_the_write: list[CandidateResult | None] = field(default_factory=list)
+    from_outside: list[CandidateResult | None] = field(default_factory=list)
+
+
+def _a_publisher_that_looks_at_the_candidate(seen: _SeenMidWrite,
+                                             incident_id: str,
+                                             work: UnitOfWork) -> Publisher:
+    """Reads the candidate back twice as the line is written - on the connection
+    the line goes out on, and on a second one, which sees only what is
+    committed - then lets the real subscriber write."""
+    def publisher(event: IncidentEvent) -> None:
+        seen.by_the_write.append(_the_candidate_on(driver_of(work), incident_id))
+
+        with connect_from_env() as another_connection:
+            seen.from_outside.append(_the_candidate_on(another_connection, incident_id))
+
+        events_into_connection(work)(event)
+
+    return publisher
+
+
+def _the_candidate_on(conn: psycopg.Connection, incident_id: str) -> CandidateResult | None:
+    [candidate] = hypotheses.get_all_by_incident(conn, incident_id)
+
+    return (CandidateResult(tested=candidate.tested, result=candidate.result)
+            if candidate.result is not None else None)
+
+
+def _the_candidate_was_seen_mid_write(seen: _SeenMidWrite,
+                                      *,
+                                      by_the_write: CandidateResult | None,
+                                      from_outside: CandidateResult | None
+                                      ) -> Assertion[None]:
+    def assertion(_result: None) -> bool:
+        expected = ([by_the_write], [from_outside])
+        got = (seen.by_the_write, seen.from_outside)
+
+        if got != expected:
+            raise AssertionError(
+                f"Expected the candidate seen while its line was written, by the write and "
+                f"from outside it, as {expected}, got {got}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_candidate_on_file_learnt(incident_id: str,
+                                  expected: CandidateResult | None) -> Assertion[None]:
+    def assertion(_result: None) -> bool:
+        with connect_from_env() as conn:
+            on_file = _the_candidate_on(conn, incident_id)
+
+        if on_file != expected:
+            raise AssertionError(
+                f"Expected the candidate on file to have learnt [{expected}], got [{on_file}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_account_reads(expected: list[IncidentEvent], incident_id: str) -> Assertion[None]:
+    def assertion(_result: None) -> bool:
+        with connect_from_env() as conn:
+            told = events.get_by_incident(conn, incident_id)
+
+        if told != expected:
+            raise AssertionError(f"Expected the account to read {expected}, got {told}.")
+
+        return True
+
+    return assertion
 
 
 def _nobody_can_write(dont_care_event: IncidentEvent) -> None:

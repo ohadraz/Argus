@@ -184,7 +184,6 @@ class _StandIns(TypedDict):
     plan: ports.PlanAction
     estate: Resuming
     acting_for: ports.ActingFor
-    record_outcome: ports.RecordOutcome
     publisher: Publisher
     now: Callable[[], datetime]
     resume_with: ResumeTheAttempt
@@ -199,7 +198,6 @@ class _Instead(TypedDict, total=False):
     plan: ports.PlanAction
     estate: Resuming
     acting_for: ports.ActingFor
-    record_outcome: ports.RecordOutcome
     publisher: Publisher
     now: Callable[[], datetime]
     resume_with: ResumeTheAttempt
@@ -215,16 +213,15 @@ class _StandInsWith(Protocol):
 def stand_ins(ledger: MagicMock,
               take: MagicMock,
               estate: Resuming,
-              acting_for: ports.ActingFor,
-              record_outcome: MagicMock) -> _StandInsWith:
+              acting_for: ports.ActingFor) -> _StandInsWith:
     """The stand-ins every case builds the attempt with, as a case about
     something else needs them: the fixtures of the same names - the ones a case
     asks for to stage or check - and, for the plan and the resume, stand-ins
     nobody checks. A case names what it builds it with instead."""
     def with_instead(**instead: Unpack[_Instead]) -> _StandIns:
         built = _StandIns(ledger=ledger, take=take, plan=_a_plan_nobody_checks(),
-                          estate=estate, acting_for=acting_for,
-                          record_outcome=record_outcome, publisher=nobody, now=utc_now,
+                          estate=estate, acting_for=acting_for, publisher=nobody,
+                          now=utc_now,
                           resume_with=_a_resume_nobody_checks())
         built.update(instead)
 
@@ -609,8 +606,7 @@ def test_the_action_row_records_whether_what_the_attempt_left_is_known(
 def test_a_candidate_passed_over_untested_keeps_why_on_its_row_and_its_line(
     take: MagicMock,
     stand_ins: _StandInsWith,
-    ledger: MagicMock,
-    record_outcome: MagicMock
+    ledger: MagicMock
 ) -> None:
     # The tier had nowhere to take the action, so nothing was tested - and the
     # tier's own sentence is the one thing a reader of the list or the line has
@@ -632,7 +628,7 @@ def test_a_candidate_passed_over_untested_keeps_why_on_its_row_and_its_line(
         )) \
         .then(all_of(
             the_candidate_was_left_untested_because(some_candidate, some_reason,
-                                                    record_outcome),
+                                                    ledger),
             the_verdict_s_line_says_why_it_was_not_performed(some_reason, ledger)
         ))
 
@@ -705,7 +701,7 @@ def test_the_action_row_keeps_whether_putting_it_back_restored_its_reconciliatio
 def test_a_candidate_abandoned_mid_verification_is_not_recorded_as_tested(
     take: MagicMock,
     stand_ins: _StandInsWith,
-    record_outcome: MagicMock
+    ledger: MagicMock
 ) -> None:
     # Withdrawn is not a verdict about the hypothesis. The action was taken and
     # then abandoned, so nothing was measured - and marking the candidate tested
@@ -721,14 +717,14 @@ def test_a_candidate_abandoned_mid_verification_is_not_recorded_as_tested(
             an_attempt, an_admission_of(an_attempt.action),
             still_wanted=wanted_throughout, replay=_receipts_nobody_keeps(an_attempt)
         )) \
-        .then(_the_candidate_learned_nothing(record_outcome))
+        .then(_the_candidate_learned_nothing(ledger))
 
 
 @pytest.mark.unit
 def test_a_candidate_nothing_was_measured_for_is_not_recorded_as_tested(
     take: MagicMock,
     stand_ins: _StandInsWith,
-    record_outcome: MagicMock
+    ledger: MagicMock
 ) -> None:
     # The same claim as the test above it, arriving under a word that does not
     # say so. An action whose window ran out with the service never once read
@@ -750,7 +746,7 @@ def test_a_candidate_nothing_was_measured_for_is_not_recorded_as_tested(
             an_attempt, an_admission_of(an_attempt.action),
             still_wanted=wanted_throughout, replay=_receipts_nobody_keeps(an_attempt)
         )) \
-        .then(_the_candidate_learned_nothing(record_outcome))
+        .then(_the_candidate_learned_nothing(ledger))
 
 
 @pytest.mark.unit
@@ -782,7 +778,7 @@ def test_an_abandoned_action_still_records_what_would_put_it_back(
 def test_the_candidate_that_was_acted_on_records_what_the_attempt_settled(
     take: MagicMock,
     stand_ins: _StandInsWith,
-    record_outcome: MagicMock
+    ledger: MagicMock
 ) -> None:
     # An action was taken and the service was measured afterwards, so this
     # candidate was genuinely tested - and the verdict is the answer it was
@@ -801,7 +797,7 @@ def test_the_candidate_that_was_acted_on_records_what_the_attempt_settled(
             still_wanted=wanted_throughout, replay=_receipts_nobody_keeps(an_attempt)
         )) \
         .then(the_candidate_was_tested_and_settled(some_candidate, str(Verdict.REFUTED),
-                                                   record_outcome))
+                                                   ledger))
 
 
 @pytest.mark.unit
@@ -1089,8 +1085,7 @@ def test_a_plan_refused_is_recorded_as_the_attempt_and_the_action_is_not_taken(
 @pytest.mark.unit
 def test_a_plan_refused_as_spent_passes_the_candidate_over_untested_saying_why(
     stand_ins: _StandInsWith,
-    ledger: MagicMock,
-    record_outcome: MagicMock
+    ledger: MagicMock
 ) -> None:
     # As a spent write did: the tier's own sentence on the candidate's row and
     # on the verdict's line, and no verdict on the explanation.
@@ -1110,7 +1105,7 @@ def test_a_plan_refused_as_spent_passes_the_candidate_over_untested_saying_why(
         )) \
         .then(all_of(
             the_candidate_was_left_untested_because(some_candidate, SOME_REFUSAL_AT_THE_PLAN,
-                                                    record_outcome),
+                                                    ledger),
             the_verdict_s_line_says_why_it_was_not_performed(SOME_REFUSAL_AT_THE_PLAN, ledger)
         ))
 
@@ -1306,8 +1301,7 @@ def test_an_action_whose_answer_was_lost_after_it_was_sent_is_kept_as_nobody_can
     some_action: Action,
     its_plan: Callable[[Action], Planned[Any] | None],
     ledger: MagicMock,
-    stand_ins: _StandInsWith,
-    record_outcome: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # Asked for and never answered: a restart or a discard the transport would
     # not ask again, or a rollback asked again that got no answer either. The
@@ -1340,7 +1334,7 @@ def test_an_action_whose_answer_was_lost_after_it_was_sent_is_kept_as_nobody_can
             ),
             it_was_handed_over_because(A_CHANGE_LOST_AFTER_IT_WAS_ASKED_FOR),
             the_course_taken_was(Course.ATTEMPTED),
-            no_verdict_was_written(ledger, record_outcome),
+            no_verdict_was_written(ledger),
             no_action_was_announced(published)
         ))
 
@@ -1483,7 +1477,6 @@ def test_a_claim_refused_for_an_open_subject_is_handed_over_saying_whose_the_cha
     clause: str,
     take: MagicMock,
     ledger: MagicMock,
-    record_outcome: MagicMock,
     stand_ins: _StandInsWith
 ) -> None:
     # The database refused the claim: another change of Argus's to the same
@@ -1510,8 +1503,9 @@ def test_a_claim_refused_for_an_open_subject_is_handed_over_saying_whose_the_cha
         .then(all_of(
             the_action_was_not_taken(take),
             nothing_was_settled(ledger),
-            the_candidate_was_left_untested_because(some_candidate, said, record_outcome),
-            _the_subject_s_refusal_was_published(published, some_candidate, open_in),
+            the_candidate_was_left_untested_because(some_candidate, said, ledger),
+            _the_subject_s_refusal_was_told(ledger, some_candidate, open_in),
+            _no_refusal_was_told_beside_the_ledger(published),
             it_was_handed_over_because(said),
             the_course_taken_was(Course.REFUSED)
         ))
@@ -1521,7 +1515,6 @@ def test_a_claim_refused_for_an_open_subject_is_handed_over_saying_whose_the_cha
 def test_a_resumed_attempt_whose_claim_is_refused_for_an_open_subject_is_handed_over_the_same_way(
     take: MagicMock,
     ledger: MagicMock,
-    record_outcome: MagicMock,
     estate: Resuming,
     stand_ins: _StandInsWith
 ) -> None:
@@ -1547,9 +1540,10 @@ def test_a_resumed_attempt_whose_claim_is_refused_for_an_open_subject_is_handed_
             nothing_was_settled(ledger),
             _no_earlier_attempt_was_read(ledger),
             nothing_was_read_of_the_estate(estate),
-            the_candidate_was_left_untested_because(some_candidate, said, record_outcome),
-            _the_subject_s_refusal_was_published(published, some_candidate,
-                                                 ANOTHER_INCIDENT_HOLDING_IT),
+            the_candidate_was_left_untested_because(some_candidate, said, ledger),
+            _the_subject_s_refusal_was_told(ledger, some_candidate,
+                                            ANOTHER_INCIDENT_HOLDING_IT),
+            _no_refusal_was_told_beside_the_ledger(published),
             it_was_handed_over_because(said),
             the_course_taken_was(Course.REFUSED)
         ))
@@ -1586,8 +1580,7 @@ def test_the_action_is_taken_as_the_admission_it_was_handed(
 def test_an_action_handed_a_refusal_with_no_earlier_claim_is_never_taken(
     take: MagicMock,
     ledger: MagicMock,
-    stand_ins: _StandInsWith,
-    record_outcome: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # The gate asked the same policy and was told yes, so an action handed a
     # refusal here came some way the gate did not stand on - an edge into the
@@ -1621,9 +1614,10 @@ def test_an_action_handed_a_refusal_with_no_earlier_claim_is_never_taken(
             the_action_was_not_taken(take),
             _nothing_was_planned_or_claimed(plan, ledger),
             the_candidate_was_left_untested_because(some_candidate, WHY_IT_WAS_OUT_OF_REACH,
-                                                    record_outcome),
-            _the_refusal_published_was(Refusal.OUTSIDE_WHAT_ARGUS_MAY_TOUCH, some_candidate,
-                                       published),
+                                                    ledger),
+            _the_refusal_told_was(Refusal.OUTSIDE_WHAT_ARGUS_MAY_TOUCH, some_candidate,
+                                  ledger),
+            _no_refusal_was_told_beside_the_ledger(published),
             it_was_handed_over_because(WHY_IT_WAS_OUT_OF_REACH),
             the_course_taken_was(Course.REFUSED)
         ))
@@ -1714,7 +1708,6 @@ def test_an_attempt_refused_the_claim_hands_the_resume_the_claim_it_read(
 def test_an_attempt_refused_the_claim_hands_the_resume_what_it_was_handed_to_act_with(
     take: MagicMock,
     ledger: MagicMock,
-    record_outcome: MagicMock,
     acting_for: ports.ActingFor,
     estate: Resuming,
     still_wanted: MagicMock,
@@ -1744,8 +1737,8 @@ def test_an_attempt_refused_the_claim_hands_the_resume_what_it_was_handed_to_act
         .then(all_of(
             _the_resume_was_handed_the_collaborators(
                 resume, estate=estate, ledger=ledger, take=take,
-                record_outcome=record_outcome, still_wanted=still_wanted,
-                acting_for=acting_for, publisher=published.append, now=a_clock
+                still_wanted=still_wanted, acting_for=acting_for,
+                publisher=published.append, now=a_clock
             ),
             _the_resume_was_handed_the_receipts_of(an_attempt, resume, receipts)
         ))
@@ -2057,36 +2050,57 @@ def _nothing_was_planned_or_claimed(plan: MagicMock,
     return assertion
 
 
-def _the_refusal_published_was(refusal: Refusal,
-                               candidate: Hypothesis,
-                               published: list[IncidentEvent]) -> Assertion[AttemptAnswer]:
-    """One refusal published, about `candidate` - by its id and the number a
-    reader knows it by - saying `refusal`."""
+def _the_refusal_told_was(refusal: Refusal,
+                          candidate: Hypothesis,
+                          ledger: MagicMock) -> Assertion[AttemptAnswer]:
+    """One refusal handed to the ledger to tell, with the reason it writes: about
+    `candidate` - by its id and the number a reader knows it by - saying
+    `refusal`."""
     def assertion(dont_care_answer: AttemptAnswer) -> bool:
         refusals = [(event.hypothesis_id, event.candidate_number, event.refusal)
-                    for event in published if isinstance(event, ActionRefused)]
+                    for event in _the_refusals_told(ledger)]
         wanted = [(candidate.id, candidate.number, refusal)]
 
         if refusals != wanted:
-            raise AssertionError(f"Expected the refusals published {wanted}, got {refusals}.")
+            raise AssertionError(f"Expected the refusals told {wanted}, got {refusals}.")
 
         return True
 
     return assertion
 
 
-def _the_subject_s_refusal_was_published(published: list[IncidentEvent],
-                                         candidate: Hypothesis,
-                                         open_in: str | None) -> Assertion[AttemptAnswer]:
-    """One refusal published for an open subject, about `candidate` - by its id
-    and the number a reader knows it by - naming `open_in`."""
+def _the_subject_s_refusal_was_told(ledger: MagicMock,
+                                    candidate: Hypothesis,
+                                    open_in: str | None) -> Assertion[AttemptAnswer]:
+    """One refusal for an open subject handed to the ledger to tell, with the
+    reason it writes: about `candidate` - by its id and the number a reader
+    knows it by - naming `open_in`."""
     def assertion(dont_care_answer: AttemptAnswer) -> bool:
         refusals = [(event.hypothesis_id, event.candidate_number, event.refusal, event.open_in)
-                    for event in published if isinstance(event, ActionRefused)]
+                    for event in _the_refusals_told(ledger)]
         wanted = [(candidate.id, candidate.number, Refusal.SUBJECT_ALREADY_OPEN, open_in)]
 
         if refusals != wanted:
-            raise AssertionError(f"Expected the refusals published {wanted}, got {refusals}.")
+            raise AssertionError(f"Expected the refusals told {wanted}, got {refusals}.")
+
+        return True
+
+    return assertion
+
+
+def _the_refusals_told(ledger: MagicMock) -> list[ActionRefused]:
+    return [call.kwargs["narrating"] for call in ledger.pass_over.call_args_list]
+
+
+def _no_refusal_was_told_beside_the_ledger(published: list[IncidentEvent]
+                                           ) -> Assertion[AttemptAnswer]:
+    """The ledger tells the refusal in the commit that writes its reason, and
+    one published beside it would be the same refusal told twice."""
+    def assertion(dont_care_answer: AttemptAnswer) -> bool:
+        refusals = [event for event in published if isinstance(event, ActionRefused)]
+
+        if refusals:
+            raise AssertionError(f"Expected no refusal told but by the ledger, got {refusals}.")
 
         return True
 
@@ -2253,12 +2267,14 @@ def _whether_its_reconciliation_came_back_was_kept_as(*, expected: bool | None,
     return assertion
 
 
-def _the_candidate_learned_nothing(record_outcome: MagicMock) -> Assertion[AttemptAnswer]:
+def _the_candidate_learned_nothing(ledger: MagicMock) -> Assertion[AttemptAnswer]:
     def assertion(dont_care_answer: AttemptAnswer) -> bool:
-        if record_outcome.call_count != 0:
+        learnt = [call.kwargs["learnt"] for call in ledger.settle.call_args_list]
+
+        if learnt != [None]:
             raise AssertionError(
-                f"Expected the candidate to be left untouched, it was recorded "
-                f"as {record_outcome.call_args_list}."
+                f"Expected the attempt settled once, leaving the candidate untouched, it "
+                f"was settled with {learnt}."
             )
 
         return True

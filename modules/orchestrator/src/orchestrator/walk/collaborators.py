@@ -96,8 +96,8 @@ class Collaborators:
     write_synopsis: WriteSynopsis
     record_synopsis: RecordSynopsis
     transition_incident: TransitionIncident
-    # What a step run again from its checkpoint takes back of what it wrote
-    # when it was interrupted, before it runs, saying so where there was anything.
+    # What a step run again from its checkpoint takes back before it runs - what
+    # it will write again - saying so where it had written anything.
     discard_the_interrupted_step: DiscardTheInterruptedStep
     publisher: Publisher
     recorder: Recorder

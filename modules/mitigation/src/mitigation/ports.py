@@ -3,9 +3,9 @@ than as an import.
 
 Every collaborator `Attempts` is built with has its shape here or in
 `attempt_ledger`: the take and the plan, the mark on every write made for a
-claim, the candidate's own row, and what a resumed attempt reads of the estate
-and carries on with. The real ones go in where the worker's root builds the
-attempt, and a test puts in whatever answers the same call.
+claim, and what a resumed attempt reads of the estate and carries on with. The
+real ones go in where the worker's root builds the attempt, and a test puts in
+whatever answers the same call.
 """
 
 from __future__ import annotations
@@ -134,13 +134,6 @@ class PlanAction(Protocol):
 # Makes the action named, by its claim's id, the one every change made inside the
 # block is for - so the write tier marks each with it. `Holding.acting_for`.
 type ActingFor = Callable[[str], AbstractContextManager[None]]
-
-
-class RecordOutcome(Protocol):
-    """Keeps on the candidate's own row what its attempt found out: tested, with
-    the verdict, or passed over untested, with why."""
-
-    def __call__(self, hypothesis_id: str, *, tested: bool, result: str) -> None: ...
 
 
 class WhetherItWasMade(Protocol):

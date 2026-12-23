@@ -1,13 +1,17 @@
-"""Where a step about to run discards what it wrote when it was interrupted.
+"""Where a step about to run discards what it will write again.
 
 A step's writes stand or fall with its checkpoint. LangGraph checkpoints a step
 once it has returned, so a worker that dies inside one - or a step that lets an
 unavailable model, or a row a newer Argus wrote, requeue the run - leaves a
-checkpoint from before it, and the step runs again from its start. Everything
-it wrote the first time it writes again: the agent invoked, every line of its
-findings, a second set of candidates under the same numbers. So the step takes
-the first telling's back before it starts, found by the step every one of those
-rows carries.
+checkpoint from before it, and the step runs again. What it says again it would
+say twice: the agent invoked, every line of its findings, a second set of
+candidates under the same numbers. So the step takes those back before it
+starts, found by the step every row it writes carries.
+
+What it will not say again stands. An attempt is picked up from its claim, so
+the change it made, the looks it took and the verdict it reached stay on the
+account, and so does everything said before them
+(`incident_events.KINDS_A_STEP_RUN_AGAIN_KEEPS`).
 
 Just before the node runs, and only where it is about to: a step stopped by a
 person's ending runs nothing, so it keeps the interrupted step's account -
@@ -44,7 +48,7 @@ class Discard(Protocol):
 def discarding_the_interrupted_step(step: str,
                                     discard: DiscardTheInterruptedStep) -> Discard:
     """The discard for the node registered as `step`, taking back what the
-    interrupted step wrote and saying so where it wrote anything.
+    interrupted step will write again and saying so where it wrote anything.
 
     Refuses outside a step of the walk: there is no step to discard, and the
     line saying the step was run again would be written as nobody's.

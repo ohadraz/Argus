@@ -1,8 +1,8 @@
 """Every write the walk makes to the incident record.
 
 Moving the incident, the candidates it forms and what came of each, the fix
-Code-Fix claimed, what an interrupted step wrote taken back, the write-ups, what
-the Investigator made of a lead, and what putting a change back did. The action
+Code-Fix claimed, what an interrupted step will say again taken back, the
+write-ups, what the Investigator made of a lead, and what putting a change back did. The action
 claimed for a candidate, and how far it got, is the attempt's to write
 (`attempt_ledger`).
 
@@ -62,8 +62,9 @@ class TheWalksWrites(Protocol):
         ...
 
     def take_back_step(self, incident_id: str, step: int, /) -> int:
-        """Takes back every line one step of the walk said and every candidate
-        it formed, and answers how many rows there were."""
+        """Takes back the lines one step of the walk will say again and every
+        candidate it formed, and answers how many rows it had written, kept or
+        not."""
         ...
 
     def record_undone(self, action_id: str, undone: Undone, /, *,
@@ -113,8 +114,10 @@ class _OnAConnection:
         hypotheses.record_outcome(self._conn, hypothesis_id, tested=tested, result=result)
 
     def take_back_step(self, incident_id: str, step: int, /) -> int:
-        return (events.delete_by_step(self._conn, incident_id, step)
-                + hypotheses.delete_by_step(self._conn, incident_id, step))
+        lines_said = events.count_by_step(self._conn, incident_id, step)
+        events.delete_by_step(self._conn, incident_id, step)
+
+        return lines_said + hypotheses.delete_by_step(self._conn, incident_id, step)
 
     def record_undone(self, action_id: str, undone: Undone, /, *,
                       reconciliation_put_back: bool | None = None) -> None:

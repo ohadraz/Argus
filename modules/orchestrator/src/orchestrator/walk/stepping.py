@@ -4,7 +4,7 @@ Every node the graph runs passes through here, for the reason every node
 passes through `traced`: a property all of them must have is one none of them
 can be trusted to remember. Here the property is that every row a node writes
 says which step wrote it, so a step run again from its checkpoint can take back
-what it wrote when it was interrupted (`discarding`).
+what it will write again (`discarding`).
 
 A step is numbered by how many the walk took before it (`IncidentState.steps`),
 and the number travels in the checkpoint: a step run again reads the number

@@ -9,10 +9,10 @@ hypothesis a candidate answers (`investigation_contract`): the circumstances a
 round established for an action, the kinds of action and the verdict on one,
 what puts a change back and what putting it back did, the plan read before a
 change, a platform's refusal and the gate's, the row an action leaves and the
-claim a resumed walk reads back, and the candidate, the attempt and the record
-that name an action by its identity. Which actions Argus may take on its own is
-the Mitigator's policy and no part of this. A caller names this package and
-nothing under it.
+claim a resumed walk reads back, what an attempt found out about its candidate,
+and the candidate, the attempt and the record that name an action by its
+identity. Which actions Argus may take on its own is the Mitigator's policy and
+no part of this. A caller names this package and nothing under it.
 
 A walk's saved state holds these models, and is brought up by no step: a field
 or a value added to one it holds raises the orchestrator's `WALK_STATE_SHAPE`,
@@ -64,6 +64,7 @@ from mitigation_contract.attempt import (
     Attempt,
 )
 from mitigation_contract.candidate import (
+    CandidateResult,
     WhatWouldBeTried,
 )
 from mitigation_contract.change_refusal import (
@@ -146,6 +147,7 @@ __all__ = [
     "AutoscalerUndo",
     "AutoscalingRestored",
     "CacheEntriesDiscarded",
+    "CandidateResult",
     "CapacityRestored",
     "ChangeFound",
     "ChangeRefusal",

@@ -34,13 +34,6 @@ def ledger() -> MagicMock:
 
 
 @pytest.fixture
-def record_outcome() -> MagicMock:
-    """A stand-in for the port that writes down what an action did to its
-    candidate."""
-    return cast(MagicMock, create_autospec(ports.RecordOutcome, instance=True))
-
-
-@pytest.fixture
 def take() -> MagicMock:
     return cast(MagicMock, create_autospec(ports.TakeAction, instance=True))
 

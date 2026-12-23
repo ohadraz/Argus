@@ -54,6 +54,8 @@ from incident_events.memory import (
     SimilarIncidentsRecalled,
 )
 from incident_events.mitigation import (
+    KIND_KEPT_WHERE_IT_NAMES_A_MINUTE,
+    KINDS_A_STEP_RUN_AGAIN_KEEPS,
     ActionRecommended,
     ActionRefused,
     ActionTaken,
@@ -83,6 +85,8 @@ from incident_events.write_up import (
 )
 
 __all__ = [
+    "KINDS_A_STEP_RUN_AGAIN_KEEPS",
+    "KIND_KEPT_WHERE_IT_NAMES_A_MINUTE",
     "ActionRecommended",
     "ActionRefused",
     "ActionTaken",

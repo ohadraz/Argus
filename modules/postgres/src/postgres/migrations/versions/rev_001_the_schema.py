@@ -326,8 +326,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS action_open_once_per_subject_idx
 -- they are what the table is queried by.
 --
 -- One exception to append-only, and it is not an amendment: a step of the
--- walk run again from its checkpoint discards what it said when it was
--- interrupted, by `walk_step`, before it says it again.
+-- walk run again from its checkpoint discards, by `walk_step`, what it is about
+-- to say again. A change an attempt made, the looks it took and the verdict it
+-- reached are not said again, and stand.
 CREATE TABLE IF NOT EXISTS incident_event (
     seq BIGSERIAL PRIMARY KEY,
     id UUID NOT NULL UNIQUE,
@@ -388,7 +389,7 @@ CREATE TABLE IF NOT EXISTS replay_log (
 CREATE TABLE IF NOT EXISTS postmortem (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     -- One write-up per incident: a postmortem step run again writes over the
-    -- first attempt's rather than beside it.
+    -- interrupted one's rather than beside it.
     incident_id UUID NOT NULL UNIQUE REFERENCES incident(id),
     -- The shape the document's columns were written in (core.stored), all of
     -- them together: a step from one shape to the next may move a field from
@@ -789,7 +790,7 @@ CREATE TABLE IF NOT EXISTS thread_message (
     -- pressing it: a press changes nothing, and the walk is held no longer.
     offer_expired BOOLEAN NOT NULL DEFAULT false,
     -- What the Investigator last made of a lead - a message understood as
-    -- information - one of `investigation_contract.Standing`, and why. Null until
+    -- information - one of `conversation_contract.Standing`, and why. Null until
     -- an investigation has weighed it; a later weighing replaces an earlier,
     -- and the event log keeps every one.
     standing TEXT,

@@ -2,8 +2,8 @@
 
 A step's writes stand or fall with its checkpoint. A step that is run again -
 after a crash, or after the model it asked was unavailable - first discards
-what it wrote when it was interrupted, and it finds those rows by the step they
-carry. So every row a step writes says which step wrote it, and the writers
+what it will write again, and it finds those rows by the step they carry. So
+every row a step writes says which step wrote it, and the writers
 read it from here rather than from an argument: the events a node publishes
 pass through a publisher, an agent and a savepoint before they are written,
 and a step threaded through every one of those is a step one of them forgets.

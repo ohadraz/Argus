@@ -36,7 +36,15 @@ from core.models import AlarmClaim
 from core.replay import Recorder, Replay, ReplayEntry
 from core.replay import nobody as records_nothing
 from core.still_wanted import StillWanted
-from incident_events import ActionTaken, Actor, IncidentEvent, MitigationResumed, Publisher, nobody
+from incident_events import (
+    ActionTaken,
+    Actor,
+    IncidentEvent,
+    MitigationResumed,
+    PlatformUnavailable,
+    Publisher,
+    nobody,
+)
 from investigation_contract import Hypothesis
 from mitigation import (
     AttemptAnswer,
@@ -53,6 +61,8 @@ from mitigation.attempt_steps import AttemptCollaborators
 from mitigation.autonomy import Admitted
 from mitigation.resuming import the_earlier_attempt_resumed
 from mitigation_contract import (
+    DEPLOYMENT_PLATFORM,
+    FLAG_PROVIDER,
     Action,
     ActionProgress,
     ChangeFound,
@@ -64,6 +74,7 @@ from mitigation_contract import (
     PinAutoscaler,
     PinToAccelerator,
     Planned,
+    Platform,
     Refusal,
     RestartService,
     RevertFeatureFlag,
@@ -73,6 +84,7 @@ from mitigation_contract import (
     Undone,
     UnreadVerdict,
     Verdict,
+    the_actions_through,
     why_it_was_refused,
 )
 
@@ -166,7 +178,6 @@ class _StandIns(TypedDict):
     take: ports.TakeAction
     estate: Resuming
     ledger: AttemptLedger
-    record_outcome: ports.RecordOutcome
     acting_for: ports.ActingFor
     still_wanted: StillWanted
     now: Callable[[], datetime]
@@ -178,7 +189,6 @@ class _Instead(TypedDict, total=False):
     take: ports.TakeAction
     estate: Resuming
     ledger: AttemptLedger
-    record_outcome: ports.RecordOutcome
     acting_for: ports.ActingFor
     still_wanted: StillWanted
     now: Callable[[], datetime]
@@ -194,7 +204,6 @@ class _StandInsWith(Protocol):
 def stand_ins(take: MagicMock,
               estate: Resuming,
               ledger: MagicMock,
-              record_outcome: MagicMock,
               acting_for: ports.ActingFor,
               still_wanted: MagicMock) -> _StandInsWith:
     """The stand-ins every case resumes with, as a case about something else
@@ -203,8 +212,8 @@ def stand_ins(take: MagicMock,
     instead."""
     def with_instead(**instead: Unpack[_Instead]) -> _StandIns:
         built = _StandIns(take=take, estate=estate, ledger=ledger,
-                          record_outcome=record_outcome, acting_for=acting_for,
-                          still_wanted=still_wanted, now=a_clock_frozen_at(SOME_NOW))
+                          acting_for=acting_for, still_wanted=still_wanted,
+                          now=a_clock_frozen_at(SOME_NOW))
         built.update(instead)
 
         return built
@@ -362,13 +371,102 @@ def test_an_attempt_resumed_after_the_action_was_taken_does_not_take_it_again(
 
 
 @pytest.mark.unit
-def test_a_resumed_claim_carries_no_reason_left_from_an_earlier_round(
+def test_a_resumed_refutation_carries_the_reason_its_change_was_owed_back_for(
     stand_ins: _StandInsWith
 ) -> None:
-    # The walk keeps every field it is told nothing of. A resumed claim records
-    # the verdict and not the reason, so a reason left by an earlier round's
-    # refuted action would be handed to the next round as this action's - a
-    # wrong reason, given to the Investigator as evidence.
+    # What the watch found, kept on the row as the change was owed back: the
+    # same words the attempt that settled would have answered with, so the next
+    # round reads how this action did not help and not only that it did not.
+    Scenario() \
+        .given(
+            an_earlier_claim := an_earlier_attempt_s_claim(
+                Verdict.REFUTED, progress=ActionProgress.PERFORMED,
+                undo_descriptor=THE_WAY_BACK_THE_ROW_KEPT, put_back_because=SOME_FINDING),
+            an_attempt := an_attempt_at(an_action_with_an_undo_descriptor())
+        ) \
+        .when(lambda: the_earlier_attempt_resumed(
+            an_attempt,
+            an_earlier_claim,
+            _collaborators_for(an_attempt, **stand_ins()),
+            admission=_the_admission_of(an_attempt),
+            planned=DONT_CARE_PLAN,
+            refused=None
+        )) \
+        .then(_the_walk_is_told_why(SOME_FINDING))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("some_action", "platform"), [
+    pytest.param(RollBackDeployment(application=SOME_APPLICATION), DEPLOYMENT_PLATFORM,
+                 id="a-rollback"),
+    pytest.param(an_action_with_an_undo_descriptor(), FLAG_PROVIDER, id="a-flag-revert")
+])
+def test_a_resumed_verdict_of_an_unreachable_platform_carries_and_says_which(
+    some_action: Action,
+    platform: Platform,
+    stand_ins: _StandInsWith
+) -> None:
+    # The walk passes over every candidate on a platform an attempt found was
+    # not answering, and the step run again took back the line saying so.
+    # Answered without it, the walk would try the next candidate on it.
+    published: list[IncidentEvent] = []
+
+    Scenario() \
+        .given(
+            an_earlier_claim := an_earlier_attempt_s_claim(
+                Verdict.PLATFORM_UNREACHABLE, progress=ActionProgress.NOT_PERFORMED),
+            an_attempt := an_attempt_at(some_action)
+        ) \
+        .when(lambda: the_earlier_attempt_resumed(
+            an_attempt,
+            an_earlier_claim,
+            _collaborators_for(an_attempt, **stand_ins(), publisher=published.append),
+            admission=_the_admission_of(an_attempt),
+            planned=None,
+            refused=None
+        )) \
+        .then(all_of(
+            _the_walk_is_told_does_not_answer(platform),
+            _what_was_published_was([MitigationResumed, PlatformUnavailable], published),
+            _the_platform_said_not_to_answer_is(platform, published)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("outcome", [Verdict.CONFIRMED, Verdict.REFUTED, Verdict.NOT_ATTEMPTED])
+def test_a_resumed_verdict_of_a_platform_that_answered_writes_none_off(
+    outcome: Verdict,
+    stand_ins: _StandInsWith
+) -> None:
+    published: list[IncidentEvent] = []
+
+    Scenario() \
+        .given(
+            an_earlier_claim := an_earlier_attempt_s_claim(outcome),
+            an_attempt := an_attempt_at(an_action_with_an_undo_descriptor())
+        ) \
+        .when(lambda: the_earlier_attempt_resumed(
+            an_attempt,
+            an_earlier_claim,
+            _collaborators_for(an_attempt, **stand_ins(), publisher=published.append),
+            admission=_the_admission_of(an_attempt),
+            planned=DONT_CARE_PLAN,
+            refused=None
+        )) \
+        .then(all_of(
+            _the_walk_is_told_does_not_answer(None),
+            _what_was_published_was([MitigationResumed], published)
+        ))
+
+
+@pytest.mark.unit
+def test_a_resumed_claim_that_kept_no_reason_carries_none_left_from_an_earlier_round(
+    stand_ins: _StandInsWith
+) -> None:
+    # The walk keeps every field it is told nothing of. A change with nothing to
+    # put back is owed nothing, so its row keeps no reason - and one left by an
+    # earlier round's refuted action would be handed to the next round as this
+    # action's: a wrong reason, given to the Investigator as evidence.
     Scenario() \
         .given(
             an_earlier_claim := an_earlier_attempt_s_claim(
@@ -537,8 +635,7 @@ def test_a_claim_nobody_could_account_for_escalates_without_asking_again(
 @pytest.mark.unit
 def test_a_resumed_claim_taken_again_whose_answer_was_lost_keeps_its_plan_and_escalates(
     ledger: MagicMock,
-    stand_ins: _StandInsWith,
-    record_outcome: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # A claim nothing of which landed, taken again on its plan as the live
     # attempt takes it - and the rollback asked again got no answer either. As
@@ -571,7 +668,7 @@ def test_a_resumed_claim_taken_again_whose_answer_was_lost_keeps_its_plan_and_es
                                       undo_descriptor=the_plan.descriptor),
             the_incident_was_escalated(),
             the_answer_says(A_CHANGE_LOST_AFTER_IT_WAS_ASKED_FOR),
-            no_verdict_was_written(ledger, record_outcome),
+            no_verdict_was_written(ledger),
             no_action_was_announced(published)
         ))
 
@@ -581,7 +678,6 @@ def _collaborators_for(attempt: AttemptFor,
                        take: ports.TakeAction,
                        estate: Resuming,
                        ledger: AttemptLedger,
-                       record_outcome: ports.RecordOutcome,
                        acting_for: ports.ActingFor,
                        still_wanted: StillWanted,
                        publisher: Publisher = nobody,
@@ -591,8 +687,8 @@ def _collaborators_for(attempt: AttemptFor,
     handed, its receipts filing under `attempt`'s incident into `recorder` -
     the attempt's own defaults where a case gives none."""
     return AttemptCollaborators(
-        estate=estate, ledger=ledger, take=take, record_outcome=record_outcome,
-        still_wanted=still_wanted, acting_for=acting_for, publisher=publisher, now=now,
+        estate=estate, ledger=ledger, take=take, still_wanted=still_wanted,
+        acting_for=acting_for, publisher=publisher, now=now,
         replay=Replay(attempt.incident_id, recorder)
     )
 
@@ -655,7 +751,6 @@ def test_a_resumed_attempt_takes_the_claimed_action_as_the_autonomy_policy_admit
 def test_a_resumed_attempt_the_autonomy_policy_now_refuses_does_not_take_the_claimed_action_again(
     take: MagicMock,
     ledger: MagicMock,
-    record_outcome: MagicMock,
     stand_ins: _StandInsWith,
     estate: Resuming
 ) -> None:
@@ -692,7 +787,7 @@ def test_a_resumed_attempt_the_autonomy_policy_now_refuses_does_not_take_the_cla
             the_action_row_records_whether_it_was_performed(expected=False, ledger=ledger),
             the_verdict_s_line_says_why_it_was_not_performed(WHY_IT_WAS_OUT_OF_REACH, ledger),
             the_candidate_was_left_untested_because(some_candidate, WHY_IT_WAS_OUT_OF_REACH,
-                                                    record_outcome),
+                                                    ledger),
             it_was_handed_over_because(WHY_IT_WAS_OUT_OF_REACH)
         ))
 
@@ -857,6 +952,52 @@ def _the_change_was_watched_from(moment: datetime,
             raise AssertionError(
                 f"Expected the change watched from [{moment}], it was watched from [{handed}]."
             )
+
+        return True
+
+    return assertion
+
+
+def _the_walk_is_told_why(expected: str) -> Assertion[AttemptAnswer]:
+    def assertion(answer: AttemptAnswer) -> bool:
+        said = answer.because if isinstance(answer, Reached) else None
+
+        if said != expected:
+            raise AssertionError(
+                f"Expected a verdict telling the walk it did not help because [{expected}], "
+                f"got [{answer}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_walk_is_told_does_not_answer(expected: Platform | None) -> Assertion[AttemptAnswer]:
+    """The platform the verdict says does not answer - `None` where it says of
+    none that it did not."""
+    def assertion(answer: AttemptAnswer) -> bool:
+        if not isinstance(answer, Reached) or answer.unreachable != expected:
+            raise AssertionError(
+                f"Expected a verdict carrying [{expected}] as unreachable, got [{answer}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_platform_said_not_to_answer_is(expected: Platform,
+                                        published: list[IncidentEvent]
+                                        ) -> Assertion[AttemptAnswer]:
+    """Which platform, and every action it takes away with it."""
+    def assertion(dont_care_answer: AttemptAnswer) -> bool:
+        said = [(event.platform, event.actions_unavailable) for event in published
+                if isinstance(event, PlatformUnavailable)]
+        wanted = [(expected, the_actions_through(expected))]
+
+        if said != wanted:
+            raise AssertionError(f"Expected the platform said not to answer {wanted}, got {said}.")
 
         return True
 
@@ -1153,6 +1294,19 @@ def _the_actions_announced_were_at(expected: list[datetime],
     return assertion
 
 
+def _what_was_published_was(expected: list[type[IncidentEvent]],
+                            published: list[IncidentEvent]) -> Assertion[AttemptAnswer]:
+    def assertion(dont_care_answer: AttemptAnswer) -> bool:
+        said = [type(event) for event in published]
+
+        if said != expected:
+            raise AssertionError(f"Expected {expected} published in that order, got {said}.")
+
+        return True
+
+    return assertion
+
+
 def _the_put_back_was_never_owed(ledger: MagicMock) -> Assertion[AttemptAnswer]:
     def assertion(dont_care_answer: AttemptAnswer) -> bool:
         if ledger.owe_a_put_back.called:
@@ -1365,7 +1519,6 @@ def test_a_resumed_attempt_putting_a_change_back_says_it_invoked_the_mitigator(
 def test_a_change_owed_back_is_recorded_as_the_live_attempt_records_its_put_back(
     stand_ins: _StandInsWith,
     ledger: MagicMock,
-    record_outcome: MagicMock,
     estate: Resuming
 ) -> None:
     # The row is settled with what the put-back did, the candidate is tested
@@ -1395,8 +1548,7 @@ def test_a_change_owed_back_is_recorded_as_the_live_attempt_records_its_put_back
         .then(all_of(
             the_action_row_records_the_outcome(Verdict.REFUTED, ledger),
             the_action_row_records_the_way_back(THE_WAY_BACK_THE_ROW_KEPT, ledger),
-            the_candidate_was_tested_and_settled(some_candidate, Verdict.REFUTED,
-                                                 record_outcome),
+            the_candidate_was_tested_and_settled(some_candidate, Verdict.REFUTED, ledger),
             the_verdict_reached_is(Verdict.REFUTED)
         ))
 
@@ -3195,6 +3347,38 @@ def test_a_change_told_as_made_is_announced_only_where_no_announcement_is_on_fil
             _the_actions_announced_were_at([] if on_file else [SOME_MOMENT_IT_WAS_MADE],
                                            published)
         ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("on_file", [False, True], ids=["none-on-file", "one-on-file"])
+def test_a_change_made_with_no_way_back_is_announced_only_where_no_announcement_is_on_file(
+    *, on_file: bool,
+    stand_ins: _StandInsWith,
+    ledger: MagicMock
+) -> None:
+    # A restart keeps nothing to put back, so the attempt has nothing to ask
+    # after and stops - with the same gap between the row and the line as any
+    # change made, and the same line missing where the worker died in it.
+    published: list[IncidentEvent] = []
+
+    Scenario() \
+        .given(
+            an_earlier_claim := an_earlier_attempt_s_claim(
+                nothing_recorded=None, progress=ActionProgress.PERFORMED,
+                performed_at=SOME_MOMENT_IT_WAS_MADE),
+            calling(lambda: _an_announcement_is_on_file(ledger) if on_file else None),
+            an_attempt := a_resumed_attempt(proposing=RestartService(service=SOME_APPLICATION))
+        ) \
+        .when(lambda: the_earlier_attempt_resumed(
+            an_attempt,
+            an_earlier_claim,
+            _collaborators_for(an_attempt, **stand_ins(), publisher=published.append),
+            admission=_the_admission_of(an_attempt),
+            planned=None,
+            refused=None
+        )) \
+        .then(_the_actions_announced_were_at([] if on_file else [SOME_MOMENT_IT_WAS_MADE],
+                                             published))
 
 
 @pytest.mark.unit

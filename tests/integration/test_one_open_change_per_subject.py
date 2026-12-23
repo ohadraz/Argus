@@ -26,10 +26,10 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from core import utc_now
 from core.models import Alert, IncidentStatus
-from incident_events import ActionRefused, IncidentEvent, Publisher
+from incident_events import ActionRefused, nobody
 from incident_record import AttemptsOnRecord, IsStillWanted
 from incident_record.publishing import events_into_connection
-from incident_record.repository import hypotheses, incidents, taken_actions
+from incident_record.repository import events, hypotheses, incidents, taken_actions
 from investigation_contract import FailureMode, Hypothesis
 from mitigation import Attempts, Resuming, ports
 from mitigation_contract import (
@@ -42,7 +42,6 @@ from mitigation_contract import (
     Undone,
     why_it_was_refused,
 )
-from orchestrator.records import Records
 from orchestrator.walk.deltas import StateDelta
 from orchestrator.walk.mitigating import mitigation_node
 from orchestrator.walk.state import (
@@ -75,20 +74,19 @@ def test_a_change_to_a_flag_another_incident_s_change_holds_escalates_naming_it(
     the_second_candidate = _a_candidate_blaming_the_flag(_an_incident())
     second = _an_incident_reverting_the_flag(the_second_candidate)
     take = cast(MagicMock, create_autospec(ports.TakeAction, instance=True))
-    published: list[IncidentEvent] = []
 
     Scenario() \
         .given(
             second
         ) \
         .when(
-            lambda: _mitigating(second, ledger, take, published.append)
+            lambda: _mitigating(second, ledger, take)
         ) \
         .then(all_of(
             _it_escalated_because(_held_by_the_incident(first_incident_id)),
             _nothing_was_taken(take),
             _no_action_was_written_for(second.incident_id),
-            _the_refusal_named(published, the_second_candidate, first_incident_id)
+            _the_account_tells_the_refusal_naming(the_second_candidate, first_incident_id)
         ))
 
 
@@ -98,7 +96,7 @@ def test_a_subject_whose_change_was_put_back_is_claimed_by_a_third_incident() ->
     first_incident_id = _an_incident()
     the_first_change = _a_change_made_to_the_flag_in(first_incident_id, ledger)
     second = _an_incident_reverting_the_flag(_a_candidate_blaming_the_flag(_an_incident()))
-    _mitigating(second, ledger, _nothing_is_taken(), _nobody_is_listening)
+    _mitigating(second, ledger, _nothing_is_taken())
     third = _a_candidate_blaming_the_flag(_an_incident())
 
     Scenario() \
@@ -177,14 +175,11 @@ def _an_incident_reverting_the_flag(candidate: Hypothesis) -> IncidentState:
 
 def _mitigating(state: IncidentState,
                 ledger: AttemptsOnRecord,
-                take: ports.TakeAction,
-                publisher: Publisher) -> StateDelta:
-    """The node, handed attempts over the ledger and the `Records` the graph is
-    assembled with, and with stand-ins for everything the claim decides is
-    never reached."""
+                take: ports.TakeAction) -> StateDelta:
+    """The node, handed attempts over the ledger the graph is assembled with, and
+    with stand-ins for everything the claim decides is never reached."""
     still_wanted = cast(MagicMock, create_autospec(IsStillWanted, instance=True))
     still_wanted.return_value = True
-    records = Records(connect_from_env, publisher_for=events_into_connection)
 
     return mitigation_node(state,
                            attempts=Attempts(ledger=ledger,
@@ -194,8 +189,7 @@ def _mitigating(state: IncidentState,
                                                          create_autospec(Resuming,
                                                                          instance=True)),
                                              acting_for=_acting_for_whichever,
-                                             record_outcome=records.outcome,
-                                             publisher=publisher),
+                                             publisher=nobody),
                            still_wanted=still_wanted)
 
 
@@ -215,10 +209,6 @@ def _no_plan(dont_care_action: Action, /, **dont_care_keywords: object) -> None:
 
 def _acting_for_whichever(dont_care_action_id: str) -> AbstractContextManager[None]:
     return nullcontext()
-
-
-def _nobody_is_listening(_event: IncidentEvent) -> None:
-    """A publisher for the part of a case that is not about publishing."""
 
 
 def _it_escalated_because(expected: str) -> Assertion[StateDelta]:
@@ -263,14 +253,16 @@ def _no_action_was_written_for(incident_id: str) -> Assertion[StateDelta]:
     return assertion
 
 
-def _the_refusal_named(published: list[IncidentEvent],
-                       candidate: Hypothesis,
-                       open_in: str) -> Assertion[StateDelta]:
-    """One refusal published for an open subject, about `candidate` - by its id
-    and the number a reader knows it by - naming `open_in`."""
+def _the_account_tells_the_refusal_naming(candidate: Hypothesis,
+                                          open_in: str) -> Assertion[StateDelta]:
+    """One refusal told for an open subject, about `candidate` - by its id and
+    the number a reader knows it by - naming `open_in`."""
     def assertion(_: StateDelta) -> bool:
+        with connect_from_env() as conn:
+            told = events.get_by_incident(conn, candidate.incident_id)
+
         refusals = [(event.hypothesis_id, event.candidate_number, event.refusal, event.open_in)
-                    for event in published if isinstance(event, ActionRefused)]
+                    for event in told if isinstance(event, ActionRefused)]
         wanted = [(candidate.id, candidate.number, Refusal.SUBJECT_ALREADY_OPEN, open_in)]
 
         if refusals != wanted:

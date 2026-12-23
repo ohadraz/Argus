@@ -12,6 +12,7 @@ and carries the place it got to so that a restart resumes rather than repeats.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from contextlib import ExitStack
 from datetime import timedelta
 from typing import Any
@@ -27,21 +28,35 @@ from argus_testkit import (
     calling,
     the_answer_was,
 )
-from core import Fence, utc_now
+from core import Fence, new_id, utc_now
 from core.models import Alert
 from core.stored import SHIPPED, NewerShape, RowUnreadable, Shapes, Stored
 from incident_events import (
+    ActionRefused,
+    ActionTaken,
     Actor,
     AgentInvoked,
+    AwaitingRecovery,
     IncidentEvent,
     LogsRetrieved,
     OnsetDetected,
+    PlatformUnavailable,
+    RecoveryChecked,
     RetrievalRequested,
+    RetrievalUnanswered,
     UnreadableEvent,
+    VerdictReached,
 )
 from incident_record import within_step
 from incident_record.repository import events, incidents, runs
 from investigation_contract import RetrievalChannel
+from mitigation_contract import (
+    DEPLOYMENT_PLATFORM,
+    REVERT_FEATURE_FLAG,
+    Refusal,
+    Verdict,
+    the_actions_through,
+)
 from postgres import connect_from_env
 
 from incident_record_test.framework import (
@@ -58,6 +73,10 @@ A_GENEROUS_BATCH = 100
 # a change, and nothing here reads who made it or until when.
 DONT_CARE_WORKER = "worker-walking-it"
 DONT_CARE_LEASE = timedelta(minutes=5)
+
+# The candidate an attempt's lines are about, and the minute it looks from.
+DONT_CARE_CANDIDATE = new_id()
+DONT_CARE_MINUTE = "2026-08-30T10:02:00Z"
 
 # How a batch's entry that could not be read is listed among the kinds of the
 # ones that could: one nobody can read, and one a newer release wrote.
@@ -535,6 +554,131 @@ def test_taking_a_step_back_takes_back_only_what_that_step_of_that_incident_said
             ))
 
 
+def _called_in(incident_id: str) -> IncidentEvent:
+    return AgentInvoked(incident_id=incident_id, agent=Actor.MITIGATION)
+
+
+def _an_action(incident_id: str) -> IncidentEvent:
+    return ActionTaken(incident_id=incident_id, hypothesis_id=DONT_CARE_CANDIDATE,
+                       action_type=REVERT_FEATURE_FLAG, subject="kuki-flag")
+
+
+def _waiting(incident_id: str) -> IncidentEvent:
+    return AwaitingRecovery(incident_id=incident_id, from_minute=DONT_CARE_MINUTE,
+                            seconds_allowed=60.0)
+
+
+def _a_look(incident_id: str) -> IncidentEvent:
+    return RecoveryChecked(incident_id=incident_id, minute=DONT_CARE_MINUTE, recovered=False)
+
+
+def _a_look_unanswered(incident_id: str) -> IncidentEvent:
+    return RetrievalUnanswered(incident_id=incident_id, what_was_asked="the service's metrics",
+                               minute=DONT_CARE_MINUTE)
+
+
+def _a_read_unanswered(incident_id: str) -> IncidentEvent:
+    """What an investigation asked for and was not told: no verdict is judged on
+    it, so it names no minute."""
+    return RetrievalUnanswered(incident_id=incident_id, what_was_asked="the service's logs")
+
+
+def _a_verdict(incident_id: str) -> IncidentEvent:
+    return VerdictReached(incident_id=incident_id, hypothesis_id=DONT_CARE_CANDIDATE,
+                          outcome=Verdict.PLATFORM_UNREACHABLE)
+
+
+def _a_platform_gone(incident_id: str) -> IncidentEvent:
+    return PlatformUnavailable(incident_id=incident_id, platform=DEPLOYMENT_PLATFORM,
+                               actions_unavailable=the_actions_through(DEPLOYMENT_PLATFORM))
+
+
+def _a_refusal(incident_id: str) -> IncidentEvent:
+    return ActionRefused(incident_id=incident_id, hypothesis_id=DONT_CARE_CANDIDATE,
+                         refusal=Refusal.SUBJECT_ALREADY_OPEN)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("kept", "taken_back"), [
+    pytest.param([_called_in, _an_action, _waiting, _a_look, _a_verdict], [_a_platform_gone],
+                 id="up-to-the-verdict"),
+    pytest.param([_called_in, _an_action, _waiting, _a_look, _a_look], [_waiting],
+                 id="up-to-the-last-look"),
+    pytest.param([_called_in, _an_action, _waiting, _a_look_unanswered], [_waiting],
+                 id="up-to-the-last-look-though-it-went-unanswered"),
+    pytest.param([_called_in, _an_action], [_waiting], id="up-to-the-action"),
+    pytest.param([_called_in, _an_action, _a_look], [], id="nothing-after-the-last-look"),
+    pytest.param([], [_called_in, _a_refusal], id="whole-with-none-of-them"),
+    pytest.param([], [_called_in, _a_read_unanswered], id="whole-with-a-read-unanswered")
+])
+def test_taking_a_step_back_keeps_what_an_attempt_did_saw_and_reached(
+    kept: list[Callable[[str], IncidentEvent]],
+    taken_back: list[Callable[[str], IncidentEvent]]
+) -> None:
+    # An attempt is picked up from its claim, so the change it made, the looks
+    # it took, answered or not, and the verdict it reached are not said again -
+    # and what led up to them stands with them. What came after is said again.
+    some_alert = Alert(service="io-shop", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, some_alert, at=utc_now())
+        what_stands = [said(incident_id) for said in kept]
+        what_is_said_again = [said(incident_id) for said in taken_back]
+
+        Scenario() \
+            .given(
+                calling(lambda: _said_within(conn, SOME_STEP, *what_stands,
+                                             *what_is_said_again))
+            ) \
+            .when(lambda: events.delete_by_step(conn, incident_id, SOME_STEP)) \
+            .then(all_of(
+                the_answer_was(len(what_is_said_again)),
+                _the_lines_left_are(conn, incident_id, what_stands)
+            ))
+
+
+@pytest.mark.integration
+def test_a_verdict_of_another_step_or_incident_keeps_none_of_a_step_s_lines() -> None:
+    some_alert = Alert(service="io-shop", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, some_alert, at=utc_now())
+        another_incident_id = incidents.create(conn, some_alert, at=utc_now())
+        what_the_step_said = _an_investigation_in_three_steps(incident_id)
+        another_step_s_verdict = _a_verdict(incident_id)
+
+        Scenario() \
+            .given(
+                calling(lambda: _said_within(conn, SOME_STEP, *what_the_step_said)),
+                calling(lambda: _said_within(conn, THE_STEP_AFTER, another_step_s_verdict)),
+                calling(lambda: _said_within(conn, SOME_STEP, _a_verdict(another_incident_id)))
+            ) \
+            .when(lambda: events.delete_by_step(conn, incident_id, SOME_STEP)) \
+            .then(all_of(
+                the_answer_was(len(what_the_step_said)),
+                _the_lines_left_are(conn, incident_id, [another_step_s_verdict])
+            ))
+
+
+@pytest.mark.integration
+def test_a_step_s_lines_are_counted_apart_from_another_step_s_and_incident_s() -> None:
+    some_alert = Alert(service="io-shop", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, some_alert, at=utc_now())
+        another_incident_id = incidents.create(conn, some_alert, at=utc_now())
+        what_the_step_said = _an_investigation_in_three_steps(incident_id)
+
+        Scenario() \
+            .given(
+                calling(lambda: _said_within(conn, SOME_STEP, *what_the_step_said)),
+                calling(lambda: _said_within(conn, THE_STEP_AFTER, _a_look(incident_id))),
+                calling(lambda: _said_within(conn, SOME_STEP, _a_look(another_incident_id)))
+            ) \
+            .when(lambda: events.count_by_step(conn, incident_id, SOME_STEP)) \
+            .then(the_answer_was(len(what_the_step_said)))
+
+
 @pytest.mark.integration
 def test_a_step_that_said_nothing_takes_nothing_back() -> None:
     # The first attempt at every step, which is nearly every step: the answer
@@ -948,6 +1092,22 @@ def _the_lines_read_back_are(expected: list[str]) -> Assertion[list[IncidentEven
         lines = [event.lines for event in recorded if isinstance(event, LogsRetrieved)]
         if lines != [expected]:
             raise AssertionError(f"Expected the lines {expected}, got {lines}.")
+
+        return True
+
+    return assertion
+
+
+def _the_lines_left_are(conn: psycopg.Connection,
+                        incident_id: str,
+                        expected: list[IncidentEvent]) -> Assertion[Any]:
+    """The very lines, by id, rather than lines of the same kind."""
+    def assertion(_result: Any) -> bool:
+        left = [(event.kind, event.id) for event in events.get_by_incident(conn, incident_id)]
+        wanted = [(event.kind, event.id) for event in expected]
+
+        if left != wanted:
+            raise AssertionError(f"Expected the lines left to be {wanted}, got {left}.")
 
         return True
 

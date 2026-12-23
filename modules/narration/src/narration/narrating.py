@@ -1121,13 +1121,14 @@ def _said_of_remembering_failed(event: RememberingFailed) -> _Said:
 def _said_of_step_run_again(event: StepRunAgain) -> _Said:
     who = _ARGUS
     # Said for whoever already heard the interrupted step: a channel
-    # carried its lines, and the lines after this one tell the same
-    # step again. The step as the walk names it, in words rather than
-    # as an identifier.
+    # carried its lines, and some of the lines after this one say the
+    # same again. Only those are replaced, since what an attempt did, saw
+    # and reached stands and is not said again. The step as the walk names
+    # it, in words rather than as an identifier.
     emphasis = event.step.replace("_", " ")
     text = (
-        f"Running the {emphasis} step again from its start - it was "
-        f"interrupted, and what follows replaces what it had said"
+        f"Running the {emphasis} step again - it was interrupted, and "
+        f"anything said again below replaces what was said before"
     )
 
     return _Said(who=who, text=text, emphasis=emphasis)

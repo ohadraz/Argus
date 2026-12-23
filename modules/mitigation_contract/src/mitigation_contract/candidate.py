@@ -1,12 +1,16 @@
-"""A candidate explanation, and what Argus would actually do about it.
+"""A candidate explanation: what Argus would actually do about it, and what
+an attempt at it found out.
 
-Named here rather than in either module that asks, because both do: the walk
-asks it to skip a candidate this incident has already answered, and long-term
-memory asks it to demote one an earlier incident answered and was no better
-for. One question, so one type.
+Named here rather than in either module that asks, because both do. The walk
+asks what would be tried to skip a candidate this incident has already
+answered, and long-term memory asks it to demote one an earlier incident
+answered and was no better for: one question, so one type. What an attempt
+found out is the Mitigator's to say and the record's to keep.
 """
 
 from __future__ import annotations
+
+from dataclasses import dataclass
 
 from investigation_contract import Hypothesis
 from pydantic import BaseModel
@@ -35,3 +39,16 @@ class WhatWouldBeTried(BaseModel):
 
     candidate: Hypothesis
     identity: ActionIdentity | None
+
+
+@dataclass(frozen=True)
+class CandidateResult:
+    """What an attempt found out about its candidate, as the candidate's own row
+    keeps it: tested, with the verdict, or passed over untested, with why.
+
+    The two together, because either alone is ambiguous: a verdict reads as an
+    explanation settled and a refusal's reason as one never tried, and only
+    `tested` says which."""
+
+    tested: bool
+    result: str

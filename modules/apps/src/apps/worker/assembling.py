@@ -492,7 +492,6 @@ def against(connections: Connections,
             # tier marks each with it. The process's own `Holding`, which the
             # write client reads.
             acting_for=holding.acting_for,
-            record_outcome=records.outcome,
             publisher=events_into(connections)
         ),
         # Both tiers, because proposing a fix is the one act that spans them:

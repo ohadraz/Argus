@@ -20,8 +20,9 @@ class Attempt(BaseModel):
     action did not move what paged; nothing in the window ever departed says
     it was judged on a window that never showed the incident, which points a
     later round at what was read rather than at the cause. `None` only for an
-    attempt whose walk resumed from a claim another worker wrote, which records
-    the verdict and not the reason.
+    attempt whose walk resumed from a claim another worker settled, where its
+    change left nothing to put back: the claim keeps the reason as why a change
+    is owed back, and nothing was.
 
     `identity` says what was done as well as where, and says them as one value.
     A later round told that a subject "was tried" cannot tell a flag reverted
