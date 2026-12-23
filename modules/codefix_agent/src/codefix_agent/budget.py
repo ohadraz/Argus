@@ -108,8 +108,8 @@ def a_budget_for(settings: FixSettings,
                  now: Callable[[], float] = time.monotonic) -> Budget:
     """What one attempt at a fix may spend, as this deployment configures it.
 
-    Beside the settings it reads rather than on `Budget`, which is the
-    kernel's and knows none of its callers by name. The investigator has one
+    Beside the settings it reads rather than on `Budget`, which is
+    `agent_runtime`'s and knows none of its callers by name. The investigator has one
     of these too, over fields of its own - what the two share is the
     arithmetic, not what their numbers are called.
 

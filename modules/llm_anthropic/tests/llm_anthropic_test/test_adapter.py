@@ -512,10 +512,11 @@ def _built_with(api_key: str,
 
 
 # ---------------------------------------------------------------------------
-# The provider built into a client by the kernel's factory
+# The provider built into a client by `agent_runtime`'s factory
 # ---------------------------------------------------------------------------
 #
-# The provider, built into a client by the kernel's factory, as a process uses it.
+# The provider, built into a client by `agent_runtime`'s factory, as a process uses
+# it.
 #
 # Built here over a stand-in listening on a port of its own, which the real
 # SDK reaches; the recorded assembly, over an SDK stand-in, is

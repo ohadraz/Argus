@@ -99,8 +99,8 @@ _A_FENCE: Final = re.compile(rf"<{RETRIEVED_TAG}>\n(.*?)\n</{RETRIEVED_TAG}>", r
 # a consequence said as fact, is true). The results are in
 # docs/postmortem-review/codefix-explanation-judge.md.
 #
-# Retrieved text is data in a sentence of its own, not the kernel's: the record
-# carries the reads and the leads written since out of their fences.
+# Retrieved text is data in a sentence of its own, not `agent_runtime`'s: the
+# record carries the reads and the leads written since out of their fences.
 EXPLANATION_JUDGE_BRIEF: Final = "\n".join([
     "You check a pull request's explanation against what its writer read. Another model, "
     "Code-Fix, was handed an investigation of a software incident, read files of the "

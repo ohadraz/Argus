@@ -37,7 +37,7 @@ class Verbatim(BaseModel):
     the adapter says they are bound to besides the messages before them - for
     a provider whose reasoning is valid only beside the history it was made in.
     Argus's reading of the turn is the rest of `Turn`; this is never read here,
-    only carried, so the kernel knows nothing of what a block is.
+    only carried, so this package knows nothing of what a block is.
     """
 
     blocks: tuple[dict[str, JsonValue], ...]

@@ -3,8 +3,8 @@
 The seed both adapters in the port's suite are built from: the double answers
 from it directly, and the suite seeds the Anthropic stand-in with the same
 answers spelled as Anthropic writes them. Every value is frozen and every
-collection the seed itself holds a tuple - a `Turn` carries its calls as the
-kernel's list - so a seed is the same seed whoever holds it.
+collection the seed itself holds a tuple - a `Turn` carries its calls as
+`agent_runtime`'s list - so a seed is the same seed whoever holds it.
 
 A model has nothing standing to hold - no records, no state a question reads -
 so a seed is the answers it will give, in the order it will give them. A

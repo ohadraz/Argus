@@ -2,8 +2,8 @@
 
 The loop reads a weighing off the call's own arguments, so the names here are
 the names a `Weighing` is built from, and the standings offered are the
-standings the kernel knows - a drift between the two fails nothing: every
-weighing simply comes back refused. This is where that agreement is pinned.
+standings `conversation_contract` knows - a drift between the two fails nothing:
+every weighing simply comes back refused. This is where that agreement is pinned.
 The loop's own tests name the keys through these same constants, so a drift
 would move them too, and they would not see it.
 """
@@ -45,8 +45,8 @@ def test_only_the_reason_is_prose() -> None:
 
 @pytest.mark.unit
 def test_the_standings_offered_are_every_standing_there_is() -> None:
-    # A standing the schema offered and the kernel does not know is refused on
-    # every use; one the kernel knows and the schema leaves out is a verdict
+    # A standing the schema offered and the contract does not know is refused on
+    # every use; one the contract knows and the schema leaves out is a verdict
     # the model can never give.
     Scenario() \
         .when(lambda: weigh_lead_tool()) \

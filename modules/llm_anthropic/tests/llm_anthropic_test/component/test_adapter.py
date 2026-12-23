@@ -1,4 +1,4 @@
-"""The provider, built into a client by the kernel's factory, as an agent holds it -
+"""The provider, built into a client by `agent_runtime`'s factory, as an agent holds it -
 recorded, as production runs it, with only the vendor's SDK client doubled.
 
 Here because nothing else assembles the whole path. The recorder implements the

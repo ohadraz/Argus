@@ -4,7 +4,7 @@ An SDK's in-memory exporter and reader, wrapped once. The code under test is
 handed this tracer and this meter where it would otherwise take the process's
 own - which in a test is OTel's no-op, and reports nothing to anyone.
 
-The tool call's copy. The model call's suite, in the kernel, keeps the same
+The tool call's copy. The model call's suite, in `agent_runtime`, keeps the same
 rig: `argus_testkit` imports no package, and this one imports the SDK, so it
 cannot be lifted there - two copies of a rig that holds still are cheaper than a
 testkit with dependencies of its own.

@@ -252,9 +252,9 @@ class Fixer(Protocol):
     """What a bound fix channel looks like to whoever walks an incident.
 
     The shape the Orchestrator's `ProposeFix` names, said here too rather than
-    imported from there: the kernel's layering runs the other way, and an agent
-    that imported the walk to describe its own answer would have the walk depend
-    on itself through it.
+    imported from there: the walk installs this package and never the other way
+    round, and an agent that imported the walk to describe its own answer would
+    have the walk depend on itself through it.
     """
 
     def __call__(self,

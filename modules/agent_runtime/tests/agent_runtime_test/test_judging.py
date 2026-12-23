@@ -93,7 +93,7 @@ EVERY_MARK_THE_MATCH_LEAVES_OUT = "\"'`‘’“”«»-‐‑‒–—―−"
 # How long the caller's own bound leaves for asking the judge, in seconds.
 SOME_TIME_LEFT = 41.5
 
-# JSON Schema's words the kernel has no public name for.
+# JSON Schema's words `agent_runtime` has no public name for.
 ITEMS_KEY: Final = "items"
 PROPERTIES_KEY: Final = "properties"
 

@@ -276,7 +276,7 @@ def test_a_flag_citing_a_label_the_record_does_not_have_is_dropped(nobody_s: str
 
 @pytest.mark.unit
 def test_a_quote_differing_from_the_answer_only_in_case_and_dashes_is_the_answer_s() -> None:
-    # How a quote is matched is the kernel's, and its suite says each way a
+    # How a quote is matched is `agent_runtime`'s, and its suite says each way a
     # quote may differ; one here, in capitals with a dash, shows the grounding
     # keeps a flag whose quote differs so, rather than matching it letter for
     # letter.
@@ -443,7 +443,7 @@ def test_a_judge_that_cannot_be_had_judges_nothing_and_logs_what_failed(
     # The answer is the writer's; the judge only ever sends one back. A judge
     # nobody could reach is no reason to lose the answer, or the walk. Said
     # with the failure's own words, so the log says what failed. Which failures are a
-    # judge not answering is the kernel's, and its suite says each.
+    # judge not answering is `agent_runtime`'s, and its suite says each.
     caplog.set_level(logging.WARNING, logger=THE_JUDGE_S_LOGGER)
 
     Scenario() \

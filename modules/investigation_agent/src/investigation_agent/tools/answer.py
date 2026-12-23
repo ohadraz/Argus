@@ -33,8 +33,8 @@ _NULL_TYPE: Final = "null"
 
 # The taxonomy, rendered once at import rather than per call. An enum reaches a
 # schema as a list of names, and a name is all the model gets to tell two modes
-# apart by - so what each one means travels with it, in the words the kernel
-# keeps them in.
+# apart by - so what each one means travels with it, in the words
+# `investigation_contract` keeps them in.
 _WHAT_THE_CAUSES_MEAN: Final = "The causes, and what each one means: " + "; ".join(
     f"{cause.value} - {cause.meaning()}" for cause in FailureMode
 ) + "."

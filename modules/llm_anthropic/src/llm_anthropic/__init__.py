@@ -1,4 +1,4 @@
-"""The Anthropic adapter for the kernel's `ModelProvider` port, built by a
+"""The Anthropic adapter for `agent_runtime`'s `ModelProvider` port, built by a
 process's root and by nothing else.
 
 The wire vocabulary is exported beside the provider so that nothing has to

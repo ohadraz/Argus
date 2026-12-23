@@ -91,7 +91,7 @@ def test_a_change_to_a_flag_another_incident_s_change_holds_escalates_naming_it(
         ))
 
 
-@pytest.mark.integration
+@pytest.mark.component
 def test_a_subject_whose_change_was_put_back_is_claimed_by_a_third_incident(
     a_clean_database: None
 ) -> None:

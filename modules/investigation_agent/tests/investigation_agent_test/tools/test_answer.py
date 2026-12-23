@@ -272,7 +272,7 @@ class _Field:
     """Assertions about one field of an explanation.
 
     A class rather than loose functions taking the name again, for the reason
-    `_the_meaning_of` is one in the kernel's own suite: the failure has to say
+    `_the_meaning_of` gives one in `investigation_contract`'s suite: the failure has to say
     which field fell short, and threading a name through every helper is how it
     comes to be left out of one of them.
     """

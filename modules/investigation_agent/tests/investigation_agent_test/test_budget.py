@@ -1,6 +1,6 @@
 """What one investigation may spend, read off what this deployment configured.
 
-The arithmetic is the kernel's and is tested there. What is left here is the
+The arithmetic is `agent_runtime`'s and is tested there. What is left here is the
 mapping, which sounds too small to be worth a test and is exactly the shape of
 thing that fails silently: three numbers going into three parameters of the
 same types, in a module whose counterpart in Code-Fix does the same job over

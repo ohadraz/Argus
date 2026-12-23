@@ -1969,7 +1969,7 @@ def test_a_disproven_alarm_says_what_was_ruled_out_and_over_what() -> None:
 
 @pytest.mark.unit
 def test_every_signal_a_window_is_judged_on_is_said_as_the_metrics_table_heads_it() -> None:
-    # Read off the kernel rather than listed here: a signal added to the
+    # Read off `anomaly` rather than listed here: a signal added to the
     # judgement and not to the headings would be said by its field name, beside
     # a table that calls it something else.
     dont_care_condition = "dont care"
