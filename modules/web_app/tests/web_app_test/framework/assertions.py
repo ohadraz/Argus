@@ -8,7 +8,7 @@ field would leave every assertion about the view's data passing.
 from __future__ import annotations
 
 from http import HTTPStatus as HttpStatus
-from typing import Final
+from typing import Any, Final
 
 import httpx2
 from argus_testkit import Assertion
@@ -120,6 +120,22 @@ def the_response_was(expected: HttpStatus) -> Assertion[httpx2.Response]:
         if response.status_code != expected:
             raise AssertionError(
                 f"Expected [{expected}], got [{response.status_code}]: {response.text}."
+            )
+
+        return True
+
+    return assertion
+
+
+def it_was_handed_nothing(sender: Any) -> Assertion[httpx2.Response]:
+    """That a stand-in for whoever sends deliveries, a chat platform or a
+    sender of pushes, was asked to read none."""
+    def assertion(_response: httpx2.Response) -> bool:
+        handed = sender.parse_delivery.call_args_list
+
+        if handed:
+            raise AssertionError(
+                f"Expected the sender's adapter to be handed no delivery, got {handed}."
             )
 
         return True

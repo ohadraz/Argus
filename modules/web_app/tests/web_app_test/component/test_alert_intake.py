@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Generator
+from contextlib import contextmanager
 from http import HTTPStatus as HttpStatus
 from typing import Any
 
@@ -14,12 +16,13 @@ from incident_record.repository import events, incidents, runs
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import SpanKind
 from postgres import connect_from_env
+from web_app.app import alert_sources_of
 
 from web_app_test.framework.application import SOME_SENDER, app
 from web_app_test.framework.assertions import the_response_was
 from web_app_test.framework.builders import an_alert_delivery
 from web_app_test.framework.observing import observing_the_app, the_span_named
-from web_app_test.framework.senders import NOT_AN_ALERT
+from web_app_test.framework.senders import NOT_AN_ALERT, AlertsAsArgusWritesThem
 
 # The state a run is in when nothing has picked it up yet. Named from the
 # repository's own vocabulary rather than spelled out here, so a rename moves
@@ -191,6 +194,31 @@ def test_an_alert_delivered_on_its_sender_s_own_route_opens_an_incident() -> Non
 
 
 @pytest.mark.component
+@pytest.mark.parametrize("as_another_address_ends", ["events", "interactions", "push"])
+def test_a_sender_of_alerts_named_as_another_webhook_s_address_ends_is_still_heard(
+    as_another_address_ends: str
+) -> None:
+    # `/webhooks/alerts/events` is this sender's address, and has the shape of a
+    # chat platform's named `alerts` too, as `/webhooks/alerts/push` has of a
+    # sender of pushes'. Which of the two answers is decided by nothing but
+    # which route is declared first - and the wrong one would lose every alert
+    # the sender sends, answered as a platform nobody has.
+    some_service = f"kuki-named-{as_another_address_ends}"
+    some_payload = an_alert_delivery(service=some_service)
+
+    with _the_sender_of_alerts_being_named(as_another_address_ends), TestClient(app) as client:
+        Scenario() \
+            .when(
+                lambda: client.post(f"/webhooks/alerts/{as_another_address_ends}",
+                                    json=some_payload)
+            ) \
+            .then(all_of(
+                _the_alert_was_accepted(),
+                _an_incident_was_created_for(some_service)
+            ))
+
+
+@pytest.mark.component
 def test_an_alert_delivered_on_a_route_no_sender_is_named_by_is_not_found() -> None:
     # Read by an adapter that does not know its shape, it would be refused as
     # unreadable - and whoever configured the sender would chase the payload
@@ -208,6 +236,18 @@ def test_an_alert_delivered_on_a_route_no_sender_is_named_by_is_not_found() -> N
                 the_response_was(HttpStatus.NOT_FOUND),
                 _no_incident_is_open_for(some_service)
             ))
+
+
+@contextmanager
+def _the_sender_of_alerts_being_named(name: str) -> Generator[None]:
+    """FastAPI's own seam for standing something in, put back as the block ends:
+    the suite's sender of alerts, registered as `name`."""
+    app.dependency_overrides[alert_sources_of] = lambda: {name: AlertsAsArgusWritesThem()}
+
+    try:
+        yield
+    finally:
+        app.dependency_overrides.pop(alert_sources_of, None)
 
 
 def _it_was_refused_saying(expected: str) -> Assertion[Any]:

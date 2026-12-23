@@ -1,12 +1,12 @@
 """The doors the chat platform knocks on, from the outside.
 
-Two of them, because Slack is configured with one address for what is posted in
-a channel and another for what is pressed on a message - and both lead to the
-same handling. What a person's words and a person's press do to the incident
-record, and what each other outcome is answered with: the platform waits three
-seconds and retries what it is not answered for, so everything Argus receives
-intact is answered as received, and only a forgery, or a delivery the platform
-signed in none of its shapes, is refused.
+Two of them, because a platform may be configured with one address for what is
+posted in a channel and another for what is pressed on a message - and both lead
+to the same handling. What a person's words and a person's press do to the
+incident record, and what each other outcome is answered with: the platform waits
+three seconds and retries what it is not answered for, so everything Argus
+receives intact is answered as received, and only a forgery, or a delivery the
+platform signed in none of its shapes, is refused.
 
 The platform is stood in through the app's own dependency seam: it is somebody
 else's API, and what it says is decided in the adapter's suite. The incident
@@ -47,10 +47,10 @@ from incident_record import NO_TRACE_CONTEXT
 from incident_record.repository import conversation, events, incidents, references
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from postgres import connect_from_env
-from web_app.app import chat_platform_of
+from web_app.app import chat_platforms_of
 
 from web_app_test.framework.application import app
-from web_app_test.framework.assertions import the_response_was
+from web_app_test.framework.assertions import it_was_handed_nothing, the_response_was
 from web_app_test.framework.event_loop import handed_off_the_event_loop, on_an_event_loop
 from web_app_test.framework.observing import observing_the_app, the_span_named
 
@@ -58,8 +58,13 @@ from web_app_test.framework.observing import observing_the_app, the_span_named
 # told a report came from, and what its references are filed under.
 THE_CHAT_PLATFORM = "Slack"
 
-EVENTS_WEBHOOK = "/webhooks/slack/events"
-INTERACTIONS_WEBHOOK = "/webhooks/slack/interactions"
+# The name the platform is registered under, which its two addresses carry and
+# nothing else reads, and one nobody is registered under.
+SOME_PLATFORM = "some-platform"
+SOME_OTHER_PLATFORM = "some-other-platform"
+
+EVENTS_WEBHOOK = f"/webhooks/{SOME_PLATFORM}/events"
+INTERACTIONS_WEBHOOK = f"/webhooks/{SOME_PLATFORM}/interactions"
 
 DONT_CARE_BODY = b"{}"
 SOME_PERSON = "U-some-person"
@@ -278,10 +283,30 @@ def test_an_unreadable_delivery_is_refused_as_unprocessable_and_logged(
 def test_without_a_chat_platform_there_is_no_door(webhook: str) -> None:
     # The platform is optional, and a deployment without one behaves as though
     # the feature did not exist.
-    with _no_platform(), TestClient(app) as client:
+    with _the_platforms_being({}), TestClient(app) as client:
         Scenario() \
             .when(lambda: client.post(webhook, content=DONT_CARE_BODY)) \
             .then(the_response_was(HttpStatus.NOT_FOUND))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("webhook", [
+    f"/webhooks/{SOME_OTHER_PLATFORM}/events",
+    f"/webhooks/{SOME_OTHER_PLATFORM}/interactions"
+], ids=["events", "interactions"])
+def test_a_chat_platform_is_heard_at_no_other_name_s_addresses(webhook: str) -> None:
+    # Handed to the one platform there is whatever the name, another platform's
+    # deliveries would be refused as forged - and whoever configured it would
+    # chase the secret rather than the address.
+    a_platform = create_autospec(ChatPlatformReads, instance=True)
+
+    with _the_platform_being(a_platform), TestClient(app) as client:
+        Scenario() \
+            .when(lambda: client.post(webhook, content=DONT_CARE_BODY)) \
+            .then(all_of(
+                the_response_was(HttpStatus.NOT_FOUND),
+                it_was_handed_nothing(a_platform)
+            ))
 
 
 def _a_thread() -> Reference:
@@ -354,20 +379,21 @@ def _the_platform_refusing(refusal: Exception) -> Generator[None]:
 
 
 @contextmanager
-def _no_platform() -> Generator[None]:
-    with _the_platform_being(None):
+def _the_platform_being(platform: Any) -> Generator[None]:
+    """`platform`, registered as `SOME_PLATFORM`."""
+    with _the_platforms_being({SOME_PLATFORM: platform}):
         yield
 
 
 @contextmanager
-def _the_platform_being(platform: Any) -> Generator[None]:
+def _the_platforms_being(platforms: Mapping[str, Any]) -> Generator[None]:
     """FastAPI's own seam for standing something in, put back as the block ends."""
-    app.dependency_overrides[chat_platform_of] = lambda: platform
+    app.dependency_overrides[chat_platforms_of] = lambda: platforms
 
     try:
         yield
     finally:
-        app.dependency_overrides.pop(chat_platform_of, None)
+        app.dependency_overrides.pop(chat_platforms_of, None)
 
 
 def _the_incident_heard(incident_id: str,

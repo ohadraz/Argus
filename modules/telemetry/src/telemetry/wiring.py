@@ -173,10 +173,10 @@ class Telemetry:
 
 def telemetry_for(settings: TelemetrySettings,
                   service: str,
+                  also: Sequence[Destination],
                   started_at: datetime | None = None,
                   pid: int | None = None,
-                  console: TextIO | None = None,
-                  also: Sequence[Destination] = ()) -> Telemetry:
+                  console: TextIO | None = None) -> Telemetry:
     """Builds one process's providers and log handlers, writing to disk and to every backend.
 
     Installs nothing global - see `start_telemetry` - but starts the console's
@@ -191,7 +191,9 @@ def telemetry_for(settings: TelemetrySettings,
     read back.
 
     `also` is every vendor's backend the process's root sends to beside the
-    general one, as that vendor's module says them (`telemetry.langfuse`).
+    general one, as that vendor's module says them (`telemetry.langfuse`), and
+    `()` where it sends to none. Always said, never defaulted: a process that
+    left it out would send that vendor nothing, and nothing would say so.
     """
     run_directory = _a_run_directory(
         settings, service,
@@ -213,7 +215,7 @@ def telemetry_for(settings: TelemetrySettings,
 
 def start_telemetry(settings: TelemetrySettings,
                     service: str,
-                    also: Sequence[Destination] = ()) -> Telemetry:
+                    also: Sequence[Destination]) -> Telemetry:
     """Builds this process's telemetry and makes it the process's own.
 
     The global providers are what every instrumented call in the workspace

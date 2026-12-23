@@ -1,11 +1,10 @@
 """The application this suite drives.
 
 Built as the process's root (`apps.web`) builds it, on the database the
-suite's environment names, but hearing from stand-ins: one sender of alerts,
-heard at its own route and with no name, and a push source a case that posts a
-push stands its own in for, watching a repository stated here. No on-call or chat
-platform - a case about either stands its own in through the app's dependency
-seam. Which vendor answers each port is the root's to choose and each
+suite's environment names, but hearing from a stand-in: one sender of alerts,
+heard at its own route and with no name. No sender of pushes, on-call platform
+or chat platform - a case about any of them stands its own in through the app's
+dependency seam. Which vendor answers each port is the root's to choose and each
 adapter's suite's to test; the suite cannot import the root, which installs
 this module.
 """
@@ -13,11 +12,9 @@ this module.
 from __future__ import annotations
 
 from typing import Final
-from unittest.mock import create_autospec
 
 from argus_testkit import as_handed
 from postgres import DatabaseSettings
-from push_source import PushSource
 from target_repository import RepositorySettings
 from web_app.app import an_app
 from web_app.pushes import WatchedRepository
@@ -36,7 +33,7 @@ app = an_app(
     watched=WatchedRepository(repository=SOME_REPOSITORY, target=as_handed(RepositorySettings)()),
     alert_sources={SOME_SENDER: AlertsAsArgusWritesThem()},
     the_unnamed_senders_name=SOME_SENDER,
-    push_source=create_autospec(PushSource, instance=True),
+    push_sources={},
     oncall_platform=None,
-    chat_platform=None
+    chat_platforms={}
 )

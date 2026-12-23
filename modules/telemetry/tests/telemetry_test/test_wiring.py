@@ -59,7 +59,7 @@ def test_a_process_run_writes_into_a_directory_of_its_own(tmp_path: Path) -> Non
             some_settings := _settings_writing_under(tmp_path)
         ) \
         .when(
-            lambda: telemetry_for(some_settings, SOME_SERVICE,
+            lambda: telemetry_for(some_settings, SOME_SERVICE, also=(),
                                   started_at=SOME_START, pid=SOME_PID).run_directory
         ) \
         .then(
@@ -326,7 +326,7 @@ def test_a_directory_that_cannot_be_written_leaves_the_process_working(
         ) \
         .when(
             lambda: _a_span_ended_and_closed(
-                telemetry_for(unwritable_settings, SOME_SERVICE,
+                telemetry_for(unwritable_settings, SOME_SERVICE, also=(),
                               started_at=SOME_START, pid=SOME_PID),
                 "dont-care-span"
             )
@@ -354,7 +354,7 @@ def _settings_writing_under(directory: Path) -> TelemetrySettings:
 
 def _a_telemetry_writing_under(directory: Path,
                                console: io.StringIO | None = None) -> Telemetry:
-    return telemetry_for(_settings_writing_under(directory), DONT_CARE_SERVICE,
+    return telemetry_for(_settings_writing_under(directory), DONT_CARE_SERVICE, also=(),
                          started_at=SOME_START, pid=DONT_CARE_PID,
                          console=console if console is not None else io.StringIO())
 

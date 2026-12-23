@@ -52,7 +52,7 @@ with start_telemetry(TelemetrySettings(
     otel_exporter_otlp_endpoint="",
     otel_exporter_otlp_headers="",
     log_level="INFO"
-), "argus-dont-care") as telemetry:
+), "argus-dont-care", also=()) as telemetry:
     with trace.get_tracer(__name__).start_as_current_span("{THE_LAST_SPAN}"):
         pass
 

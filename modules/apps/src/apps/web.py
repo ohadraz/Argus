@@ -42,6 +42,14 @@ _SERVICE: Final = "argus-web"
 # had routes of their own posts there.
 GRAFANA_ALERTS: Final = "grafana"
 
+# The names the sender of pushes and the chat platform are heard under:
+# `/webhooks/<name>/push`, and `/webhooks/<name>/events` and
+# `/webhooks/<name>/interactions`. Each is in an address somebody configured
+# with the vendor, so renaming one leaves that vendor's deliveries unheard
+# until its side is edited too.
+GITHUB_PUSHES: Final = "github"
+SLACK_CHAT: Final = "slack"
+
 
 def the_app_for(target: RepositorySettings,
                 *,
@@ -56,20 +64,22 @@ def the_app_for(target: RepositorySettings,
     its own settings, and handed to the application as its port. The push
     source holds the secret the deployment was given for it, and nothing that
     reads a repository; which repository a push must be news of is the code
-    host's to name, and read from its settings without a credential. The
-    on-call and the chat platform are `None` where the deployment has none.
-    Building any of them reaches nothing: each asks its vendor only when a
-    delivery arrives.
+    host's to name, and read from its settings without a credential. Where the
+    deployment has no chat platform none is registered, and where it has no
+    on-call platform that one is `None`. Building any of them reaches nothing:
+    each asks its vendor only when a delivery arrives.
     """
+    chat_platform = slack_from(chat)
+
     return an_app(
         database=database,
         watched=WatchedRepository(repository=repository.github_repository,
                                   target=target),
         alert_sources={GRAFANA_ALERTS: GrafanaAlerts()},
         the_unnamed_senders_name=GRAFANA_ALERTS,
-        push_source=GitHubPushes(pushes.github_webhook_secret),
+        push_sources={GITHUB_PUSHES: GitHubPushes(pushes.github_webhook_secret)},
         oncall_platform=pagerduty_from(oncall, webhook_secret=oncall.pagerduty_webhook_secret),
-        chat_platform=slack_from(chat)
+        chat_platforms={SLACK_CHAT: chat_platform} if chat_platform is not None else {}
     )
 
 

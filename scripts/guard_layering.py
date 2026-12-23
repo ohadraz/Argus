@@ -536,24 +536,12 @@ SAID_ON_ITS_VENDOR_S_WIRE = {
     "alerting_platform.grafana": frozenset({"prometheus"})
 }
 
-# A vendor's name in an address somebody outside the repository configured, by
-# the module that serves it: the web application's routes the Slack app and the
-# repository's webhook post to. Renaming one breaks a live deployment until both
-# are edited, and buys no decoupling - each route is one sender's door, as
-# `/webhooks/alerts/{source}` is - so they stay, by decision rather than as a
-# debt; reported stale the day the module no longer says them.
-CONFIGURED_OUTSIDE = {
-    "web_app.app": frozenset({"github", "slack"})
-}
-
-# Every vendor a module may name beside its own, by module: the debts, the words
-# an adapter's wire says and the addresses configured outside, held to the same
-# rule.
+# Every vendor a module may name beside its own, by module: the debts and the
+# words an adapter's wire says, held to the same rule.
 ALLOWED_BESIDE_ITS_OWN: dict[str, frozenset[str]] = {
     module: (NOT_YET[module][0] if module in NOT_YET else frozenset())
     | SAID_ON_ITS_VENDOR_S_WIRE.get(module, frozenset())
-    | CONFIGURED_OUTSIDE.get(module, frozenset())
-    for module in NOT_YET.keys() | SAID_ON_ITS_VENDOR_S_WIRE.keys() | CONFIGURED_OUTSIDE.keys()
+    for module in NOT_YET.keys() | SAID_ON_ITS_VENDOR_S_WIRE.keys()
 }
 
 # The last part of a port's dotted name - `deployment_platform.port` - which is
@@ -1905,8 +1893,8 @@ def _every_vendor_is_named_by_its_adapter_alone() -> None:
             "these allowances outlive their reason - wiring naming no vendor, a vendor "
             "the module no longer names, or a module that is not there:\n"
             + "\n".join(f"  {module}" for module in stale)
-            + "\nTake them out of `WIRING`, `NOT_YET`, `SAID_ON_ITS_VENDOR_S_WIRE` or "
-              "`CONFIGURED_OUTSIDE` in scripts/guard_layering.py.",
+            + "\nTake them out of `WIRING`, `NOT_YET` or `SAID_ON_ITS_VENDOR_S_WIRE` in "
+              "scripts/guard_layering.py.",
             file=sys.stderr
         )
         sys.exit(1)

@@ -51,14 +51,14 @@ class Destination(BaseModel):
 
 
 def destinations_for(settings: TelemetrySettings,
-                     also: Sequence[Destination] = ()) -> list[Destination]:
+                     also: Sequence[Destination]) -> list[Destination]:
     """Every backend this configuration names, one destination per signal sent.
 
     The general backend first and `also` after it - a vendor's backend, which
     its own module says the destinations of (`telemetry.langfuse`) and a
     process's root hands over. Both may be configured, and then a trace goes to
     each - deliberately, so that each holds a walk's whole trace rather than
-    half of one.
+    half of one. A process that sends to no vendor's says `()`.
     """
     return _the_general_backend(settings) + list(also)
 

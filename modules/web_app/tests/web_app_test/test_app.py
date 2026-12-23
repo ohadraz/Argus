@@ -1,11 +1,13 @@
 """What the application decides as it is built, and what it hands its routes.
 
-What each route does with what arrives is `component/`'s. This is the one
-thing `an_app` refuses outright: a sender heard at `/webhooks/alerts` that it
-is not handed - which would otherwise start, and answer every alert posted
-there with a failure. And what a page is handed to read on (`a_moment_of`): a
-connection holding one read-only snapshot. And what becomes of a page that
-names something it was not handed (`templates`): it fails.
+What each route does with what arrives is `component/`'s. These are the things
+`an_app` refuses outright: a sender heard at `/webhooks/alerts` that it is not
+handed - which would otherwise start, and answer every alert posted there with a
+failure - and a second chat platform or a second sender of pushes, which would
+be heard and then lost, since the rest of Argus knows one of each. And what a
+page is handed to read on (`a_moment_of`): a connection holding one read-only
+snapshot. And what becomes of a page that names something it was not handed
+(`templates`): it fails.
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ from argus_testkit import (
     attempting,
     the_error_mentioned,
 )
+from chat_platform import ChatPlatformReads
 from core.models import Alert
 from jinja2 import UndefinedError
 from postgres import Connections, DatabaseSettings, connect_from_env
@@ -36,6 +39,13 @@ from web_app_test.framework.senders import AlertsAsArgusWritesThem
 
 SOME_SENDER = "some-sender"
 SOME_OTHER_SENDER = "some-other-sender"
+
+DONT_CARE_DATABASE = as_handed(DatabaseSettings)(database_host="dont-care")
+DONT_CARE_WATCHED = WatchedRepository(
+    repository="dont-care/repository",
+    target=as_handed(RepositorySettings)(deployed_branch="dont-care-branch",
+                                         code_search=CodeSearch.BOTH)
+)
 
 # What `SHOW transaction_isolation` and `SHOW transaction_read_only` answer
 # inside a moment, as Postgres spells them.
@@ -58,21 +68,49 @@ def test_an_app_told_to_hear_unnamed_a_sender_it_was_not_handed_is_refused() -> 
     Scenario() \
         .given(senders_heard := {SOME_SENDER: AlertsAsArgusWritesThem()}) \
         .when(attempting(lambda: an_app(
-            database=as_handed(DatabaseSettings)(database_host="dont-care"),
-            watched=WatchedRepository(
-                repository="dont-care/repository",
-                target=as_handed(RepositorySettings)(deployed_branch="dont-care-branch",
-                                                     code_search=CodeSearch.BOTH)
-            ),
+            database=DONT_CARE_DATABASE,
+            watched=DONT_CARE_WATCHED,
             alert_sources=senders_heard,
             the_unnamed_senders_name=SOME_OTHER_SENDER,
-            push_source=create_autospec(PushSource, instance=True),
+            push_sources={},
             oncall_platform=None,
-            chat_platform=None
+            chat_platforms={}
         ))) \
         .then(all_of(
             an_error_was_raised(ValueError),
             the_error_mentioned(SOME_OTHER_SENDER)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("what", "senders_of_pushes", "chat_platforms"), [
+    ("sender of pushes", [SOME_SENDER, SOME_OTHER_SENDER], []),
+    ("chat platform", [], [SOME_SENDER, SOME_OTHER_SENDER])
+], ids=["pushes", "chat"])
+def test_an_app_handed_a_second_of_what_the_rest_of_argus_knows_one_of_is_refused(
+    what: str, senders_of_pushes: list[str], chat_platforms: list[str]
+) -> None:
+    # Heard, a person's words on the second platform would be in no thread
+    # Argus opened, and answered as received: lost, with nothing to say so. And
+    # a commit pushed to the second host is one the watched repository's own
+    # host has never heard of, which fails every pass of the index.
+    Scenario() \
+        .when(attempting(lambda: an_app(
+            database=DONT_CARE_DATABASE,
+            watched=DONT_CARE_WATCHED,
+            alert_sources={SOME_SENDER: AlertsAsArgusWritesThem()},
+            the_unnamed_senders_name=SOME_SENDER,
+            push_sources={name: create_autospec(PushSource, instance=True)
+                          for name in senders_of_pushes},
+            oncall_platform=None,
+            chat_platforms={name: create_autospec(ChatPlatformReads, instance=True)
+                            for name in chat_platforms}
+        ))) \
+        .then(all_of(
+            an_error_was_raised(ValueError),
+            the_error_mentioned(what),
+            the_error_mentioned(f"'{SOME_SENDER}'"),
+            the_error_mentioned(f"'{SOME_OTHER_SENDER}'")
         ))
 
 

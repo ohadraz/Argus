@@ -34,7 +34,7 @@ def test_nothing_configured_sends_nothing_anywhere() -> None:
             settings_naming_no_backend := _settings()
         ) \
         .when(
-            lambda: destinations_for(settings_naming_no_backend)
+            lambda: destinations_for(settings_naming_no_backend, also=())
         ) \
         .then(
             the_answer_was([])
@@ -57,7 +57,7 @@ def test_a_general_backend_receives_every_signal_at_its_own_path() -> None:
             )
         ) \
         .when(
-            lambda: destinations_for(settings_naming_a_general_backend)
+            lambda: destinations_for(settings_naming_a_general_backend, also=())
         ) \
         .then(
             the_answer_was([

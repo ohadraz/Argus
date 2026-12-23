@@ -95,9 +95,9 @@ def an_app(*,
            watched: WatchedRepository,
            alert_sources: Mapping[str, AlertSource],
            the_unnamed_senders_name: str,
-           push_source: PushSource,
+           push_sources: Mapping[str, PushSource],
            oncall_platform: OnCallPlatform | None,
-           chat_platform: ChatPlatformReads | None) -> FastAPI:
+           chat_platforms: Mapping[str, ChatPlatformReads]) -> FastAPI:
     """The application, hearing from the senders and platforms it is handed.
 
     Each arrives already built, typed as its port - the vendor behind it is the
@@ -106,10 +106,19 @@ def an_app(*,
     route of its own, `/webhooks/alerts/<name>`, by the name it is keyed under;
     `the_unnamed_senders_name` names the one of them heard at
     `/webhooks/alerts` too, with no name, where every sender configured before
-    senders had routes of their own posts. The push source holds the secret the
-    deployment was given for it, and nothing that reads a repository. The
-    on-call and the chat platform are `None` where the deployment has none,
-    which is how each one's webhook comes to answer as though it did not exist.
+    senders had routes of their own posts. `push_sources` are the senders of
+    pushes, each heard at `/webhooks/<name>/push` and holding the secret the
+    deployment was given for it, and nothing that reads a repository.
+    `chat_platforms` are heard at `/webhooks/<name>/events` and
+    `/webhooks/<name>/interactions`.
+
+    One whose address carries a name arrives in a mapping, by that name, and an
+    empty mapping is a deployment that has none. The on-call platform's address
+    carries no name, so it arrives as itself, or as `None` where the deployment
+    has none. Either way its webhook answers as though it did not exist.
+
+    One sender of pushes and one chat platform at most: the rest of Argus knows
+    one of each, so a second is refused here rather than heard and then lost.
 
     `database` is where the pool opens, and `watched` what the push
     webhook watches - both read from the environment by the root, as everything
@@ -132,6 +141,12 @@ def an_app(*,
             f"the senders heard: {sorted(alert_sources)}"
         )
 
+    _refuse_a_second("sender of pushes", push_sources,
+                     "one repository is watched, and its code host alone has the commits "
+                     "a push names")
+    _refuse_a_second("chat platform", chat_platforms,
+                     "the relay posts to one, and the Intent Reader asks one who a person is")
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         """What this process holds for as long as it is up."""
@@ -144,9 +159,9 @@ def an_app(*,
     app = FastAPI(lifespan=lifespan)
     app.state.alert_sources = alert_sources
     app.state.the_unnamed_sender = alert_sources[the_unnamed_senders_name]
-    app.state.push_source = push_source
+    app.state.push_sources = push_sources
     app.state.oncall_platform = oncall_platform
-    app.state.chat_platform = chat_platform
+    app.state.chat_platforms = chat_platforms
     # Argus's own mark, the stylesheet and the scripts, all shipped with the
     # module and mounted from a path relative to it, so they resolve the same in
     # the container as in a local checkout.
@@ -157,6 +172,12 @@ def an_app(*,
     app.exception_handler(AnyHTTPException)(said_as_a_page)
 
     return app
+
+
+def _refuse_a_second(what: str, registered: Mapping[str, object], because: str) -> None:
+    """Refuses to start hearing two of what the rest of Argus knows one of."""
+    if len(registered) > 1:
+        raise ValueError(f"more than one {what} is registered, {sorted(registered)}: {because}")
 
 
 async def said_as_a_page(request: Request, refused: AnyHTTPException) -> Response:
@@ -248,14 +269,15 @@ def the_unnamed_sender_of(request: Request) -> AlertSource:
     return sender
 
 
-def push_source_of(request: Request) -> PushSource:
-    """The sender of pushes, holding the secret its deliveries are signed with.
+def push_sources_of(request: Request) -> Mapping[str, PushSource]:
+    """The senders of pushes this deployment hears, by the name each one's
+    route carries, each holding the secret its deliveries are signed with.
 
     A dependency for the reason the alert sources are one.
     """
-    source: PushSource = request.app.state.push_source
+    sources: Mapping[str, PushSource] = request.app.state.push_sources
 
-    return source
+    return sources
 
 
 async def body_of(request: Request) -> bytes:
@@ -283,14 +305,15 @@ def oncall_platform_of(request: Request) -> OnCallPlatform | None:
     return platform
 
 
-def chat_platform_of(request: Request) -> ChatPlatformReads | None:
-    """The chat platform deliveries come from, or `None` where there is none.
+def chat_platforms_of(request: Request) -> Mapping[str, ChatPlatformReads]:
+    """The chat platforms deliveries come from, by the name each one's routes
+    carry, and none where the deployment has none.
 
     A dependency for the reason the on-call platform is one.
     """
-    platform: ChatPlatformReads | None = request.app.state.chat_platform
+    platforms: Mapping[str, ChatPlatformReads] = request.app.state.chat_platforms
 
-    return platform
+    return platforms
 
 
 def tracer_of() -> Tracer:
@@ -334,10 +357,11 @@ type ReadingAtOneMoment = Annotated[Connections, Depends(a_moment_of)]
 type Watching = Annotated[WatchedRepository, Depends(watched_of)]
 type UsingAlertSources = Annotated[Mapping[str, AlertSource], Depends(alert_sources_of)]
 type UsingTheUnnamedSender = Annotated[AlertSource, Depends(the_unnamed_sender_of)]
-type UsingPushSource = Annotated[PushSource, Depends(push_source_of)]
+type UsingPushSources = Annotated[Mapping[str, PushSource], Depends(push_sources_of)]
 type TheBody = Annotated[bytes, Depends(body_of)]
 type UsingOnCallPlatform = Annotated[OnCallPlatform | None, Depends(oncall_platform_of)]
-type UsingChatPlatform = Annotated[ChatPlatformReads | None, Depends(chat_platform_of)]
+type UsingChatPlatforms = Annotated[Mapping[str, ChatPlatformReads],
+                                    Depends(chat_platforms_of)]
 type Tracing = Annotated[Tracer, Depends(tracer_of)]
 type EndingAtAPersonsWord = Annotated[AtAPersonsWord, Depends(at_a_persons_word_of)]
 
@@ -361,6 +385,10 @@ templates.env.filters["marked_up"] = marked_up
 templates.env.filters["from_markdown"] = from_markdown
 
 
+# The alerts' routes are declared before every other webhook's, and the order is
+# what decides every address two routes fit: `/webhooks/alerts/events` is a
+# sender of alerts named `events` and a chat platform named `alerts` alike, and
+# the first route declared answers it. The sender of alerts is the one heard.
 @router.post("/webhooks/alerts", status_code=202)
 def receive_alert(request: Request,
                   body: TheBody,
@@ -437,13 +465,15 @@ def _an_alert(body: bytes,
         return {"incident_id": incident_id}
 
 
-@router.post("/webhooks/github/push", status_code=202)
-def receive_a_push(request: Request,
+@router.post("/webhooks/{source}/push", status_code=202)
+def receive_a_push(source: str,
+                   request: Request,
                    body: TheBody,
                    connections: UsingConnections,
                    watched: Watching,
-                   source: UsingPushSource) -> dict[str, str | None]:
-    """Records that the Target Service's repository has moved (spec §11).
+                   sources: UsingPushSources) -> dict[str, str | None]:
+    """Where the sender named `source` says that the Target Service's repository
+    has moved, which is recorded (spec §11).
 
     The edge of an edge-triggered notification, level-triggered reconciliation
     pair: one row is written and nothing is indexed here. The catch-up pass
@@ -461,13 +491,19 @@ def receive_a_push(request: Request,
     about alike. Both are deliveries that arrived intact, and a webhook that
     answers an error for news it does not need is one somebody disables. One
     that cannot be read is refused with a `422`, as an alert is: it is news
-    this does need, and the sender is told."""
+    this does need, and the sender is told. `404` for a name this deployment
+    hears no pushes from."""
+    sender = sources.get(source)
+
+    if sender is None:
+        raise HTTPException(status_code=404, detail=f"no sender of pushes is named {source}")
+
     try:
         recorded = receive_push(
             body,
             request.headers,
             watched=watched,
-            source=source,
+            source=sender,
             record_pushed=_the_watermark_kept_by(connections)
         )
     except PushUnverified as refused:
@@ -540,66 +576,52 @@ def receive_oncall_delivery(request: Request,
     return {"received": "true"}
 
 
-@router.post("/webhooks/slack/events")
-def receive_chat_event(request: Request,
-                       body: TheBody,
-                       platform: UsingChatPlatform,
-                       connections: UsingConnections,
-                       ending: EndingAtAPersonsWord) -> dict[str, str]:
-    """Where the chat platform tells Argus what was posted where it can see.
+@router.post("/webhooks/{platform}/events")
+@router.post("/webhooks/{platform}/interactions")
+def receive_chat_delivery_from(platform: str,
+                               request: Request,
+                               body: TheBody,
+                               platforms: UsingChatPlatforms,
+                               connections: UsingConnections,
+                               ending: EndingAtAPersonsWord) -> dict[str, str]:
+    """Where the chat platform named `platform` tells Argus what a person wrote
+    where it can see, and which button on one of its messages they pressed.
 
-    One thing is acted on - a person replying in an incident's thread, which is
-    ingested on that incident - and what that does lives in
-    `chat.receive_chat_delivery`; this is registration and the answer the
-    platform acts on.
-    """
-    return _a_chat_delivery(body, request, platform, connections, ending)
+    Two are acted on - a person replying in an incident's thread, which is
+    ingested on that incident, and a person pressing an offer's button - and
+    what each does lives in `chat.receive_chat_delivery`; this is registration
+    and the answer the platform acts on.
 
-
-@router.post("/webhooks/slack/interactions")
-def receive_chat_interaction(request: Request,
-                             body: TheBody,
-                             platform: UsingChatPlatform,
-                             connections: UsingConnections,
-                             ending: EndingAtAPersonsWord) -> dict[str, str]:
-    """Where the chat platform tells Argus a button on one of its messages was
-    pressed.
-
-    A door of its own only because Slack is configured with a separate address
-    for interactions; what is behind it is the same handling as the events'.
-    """
-    return _a_chat_delivery(body, request, platform, connections, ending)
-
-
-def _a_chat_delivery(body: bytes,
-                     request: Request,
-                     platform: ChatPlatformReads | None,
-                     connections: Connections,
-                     ending: AtAPersonsWord) -> dict[str, str]:
-    """Both chat doors' handling, and the answer the platform acts on.
+    One door at two addresses, because a platform may be configured with an
+    address for what is posted and another for what is pressed. Which of the two
+    a delivery came to decides nothing: its adapter tells a press from a
+    message by what arrived, so a platform that has one address uses either.
 
     Handed the bytes that arrived, for the reason the push webhook is - the
     signature is over them - and synchronous like it, so the incident record's
     writes and the platform's reads run in the threadpool.
 
-    `404` where the deployment has no chat workspace, which is optional. `401`
-    for a delivery it did not sign, and `422` for one it signed in none of its
-    shapes, as an alert or a push is refused. `200` for everything else, acted
-    on or not, and inside the platform's three seconds: received intact is
-    received, and a delivery answered late is one the platform sends again.
-    The challenge is the answer where the platform is checking the address.
+    `404` for a name this deployment has no chat platform by, which is every
+    name where it has none: a chat platform is optional. `401` for a delivery
+    it did not sign, and `422` for one it signed in none of its shapes, as an
+    alert or a push is refused. `200` for everything else, acted on or not, and
+    inside the platform's three seconds: received intact is received, and a
+    delivery answered late is one the platform sends again. The challenge is
+    the answer where the platform is checking the address.
 
     Needs a public URL to be reached at all - an ingress, or a tunnel for a
     demo - which is the deployment's to give it.
     """
-    if platform is None:
-        raise HTTPException(status_code=404, detail="no chat platform is configured")
+    the_platform = platforms.get(platform)
+
+    if the_platform is None:
+        raise HTTPException(status_code=404, detail=f"no chat platform is named {platform}")
 
     try:
         challenge = receive_chat_delivery(
             body,
             request.headers,
-            platform=platform,
+            platform=the_platform,
             record=_TheChatRecord(ending, connections)
         )
     except ChatDeliveryUnverified as refused:
