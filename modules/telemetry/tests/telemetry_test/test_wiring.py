@@ -44,6 +44,9 @@ SOME_PID = 4242
 SOME_INCIDENT = "4f0c2a1e-5b6d-4c3e-9a8b-7d6e5f4c3b2a"
 SOME_TOKEN = "some-token-nobody-may-read"
 
+# What uvicorn exits with where its server could not start.
+A_FAILED_START = 3
+
 DONT_CARE_SERVICE = "argus-dont-care"
 DONT_CARE_PID = 1
 
@@ -219,7 +222,7 @@ def test_a_process_says_it_started_and_that_it_stopped(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("stop", [SystemExit(0), KeyboardInterrupt()])
+@pytest.mark.parametrize("stop", [SystemExit(0), SystemExit(), KeyboardInterrupt()])
 def test_a_process_stopped_on_purpose_says_it_stopped(
     stop: BaseException, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -245,20 +248,27 @@ def test_a_process_stopped_on_purpose_says_it_stopped(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("failure", [
+    pytest.param(ValueError("some failure"), id="a-failure"),
+    pytest.param(SystemExit(A_FAILED_START), id="a-code-that-says-it-failed"),
+    pytest.param(SystemExit("some reason"), id="a-reason-in-words")
+])
 def test_a_process_that_dies_says_so_with_what_killed_it(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
+    failure: BaseException, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     # The one place every CRITICAL comes from: an exception that reached the
     # top of a process. Logged with its stack trace, because it is the last
     # thing the process will ever say - and let through, because the process
-    # must still die of it.
+    # must still die of it. An exit that says something went wrong is one too:
+    # the process is started again for it, and a log that said it was stopped
+    # would leave nobody looking for why.
     Scenario() \
         .given(
             calling(lambda: caplog.set_level(logging.INFO)),
             a_telemetry := _a_telemetry_writing_under(tmp_path)
         ) \
         .when(
-            lambda: _entered_and_left(a_telemetry, raising=ValueError("some failure"))
+            lambda: _entered_and_left(a_telemetry, raising=failure)
         ) \
         .then(
             all_of(

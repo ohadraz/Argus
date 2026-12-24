@@ -43,6 +43,10 @@ x-argus-addresses: &argus-addresses
   ARGUS_BASE_URL: ${ARGUS_BASE_URL:-http://localhost:8000}
 
 x-argus: &argus
+  # An init passes a stop on to the process. As a container's first process,
+  # Python would ignore the signal it ends itself with, and a loop would go on
+  # working, with nothing logged, until Docker killed it.
+  init: true
   env_file:
     - .env
     - compose/stack.env

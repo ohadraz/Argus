@@ -77,9 +77,9 @@ _STOPPED: Final = "service stopped"
 _DIED: Final = "service died"
 _SERVICE_KEY: Final = "service"
 
-# What leaves a `main` because somebody asked it to, rather than because it
-# failed: a return is not an exception at all, and these two are the others.
-_STOPPED_ON_PURPOSE: Final = (SystemExit, KeyboardInterrupt)
+# What `sys.exit` is given by a process that ends with nothing wrong. Any other code
+# is a failure, and what a process is started again for.
+_NOTHING_WRONG: Final = (None, 0)
 
 # What a process is stopped by: SIGTERM, and on Windows - which cannot deliver
 # SIGTERM to another process - the CTRL_BREAK a group is sent instead. A
@@ -146,12 +146,15 @@ class Telemetry:
                  traceback: TracebackType | None) -> None:
         """The process's last line, then everything written out.
 
-        Stopped on purpose - returning, `sys.exit`, Ctrl+C - is stopping. Any
-        other exception reaching here has reached the top of the process, so
-        it is the CRITICAL every process has at most one of, with its stack
-        trace; it is not suppressed, and the process still dies of it.
+        Stopped on purpose - returning, `sys.exit` with nothing wrong, Ctrl+C -
+        is stopping. Any other exception reaching here has reached the top of
+        the process, so it is the CRITICAL every process has at most one of,
+        with its stack trace; it is not suppressed, and the process still dies
+        of it. `sys.exit` with a code that says something went wrong is one of
+        those: it is how uvicorn ends a server that could not start, its reason
+        logged just before.
         """
-        if raised is None or isinstance(raised, _STOPPED_ON_PURPOSE):
+        if raised is None or _was_asked_for(raised):
             _logger.info(_STOPPED, extra={_SERVICE_KEY: self.service})
         else:
             _logger.critical(_DIED, exc_info=raised, extra={_SERVICE_KEY: self.service})
@@ -247,6 +250,15 @@ def start_telemetry(settings: TelemetrySettings,
     return telemetry
 
 
+def _was_asked_for(raised: BaseException) -> bool:
+    """Whether what left `main` is somebody stopping the process, rather than a
+    failure that ended it."""
+    if isinstance(raised, SystemExit):
+        return raised.code in _NOTHING_WRONG
+
+    return isinstance(raised, KeyboardInterrupt)
+
+
 def _closed_when_stopped(telemetry: Telemetry) -> None:
     """Flushes on a stop signal, then lets the signal do what it would have.
 
@@ -258,6 +270,11 @@ def _closed_when_stopped(telemetry: Telemetry) -> None:
 
     A server whose framework handles the same signal replaces this while it
     serves, and puts it back when it stops; either way the batch is flushed.
+
+    The first process of a container is the exception: Linux lets it ignore a
+    signal's default, so there it would go on working, with nothing logged,
+    until it is killed. A container runs it under an init for that
+    (`compose/demo.yml`).
     """
     def flush_then_stop(signal_number: int, _frame: FrameType | None) -> None:
         _logger.info(_STOPPED, extra={_SERVICE_KEY: telemetry.service})

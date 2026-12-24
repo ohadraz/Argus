@@ -78,6 +78,11 @@ shows every setting its process reads. What several processes do alike as they
 start is once in `apps.starting`, held the same two ways: no process and no
 extra, and nothing read there.
 
+And it says, without refusing anything yet, which process reaches the database and
+does not wait for one out of reach as it starts: its root imports `postgres` and
+not the shared wait, `apps.starting.database`. No suite can say it, since what
+waits is the `main` that none of them runs.
+
 And it holds that only a process's root reads the environment, which is a name
 rather than an import: a connection to the database the environment names,
 `os.environ` and its kin, and any class built on `BaseSettings` - found by
@@ -293,6 +298,18 @@ WHERE_STARTS_ARE_SHARED = f"{APPS}.starting"
 
 # The two of them: what is beneath `apps` and is no process's root.
 WHERE_ROOTS_SHARE = frozenset({WHERE_ADAPTERS_ARE_CHOSEN, WHERE_STARTS_ARE_SHARED})
+
+# The database's package, and where a root waits for a database that is out of reach
+# as it starts.
+THE_DATABASE = "postgres"
+THE_WAIT_FOR_THE_DATABASE = f"{WHERE_STARTS_ARE_SHARED}.database"
+
+# The processes that reach the database and wait for none, each with why. Reported
+# stale the day it waits, or no longer reaches one.
+WAIT_FOR_NO_DATABASE: Mapping[str, str] = {
+    "schema": "a job that runs once and is started again by nothing: it fails with its "
+              "failure, and whoever ran it is told"
+}
 
 # What a run taken back is raised as, and the one module that catches it.
 RUN_LOST = "RunLost"
@@ -2745,6 +2762,72 @@ def the_vendors_named_by_a_root(
     )
 
 
+def the_processes_not_waiting_for_the_database(
+    graph: ImportGraph,
+    waiting_for_none: Collection[str] = frozenset(WAIT_FOR_NO_DATABASE)
+) -> list[str]:
+    """Every process whose root imports the database's package and not the shared
+    wait for it, by the process's name, but for those `waiting_for_none`.
+
+    One left out ends as it starts whenever the database is out of reach, and uses
+    up a start that is only given so many times. By process and not by module: the
+    worker's root is several, and one of them opens the pools for all.
+
+    What it does not see: whether the wait is called, and over everything the
+    process opens. An import nothing uses is `ruff`'s to refuse. Empty where every
+    process that reaches the database waits for it.
+    """
+    return sorted(_the_processes_importing(THE_DATABASE, graph)
+                  - _the_processes_importing(THE_WAIT_FOR_THE_DATABASE, graph)
+                  - set(waiting_for_none))
+
+
+def the_stale_waits_for_none(
+    graph: ImportGraph,
+    waiting_for_none: Collection[str] = frozenset(WAIT_FOR_NO_DATABASE)
+) -> list[str]:
+    """Every process allowed to wait for no database that waits for one, reaches
+    none, or is not there."""
+    return sorted(set(waiting_for_none)
+                  - set(the_processes_not_waiting_for_the_database(graph, waiting_for_none=())))
+
+
+def _the_processes_importing(imported: str, graph: ImportGraph) -> set[str]:
+    """Every process a module of whose root imports `imported` itself, or a module
+    beneath it."""
+    return {module.split(".")[1]
+            for module in _the_roots_in(graph)
+            if any(_is_within(each, {imported})
+                   for each in graph.find_modules_directly_imported_by(module))}
+
+
+def _every_process_waits_for_the_database(graph: ImportGraph) -> None:
+    """Says which process does not wait for a database out of reach as it starts, and
+    which allowance nothing needs any more.
+
+    Reported and never refused, until a run of CI has shown that it finds nothing.
+    """
+    ending = the_processes_not_waiting_for_the_database(graph)
+    stale = the_stale_waits_for_none(graph)
+
+    if ending:
+        print(
+            "report only - these processes reach the database and do not wait for one out "
+            "of reach as they start:\n"
+            + "\n".join(f"  {APPS}.{process}" for process in ending)
+            + f"\nOpen it through `{THE_WAIT_FOR_THE_DATABASE}`, or say in "
+              "`WAIT_FOR_NO_DATABASE` in scripts/guard_layering.py why it is not waited for."
+        )
+
+    if stale:
+        print(
+            "report only - these processes may wait for no database, and wait for one or "
+            "reach none:\n"
+            + "\n".join(f"  {APPS}.{process}" for process in stale)
+            + "\nTake them out of `WAIT_FOR_NO_DATABASE` in scripts/guard_layering.py."
+        )
+
+
 def _every_root_imports_what_its_process_installs(graph: ImportGraph) -> None:
     """Refuses a root that imports a workspace package its extra does not name,
     over the graph of the whole workspace - its third parties are in it, and
@@ -4484,7 +4567,8 @@ def main() -> None:
     is declared by one settings class alone, by a name it can work out, nothing
     takes a lost run for a failure, every variable the configuration names is
     declared by a settings class, no caller can forget what it should hand over, and
-    each adapter is chosen in one place - then checks every root asks for the clock
+    each adapter is chosen in one place - then says, without refusing anything, which
+    process does not wait for the database, checks every root asks for the clock
     first, and runs every contract.
 
     Those are checked before import-linter rather than after, because
@@ -4504,7 +4588,7 @@ def main() -> None:
     _the_suites_keep_to_the_autonomy_contract()
     _no_repository_commits()
     # Built once: it is the whole workspace with every third party in it, and
-    # seven rules read it.
+    # eight rules read it.
     whole = _the_whole_graph()
     _every_vendor_is_spoken_by_its_adapter_alone(whole)
     _the_driver_is_spoken_to_by_the_store_alone(whole)
@@ -4521,6 +4605,7 @@ def main() -> None:
     _every_configured_variable_is_declared()
     _nothing_needed_can_be_left_out()
     _an_adapter_is_chosen_in_one_place(whole)
+    _every_process_waits_for_the_database(whole)
     _every_root_reads_the_clock_first()
     # This repository's contracts by path: left to find its own, import-linter
     # reads the working directory's. With the packages already shown to be this

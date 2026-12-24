@@ -1,7 +1,7 @@
 """The layering guard's own rules that import-linter cannot hold, asked of
 graphs and sources built here.
 
-Twenty-six rules. No package that walks an incident may reach a store the fence cannot
+Twenty-seven rules. No package that walks an incident may reach a store the fence cannot
 reach - a vector store, a chat platform's SDK - except recall's one read. No
 module but a vendor's adapter may import that vendor's SDK. No module but the
 database's own, the incident record's and the two repositories that write
@@ -55,7 +55,9 @@ yet refused: no process may run, through what roots share (`apps.adapters` and
 vendors may be chosen for one port, but for one listed as heard from several; no
 adapter may be named for a vendor the guard does not list, but for those that
 read the watched service; no root may name a vendor but those listed as its alone
-to build; and nothing roots share may read the environment. Their failure is
+to build; and nothing roots share may read the environment. And no process may
+reach the database without the shared wait for one out of reach as it starts, but
+for the job that runs once - reported, not yet refused. Their failure is
 silent, like every guard's: a rule that stopped matching passes every build while
 the import it was written against comes back. So each case builds the graph or the
 source it is about, and asks the rule what it makes of it.
@@ -96,6 +98,7 @@ from scripts.guard_layering import (
     the_partials_made_in_a_root,
     the_port_types_shaped_like_their_vendor,
     the_ports_answered_by_several_vendors,
+    the_processes_not_waiting_for_the_database,
     the_processes_reaching_past_their_extra,
     the_roots_reading_the_clock_late,
     the_stale_adapters_of_no_vendor,
@@ -107,6 +110,7 @@ from scripts.guard_layering import (
     the_stale_port_defaults,
     the_stale_ports_of_several_vendors,
     the_stale_readers,
+    the_stale_waits_for_none,
     the_suites_reaching_past,
     the_variable_names_not_worked_out,
     the_variables_configured,
@@ -1967,6 +1971,72 @@ def test_what_roots_share_is_no_process(module: str, refused: list[tuple[str, ..
         .when(lambda: the_processes_reaching_past_their_extra(
             a_graph, what_each_process_installs(ROOTS), THE_WORKSPACE)) \
         .then(_these_are_refused(refused))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("imports", [
+    pytest.param([("apps.relay", "postgres")], id="no-wait"),
+    pytest.param([("apps.relay", "postgres.schema")], id="a-module-of-the-database-s"),
+    pytest.param([("apps.relay", "postgres"), ("apps.relay", "apps.starting.embedding")],
+                 id="a-wait-for-something-else"),
+    pytest.param([("apps.relay", "postgres"), ("apps.web", "postgres"),
+                  ("apps.web", A_SHARED_START)], id="the-wait-is-another-process-s")
+])
+def test_a_process_that_does_not_wait_for_the_database_is_reported(
+    imports: list[tuple[str, str]]
+) -> None:
+    # It would end as it starts whenever the database is out of reach, and use up
+    # the few starts it is given on an outage nobody has to mend.
+    Scenario() \
+        .given(a_graph := _a_graph_with(*imports)) \
+        .when(lambda: the_processes_not_waiting_for_the_database(a_graph, waiting_for_none=())) \
+        .then(the_answer_was(["relay"]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("imports", [
+    pytest.param([("apps.relay", "postgres"), ("apps.relay", A_SHARED_START)], id="it-waits"),
+    pytest.param([("apps.worker.process", "postgres"), ("apps.worker.assembling", "postgres"),
+                  ("apps.worker.assembling", A_SHARED_START)],
+                 id="one-module-of-its-root-waits-for-all"),
+    pytest.param([("apps.relay", "core")], id="it-reaches-no-database"),
+    # The wait itself names the database's failure, and is no process.
+    pytest.param([(A_SHARED_START, "postgres")], id="the-shared-wait"),
+    pytest.param([("web_app.app", "postgres")], id="a-library")
+])
+def test_a_process_that_waits_or_has_nothing_to_wait_for_passes(
+    imports: list[tuple[str, str]]
+) -> None:
+    Scenario() \
+        .given(a_graph := _a_graph_with(*imports)) \
+        .when(lambda: the_processes_not_waiting_for_the_database(a_graph, waiting_for_none=())) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+def test_a_process_listed_as_waiting_for_none_is_not_reported() -> None:
+    Scenario() \
+        .given(a_graph := _a_graph_with(("apps.schema", "postgres"))) \
+        .when(lambda: the_processes_not_waiting_for_the_database(
+            a_graph, waiting_for_none={"schema"})) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("imports", "stale"), [
+    pytest.param([("apps.schema", "postgres")], [], id="still-needed"),
+    pytest.param([("apps.schema", "postgres"), ("apps.schema", A_SHARED_START)], ["schema"],
+                 id="it-waits-now"),
+    pytest.param([("apps.schema", "core")], ["schema"], id="it-reaches-no-database"),
+    pytest.param([("apps.web", "core")], ["schema"], id="it-is-not-there")
+])
+def test_a_process_listed_as_waiting_for_none_that_needs_no_line_is_reported_stale(
+    imports: list[tuple[str, str]], stale: list[str]
+) -> None:
+    Scenario() \
+        .given(a_graph := _a_graph_with(*imports)) \
+        .when(lambda: the_stale_waits_for_none(a_graph, waiting_for_none={"schema"})) \
+        .then(the_answer_was(stale))
 
 
 # The two tiers' roots, which choose one platform's two sides apart, and that
