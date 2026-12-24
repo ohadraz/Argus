@@ -30,43 +30,41 @@ may: import-linter never sees a suite, which is not in `root_packages`. No
 environment variable may be declared by two settings classes - refused, with a
 name the guard cannot work out - since which one a deployment sets is then a
 guess. No variable the configuration a deployment is written from names may go
-undeclared by every settings class, unless listed with what reads it instead -
-reported, not yet refused - since a misspelt one is silently ignored. No file may
-name another package's module by its path unless the module is listed as a door,
-nor may a door stand that nobody goes through, which import-linter would hold
-wrongly, reading a function a package offers by its module's name as the module.
-No package may lack an entry in the workspace map, nor an entry its package. No
-module but the worker may catch a lost run by name, none may catch everything
-and keep it unless it is listed with who raises it instead, and none may catch
-every failure inside a block that holds a connection - reported, not yet
-refused - since each is a walk going on for a run another claim holds. No module
-may keep a process's loop inside such a block, itself or by a function of its own
-that does, since an outage there is counted as a fault. No parameter may default
-to a function that does nothing, nor be given a default by a port unless it is
-listed with what takes its place - reported, not yet refused - since each is
-something a caller forgets with nothing said. Nor may a
-root, or what chooses its adapters, make a `functools.partial` - reported, not yet
-refused - since mypy says nothing of an argument missing inside one. No
-process's root may import a workspace package its process does not install,
-which is an extra of `apps` - something import-linter cannot read at all. And
-five that keep a vendor one adapter and one line that chooses it, reported, not
-yet refused: no process may run, through what roots share (`apps.adapters` and
-`apps.starting`, which are no process), a package it does not install; no two
-vendors may be chosen for one port, but for one listed as heard from several; no
-adapter may be named for a vendor the guard does not list, but for those that
-read the watched service; no root may name a vendor but those listed as its alone
-to build; and nothing roots share may read the environment. And no process may
-reach the database without the shared wait for one out of reach as it starts, but
-for the job that runs once - reported, not yet refused. And five keep a vendor's
-client with its adapter, reported, not yet refused: a process that runs an adapter
-names the extra its package keeps the client in; no other module of that package
-imports the client; the extra names nothing the package installs without it, nor
-anything the adapter does not import; each of the package's own dependencies, the
-kernel aside, is imported behind its front door; and a package that holds an
-adapter, and is not named for its vendor, keeps a port. Their failure is silent,
-like every guard's: a rule that stopped matching passes every build while the
-import it was written against comes back. So each case builds the graph or the
-source it is about, and asks the rule what it makes of it.
+undeclared by every settings class, unless listed with what reads it instead,
+since a misspelt one is silently ignored. No file may name another package's
+module by its path unless the module is listed as a door, nor may a door stand
+that nobody goes through, which import-linter would hold wrongly, reading a
+function a package offers by its module's name as the module. No package may
+lack an entry in the workspace map, nor an entry its package. No module but the
+worker may catch a lost run by name, none may catch everything and keep it
+unless it is listed with who raises it instead, and none may catch every failure
+inside a block that holds a connection, since each is a walk going on for a run
+another claim holds. No module may keep a process's loop inside such a block,
+itself or by a function of its own that does, since an outage there is counted
+as a fault. No parameter may default to a function that does nothing, nor be
+given a default by a port unless it is listed with what takes its place, since
+each is something a caller forgets with nothing said. Nor may a root, or what
+chooses its adapters, make a `functools.partial`, since mypy says nothing of an
+argument missing inside one. No process's root may import a workspace package
+its process does not install, which is an extra of `apps` - something
+import-linter cannot read at all. And five that keep a vendor one adapter and
+one line that chooses it: no process may run, through what roots share
+(`apps.adapters` and `apps.starting`, which are no process), a package it does
+not install; no two vendors may be chosen for one port, but for one listed as
+heard from several; no adapter may be named for a vendor the guard does not
+list, but for those that read the watched service; no root may name a vendor but
+those listed as its alone to build; and nothing roots share may read the
+environment. And no process may reach the database without the shared wait for
+one out of reach as it starts, but for the job that runs once. And five keep a
+vendor's client with its adapter: a process that runs an adapter names the extra
+its package keeps the client in; no other module of that package imports the
+client; the extra names nothing the package installs without it, nor anything
+the adapter does not import; each of the package's own dependencies, the kernel
+aside, is imported behind its front door; and a package that holds an adapter,
+and is not named for its vendor, keeps a port. Their failure is silent, like
+every guard's: a rule that stopped matching passes every build while the import
+it was written against comes back. So each case builds the graph or the source
+it is about, and asks the rule what it makes of it.
 
 Built by hand rather than read from the workspace, because the cases are about
 imports the workspace must not have.

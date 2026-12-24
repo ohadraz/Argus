@@ -789,7 +789,10 @@ def guard_layering(session: nox.Session) -> None:
     alone - a contract would see a third party only with a setting that is
     global. And it holds who makes an admission - the walk, the worker's root
     and the policy itself, and nobody else - and each process's root to the workspace
-    packages its own extra of `apps` installs, which no contract can read.
+    packages its own extra of `apps` installs, which no contract can read. And it
+    holds a vendor's client to the extra its adapter's package keeps it in, named
+    by every process that runs the adapter - and a package that holds an adapter to
+    keeping its port, which is how that rule knows it.
 
     A guard rather than a note in `CLAUDE.md`, because the note was there while
     `incident_record` depended on an agent - a documented invariant nothing

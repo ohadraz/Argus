@@ -65,18 +65,17 @@ that installing the web process installs no agent - and import-linter cannot
 read an extra. So every module under `apps.<process>` imports only the
 workspace packages that extra, or the package's own dependencies, name.
 
-And it reports, and does not yet refuse, a vendor's client installed past its
-adapter. A port's package installs none: what an adapter is written in is an
-extra of that package, named for the vendor as the adapter is
-(`argus-code_host[github]`). A process that builds an adapter, or runs the module
-that chooses it, names that extra - one that names the package alone starts in the
-workspace, where another process's extra brings the client, and fails in its own
-image. And what such an extra installs is imported by its adapter, by no other
-module of the package, and is not among the package's own dependencies too. Nor
-is a client left there with no extra to hold it: each of its own dependencies,
-the kernel aside, is imported by something its front door reaches. All of it is
-asked of the packages that keep a module `port`, so a package that holds an
-adapter and is not named for its vendor keeps one.
+And it refuses a vendor's client installed past its adapter. A port's package
+installs none: what an adapter is written in is an extra of that package, named
+for the vendor as the adapter is (`argus-code_host[github]`). A process that
+builds an adapter, or runs the module that chooses it, names that extra - one that
+names the package alone starts in the workspace, where another process's extra
+brings the client, and fails in its own image. And what such an extra installs is
+imported by its adapter, by no other module of the package, and is not among the
+package's own dependencies too. Nor is a client left there with no extra to hold
+it: each of its own dependencies, the kernel aside, is imported by something its
+front door reaches. All of it is asked of the packages that keep a module `port`,
+so a package that holds an adapter and is not named for its vendor keeps one.
 
 And it holds that a vendor is one adapter and one line that chooses it. An
 adapter that several roots build is chosen in `apps.adapters`, which is no
@@ -3090,13 +3089,13 @@ def _every_root_imports_what_its_process_installs(graph: ImportGraph) -> None:
 
 
 def _each_client_is_installed_with_its_adapter(graph: ImportGraph) -> None:
-    """Reports, and does not yet refuse, a vendor's client installed past its
-    adapter: a process that runs an adapter and does not name its extra, a module
-    of a port's package that imports another adapter's client, an extra naming
-    what its package installs anyway or its adapter does not import, and a client
-    among the package's own dependencies. And a package that holds an adapter and
-    keeps no port, which none of those would see, and an allowance for one that
-    nothing needs any more."""
+    """Refuses a vendor's client installed past its adapter: a process that runs an
+    adapter and does not name its extra, a module of a port's package that imports
+    another adapter's client, an extra naming what its package installs anyway or
+    its adapter does not import, and a client among the package's own dependencies.
+    And a package that holds an adapter and keeps no port, which none of those would
+    see, and an allowance for one that nothing needs any more. All of them are said
+    before any ends the run, since one client misplaced is often two of them."""
     with APPS_CONFIGURATION.open("rb") as configuration:
         installed = the_extras_each_process_installs(tomllib.load(configuration))
 
@@ -3113,8 +3112,7 @@ def _each_client_is_installed_with_its_adapter(graph: ImportGraph) -> None:
 
     if without:
         print(
-            "reported, not yet refused - these processes run an adapter and do not "
-            "install its client:\n"
+            "these processes run an adapter and do not install its client:\n"
             + "\n".join(f"  {root} -> {importer} -> {WORKSPACE_DISTRIBUTION}{extra}"
                         for root, importer, extra in without)
             + f"\nName the package with that extra in the process's own, in "
@@ -3124,8 +3122,7 @@ def _each_client_is_installed_with_its_adapter(graph: ImportGraph) -> None:
 
     if past:
         print(
-            "reported, not yet refused - these import a client that only another "
-            "module's extra installs:\n"
+            "these import a client that only another module's extra installs:\n"
             + "\n".join(f"  {module} -> {client}" for module, client in past)
             + "\nMove what needs the client into its adapter, or name it in the package's "
               "own dependencies if the port itself is written in it.",
@@ -3134,8 +3131,8 @@ def _each_client_is_installed_with_its_adapter(graph: ImportGraph) -> None:
 
     if idle:
         print(
-            "reported, not yet refused - these extras name what their package installs "
-            "without them, or what their adapter does not import:\n"
+            "these extras name what their package installs without them, or what their "
+            "adapter does not import:\n"
             + "\n".join(f"  {extra} -> {client}" for extra, client in idle)
             + "\nName it once: in the extra where the adapter alone imports it, in the "
               "package's dependencies where another module does.",
@@ -3144,8 +3141,8 @@ def _each_client_is_installed_with_its_adapter(graph: ImportGraph) -> None:
 
     if with_the_port:
         print(
-            "reported, not yet refused - these packages install with their port what "
-            "nothing their front door reaches imports:\n"
+            "these packages install with their port what nothing their front door reaches "
+            "imports:\n"
             + "\n".join(f"  {package} -> {client}" for package, client in with_the_port)
             + "\nMove it into the extra named for the adapter that imports it, or take it out "
               "where nothing does.",
@@ -3154,8 +3151,8 @@ def _each_client_is_installed_with_its_adapter(graph: ImportGraph) -> None:
 
     if portless:
         print(
-            "reported, not yet refused - these packages hold an adapter, are not named for "
-            f"its vendor and keep no module `{PORT}`:\n"
+            "these packages hold an adapter, are not named for its vendor and keep no "
+            f"module `{PORT}`:\n"
             + "\n".join(f"  {package}" for package in portless)
             + f"\nKeep the port the adapter answers in `<package>.{PORT}`, or say in "
               "`WITHOUT_A_PORT` in scripts/guard_layering.py what it answers instead.",
@@ -3164,12 +3161,14 @@ def _each_client_is_installed_with_its_adapter(graph: ImportGraph) -> None:
 
     if portless_stale:
         print(
-            "reported, not yet refused - these packages may hold an adapter and no port, and "
-            "need not:\n"
+            "these packages may hold an adapter and no port, and need not:\n"
             + "\n".join(f"  {package}" for package in portless_stale)
             + "\nTake them out of `WITHOUT_A_PORT` in scripts/guard_layering.py.",
             file=sys.stderr
         )
+
+    if any((without, past, idle, with_the_port, portless, portless_stale)):
+        sys.exit(1)
 
 
 def _the_port_packages() -> dict[str, dict[str, Any]]:
@@ -4894,13 +4893,13 @@ def main() -> None:
     two third parties alone, the walk reaches no unfenced store, only the walk
     admits, only the write tier writes, every root imports what its process
     installs, each vendor's client is installed with its adapter alone and each
-    package that holds an adapter keeps its port - reported, not yet refused -
-    only a root reads the environment and every environment variable
-    is declared by one settings class alone, by a name it can work out, nothing
-    takes a lost run for a failure, every variable the configuration names is
-    declared by a settings class, no caller can forget what it should hand over,
-    each adapter is chosen in one place, every process that reaches the database
-    waits for it and every root asks for the clock first - then runs every contract.
+    package that holds an adapter keeps its port, only a root reads the environment
+    and every environment variable is declared by one settings class alone, by a name
+    it can work out, nothing takes a lost run for a failure, every variable the
+    configuration names is declared by a settings class, no caller can forget what it
+    should hand over, each adapter is chosen in one place, every process that reaches
+    the database waits for it and every root asks for the clock first - then runs
+    every contract.
 
     Those are checked before import-linter rather than after, because
     import-linter exits the process with its own status and anything after it
