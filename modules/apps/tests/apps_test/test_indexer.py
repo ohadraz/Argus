@@ -12,12 +12,13 @@ from contextlib import nullcontext
 from unittest.mock import Mock, sentinel
 
 import pytest
-from apps.indexer import keep_catching_up, the_pool_to_start_with
+from apps.indexer import keep_catching_up, the_pool_to_start_with, why_no_index_is_kept
 from argus_testkit import (
     Kept,
     Scenario,
     all_of,
     an_error_was_raised,
+    as_handed,
     attempting,
     dont_care_sleep,
     nothing_was_collected,
@@ -31,6 +32,7 @@ from core.vector_store import (
     VectorStoreUnreadable,
 )
 from postgres import StoreUnavailable
+from target_repository import CodeSearch, DeclaredRepository, RepositorySettings
 
 from apps_test.framework.passes import (
     A_REFUSAL,
@@ -39,6 +41,12 @@ from apps_test.framework.passes import (
     TheCaseIsOver,
     passes_that_fail_with,
 )
+
+A_DECLARED_REPOSITORY = DeclaredRepository(service="dont-care",
+                                           repository="dont-care/dont-care",
+                                           deployed_branch="dont-care",
+                                           source_paths=(),
+                                           test_files=("test_*.py",))
 
 
 @pytest.mark.unit
@@ -100,6 +108,25 @@ def test_the_index_catch_up_that_goes_on_waits_for_a_database_out_of_reach() -> 
             the_answer_was(a_pool),
             these_were_collected(waited, [some_pause])
         ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("code_search", "declared", "why_none"), [
+    pytest.param(CodeSearch.BOTH, (A_DECLARED_REPOSITORY,), None, id="kept"),
+    pytest.param(CodeSearch.GREP, (A_DECLARED_REPOSITORY,), "the code is searched by grep alone",
+                 id="nobody-reads-one"),
+    pytest.param(CodeSearch.BOTH, (), "no repository is declared", id="nothing-to-index")
+])
+def test_an_index_is_kept_where_one_is_read_and_there_is_something_to_index(
+    code_search: CodeSearch, declared: tuple[DeclaredRepository, ...], why_none: str | None
+) -> None:
+    # Started all the same, it would hold a model in memory to go over nothing on
+    # every pass, having said it was catching up.
+    Scenario() \
+        .given(settings := as_handed(RepositorySettings)(target_repositories=declared,
+                                                         code_search=code_search)) \
+        .when(lambda: why_no_index_is_kept(settings)) \
+        .then(the_answer_was(why_none))
 
 
 @pytest.mark.unit

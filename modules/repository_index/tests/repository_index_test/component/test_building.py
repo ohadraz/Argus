@@ -23,12 +23,21 @@ difference is the retry - there is nothing else that remembers the work is owed.
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 from unittest.mock import create_autospec
 
 import psycopg
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting, calling
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    calling,
+    one_record_was_logged,
+)
 from code_host import CodeHostReads, RepositoryUnreadable
 from core.embedding import Embedder
 from repository_index.building import index_repository
@@ -47,7 +56,12 @@ from repository_index_test.framework.builders import (
 
 SOME_PATH = f"{SOME_DIRECTORY}/summary.py"
 ANOTHER_PATH = f"{SOME_DIRECTORY}/accounts.py"
-SOME_PATH_OUT_OF_SCOPE = "harness/scenarios.py"
+ANOTHER_DIRECTORY = "harness"
+SOME_PATH_OUT_OF_SCOPE = f"{ANOTHER_DIRECTORY}/scenarios.py"
+A_MISSPELLED_DIRECTORY = "src/shpo"
+# What a pass says of a directory named as the service's that no file is in,
+# mirrored from `building`.
+NO_FILE_IN_A_DIRECTORY = "no file to index in a directory named as the service's"
 SOME_SHA = "9abaec7"
 A_LATER_SHA = "cbe7bc3"
 SOME_SOURCE = "def summary() -> None:\n    return None\n"
@@ -231,6 +245,96 @@ def test_a_whole_pass_forgets_a_file_the_source_no_longer_has(
 
 
 @pytest.mark.component
+@pytest.mark.parametrize(("declared", "holding_nothing"), [
+    pytest.param((A_MISSPELLED_DIRECTORY,), (A_MISSPELLED_DIRECTORY,), id="the-only-one"),
+    pytest.param((SOME_DIRECTORY, A_MISSPELLED_DIRECTORY, ANOTHER_DIRECTORY),
+                 (A_MISSPELLED_DIRECTORY,), id="one-among-others")
+])
+def test_a_directory_no_file_is_in_is_said(
+    store: QdrantIndex, records: psycopg.Connection, caplog: pytest.LogCaptureFixture,
+    declared: tuple[str, ...], holding_nothing: tuple[str, ...]
+) -> None:
+    # Nothing refuses a misspelled directory, and the index built without it is
+    # recorded as current: every search answers as though the code were not there.
+    # Among others that are right it still answers, and looks the more whole for it.
+    some_files = {SOME_PATH: SOME_SOURCE, SOME_PATH_OUT_OF_SCOPE: ANOTHER_SOURCE}
+
+    Scenario() \
+        .when(lambda: _indexed(store, records, some_files, declared=declared)) \
+        .then(
+            one_record_was_logged(caplog, "repository_index.building", logging.WARNING,
+                                  NO_FILE_IN_A_DIRECTORY,
+                                  values={"repository": SOME_REPOSITORY,
+                                          "source_paths": declared,
+                                          "holding_nothing": holding_nothing,
+                                          "to_sha": SOME_SHA})
+        )
+
+
+@pytest.mark.component
+def test_a_directory_a_push_emptied_is_said_by_the_pass_over_what_changed(
+    store: QdrantIndex, records: psycopg.Connection, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Renamed, and the declaration not told. This pass forgets every passage there
+    # was, and a deployment that is running may not make a whole one again.
+    the_path_it_moved_to = f"{ANOTHER_DIRECTORY}/summary.py"
+
+    Scenario() \
+        .given(
+            calling(lambda: _indexed(store, records, {SOME_PATH: SOME_SOURCE}))
+        ) \
+        .when(
+            lambda: _indexed(store, records, {the_path_it_moved_to: SOME_SOURCE},
+                             sha=A_LATER_SHA, paths=[SOME_PATH, the_path_it_moved_to])
+        ) \
+        .then(
+            one_record_was_logged(caplog, "repository_index.building", logging.WARNING,
+                                  NO_FILE_IN_A_DIRECTORY,
+                                  values={"holding_nothing": (SOME_DIRECTORY,),
+                                          "to_sha": A_LATER_SHA})
+        )
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("declared", [
+    pytest.param((SOME_DIRECTORY,), id="a-file-in-each"),
+    # The whole repository is the service, so there is no directory to be wrong.
+    pytest.param((), id="none-declared")
+])
+def test_nothing_is_said_where_no_directory_holds_nothing(
+    store: QdrantIndex, records: psycopg.Connection, caplog: pytest.LogCaptureFixture,
+    declared: tuple[str, ...]
+) -> None:
+    Scenario() \
+        .when(lambda: _indexed(store, records, {SOME_PATH: SOME_SOURCE}, declared=declared)) \
+        .then(_no_directory_was_said_to_hold_nothing(caplog))
+
+
+@pytest.mark.component
+def test_a_pass_that_failed_says_nothing_of_a_directory_that_holds_nothing(
+    store: QdrantIndex, records: psycopg.Connection, caplog: pytest.LogCaptureFixture
+) -> None:
+    # It is made again every interval until it succeeds, and would say it each time.
+    an_embedder_that_fails = create_autospec(Embedder, instance=True,
+                                             side_effect=RuntimeError("out of memory"))
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: _indexed(store, records, {SOME_PATH: SOME_SOURCE},
+                                 embed=an_embedder_that_fails,
+                                 declared=(SOME_DIRECTORY, A_MISSPELLED_DIRECTORY))
+            )
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(RuntimeError),
+                _no_directory_was_said_to_hold_nothing(caplog)
+            )
+        )
+
+
+@pytest.mark.component
 def test_a_repository_that_could_not_be_read_does_not_move_the_mark(
     store: QdrantIndex, records: psycopg.Connection
 ) -> None:
@@ -261,7 +365,9 @@ def _indexed(store: QdrantIndex,
              sha: str = SOME_SHA,
              paths: list[str] | None = None,
              embed: Any = None,
-             *, unreadable: bool = False) -> None:
+             *,
+             declared: tuple[str, ...] = (SOME_DIRECTORY,),
+             unreadable: bool = False) -> None:
     """One pass, with the source handed over rather than fetched.
 
     The code host is the seam: fetching an archive belongs to its adapter and is
@@ -271,7 +377,7 @@ def _indexed(store: QdrantIndex,
     index_repository(
         sha,
         settings=some_build_settings(),
-        repository=a_repository(),
+        repository=a_repository(source_paths=declared),
         work=records,
         store=store,
         embed=embed or _an_embedder(),
@@ -397,6 +503,22 @@ def _the_recorded_commit_is(records: psycopg.Connection,
         return True
 
     return the_recorded_commit_is
+
+
+def _no_directory_was_said_to_hold_nothing(caplog: pytest.LogCaptureFixture
+                                           ) -> Assertion[object]:
+    def no_directory_was_said_to_hold_nothing(_: object) -> bool:
+        said = [record.__dict__.get("holding_nothing") for record in caplog.records
+                if record.getMessage() == NO_FILE_IN_A_DIRECTORY]
+
+        if said:
+            raise AssertionError(
+                f"Expected no directory said to hold nothing, and those said were {said}."
+            )
+
+        return True
+
+    return no_directory_was_said_to_hold_nothing
 
 
 def _the_embedder_was_never_called(embed: Any) -> Assertion[object]:

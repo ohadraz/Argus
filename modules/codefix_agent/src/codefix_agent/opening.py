@@ -25,7 +25,7 @@ from core import to_iso
 from investigation_contract import FailureMode, Hypothesis
 from mitigation_contract import WhatArgusDid
 from narration import what_was_done
-from target_repository import CodeSearch
+from target_repository import DECLARED_IN, CodeSearch, TargetRepository
 
 from codefix_agent.naming import files_named_in
 from codefix_agent.prompting import SUBMIT_TOOL_NAME
@@ -57,6 +57,17 @@ _WHAT_ARGUS_DID: Final = (
 )
 
 
+class NoFileInScope(Exception):
+    """The repository was listed, and no file of it is in a directory named as the
+    service's.
+
+    Raised before any model is asked. Every search and listing it could make would
+    answer nothing, and it would conclude from that, at the price of a whole fix,
+    that the service has no code at fault. What is wrong is the declaration - a
+    directory misspelled, or renamed since - so the message names it.
+    """
+
+
 def what_it_concluded(hypothesis: Hypothesis | None) -> str:
     """The finding in a sentence, or that there was none.
 
@@ -85,7 +96,7 @@ def the_opening_message(hypothesis: Hypothesis | None,
                         done: Sequence[WhatArgusDid],
                         *,
                         service: str,
-                        branch: str,
+                        repository: TargetRepository,
                         read_at: str,
                         deployed: str | None,
                         holds_what_ran: bool | None) -> str:
@@ -100,11 +111,14 @@ def the_opening_message(hypothesis: Hypothesis | None,
     The repository is listed once, at `read_at` - the commit every read of the
     fix is made at - for the two paragraphs that read it: the files the
     evidence names are checked against the same listing the model is handed.
-    The `branch` is named, and the commit is never said: what the
+    `repository`'s branch is named, and the commit is never said: what the
     model is told reads the same whichever commit of the branch it reads. Nor is
     `service`, which only says whose repository is listed.
+
+    Raises `NoFileInScope` where the listing says no file is in the directories
+    `repository` names as the service's.
     """
-    listing = _the_listing(read_at, list_files, service=service)
+    listing = _the_listing(read_at, list_files, repository, service=service)
 
     return "\n".join([
         "An incident has been investigated. Your job is to find what in this "
@@ -117,7 +131,8 @@ def the_opening_message(hypothesis: Hypothesis | None,
         *_and_what_it_already_wrote(hypothesis),
         *_and_what_people_wrote(leads, done),
         *_what_the_repository_holds(listing),
-        *_whether_it_contains_what_ran(branch, deployed, holds_what_ran=holds_what_ran),
+        *_whether_it_contains_what_ran(repository.deployed_branch, deployed,
+                                       holds_what_ran=holds_what_ran),
         *_what_is_known_about_the_index(code_search, read_at, index_notice, service=service),
         "",
         f"{_how_to_start_looking(code_search)} Then call {SUBMIT_TOOL_NAME} with "
@@ -343,7 +358,11 @@ def _missing(name: str, names: str) -> str:
     return f"The evidence {names} {name}, which the repository does not hold at this commit."
 
 
-def _the_listing(read_at: str, list_files: FileLister, *, service: str) -> list[str]:
+def _the_listing(read_at: str,
+                 list_files: FileLister,
+                 repository: TargetRepository,
+                 *,
+                 service: str) -> list[str]:
     """Every path in the repository at `read_at` - or none, where it could not
     be listed.
 
@@ -354,13 +373,27 @@ def _the_listing(read_at: str, list_files: FileLister, *, service: str) -> list[
     could be proposed". So a raise here would spend the whole attempt on one
     flaky call, where the same failure a turn later costs a single tool result
     and a model that reads it.
+
+    A listing that was fetched and is empty is no such failure where the
+    repository's directories are named (`NoFileInScope`): asking again answers the
+    same. Decided here rather than refused by the listing itself, whose refusal
+    would arrive as any failed call does. And only of the commit the fix is written
+    against: at the revision that ran, a directory nothing is in yet is one the
+    branch has gained since, which the model is told.
     """
     try:
-        return list_files(read_at, service=service)
+        listing = list_files(read_at, service=service)
     except Exception:
         logger.warning("repository could not be listed", exc_info=True)
 
         return []
+
+    if repository.source_paths and not listing:
+        raise NoFileInScope(f"{DECLARED_IN} says {service} is in "
+                            f"{', '.join(repository.source_paths)} of {repository.name}, "
+                            f"and no file of that repository is there")
+
+    return listing
 
 
 def _what_the_repository_holds(listing: Sequence[str]) -> list[str]:

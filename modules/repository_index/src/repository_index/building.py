@@ -18,6 +18,7 @@ remembers the work is owed.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Iterable, Mapping
 
 from code_host import CodeHostReads
@@ -26,12 +27,15 @@ from core.embedding import Embedder, Fits, collection_for
 from core.vector_store import VectorIndex
 from postgres import UnitOfWork
 from pydantic import Field
-from target_repository import TargetRepository
+from target_repository import TargetRepository, belongs_to_the_service
 
+from repository_index.catching_up import whose_index
 from repository_index.indexing import Candidate, candidates_for, points_of
 from repository_index.recipe import built_with
 from repository_index.records import record_indexed
 from repository_index.store import forget, ids_held_for, paths_held, store_points
+
+logger = logging.getLogger(__name__)
 
 
 class IndexSettings(DeclaredSettings):
@@ -151,6 +155,9 @@ def index_repository(sha: str,
     fetched leaves the mark where it was, so the next pass finds the same work
     waiting - where swallowing it would record an index as current over
     passages nobody updated.
+
+    Warns, once the commit is recorded, of a directory named as the service's that
+    holds no file (`_warn_of_directories_holding_nothing`).
     """
     source = code.source_at(sha, repository=repository.name)
 
@@ -159,6 +166,37 @@ def index_repository(sha: str,
                                    embed, fits)
 
     record_indexed(work, repository.name, sha, settings.recipe(repository))
+    _warn_of_directories_holding_nothing(source, repository, sha)
+
+
+def _warn_of_directories_holding_nothing(source: Mapping[str, str],
+                                         repository: TargetRepository,
+                                         sha: str) -> None:
+    """Says which of the directories named as the service's no file of `source` is in.
+
+    A misspelled directory is one a repository could have, so nothing refuses it
+    where the process starts. The index is built without it and recorded as current,
+    and every search answers as though the code in it did not exist.
+
+    Each directory is asked about by itself: one misspelled among several leaves an
+    index that answers from the others, which looks more like a whole one than an
+    empty index does. And on every pass, whichever files it considered: `source` is
+    the whole repository either way, and a directory renamed by a push is met by a
+    pass told only what changed.
+
+    Said after the commit is recorded, so once for each commit indexed. The next pass
+    finds nothing to do and never reaches here, and one that fails is made again
+    every interval without saying this each time.
+    """
+    holding_nothing = tuple(
+        directory for directory in repository.source_paths
+        if not any(belongs_to_the_service(path, (directory,)) for path in source)
+    )
+
+    if holding_nothing:
+        logger.warning("no file to index in a directory named as the service's",
+                       extra={**whose_index(repository), "holding_nothing": holding_nothing,
+                              "to_sha": sha})
 
 
 def _every_path_in(source: Mapping[str, str], store: VectorIndex) -> list[str]:

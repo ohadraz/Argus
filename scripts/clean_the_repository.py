@@ -36,6 +36,7 @@ from typing import Any, Final
 
 import httpx2
 from code_host.github import GitHubSettings, write_headers_for
+from pydantic import ValidationError
 from target_repository import RepositorySettings
 
 # What Argus names a branch it cuts, and the only thing this deletes. Kept in
@@ -69,9 +70,16 @@ def main() -> int:
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(errors="backslashreplace")
 
-    settings = GitHubSettings()
-    # Each once: a repository that holds two services is declared twice.
-    names = sorted({declared.name for declared in RepositorySettings().repositories})
+    try:
+        settings = GitHubSettings()
+        # Each once: a repository that holds two services is declared twice.
+        names = sorted({declared.name for declared in RepositorySettings().repositories})
+    except ValueError as refused:
+        # Settings that are missing, retired or misspelled, whichever class refused
+        # them.
+        print(f"nothing cleaned, the settings were refused - {_why(refused)}")
+
+        return 0
 
     if not names or not settings.github_token:
         print("no repository configured - nothing to clean")
@@ -82,6 +90,18 @@ def main() -> int:
         _clean(name, settings)
 
     return 0
+
+
+def _why(refused: ValueError) -> str:
+    """What the settings were refused for, and never what they held: pydantic's own
+    message quotes its input, the tokens among it."""
+    if not isinstance(refused, ValidationError):
+        return str(refused)
+
+    return "; ".join(
+        ": ".join(filter(None, (".".join(str(part) for part in problem["loc"]), problem["msg"])))
+        for problem in refused.errors(include_url=False, include_input=False)
+    )
 
 
 def _clean(repository: str, settings: GitHubSettings) -> None:

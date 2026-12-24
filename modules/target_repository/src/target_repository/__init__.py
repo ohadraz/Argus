@@ -19,6 +19,7 @@ from target_repository.code_search import (
     CodeSearch,
 )
 from target_repository.repository import (
+    DECLARED_IN,
     NoRepositoryDeclared,
     RepositoryOf,
     TargetRepository,
@@ -39,6 +40,7 @@ from target_repository.suite_naming import (
 )
 
 __all__ = [
+    "DECLARED_IN",
     "PYTEST_COLLECTS",
     "CodeSearch",
     "DeclaredRepository",

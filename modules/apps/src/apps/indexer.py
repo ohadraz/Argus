@@ -88,14 +88,13 @@ def main(argv: list[str] | None = None) -> None:
     # nothing says so in this run's logs as well as on the console.
     with start_telemetry(TelemetrySettings(), _SERVICE,
                          also=to_the_trace_backend(TraceBackendSettings())):
-        # Before a pool, a store or a model. A deployment searching by grep
-        # alone has no reader for any of this, and an index built for nobody
-        # costs a repository download and an ONNX runtime to sit unread.
-        # It exits rather than building one nobody can search: the read tier
-        # registers no tool for it, so every passage embedded here would be
-        # embedded for no caller.
-        if not repository_settings.code_search.keeps_an_index:
-            logger.info("no index kept", extra={"code_search": repository_settings.code_search})
+        # Before a pool, a store or a model, none of which an index nobody
+        # keeps has a use for.
+        why_none = why_no_index_is_kept(repository_settings)
+
+        if why_none is not None:
+            logger.info("no index kept",
+                        extra={"why": why_none, "code_search": repository_settings.code_search})
 
             return
 
@@ -162,6 +161,24 @@ def main(argv: list[str] | None = None) -> None:
             # Before the first pass and not by it, so that no pass can fail of it.
             the_model_once_it_loads(model, pause=pause)
             keep_catching_up(catch_up_once, pause=pause)
+
+
+def why_no_index_is_kept(settings: RepositorySettings) -> str | None:
+    """Why this deployment keeps no index, or `None` where it keeps one.
+
+    A deployment searching by grep alone has no reader for an index: the read tier
+    registers no tool for it, so every passage embedded would be embedded for no
+    caller, at the cost of a repository download and an ONNX runtime. One that
+    declares no repository has nothing to index, and would hold a model in memory to
+    go over nothing on every pass, having said it was catching up.
+    """
+    if not settings.code_search.keeps_an_index:
+        return "the code is searched by grep alone"
+
+    if not settings.repositories:
+        return "no repository is declared"
+
+    return None
 
 
 def the_pool_to_start_with(opens: Callable[[], Pool],

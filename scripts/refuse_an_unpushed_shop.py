@@ -31,9 +31,12 @@ checkout mounted into a container needs:
 
 The checkout defaults to the Target Service's beside this repository. The
 branch is the one `TARGET_REPOSITORIES` says is deployed of the checkout's own
-repository, or `main` where the environment does not name it. Exits 0 when the two agree, and 1 with
-the reason on stderr when they do not. The standard library only, so it runs
-wherever there is a Python and a git.
+repository - as the environment has it, or this repository's `.env` where the
+environment has none, which is where Argus's own processes find it under nox. A
+declaration that cannot be read, or that does not name the checkout's repository, is
+refused: Code-Fix would then read another repository than the one staged, or none.
+Exits 0 when the two agree, and 1 with the reason on stderr when they do not. The
+standard library only, so it runs wherever there is a Python and a git.
 """
 
 from __future__ import annotations
@@ -43,13 +46,12 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Final
 
-# The Target Service's own checkout, beside this one, and the branch a
-# deployment runs.
+# The Target Service's own checkout, beside this one.
 THE_TARGET_SERVICE_REPOSITORY: Final = "Argus-Demo-Target-App"
-THE_DEPLOYED_BRANCH: Final = "main"
 
 # Where a deployment declares its repositories, and the two keys of an entry read
 # here (`target_repository.DeclaredRepository`, spelled out because this runs where
@@ -57,6 +59,11 @@ THE_DEPLOYED_BRANCH: Final = "main"
 _DECLARED_IN: Final = "TARGET_REPOSITORIES"
 _REPOSITORY_KEY: Final = "repository"
 _BRANCH_KEY: Final = "deployed_branch"
+
+# Where a developer's machine keeps the declaration. Not there in the container the
+# paid compose demo runs this in, which is handed the file's settings as its
+# environment.
+_THE_ENV_FILE: Final = Path(__file__).resolve().parent.parent / ".env"
 
 # A GitHub remote spelled for SSH (`git@github.com:owner/repo.git`), and the
 # HTTPS address of the same repository.
@@ -88,16 +95,68 @@ def over_https(remote: str) -> str:
     return _GITHUB_OVER_HTTPS.format(path=matched["path"]) if matched else remote
 
 
+def what_is_declared(environment: Mapping[str, str], env_file: Path) -> str:
+    """The declaration as `environment` has it or, where it has none, as `env_file`
+    does - the order Argus's own settings are read in. Empty where neither has it."""
+    if _DECLARED_IN in environment:
+        return environment[_DECLARED_IN]
+
+    if not env_file.is_file():
+        return ""
+
+    declared = ""
+
+    for line in env_file.read_text(encoding="utf-8").splitlines():
+        name, _, value = line.partition("=")
+
+        if name.strip() == _DECLARED_IN:
+            declared = value.strip()
+
+    quoted = len(declared) > 1 and declared[0] == declared[-1] and declared[0] in "'\""
+
+    return declared[1:-1] if quoted else declared
+
+
 def the_deployed_branch_of(remote: str, declared: str) -> str:
     """The branch `declared`, the repositories as a deployment declares them, says is
-    deployed of the repository at `remote` - or `main`, where it names no such one."""
-    here = over_https(remote).removesuffix("/").removesuffix(".git").casefold()
+    deployed of the repository at `remote`.
 
-    for entry in json.loads(declared or "[]"):
-        if here.endswith(f"/{entry[_REPOSITORY_KEY]}".casefold()):
-            return str(entry[_BRANCH_KEY])
+    Raises `Refused` where `declared` cannot be read, and where it does not name that
+    repository."""
+    here = remote.removesuffix("/").removesuffix(".git").casefold()
 
-    return THE_DEPLOYED_BRANCH
+    for name, branch in _each_declared(declared):
+        # After a slash, or the colon a remote spelled for SSH has there.
+        if here.endswith((f"/{name}".casefold(), f":{name}".casefold())):
+            return branch
+
+    raise Refused(
+        f"{_DECLARED_IN} has no entry for [{remote}], the repository this run stages "
+        f"the Target Service from, so Code-Fix would read another one or none. Declare "
+        f"it, in the environment or in [{_THE_ENV_FILE}]."
+    )
+
+
+def _each_declared(declared: str) -> list[tuple[str, str]]:
+    """Each repository declared and the branch deployed of it. Raises `Refused` for a
+    declaration that is not a JSON list of entries holding both."""
+    try:
+        entries = json.loads(declared or "[]")
+
+        if not isinstance(entries, list):
+            raise TypeError(f"it is no list but a {type(entries).__name__}")
+
+        return [(str(entry[_REPOSITORY_KEY]), str(entry[_BRANCH_KEY])) for entry in entries]
+    except KeyError as missing:
+        raise Refused(
+            f"{_DECLARED_IN} has an entry with no {missing}, so there is no telling "
+            f"which branch of the Target Service Code-Fix will read."
+        ) from missing
+    except (ValueError, TypeError) as unreadable:
+        raise Refused(
+            f"{_DECLARED_IN} is not a JSON list of repositories, so there is no telling "
+            f"which branch of the Target Service Code-Fix will read: {unreadable}."
+        ) from unreadable
 
 
 def refuse_an_unpushed(shop: Path, declared: str) -> None:
@@ -147,7 +206,7 @@ def main() -> int:
             else Path(__file__).resolve().parent.parent.parent / THE_TARGET_SERVICE_REPOSITORY)
 
     try:
-        refuse_an_unpushed(shop, os.environ.get(_DECLARED_IN, ""))
+        refuse_an_unpushed(shop, what_is_declared(os.environ, _THE_ENV_FILE))
     except Refused as refused:
         print(refused, file=sys.stderr)
 

@@ -23,11 +23,11 @@ from mitigation import MitigationSettings
 from postgres import connect_from_env
 from psycopg import sql
 from psycopg.errors import DeadlockDetected, LockNotAvailable
-from qdrant_client import QdrantClient
 from repository_index import IndexSettings
 from repository_index.records import get as the_index_recorded_for
 from target_repository import CodeSearch, RepositorySettings
 from vector_store_qdrant import QdrantSettings
+from vector_store_qdrant.indexing import a_client_for_filling_at
 
 from tests.e2e.framework.argus import INVESTIGATION_TIMEOUT_SECONDS, THE_INDEX_CATCHES_UP_SECONDS
 from tests.framework.repository import the_shops_repository
@@ -215,7 +215,7 @@ def long_term_memory_was_forgotten() -> None:
     """
     settings = IncidentMemorySettings()
 
-    store = QdrantClient(url=QdrantSettings().qdrant_url)
+    store = a_client_for_filling_at(QdrantSettings().qdrant_url)
 
     try:
         store.delete_collection(collection_for(settings.incident_memory_collection,

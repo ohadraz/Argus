@@ -697,7 +697,7 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
     shown = leads()
     opening = the_opening_message(
         hypothesis, code_search, index_notice, list_files, shown, done,
-        service=service, branch=repository.deployed_branch, read_at=read_at,
+        service=service, repository=repository, read_at=read_at,
         deployed=deployed, holds_what_ran=holds_what_ran
     )
     transcript: list[Exchange] = [Ask(text=opening)]

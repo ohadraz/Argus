@@ -54,6 +54,7 @@ from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting, calling
 from codefix_agent.budget import FixSettings
 from codefix_agent.judging import ExplanationJudge, ExplanationJudgeFor
+from codefix_agent.opening import NoFileInScope
 from codefix_agent.prompting import (
     ANSWER_FIELD,
     ANSWER_TOOL_NAME,
@@ -4074,6 +4075,78 @@ def test_a_service_argus_was_given_no_repository_for_is_not_looked_into() -> Non
 
 
 @pytest.mark.unit
+def test_no_model_is_asked_about_directories_that_hold_no_file() -> None:
+    # A misspelled directory is one a repository could have, so nothing refused it as
+    # the process started. Every search would answer nothing, and the model would
+    # conclude something from that, at the price of a whole fix. Word for word,
+    # because it is the reason a reader is given, and says what to correct.
+    some_name = "some-owner/payments"
+    some_directories = ("src/paymnets", "tests/paymnets")
+    repository = a_repository()
+    repository.list_files.return_value = []
+    model = a_model_that()
+    claim = _a_claim_standing_as_asked()
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: _a_code_fix(
+                    repository_of=_held_in(some_repository(name=some_name,
+                                                           source_paths=some_directories)),
+                    conversations=model.conversations,
+                    **repository.ports()
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                    **_asked_with(service=SOME_SERVICE, claim=claim)
+                )
+            )
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(NoFileInScope),
+                the_error_mentioned(
+                    f"TARGET_REPOSITORIES says {SOME_SERVICE} is in src/paymnets, tests/paymnets "
+                    f"of {some_name}, and no file of that repository is there"
+                ),
+                _the_model_was_never_asked(model),
+                _nothing_was_claimed(claim),
+                _no_branch_was_written(repository)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_directories_the_revision_that_ran_had_no_file_in_do_not_end_the_work() -> None:
+    # The branch has gained them since, which the model is told of each file it reads.
+    # It is the commit the fix is written against that has to hold them.
+    some_directory = SOME_PATH.rsplit("/", 1)[0]
+    repository = a_repository()
+    repository.list_files.side_effect = lambda ref, /, *, service: (
+        [] if ref == SOME_REVISION_THAT_RAN else [SOME_PATH])
+    model = a_model_that(asks_to_read(SOME_PATH),
+                         submits_a_fix_touching(SOME_PATH),
+                         answers_it_works_on_its_own())
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                repository_of=_held_in(some_repository(source_paths=(some_directory,))),
+                conversations=model.conversations,
+                **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(deployed=SOME_REVISION_THAT_RAN)
+            )
+        ) \
+        .then(
+            all_of(
+                _the_model_was_told(model, f"{SOME_DEPLOYED_BRANCH} has gained it since"),
+                _a_pull_request_was_opened(repository)
+            )
+        )
+
+
+@pytest.mark.unit
 def test_a_fix_claimed_before_its_repository_was_taken_away_is_still_written() -> None:
     # It was looked for, and written once: said not to have been, the incident would
     # deny a fix whose branch may be there already.
@@ -4281,6 +4354,18 @@ def _no_conversation_was_held(conversations: Mock) -> Assertion[Any]:
             raise AssertionError(
                 f"Expected the model never asked, a conversation was held: "
                 f"{conversations.call_args_list}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_model_was_never_asked(model: _Model) -> Assertion[Any]:
+    def assertion(_: Any) -> bool:
+        if model.transcripts:
+            raise AssertionError(
+                f"Expected the model never asked, and it was, {len(model.transcripts)} time(s)."
             )
 
         return True
@@ -5803,12 +5888,15 @@ def some_settings(max_tool_calls: int = 12,
 
 
 def some_repository(base_branch: str = SOME_DEPLOYED_BRANCH,
-                    named_by: tuple[str, ...] = PYTEST_COLLECTS) -> TargetRepository:
+                    named_by: tuple[str, ...] = PYTEST_COLLECTS,
+                    name: str = "dont-care/repository",
+                    source_paths: tuple[str, ...] = ()) -> TargetRepository:
     """The repository a service is held in, as a fix reads it: the branch it is cut
-    from (`a_configuration`) and what its test files are named by."""
-    return TargetRepository(name="dont-care/repository",
+    from (`a_configuration`), what its test files are named by, and which of its
+    directories are the service - none named, unless a case is about them."""
+    return TargetRepository(name=name,
                             deployed_branch=base_branch,
-                            source_paths=(),
+                            source_paths=source_paths,
                             suite_naming=SuiteNaming(named_by))
 
 
