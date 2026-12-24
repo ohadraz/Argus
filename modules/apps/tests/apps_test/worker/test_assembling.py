@@ -21,6 +21,7 @@ import logging
 from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import replace
+from functools import partial
 from typing import Any, cast
 from unittest.mock import MagicMock, call, create_autospec, sentinel
 
@@ -71,6 +72,7 @@ from postgres import (
 )
 from postmortem_writing import PostmortemWriter, judge_policy, postmortem_policy
 from read_mcp_client import ReadTier
+from target_repository import RepositorySettings
 from write_mcp_client import WriteTier
 
 from apps_test.framework.passes import THE_DATABASE_OUT_OF_REACH
@@ -123,7 +125,7 @@ def test_assembling_the_collaborators_opens_no_connection() -> None:
                               _a_write_tier_that_must_not_be_reached(),
                               None,
                               Holding(),
-                              settings=Configuration.read(as_handed),
+                              settings=_a_configuration(),
                               vendors=Vendors.read(as_handed),
                               models=_models_that_must_not_be_asked())) \
         .then(_every_collaborator_was_supplied())
@@ -144,7 +146,7 @@ def test_the_investigators_change_channel_asks_each_tier_for_the_history_it_keep
         .when(
             lambda: _the_changes_read_through(
                 against(_connections_that_must_not_be_opened(), read, write,
-                        None, Holding(), settings=Configuration.read(as_handed),
+                        None, Holding(), settings=_a_configuration(),
                         vendors=Vendors.read(as_handed), models=_models_that_must_not_be_asked())
             )
         ) \
@@ -161,7 +163,7 @@ def test_the_postmortem_is_written_by_a_model_given_its_brief() -> None:
     # would write every postmortem from the incident alone. The write-up would
     # still arrive in the right shape and read well, which is why nothing
     # downstream of here would notice.
-    settings = Configuration.read(as_handed)
+    settings = _a_configuration()
     vendors = Vendors.read(as_handed)
 
     Scenario() \
@@ -191,7 +193,7 @@ def test_the_synopsis_is_written_under_a_policy_of_its_own() -> None:
     # Its model and effort are the postmortem's, and the two policies are bound
     # side by side - so one handed the other's differs in the brief alone, and
     # would ask for a whole postmortem where a paragraph is wanted.
-    settings = Configuration.read(as_handed)
+    settings = _a_configuration()
     vendors = Vendors.read(as_handed)
 
     Scenario() \
@@ -297,7 +299,7 @@ def test_the_agents_leave_their_receipts_where_the_walk_does() -> None:
                               _a_write_tier_that_must_not_be_reached(),
                               None,
                               Holding(),
-                              settings=Configuration.read(as_handed),
+                              settings=_a_configuration(),
                               vendors=Vendors.read(as_handed),
                               models=_models_that_must_not_be_asked())) \
         .then(
@@ -322,7 +324,7 @@ def test_both_writers_are_told_of_the_last_try_by_the_claim_the_process_holds(
                                      _a_write_tier_that_must_not_be_reached(),
                                      None,
                                      holding,
-                                     settings=Configuration.read(as_handed),
+                                     settings=_a_configuration(),
                                      vendors=Vendors.read(as_handed),
                                      models=_models_that_must_not_be_asked())
         ) \
@@ -352,7 +354,7 @@ def test_the_postmortem_waits_for_the_chat_relay_before_it_reads_the_incident() 
                 _a_write_tier_that_must_not_be_reached(),
                 None,
                 Holding(),
-                settings=Configuration.read(as_handed),
+                settings=_a_configuration(),
                 vendors=Vendors.read(as_handed),
                 models=_models_that_must_not_be_asked())
         ) \
@@ -371,7 +373,7 @@ def test_the_synopsis_sends_its_reader_to_the_incident_s_page_where_argus_is_rea
     # the wrong way round has the type of the right one - and every synopsis would
     # send its reader to a page that is not there.
     where_argus_is_reached = "https://argus.invalid"
-    settings = replace(Configuration.read(as_handed),
+    settings = replace(_a_configuration(),
                        address=as_handed(ArgusAddressSettings)(
                            argus_base_url=where_argus_is_reached))
 
@@ -413,7 +415,7 @@ def test_every_agent_is_answered_by_the_provider_the_process_chose(agent: str) -
                         _a_write_tier_that_must_not_be_reached(),
                         None,
                         Holding(),
-                        settings=Configuration.read(as_handed),
+                        settings=_a_configuration(),
                         vendors=Vendors.read(as_handed),
                         models=models)
             )
@@ -454,7 +456,7 @@ def test_a_process_that_searches_no_memory_still_files_what_was_tried() -> None:
                                      _a_write_tier_that_must_not_be_reached(),
                                      None,
                                      Holding(),
-                                     settings=Configuration.read(as_handed),
+                                     settings=_a_configuration(),
                                      vendors=Vendors.read(as_handed),
                                      models=_models_that_must_not_be_asked())
         ) \
@@ -476,7 +478,7 @@ def test_the_action_a_walk_acts_for_is_held_by_the_process_holding_its_run() -> 
                                      _a_write_tier_that_must_not_be_reached(),
                                      None,
                                      holding,
-                                     settings=Configuration.read(as_handed),
+                                     settings=_a_configuration(),
                                      vendors=Vendors.read(as_handed),
                                      models=_models_that_must_not_be_asked())
         ) \
@@ -551,7 +553,7 @@ def test_the_investigation_and_an_attempt_at_a_mitigation_publish_where_the_walk
                               _a_write_tier_that_must_not_be_reached(),
                               None,
                               Holding(),
-                              settings=Configuration.read(as_handed),
+                              settings=_a_configuration(),
                               vendors=Vendors.read(as_handed),
                               models=_models_that_must_not_be_asked())) \
         .then(_every_part_publishes_where_the_walk_does())
@@ -593,7 +595,7 @@ def test_a_token_bound_reaching_past_its_models_window_is_refused_as_the_process
     # place a deployment would learn it is a request refused mid-incident.
     models = Vendors.read(as_handed).model_settings
     the_model = getattr(models, model)
-    as_read = Configuration.read(as_handed)
+    as_read = _a_configuration()
     settings = replace(as_read, **{
         declared_by: getattr(as_read, declared_by).model_copy(
             update={bound: context_window_of(the_model)})
@@ -616,7 +618,7 @@ def test_the_token_bounds_a_deployment_is_given_by_default_fit_their_models_wind
     # The other half: a check that refused the bounds and models a deployment
     # ships with would stop every worker from starting, for nothing anybody set.
     # The declared defaults, as each class reads them when handed nothing.
-    as_read = Configuration.read(as_handed)
+    as_read = _a_configuration()
     investigation_by_default = as_read.investigation
     fixes_by_default = as_read.fixes
     models_by_default = Vendors.read(as_handed).model_settings
@@ -642,6 +644,23 @@ def _nothing_was_refused() -> Assertion[Exception | None]:
     return assertion
 
 
+def _a_configuration() -> Configuration:
+    """The process's settings as each module declares them, for a deployment that
+    declares no repository."""
+    return Configuration.read(_declaring_no_repository)
+
+
+def _declaring_no_repository[S: DeclaredSettings](settings_class: type[S]) -> type[S]:
+    """Each class reading what it is handed alone (`as_handed`), and the repositories
+    handed as none: that is the one field here with no default to be read as."""
+    handed = as_handed(settings_class)
+
+    if settings_class is RepositorySettings:
+        return cast(type[S], partial(cast(Any, handed), target_repositories=()))
+
+    return handed
+
+
 def _vendors_reaching_two_addresses() -> Vendors:
     """The process's vendors' settings, with the agents' model and the
     grounding judge's at two different addresses."""
@@ -656,7 +675,7 @@ def _vendors_reaching_two_addresses() -> Vendors:
 def _settings_with_the_judges_effort_alone() -> Configuration:
     """The process's settings, with the judges asked at an effort no other
     agent is asked at - whichever module declares each effort."""
-    settings = Configuration.read(as_handed)
+    settings = _a_configuration()
 
     return replace(settings, **{
         part.name: _with_the_judges_effort_alone(getattr(settings, part.name))

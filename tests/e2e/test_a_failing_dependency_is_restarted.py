@@ -47,7 +47,6 @@ from code_host.github import GitHubReadSettings
 from core.models import IncidentStatus
 from incident_events import ActionTaken, FixAttempted
 from mitigation_contract import RESTART_SERVICE
-from target_repository import RepositorySettings
 
 from tests.e2e.framework.argus import (
     RECORDED_PRICING_SERVICE_DEGRADED,
@@ -66,6 +65,7 @@ from tests.e2e.framework.world import (
     latency_back_to_baseline,
     the_incidents_events,
 )
+from tests.framework.repository import the_shops_repository
 
 A_LATENCY_ALERT = "HighLatency"
 # And the words that rule pages with.
@@ -295,10 +295,10 @@ def _what_the_branch_changed(branch: str) -> set[str]:
     says what the branch holds, which is the whole repository, and every file on
     it is present whether the fix touched it or not.
     """
-    deployed = RepositorySettings().deployed_branch
+    repository = the_shops_repository()
     response = httpx2.get(
-        f"{GitHubReadSettings().github_api_url}/repos/"
-        f"{GitHubReadSettings().github_repository}/compare/{deployed}...{branch}",
+        f"{GitHubReadSettings().github_api_url}/repos/{repository.name}"
+        f"/compare/{repository.deployed_branch}...{branch}",
         timeout=REQUEST_TIMEOUT_SECONDS
     )
     response.raise_for_status()

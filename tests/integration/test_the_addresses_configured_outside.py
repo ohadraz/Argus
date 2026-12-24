@@ -42,7 +42,6 @@ from apps.web import the_app_for
 from argus_testkit import Assertion, Scenario, as_handed
 from chat_platform import slack_deliveries as slack
 from chat_platform.slack import SlackDeliverySettings
-from code_host.github import GitHubRepositorySettings
 from core import utc_now
 from fastapi.testclient import TestClient
 from oncall_source import pagerduty_webhooks as pagerduty
@@ -65,9 +64,8 @@ DONT_CARE_KEY = "dont-care-key"
 # The web process's application, as its root builds it, with every platform
 # configured.
 app = the_app_for(
-    as_handed(RepositorySettings)(),
+    as_handed(RepositorySettings)(target_repositories=()),
     database=DatabaseSettings(),
-    repository=as_handed(GitHubRepositorySettings)(),
     pushes=as_handed(GitHubPushSettings)(github_webhook_secret=GITHUBS_SECRET),
     oncall=as_handed(PagerDutyDeliverySettings)(pagerduty_api_key=DONT_CARE_KEY,
                                                 pagerduty_webhook_secret=PAGERDUTYS_SECRET),

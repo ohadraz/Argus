@@ -26,10 +26,11 @@ from psycopg.errors import DeadlockDetected, LockNotAvailable
 from qdrant_client import QdrantClient
 from repository_index import IndexSettings
 from repository_index.records import get as the_index_recorded_for
-from target_repository import PYTEST_COLLECTS, CodeSearch, RepositorySettings, SuiteNaming
+from target_repository import CodeSearch, RepositorySettings
 from vector_store_qdrant import QdrantSettings
 
 from tests.e2e.framework.argus import INVESTIGATION_TIMEOUT_SECONDS, THE_INDEX_CATCHES_UP_SECONDS
+from tests.framework.repository import the_shops_repository
 
 # How long a withdrawn walk may still take to stop.
 #
@@ -240,23 +241,18 @@ def the_index_describes_what_is_deployed() -> None:
     records no row, and waiting for one would fail on a mechanism that stack
     does not have - as Code-Fix asks nothing of it there either.
     """
-    settings = RepositorySettings()
-
-    if settings.code_search is CodeSearch.GREP:
+    if RepositorySettings().code_search is CodeSearch.GREP:
         return
 
-    code_host = GitHubReadSettings()
-    repository = code_host.github_repository
-    deployed = GitHubReads(code_host).head_of(settings.deployed_branch, repository=repository)
-    recipe = IndexSettings().recipe(settings.the_repository(
-        name=repository,
-        suite_naming=SuiteNaming(PYTEST_COLLECTS)
-    ))
+    repository = the_shops_repository()
+    deployed = GitHubReads(GitHubReadSettings()).head_of(repository.deployed_branch,
+                                                         repository=repository.name)
+    recipe = IndexSettings().recipe(repository)
     deadline = time.monotonic() + THE_INDEX_CATCHES_UP_SECONDS
 
     while True:
         with connect_from_env() as conn:
-            recorded = the_index_recorded_for(conn, repository, recipe)
+            recorded = the_index_recorded_for(conn, repository.name, recipe)
 
         indexed = recorded.indexed_sha if recorded is not None else None
 
@@ -266,7 +262,7 @@ def the_index_describes_what_is_deployed() -> None:
         if time.monotonic() >= deadline:
             raise AssertionError(
                 f"Expected the index to describe [{deployed}], where "
-                f"[{settings.deployed_branch}] points, within "
+                f"[{repository.deployed_branch}] points, within "
                 f"[{THE_INDEX_CATCHES_UP_SECONDS}s] of its row being emptied, and "
                 f"it describes [{indexed!r}]. The next Code-Fix would be told the "
                 f"index is not current, and answered differently from its recording."

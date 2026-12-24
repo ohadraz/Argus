@@ -66,7 +66,7 @@ def fits_in_weighing(lines: int, heavy: str, as_lines: int) -> Fits:
 
 
 def a_repository(name: str = SOME_REPOSITORY,
-                 source_paths: str = SOME_DIRECTORY,
+                 source_paths: tuple[str, ...] = (SOME_DIRECTORY,),
                  deployed_branch: str = "dont-care-branch") -> TargetRepository:
     """One service's entry, as a root declares it: the repository that holds it
     and the directories of it that are the service."""

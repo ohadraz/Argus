@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from target_repository import SCOPE_SEPARATOR, the_prefixes_of
+from target_repository import the_directories_of
 
 # How `chunking` cuts a file and heads each passage, as one version: a class
 # into its methods, every passage within the embedder's window, each embedded
@@ -27,11 +27,15 @@ from target_repository import SCOPE_SEPARATOR, the_prefixes_of
 # from both, and its mark calls it current.
 CUT: Final = "cut=3"
 
+# What divides the directories of a scope where the recipe spells it. Changed, it
+# is another recipe, and every index is built again.
+_BETWEEN_DIRECTORIES: Final = ","
+
 
 def built_with(*,
                repository: str,
                embedding_model: str,
-               service_source_paths: str,
+               service_source_paths: tuple[str, ...],
                max_lines: int,
                overlap: int) -> str:
     """The recipe these settings build an index with, as one string.
@@ -42,12 +46,12 @@ def built_with(*,
     name keeps only the start of this, and whose each one is is asked before
     how it was made.
 
-    The scope as the index reads it (`target_repository.the_prefixes_of`),
+    The scope as the index reads it (`target_repository.the_directories_of`),
     sorted, rather than as it was written: the same directories listed in
-    another order, or with other spacing, admit the same files, and spelled as
-    written they would be another recipe and a whole index built again.
+    another order, or with a slash at their ends, admit the same files, and spelled
+    as written they would be another recipe and a whole index built again.
     """
-    scope = SCOPE_SEPARATOR.join(sorted(the_prefixes_of(service_source_paths)))
+    scope = _BETWEEN_DIRECTORIES.join(sorted(the_directories_of(service_source_paths)))
 
     return (f"{repository} {embedding_model} {CUT} lines={max_lines} overlap={overlap} "
             f"scope={scope}")

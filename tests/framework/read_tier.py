@@ -46,7 +46,7 @@ DONT_CARE_COLLECTION = "dont-care-collection"
 DONT_CARE_EMBEDDING_MODEL = "dont-care-model"
 DONT_CARE_MAX_LINES = 60
 DONT_CARE_OVERLAP = 10
-DONT_CARE_SCOPE = "src"
+DONT_CARE_SCOPE = ("src",)
 
 
 def what_the_read_tier_offers(held: Mapping[str, Collection[str]],

@@ -38,6 +38,8 @@ from __future__ import annotations
 import logging
 from typing import Protocol
 
+from target_repository import TargetRepository
+
 from repository_index.records import RepositoryIndex
 
 logger = logging.getLogger(__name__)
@@ -83,13 +85,13 @@ class Indexer(Protocol):
     def __call__(self, sha: str, paths: list[str] | None, /) -> None: ...
 
 
-def catch_up(*,
-             deployed_branch: str,
+def catch_up(repository: TargetRepository,
+             *,
              recorded: IndexRecord,
              head_of: BranchHead,
              changed_between: ChangedPaths,
              index: Indexer) -> str | None:
-    """Closes the gap between what is indexed and what is deployed.
+    """Closes the gap between what is indexed of `repository` and what is deployed.
 
     Answers the commit the index was brought to, or `None` when there was
     nothing to catch up on - which is the ordinary pass, and the one a loop
@@ -101,14 +103,15 @@ def catch_up(*,
     """
     on_record = recorded()
     indexed = on_record.indexed_sha if on_record is not None else None
-    deployed = _where_the_repository_is(on_record, deployed_branch, head_of)
+    deployed = _where_the_repository_is(on_record, repository.deployed_branch, head_of)
 
     if indexed == deployed:
         return None
 
-    index(deployed, _what_to_consider(indexed, deployed, changed_between))
+    index(deployed, _what_to_consider(repository, indexed, deployed, changed_between))
 
-    logger.info("index brought up to date", extra={"from_sha": indexed, "to_sha": deployed})
+    logger.info("index brought up to date",
+                extra={**whose_index(repository), "from_sha": indexed, "to_sha": deployed})
 
     return deployed
 
@@ -129,7 +132,8 @@ def _where_the_repository_is(on_record: RepositoryIndex | None,
     return head_of(deployed_branch)
 
 
-def _what_to_consider(indexed: str | None,
+def _what_to_consider(repository: TargetRepository,
+                      indexed: str | None,
                       deployed: str,
                       changed_between: ChangedPaths) -> list[str] | None:
     """Which paths this pass reconsiders, or `None` for the whole repository.
@@ -141,13 +145,20 @@ def _what_to_consider(indexed: str | None,
     it into the handful that moved.
     """
     if indexed is None:
-        logger.info("whole index build started", extra={"to_sha": deployed})
+        logger.info("whole index build started",
+                    extra={**whose_index(repository), "to_sha": deployed})
         return None
 
     changed = changed_between(indexed, deployed)
 
     if changed is None:
         logger.warning("what changed cannot be said, considering everything",
-                       extra={"from_sha": indexed, "to_sha": deployed})
+                       extra={**whose_index(repository), "from_sha": indexed, "to_sha": deployed})
 
     return changed
+
+
+def whose_index(repository: TargetRepository) -> dict[str, object]:
+    """Which index a line in the log is about, as the fields that say so: a repository
+    can hold several, each of directories of its own."""
+    return {"repository": repository.name, "source_paths": repository.source_paths}

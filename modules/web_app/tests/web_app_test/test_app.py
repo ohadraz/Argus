@@ -44,7 +44,7 @@ DONT_CARE_DATABASE = as_handed(DatabaseSettings)(database_host="dont-care")
 DONT_CARE_WATCHED = WatchedRepositories(
     repositories=(TargetRepository(name="dont-care/repository",
                                    deployed_branch="dont-care-branch",
-                                   source_paths="",
+                                   source_paths=(),
                                    suite_naming=SuiteNaming(PYTEST_COLLECTS)),),
     code_search=CodeSearch.BOTH
 )

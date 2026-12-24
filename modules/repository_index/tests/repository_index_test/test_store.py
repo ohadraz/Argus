@@ -213,7 +213,7 @@ def test_the_passage_nearest_a_query_comes_back_first(
 
     Scenario() \
         .given(_stored(store, [near, far])) \
-        .when(lambda: nearest(store, [1.0, 0.0, 0.0, 0.0], limit=2, floor=None, source_paths="")) \
+        .when(lambda: nearest(store, [1.0, 0.0, 0.0, 0.0], limit=2, floor=None, source_paths=())) \
         .then(
             all_of(
                 _the_nearest_passage_reads(SOME_TEXT),
@@ -235,7 +235,7 @@ def test_no_more_passages_come_back_than_were_asked_for(
                 _a_point(ANOTHER_PATH, ANOTHER_TEXT, vector=[0.9, 0.1, 0.0, 0.0])
             ])
         ) \
-        .when(lambda: nearest(store, [1.0, 0.0, 0.0, 0.0], limit=1, floor=None, source_paths="")) \
+        .when(lambda: nearest(store, [1.0, 0.0, 0.0, 0.0], limit=1, floor=None, source_paths=())) \
         .then(_at_most_this_many_came_back(1))
 
 
@@ -246,7 +246,7 @@ def test_a_store_that_has_never_been_written_to_finds_nothing(
     # Answered rather than raised. Before the first index there is nothing to
     # find, which is a fact about the index and not a failure of the store.
     Scenario() \
-        .when(lambda: nearest(store, [1.0, 0.0, 0.0, 0.0], limit=5, floor=None, source_paths="")) \
+        .when(lambda: nearest(store, [1.0, 0.0, 0.0, 0.0], limit=5, floor=None, source_paths=())) \
         .then(_nothing_came_back())
 
 
@@ -261,7 +261,7 @@ def test_a_passage_outside_the_service_is_not_answered_even_when_it_is_the_neare
     # passages outside it, and where one of those is the nearest, asked for the
     # one nearest and scoped afterwards, the answer was nothing, while the
     # service's own passage sat second in the ranking.
-    the_service_lives_in = SOME_PATH.rsplit("/", 1)[0]
+    the_service_lives_in = (SOME_PATH.rsplit("/", 1)[0],)
     indexed_wider = _a_point(SOME_PATH_OUTSIDE_THE_SERVICE, ANOTHER_TEXT,
                              vector=[1.0, 0.0, 0.0, 0.0])
     the_services_own = _a_point(SOME_PATH, SOME_TEXT, vector=[0.9, 0.1, 0.0, 0.0])
@@ -287,7 +287,7 @@ def test_a_passage_further_off_than_the_floor_is_not_answered(
     Scenario() \
         .given(_stored(store, [near, far])) \
         .when(lambda: nearest(store, [1.0, 0.0, 0.0, 0.0], limit=2,
-                              floor=a_floor_only_the_near_one_clears, source_paths="")) \
+                              floor=a_floor_only_the_near_one_clears, source_paths=())) \
         .then(all_of(
             _the_nearest_passage_reads(SOME_TEXT),
             _at_most_this_many_came_back(1)
@@ -319,15 +319,16 @@ def test_the_field_every_query_filters_by_is_indexed(store: QdrantIndex,
 
 
 @pytest.mark.unit
-def test_a_scope_is_asked_as_the_paths_starting_with_any_of_its_directories() -> None:
-    # Read as `target_repository` reads it - space after a comma included - so
-    # a passage the substring channel answers from is one the index offers.
+def test_a_scope_is_asked_as_the_paths_in_any_of_its_directories() -> None:
+    # Read as `target_repository` reads it - to the end of the directory's name, so
+    # one that only begins the same is not in it - and so a passage the substring
+    # channel answers from is one the index offers.
     Scenario() \
-        .given(the_service_lives_in := f"{SOME_SERVICE_DIRECTORY}, {SOME_TESTS_DIRECTORY}") \
+        .given(the_service_lives_in := (SOME_SERVICE_DIRECTORY, SOME_TESTS_DIRECTORY)) \
         .when(lambda: in_scope(the_service_lives_in)) \
         .then(the_answer_was([
             StartsWithAnyOf(field=PATH_FIELD,
-                            prefixes=(SOME_SERVICE_DIRECTORY, SOME_TESTS_DIRECTORY))
+                            prefixes=(f"{SOME_SERVICE_DIRECTORY}/", f"{SOME_TESTS_DIRECTORY}/"))
         ]))
 
 
@@ -335,8 +336,7 @@ def test_a_scope_is_asked_as_the_paths_starting_with_any_of_its_directories() ->
 def test_a_deployment_that_scoped_nothing_asks_for_no_condition() -> None:
     # A repository that is all service: everything in it may be answered from.
     Scenario() \
-        .given(nothing_was_scoped := "") \
-        .when(lambda: in_scope(nothing_was_scoped)) \
+        .when(lambda: in_scope(())) \
         .then(the_answer_was([]))
 
 

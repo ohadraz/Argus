@@ -300,8 +300,10 @@ def test_a_read_of_what_a_deployment_changed_names_the_deployment() -> None:
     (DeploymentComparison.NOTHING_BEFORE_IT,
      f"it is the earliest deployment of {SOME_SERVICE} the history holds, so there was "
      "nothing before it to compare it against"),
-    (DeploymentComparison.NOT_DEPLOYED, f"no deployment of {SOME_SERVICE} has that revision")
-], ids=["nothing-before-it", "not-deployed"])
+    (DeploymentComparison.NOT_DEPLOYED, f"no deployment of {SOME_SERVICE} has that revision"),
+    (DeploymentComparison.NO_REPOSITORY,
+     f"Argus was given no repository for {SOME_SERVICE}, so there was nothing to compare")
+], ids=["nothing-before-it", "not-deployed", "no-repository"])
 def test_a_read_with_no_comparison_behind_it_says_why_and_claims_no_diff_read(
         comparison: DeploymentComparison, said: str) -> None:
     # Nothing was compared, so "read what it changed" would be false: what came

@@ -45,7 +45,6 @@ from fix_contract import FixOutcome
 from github_double.server import DEFAULT_BASE_URL as GITHUB_DOUBLE_BASE_URL
 from incident_events import FixAttempted
 from incident_record import incident_reads_on
-from target_repository import RepositorySettings
 
 from tests.e2e.framework.argus import (
     DATABASE_URL,
@@ -60,6 +59,7 @@ from tests.e2e.framework.argus import (
 )
 from tests.e2e.framework.builders import a_grafana_style_alert_with
 from tests.e2e.framework.world import a_scenario_was_seeded
+from tests.framework.repository import the_shops_repository
 
 
 @pytest.mark.e2e
@@ -182,7 +182,7 @@ def _it_is_a_draft_onto_the_deployed_branch() -> Assertion[httpx2.Response]:
             raise AssertionError("Code-Fix named no pull request to look for.")
 
         held = _the_proposal_numbered(proposal.number) or {}
-        deployed = RepositorySettings().deployed_branch
+        deployed = the_shops_repository().deployed_branch
 
         if not held.get("draft"):
             raise AssertionError(

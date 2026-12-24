@@ -986,7 +986,7 @@ def contract(session: nox.Session) -> None:
     Free, which is the line between this and `paid_contract`. The Slack half
     posts messages somebody can see and skips itself without `SLACK_BOT_TOKEN`
     and a channel; the GitHub half only reads, and skips itself without
-    `GITHUB_READ_TOKEN` and `GITHUB_REPOSITORY`; the PagerDuty and Argo CD
+    `GITHUB_READ_TOKEN` and `TARGET_REPOSITORIES`; the PagerDuty and Argo CD
     halves need no account, only each vendor's published schema - and the Argo
     CD half Kubernetes' too, for the manifests it answers with; the Stripe
     half takes a charge in a sandbox and skips itself without `STRIPE_API_KEY`;
@@ -2295,17 +2295,21 @@ _SLACK_AT_THE_DOUBLE = {
 # work to a person is not a demo if the pull request it hands over is a fixture.
 _GITHUB_AT_THE_DOUBLE = {
     "GITHUB_API_URL": _GITHUB_DOUBLE_BASE_URL,
-    # Fixture names the double accepts as it accepts any. Set rather than left
-    # empty because both tiers refuse to start without a repository to address.
-    "GITHUB_REPOSITORY": "ohadraz/repository",
+    # The shop's repository under a fixture name, which the double accepts as it
+    # accepts any, with the same scoping a deployment sets - so the suite exercises
+    # the filter rather than a repository that happens to hold only service files.
+    "TARGET_REPOSITORIES": json.dumps([{
+        "service": "io-shop",
+        "repository": "ohadraz/repository",
+        "deployed_branch": "main",
+        "source_paths": ["src/io_shop", "tests/io_shop", "deploy"],
+        "test_files": ["test_*.py", "*_test.py"]
+    }]),
     # Placeholders the double never reads, one per tier - the split is the point
     # of two tokens (spec §12.1) and a suite that collapsed them would stop
     # noticing if the read tier were handed the credential that can write.
     "GITHUB_TOKEN": "the-double-never-reads-this",
     "GITHUB_READ_TOKEN": "the-double-never-reads-this-either",
-    # The same scoping a deployment sets, so the suite exercises the filter
-    # rather than a repository that happens to hold only service files.
-    "SERVICE_SOURCE_PATHS": "src/io_shop,tests/io_shop,deploy",
     # What a push must be signed with to be believed. A fixture secret, and the
     # suite signs with this one - which is the whole of what the case proves:
     # the endpoint is open to the internet, and a delivery nobody signed moves

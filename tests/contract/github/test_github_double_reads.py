@@ -40,6 +40,7 @@ from github_double.repository import DEFAULT_BASE_BRANCH
 from github_double.server import DEFAULT_BASE_URL
 
 from tests.e2e.framework.deployments import THE_CACHE_PORT_MOVED
+from tests.framework.repository import the_shops_repository
 
 # Any commit of the shop would do. This one is on its `main`, so it is never
 # collected, and what it holds can never change.
@@ -66,9 +67,8 @@ EVERY_ON_A_PAGE: Final = "100"
 ENOUGH_TO_SEE_HOW_IT_DIFFERS: Final = 80
 
 needs_a_real_repository = pytest.mark.skipif(
-    not (GitHubReadSettings().github_read_token and GitHubReadSettings().github_repository),
-    reason="no GITHUB_READ_TOKEN or GITHUB_REPOSITORY: "
-           "the real half of the contract cannot be checked"
+    not GitHubReadSettings().github_read_token,
+    reason="no GITHUB_READ_TOKEN: the real half of the contract cannot be checked"
 )
 
 
@@ -98,16 +98,17 @@ class _Host:
         """Every file of its repository at `commit`, by path."""
         host = GitHubReads(GitHubReadSettings(
             github_api_url=self.api_url,
-            github_repository=self.repository,
             github_read_token=self.token
         ))
 
         return host.source_at(commit, repository=self.repository)
 
 
+# Named only where there is a token to read it with: without one every case here is
+# skipped, and a machine that declares no repository still has to collect them.
 GITHUB: Final = _Host(
     api_url=GitHubReadSettings().github_api_url,
-    repository=GitHubReadSettings().github_repository,
+    repository=the_shops_repository().name if GitHubReadSettings().github_read_token else "",
     token=GitHubReadSettings().github_read_token
 )
 THE_DOUBLE: Final = _Host(

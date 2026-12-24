@@ -24,7 +24,6 @@ from code_host.github.headers import write_headers_for
 from code_host.github.hosting import GitHub, GitHubReads
 from code_host.github.settings import (
     GitHubReadSettings,
-    GitHubRepositorySettings,
     GitHubSettings,
 )
 
@@ -32,7 +31,6 @@ __all__ = [
     "GitHub",
     "GitHubReadSettings",
     "GitHubReads",
-    "GitHubRepositorySettings",
     "GitHubSettings",
     "write_headers_for"
 ]

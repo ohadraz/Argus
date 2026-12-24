@@ -35,11 +35,11 @@ from investigation_contract import FailureMode, Hypothesis
 from mcp_transport import WriteMcpEndpoint
 from orchestrator import Records
 from postgres import connect_from_env
-from target_repository import RepositorySettings
 from write_mcp_client import WriteTier, write_mcp
 
 from tests.framework.code_fix import a_code_fix_through
 from tests.framework.recordings import the_model_answers
+from tests.framework.repository import the_shops_repository
 
 # The service the incident is on, which each read and write of the fix is about.
 SOME_SERVICE: Final = "io-shop"
@@ -201,4 +201,4 @@ def _one_branch_was_written_for_it(github_double: httpx2.Client,
 
 def _the_base_branch() -> str:
     """The branch the fix is cut from, as this deployment names it."""
-    return RepositorySettings().deployed_branch
+    return the_shops_repository().deployed_branch

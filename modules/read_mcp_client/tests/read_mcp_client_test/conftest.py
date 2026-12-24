@@ -322,6 +322,16 @@ def a_read_server_for_every_test(postgres: None) -> Iterator[RunningReadServer]:
             env["PROMETHEUS_BASE_URL"] = f"{fake_target_service_url}{PROMETHEUS_PREFIX}"
             env["GRAFANA_BASE_URL"] = f"{fake_target_service_url}{GRAFANA_PREFIX}"
             env["GITHUB_API_URL"] = f"{fake_target_service_url}{GITHUB_PREFIX}"
+            # The one service this suite asks about, by the name its cases call it,
+            # and a repository for it. Any name does for the repository: the fake
+            # answers for whichever it is asked.
+            env["TARGET_REPOSITORIES"] = json.dumps([{
+                "service": "kukibuki-service",
+                "repository": "some-owner/some-repository",
+                "deployed_branch": "main",
+                "source_paths": [],
+                "test_files": ["test_*.py"]
+            }])
             env["READ_MCP_HOST"] = LOOPBACK
             env["READ_MCP_PORT"] = str(read_mcp_port)
             read_mcp_process = subprocess.Popen([sys.executable, "-m", "apps.read_mcp"],

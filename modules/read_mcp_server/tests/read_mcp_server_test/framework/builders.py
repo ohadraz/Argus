@@ -10,16 +10,16 @@ PYTEST_S_NAMING: Final = SuiteNaming(PYTEST_COLLECTS)
 
 
 def a_repository(name: str = "dont-care/repository",
-                 source_paths: str = "",
+                 source_paths: tuple[str, ...] = (),
                  suite_naming: SuiteNaming = PYTEST_S_NAMING) -> TargetRepository:
     """The repository a service is held in, and the scope it is read under.
 
     One for both ways of searching it, so a file one channel will not answer
     from is a file the other will not either.
 
-    `source_paths` says which directories hold the service itself. Empty is the
-    whole repository, which is right whenever the repository is nothing but the
-    service.
+    `source_paths` says which directories hold the service itself. None at all is
+    the whole repository, which is right whenever the repository is nothing but
+    the service.
     """
     return TargetRepository(name=name,
                             deployed_branch="dont-care-branch",

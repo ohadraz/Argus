@@ -178,7 +178,7 @@ def _every_path_in(source: Mapping[str, str], store: VectorIndex) -> list[str]:
 def _bring_one_file_up_to_date(path: str,
                                source: Mapping[str, str],
                                settings: IndexSettings,
-                               service_source_paths: str,
+                               service_source_paths: tuple[str, ...],
                                store: VectorIndex,
                                embed: Embedder,
                                fits: Fits) -> None:
@@ -199,7 +199,7 @@ def _bring_one_file_up_to_date(path: str,
 def _the_passages_of(path: str,
                      source: Mapping[str, str],
                      settings: IndexSettings,
-                     service_source_paths: str,
+                     service_source_paths: tuple[str, ...],
                      fits: Fits) -> list[Candidate]:
     """What this file cuts into now, named and not yet embedded.
 

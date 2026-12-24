@@ -21,7 +21,7 @@ be this module deciding something it cannot know - wrongly, the first time
 somebody keeps their values beside their source. It says what changed and leaves
 the reading to whoever weighs causes.
 
-No scope, and the omission is load-bearing. `service_source_paths` narrows what
+No scope, and the omission is load-bearing. A repository's `source_paths` narrow what
 this tier searches and indexes to the directories holding the service itself,
 which is right for reading code and inverting here: the configuration a deployment
 ships lives outside the source tree by definition, so a narrowed comparison hides
@@ -70,7 +70,7 @@ def what_a_deployment_changed(service: str,
                               *,
                               platform: DeploymentPlatformReads,
                               code: CodeHostReads,
-                              repository: TargetRepository) -> DeploymentChanges:
+                              repository: TargetRepository | None) -> DeploymentChanges:
     """What the deployment of `revision` changed, as lines a model reads - and
     whether they name every file it changed, which only a comparison can say.
 
@@ -79,14 +79,17 @@ def what_a_deployment_changed(service: str,
     before this one is in that history and in nothing the caller has seen, so a
     caller supplying it would be supplying a guess - and a comparison against a
     guessed base describes the wrong change in exactly the shape the right one has.
-    `repository` is the one that holds the service, where the two are compared.
+    `repository` is the one that holds the service, where the two are compared, or
+    `None` where Argus was given none for it.
 
-    Three answers come back as prose rather than as a failure, because each is a
-    fact about the deployment history rather than a failure to read it, and each
+    Four answers come back as prose rather than as a failure, because each is a
+    fact rather than a failure to read one, and each
     leaves the caller with a different next move: a revision no deployment has, a
-    deployment with nothing before it, and a deployment that changed nothing. The
-    last of those is a conclusion something acts on - it rules the deployment out -
-    which is exactly why a repository that could not be compared raises instead.
+    deployment with nothing before it, a service Argus has no repository for, and
+    a deployment that changed nothing. The third is said only of a deployment there
+    is something to compare with, since the first two are true whoever asks. That a
+    deployment changed nothing is a conclusion something acts on - it rules the
+    deployment out - which is exactly why a repository that could not be compared raises instead.
     """
     deployed = the_revisions_deployed(service, platform=platform, code=code)
     landed = _where_in_the_history(revision, deployed)
@@ -109,6 +112,13 @@ def what_a_deployment_changed(service: str,
             f"against. What it changed cannot be read; what it shipped can, by "
             f"reading the repository at that revision."
         ], lists_every_file=False, comparison=DeploymentComparison.NOTHING_BEFORE_IT)
+
+    if repository is None:
+        return DeploymentChanges(opening=[
+            f"Revision [{revision}] is a deployment of {service}, but Argus was "
+            f"given no repository for that service, so what it changed cannot be "
+            f"read. That says nothing for or against this deployment as the cause."
+        ], lists_every_file=False, comparison=DeploymentComparison.NO_REPOSITORY)
 
     before = deployed[landed - 1].reference
     difference = code.difference_between(before, revision, repository=repository.name)

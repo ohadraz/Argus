@@ -71,7 +71,7 @@ def test_only_the_service_s_own_source_is_listed() -> None:
     Scenario() \
         .when(
             lambda: list_repository_files(
-                DONT_CARE_REF, a_repository(source_paths="src/io_shop"), code=code
+                DONT_CARE_REF, a_repository(source_paths=("src/io_shop",)), code=code
             )
         ) \
         .then(_the_files_listed_are(["src/io_shop/spend_summary.py"]))
@@ -87,7 +87,7 @@ def test_a_deployment_that_scopes_nothing_sees_the_whole_repository() -> None:
     Scenario() \
         .when(
             lambda: list_repository_files(
-                DONT_CARE_REF, a_repository(source_paths=""), code=code
+                DONT_CARE_REF, a_repository(source_paths=()), code=code
             )
         ) \
         .then(_the_files_listed_are(
@@ -202,7 +202,7 @@ def test_a_search_answers_only_from_the_service_s_own_source() -> None:
             lambda: search_repository(
                 "the flag",
                 DONT_CARE_REF,
-                a_repository(source_paths="src/io_shop"),
+                a_repository(source_paths=("src/io_shop",)),
                 code=code
             )
         ) \
@@ -232,7 +232,7 @@ def test_the_code_outside_a_patch_is_read_off_the_services_own_source_at_the_ref
             lambda: read_code_outside_the_patch(
                 some_patch,
                 some_ref,
-                a_repository(SOME_REPOSITORY, source_paths="src/io_shop",
+                a_repository(SOME_REPOSITORY, source_paths=("src/io_shop",),
                              suite_naming=some_naming),
                 code=code,
                 analyse=analyse

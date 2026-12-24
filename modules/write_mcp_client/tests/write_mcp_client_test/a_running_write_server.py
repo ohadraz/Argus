@@ -153,6 +153,9 @@ def a_running_write_mcp() -> Generator[RunningWriteServer]:
         env["UNLEASH_ACTOR"] = THE_ARGUS_ACTOR
         env["UNLEASH_PROJECT"] = a_provider_as_it_starts().project
         env["UNLEASH_ENVIRONMENT"] = THE_ENVIRONMENT
+        # None: this suite changes flags and deployments, and asks the code host for
+        # nothing.
+        env["TARGET_REPOSITORIES"] = "[]"
         # The suite is a package tree rather than an installed distribution, so a
         # subprocess told to run one of its modules is told where the tree is.
         env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1])

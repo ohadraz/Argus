@@ -1,5 +1,9 @@
 """What is needed to reach a repository over GitHub's API, in two settings.
 
+Which repository is in neither: each call says which one it is about, and which one
+holds a service is declared in Argus's own settings
+(`target_repository.RepositorySettings`).
+
 Two because the two credentials are not interchangeable. The read token reads
 source and cannot push; the write token pushes a branch and opens a pull
 request, and can never merge one (§13). Read settings with no field for the
@@ -7,11 +11,6 @@ second is what lets the source be read from a process that must remain
 incapable of writing anywhere - which is the read tier, and the index - and
 write settings with no field for the first keep the write tier to the one
 credential its writes need.
-
-Both carry the repository's name too, from the one variable, `GITHUB_REPOSITORY`,
-declared once, on the base they share. No adapter reads it: each call says which
-repository it is about. It is a process's root that names a repository by it - and
-the base holds no credential, so the web process can, which has none.
 """
 
 from __future__ import annotations
@@ -21,31 +20,21 @@ from typing import Final, Self
 from core import AdapterSettings
 from pydantic import Field, model_validator
 
-# The environment variable the service's source paths were once read from, and
-# the one it became. Refused where set, never read: a setting nobody declares is
-# ignored, so a deployment still using the old name would run on the default
-# and nothing would say so. GitHub's to refuse because the old name is spelled
-# in GitHub's namespace - and every process that reads the new one reads a
-# repository through this adapter.
+# The environment variable a service's source paths were once read from, and the
+# one whose entries say them now. Refused where set, never read: a setting nobody
+# declares is ignored, so whoever set it would go on thinking it narrows what is
+# read. GitHub's to refuse because the name is spelled in GitHub's namespace.
 RETIRED_SOURCE_PATHS: Final = "GITHUB_SOURCE_PATHS"
-SOURCE_PATHS: Final = "SERVICE_SOURCE_PATHS"
+THE_REPOSITORIES_DECLARED_IN: Final = "TARGET_REPOSITORIES"
 
 
-class GitHubRepositorySettings(AdapterSettings):
-    """Which repository, and where GitHub's API answers for it.
-
-    The Target Service's repository is the only repository Argus may propose a
-    change to (spec §15.1). Named in full - `owner/name` - because that is how
-    the API addresses one, and because a deployment that had to assemble it from
-    two settings could assemble a different one.
-    """
+class GitHubApiSettings(AdapterSettings):
+    """Where GitHub's API answers, which every caller of it has to be told."""
 
     github_api_url: str = Field(default="https://api.github.com")
-    github_repository: str = Field(default="")
-    # The name the service's source paths went by before they said whose paths
-    # they are. Read only to be refused (`_no_retired_names`): a deployment still
-    # spelling it this way would start on the whole repository and change what
-    # Code-Fix reads with no word why.
+    # The name a service's source paths once went by. Read only to be refused
+    # (`_no_retired_names`): what is read is what the service's entry says, whatever
+    # this holds.
     retired_source_paths: str | None = Field(default=None,
                                              validation_alias=RETIRED_SOURCE_PATHS,
                                              exclude=True)
@@ -60,14 +49,14 @@ class GitHubRepositorySettings(AdapterSettings):
         if self.retired_source_paths is not None:
             raise ValueError(
                 f"{RETIRED_SOURCE_PATHS} is set and is no longer read: the directories "
-                f"of the repository that hold the service are {SOURCE_PATHS} now. "
-                f"Rename it, or Argus reads the whole repository"
+                f"of a repository that hold a service are said by its entry in "
+                f"{THE_REPOSITORIES_DECLARED_IN} now. Take it out"
             )
 
         return self
 
 
-class GitHubReadSettings(GitHubRepositorySettings):
+class GitHubReadSettings(GitHubApiSettings):
     """What is needed to read a repository, and nothing that could change one.
 
     The credential here reads source and cannot push. That is the boundary
@@ -79,9 +68,9 @@ class GitHubReadSettings(GitHubRepositorySettings):
     github_read_token: str = Field(default="")
 
 
-class GitHubSettings(GitHubRepositorySettings):
-    """What the write tier is allowed to know about the repository it proposes
-    to: where it is, the credential that pushes to it, and how often a write
+class GitHubSettings(GitHubApiSettings):
+    """What the write tier is allowed to know about the host it proposes
+    to: where it is, the credential that pushes there, and how often a write
     GitHub failed for a moment is made again, and how long before each.
 
     No read token: the write tier reads nothing of the repository beyond what
@@ -90,7 +79,7 @@ class GitHubSettings(GitHubRepositorySettings):
     token that makes the write.
     """
 
-    # Scoped to the repository above and to nothing else: "Argus cannot touch
+    # Scoped to the repositories Argus was given and to nothing else: "Argus cannot touch
     # its own codebase" is a property of what this token reaches, not of what
     # the agent was told (§15.1). Empty by default for the same reason the admin
     # token is - a misconfigured write server should fail loudly rather than

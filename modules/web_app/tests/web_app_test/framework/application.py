@@ -32,7 +32,7 @@ app = an_app(
     watched=WatchedRepositories(
         repositories=(TargetRepository(name=SOME_REPOSITORY,
                                        deployed_branch="dont-care-branch",
-                                       source_paths="",
+                                       source_paths=(),
                                        suite_naming=SuiteNaming(PYTEST_COLLECTS)),),
         code_search=CodeSearch.BOTH
     ),

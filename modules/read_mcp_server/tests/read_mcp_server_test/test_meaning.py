@@ -312,7 +312,7 @@ def test_only_the_service_s_own_source_is_asked_for() -> None:
     # another scope would otherwise have its passages outside this one, where
     # nearer, take the places the service's own passages were owed.
     index = an_index_holding()
-    the_service_lives_in = "src/io_shop"
+    the_service_lives_in = ("src/io_shop",)
 
     Scenario() \
         .when(
@@ -833,7 +833,7 @@ def _the_store_was_asked_above(index: Any, floor: float) -> Assertion[Any]:
     return assertion
 
 
-def _the_store_was_asked_within(index: Any, source_paths: str) -> Assertion[Any]:
+def _the_store_was_asked_within(index: Any, source_paths: tuple[str, ...]) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
         asked = index.call_args.kwargs.get("source_paths")
 

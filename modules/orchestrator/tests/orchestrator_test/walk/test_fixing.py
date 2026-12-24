@@ -31,7 +31,13 @@ from argus_testkit import (
     calling,
     one_record_was_logged,
 )
-from codefix_agent import FixDeclined, FixNotAnswered, FixNotProposed, FixStopped
+from codefix_agent import (
+    FixDeclined,
+    FixNotAnswered,
+    FixNotLookedFor,
+    FixNotProposed,
+    FixStopped,
+)
 from conversation_contract import Leads, ThreadMessage
 from core import RunLost
 from core.models import Alert, IncidentStatus
@@ -566,6 +572,32 @@ def test_an_agent_that_never_answered_is_not_reported_as_having_found_nothing() 
 
 
 @pytest.mark.unit
+def test_a_service_with_no_repository_is_not_reported_as_one_that_refused() -> None:
+    # Nothing was asked and nothing refused: what there is to do is declare the
+    # repository, where a repository that refused is one somebody goes and repairs.
+    published: list[IncidentEvent] = []
+
+    Scenario() \
+        .given(
+            an_incident_being_fixed := _an_incident_in(IncidentStatus.MITIGATED),
+            an_agent_given_no_repository := _an_agent_raising(
+                FixNotLookedFor("Argus was given no repository for kuki")
+            )
+        ) \
+        .when(
+            lambda: codefix_node(an_incident_being_fixed,
+                                 an_agent_given_no_repository,
+                                 **_run_with(publisher=published.append))
+        ) \
+        .then(all_of(
+            _exactly_one_attempt_was_announced(
+                FixOutcome.NO_REPOSITORY, None, published
+            ),
+            the_updates_carry("fix_found", expected=False)
+        ))
+
+
+@pytest.mark.unit
 def test_a_model_that_declined_is_not_reported_as_a_repository_that_refused() -> None:
     # Three different afternoons reached the same sentence. "Could not
     # propose a fix" is what a reader sees when GitHub is down, when the
@@ -601,8 +633,10 @@ def test_a_model_that_declined_is_not_reported_as_a_repository_that_refused() ->
      "could not create branch: 403 Forbidden"),
     (FixNotAnswered("read for 12 turns without submitting a fix"),
      "read for 12 turns without submitting a fix"),
-    (FixDeclined("the model declined to write a fix"), "")
-], ids=["not-possible", "not-answered", "declined"])
+    (FixDeclined("the model declined to write a fix"), ""),
+    # The service's name alone, which is all the line's own sentence leaves out.
+    (FixNotLookedFor("Argus was given no repository for kuki"), DONT_CARE_ALERT.service)
+], ids=["not-possible", "not-answered", "declined", "no-repository"])
 def test_a_fix_that_failed_says_why_once_on_its_own_line(error: Exception,
                                                          reason: str) -> None:
     # The attempt's own line opens by saying what happened - "Could not propose
@@ -633,8 +667,10 @@ def test_a_fix_that_failed_says_why_once_on_its_own_line(error: Exception,
      "the fix could not be proposed: could not create branch: 403 Forbidden"),
     (FixNotAnswered("read for 12 turns without submitting a fix"),
      "the agent did not finish looking: read for 12 turns without submitting a fix"),
-    (FixDeclined("the model declined to write a fix"), "the model declined to write one")
-], ids=["not-possible", "not-answered", "declined"])
+    (FixDeclined("the model declined to write a fix"), "the model declined to write one"),
+    (FixNotLookedFor("Argus was given no repository for kuki"),
+     "Argus was given no repository for kuki")
+], ids=["not-possible", "not-answered", "declined", "no-repository"])
 def test_the_move_after_a_failed_fix_says_what_failed_and_why(error: Exception,
                                                               the_move_says: str) -> None:
     # The move's line has no sentence of its own about the fix - "Moved the

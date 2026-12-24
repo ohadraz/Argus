@@ -56,6 +56,7 @@ from codefix_agent.proposing import (
     CodeFix,
     FixDeclined,
     FixNotAnswered,
+    FixNotLookedFor,
     FixNotProposed,
     FixStopped,
 )
@@ -86,6 +87,7 @@ __all__ = [
     "ExplanationJudgeFor",
     "FixDeclined",
     "FixNotAnswered",
+    "FixNotLookedFor",
     "FixNotProposed",
     "FixSettings",
     "FixStopped",

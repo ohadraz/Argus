@@ -61,7 +61,7 @@ def test_another_embedding_model_keeps_its_passages_in_another_collection() -> N
 @pytest.mark.parametrize("another", [
     pytest.param(a_repository(name=ANOTHER_REPOSITORY), id="another-repository"),
     # Two services in one repository, each in directories of its own.
-    pytest.param(a_repository(source_paths=ANOTHER_DIRECTORY), id="another-service-in-it")
+    pytest.param(a_repository(source_paths=(ANOTHER_DIRECTORY,)), id="another-service-in-it")
 ])
 def test_another_service_keeps_its_passages_in_another_collection(
     another: TargetRepository

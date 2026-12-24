@@ -1092,15 +1092,15 @@ def test_a_library_reading_the_environment_is_refused(reading: tuple[str, ...],
 
 @pytest.mark.unit
 def test_settings_declared_on_another_settings_class_are_found_however_far_down() -> None:
-    # Both tiers' settings sit on the repository's, which sit on the kernel's
+    # Both tiers' settings sit on the code host's, which sit on the kernel's
     # base: each is read from the environment as surely as the base is.
     Scenario() \
         .given(sources := {
             "core.config": _a_module_reading(*THE_KERNEL_S_BASE),
             "code_host.github.settings": _a_module_reading(
                 "from core import AdapterSettings",
-                "class GitHubRepositorySettings(AdapterSettings): ...",
-                "class GitHubSettings(GitHubRepositorySettings): ..."),
+                "class GitHubApiSettings(AdapterSettings): ...",
+                "class GitHubSettings(GitHubApiSettings): ..."),
             A_LIBRARY: _a_module_reading(
                 "from code_host.github import GitHubSettings",
                 "github = GitHubSettings(github_token=token)")

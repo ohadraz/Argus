@@ -22,13 +22,12 @@ from core import TelemetrySettings, the_clock
 from core.vector_store import VectorStoreUnavailable, VectorStoreUnreachable
 from postgres import DatabaseSettings, Pool, StoreUnavailable, open_pool
 from repository_index import IndexSettings, catch_up_every
-from target_repository import PYTEST_COLLECTS, RepositorySettings, SuiteNaming
+from target_repository import RepositorySettings
 from telemetry import start_telemetry
 
 from apps.adapters.code_host import (
     CodeHostReadSettings,
     the_code_host_read,
-    the_repository_named_in,
 )
 from apps.adapters.embedding import the_embedder_for, the_fit_check_for
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
@@ -95,7 +94,7 @@ def main(argv: list[str] | None = None) -> None:
         # It exits rather than building one nobody can search: the read tier
         # registers no tool for it, so every passage embedded here would be
         # embedded for no caller.
-        if not repository_settings.searches_by_meaning:
+        if not repository_settings.code_search.keeps_an_index:
             logger.info("no index kept", extra={"code_search": repository_settings.code_search})
 
             return
@@ -103,14 +102,8 @@ def main(argv: list[str] | None = None) -> None:
         # The code host's reading side, built here and nowhere else in this
         # process - under the read credential alone, since building an index
         # changes a repository in no way.
-        code_host = CodeHostReadSettings()
-        code = the_code_host_read(code_host)
-        repositories = (
-            repository_settings.the_repository(
-                name=the_repository_named_in(code_host),
-                suite_naming=SuiteNaming(PYTEST_COLLECTS)
-            ),
-        )
+        code = the_code_host_read(CodeHostReadSettings())
+        repositories = repository_settings.repositories
         database = DatabaseSettings()
         store = VectorStoreSettings()
         model = index_settings.repository_index_embedding_model

@@ -69,7 +69,7 @@ class Candidate:
 
 
 def candidates_for(files: Mapping[str, str],
-                   source_paths: str,
+                   source_paths: tuple[str, ...],
                    *,
                    max_lines: int,
                    overlap: int,

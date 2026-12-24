@@ -257,6 +257,26 @@ def test_a_push_to_the_branch_another_repository_deploys_records_nothing() -> No
 
 
 @pytest.mark.unit
+def test_a_push_is_recorded_under_the_name_declared_however_its_host_spells_it() -> None:
+    # A host compares no case, and a delivery spells the repository as the host
+    # does. Compared exactly, every push would be news of a repository nobody
+    # declared - and recorded as delivered, it would be under a name no pass reads.
+    watermark = a_watermark()
+
+    Scenario() \
+        .when(
+            lambda: receive_push(
+                SOME_BODY,
+                SOME_HEADERS,
+                watched=what_is_watched(a_repository(THE_REPOSITORY)),
+                source=a_source_saying(a_push(repository=THE_REPOSITORY.upper())),
+                record_pushed=watermark
+            )
+        ) \
+        .then(_what_was_recorded_is(watermark, THE_REPOSITORY, THE_COMMIT_PUSHED))
+
+
+@pytest.mark.unit
 def test_a_push_to_a_repository_that_holds_two_services_is_recorded_once() -> None:
     # Where a repository is does not depend on how many services are read in it.
     watermark = a_watermark()
@@ -267,8 +287,8 @@ def test_a_push_to_a_repository_that_holds_two_services_is_recorded_once() -> No
                 SOME_BODY,
                 SOME_HEADERS,
                 watched=what_is_watched(
-                    a_repository(source_paths="src/some-service"),
-                    a_repository(source_paths="src/another-service")
+                    a_repository(source_paths=("src/some-service",)),
+                    a_repository(source_paths=("src/another-service",))
                 ),
                 source=a_source_saying(a_push()),
                 record_pushed=watermark
@@ -456,7 +476,7 @@ def a_source_refusing() -> PushSource:
 
 def a_repository(name: str = THE_REPOSITORY,
                  deployed_branch: str = THE_DEPLOYED_BRANCH,
-                 source_paths: str = "") -> TargetRepository:
+                 source_paths: tuple[str, ...] = ()) -> TargetRepository:
     """One service's entry, as the deployment declares it."""
     return TargetRepository(name=name,
                             deployed_branch=deployed_branch,

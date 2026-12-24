@@ -11,8 +11,9 @@ from __future__ import annotations
 from typing import Any, Final
 
 import httpx2
-from code_host.github import GitHubReadSettings
 from github_double.server import DEFAULT_BASE_URL as GITHUB_DOUBLE_BASE_URL
+
+from tests.framework.repository import the_shops_repository
 
 # GitHub's names for the fields a ref is answered with: the object it points
 # at, and that object's sha.
@@ -27,7 +28,7 @@ def the_head_of(branch: str, /, *, service: str) -> str:
     `get_branch_head` reads it. The double holds one, whichever `service` is
     asked about."""
     response = httpx2.get(
-        f"{GITHUB_DOUBLE_BASE_URL}/repos/{GitHubReadSettings().github_repository}"
+        f"{GITHUB_DOUBLE_BASE_URL}/repos/{the_shops_repository().name}"
         f"/git/ref/heads/{branch}",
         timeout=_REQUEST_TIMEOUT_SECONDS
     )

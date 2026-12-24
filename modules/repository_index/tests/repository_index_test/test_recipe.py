@@ -17,11 +17,12 @@ SOME_REPOSITORY = "owner/some-service"
 ANOTHER_REPOSITORY = "owner/another-service"
 SOME_MODEL = "BAAI/bge-small-en-v1.5"
 ANOTHER_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
-SOME_SCOPE = "src/shop"
-A_WIDER_SCOPE = "src/shop,src/payments"
-# The wider scope again, its directories in the other order and spaced as a
-# person writes a list - the same files, read as the index reads them.
-THE_WIDER_SCOPE_WRITTEN_ANOTHER_WAY = "src/payments, src/shop"
+SOME_DIRECTORY = "src/shop"
+SOME_SCOPE = (SOME_DIRECTORY,)
+A_WIDER_SCOPE = (SOME_DIRECTORY, "src/payments")
+# The wider scope again, its directories in the other order and one with a slash at
+# its end - the same files, read as the index reads them.
+THE_WIDER_SCOPE_WRITTEN_ANOTHER_WAY = ("src/payments/", SOME_DIRECTORY)
 SOME_MAX_LINES = 60
 OTHER_MAX_LINES = 80
 SOME_OVERLAP = 10
@@ -135,7 +136,7 @@ def test_passages_cut_to_the_embedders_window_are_another_recipe_than_classes_cu
     # the start of.
     the_recipe_of_a_whole_class_cut = (
         f"{SOME_REPOSITORY} {SOME_MODEL} lines={SOME_MAX_LINES} overlap={SOME_OVERLAP} "
-        f"scope={SOME_SCOPE}"
+        f"scope={SOME_DIRECTORY}"
     )
 
     Scenario() \

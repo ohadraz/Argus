@@ -26,13 +26,12 @@ from postgres import DatabaseSettings, open_pool
 from read_mcp_server import build_server
 from repository_index import IndexSettings
 from service_register.target_service import TargetServiceRegister, TargetServiceRegisterSettings
-from target_repository import PYTEST_COLLECTS, RepositorySettings, SuiteNaming
+from target_repository import RepositorySettings
 from telemetry import start_telemetry
 
 from apps.adapters.code_host import (
     CodeHostReadSettings,
     the_code_host_read,
-    the_repository_named_in,
 )
 from apps.adapters.embedding import the_embedder_for
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
@@ -86,18 +85,13 @@ def main() -> None:
                                   pause=BETWEEN_ASKS) as pool
     ):
         index = IndexSettings()
-        code_host = CodeHostReadSettings()
-        repository = repository_settings.the_repository(
-            name=the_repository_named_in(code_host),
-            suite_naming=SuiteNaming(PYTEST_COLLECTS)
-        )
         store = VectorStoreSettings()
         # The store's reading side, one for each repository's collection - the one
         # the catch-up loop fills, which pairs a repository with its collection the
         # same way, from the same settings. Each opens on first use, so a tier that
         # never searches by meaning - or offers no such tool - reaches no store.
         searches = index.opened_for_each(
-            (repository,),
+            repository_settings.repositories,
             lambda collection: a_search_opened_on_first_use(store, collection=collection)
         )
 
@@ -121,15 +115,14 @@ def main() -> None:
             # The code host's reading side, built here for the same reason -
             # holding the read credential alone, since its settings have nowhere
             # to put the one that pushes.
-            the_code_host_read(code_host),
+            the_code_host_read(CodeHostReadSettings()),
             # The service register's adapter, built here for the same reason and
             # handed on as its port - holding no credential, since a register of
             # what calls what has none to give.
             TargetServiceRegister(TargetServiceRegisterSettings()),
-            # The repository that holds a service - the one this deployment
-            # declares, whichever service is asked about - and which ways its
-            # code is searched.
-            lambda _: repository,
+            # The repository that holds a service, as this deployment declares it,
+            # and which ways code is searched.
+            repository_settings.of,
             repository_settings.code_search,
             index,
             # Where a repository's passages are searched, handed on as the port,

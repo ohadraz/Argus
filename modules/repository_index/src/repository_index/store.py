@@ -137,7 +137,7 @@ def nearest(search: VectorSearch,
             limit: int,
             *,
             floor: float | None,
-            source_paths: str) -> list[Found]:
+            source_paths: tuple[str, ...]) -> list[Found]:
     """The passages nearest `vector` inside `source_paths` and no further off
     than `floor`, nearest first, at most `limit` of them.
 
@@ -167,7 +167,7 @@ def nearest(search: VectorSearch,
     ]
 
 
-def in_scope(source_paths: str) -> list[Condition]:
+def in_scope(source_paths: tuple[str, ...]) -> list[Condition]:
     """The condition a passage meets by being the service's own, or none where
     the deployment scoped nothing."""
     prefixes = the_prefixes_of(source_paths)

@@ -110,7 +110,7 @@ docker compose -f docker-compose.demo-free.yml down -v       # the same -f file 
 
 What `.env` needs:
 
-- **Both:** `GITHUB_TOKEN` and `GITHUB_REPOSITORY`, for the pull requests; `SLACK_BOT_TOKEN`, `SLACK_WAR_ROOM_CHANNEL` and `SLACK_SIGNING_SECRET`, for the war room. `PAGERDUTY_API_KEY` and `PAGERDUTY_WEBHOOK_SECRET` page someone too; left empty, nobody is paged.
+- **Both:** `GITHUB_TOKEN`, and your fork's name as the `repository` in `TARGET_REPOSITORIES`, for the pull requests; `SLACK_BOT_TOKEN`, `SLACK_WAR_ROOM_CHANNEL` and `SLACK_SIGNING_SECRET`, for the war room. `PAGERDUTY_API_KEY` and `PAGERDUTY_WEBHOOK_SECRET` page someone too; left empty, nobody is paged.
 - **Paid only:** `ANTHROPIC_API_KEY`, and `GITHUB_READ_TOKEN` past GitHub's 60 unauthenticated reads an hour. The paid demo refuses to start while `../Argus-Demo-Target-App` has a commit GitHub does not, because Code-Fix reads the repository from GitHub.
 
 A reply in Slack, a press of a button there and a resolution in PagerDuty reach Argus as webhooks, on port 8000. For those to arrive, point a tunnel at it (`cloudflared tunnel --url http://localhost:8000`, or `ngrok http 8000`), set `ARGUS_BASE_URL` to the tunnel's address, and give that address to the Slack app and the PagerDuty webhook. Without one, the demos still walk; nothing from outside reaches them.

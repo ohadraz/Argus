@@ -10,10 +10,6 @@ from code_host.github import GitHubReadSettings, GitHubSettings
 # The repository a case asks about where which one is beside its point.
 DONT_CARE_REPOSITORY: Final = "dont-care/dont-care"
 
-# The one the settings name, which no adapter reads: each call says which
-# repository it is about, so a request addressed here took it from the settings.
-_THE_REPOSITORY_NO_REQUEST_IS_ABOUT: Final = "some-owner/named-by-the-settings-alone"
-
 
 def some_settings(api_url: str = "https://api.github.invalid",
                   read_token: str = "ghp_dont-care-token") -> GitHubReadSettings:
@@ -29,7 +25,6 @@ def some_settings(api_url: str = "https://api.github.invalid",
     """
     return as_handed(GitHubReadSettings)(
         github_api_url=api_url,
-        github_repository=_THE_REPOSITORY_NO_REQUEST_IS_ABOUT,
         github_read_token=read_token
     )
 
@@ -47,7 +42,6 @@ def some_repository_settings(api_url: str = "https://api.github.invalid",
     """
     return as_handed(GitHubSettings)(
         github_api_url=api_url,
-        github_repository=_THE_REPOSITORY_NO_REQUEST_IS_ABOUT,
         github_token=token,
         github_write_retries=retries,
         github_write_retry_wait_ms=retry_wait_ms

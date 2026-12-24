@@ -70,6 +70,7 @@ from codefix_agent.proposing import (
     CodeFix,
     FixDeclined,
     FixNotAnswered,
+    FixNotLookedFor,
     FixNotProposed,
     FixStopped,
     PullRequestOpener,
@@ -127,7 +128,13 @@ from fix_contract import (
 from investigation_contract import Evidence, FailureMode, Hypothesis
 from mitigation_contract import REVERT_FEATURE_FLAG, ActionIdentity, Verdict, WhatArgusDid
 from narration import what_was_done
-from target_repository import PYTEST_COLLECTS, CodeSearch, RepositorySettings, SuiteNaming
+from target_repository import (
+    PYTEST_COLLECTS,
+    CodeSearch,
+    RepositoryOf,
+    SuiteNaming,
+    TargetRepository,
+)
 
 # The chat platform's name, as its adapter gives it - what a reader is
 # told a report came from, and what its references are filed under.
@@ -3174,7 +3181,7 @@ def test_a_test_named_as_the_repositorys_own_suite_names_them_is_one() -> None:
     Scenario() \
         .when(
             lambda: _a_code_fix(
-                suite_naming=SuiteNaming((the_suite_s_pattern,)),
+                repository_of=_held_in(some_repository(named_by=(the_suite_s_pattern,))),
                 conversations=model.conversations,
                 **repository.ports()
             ).propose_fix(
@@ -4035,6 +4042,57 @@ def test_a_fix_an_earlier_attempt_claimed_is_written_again_without_asking_anythi
 
 
 @pytest.mark.unit
+def test_a_service_argus_was_given_no_repository_for_is_not_looked_into() -> None:
+    # Said before anybody is asked anything. Looked for all the same, the fix would
+    # be searched for, and proposed, in the repository of another service.
+    repository = a_repository()
+    conversations = create_autospec(Conversations, instance=True)
+    claim = _a_claim_standing_as_asked()
+    repository_of = _held_in(None)
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: _a_code_fix(repository_of=repository_of, conversations=conversations,
+                                    **repository.ports()).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                    **_asked_with(service=SOME_SERVICE, claim=claim)
+                )
+            )
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(FixNotLookedFor),
+                the_error_mentioned(f"Argus was given no repository for {SOME_SERVICE}"),
+                _the_repository_looked_up_was_of(repository_of, SOME_SERVICE),
+                _no_conversation_was_held(conversations),
+                _the_repository_was_not_read(repository),
+                _nothing_was_claimed(claim),
+                _no_branch_was_written(repository)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_fix_claimed_before_its_repository_was_taken_away_is_still_written() -> None:
+    # It was looked for, and written once: said not to have been, the incident would
+    # deny a fix whose branch may be there already.
+    some_earlier_claim = _a_claim()
+    repository = a_repository()
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(repository_of=_held_in(None), **repository.ports()).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(claimed=lambda: some_earlier_claim)
+            )
+        ) \
+        .then(
+            _the_claim_was_written_and_proposed(repository, some_earlier_claim)
+        )
+
+
+@pytest.mark.unit
 def test_a_claim_that_cannot_be_read_is_not_taken_for_no_claim() -> None:
     # A claim this release cannot read is the incident's own account of a fix
     # that may be on its branch already. Taken for none, the model would be
@@ -4238,6 +4296,21 @@ def _the_repository_was_not_read(repository: _Repository) -> Assertion[Any]:
 
         if read:
             raise AssertionError(f"Expected nothing read, got {read}.")
+
+        return True
+
+    return assertion
+
+
+def _the_repository_looked_up_was_of(repository_of: Mock, service: str) -> Assertion[Any]:
+    def assertion(_: Any) -> bool:
+        asked = [each.args for each in repository_of.call_args_list]
+
+        if asked != [(service,)]:
+            raise AssertionError(
+                f"Expected one repository looked up, [{service}]'s, and those looked up "
+                f"were {asked}."
+            )
 
         return True
 
@@ -5657,12 +5730,12 @@ def a_repository(holding: list[str] | None = None,
 
 class _Configuration(TypedDict):
     """What the fix loop is bounded and aimed by, as the fields a `CodeFix` is
-    built from - its own settings, the target repository's, what its test files
-    are named and the model."""
+    built from - its own settings, which repository holds the service, the ways
+    code is searched and the model."""
 
     settings: FixSettings
-    repository: RepositorySettings
-    suite_naming: SuiteNaming
+    repository_of: RepositoryOf
+    code_search: CodeSearch
     model: str
 
 
@@ -5706,8 +5779,8 @@ def a_configuration(base_branch: str = SOME_DEPLOYED_BRANCH,
                                max_output_tokens=max_output_tokens,
                                max_tokens=max_tokens,
                                max_seconds=max_seconds),
-        repository=some_repository(base_branch=base_branch, retrieval=retrieval),
-        suite_naming=SuiteNaming(PYTEST_COLLECTS),
+        repository_of=_held_in(some_repository(base_branch=base_branch)),
+        code_search=retrieval,
         model=model
     )
 
@@ -5730,18 +5803,29 @@ def some_settings(max_tool_calls: int = 12,
 
 
 def some_repository(base_branch: str = SOME_DEPLOYED_BRANCH,
-                    retrieval: CodeSearch = CodeSearch.BOTH) -> RepositorySettings:
-    """The target repository as a fix reads it: the branch it is cut from and
-    the ways its code is searched (`a_configuration`)."""
-    return as_handed(RepositorySettings)(deployed_branch=base_branch, code_search=retrieval)
+                    named_by: tuple[str, ...] = PYTEST_COLLECTS) -> TargetRepository:
+    """The repository a service is held in, as a fix reads it: the branch it is cut
+    from (`a_configuration`) and what its test files are named by."""
+    return TargetRepository(name="dont-care/repository",
+                            deployed_branch=base_branch,
+                            source_paths=(),
+                            suite_naming=SuiteNaming(named_by))
+
+
+def _held_in(repository: TargetRepository | None) -> Mock:
+    """The lookup Code-Fix's root hands it, answering `repository` for any service -
+    or, with none, a deployment that declares no repository for it."""
+    repository_of: Mock = create_autospec(RepositoryOf, instance=True, return_value=repository)
+
+    return repository_of
 
 
 class _Ports(TypedDict, total=False):
     """Any of what a `CodeFix` is built from, named by a case that means it."""
 
     settings: FixSettings
-    repository: RepositorySettings
-    suite_naming: SuiteNaming
+    repository_of: RepositoryOf
+    code_search: CodeSearch
     model: str
     conversations: Conversations
     recorder: Recorder
@@ -5829,6 +5913,26 @@ def _a_claim_standing_as_asked() -> Mock:
 
 # The outcome is the Orchestrator's line. These are what went wrong on the way to
 # one, said where the reason is still in hand.
+
+
+@pytest.mark.unit
+def test_a_fix_not_looked_for_is_logged_as_a_warning(caplog: pytest.LogCaptureFixture) -> None:
+    # Nothing broke, and the incident goes on without a fix until somebody declares
+    # the repository.
+    Scenario() \
+        .when(
+            attempting(
+                lambda: _a_code_fix(repository_of=_held_in(None)).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                    **_asked_with(service=SOME_SERVICE)
+                )
+            )
+        ) \
+        .then(
+            one_record_was_logged(caplog, "codefix_agent.proposing", logging.WARNING,
+                                  "fix not looked for, no repository for the service",
+                                  values={"service": SOME_SERVICE})
+        )
 
 
 @pytest.mark.unit

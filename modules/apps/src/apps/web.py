@@ -23,12 +23,11 @@ from core import TelemetrySettings, the_clock
 from fastapi import FastAPI
 from postgres import DatabaseSettings, require_schema_at
 from push_source.github import GitHubPushes, GitHubPushSettings
-from target_repository import PYTEST_COLLECTS, RepositorySettings, SuiteNaming
+from target_repository import RepositorySettings
 from telemetry import start_telemetry
 from web_app import WatchedRepositories, an_app
 
 from apps.adapters.chat import HEARD_AT, ChatDeliverySettings, the_chat_platform_heard
-from apps.adapters.code_host import CodeHostRepositorySettings, the_repository_named_in
 from apps.adapters.oncall import OnCallDeliverySettings, the_oncall_platform_heard
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
 from apps.starting.database import BETWEEN_ASKS, once_the_database_answers
@@ -53,7 +52,6 @@ GITHUB_PUSHES: Final = "github"
 def the_app_for(target: RepositorySettings,
                 *,
                 database: DatabaseSettings,
-                repository: CodeHostRepositorySettings,
                 pushes: GitHubPushSettings,
                 oncall: OnCallDeliverySettings,
                 chat: ChatDeliverySettings) -> FastAPI:
@@ -62,8 +60,8 @@ def the_app_for(target: RepositorySettings,
     Each sender and platform is built here and nowhere else in this process,
     from its own settings, and handed to the application as its port. The push
     source holds the secret the deployment was given for it, and nothing that
-    reads a repository; which repository a push must be news of is the code
-    host's to name, and read from its settings without a credential. Where the
+    reads a repository; which repositories a push may be news of is what `target`
+    declares, and it holds no credential. Where the
     deployment has no chat platform none is registered, and where it has no
     on-call platform that one is `None`. Building any of them reaches nothing:
     each asks its vendor only when a delivery arrives.
@@ -73,10 +71,7 @@ def the_app_for(target: RepositorySettings,
     return an_app(
         database=database,
         watched=WatchedRepositories(
-            repositories=(
-                target.the_repository(name=the_repository_named_in(repository),
-                                      suite_naming=SuiteNaming(PYTEST_COLLECTS)),
-            ),
+            repositories=target.repositories,
             code_search=target.code_search
         ),
         alert_sources={GRAFANA_ALERTS: GrafanaAlerts()},
@@ -119,7 +114,6 @@ def main(argv: list[str] | None = None) -> None:
 
         app = the_app_for(target,
                           database=database,
-                          repository=CodeHostRepositorySettings(),
                           pushes=GitHubPushSettings(),
                           oncall=OnCallDeliverySettings(),
                           chat=ChatDeliverySettings())

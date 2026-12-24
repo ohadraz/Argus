@@ -115,6 +115,23 @@ def test_a_fix_that_needs_code_outside_reads_as_written_and_not_kept() -> None:
 
 
 @pytest.mark.unit
+def test_a_fix_nobody_looked_for_says_which_service_has_no_repository() -> None:
+    # Nothing was read and nothing refused, so it reads as neither a verdict on the
+    # code nor an outage. The service is the marked word, because it is what
+    # somebody has to declare a repository for.
+    some_service = "payments-api"
+    a_fix_not_looked_for = a_fix_attempt(FixOutcome.NO_REPOSITORY, detail=some_service)
+
+    Scenario() \
+        .given(a_fix_not_looked_for) \
+        .when(lambda: build_narration([a_fix_not_looked_for])) \
+        .then(all_of(the_only_line_reads("Did not look for a code fix - Argus was given no "
+                                         f"repository for {some_service}"),
+                     the_only_line_marks(some_service),
+                     the_lines_are_credited_to([CODE_FIX_AGENT])))
+
+
+@pytest.mark.unit
 def test_a_fix_that_could_not_be_proposed_says_what_stopped_it() -> None:
     # The one outcome somebody can act on before asking again, so the reason is
     # the line rather than a detail behind it. This is the case that cost a

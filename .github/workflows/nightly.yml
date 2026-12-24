@@ -103,19 +103,17 @@ jobs:
       - name: The demo's configuration
         run: cp .env.example .env
 
-      # The GitHub half reads the Target Service's repository, named in
-      # GITHUB_REPOSITORY - which Actions sets to this repository's name, and
-      # which a step's `env` cannot overwrite (GitHub ignores the assignment) -
-      # so the shop's is set on the command itself. Its token is stored as
-      # TARGET_READ_TOKEN, since a secret's name may not begin with GITHUB_.
+      # The GitHub half reads the Target Service's repository, as the entry in
+      # TARGET_REPOSITORIES names it. Its token is stored as TARGET_READ_TOKEN,
+      # since a secret's name may not begin with GITHUB_.
       - name: Free contract (Slack workspace, GitHub, Stripe sandbox, Frankfurter, PagerDuty, Argo CD, Prometheus, Unleash, the shop)
         env:
           SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
           SLACK_WAR_ROOM_CHANNEL: ${{ vars.SLACK_WAR_ROOM_CHANNEL }}
           STRIPE_API_KEY: ${{ secrets.STRIPE_API_KEY }}
           GITHUB_READ_TOKEN: ${{ secrets.TARGET_READ_TOKEN }}
-          TARGET_REPOSITORY: ${{ vars.TARGET_REPOSITORY }}
-        run: GITHUB_REPOSITORY="$TARGET_REPOSITORY" uv run python -m nox -s contract
+          TARGET_REPOSITORIES: '[{"service": "io-shop", "repository": "${{ vars.TARGET_REPOSITORY }}", "deployed_branch": "main", "source_paths": ["src/io_shop", "tests/io_shop", "deploy"], "test_files": ["test_*.py", "*_test.py"]}]'
+        run: uv run python -m nox -s contract
 
   record-e2e-durations:
     runs-on: ubuntu-latest

@@ -2,7 +2,7 @@
 
 The settings a deployment decides about a fix, and the arithmetic that holds the
 loop to them. Which branch is read and which searches are offered are the target
-repository's (`target_repository.RepositorySettings`), and which model writes the fix is
+repository's (`target_repository.TargetRepository`), and which model writes the fix is
 the provider's catalogue's: each reaches the loop as a parameter of its own.
 """
 

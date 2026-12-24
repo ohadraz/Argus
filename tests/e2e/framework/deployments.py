@@ -40,9 +40,9 @@ from typing import Final
 
 import httpx2
 from github_double.server import DEFAULT_BASE_URL as GITHUB_DOUBLE_BASE_URL
-from target_repository import RepositorySettings
 
 from tests.e2e.framework.argus import REQUEST_TIMEOUT_SECONDS
+from tests.framework.repository import the_shops_repository
 
 # Where each commit's files are kept, one directory per commit named by its
 # first seven characters, each file under its path in the repository with a
@@ -111,7 +111,7 @@ def the_deployment_was_staged(pair: DeploymentPair) -> Callable[[], bool]:
         if pair.on_main:
             httpx2.post(
                 f"{GITHUB_DOUBLE_BASE_URL}/double-control/stage-head",
-                json={"branch": RepositorySettings().deployed_branch, "parents": [pair.after]},
+                json={"branch": the_shops_repository().deployed_branch, "parents": [pair.after]},
                 timeout=REQUEST_TIMEOUT_SECONDS
             ).raise_for_status()
 

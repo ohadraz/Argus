@@ -141,7 +141,7 @@ class NearestPassages(Protocol):
                  /,
                  *,
                  floor: float | None,
-                 source_paths: str) -> list[Found]: ...
+                 source_paths: tuple[str, ...]) -> list[Found]: ...
 
 
 class PassagesOf(Protocol):
@@ -189,7 +189,7 @@ def passages_in(search: VectorSearch) -> NearestPassages:
              /,
              *,
              floor: float | None,
-             source_paths: str) -> list[Found]:
+             source_paths: tuple[str, ...]) -> list[Found]:
         return nearest(search, vector, limit, floor=floor, source_paths=source_paths)
 
     return find
@@ -303,7 +303,7 @@ def _the_nearest_to(description: str,
                     embed: Embedder,
                     find: NearestPassages,
                     *,
-                    source_paths: str) -> list[Found]:
+                    source_paths: tuple[str, ...]) -> list[Found]:
     """What the store offers for this description inside the service's source
     and near enough to answer, ranked as it ranked them.
 

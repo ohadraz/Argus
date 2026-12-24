@@ -339,6 +339,9 @@ def _what_a_deployment_read_found(event: DeploymentChangesRead) -> str:
                     f"history holds, so there was nothing before it to compare it against")
         case DeploymentComparison.NOT_DEPLOYED:
             return f"{asked} - no deployment of {event.service} has that revision"
+        case DeploymentComparison.NO_REPOSITORY:
+            return (f"{asked} - Argus was given no repository for {event.service}, so "
+                    f"there was nothing to compare")
 
 
 def _how_far_it_rolled_out(account: RolloutAccount, beside: str) -> str:

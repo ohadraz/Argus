@@ -69,7 +69,7 @@ from fix_contract import (
 from investigation_contract import Hypothesis
 from mitigation_contract import WhatArgusDid
 from pydantic import ValidationError
-from target_repository import RepositorySettings, SuiteNaming
+from target_repository import CodeSearch, RepositoryOf, SuiteNaming, TargetRepository
 
 from codefix_agent.as_it_ran import the_files_as_they_ran, the_uses_as_they_ran
 from codefix_agent.budget import FixSettings, a_budget_for
@@ -186,6 +186,16 @@ class FixDeclined(Exception):
     """
 
 
+class FixNotLookedFor(Exception):
+    """Argus was given no repository for the service the incident is on.
+
+    Its own failure rather than a repository's refusal, because none was asked: no
+    code was read, no model was called, and what there is to do is declare the
+    repository. Said before anything is asked of anybody, so an incident on such a
+    service is never searched, or proposed a fix, in another service's repository.
+    """
+
+
 class FixStopped(Exception):
     """The incident stopped being wanted while a fix was being worked out.
 
@@ -296,9 +306,14 @@ class CodeFix:
     one that files its receipts has to be built from the incident, the recorder
     and this agent's policy, and the incident is not known until a fix is asked
     for; a test hands over one that returns its script. `model` is the one it
-    asks, named in the provider's catalogue, and `repository` the branch the fix
-    is read from and proposed onto, and the ways its code is searched - each the
-    configuration of somebody other than Code-Fix.
+    asks, named in the provider's catalogue, and `code_search` the ways this
+    deployment searches code - each the configuration of somebody other than
+    Code-Fix.
+
+    `repository_of` answers which repository holds the service an incident is on:
+    the branch the fix is read from and proposed onto, and what its test files are
+    named by - which says which of a patch's files are tests, and what a patch that
+    brought none is told to name one: a patch to code is not proposed without.
 
     `recorder` is the process's, one for every incident. It changes nothing
     about the answer and everything about what can be said afterwards. Code-Fix
@@ -319,7 +334,7 @@ class CodeFix:
 
     `read_tier_tools` is how the read tier is asked for the repository tools the
     model is offered, as it declares them - once, before the conversation starts,
-    with those Code-Fix holds for the ways `repository` says its code is searched
+    with those Code-Fix holds for the ways `code_search` says code is searched
     (`READ_TIER_HELD`).
 
     `branch_head` is asked once, before anything else is read, where the
@@ -334,16 +349,13 @@ class CodeFix:
     running (`deployed`): the opening says so only where it does not, and the
     answer comes back on whatever is proposed, for the write-up.
 
-    `suite_naming` says which of a patch's files are tests, and what a patch that
-    brought none is told to name one: a patch to code is not proposed without.
-
     `now` is the clock the time bound is kept on, a seam so a test of it need
     not wait the bound out.
     """
 
     settings: FixSettings
-    repository: RepositorySettings
-    suite_naming: SuiteNaming
+    repository_of: RepositoryOf
+    code_search: CodeSearch
     model: str
     conversations: Conversations
     recorder: Recorder
@@ -395,8 +407,13 @@ class CodeFix:
         somebody can go and fix - so the failure is not flattened into no proposal.
 
         `service` is the one the incident is on. Every read and both writes are
-        asked by it, and which repository holds it is each tier's to say: nothing
-        here learns its name, and the model is told neither.
+        asked by it, and each tier finds its repository for itself: what is known
+        of it here is its branch and what its tests are named by. The model is told
+        neither the service nor the repository.
+
+        Raises `FixNotLookedFor` where Argus was given no repository for `service` -
+        asked after `claimed`, since a fix the interrupted step claimed was looked
+        for and written, and before anything is read.
 
         `still_wanted` is asked before every turn and once more before the branch
         is written, and `FixStopped` is raised on "no". A turn in flight comes back
@@ -445,6 +462,13 @@ class CodeFix:
                                        write_branch=write_branch,
                                        open_pull_request=open_pull_request)
 
+        repository = self.repository_of(service)
+
+        if repository is None:
+            logger.warning("fix not looked for, no repository for the service",
+                           extra={"service": service})
+            raise FixNotLookedFor(f"Argus was given no repository for {service}")
+
         search = receipted(replay, SEARCH_TOOL, self.search, QUERY_ARGUMENT, REF_ARGUMENT)
         search_by_meaning = receipted(replay, SEARCH_BY_MEANING_TOOL, self.search_by_meaning,
                                       DESCRIPTION_ARGUMENT, REF_ARGUMENT)
@@ -457,14 +481,14 @@ class CodeFix:
         branch_head = receipted(replay, BRANCH_HEAD_TOOL, self.branch_head, BRANCH_ARGUMENT)
 
         # The one commit every read is made at, and the fix is cut from.
-        read_at = branch_head(self.repository.deployed_branch, service=service)
+        read_at = branch_head(repository.deployed_branch, service=service)
         holds_what_ran = whether_it_holds_what_ran(read_at, deployed, contains, service=service)
         submitted, uses_outside = _what_the_model_submitted(
             hypothesis,
             service=service,
             settings=self.settings,
-            repository=self.repository,
-            suite_naming=self.suite_naming,
+            repository=repository,
+            code_search=self.code_search,
             read_tier_tools=self.read_tier_tools,
             search=search,
             search_by_meaning=search_by_meaning,
@@ -515,7 +539,7 @@ class CodeFix:
                                explanation=submitted.explanation,
                                needs_code_outside=True,
                                holds_what_ran=holds_what_ran,
-                               branch_read=self.repository.deployed_branch,
+                               branch_read=repository.deployed_branch,
                                as_it_ran=as_it_ran,
                                uses_outside=uses_outside)
 
@@ -524,7 +548,7 @@ class CodeFix:
         if not patch:
             return ProposedFix(pull_request=None, explanation=submitted.explanation,
                                holds_what_ran=holds_what_ran,
-                               branch_read=self.repository.deployed_branch,
+                               branch_read=repository.deployed_branch,
                                as_it_ran=as_it_ran)
 
         # The branch and the pull request are changes to the world, and the turn
@@ -536,18 +560,18 @@ class CodeFix:
         reading = ProposedFix(pull_request=None,
                               explanation=submitted.explanation,
                               holds_what_ran=holds_what_ran,
-                              branch_read=self.repository.deployed_branch,
+                              branch_read=repository.deployed_branch,
                               as_it_ran=as_it_ran,
                               uses_outside=uses_outside)
 
         try:
             standing = claim(ClaimedFix(
                 files=patch,
-                base_branch=self.repository.deployed_branch,
+                base_branch=repository.deployed_branch,
                 base_commit=read_at,
                 title=submitted.summary or f"fix for incident {incident_id}",
                 body=_the_case_for(submitted, hypothesis, incident_id, uses_outside),
-                brings_a_test=brings_a_test(submitted.files, self.suite_naming),
+                brings_a_test=brings_a_test(submitted.files, repository.suite_naming),
                 reading=reading
             ))
         except Exception as error:
@@ -611,8 +635,8 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
                               *,
                               service: str,
                               settings: FixSettings,
-                              repository: RepositorySettings,
-                              suite_naming: SuiteNaming,
+                              repository: TargetRepository,
+                              code_search: CodeSearch,
                               read_tier_tools: ReadTierTools,
                               search: SourceSearcher,
                               search_by_meaning: MeaningSearcher,
@@ -668,18 +692,19 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
     bounds bound, and the old one guessed "turns" because that was the only
     answer there was.
     """
-    tools = tools_for(read_tier_tools(READ_TIER_HELD[repository.code_search]))
+    tools = tools_for(read_tier_tools(READ_TIER_HELD[code_search]))
     # Every lead the model has been shown, in the order it was shown them.
     shown = leads()
     opening = the_opening_message(
-        hypothesis, repository, index_notice, list_files, shown, done,
-        service=service, read_at=read_at, deployed=deployed, holds_what_ran=holds_what_ran
+        hypothesis, code_search, index_notice, list_files, shown, done,
+        service=service, branch=repository.deployed_branch, read_at=read_at,
+        deployed=deployed, holds_what_ran=holds_what_ran
     )
     transcript: list[Exchange] = [Ask(text=opening)]
     spend = a_budget_for(settings, now=now)
 
     return converse_until(
-        _Writing(tools, shown, spend, suite_naming=suite_naming, service=service,
+        _Writing(tools, shown, spend, suite_naming=repository.suite_naming, service=service,
                  read_at=read_at, search=search,
                  search_by_meaning=search_by_meaning, list_files=list_files,
                  read_file=read_file,

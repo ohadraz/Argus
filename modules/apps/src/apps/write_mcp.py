@@ -20,11 +20,10 @@ from deployment_platform.argocd import ArgoCd, ArgoCdSettings
 from flag_provider.unleash import Unleash, UnleashSettings
 from mcp_transport import WriteMcpEndpoint
 from postgres import DatabaseSettings, require_schema_at
-from target_repository import PYTEST_COLLECTS, RepositorySettings, SuiteNaming
+from target_repository import RepositorySettings
 from telemetry import start_telemetry
 from write_mcp_server import HoldForAChange, OpensHolds, build_server, holds_in_the_database
 
-from apps.adapters.code_host import the_repository_named_in
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
 from apps.starting.database import BETWEEN_ASKS, once_the_database_answers
 
@@ -76,12 +75,6 @@ def main(holds: OpensHolds = holds_once_the_database_answers) -> None:
                         also=to_the_trace_backend(TraceBackendSettings())),
         holds(DatabaseSettings()) as hold_for_a_change
     ):
-        code_host = GitHubSettings()
-        repository = RepositorySettings().the_repository(
-            name=the_repository_named_in(code_host),
-            suite_naming=SuiteNaming(PYTEST_COLLECTS)
-        )
-
         build_server(
             WriteMcpEndpoint(),
             # The flag provider's adapter, built here and nowhere else in this
@@ -90,10 +83,10 @@ def main(holds: OpensHolds = holds_once_the_database_answers) -> None:
             # The code host's adapter, built here for the same reason and handed
             # on as the writes port: it holds the credential that pushes, and no
             # tool names a route.
-            GitHub(code_host),
-            # The repository that holds a service: the one this deployment
-            # declares, whichever service a fix is for.
-            lambda _: repository,
+            GitHub(GitHubSettings()),
+            # The repository that holds the service a fix is for, as this
+            # deployment declares it.
+            RepositorySettings().of,
             # The adapter is built here and nowhere else in this tier, and handed
             # on as the writes port: no action names a route.
             ArgoCd(ArgoCdSettings()),

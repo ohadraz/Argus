@@ -11,7 +11,7 @@ from fix_contract.pull_request import OpenedPullRequest
 class FixOutcome(StrEnum):
     """How Code-Fix's turn ended (spec §7.4).
 
-    Five answers rather than a pull request and its absence. Four of these
+    Seven answers rather than a pull request and its absence. Six of these
     carry no proposal and they mean different things: `not-warranted` is a
     verdict on the code - Argus read it and there was nothing there to change -
     where `not-possible` is a repository that refused, which somebody can go
@@ -21,7 +21,7 @@ class FixOutcome(StrEnum):
     apart, and one live incident spent twelve turns exploring and was recorded
     as having found no fix - a statement about the budget dressed as a verdict.
 
-    `declined` is the model itself saying no, and it is none of the other
+    `declined` is the model itself saying no, and it is none of those
     three. Nothing is broken, so there is nothing to go and repair; the code
     was never judged, so no verdict was reached; and more turns cannot help,
     because the same question over the same code is declined again. It shared
@@ -29,7 +29,7 @@ class FixOutcome(StrEnum):
     fix" sends a reader hunting for an outage that never happened.
 
     A value rather than a sentence, for the reason `Verdict` is one: the page,
-    the relay and the postmortem all have to recognise which of the three
+    the relay and the postmortem all have to recognise which of them
     happened, and three readers matching on prose are three readers who will
     eventually match on different prose.
 
@@ -37,6 +37,10 @@ class FixOutcome(StrEnum):
     outside the repository changes too. It is neither a proposal - merged
     alone it spares no one - nor `not-warranted`, which would close the
     question the fix answers.
+
+    `no-repository` is a service whose repository Argus was never given. Nothing
+    refused, as it does under `not-possible`: nothing was asked, no code was read
+    and no model was called, and what there is to do is declare the repository.
 
     This is not a status. A mitigated incident is mitigated whichever of these
     it carries (§10) - what Code-Fix found decides what the incident carries,
@@ -49,6 +53,7 @@ class FixOutcome(StrEnum):
     NOT_ANSWERED = "not-answered"
     DECLINED = "declined"
     NOT_OPENED = "not-opened"
+    NO_REPOSITORY = "no-repository"
 
 
 class FileAsItRan(BaseModel):

@@ -6,8 +6,15 @@ import logging
 from collections.abc import Callable
 from datetime import datetime
 from functools import partial
+from typing import Final
 
-from codefix_agent import FixDeclined, FixNotAnswered, FixNotProposed, FixStopped
+from codefix_agent import (
+    FixDeclined,
+    FixNotAnswered,
+    FixNotLookedFor,
+    FixNotProposed,
+    FixStopped,
+)
 from core import parse_iso, said_in_its_words, utc_now
 from evidence_contract import ChangeKind
 from fix_contract import FixOutcome, OpenedPullRequest, ProposedFix
@@ -27,6 +34,10 @@ from orchestrator.walk.routes import POSTMORTEM_ROUTE
 from orchestrator.walk.state import IncidentState, NoMitigationForTheMode
 
 logger = logging.getLogger(__name__)
+
+# Why a fix that was written is not kept, on the event and on the move alike.
+_HELPS_ONLY_WITH_CODE_OUTSIDE: Final = ("the fix Code-Fix wrote helps only once code outside "
+                                        "the repository changes as well")
 
 
 def codefix_node(state: IncidentState,
@@ -59,6 +70,9 @@ def codefix_node(state: IncidentState,
     where "the repository refused" is something somebody can go and repair
     before asking again.
 
+    A service Argus was given no repository for is a fourth: nobody looked, and
+    what there is to do is declare the repository.
+
     **It publishes its own account, rather than only narrating.** Every other
     node moves the incident, so the status it implies is written and the
     narration goes with it. This one usually does not: an incident that
@@ -67,8 +81,8 @@ def codefix_node(state: IncidentState,
     and the only step that ends with somebody else's turn would leave no trace
     at all. It did, and finding out why took the checkpoint tables.
 
-    A fix stopped because the incident is no longer wanted is none of the
-    three. Nothing is said and nothing is reported found: an attempt announced
+    A fix stopped because the incident is no longer wanted is none of
+    these. Nothing is said and nothing is reported found: an attempt announced
     for work somebody asked to stop is an account of nothing, and `fix_found`
     would route an incident nobody wants onwards. The empty delta leaves the
     walk's own check to route out.
@@ -128,6 +142,22 @@ def codefix_node(state: IncidentState,
         # Logged by the agent where it stopped, which is the one place that
         # knows whether it was between turns or before the write.
         return StateDelta()
+    except FixNotLookedFor as error:
+        # Nobody was asked anything, so nothing is said of the code and nothing of
+        # a repository that refused. The event names the service, which is what
+        # somebody has to declare a repository for, and the move says why.
+        return _said(
+            narrator,
+            found=False,
+            outcome=FixOutcome.NO_REPOSITORY,
+            proposal=None,
+            action="no code fix looked for",
+            detail=state.alert.service,
+            reason=str(error),
+            read=None,
+            unproposed=False,
+            branch_written=None
+        )
     except FixNotAnswered as error:
         # Caught above the broad clause below, because it is the one failure
         # here that says nothing about the service. The agent read until its
@@ -141,7 +171,7 @@ def codefix_node(state: IncidentState,
             proposal=None,
             action="no code-level fix was proposed",
             detail=str(error),
-            lead_in="the agent did not finish looking",
+            reason=_led_into("the agent did not finish looking", str(error)),
             read=None,
             unproposed=False,
             branch_written=None
@@ -162,7 +192,7 @@ def codefix_node(state: IncidentState,
             proposal=None,
             action="no code-level fix was proposed",
             detail="",
-            lead_in="the model declined to write one",
+            reason="the model declined to write one",
             read=None,
             unproposed=False,
             branch_written=None
@@ -182,7 +212,7 @@ def codefix_node(state: IncidentState,
             proposal=None,
             action="no code-level fix could be proposed",
             detail=said_in_its_words(error),
-            lead_in="the fix could not be proposed",
+            reason=_led_into("the fix could not be proposed", said_in_its_words(error)),
             read=error.reading,
             unproposed=True,
             branch_written=error.branch
@@ -216,7 +246,7 @@ def codefix_node(state: IncidentState,
             proposal=None,
             action="no code-level fix could be proposed",
             detail=said_in_its_words(error),
-            lead_in="the fix could not be proposed",
+            reason=_led_into("the fix could not be proposed", said_in_its_words(error)),
             read=None,
             unproposed=False,
             branch_written=None
@@ -231,9 +261,8 @@ def codefix_node(state: IncidentState,
             outcome=FixOutcome.NOT_OPENED,
             proposal=None,
             action="a code-level fix was written and not kept",
-            detail="the fix Code-Fix wrote helps only once code outside the repository "
-                   "changes as well",
-            lead_in=None,
+            detail=_HELPS_ONLY_WITH_CODE_OUTSIDE,
+            reason=_HELPS_ONLY_WITH_CODE_OUTSIDE,
             read=proposed,
             unproposed=False,
             branch_written=None
@@ -250,11 +279,13 @@ def codefix_node(state: IncidentState,
             proposal=None,
             action="no code-level fix found",
             detail="no code-level fix found",
-            lead_in=None,
+            reason="no code-level fix found",
             read=proposed,
             unproposed=False,
             branch_written=None
         )
+
+    opened = f"a draft pull request is open at {proposed.pull_request.url}"
 
     return _said(
         narrator,
@@ -262,8 +293,8 @@ def codefix_node(state: IncidentState,
         outcome=FixOutcome.PROPOSED,
         proposal=proposed.pull_request,
         action="a code-level fix was proposed",
-        detail=f"a draft pull request is open at {proposed.pull_request.url}",
-        lead_in=None,
+        detail=opened,
+        reason=opened,
         read=proposed,
         unproposed=False,
         branch_written=None
@@ -305,7 +336,7 @@ def _said(narrator: Narrator,
           proposal: OpenedPullRequest | None,
           action: str,
           detail: str,
-          lead_in: str | None,
+          reason: str,
           read: ProposedFix | None,
           unproposed: bool,
           branch_written: str | None) -> StateDelta:
@@ -320,12 +351,11 @@ def _said(narrator: Narrator,
     cannot disagree about what happened - which is the failure that would be
     hardest to see, because each would look right on its own.
 
-    `lead_in` is what the move needs said before the reason and the event's
-    own line already says: "Could not propose a fix" is the event's sentence,
-    and handed the lead-in as well it read "Could not propose a fix - the fix
-    could not be proposed: ...". So the event carries the reason alone, and
-    the move the two together - or the lead-in alone, where there is no
-    reason to give.
+    `detail` is what the event carries and `reason` what the move does, because the
+    two are read after different words: "Could not propose a fix" is the event's
+    own sentence, and handed the move's reason as well it read "Could not propose a
+    fix - the fix could not be proposed: ...". So the event is handed what its
+    sentence leaves out, and the move the whole of why.
 
     `unproposed` is a fix written and proposed nowhere, and `branch_written`
     the branch it is on - `None` where it is on none.
@@ -344,9 +374,14 @@ def _said(narrator: Narrator,
 
     return StateDelta(
         fix_found=found,
-        narration=Narration(action=action,
-                            detail=": ".join(part for part in (lead_in, detail) if part))
+        narration=Narration(action=action, detail=reason)
     )
+
+
+def _led_into(lead_in: str, failure: str) -> str:
+    """The move's reason where a failure stopped the fix: what happened, and the
+    failure's own words where it had any."""
+    return f"{lead_in}: {failure}" if failure else lead_in
 
 
 def route_after_codefix(state: IncidentState) -> str:

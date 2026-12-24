@@ -42,6 +42,7 @@ from tests.e2e.framework.deployments import (
     DeploymentPair,
     the_deployment_was_staged,
 )
+from tests.framework.repository import the_shops_repository
 
 # Every status GitHub documents for a file in a comparison (its "diff-entry").
 GITHUB_FILE_STATUSES: Final = frozenset({
@@ -57,9 +58,8 @@ THE_COMMIT_BEFORE_MAIN: Final = "main~1"
 MAIN: Final = "main"
 
 needs_a_real_repository = pytest.mark.skipif(
-    not (GitHubReadSettings().github_read_token and GitHubReadSettings().github_repository),
-    reason="no GITHUB_READ_TOKEN or GITHUB_REPOSITORY: "
-           "the real half of the contract cannot be checked"
+    not GitHubReadSettings().github_read_token,
+    reason="no GITHUB_READ_TOKEN: the real half of the contract cannot be checked"
 )
 
 
@@ -76,7 +76,7 @@ def test_a_comparison_reads_the_same_from_the_double_as_from_github() -> None:
             GitHubReadSettings().github_read_token
         )) \
         .when(lambda: at_github.difference_between(
-            THE_COMMIT_BEFORE_MAIN, MAIN, repository=GitHubReadSettings().github_repository
+            THE_COMMIT_BEFORE_MAIN, MAIN, repository=the_shops_repository().name
         )) \
         .then(all_of(_it_names_some_file(), _it_reads_as(_the_double_compared())))
 
@@ -144,7 +144,7 @@ def _the_double_holds(pair: DeploymentPair) -> None:
 def _github_compares(base: str, head: str) -> dict[str, Any]:
     return _compared_at(
         GitHubReadSettings().github_api_url,
-        GitHubReadSettings().github_repository,
+        the_shops_repository().name,
         base,
         head,
         {AUTHORIZATION_HEADER: f"{BEARER_SCHEME} {GitHubReadSettings().github_read_token}"}
@@ -279,10 +279,8 @@ def _as_read(difference: SourceDifference) -> set[tuple[str, str]]:
 
 def _the_code_host_at(api_url: str, token: str) -> GitHubReads:
     """The code host's adapter as the read tier builds it, reading at `api_url` -
-    GitHub's, or the double's. Which repository is each call's to say, so the one
-    the settings name is read by nothing."""
+    GitHub's, or the double's. Which repository is each call's to say."""
     return GitHubReads(as_handed(GitHubReadSettings)(
         github_api_url=api_url,
-        github_repository="dont-care/dont-care",
         github_read_token=token
     ))

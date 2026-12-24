@@ -43,7 +43,7 @@ from mitigation_contract import (
     Planned,
     RestartedService,
 )
-from target_repository import RepositoryOf
+from target_repository import NoRepositoryDeclared, RepositoryOf, the_repository_holding
 
 from write_mcp_server import discarding, flag_state, restarting
 from write_mcp_server.changing import (
@@ -55,12 +55,14 @@ from write_mcp_server.fencing import FencedMCPServer, HoldForAChange
 
 # The failures this tier's tools raise on purpose, each in words written for
 # whoever reads them, and so said without their type: a provider that would
-# not answer, and a fix the code host would not take. Anything else a tool
+# not answer, a fix the code host would not take, and one for a service this tier
+# was given no repository for. Anything else a tool
 # raises is a failure nobody foresaw, and is said with its type beside it.
 _ANTICIPATED: tuple[type[Exception], ...] = (
     FlagProviderUnavailable,
     BranchNotWritten,
-    PullRequestNotOpened
+    PullRequestNotOpened,
+    NoRepositoryDeclared
 )
 
 
@@ -86,7 +88,8 @@ def build_server(endpoint: WriteMcpEndpoint,
 
     A fix is written for a service, and `repository_of` says which repository
     holds it, from what this tier's own root declared: a caller names what its
-    incident is on, and never where to push.
+    incident is on, and never where to push. Where that is none, the write is
+    refused.
 
     The tool bodies stay registration only. The behaviour of every change to the
     deployment platform that leaves something to put back lives behind its port,
@@ -305,8 +308,10 @@ def build_server(endpoint: WriteMcpEndpoint,
         brings the test exposing the bug is the one a person can trust. The
         behavior lives behind the code host's writes port; this is
         registration only."""
+        repository = the_repository_holding(service, repository_of)
+
         return code.commit_to_new_branch(branch, base_commit, files, message,
-                                         repository=repository_of(service).name)
+                                         repository=repository.name)
 
     @mcp.change(marked=False)
     def open_pull_request(service: str,
@@ -329,7 +334,7 @@ def build_server(endpoint: WriteMcpEndpoint,
         at. The behavior lives behind the code host's writes port; this is
         registration only."""
         return code.propose(head_branch, base_branch, title, body,
-                            repository=repository_of(service).name)
+                            repository=the_repository_holding(service, repository_of).name)
 
     serve_a_change_told_by_the_account(mcp, ROLLBACKS, platform.rollbacks,
                                        the_change="the rollback of {}")

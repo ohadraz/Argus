@@ -30,3 +30,9 @@ class CodeSearch(StrEnum):
     GREP = "grep"
     MEANING = "meaning"
     BOTH = "both"
+
+    @property
+    def keeps_an_index(self) -> bool:
+        """Whether a deployment searching this way builds an index of its
+        repositories and offers a search by meaning."""
+        return self is not CodeSearch.GREP

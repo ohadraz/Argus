@@ -44,6 +44,7 @@ from repository_index.indexing import (
 from repository_index_test.framework.builders import everything_fits, fits_in
 
 SOME_DIRECTORY = "src/shop"
+SOME_SCOPE = (SOME_DIRECTORY,)
 SOME_TEXT_PATH = f"{SOME_DIRECTORY}/notes.txt"
 SOME_PYTHON_PATH = f"{SOME_DIRECTORY}/summary.py"
 SOME_PATH_OUT_OF_SCOPE = "elsewhere/scenarios.py"
@@ -119,7 +120,7 @@ def test_every_chunk_of_a_file_in_scope_becomes_a_candidate() -> None:
     Scenario() \
         .given(
             some_files := {SOME_PYTHON_PATH: SOME_SOURCE_OF_TWO_CHUNKS},
-            the_service_lives_in := SOME_DIRECTORY
+            the_service_lives_in := SOME_SCOPE
         ) \
         .when(
             lambda: candidates_for(
@@ -149,7 +150,7 @@ def test_a_file_outside_the_scope_contributes_nothing() -> None:
                 SOME_TEXT_PATH: SOME_TEXT,
                 SOME_PATH_OUT_OF_SCOPE: SOME_SOURCE_OF_TWO_CHUNKS
             },
-            the_service_lives_in := SOME_DIRECTORY
+            the_service_lives_in := SOME_SCOPE
         ) \
         .when(
             lambda: candidates_for(
@@ -263,7 +264,7 @@ def test_a_chunk_that_moved_is_named_afresh() -> None:
         .when(
             lambda: candidates_for(
                 the_file_after_an_insert,
-                SOME_DIRECTORY,
+                SOME_SCOPE,
                 max_lines=DONT_CARE_MAX_LINES,
                 overlap=DONT_CARE_OVERLAP,
                 fits=everything_fits()
@@ -284,7 +285,7 @@ def test_two_chunks_of_one_file_do_not_share_an_id() -> None:
         .when(
             lambda: candidates_for(
                 some_files,
-                SOME_DIRECTORY,
+                SOME_SCOPE,
                 max_lines=DONT_CARE_MAX_LINES,
                 overlap=DONT_CARE_OVERLAP,
                 fits=everything_fits()
@@ -307,7 +308,7 @@ def test_one_method_in_two_classes_of_a_file_is_two_candidates() -> None:
         .when(
             lambda: candidates_for(
                 some_files,
-                SOME_DIRECTORY,
+                SOME_SCOPE,
                 max_lines=DONT_CARE_MAX_LINES,
                 overlap=DONT_CARE_OVERLAP,
                 fits=everything_fits()
@@ -345,7 +346,7 @@ def test_a_method_whose_class_was_renamed_is_named_afresh() -> None:
         .when(
             lambda: candidates_for(
                 the_file_with_the_class_renamed,
-                SOME_DIRECTORY,
+                SOME_SCOPE,
                 max_lines=DONT_CARE_MAX_LINES,
                 overlap=DONT_CARE_OVERLAP,
                 fits=everything_fits()
@@ -375,7 +376,7 @@ def test_the_same_text_in_two_files_is_two_candidates() -> None:
         .when(
             lambda: candidates_for(
                 some_files,
-                SOME_DIRECTORY,
+                SOME_SCOPE,
                 max_lines=DONT_CARE_MAX_LINES,
                 overlap=DONT_CARE_OVERLAP,
                 fits=everything_fits()
@@ -499,7 +500,7 @@ def test_the_bounds_a_pass_is_given_are_what_the_fallback_cuts_by() -> None:
         .when(
             lambda: candidates_for(
                 some_files,
-                SOME_DIRECTORY,
+                SOME_SCOPE,
                 max_lines=a_narrow_window,
                 overlap=an_overlap_of,
                 fits=everything_fits()
@@ -522,7 +523,7 @@ def test_a_window_wide_enough_for_the_file_cuts_it_once() -> None:
         .when(
             lambda: candidates_for(
                 some_files,
-                SOME_DIRECTORY,
+                SOME_SCOPE,
                 max_lines=a_window_wider_than_the_file,
                 overlap=an_overlap_of,
                 fits=everything_fits()
@@ -551,7 +552,7 @@ def test_the_embedders_window_a_pass_is_given_is_what_passages_are_cut_to_fit() 
         .when(
             lambda: candidates_for(
                 some_files,
-                SOME_DIRECTORY,
+                SOME_SCOPE,
                 max_lines=a_window_wider_than_the_file,
                 overlap=no_overlap,
                 fits=the_embedders_window
@@ -665,7 +666,7 @@ def _the_candidates_of(files: Mapping[str, str]) -> list[Candidate]:
     """
     return candidates_for(
         files,
-        SOME_DIRECTORY,
+        SOME_SCOPE,
         max_lines=DONT_CARE_MAX_LINES,
         overlap=DONT_CARE_OVERLAP,
         fits=everything_fits()

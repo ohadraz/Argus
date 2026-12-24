@@ -42,7 +42,13 @@ from postgres import Connections
 from pydantic import Field
 from repository_index import IndexSettings
 from service_register import RegistryUnavailable, ServiceRegister
-from target_repository import CodeSearch, RepositoryOf, TargetRepository
+from target_repository import (
+    CodeSearch,
+    NoRepositoryDeclared,
+    RepositoryOf,
+    TargetRepository,
+    the_repository_holding,
+)
 
 from read_mcp_server import (
     alert_rules,
@@ -76,7 +82,8 @@ _ANTICIPATED: tuple[type[Exception], ...] = (
     AlertRuleUnreadable,
     RegistryUnavailable,
     PlacementUnreadable,
-    IndexUnreachable
+    IndexUnreachable,
+    NoRepositoryDeclared
 )
 
 
@@ -109,7 +116,9 @@ def build_server(endpoint: ReadMcpEndpoint,
 
     A tool that reads source is asked about a service, and `repository_of` says
     which repository holds it: a caller knows what its incident is on, and which
-    repository that is is this tier's to say, from what its root declared.
+    repository that is is this tier's to say, from what its root declared. Where
+    that is none, every such tool refuses, but for the one asked what a deployment
+    changed, where it is an answer.
 
     The tool bodies stay one-line delegations. What they delegate to is where
     the behaviour lives, and where an injection seam a decorated function
@@ -308,7 +317,9 @@ def _register_repository(mcp: TracedMCPServer,
         "no matches" and "could not look" must not arrive looking alike. What a
         model is told of it is `descriptions.SEARCH_REPOSITORY`. The behavior
         lives in `repository.search_repository`; this is registration only."""
-        return repository.search_repository(query, ref, repository_of(service), code=code)
+        return repository.search_repository(
+            query, ref, the_repository_holding(service, repository_of), code=code
+        )
 
     @mcp.tool(description=descriptions.LIST_REPOSITORY_FILES)
     def list_repository_files(
@@ -324,7 +335,9 @@ def _register_repository(mcp: TracedMCPServer,
         is told of it is `descriptions.LIST_REPOSITORY_FILES`. The behavior
         lives in `repository.list_repository_files`; this is registration
         only."""
-        return repository.list_repository_files(ref, repository_of(service), code=code)
+        return repository.list_repository_files(
+            ref, the_repository_holding(service, repository_of), code=code
+        )
 
     @mcp.tool(description=descriptions.READ_REPOSITORY_FILE)
     def read_repository_file(
@@ -340,7 +353,8 @@ def _register_repository(mcp: TracedMCPServer,
         than answering emptily - an empty file is a real thing. What a model is
         told of it is `descriptions.READ_REPOSITORY_FILE`. The behavior lives
         behind the code host's reads port; this is registration only."""
-        return code.file_at(path, ref, repository=repository_of(service).name)
+        return code.file_at(path, ref,
+                            repository=the_repository_holding(service, repository_of).name)
 
     @mcp.tool(description=descriptions.WHAT_A_DEPLOYMENT_CHANGED)
     def get_what_a_deployment_changed(
@@ -359,10 +373,11 @@ def _register_repository(mcp: TracedMCPServer,
         that is the repository's business. The answer is bounded and says so
         where it was.
 
-        Three answers are facts rather than failures: a revision no deployment
-        has, a deployment with nothing before it, and one that changed nothing.
-        A repository that could not be compared raises instead, because that
-        last answer rules a deployment out. What a model is told of it is
+        Four answers are facts rather than failures: a revision no deployment
+        has, a deployment with nothing before it, a service Argus was given no
+        repository for, and a deployment that changed nothing. A repository that
+        could not be compared raises instead, because that last answer rules a
+        deployment out. What a model is told of it is
         `descriptions.WHAT_A_DEPLOYMENT_CHANGED`. The behavior lives in
         `deployments.what_a_deployment_changed`; this is registration only."""
         return deployments.what_a_deployment_changed(
@@ -423,8 +438,9 @@ def _register_rollouts_and_code(mcp: TracedMCPServer,
         read raises rather than answering that nothing uses what changed. The
         behavior lives in `repository.read_code_outside_the_patch`; this is
         registration only."""
-        return repository.read_code_outside_the_patch(files, ref, repository_of(service),
-                                                      code=code)
+        return repository.read_code_outside_the_patch(
+            files, ref, the_repository_holding(service, repository_of), code=code
+        )
 
     @mcp.tool()
     def get_alert_rule(rule: str) -> AlertRuleStanding:
@@ -514,7 +530,8 @@ def _register_rollouts_and_code(mcp: TracedMCPServer,
         A repository that could not be reached raises rather than answering
         that the ref does not contain it. The behavior lives behind the code
         host's reads port; this is registration only."""
-        return code.contains(ref, revision, repository=repository_of(service).name)
+        return code.contains(ref, revision,
+                             repository=the_repository_holding(service, repository_of).name)
 
     @mcp.tool()
     def get_branch_head(service: str, branch: str) -> str:
@@ -528,7 +545,8 @@ def _register_rollouts_and_code(mcp: TracedMCPServer,
 
         A repository that could not be reached raises. The behavior lives
         behind the code host's reads port; this is registration only."""
-        return code.head_of(branch, repository=repository_of(service).name)
+        return code.head_of(branch,
+                            repository=the_repository_holding(service, repository_of).name)
 
 
 def _register_meaning(mcp: TracedMCPServer,
@@ -569,7 +587,7 @@ def _register_meaning(mcp: TracedMCPServer,
 
         The behavior lives in `meaning.the_index_notice`; this is registration
         only."""
-        target = repository_of(service)
+        target = the_repository_holding(service, repository_of)
 
         return meaning.the_index_notice(ref=ref, head_of=heads_in(target),
                                         indexed_sha=indexed_in(target))
@@ -593,7 +611,7 @@ def _register_meaning(mcp: TracedMCPServer,
         reached raises rather than answering emptily. What a model is told of
         it is `descriptions.SEARCH_REPOSITORY_BY_MEANING`. The behavior lives in
         `meaning.search_repository_by_meaning`; this is registration only."""
-        target = repository_of(service)
+        target = the_repository_holding(service, repository_of)
 
         return meaning.search_repository_by_meaning(
             description,

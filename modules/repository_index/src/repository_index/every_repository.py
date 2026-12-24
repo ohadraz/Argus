@@ -24,7 +24,7 @@ from target_repository import TargetRepository
 
 from repository_index import records
 from repository_index.building import IndexSettings, index_repository
-from repository_index.catching_up import catch_up
+from repository_index.catching_up import catch_up, whose_index
 
 logger = logging.getLogger(__name__)
 
@@ -66,8 +66,7 @@ def catch_up_every(repositories: Sequence[TargetRepository],
         except Exception as failure:
             level = logging.WARNING if isinstance(failure, out_of_reach) else logging.ERROR
             logger.log(level, "repository not caught up", exc_info=True,
-                       extra={"repository": repository.name,
-                              "source_paths": repository.source_paths})
+                       extra=whose_index(repository))
             failures.append(failure)
 
     lasting = [failure for failure in failures if not isinstance(failure, out_of_reach)]
@@ -94,7 +93,7 @@ def _catch_up_on(repository: TargetRepository,
 
     with connections() as work:
         catch_up(
-            deployed_branch=repository.deployed_branch,
+            repository,
             # A lambda rather than a `partial`: mypy checks the call a lambda makes,
             # and says nothing of a `partial` that leaves an argument out.
             recorded=lambda: records.get(work, repository=repository.name,

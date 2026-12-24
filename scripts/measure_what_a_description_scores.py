@@ -28,7 +28,6 @@ import json
 import re
 from pathlib import Path
 
-from code_host.github import GitHubRepositorySettings
 from core.embedding import Embedder
 from embedding_fastembed import an_embedder
 from llm_anthropic import CONTENT_KEY, INPUT_KEY, NAME_KEY, TOOL_USE_TYPE, TYPE_FIELD
@@ -40,7 +39,7 @@ from read_mcp_server import (
     passages_in,
 )
 from repository_index import Found, IndexSettings
-from target_repository import PYTEST_COLLECTS, RepositorySettings, SuiteNaming
+from target_repository import RepositorySettings, the_repository_holding
 from vector_store_qdrant import QdrantSettings, SearchOpenedOnFirstUse
 
 from tests.framework.measuring import the_measurement_of
@@ -56,6 +55,10 @@ WHAT_THIS_MEASURES = "what_a_description_scores"
 THE_FLOOR_IN_USE = NEAR_ENOUGH_TO_ANSWER
 
 RECORDINGS_DIR = REPO_ROOT / "test_support" / "anthropic_double" / "recordings"
+
+# The service whose repository's index is searched, as its alerts name it: every
+# recorded incident is on the shop.
+THE_SHOP = "io-shop"
 
 # The tool whose calls are the sample. Named from the wire rather than the module
 # that defines it: what is being read here is a recorded request body.
@@ -183,7 +186,7 @@ def _unfloored(find: NearestPassages, vector: list[float]) -> list[Found]:
     """The passages a search would rank, before any floor or scope - which is
     the whole of what this measures: where scores land, on both sides of the
     floor in use."""
-    return find(vector, MOST_PASSAGES_WORTH_ANSWERING, floor=None, source_paths="")
+    return find(vector, MOST_PASSAGES_WORTH_ANSWERING, floor=None, source_paths=())
 
 
 def _swept(answered: list[float], unanswered: list[float], passages: int) -> None:
@@ -221,10 +224,9 @@ def _swept(answered: list[float], unanswered: list[float], passages: int) -> Non
 def main() -> None:
     """Scores what the shop answers and what nothing answers, and compares them."""
     settings = IndexSettings()
-    collection = settings.collection(RepositorySettings().the_repository(
-        name=GitHubRepositorySettings().github_repository,
-        suite_naming=SuiteNaming(PYTEST_COLLECTS)
-    ))
+    collection = settings.collection(
+        the_repository_holding(THE_SHOP, RepositorySettings().of)
+    )
     store_at = QdrantSettings().qdrant_url
     embed = an_embedder(settings.repository_index_embedding_model)
     find = passages_in(

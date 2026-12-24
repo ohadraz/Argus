@@ -39,8 +39,14 @@ from repository_index.catching_up import (
 )
 from repository_index.records import RepositoryIndex
 
+from repository_index_test.framework.builders import a_repository
+
 THE_REPOSITORY = "ohadraz/Argus-Demo-Target-App"
 THE_DEPLOYED_BRANCH = "main"
+THE_DIRECTORIES = ("src/io_shop",)
+
+# The repository the index is of, as the deployment declares it.
+THE_DECLARED = a_repository(THE_REPOSITORY, THE_DIRECTORIES, THE_DEPLOYED_BRANCH)
 
 WHAT_IS_INDEXED = "3f1b9d2c8a7e6f5d4c3b2a1908f7e6d5c4b3a291"
 WHAT_IS_DEPLOYED = "77296acf1d2b4e5a6c7d8e9f0a1b2c3d4e5f6a7b"
@@ -59,7 +65,7 @@ def test_an_index_that_has_never_been_built_is_built_whole() -> None:
     Scenario() \
         .when(
             lambda: catch_up(
-                deployed_branch=THE_DEPLOYED_BRANCH,
+                THE_DECLARED,
                 recorded=nothing_recorded(),
                 head_of=a_branch_at(WHAT_IS_DEPLOYED),
                 changed_between=a_comparison_naming(SOME_FILE_THAT_CHANGED),
@@ -86,7 +92,7 @@ def test_an_index_that_has_fallen_behind_considers_only_what_changed() -> None:
     Scenario() \
         .when(
             lambda: catch_up(
-                deployed_branch=THE_DEPLOYED_BRANCH,
+                THE_DECLARED,
                 recorded=an_index_at(WHAT_IS_INDEXED, pushed=WHAT_IS_DEPLOYED),
                 head_of=a_branch_at(WHAT_IS_DEPLOYED),
                 changed_between=a_comparison_naming(SOME_FILE_THAT_CHANGED),
@@ -111,7 +117,7 @@ def test_an_index_already_describing_what_is_deployed_is_left_alone() -> None:
     Scenario() \
         .when(
             lambda: catch_up(
-                deployed_branch=THE_DEPLOYED_BRANCH,
+                THE_DECLARED,
                 recorded=an_index_at(WHAT_IS_DEPLOYED, pushed=WHAT_IS_DEPLOYED),
                 head_of=a_branch_at(WHAT_IS_DEPLOYED),
                 changed_between=a_comparison_naming(SOME_FILE_THAT_CHANGED),
@@ -138,7 +144,7 @@ def test_a_repository_nothing_has_reported_a_push_for_is_asked_where_it_is() -> 
     Scenario() \
         .when(
             lambda: catch_up(
-                deployed_branch=THE_DEPLOYED_BRANCH,
+                THE_DECLARED,
                 recorded=an_index_at(WHAT_IS_INDEXED, pushed=None),
                 head_of=branch,
                 changed_between=a_comparison_naming(SOME_FILE_THAT_CHANGED),
@@ -163,7 +169,7 @@ def test_a_push_that_was_reported_is_not_asked_about_again() -> None:
     Scenario() \
         .when(
             lambda: catch_up(
-                deployed_branch=THE_DEPLOYED_BRANCH,
+                THE_DECLARED,
                 recorded=an_index_at(WHAT_IS_INDEXED, pushed=WHAT_IS_DEPLOYED),
                 head_of=branch,
                 changed_between=a_comparison_naming(SOME_FILE_THAT_CHANGED),
@@ -184,7 +190,7 @@ def test_a_comparison_that_cannot_say_has_the_whole_repository_considered() -> N
     Scenario() \
         .when(
             lambda: catch_up(
-                deployed_branch=THE_DEPLOYED_BRANCH,
+                THE_DECLARED,
                 recorded=an_index_at(WHAT_IS_INDEXED, pushed=WHAT_IS_DEPLOYED),
                 head_of=a_branch_at(WHAT_IS_DEPLOYED),
                 changed_between=a_comparison_that_cannot_say(),
@@ -207,7 +213,7 @@ def test_a_pass_that_failed_leaves_the_work_where_it_was() -> None:
         .when(
             attempting(
                 lambda: catch_up(
-                    deployed_branch=THE_DEPLOYED_BRANCH,
+                    THE_DECLARED,
                     recorded=an_index_at(WHAT_IS_INDEXED, pushed=WHAT_IS_DEPLOYED),
                     head_of=a_branch_at(WHAT_IS_DEPLOYED),
                     changed_between=a_comparison_naming(SOME_FILE_THAT_CHANGED),
@@ -229,7 +235,7 @@ def test_an_index_brought_up_to_date_is_logged(caplog: pytest.LogCaptureFixture)
         ) \
         .when(
             lambda: catch_up(
-                deployed_branch=THE_DEPLOYED_BRANCH,
+                THE_DECLARED,
                 recorded=an_index_at(WHAT_IS_INDEXED, pushed=WHAT_IS_DEPLOYED),
                 head_of=a_branch_at(WHAT_IS_DEPLOYED),
                 changed_between=a_comparison_naming(SOME_FILE_THAT_CHANGED),
@@ -239,7 +245,9 @@ def test_an_index_brought_up_to_date_is_logged(caplog: pytest.LogCaptureFixture)
         .then(
             one_record_was_logged(caplog, "repository_index.catching_up", logging.INFO,
                                   "index brought up to date",
-                                  values={"from_sha": WHAT_IS_INDEXED,
+                                  values={"repository": THE_REPOSITORY,
+                                          "source_paths": THE_DIRECTORIES,
+                                          "from_sha": WHAT_IS_INDEXED,
                                           "to_sha": WHAT_IS_DEPLOYED})
         )
 
@@ -256,7 +264,7 @@ def test_an_index_built_whole_is_logged_before_it_starts(
         ) \
         .when(
             lambda: catch_up(
-                deployed_branch=THE_DEPLOYED_BRANCH,
+                THE_DECLARED,
                 recorded=nothing_recorded(),
                 head_of=a_branch_at(WHAT_IS_DEPLOYED),
                 changed_between=a_comparison_naming(SOME_FILE_THAT_CHANGED),
@@ -266,7 +274,9 @@ def test_an_index_built_whole_is_logged_before_it_starts(
         .then(
             one_record_was_logged(caplog, "repository_index.catching_up", logging.INFO,
                                   "whole index build started",
-                                  values={"to_sha": WHAT_IS_DEPLOYED})
+                                  values={"repository": THE_REPOSITORY,
+                                          "source_paths": THE_DIRECTORIES,
+                                          "to_sha": WHAT_IS_DEPLOYED})
         )
 
 
@@ -279,7 +289,7 @@ def test_a_comparison_that_cannot_say_is_logged_as_a_warning(
     Scenario() \
         .when(
             lambda: catch_up(
-                deployed_branch=THE_DEPLOYED_BRANCH,
+                THE_DECLARED,
                 recorded=an_index_at(WHAT_IS_INDEXED, pushed=WHAT_IS_DEPLOYED),
                 head_of=a_branch_at(WHAT_IS_DEPLOYED),
                 changed_between=a_comparison_that_cannot_say(),
@@ -289,7 +299,9 @@ def test_a_comparison_that_cannot_say_is_logged_as_a_warning(
         .then(
             one_record_was_logged(caplog, "repository_index.catching_up", logging.WARNING,
                                   "what changed cannot be said, considering everything",
-                                  values={"from_sha": WHAT_IS_INDEXED,
+                                  values={"repository": THE_REPOSITORY,
+                                          "source_paths": THE_DIRECTORIES,
+                                          "from_sha": WHAT_IS_INDEXED,
                                           "to_sha": WHAT_IS_DEPLOYED})
         )
 

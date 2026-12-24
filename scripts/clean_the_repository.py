@@ -36,6 +36,7 @@ from typing import Any, Final
 
 import httpx2
 from code_host.github import GitHubSettings, write_headers_for
+from target_repository import RepositorySettings
 
 # What Argus names a branch it cuts, and the only thing this deletes. Kept in
 # step with `codefix_agent` by being the prefix that module writes rather than a
@@ -69,13 +70,24 @@ def main() -> int:
         sys.stdout.reconfigure(errors="backslashreplace")
 
     settings = GitHubSettings()
+    # Each once: a repository that holds two services is declared twice.
+    names = sorted({declared.name for declared in RepositorySettings().repositories})
 
-    if not settings.github_repository or not settings.github_token:
+    if not names or not settings.github_token:
         print("no repository configured - nothing to clean")
 
         return 0
 
-    base = f"{settings.github_api_url}/repos/{settings.github_repository}"
+    for name in names:
+        _clean(name, settings)
+
+    return 0
+
+
+def _clean(repository: str, settings: GitHubSettings) -> None:
+    """Closes and deletes what Argus left on one repository, and says so - or says
+    what stopped it, which stops the cleaning of no other."""
+    base = f"{settings.github_api_url}/repos/{repository}"
     # Sent as the write tier sends its own: the same credential and media type,
     # spelled once in the code host's adapter.
     headers = write_headers_for(settings)
@@ -85,16 +97,14 @@ def main() -> int:
             closed = _close_what_argus_proposed(github, base)
             deleted = _delete_what_argus_branched(github, base, closed)
     except Exception as error:
-        print(f"could not clean [{settings.github_repository}]: {error!r}")
+        print(f"could not clean [{repository}]: {error!r}")
 
-        return 0
+        return
 
     print(
         f"closed {len(closed)} pull request(s) and deleted {len(deleted)} branch(es) "
-        f"on [{settings.github_repository}]"
+        f"on [{repository}]"
     )
-
-    return 0
 
 
 def _close_what_argus_proposed(github: httpx2.Client, base: str) -> list[str]:

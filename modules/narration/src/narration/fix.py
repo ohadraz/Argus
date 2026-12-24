@@ -63,5 +63,10 @@ def _what_came_of_looking_at_the_code(event: FixAttempted) -> tuple[str, str]:
             # open it" read as a draft waiting somewhere, and two write-ups asked for
             # it to be opened.
             return "", f"Wrote a fix and kept none of it - {event.detail}"
+        case FixOutcome.NO_REPOSITORY:
+            # Nothing broke and no code was read. The detail is the service's name,
+            # and it is marked because it is what somebody has to declare.
+            return event.detail, ("Did not look for a code fix - Argus was given no repository "
+                                  f"for {event.detail}")
         case unreachable:
             assert_never(unreachable)

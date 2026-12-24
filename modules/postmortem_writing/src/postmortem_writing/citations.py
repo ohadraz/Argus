@@ -302,6 +302,9 @@ def _what_a_deployment_read_found(looked_into: DeploymentChangesRecord) -> str:
         case DeploymentComparison.NOT_DEPLOYED:
             return (f"The deployment history holds no deployment of {looked_into.service} "
                     f"at revision {looked_into.revision}, so nothing was compared.")
+        case DeploymentComparison.NO_REPOSITORY:
+            return (f"Argus was given no repository for {looked_into.service}, so what the "
+                    f"deployment of {looked_into.revision} changed was not read.")
 
 
 def the_changes_labelled(evidence: IncidentEvidence) -> list[CitedChange]:

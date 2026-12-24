@@ -99,7 +99,7 @@ def receive_push(body: bytes,
     """
     push = source.parse_delivery(body, headers)
 
-    if push is None or watched.code_search is CodeSearch.GREP:
+    if push is None or not watched.code_search.keeps_an_index:
         return None
 
     moved = _the_repository_whose_deployed_branch_moved(push, watched)
@@ -128,11 +128,15 @@ def _the_repository_whose_deployed_branch_moved(
     it would have the index chase a commit running nowhere while reporting itself
     current.
 
+    The repository is found by its name without its case, as its host finds it: a
+    delivery spells it as the host does, and whoever declared it may not have.
+
     A webhook pointed at the wrong deployment is answered as received and recorded
     nowhere, so it is said, whichever branch moved: it would otherwise look exactly
     like one that works.
     """
-    pushed_to = [one for one in watched.repositories if one.name == push.repository]
+    pushed_to = [one for one in watched.repositories
+                 if one.name.casefold() == push.repository.casefold()]
 
     if not pushed_to:
         logger.warning("push for another repository", extra={"repository": push.repository})

@@ -20,7 +20,7 @@ whole would spend a model's entire remaining context; an answer shortened in
 silence would be read as the whole change, which is how a cause gets attributed
 to the last file that happened to fit.
 
-No scope. `service_source_paths` narrows what this tier searches and indexes to
+No scope. A repository's `source_paths` narrow what this tier searches and indexes to
 the directories holding the service itself, which is right for reading code and
 inverting here - the configuration a deployment ships lives outside the source
 tree by definition, so a narrowed comparison would hide the one file that answers
@@ -66,7 +66,7 @@ AN_EARLIER_DEPLOY_MINUTE = "2026-08-20T10:05:00Z"
 THE_EARLIEST_DEPLOY_MINUTE = "2026-08-19T10:05:00Z"
 
 # The two shapes the whole channel exists to tell apart. The first is outside
-# `service_source_paths`, which is the trap: scoped, it disappears.
+# `source_paths`, which is the trap: scoped, it disappears.
 THE_CONFIGURATION_FILE = "deploy/values-production.yaml"
 THE_SOURCE_FILE = "src/io_shop/spend_summary.py"
 
@@ -267,7 +267,7 @@ def test_a_deployment_that_changed_nothing_says_so() -> None:
 @pytest.mark.unit
 def test_a_file_outside_the_service_s_own_source_is_reported_like_any_other() -> None:
     # THE ONE THAT INVERTS THE ANSWER IF IT IS EVER GOT WRONG. This tier narrows
-    # what it searches and what it indexes to `service_source_paths`, and every
+    # what it searches and what it indexes to `source_paths`, and every
     # deployment's configuration is outside them. `what_a_deployment_changed`
     # takes no scope at all - its signature is what holds this now - so what is
     # pinned here is that the comparison's every file reaches the answer: were
@@ -652,6 +652,60 @@ def test_the_answer_says_whether_a_comparison_was_made_and_why_not_where_none_wa
                 platform=platform(),
                 code=a_code_host_finding(),
                 repository=a_repository()
+            ).comparison
+        ) \
+        .then(the_answer_was(comparison))
+
+
+@pytest.mark.unit
+def test_a_deployment_of_a_service_with_no_repository_says_nobody_can_compare_it() -> None:
+    # Word for word, because each part is there to be read: that the revision was
+    # deployed, that Argus was given no repository, and that this clears the
+    # deployment of nothing. A model told only that nothing was found would rule it
+    # out.
+    code = a_code_host_finding()
+
+    Scenario() \
+        .when(
+            lambda: what_a_deployment_changed(
+                SOME_SERVICE,
+                THE_REVISION_DEPLOYED,
+                platform=an_application_deployed_twice(),
+                code=code,
+                repository=None
+            )
+        ) \
+        .then(all_of(
+            _the_answer_mentions(
+                f"Revision [{THE_REVISION_DEPLOYED}] is a deployment of {SOME_SERVICE}, but "
+                f"Argus was given no repository for that service, so what it changed cannot "
+                f"be read. That says nothing for or against this deployment as the cause."
+            ),
+            _no_comparison_was_made(code)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("revision", "platform", "comparison"), [
+    (THE_REVISION_DEPLOYED, lambda: an_application_deployed_twice(),
+     DeploymentComparison.NO_REPOSITORY),
+    (THE_REVISION_DEPLOYED_BEFORE, lambda: an_application_deployed_once(),
+     DeploymentComparison.NOTHING_BEFORE_IT),
+    (A_FLAG_NAME, lambda: an_application_deployed_twice(),
+     DeploymentComparison.NOT_DEPLOYED)
+], ids=["deployed", "nothing-before-it", "not-deployed"])
+def test_that_there_is_no_repository_is_said_only_where_one_would_have_been_compared(
+        revision: str, platform: Callable[[], Any], comparison: DeploymentComparison) -> None:
+    # The other two are true whoever asks. Said in their place, a flag's name taken
+    # for a revision would send somebody to declare a repository.
+    Scenario() \
+        .when(
+            lambda: what_a_deployment_changed(
+                SOME_SERVICE,
+                revision,
+                platform=platform(),
+                code=a_code_host_finding(),
+                repository=None
             ).comparison
         ) \
         .then(the_answer_was(comparison))

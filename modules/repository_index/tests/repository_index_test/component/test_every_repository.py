@@ -41,8 +41,8 @@ SOME_BRANCH = "main"
 A_BRANCH_NOBODY_CAN_READ = "a-branch-nobody-can-read"
 
 # Two services in one repository, each in directories of its own.
-SHOP = a_repository(source_paths="src/shop", deployed_branch=SOME_BRANCH)
-PAYMENTS = a_repository(source_paths="src/payments", deployed_branch=SOME_BRANCH)
+SHOP = a_repository(source_paths=("src/shop",), deployed_branch=SOME_BRANCH)
+PAYMENTS = a_repository(source_paths=("src/payments",), deployed_branch=SOME_BRANCH)
 SHOPS_FILE = "src/shop/summary.py"
 PAYMENTS_FILE = "src/payments/accounts.py"
 THE_SOURCE = {
@@ -169,7 +169,7 @@ def _a_search_of(repository: TargetRepository,
         )
         found = {passage.chunk.path
                  for passage in nearest(searches[repository], [1.0], MORE_THAN_EITHER_HOLDS,
-                                        floor=None, source_paths="")}
+                                        floor=None, source_paths=())}
 
         if found != finds:
             raise AssertionError(

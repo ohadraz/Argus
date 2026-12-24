@@ -14,7 +14,7 @@ from agent_runtime import Conversations
 from codefix_agent import CodeFix, ExplanationJudgeFor, FixSettings
 from core.replay import Recorder
 from read_mcp_client import ReadTier
-from target_repository import RepositorySettings, SuiteNaming
+from target_repository import CodeSearch, RepositoryOf
 from write_mcp_client import WriteTier
 
 
@@ -24,8 +24,8 @@ def fixes_over(read: ReadTier,
                conversations: Conversations,
                recorder: Recorder,
                *,
-               repository: RepositorySettings,
-               suite_naming: SuiteNaming,
+               repository_of: RepositoryOf,
+               code_search: CodeSearch,
                model: str,
                judge: ExplanationJudgeFor) -> CodeFix:
     """Code-Fix, over each tier it needs.
@@ -42,9 +42,9 @@ def fixes_over(read: ReadTier,
 
     `conversations` is how the model is reached, built over whichever provider
     the process chose, and `model` the one it asks, named in that provider's
-    catalogue. `repository` is the branch a fix is read from and proposed onto,
-    and the ways its code is searched, and `suite_naming` what its test files are
-    named by. `recorder` is where what Code-Fix asked
+    catalogue. `repository_of` answers which repository holds a service, or that
+    Argus was given none, and `code_search` is the ways code is searched.
+    `recorder` is where what Code-Fix asked
     and wrote is kept, and `judge` builds the explanation judge. Nothing here
     has a default: a binding that dropped the judge would send every fix out
     unjudged, one that dropped the recorder would leave nothing to examine a fix
@@ -55,8 +55,8 @@ def fixes_over(read: ReadTier,
     """
     return CodeFix(
         settings=settings,
-        repository=repository,
-        suite_naming=suite_naming,
+        repository_of=repository_of,
+        code_search=code_search,
         model=model,
         conversations=conversations,
         read_tier_tools=read.offered,

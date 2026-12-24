@@ -30,13 +30,15 @@ checkout mounted into a container needs:
     python scripts/refuse_an_unpushed_shop.py [<checkout>]
 
 The checkout defaults to the Target Service's beside this repository. The
-branch is `DEPLOYED_BRANCH`, or `main`. Exits 0 when the two agree, and 1 with
+branch is the one `TARGET_REPOSITORIES` says is deployed of the checkout's own
+repository, or `main` where the environment does not name it. Exits 0 when the two agree, and 1 with
 the reason on stderr when they do not. The standard library only, so it runs
 wherever there is a Python and a git.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -48,6 +50,13 @@ from typing import Final
 # deployment runs.
 THE_TARGET_SERVICE_REPOSITORY: Final = "Argus-Demo-Target-App"
 THE_DEPLOYED_BRANCH: Final = "main"
+
+# Where a deployment declares its repositories, and the two keys of an entry read
+# here (`target_repository.DeclaredRepository`, spelled out because this runs where
+# no package of Argus's is installed).
+_DECLARED_IN: Final = "TARGET_REPOSITORIES"
+_REPOSITORY_KEY: Final = "repository"
+_BRANCH_KEY: Final = "deployed_branch"
 
 # A GitHub remote spelled for SSH (`git@github.com:owner/repo.git`), and the
 # HTTPS address of the same repository.
@@ -79,8 +88,21 @@ def over_https(remote: str) -> str:
     return _GITHUB_OVER_HTTPS.format(path=matched["path"]) if matched else remote
 
 
-def refuse_an_unpushed(shop: Path, branch: str) -> None:
-    """Raises `Refused` unless `shop` is clean and at the tip of `branch` on its remote."""
+def the_deployed_branch_of(remote: str, declared: str) -> str:
+    """The branch `declared`, the repositories as a deployment declares them, says is
+    deployed of the repository at `remote` - or `main`, where it names no such one."""
+    here = over_https(remote).removesuffix("/").removesuffix(".git").casefold()
+
+    for entry in json.loads(declared or "[]"):
+        if here.endswith(f"/{entry[_REPOSITORY_KEY]}".casefold()):
+            return str(entry[_BRANCH_KEY])
+
+    return THE_DEPLOYED_BRANCH
+
+
+def refuse_an_unpushed(shop: Path, declared: str) -> None:
+    """Raises `Refused` unless `shop` is clean and at the tip, on its remote, of the
+    branch `declared` says is deployed (`the_deployed_branch_of`)."""
     if not (shop / ".git").exists():
         raise Refused(
             f"[{shop}] is not a checkout, so there is no way to tell whether "
@@ -103,7 +125,9 @@ def refuse_an_unpushed(shop: Path, branch: str) -> None:
         )
 
     here = git("rev-parse", "HEAD")
-    remote = over_https(git("remote", "get-url", "origin"))
+    origin = git("remote", "get-url", "origin")
+    remote = over_https(origin)
+    branch = the_deployed_branch_of(origin, declared)
     there = git("ls-remote", remote, f"refs/heads/{branch}").split("\t")[0]
 
     if here != there:
@@ -123,7 +147,7 @@ def main() -> int:
             else Path(__file__).resolve().parent.parent.parent / THE_TARGET_SERVICE_REPOSITORY)
 
     try:
-        refuse_an_unpushed(shop, os.environ.get("DEPLOYED_BRANCH", THE_DEPLOYED_BRANCH))
+        refuse_an_unpushed(shop, os.environ.get(_DECLARED_IN, ""))
     except Refused as refused:
         print(refused, file=sys.stderr)
 

@@ -113,6 +113,25 @@ def test_a_pattern_that_asks_for_a_directory_above_finds_the_one_checked_out_int
 
 
 @pytest.mark.unit
+def test_a_pattern_that_asks_for_a_directory_of_one_letter_finds_no_other() -> None:
+    # The directory a repository is checked out into has a name nobody here knows, so
+    # one that says how long it is is not answered by it: every file would be a test,
+    # and no patch would be sent back for want of one.
+    not_a_test = False
+
+    Scenario() \
+        .given(
+            naming := SuiteNaming(("?/*.py",))
+        ) \
+        .when(
+            lambda: naming.is_a_test_file("src/io_shop/spend_summary.py")
+        ) \
+        .then(
+            the_answer_was(not_a_test)
+        )
+
+
+@pytest.mark.unit
 def test_a_new_test_is_named_by_the_first_of_the_patterns() -> None:
     the_first = "check_*.py"
 

@@ -44,7 +44,6 @@ import pytest
 from anthropic.types import Message
 from anthropic_double import recordings
 from argus_testkit import Assertion, Scenario, all_of, calling
-from code_host.github import GitHubReadSettings
 from codefix_agent import SUBMIT_FIX, SubmittedFix
 from core import Fence, Holding, utc_now
 from core.models import Alert
@@ -60,6 +59,7 @@ from write_mcp_client import write_mcp
 
 from tests.framework.code_fix import a_code_fix_through
 from tests.framework.recordings import the_model_answers
+from tests.framework.repository import the_shops_repository
 
 # The service the incident is on, which each read and write of the fix is about.
 SOME_SERVICE: Final = "io-shop"
@@ -211,7 +211,7 @@ def _the_branch_holds_what_was_submitted(patch: dict[str, str]) -> Assertion[Pro
 def _the_text_of(path: str, branch: str) -> str:
     """One file as the branch holds it, decoded the way the API sends it."""
     response = httpx2.get(
-        f"{GITHUB_DOUBLE_BASE_URL}/repos/{GitHubReadSettings().github_repository}"
+        f"{GITHUB_DOUBLE_BASE_URL}/repos/{the_shops_repository().name}"
         f"/contents/{path}",
         params={"ref": branch},
         timeout=REQUEST_TIMEOUT_SECONDS

@@ -82,7 +82,13 @@ from mitigation_contract import (
     a_change_made_since,
 )
 from pydantic import BaseModel, TypeAdapter
-from target_repository import PYTEST_COLLECTS, RepositoryOf, SuiteNaming, TargetRepository
+from target_repository import (
+    PYTEST_COLLECTS,
+    NoRepositoryDeclared,
+    RepositoryOf,
+    SuiteNaming,
+    TargetRepository,
+)
 from write_mcp_server.changing import refuse_a_table_not_served
 from write_mcp_server.fencing import FencedMCPServer, HoldForAChange
 from write_mcp_server.server import build_server
@@ -533,6 +539,37 @@ def test_a_fix_is_proposed_by_the_code_host_as_the_call_named_it() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("tool", "arguments"), [
+    pytest.param("commit_to_new_branch",
+                 {"branch": SOME_FIX_BRANCH, "base_commit": SOME_BASE_COMMIT,
+                  "files": SOME_PATCH, "message": SOME_MESSAGE},
+                 id="branch"),
+    pytest.param("open_pull_request",
+                 {"head_branch": SOME_FIX_BRANCH, "base_branch": SOME_BASE_BRANCH,
+                  "title": SOME_MESSAGE, "body": SOME_BODY},
+                 id="pull-request")
+])
+def test_a_fix_for_a_service_this_tier_has_no_repository_for_is_written_nowhere(
+    tool: str, arguments: dict[str, object]
+) -> None:
+    # Each tier reads a declaration of its own, so this one may lack what Code-Fix
+    # was told. Written to the only repository there is, one service's fix would be
+    # on another's.
+    where_a_person_corrects_it = "TARGET_REPOSITORIES"
+    code = create_autospec(CodeHostWrites, instance=True)
+
+    Scenario() \
+        .given(a_server := _a_server(code=code, hold=_a_hold_answering_held,
+                                     repository_of=_held_in_none())) \
+        .when(lambda: _asked(a_server, tool, _acting_for(SOME_ACTION_ID),
+                             service=SOME_FIXED_SERVICE, **arguments)) \
+        .then(all_of(
+            _it_failed_in_its_words_alone(NoRepositoryDeclared, where_a_person_corrects_it),
+            lambda _: _the_code_host_wrote_nothing(code)
+        ))
+
+
+@pytest.mark.unit
 def test_the_history_is_the_providers_from_the_moment_asked() -> None:
     a_provider = _a_provider()
     a_provider.changes_since.return_value = [SOME_CHANGE]
@@ -697,11 +734,25 @@ def _each_held_in(repositories: dict[str, str]) -> Mock:
     return repository_of
 
 
+def _held_in_none() -> Mock:
+    """The lookup of a tier whose declaration holds no service it is asked about."""
+    repository_of: Mock = create_autospec(RepositoryOf, instance=True, return_value=None)
+
+    return repository_of
+
+
+def _the_code_host_wrote_nothing(code: Mock) -> bool:
+    if code.method_calls:
+        raise AssertionError(f"Expected nothing written, got {code.method_calls}.")
+
+    return True
+
+
 def _a_repository(name: str = "dont-care/repository") -> TargetRepository:
     """The repository a service is held in, of which a write takes the name alone."""
     return TargetRepository(name=name,
                             deployed_branch="dont-care-branch",
-                            source_paths="",
+                            source_paths=(),
                             suite_naming=SuiteNaming(PYTEST_COLLECTS))
 
 

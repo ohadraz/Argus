@@ -60,7 +60,7 @@ from read_mcp_server.rollouts import RolloutUnreadable
 from read_mcp_server.server import build_server
 from repository_index import IndexSettings
 from service_register import RegistryUnavailable, ServiceRegister
-from target_repository import CodeSearch, RepositoryOf
+from target_repository import CodeSearch, NoRepositoryDeclared, RepositoryOf
 
 from read_mcp_server_test.framework.builders import a_repository
 
@@ -121,6 +121,10 @@ SOME_OTHER_SERVICE = "payments"
 SOME_OTHER_REPOSITORY = "some-owner/payments"
 # What the search by meaning says of its index, asked for without searching.
 THE_INDEX_FRESHNESS = "get_repository_index_freshness"
+# What a deployment changed, the one of them that needs no repository to answer.
+WHAT_A_DEPLOYMENT_CHANGED = "get_what_a_deployment_changed"
+# Where a person says which repository holds a service, which a refusal ends in.
+THE_DECLARATION = "TARGET_REPOSITORIES"
 
 # Every tool that reads a service's repository through the code host, what it is
 # asked beside the service, and the read it makes there.
@@ -136,8 +140,8 @@ EVERY_READ_OF_A_REPOSITORY = [
     pytest.param(THE_BRANCH_CONTAINING, {"ref": SOME_REF, "revision": SOME_REVISION},
                  "contains", id=THE_BRANCH_CONTAINING),
     pytest.param(THE_BRANCH_HEAD, {"branch": SOME_BRANCH}, "head_of", id=THE_BRANCH_HEAD),
-    pytest.param("get_what_a_deployment_changed", {"revision": SOME_REVISION},
-                 "difference_between", id="get_what_a_deployment_changed")
+    pytest.param(WHAT_A_DEPLOYMENT_CHANGED, {"revision": SOME_REVISION},
+                 "difference_between", id=WHAT_A_DEPLOYMENT_CHANGED)
 ]
 
 # What a failing port says, which every foreseen failure's answer ends in.
@@ -537,6 +541,58 @@ def test_a_tool_over_the_index_looks_up_the_repository_of_the_service_it_is_aske
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("tool", "arguments"), [
+    pytest.param("search_repository", {"query": SOME_FLAG, "ref": SOME_REF},
+                 id="search_repository"),
+    pytest.param("list_repository_files", {"ref": SOME_REF}, id="list_repository_files"),
+    pytest.param(THE_FILE_READER, {"path": SOME_PATH, "ref": SOME_REF}, id=THE_FILE_READER),
+    pytest.param(THE_CODE_OUTSIDE_A_PATCH, {"files": {SOME_PATH: SOME_SOURCE}, "ref": SOME_REF},
+                 id=THE_CODE_OUTSIDE_A_PATCH),
+    pytest.param(THE_BRANCH_CONTAINING, {"ref": SOME_REF, "revision": SOME_REVISION},
+                 id=THE_BRANCH_CONTAINING),
+    pytest.param(THE_BRANCH_HEAD, {"branch": SOME_BRANCH}, id=THE_BRANCH_HEAD),
+    pytest.param(THE_INDEX_FRESHNESS, {"ref": SOME_REF}, id=THE_INDEX_FRESHNESS),
+    pytest.param(RETRIEVAL_BY_MEANING, {"description": DONT_CARE_DESCRIPTION, "ref": SOME_REF},
+                 id=RETRIEVAL_BY_MEANING)
+])
+def test_a_tool_that_reads_code_refuses_a_service_this_tier_has_no_repository_for(
+    tool: str, arguments: dict[str, object]
+) -> None:
+    # Refused and not answered emptily, which would say the code is not there - and
+    # never answered from the repository of another service.
+    code = _a_code_host()
+
+    Scenario() \
+        .given(read_tier := _a_read_tier(SEARCHING_BOTH_WAYS, code=code, embed=_an_embedder(),
+                                         repository_of=_held_in_none())) \
+        .when(lambda: _asked(read_tier, tool, service=SOME_SERVICE, **arguments)) \
+        .then(all_of(
+            _it_failed_in_its_words_alone(NoRepositoryDeclared, THE_DECLARATION),
+            lambda _: _the_code_host_was_asked_nothing(code)
+        ))
+
+
+@pytest.mark.unit
+def test_what_a_deployment_changed_is_answered_for_a_service_with_no_repository() -> None:
+    # Nobody looks first whether there is a repository, and that there is none is a
+    # fact about the deployment asked after: it cannot be compared.
+    code = _a_code_host()
+
+    Scenario() \
+        .given(read_tier := _a_read_tier(
+            SEARCHING_BY_GREP_ALONE, code=code,
+            platform=_a_platform_that_deployed(SOME_HEAD, SOME_REVISION),
+            repository_of=_held_in_none()
+        )) \
+        .when(lambda: _asked(read_tier, WHAT_A_DEPLOYMENT_CHANGED, service=SOME_SERVICE,
+                             revision=SOME_REVISION).is_error) \
+        .then(all_of(
+            the_answer_was(expected=False),
+            lambda _: _the_code_host_was_asked_nothing(code)
+        ))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(("tool", "arguments", "foreseen", "a_read_tier_failing"),
                          EVERY_FORESEEN_FAILURE)
 def test_a_failure_the_tier_foresaw_is_said_in_its_own_words(
@@ -588,6 +644,20 @@ def _each_held_in(repositories: dict[str, str]) -> Mock:
     )
 
     return repository_of
+
+
+def _held_in_none() -> Mock:
+    """The lookup of a tier whose declaration holds no service it is asked about."""
+    repository_of: Mock = create_autospec(RepositoryOf, instance=True, return_value=None)
+
+    return repository_of
+
+
+def _the_code_host_was_asked_nothing(code: Mock) -> bool:
+    if code.method_calls:
+        raise AssertionError(f"Expected the code host asked nothing, got {code.method_calls}.")
+
+    return True
 
 
 def _the_one_repository_asked_was(asked: Mock, repository: str) -> bool:
@@ -797,7 +867,7 @@ def _a_read_tier(mode: CodeSearch,
         register if register is not None else create_autospec(ServiceRegister,
                                                               instance=True),
         repository_of if repository_of is not None else create_autospec(
-            RepositoryOf, instance=True, return_value=a_repository(source_paths="src")
+            RepositoryOf, instance=True, return_value=a_repository(source_paths=("src",))
         ),
         mode,
         as_handed(IndexSettings)(repository_index_collection=DONT_CARE_COLLECTION,

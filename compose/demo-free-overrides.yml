@@ -34,10 +34,9 @@ x-reading-the-double: &reading-the-double
   <<: *on-the-demos-clock
   CODE_SEARCH: both
   GITHUB_API_URL: http://stand-ins:8096
-  GITHUB_REPOSITORY: ohadraz/repository
+  TARGET_REPOSITORIES: '[{"service": "io-shop", "repository": "ohadraz/repository", "deployed_branch": "main", "source_paths": ["src/io_shop", "tests/io_shop", "deploy"], "test_files": ["test_*.py", "*_test.py"]}]'
   GITHUB_TOKEN: the-double-never-reads-this
   GITHUB_READ_TOKEN: the-double-never-reads-this-either
-  SERVICE_SOURCE_PATHS: src/io_shop,tests/io_shop,deploy
   GITHUB_WEBHOOK_SECRET: the-suite-signs-its-pushes-with-this
 
 # A reader of the double, started after the epoch.

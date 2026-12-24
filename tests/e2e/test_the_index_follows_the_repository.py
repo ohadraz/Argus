@@ -37,7 +37,6 @@ import httpx2
 import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, eventually
-from code_host.github import GitHubReadSettings
 from github_double.server import DEFAULT_BASE_URL as GITHUB_DOUBLE_BASE_URL
 from push_source.github import (
     AFTER_FIELD,
@@ -51,7 +50,6 @@ from push_source.github import (
 from repository_index import IndexSettings
 from repository_index.records import RepositoryIndex
 from repository_index.records import get as the_index_recorded_for
-from target_repository import PYTEST_COLLECTS, RepositorySettings, SuiteNaming
 from web_app import BRANCH_REF_PREFIX
 
 from tests.e2e.framework.argus import (
@@ -61,6 +59,7 @@ from tests.e2e.framework.argus import (
     THE_INDEX_CATCHES_UP_SECONDS,
     argus_returns_status,
 )
+from tests.framework.repository import the_shops_repository
 
 PUSH_WEBHOOK_PATH = "/webhooks/github/push"
 
@@ -152,7 +151,7 @@ def _the_watermark_points_at(sha: str) -> Assertion[Any]:
         if recorded is None:
             raise AssertionError(
                 f"Nothing is recorded about "
-                f"[{GitHubReadSettings().github_repository}] at all, so the push "
+                f"[{the_shops_repository().name}] at all, so the push "
                 f"was verified and then written nowhere."
             )
 
@@ -214,10 +213,7 @@ def _nothing_was_recorded_about(sha: str) -> Assertion[Any]:
 def _what_the_index_records() -> RepositoryIndex | None:
     """The repository's row, with the mark of the recipe the stack's catch-up
     loop builds with - worked out from the same settings it reads."""
-    repository = RepositorySettings().the_repository(
-        name=GitHubReadSettings().github_repository,
-        suite_naming=SuiteNaming(PYTEST_COLLECTS)
-    )
+    repository = the_shops_repository()
 
     with psycopg.connect(DATABASE_URL) as conn:
         return the_index_recorded_for(conn, repository.name, IndexSettings().recipe(repository))
@@ -257,12 +253,12 @@ def _a_push_naming(sha: str) -> bytes:
     the raw body: a document re-serialized between the two is a different
     document, and a signature over it would verify nothing about what arrived.
     """
-    settings = RepositorySettings()
+    repository = the_shops_repository()
 
     return json.dumps({
-        REF_FIELD: f"{BRANCH_REF_PREFIX}{settings.deployed_branch}",
+        REF_FIELD: f"{BRANCH_REF_PREFIX}{repository.deployed_branch}",
         AFTER_FIELD: sha,
-        REPOSITORY_FIELD: {FULL_NAME_FIELD: GitHubReadSettings().github_repository}
+        REPOSITORY_FIELD: {FULL_NAME_FIELD: repository.name}
     }).encode()
 
 
@@ -295,7 +291,7 @@ def _a_commit_the_deployed_branch_does_not_point_at() -> str:
 def _the_commit_the_deployed_branch_points_at() -> str:
     return str(
         _the_repository_answered(
-            "get", f"/git/ref/heads/{RepositorySettings().deployed_branch}"
+            "get", f"/git/ref/heads/{the_shops_repository().deployed_branch}"
         )["object"]["sha"]
     )
 
@@ -330,7 +326,7 @@ def _the_repository_answered(method: str,
     arranging one repository while Argus reads another."""
     response = httpx2.request(
         method,
-        f"{GITHUB_DOUBLE_BASE_URL}/repos/{GitHubReadSettings().github_repository}{path}",
+        f"{GITHUB_DOUBLE_BASE_URL}/repos/{the_shops_repository().name}{path}",
         json=asked,
         timeout=REQUEST_TIMEOUT_SECONDS
     )

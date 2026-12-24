@@ -52,7 +52,6 @@ from alert_source.grafana import (
 from apps.web import the_app_for
 from argus_testkit import Assertion, Scenario, all_of
 from chat_platform.slack import SlackDeliverySettings
-from code_host.github import GitHubRepositorySettings
 from core import utc_now
 from core.models import NOTIFICATION_KEY, IncidentStatus
 from fastapi.testclient import TestClient
@@ -77,7 +76,6 @@ from tests.framework.grafana import (
 # The web process's application, as its root builds it.
 app = the_app_for(RepositorySettings(),
                   database=DatabaseSettings(),
-                  repository=GitHubRepositorySettings(),
                   pushes=GitHubPushSettings(),
                   oncall=PagerDutyDeliverySettings(),
                   chat=SlackDeliverySettings())
