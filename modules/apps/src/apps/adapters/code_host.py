@@ -1,5 +1,5 @@
 """The code host's reading side: what the read tier and the index read the service's
-repository through, and which repository a push must be news of.
+repository through, and which repository that is.
 
 Its writing side is not here: the write tier's root alone builds it, under the
 credential that pushes.
@@ -27,6 +27,8 @@ def the_code_host_read(settings: CodeHostReadSettings) -> CodeHostReads:
 
 
 def the_repository_named_in(settings: CodeHostRepositorySettings) -> str:
-    """The repository `settings` name, as the code host's pushes name it. Read
-    without a credential."""
+    """The repository `settings` name, in full, as the code host spells it. Every
+    root that builds a `TargetRepository` names it by this: what the tiers read and
+    write, what the index's record is kept under and what a push must be news of
+    are one name. Read without a credential."""
     return settings.github_repository

@@ -56,24 +56,61 @@ EVERY_READ = [
     pytest.param(lambda read: read.get_alert_rule(DONT_CARE_RULE), id="alert-rule"),
     pytest.param(lambda read: read.get_placements(DONT_CARE_SERVICE),
                  id="placements"),
-    pytest.param(lambda read: read.branch_contains_revision(SOME_BRANCH, SOME_REVISION),
+    pytest.param(lambda read: read.branch_contains_revision(SOME_BRANCH, SOME_REVISION,
+                                                            service=DONT_CARE_SERVICE),
                  id="branch-contains-revision"),
-    pytest.param(lambda read: read.get_branch_head(SOME_BRANCH), id="branch-head"),
+    pytest.param(lambda read: read.get_branch_head(SOME_BRANCH,
+                                                   service=DONT_CARE_SERVICE), id="branch-head"),
     pytest.param(lambda read: read.get_enabled_flags(), id="enabled-flags"),
     pytest.param(lambda read: read.get_service_dependencies(DONT_CARE_SERVICE),
                  id="service-dependencies"),
-    pytest.param(lambda read: read.search_repository(DONT_CARE_TEXT, SOME_BRANCH),
+    pytest.param(lambda read: read.search_repository(DONT_CARE_TEXT, SOME_BRANCH,
+                                                     service=DONT_CARE_SERVICE),
                  id="search-repository"),
-    pytest.param(lambda read: read.get_repository_index_freshness(SOME_BRANCH),
+    pytest.param(lambda read: read.get_repository_index_freshness(SOME_BRANCH,
+                                                                  service=DONT_CARE_SERVICE),
                  id="index-freshness"),
-    pytest.param(lambda read: read.search_repository_by_meaning(DONT_CARE_TEXT, SOME_BRANCH),
+    pytest.param(lambda read: read.search_repository_by_meaning(DONT_CARE_TEXT, SOME_BRANCH,
+                                                                service=DONT_CARE_SERVICE),
                  id="search-by-meaning"),
     pytest.param(lambda read: read.get_code_outside_the_patch({DONT_CARE_PATH: DONT_CARE_TEXT},
-                                                              SOME_BRANCH),
+                                                              SOME_BRANCH,
+                                                              service=DONT_CARE_SERVICE),
                  id="code-outside-the-patch"),
-    pytest.param(lambda read: read.list_repository_files(SOME_BRANCH),
+    pytest.param(lambda read: read.list_repository_files(SOME_BRANCH, service=DONT_CARE_SERVICE),
                  id="list-files"),
-    pytest.param(lambda read: read.read_repository_file(DONT_CARE_PATH, SOME_BRANCH),
+    pytest.param(lambda read: read.read_repository_file(DONT_CARE_PATH, SOME_BRANCH,
+                                                        service=DONT_CARE_SERVICE),
+                 id="read-file")
+]
+
+
+# Every read of a repository, asked about a service: which repository holds it is the
+# server's to look up, so the service has to reach it.
+SOME_SERVICE = "payments"
+EVERY_READ_OF_A_REPOSITORY = [
+    pytest.param(lambda read: read.branch_contains_revision(SOME_BRANCH, SOME_REVISION,
+                                                            service=SOME_SERVICE),
+                 id="branch-contains-revision"),
+    pytest.param(lambda read: read.get_branch_head(SOME_BRANCH, service=SOME_SERVICE),
+                 id="branch-head"),
+    pytest.param(lambda read: read.search_repository(DONT_CARE_TEXT, SOME_BRANCH,
+                                                     service=SOME_SERVICE),
+                 id="search-repository"),
+    pytest.param(lambda read: read.get_repository_index_freshness(SOME_BRANCH,
+                                                                  service=SOME_SERVICE),
+                 id="index-freshness"),
+    pytest.param(lambda read: read.search_repository_by_meaning(DONT_CARE_TEXT, SOME_BRANCH,
+                                                                service=SOME_SERVICE),
+                 id="search-by-meaning"),
+    pytest.param(lambda read: read.get_code_outside_the_patch({DONT_CARE_PATH: DONT_CARE_TEXT},
+                                                              SOME_BRANCH,
+                                                              service=SOME_SERVICE),
+                 id="code-outside-the-patch"),
+    pytest.param(lambda read: read.list_repository_files(SOME_BRANCH, service=SOME_SERVICE),
+                 id="list-files"),
+    pytest.param(lambda read: read.read_repository_file(DONT_CARE_PATH, SOME_BRANCH,
+                                                        service=SOME_SERVICE),
                  id="read-file")
 ]
 
@@ -128,6 +165,22 @@ def test_every_read_is_asked_as_a_read(asking: Callable[[ReadTier], object]) -> 
         ) \
         .then(
             _it_was_asked_as_a_read(client)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("asking", EVERY_READ_OF_A_REPOSITORY)
+def test_a_read_of_a_repository_says_which_service_it_is_about(
+        asking: Callable[[ReadTier], object]) -> None:
+    Scenario() \
+        .given(
+            client := create_autospec(McpClient, instance=True)
+        ) \
+        .when(
+            attempting(lambda: asking(ReadTier(client)))
+        ) \
+        .then(
+            _it_was_asked_about(client, SOME_SERVICE)
         )
 
 
@@ -206,6 +259,21 @@ def _it_was_asked_as_a_read(client: Any) -> Assertion[object]:
             raise AssertionError(
                 f"Expected [{client.call.call_args.args[0]}] asked as [{Asking.READ}], and it "
                 f"was asked as [{said}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_was_asked_about(client: Any, service: str) -> Assertion[object]:
+    def assertion(dont_care_result: object) -> bool:
+        asked = [made.kwargs.get("service") for made in client.call.call_args_list]
+
+        if asked != [service]:
+            raise AssertionError(
+                f"Expected one call asked about the service [{service}], and those made "
+                f"were about {asked}."
             )
 
         return True

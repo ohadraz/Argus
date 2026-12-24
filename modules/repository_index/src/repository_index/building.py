@@ -139,7 +139,7 @@ def index_repository(sha: str,
     waiting - where swallowing it would record an index as current over
     passages nobody updated.
     """
-    source = code.source_at(sha)
+    source = code.source_at(sha, repository=repository.name)
 
     for path in paths if paths is not None else _every_path_in(source, store):
         _bring_one_file_up_to_date(path, source, settings, repository.source_paths, store,

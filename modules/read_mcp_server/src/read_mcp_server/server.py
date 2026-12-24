@@ -7,7 +7,7 @@ say which deployment it was in. The process that serves it - its telemetry, its
 pool, its adapters - is `apps.read_mcp`.
 
 What the tools close over is the whole of what this tier may know - the windows
-it serves, the repository it reads and the index it searches, none of which has
+it serves, the repositories it reads and the index it searches, none of which has
 a field that could hold a credential capable of changing anything. That is the
 read tier stated as a type rather than promised in a comment.
 """
@@ -43,7 +43,7 @@ from postgres import Connections
 from pydantic import Field
 from repository_index import IndexSettings
 from service_register import RegistryUnavailable, ServiceRegister
-from target_repository import CodeSearch, TargetRepository
+from target_repository import CodeSearch, RepositoryOf, TargetRepository
 
 from read_mcp_server import (
     alert_rules,
@@ -89,7 +89,7 @@ def build_server(endpoint: ReadMcpEndpoint,
                  platform: DeploymentPlatformReads,
                  code: CodeHostReads,
                  register: ServiceRegister,
-                 target: TargetRepository,
+                 repository_of: RepositoryOf,
                  code_search: CodeSearch,
                  index_settings: IndexSettings,
                  passages: VectorSearch,
@@ -108,6 +108,10 @@ def build_server(endpoint: ReadMcpEndpoint,
     platforms - arrives already built, as its port, from the process's root
     (`apps.read_mcp`), so nothing here names one.
 
+    A tool that reads source is asked about a service, and `repository_of` says
+    which repository holds it: a caller knows what its incident is on, and which
+    repository that is is this tier's to say, from what its root declared.
+
     The tool bodies stay one-line delegations. What they delegate to is where
     the behaviour lives, and where an injection seam a decorated function
     cannot have - a `Callable`-typed default breaks the MCP SDK's schema
@@ -122,8 +126,9 @@ def build_server(endpoint: ReadMcpEndpoint,
 
     _register_telemetry(mcp, retrieval_settings, logs, metrics, flags,
                         platform, code, rules)
-    _register_repository(mcp, target, platform, code)
-    _register_rollouts_and_code(mcp, platform, code, target, rules, classify, register)
+    _register_repository(mcp, repository_of, platform, code)
+    _register_rollouts_and_code(mcp, platform, code, repository_of, rules, classify,
+                                register)
 
     # Everything below this line exists only where the deployment keeps an
     # index. Not a tool that answers "no" when asked: a tool that is offered
@@ -136,7 +141,7 @@ def build_server(endpoint: ReadMcpEndpoint,
 
         return mcp
 
-    _register_meaning(mcp, index_settings, target, passages, embed, code,
+    _register_meaning(mcp, index_settings, repository_of, passages, embed, code,
                       connections)
 
     return mcp
@@ -286,30 +291,32 @@ def _register_telemetry(mcp: TracedMCPServer,
 
 
 def _register_repository(mcp: TracedMCPServer,
-                         target: TargetRepository,
+                         repository_of: RepositoryOf,
                          platform: DeploymentPlatformReads,
                          code: CodeHostReads) -> None:
     """Registers the tools that read the service's source: searched, listed,
     read, and what a deployment of it changed."""
     @mcp.tool(description=descriptions.SEARCH_REPOSITORY)
     def search_repository(
+        service: Annotated[str, Field(description=descriptions.THE_SERVICE)],
         query: Annotated[str, Field(description=descriptions.SEARCH_REPOSITORY_QUERY)],
         ref: Annotated[str, Field(description=descriptions.THE_REF)]
     ) -> list[str]:
-        """Returns every line in the Target Service's repository at `ref` that
+        """Returns every line in the service's repository at `ref` that
         contains `query` - a substring, not a pattern - as `path:line: text`.
 
         Raises rather than answering emptily when the source could not be read:
         "no matches" and "could not look" must not arrive looking alike. What a
         model is told of it is `descriptions.SEARCH_REPOSITORY`. The behavior
         lives in `repository.search_repository`; this is registration only."""
-        return repository.search_repository(query, ref, target, code=code)
+        return repository.search_repository(query, ref, repository_of(service), code=code)
 
     @mcp.tool(description=descriptions.LIST_REPOSITORY_FILES)
     def list_repository_files(
+        service: Annotated[str, Field(description=descriptions.THE_SERVICE)],
         ref: Annotated[str, Field(description=descriptions.THE_REF)]
     ) -> list[str]:
-        """Returns every file in the Target Service's repository at `ref`, as
+        """Returns every file in the service's repository at `ref`, as
         paths from its root - directories left out.
 
         Raises rather than returning a short list when the repository could not
@@ -318,14 +325,15 @@ def _register_repository(mcp: TracedMCPServer,
         is told of it is `descriptions.LIST_REPOSITORY_FILES`. The behavior
         lives in `repository.list_repository_files`; this is registration
         only."""
-        return repository.list_repository_files(ref, target, code=code)
+        return repository.list_repository_files(ref, repository_of(service), code=code)
 
     @mcp.tool(description=descriptions.READ_REPOSITORY_FILE)
     def read_repository_file(
+        service: Annotated[str, Field(description=descriptions.THE_SERVICE)],
         path: Annotated[str, Field(description=descriptions.READ_REPOSITORY_FILE_PATH)],
         ref: Annotated[str, Field(description=descriptions.THE_REF)]
     ) -> str:
-        """Returns what one file in the Target Service's repository says, as
+        """Returns what one file in the service's repository says, as
         text, at `ref`.
 
         Reading is all it does: this process holds no credential that could
@@ -333,7 +341,7 @@ def _register_repository(mcp: TracedMCPServer,
         than answering emptily - an empty file is a real thing. What a model is
         told of it is `descriptions.READ_REPOSITORY_FILE`. The behavior lives
         behind the code host's reads port; this is registration only."""
-        return code.file_at(path, ref)
+        return code.file_at(path, ref, repository=repository_of(service).name)
 
     @mcp.tool(description=descriptions.WHAT_A_DEPLOYMENT_CHANGED)
     def get_what_a_deployment_changed(
@@ -359,14 +367,15 @@ def _register_repository(mcp: TracedMCPServer,
         `descriptions.WHAT_A_DEPLOYMENT_CHANGED`. The behavior lives in
         `deployments.what_a_deployment_changed`; this is registration only."""
         return deployments.what_a_deployment_changed(
-            service, revision, platform=platform, code=code
+            service, revision, platform=platform, code=code,
+            repository=repository_of(service)
         )
 
 
 def _register_rollouts_and_code(mcp: TracedMCPServer,
                                 platform: DeploymentPlatformReads,
                                 code: CodeHostReads,
-                                target: TargetRepository,
+                                repository_of: RepositoryOf,
                                 rules: AlertingPlatform,
                                 classify: SeriesClassifier,
                                 register: ServiceRegister) -> None:
@@ -400,7 +409,9 @@ def _register_rollouts_and_code(mcp: TracedMCPServer,
         )
 
     @mcp.tool()
-    def get_code_outside_the_patch(files: dict[str, str], ref: str) -> CodeOutsideThePatch:
+    def get_code_outside_the_patch(service: str,
+                                   files: dict[str, str],
+                                   ref: str) -> CodeOutsideThePatch:
         """Returns how the service's own code at `ref` uses what a patch -
         `files`, each path's whole new content - changes, line by line with what
         each line does, and every function and class defined outside the
@@ -413,7 +424,8 @@ def _register_rollouts_and_code(mcp: TracedMCPServer,
         read raises rather than answering that nothing uses what changed. The
         behavior lives in `repository.read_code_outside_the_patch`; this is
         registration only."""
-        return repository.read_code_outside_the_patch(files, ref, target, code=code)
+        return repository.read_code_outside_the_patch(files, ref, repository_of(service),
+                                                      code=code)
 
     @mcp.tool()
     def get_alert_rule(rule: str) -> AlertRuleStanding:
@@ -489,9 +501,9 @@ def _register_rollouts_and_code(mcp: TracedMCPServer,
         return placements.where_the_service_runs(service, platform=platform)
 
     @mcp.tool()
-    def branch_contains_revision(ref: str, revision: str) -> bool:
+    def branch_contains_revision(service: str, ref: str, revision: str) -> bool:
         """Returns whether `revision` is in the history of `ref` - a branch,
-        or a commit.
+        or a commit - in the service's repository.
 
         What Code-Fix is told before it reads anything: it reads one branch at
         one commit, and the revision running when the alert fired may have been
@@ -503,11 +515,11 @@ def _register_rollouts_and_code(mcp: TracedMCPServer,
         A repository that could not be reached raises rather than answering
         that the ref does not contain it. The behavior lives behind the code
         host's reads port; this is registration only."""
-        return code.contains(ref, revision)
+        return code.contains(ref, revision, repository=repository_of(service).name)
 
     @mcp.tool()
-    def get_branch_head(branch: str) -> str:
-        """Returns the commit `branch` points at.
+    def get_branch_head(service: str, branch: str) -> str:
+        """Returns the commit `branch` of the service's repository points at.
 
         What Code-Fix reads once, before anything else, and reads every file at
         and writes its fix on: the fix is written on this commit rather than on
@@ -517,12 +529,12 @@ def _register_rollouts_and_code(mcp: TracedMCPServer,
 
         A repository that could not be reached raises. The behavior lives
         behind the code host's reads port; this is registration only."""
-        return code.head_of(branch)
+        return code.head_of(branch, repository=repository_of(service).name)
 
 
 def _register_meaning(mcp: TracedMCPServer,
                       index_settings: IndexSettings,
-                      target: TargetRepository,
+                      repository_of: RepositoryOf,
                       passages: VectorSearch,
                       embed: Embedder,
                       code: CodeHostReads,
@@ -532,17 +544,24 @@ def _register_meaning(mcp: TracedMCPServer,
     # Bound once, like the fetchers above. The embedder and the store are the
     # odd ones: each opens on first use rather than here, so a server that is
     # started and never asked to search by meaning loads no model and reaches
-    # no store. Both arrive as ports: the store's can only search.
+    # no store. Both arrive as ports: the store's can only search - in the one
+    # collection it was opened on, whichever service is asked about.
     find_passages = meaning.passages_in(passages)
-    indexed_sha = meaning.the_commit_indexed_for(
-        target.name, index_settings.recipe(target.source_paths),
-        connections
-    )
-    head_of = code.head_of
+
+    # The two reads the index's notice is worked out from, each of the repository
+    # the service asked about is held in.
+    def indexed_in(target: TargetRepository) -> meaning.IndexedSha:
+        return meaning.the_commit_indexed_for(
+            target.name, index_settings.recipe(target.source_paths),
+            connections
+        )
+
+    def heads_in(target: TargetRepository) -> meaning.HeadOf:
+        return lambda branch: code.head_of(branch, repository=target.name)
 
     @mcp.tool()
-    def get_repository_index_freshness(ref: str) -> str:
-        """Returns what has to be said about the index of the Target Service's
+    def get_repository_index_freshness(service: str, ref: str) -> str:
+        """Returns what has to be said about the index of the service's
         source before anything it answers is acted on, or an empty string when
         there is nothing to say.
 
@@ -555,16 +574,20 @@ def _register_meaning(mcp: TracedMCPServer,
 
         The behavior lives in `meaning.the_index_notice`; this is registration
         only."""
-        return meaning.the_index_notice(ref=ref, head_of=head_of, indexed_sha=indexed_sha)
+        target = repository_of(service)
+
+        return meaning.the_index_notice(ref=ref, head_of=heads_in(target),
+                                        indexed_sha=indexed_in(target))
 
     @mcp.tool(description=descriptions.SEARCH_REPOSITORY_BY_MEANING)
     def search_repository_by_meaning(
+        service: Annotated[str, Field(description=descriptions.THE_SERVICE)],
         description: Annotated[
             str, Field(description=descriptions.SEARCH_REPOSITORY_BY_MEANING_DESCRIPTION)
         ],
         ref: Annotated[str, Field(description=descriptions.THE_REF)]
     ) -> list[str]:
-        """Returns the passages of the Target Service's source nearest a
+        """Returns the passages of the service's source nearest a
         description of what the code does, as `path:start-end` and the source
         itself.
 
@@ -575,12 +598,14 @@ def _register_meaning(mcp: TracedMCPServer,
         reached raises rather than answering emptily. What a model is told of
         it is `descriptions.SEARCH_REPOSITORY_BY_MEANING`. The behavior lives in
         `meaning.search_repository_by_meaning`; this is registration only."""
+        target = repository_of(service)
+
         return meaning.search_repository_by_meaning(
             description,
             ref,
             repository=target,
             embed=embed,
             find=find_passages,
-            head_of=head_of,
-            indexed_sha=indexed_sha
+            head_of=heads_in(target),
+            indexed_sha=indexed_in(target)
         )

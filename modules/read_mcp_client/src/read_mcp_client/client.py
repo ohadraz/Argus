@@ -313,9 +313,9 @@ class ReadTier:
             service=service
         )
 
-    def branch_contains_revision(self, ref: str, revision: str) -> bool:
+    def branch_contains_revision(self, ref: str, revision: str, *, service: str) -> bool:
         """Reads whether `revision` is in the history of `ref` - a branch, or a
-        commit.
+        commit - in the repository that holds `service`.
 
         What Code-Fix is told before it reads anything: the revision running when the
         alert fired may have been deployed from a branch never merged into the
@@ -328,11 +328,12 @@ class ReadTier:
         """
         return self._session.call(
             "branch_contains_revision", _CONTAINED.validate_python, asking=Asking.READ,
-            ref=ref, revision=revision
+            service=service, ref=ref, revision=revision
         )
 
-    def get_branch_head(self, branch: str) -> str:
-        """Reads the commit `branch` points at.
+    def get_branch_head(self, branch: str, *, service: str) -> str:
+        """Reads the commit `branch` points at, in the repository that holds
+        `service`.
 
         What Code-Fix reads once, before anything else, reads every file at, and
         keeps with its patch, so the fix is written on that commit: written
@@ -343,7 +344,8 @@ class ReadTier:
         stand in for one nobody read.
         """
         return self._session.call(
-            "get_branch_head", _HEAD.validate_python, asking=Asking.READ, branch=branch
+            "get_branch_head", _HEAD.validate_python, asking=Asking.READ,
+            service=service, branch=branch
         )
 
     def get_enabled_flags(self) -> list[str]:
@@ -390,9 +392,9 @@ class ReadTier:
             service=service
         )
 
-    def search_repository(self, query: str, ref: str) -> list[str]:
-        """Reads every line in the Target Service's repository at `ref` holding
-        `query`, as `path:line: text`.
+    def search_repository(self, query: str, ref: str, *, service: str) -> list[str]:
+        """Reads every line at `ref` holding `query`, in the repository that holds
+        `service`, as `path:line: text`.
 
         What turns a named cause into a place to look (spec §7.4). The
         investigation hands Code-Fix a flag, a function or a message; without this
@@ -408,12 +410,13 @@ class ReadTier:
             "search_repository",
             _FILE_PATHS.validate_python,
             asking=Asking.READ,
+            service=service,
             query=query,
             ref=ref
         )
 
-    def get_repository_index_freshness(self, ref: str) -> str:
-        """Reads what has to be said about the index of the Target Service's source
+    def get_repository_index_freshness(self, ref: str, *, service: str) -> str:
+        """Reads what has to be said about the index of `service`'s source
         before anything it answers is acted on - empty when there is nothing.
 
         For assembling a prompt rather than for a model mid-task. The index is
@@ -426,11 +429,16 @@ class ReadTier:
             "get_repository_index_freshness",
             _NOTICE.validate_python,
             asking=Asking.READ,
+            service=service,
             ref=ref
         )
 
-    def search_repository_by_meaning(self, description: str, ref: str) -> list[str]:
-        """Reads the passages of the Target Service's source nearest a description
+    def search_repository_by_meaning(self,
+                                     description: str,
+                                     ref: str,
+                                     *,
+                                     service: str) -> list[str]:
+        """Reads the passages of `service`'s source nearest a description
         of what the code does, as `path:start-end` and the source itself.
 
         The channel for a cause with no name to match on (spec §7.4, §11). An
@@ -453,12 +461,17 @@ class ReadTier:
             "search_repository_by_meaning",
             _PASSAGES.validate_python,
             asking=Asking.READ,
+            service=service,
             description=description,
             ref=ref
         )
 
-    def get_code_outside_the_patch(self, files: dict[str, str], ref: str) -> CodeOutsideThePatch:
-        """Reads how the Target Service's own code at `ref` uses what a patch -
+    def get_code_outside_the_patch(self,
+                                   files: dict[str, str],
+                                   ref: str,
+                                   *,
+                                   service: str) -> CodeOutsideThePatch:
+        """Reads how `service`'s own code at `ref` uses what a patch -
         `files`, each path's whole new content - changes, line by line with what
         each line does, and every function and class defined outside the patch's
         files.
@@ -475,12 +488,13 @@ class ReadTier:
             "get_code_outside_the_patch",
             _CODE_OUTSIDE.validate_python,
             asking=Asking.READ,
+            service=service,
             files=files,
             ref=ref
         )
 
-    def list_repository_files(self, ref: str) -> list[str]:
-        """Reads every file in the Target Service's repository at `ref`.
+    def list_repository_files(self, ref: str, *, service: str) -> list[str]:
+        """Reads every file at `ref` in the repository that holds `service`.
 
         The first half of localizing a fault (spec §7.4): one call names the whole
         repository, and what a fix needs to read next is picked out of it.
@@ -493,11 +507,13 @@ class ReadTier:
             "list_repository_files",
             _FILE_PATHS.validate_python,
             asking=Asking.READ,
+            service=service,
             ref=ref
         )
 
-    def read_repository_file(self, path: str, ref: str) -> str:
-        """Reads what one file in the Target Service's repository says, at `ref`.
+    def read_repository_file(self, path: str, ref: str, *, service: str) -> str:
+        """Reads what one file says at `ref`, in the repository that holds
+        `service`.
 
         On the read tier because reading source is reading: the credential behind
         this call cannot push, so the repository becoming visible to Argus does not
@@ -512,6 +528,7 @@ class ReadTier:
             "read_repository_file",
             _SOURCE.validate_python,
             asking=Asking.READ,
+            service=service,
             path=path,
             ref=ref
         )

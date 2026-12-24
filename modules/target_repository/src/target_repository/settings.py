@@ -13,9 +13,9 @@ class RepositorySettings(DeclaredSettings):
     deployed, the directories that hold the service and the ways its code is
     searched.
 
-    Read by Code-Fix in the worker, the index in its own process, the read tier
-    and the web process, which agree on them only by reading the same
-    declaration. A reader of these is handed this class, by its process's root,
+    Read by Code-Fix in the worker, the index in its own process, the read and
+    the write tier and the web process, which agree on them only by reading the
+    same declaration. A reader of these is handed this class, by its process's root,
     as a parameter of whatever uses it. Which repository it is, on whichever
     host, is that host's adapter's to declare.
     """

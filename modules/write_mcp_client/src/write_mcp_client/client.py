@@ -453,9 +453,11 @@ class WriteTier:
                              branch: str,
                              base_commit: str,
                              files: Mapping[str, str],
-                             message: str) -> str:
-        """Puts a proposed fix on a branch of its own, on `base_commit`, and
-        returns that branch.
+                             message: str,
+                             *,
+                             service: str) -> str:
+        """Puts a proposed fix on a branch of its own, on `base_commit`, in the
+        repository that holds `service`, and returns that branch.
 
         The first half of Code-Fix's outward act (spec §7.4), and the half that
         touches code. `files` maps a repository path to that file's whole new
@@ -478,6 +480,7 @@ class WriteTier:
             "commit_to_new_branch",
             _A_BRANCH.validate_python,
             asking=Asking.CHANGE,
+            service=service,
             branch=branch,
             base_commit=base_commit,
             files=dict(files),
@@ -488,9 +491,11 @@ class WriteTier:
                           head_branch: str,
                           base_branch: str,
                           title: str,
-                          body: str) -> OpenedPullRequest:
-        """Opens a draft pull request proposing a code fix, and returns where a
-        human can read it.
+                          body: str,
+                          *,
+                          service: str) -> OpenedPullRequest:
+        """Opens a draft pull request proposing a code fix, in the repository that
+        holds `service`, and returns where a human can read it.
 
         Code-Fix's one outward act (spec §7.4). Everything before it - the
         retrieval, the patch, the branch - is Argus working; this is Argus handing
@@ -512,6 +517,7 @@ class WriteTier:
             "open_pull_request",
             _OPENED_PULL_REQUEST.validate_python,
             asking=Asking.CHANGE,
+            service=service,
             head_branch=head_branch,
             base_branch=base_branch,
             title=title,

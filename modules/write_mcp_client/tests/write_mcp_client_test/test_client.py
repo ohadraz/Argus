@@ -197,10 +197,12 @@ EVERY_WRITE_ASKED_AGAIN_AS_MADE = [
     pytest.param(lambda tier: tier.put_back(ACCELERATOR_PINS, THE_ACCELERATOR_PIN_PLANNED),
                  id="accelerator-pin-put-back"),
     pytest.param(lambda tier: tier.commit_to_new_branch(
-        DONT_CARE_BRANCH, DONT_CARE_BASE, {DONT_CARE_TEXT: DONT_CARE_TEXT}, DONT_CARE_TEXT),
+        DONT_CARE_BRANCH, DONT_CARE_BASE, {DONT_CARE_TEXT: DONT_CARE_TEXT}, DONT_CARE_TEXT,
+        service=DONT_CARE_SERVICE),
                  id="branch"),
     pytest.param(lambda tier: tier.open_pull_request(
-        DONT_CARE_BRANCH, DONT_CARE_BASE, DONT_CARE_TEXT, DONT_CARE_TEXT),
+        DONT_CARE_BRANCH, DONT_CARE_BASE, DONT_CARE_TEXT, DONT_CARE_TEXT,
+        service=DONT_CARE_SERVICE),
                  id="pull-request")
 ]
 
@@ -372,6 +374,7 @@ EVERY_QUESTION_OF_A_KIND = [
 # What a fix is committed with and proposed as: no two alike, so one handed on as
 # another shows.
 SOME_FIX_BRANCH = "argus/guard-the-monthly-spend"
+SOME_SERVICE = "payments"
 SOME_COMMIT = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
 SOME_FILES = {"io_shop/spend.py": "MONTHLY_SPEND = 0\n"}
 SOME_MESSAGE = "Guard the monthly spend"
@@ -396,16 +399,16 @@ EVERY_CALL_OF_NO_KIND = [
                  {"since": SINCE},
                  id="recent-flag-changes"),
     pytest.param(lambda tier: tier.commit_to_new_branch(
-        SOME_FIX_BRANCH, SOME_COMMIT, SOME_FILES, SOME_MESSAGE),
+        SOME_FIX_BRANCH, SOME_COMMIT, SOME_FILES, SOME_MESSAGE, service=SOME_SERVICE),
                  "commit_to_new_branch", Asking.CHANGE,
-                 {"branch": SOME_FIX_BRANCH, "base_commit": SOME_COMMIT,
-                  "files": SOME_FILES, "message": SOME_MESSAGE},
+                 {"service": SOME_SERVICE, "branch": SOME_FIX_BRANCH,
+                  "base_commit": SOME_COMMIT, "files": SOME_FILES, "message": SOME_MESSAGE},
                  id="branch"),
     pytest.param(lambda tier: tier.open_pull_request(
-        SOME_FIX_BRANCH, SOME_BASE_BRANCH, SOME_TITLE, SOME_BODY),
+        SOME_FIX_BRANCH, SOME_BASE_BRANCH, SOME_TITLE, SOME_BODY, service=SOME_SERVICE),
                  "open_pull_request", Asking.CHANGE,
-                 {"head_branch": SOME_FIX_BRANCH, "base_branch": SOME_BASE_BRANCH,
-                  "title": SOME_TITLE, "body": SOME_BODY},
+                 {"service": SOME_SERVICE, "head_branch": SOME_FIX_BRANCH,
+                  "base_branch": SOME_BASE_BRANCH, "title": SOME_TITLE, "body": SOME_BODY},
                  id="pull-request")
 ]
 

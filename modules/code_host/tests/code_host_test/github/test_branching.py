@@ -52,7 +52,7 @@ from core import AUTHORIZATION_HEADER
 
 from code_host_test.framework.assertions import the_error_did_not_mention
 from code_host_test.framework.github import A_BRANCH_THAT_EXISTS_STATUS
-from code_host_test.framework.settings import some_repository_settings
+from code_host_test.framework.settings import DONT_CARE_REPOSITORY, some_repository_settings
 
 DONT_CARE_BRANCH = "argus/dont-care"
 DONT_CARE_MESSAGE = "dont care message"
@@ -122,7 +122,8 @@ def test_the_whole_fix_arrives_as_one_commit() -> None:
                 message=DONT_CARE_MESSAGE,
                 settings=some_repository_settings(),
                 get=repository.get,
-                post=repository.post
+                post=repository.post,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(
@@ -147,7 +148,8 @@ def test_a_fix_written_with_no_credential_configured_carries_none() -> None:
                 message=DONT_CARE_MESSAGE,
                 settings=some_repository_settings(token=""),
                 get=repository.get,
-                post=repository.post
+                post=repository.post,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(
@@ -171,7 +173,8 @@ def test_a_fix_gets_a_branch_of_its_own_pointing_at_the_commit_it_became() -> No
                 message=DONT_CARE_MESSAGE,
                 settings=some_repository_settings(),
                 get=repository.get,
-                post=repository.post
+                post=repository.post,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(
@@ -199,7 +202,8 @@ def test_the_fix_is_cut_from_the_commit_it_was_handed_and_no_base_head_is_read()
                 message=DONT_CARE_MESSAGE,
                 settings=some_repository_settings(),
                 get=repository.get,
-                post=repository.post
+                post=repository.post,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(
@@ -228,7 +232,8 @@ def test_the_commit_sits_on_top_of_the_code_it_fixes() -> None:
                 message=DONT_CARE_MESSAGE,
                 settings=some_repository_settings(),
                 get=repository.get,
-                post=repository.post
+                post=repository.post,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(
@@ -257,7 +262,8 @@ def test_every_file_in_the_fix_is_in_the_tree_the_commit_points_at() -> None:
                 message=DONT_CARE_MESSAGE,
                 settings=some_repository_settings(),
                 get=repository.get,
-                post=repository.post
+                post=repository.post,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(
@@ -290,7 +296,8 @@ def test_the_fix_is_committed_under_the_message_it_was_given() -> None:
                 message=some_message,
                 settings=some_repository_settings(),
                 get=repository.get,
-                post=repository.post
+                post=repository.post,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(
@@ -317,7 +324,8 @@ def test_the_branch_appears_only_once_the_commit_is_whole() -> None:
                 message=DONT_CARE_MESSAGE,
                 settings=some_repository_settings(),
                 get=repository.get,
-                post=repository.post
+                post=repository.post,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(
@@ -343,7 +351,8 @@ def test_a_tree_the_repository_refuses_leaves_no_branch_behind() -> None:
             settings=some_repository_settings(),
             get=repository.get,
             post=repository.post,
-            sleep=repository.sleep
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
         ))) \
         .then(
             all_of(
@@ -369,7 +378,8 @@ def test_a_commit_the_repository_refuses_leaves_no_branch_behind() -> None:
             settings=some_repository_settings(),
             get=repository.get,
             post=repository.post,
-            sleep=repository.sleep
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
         ))) \
         .then(
             all_of(
@@ -393,7 +403,8 @@ def test_a_repository_that_refuses_the_branch_is_not_reported_as_written() -> No
             settings=some_repository_settings(),
             get=repository.get,
             post=repository.post,
-            sleep=repository.sleep
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
         ))) \
         .then(
             all_of(
@@ -416,7 +427,8 @@ def test_an_unreachable_repository_is_not_reported_as_written() -> None:
             settings=some_repository_settings(),
             get=repository.get,
             post=repository.post,
-            sleep=repository.sleep
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
         ))) \
         .then(
             all_of(
@@ -442,7 +454,8 @@ def test_a_base_whose_commit_cannot_be_read_is_not_reported_as_written() -> None
             settings=some_repository_settings(),
             get=repository.get,
             post=repository.post,
-            sleep=repository.sleep
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
         ))) \
         .then(
             all_of(
@@ -468,7 +481,8 @@ def test_a_write_github_failed_for_a_moment_is_made_on_the_next_try() -> None:
             settings=some_repository_settings(retries=SOME_RETRIES),
             get=repository.get,
             post=repository.post,
-            sleep=repository.sleep
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
         )) \
         .then(
             all_of(
@@ -498,7 +512,8 @@ def test_a_branch_github_created_while_answering_500_is_not_created_again() -> N
             settings=some_repository_settings(retries=SOME_RETRIES),
             get=repository.get,
             post=repository.post,
-            sleep=repository.sleep
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
         )) \
         .then(
             all_of(
@@ -528,7 +543,8 @@ def test_a_branch_an_earlier_asking_wrote_with_this_fix_is_answered_as_written()
             settings=some_repository_settings(),
             get=repository.get,
             post=repository.post,
-            sleep=repository.sleep
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
         )) \
         .then(
             all_of(
@@ -563,7 +579,8 @@ def test_a_branch_an_earlier_asking_wrote_is_logged_as_written_at_that_asking_s_
                 settings=some_repository_settings(),
                 get=repository.get,
                 post=repository.post,
-                sleep=repository.sleep
+                sleep=repository.sleep,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(
@@ -596,7 +613,8 @@ def test_a_branch_an_earlier_asking_wrote_before_the_base_moved_on_is_answered_a
             settings=some_repository_settings(),
             get=repository.get,
             post=repository.post,
-            sleep=repository.sleep
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
         )) \
         .then(
             all_of(
@@ -627,7 +645,8 @@ def test_a_branch_holding_other_work_under_the_name_is_refused_plainly_and_left_
             settings=some_repository_settings(),
             get=repository.get,
             post=repository.post,
-            sleep=repository.sleep
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
         ))) \
         .then(
             all_of(
@@ -656,7 +675,8 @@ def test_a_write_github_failed_is_said_in_github_s_own_terms() -> None:
             settings=some_repository_settings(),
             get=repository.get,
             post=repository.post,
-            sleep=repository.sleep
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
         ))) \
         .then(
             all_of(
@@ -687,7 +707,8 @@ def test_a_branch_written_is_logged(caplog: pytest.LogCaptureFixture) -> None:
                 message=DONT_CARE_MESSAGE,
                 settings=some_repository_settings(),
                 get=repository.get,
-                post=repository.post
+                post=repository.post,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(

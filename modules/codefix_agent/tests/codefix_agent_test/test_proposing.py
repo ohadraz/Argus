@@ -106,6 +106,7 @@ from codefix_agent.tools import (
     REF_ARGUMENT,
     SEARCH_BY_MEANING_TOOL,
     SEARCH_TOOL,
+    SERVICE_ARGUMENT,
 )
 from conversation_contract import Leads, Meaning, Standing, ThreadMessage, Weighing
 from core import new_id, to_iso
@@ -133,6 +134,8 @@ from target_repository import PYTEST_COLLECTS, CodeSearch, RepositorySettings, S
 THE_CHAT_PLATFORM = "Slack"
 
 DONT_CARE_INCIDENT = "incident-41"
+# The service the incident is on, whose repository every read and write is of.
+SOME_SERVICE = "payments"
 
 
 def a_hypothesis(summary: str,
@@ -1691,7 +1694,7 @@ def test_a_file_read_that_is_not_the_file_that_ran_is_said_to_be_another() -> No
     # there yet.
     some_source_that_ran = "average = total // count\n"
     repository = a_repository(containing_what_ran=True)
-    repository.read_file.side_effect = lambda path, ref, /: (
+    repository.read_file.side_effect = lambda path, ref, /, *, service: (
         some_source_that_ran if ref == SOME_REVISION_THAT_RAN else SOME_SOURCE)
     model = a_model_that(
         asks_to_read(SOME_PATH), submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own()
@@ -4281,6 +4284,77 @@ def test_the_conversation_a_real_fix_has_is_recorded_against_its_incident() -> N
 
 
 @pytest.mark.unit
+def test_every_read_and_write_a_fix_makes_is_of_the_service_it_is_for() -> None:
+    # Which repository holds the service is each tier's to look up, so the
+    # service is the whole of what says whose code is read and whose is changed:
+    # one call without it would patch one service from another's source.
+    repository = a_repository()
+    model = a_model_that(
+        asks_to_list_files(),
+        asks_to_search_for("monthly_spend"),
+        asks_to_search_by_meaning_for("divides by the purchases this month"),
+        asks_to_read(SOME_PATH),
+        submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own()
+    )
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                conversations=model.conversations, **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(service=SOME_SERVICE, deployed=SOME_REVISION_THAT_RAN)
+            )
+        ) \
+        .then(
+            _everything_asked_was_of(repository, SOME_SERVICE, READS_OF_THE_SOURCE + WRITES_OF_IT)
+        )
+
+
+@pytest.mark.unit
+def test_a_fix_an_earlier_attempt_claimed_is_written_for_the_service_it_is_for() -> None:
+    repository = a_repository()
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(**repository.ports()).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(service=SOME_SERVICE, claimed=_a_claim)
+            )
+        ) \
+        .then(
+            _everything_asked_was_of(repository, SOME_SERVICE, WRITES_OF_IT)
+        )
+
+
+# Every port that reaches the service's repository, as `_Repository` names it.
+READS_OF_THE_SOURCE = ("list_files", "search", "search_by_meaning", "index_notice", "read_file",
+                       "code_outside", "contains", "branch_head")
+WRITES_OF_IT = ("write_branch", "open_pull_request")
+
+
+def _everything_asked_was_of(repository: _Repository,
+                             service: str,
+                             ports: tuple[str, ...]) -> Assertion[Any]:
+    """Each of these ports asked at least once, and never about anything but
+    `service`."""
+    def assertion(_: Any) -> bool:
+        asked = {port: {made.kwargs["service"] for made in getattr(repository, port).call_args_list}
+                 for port in ports}
+        wrong = {port: services for port, services in asked.items() if services != {service}}
+
+        if wrong:
+            raise AssertionError(
+                f"Expected each of {list(ports)} asked, and about [{service}] alone, and these "
+                f"were asked about: {wrong}."
+            )
+
+        return True
+
+    return assertion
+
+
+@pytest.mark.unit
 def test_every_read_the_fix_makes_leaves_a_receipt_whoever_asked_for_it() -> None:
     # The model's reads and the loop's own alike - the head every read is made
     # at, the listing and the history for the opening, the index's freshness,
@@ -4293,6 +4367,7 @@ def test_every_read_the_fix_makes_leaves_a_receipt_whoever_asked_for_it() -> Non
     some_description = "divides by the purchases this month"
     branch = SOME_DEPLOYED_BRANCH
     read_at = SOME_HEAD_OF_THE_BRANCH
+    of_the_service = {SERVICE_ARGUMENT: SOME_SERVICE}
     receipts: Kept[ReplayEntry] = Kept()
 
     Scenario() \
@@ -4312,23 +4387,26 @@ def test_every_read_the_fix_makes_leaves_a_receipt_whoever_asked_for_it() -> Non
         ) \
         .then(
             _receipts_were_kept_for(receipts, [
-                (BRANCH_HEAD_TOOL, {BRANCH_ARGUMENT: branch}),
-                (LIST_FILES_TOOL, {REF_ARGUMENT: read_at}),
+                (BRANCH_HEAD_TOOL, {BRANCH_ARGUMENT: branch, **of_the_service}),
+                (LIST_FILES_TOOL, {REF_ARGUMENT: read_at, **of_the_service}),
                 (CONTAINS_TOOL, {REF_ARGUMENT: read_at,
-                                 REVISION_ARGUMENT: SOME_REVISION_THAT_RAN}),
-                (INDEX_FRESHNESS_TOOL, {REF_ARGUMENT: read_at}),
-                (SEARCH_TOOL, {QUERY_ARGUMENT: some_query, REF_ARGUMENT: read_at}),
+                                 REVISION_ARGUMENT: SOME_REVISION_THAT_RAN,
+                                 **of_the_service}),
+                (INDEX_FRESHNESS_TOOL, {REF_ARGUMENT: read_at, **of_the_service}),
+                (SEARCH_TOOL, {QUERY_ARGUMENT: some_query, REF_ARGUMENT: read_at,
+                               **of_the_service}),
                 (SEARCH_BY_MEANING_TOOL, {DESCRIPTION_ARGUMENT: some_description,
-                                          REF_ARGUMENT: read_at}),
-                (READ_FILE_TOOL, {PATH_ARGUMENT: SOME_PATH, REF_ARGUMENT: read_at}),
+                                          REF_ARGUMENT: read_at, **of_the_service}),
+                (READ_FILE_TOOL, {PATH_ARGUMENT: SOME_PATH, REF_ARGUMENT: read_at,
+                                  **of_the_service}),
                 (READ_FILE_TOOL, {PATH_ARGUMENT: SOME_PATH,
-                                  REF_ARGUMENT: SOME_REVISION_THAT_RAN}),
-                (LIST_FILES_TOOL, {REF_ARGUMENT: SOME_REVISION_THAT_RAN}),
+                                  REF_ARGUMENT: SOME_REVISION_THAT_RAN, **of_the_service}),
+                (LIST_FILES_TOOL, {REF_ARGUMENT: SOME_REVISION_THAT_RAN, **of_the_service}),
                 (CODE_OUTSIDE_TOOL, {FILES_ARGUMENT: {SOME_PATH: SOME_FIXED_SOURCE,
                                                       SOME_TEST_PATH: SOME_TEST_SOURCE},
-                                     REF_ARGUMENT: read_at}),
-                (LIST_FILES_TOOL, {REF_ARGUMENT: read_at}),
-                (LIST_FILES_TOOL, {REF_ARGUMENT: SOME_REVISION_THAT_RAN})
+                                     REF_ARGUMENT: read_at, **of_the_service}),
+                (LIST_FILES_TOOL, {REF_ARGUMENT: read_at, **of_the_service}),
+                (LIST_FILES_TOOL, {REF_ARGUMENT: SOME_REVISION_THAT_RAN, **of_the_service})
             ])
         )
 
@@ -5700,6 +5778,7 @@ class _AskedWith(TypedDict):
     """What a `CodeFix` is asked for a fix with, beside the hypothesis and the
     incident."""
 
+    service: str
     still_wanted: StillWanted
     leads: Leads
     done: Sequence[WhatArgusDid]
@@ -5711,6 +5790,7 @@ class _AskedWith(TypedDict):
 class _Instead(TypedDict, total=False):
     """Any of `_AskedWith`, named by a case that asks with it instead."""
 
+    service: str
     still_wanted: StillWanted
     leads: Leads
     done: Sequence[WhatArgusDid]
@@ -5721,11 +5801,12 @@ class _Instead(TypedDict, total=False):
 
 def _asked_with(**instead: Unpack[_Instead]) -> _AskedWith:
     """What a fix is asked for with, as a case about something else needs it: an
-    incident wanted throughout, that nobody wrote about, that nothing was done
+    incident on one service, wanted throughout, that nobody wrote about, that nothing was done
     about and that no revision is known to have run for, with nothing claimed
     before and a claim that stands as it is asked. A case names what it asks
     with instead."""
-    built = _AskedWith(still_wanted=create_autospec(StillWanted, instance=True,
+    built = _AskedWith(service=SOME_SERVICE,
+                       still_wanted=create_autospec(StillWanted, instance=True,
                                                     return_value=True),
                        leads=create_autospec(Leads, instance=True, return_value=[]),
                        done=(),

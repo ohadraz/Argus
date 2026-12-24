@@ -421,6 +421,7 @@ write-mcp = [
     { name = "argus-deployment-platform" },
     { name = "argus-flag-provider" },
     { name = "argus-mcp-transport" },
+    { name = "argus-target-repository" },
     { name = "argus-write-mcp-server" },
 ]
 
@@ -440,10 +441,10 @@ requires-dist = [
     { name = "argus-background-loop", marker = "extra == 'deliverer'", editable = "modules/background_loop" },
     { name = "argus-background-loop", marker = "extra == 'indexer'", editable = "modules/background_loop" },
     { name = "argus-background-loop", marker = "extra == 'intent-reader'", editable = "modules/background_loop" },
-    { name = "argus-background-loop", marker = "extra == 'relay'", editable = "modules/background_loop" },
-    { name = "argus-background-loop", marker = "extra == 'worker'", editable = "modules/background_loop" },
     { name = "argus-background-loop", marker = "extra == 'read-mcp'", editable = "modules/background_loop" },
+    { name = "argus-background-loop", marker = "extra == 'relay'", editable = "modules/background_loop" },
     { name = "argus-background-loop", marker = "extra == 'web'", editable = "modules/background_loop" },
+    { name = "argus-background-loop", marker = "extra == 'worker'", editable = "modules/background_loop" },
     { name = "argus-background-loop", marker = "extra == 'write-mcp'", editable = "modules/background_loop" },
     { name = "argus-cache-store", marker = "extra == 'write-mcp'", editable = "modules/cache_store" },
     { name = "argus-chat-platform", marker = "extra == 'intent-reader'", editable = "modules/chat_platform" },
@@ -504,6 +505,7 @@ requires-dist = [
     { name = "argus-target-repository", marker = "extra == 'read-mcp'", editable = "modules/target_repository" },
     { name = "argus-target-repository", marker = "extra == 'web'", editable = "modules/target_repository" },
     { name = "argus-target-repository", marker = "extra == 'worker'", editable = "modules/target_repository" },
+    { name = "argus-target-repository", marker = "extra == 'write-mcp'", editable = "modules/target_repository" },
     { name = "argus-telemetry", editable = "modules/telemetry" },
     { name = "argus-vector-store-qdrant", marker = "extra == 'deliverer'", editable = "modules/vector_store_qdrant" },
     { name = "argus-vector-store-qdrant", marker = "extra == 'indexer'", editable = "modules/vector_store_qdrant" },
@@ -2617,6 +2619,7 @@ dependencies = [
     { name = "argus-mcp-transport" },
     { name = "argus-mitigation-contract" },
     { name = "argus-postgres" },
+    { name = "argus-target-repository" },
     { name = "httpx2" },
     { name = "mcp" },
 ]
@@ -2640,6 +2643,7 @@ requires-dist = [
     { name = "argus-mcp-transport", editable = "modules/mcp_transport" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
     { name = "argus-postgres", editable = "modules/postgres" },
+    { name = "argus-target-repository", editable = "modules/target_repository" },
     { name = "httpx2" },
     { name = "mcp", specifier = ">=2.3.0" },
 ]

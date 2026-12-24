@@ -59,27 +59,31 @@ def _nothing_served(_holds: Mapping[str, Collection[str]], /) -> list[ToolDefini
     return []
 
 
-def _nothing_found(_asked: str, _ref: str, /) -> list[str]:
+def _nothing_found(_asked: str, _ref: str, /, *, service: str) -> list[str]:
     return []
 
 
-def _nothing_to_say(_ref: str, /) -> str:
+def _nothing_to_say(_ref: str, /, *, service: str) -> str:
     return ""
 
 
-def _no_files(_ref: str, /) -> list[str]:
+def _no_files(_ref: str, /, *, service: str) -> list[str]:
     return []
 
 
-def _contained(_branch: str, _revision: str, /) -> bool:
+def _contained(_branch: str, _revision: str, /, *, service: str) -> bool:
     return True
 
 
-def _an_empty_file(_path: str, _ref: str, /) -> str:
+def _an_empty_file(_path: str, _ref: str, /, *, service: str) -> str:
     return ""
 
 
-def _nothing_outside(_files: dict[str, str], _ref: str, /) -> CodeOutsideThePatch:
+def _nothing_outside(_files: dict[str, str],
+                     _ref: str,
+                     /,
+                     *,
+                     service: str) -> CodeOutsideThePatch:
     return CodeOutsideThePatch(uses=[], defined={})
 
 

@@ -34,9 +34,11 @@ def how_files_changed_since(*,
                             deployed: str | None,
                             branch: str,
                             holds_what_ran: bool | None,
+                            service: str,
                             list_files: FileLister,
                             read_file: FileReader) -> FileNotice:
-    """What says of each file read whether it is the one `deployed` held.
+    """What says of each file read whether it is the one `deployed` held, both in
+    `service`'s repository.
 
     `nothing_to_say` where there is nothing to compare: no revision is known to
     have run, the commit read is that revision, or the commit read was not
@@ -47,14 +49,14 @@ def how_files_changed_since(*,
         return nothing_to_say
 
     try:
-        held = frozenset(list_files(deployed))
+        held = frozenset(list_files(deployed, service=service))
     except Exception:
         logger.warning("could not list the revision that ran", exc_info=True)
 
         return nothing_to_say
 
     return partial(_how_it_changed, deployed=deployed, branch=branch, held=held,
-                   read_file=read_file)
+                   service=service, read_file=read_file)
 
 
 def _how_it_changed(path: str,
@@ -64,6 +66,7 @@ def _how_it_changed(path: str,
                     deployed: str,
                     branch: str,
                     held: frozenset[str],
+                    service: str,
                     read_file: FileReader) -> str:
     """That the file at `path` is not the one `deployed` held, or nothing where
     it is - or where it could not be read there, which establishes neither."""
@@ -71,7 +74,7 @@ def _how_it_changed(path: str,
         return _said(f"held no file at this path: {branch} has gained it since", deployed, branch)
 
     try:
-        ran = read_file(path, deployed)
+        ran = read_file(path, deployed, service=service)
     except Exception:
         logger.warning("could not read a file as it ran", extra={"path": path}, exc_info=True)
 

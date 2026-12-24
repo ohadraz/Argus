@@ -66,7 +66,9 @@ def open_pull_request(head_branch: str,
                       settings: GitHubSettings,
                       post: HttpPost = httpx2.post,
                       get: HttpGet = httpx2.get,
-                      sleep: Sleep = time.sleep) -> OpenedPullRequest:
+                      sleep: Sleep = time.sleep,
+                      *,
+                      repository: str) -> OpenedPullRequest:
     """Opens a draft pull request from `head_branch` onto `base_branch`.
 
     `title` and `body` are the agent's own words and are passed through
@@ -87,7 +89,7 @@ def open_pull_request(head_branch: str,
     Asked again where GitHub failed it for a moment, as configured: a 500 can
     come back for one GitHub opened.
     """
-    url = f"{settings.github_api_url}/repos/{settings.github_repository}/pulls"
+    url = f"{settings.github_api_url}/repos/{repository}/pulls"
 
     def asked() -> OpenedPullRequest:
         response = post(
@@ -111,7 +113,8 @@ def open_pull_request(head_branch: str,
             asked,
             retries=settings.github_write_retries,
             wait_ms=settings.github_write_retry_wait_ms,
-            landed=lambda: _the_one_open(head_branch, base_branch, url, settings, get),
+            landed=lambda: _the_one_open(head_branch, base_branch, url, settings, get,
+                                         repository=repository),
             sleep=sleep
         )
     except PullRequestNotOpened:
@@ -132,14 +135,16 @@ def _the_one_open(head_branch: str,
                   base_branch: str,
                   url: str,
                   settings: GitHubSettings,
-                  get: HttpGet) -> OpenedPullRequest | None:
+                  get: HttpGet,
+                  *,
+                  repository: str) -> OpenedPullRequest | None:
     """The pull request open from `head_branch` onto `base_branch`, or `None`
     where there is none.
 
     By the branch, said with its owner as GitHub filters on it: every open pull
     request read back would pass another proposal off as this one.
     """
-    owner = settings.github_repository.split("/")[0]
+    owner = repository.split("/")[0]
     response = get(
         url,
         params={HEAD_FIELD: f"{owner}:{head_branch}", BASE_FIELD: base_branch,

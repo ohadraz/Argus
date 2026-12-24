@@ -304,14 +304,15 @@ def _indexed_then_held(store: QdrantIndex,
 
 
 def _a_code_host_whose_source_is(files: dict[str, str], *, unreadable: bool) -> Any:
-    """The code host's reads port, answering the whole source with `files` - or
-    refusing to."""
+    """The code host's reads port, answering `SOME_REPOSITORY`'s whole source with
+    `files` and no other repository's - or refusing to."""
     code = create_autospec(CodeHostReads, instance=True)
 
     if unreadable:
         code.source_at.side_effect = RepositoryUnreadable("no route to host")
     else:
-        code.source_at.return_value = files
+        held = {SOME_REPOSITORY: files}
+        code.source_at.side_effect = lambda dont_care_ref, /, *, repository: held[repository]
 
     return code
 

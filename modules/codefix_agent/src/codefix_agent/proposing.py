@@ -223,6 +223,7 @@ class FixNotProposed(Exception):
 class BranchWriter(Protocol):
     def __call__(self,
                  *,
+                 service: str,
                  branch: str,
                  base_commit: str,
                  files: Mapping[str, str],
@@ -232,6 +233,7 @@ class BranchWriter(Protocol):
 class PullRequestOpener(Protocol):
     def __call__(self,
                  *,
+                 service: str,
                  head_branch: str,
                  base_branch: str,
                  title: str,
@@ -364,6 +366,7 @@ class CodeFix:
                     incident_id: str,
                     /,
                     *,
+                    service: str,
                     still_wanted: StillWanted,
                     leads: Leads,
                     done: Sequence[WhatArgusDid],
@@ -390,6 +393,10 @@ class CodeFix:
         Raises whatever the repository raised. A push that was refused and a fix
         that was not found reach the same human, and only one of them is something
         somebody can go and fix - so the failure is not flattened into no proposal.
+
+        `service` is the one the incident is on. Every read and both writes are
+        asked by it, and which repository holds it is each tier's to say: nothing
+        here learns its name, and the model is told neither.
 
         `still_wanted` is asked before every turn and once more before the branch
         is written, and `FixStopped` is raised on "no". A turn in flight comes back
@@ -434,6 +441,7 @@ class CodeFix:
 
             logger.info("fix claimed by the interrupted step, proposed again")
             return _the_claim_proposed(earlier, incident_id,
+                                       service=service,
                                        write_branch=write_branch,
                                        open_pull_request=open_pull_request)
 
@@ -449,10 +457,11 @@ class CodeFix:
         branch_head = receipted(replay, BRANCH_HEAD_TOOL, self.branch_head, BRANCH_ARGUMENT)
 
         # The one commit every read is made at, and the fix is cut from.
-        read_at = branch_head(self.repository.deployed_branch)
-        holds_what_ran = whether_it_holds_what_ran(read_at, deployed, contains)
+        read_at = branch_head(self.repository.deployed_branch, service=service)
+        holds_what_ran = whether_it_holds_what_ran(read_at, deployed, contains, service=service)
         submitted, uses_outside = _what_the_model_submitted(
             hypothesis,
+            service=service,
             settings=self.settings,
             repository=self.repository,
             suite_naming=self.suite_naming,
@@ -488,11 +497,13 @@ class CodeFix:
         as_it_ran = the_files_as_they_ran(submitted.explanation,
                                           read_at=read_at,
                                           deployed=deployed,
+                                          service=service,
                                           list_files=list_files,
                                           read_file=read_file)
         uses_outside = the_uses_as_they_ran(uses_outside,
                                             read_at=read_at,
                                             deployed=deployed,
+                                            service=service,
                                             read_file=read_file)
 
         if isinstance(submitted, AnswerToTheQuestion):
@@ -544,6 +555,7 @@ class CodeFix:
                                  reading=reading, branch=None) from error
 
         return _the_claim_proposed(standing, incident_id,
+                                   service=service,
                                    write_branch=write_branch,
                                    open_pull_request=open_pull_request)
 
@@ -551,10 +563,12 @@ class CodeFix:
 def _the_claim_proposed(fix: ClaimedFix,
                         incident_id: str,
                         *,
+                        service: str,
                         write_branch: BranchWriter,
                         open_pull_request: PullRequestOpener) -> ProposedFix:
-    """`fix`, written to the incident's branch on its commit and proposed
-    as a draft pull request - with what Code-Fix said of the code.
+    """`fix`, written to the incident's branch on its commit, in `service`'s
+    repository, and proposed as a draft pull request - with what Code-Fix said of
+    the code.
 
     Both writes are safe to ask again: the branch is found where it holds the
     tree this writes, and the pull request by its head. So a claim written
@@ -569,6 +583,7 @@ def _the_claim_proposed(fix: ClaimedFix,
 
     try:
         write_branch(
+            service=service,
             branch=branch,
             base_commit=fix.base_commit,
             files=fix.files,
@@ -577,6 +592,7 @@ def _the_claim_proposed(fix: ClaimedFix,
         written = branch
 
         opened = open_pull_request(
+            service=service,
             head_branch=branch,
             base_branch=fix.base_branch,
             title=fix.title,
@@ -593,6 +609,7 @@ def _the_claim_proposed(fix: ClaimedFix,
 
 def _what_the_model_submitted(hypothesis: Hypothesis | None,
                               *,
+                              service: str,
                               settings: FixSettings,
                               repository: RepositorySettings,
                               suite_naming: SuiteNaming,
@@ -656,19 +673,19 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
     shown = leads()
     opening = the_opening_message(
         hypothesis, repository, index_notice, list_files, shown, done,
-        read_at=read_at, deployed=deployed, holds_what_ran=holds_what_ran
+        service=service, read_at=read_at, deployed=deployed, holds_what_ran=holds_what_ran
     )
     transcript: list[Exchange] = [Ask(text=opening)]
     spend = a_budget_for(settings, now=now)
 
     return converse_until(
-        _Writing(tools, shown, spend, suite_naming=suite_naming, read_at=read_at,
-                 search=search,
+        _Writing(tools, shown, spend, suite_naming=suite_naming, service=service,
+                 read_at=read_at, search=search,
                  search_by_meaning=search_by_meaning, list_files=list_files,
                  read_file=read_file,
                  notice=how_files_changed_since(
                      read_at=read_at, deployed=deployed, branch=repository.deployed_branch,
-                     holds_what_ran=holds_what_ran, list_files=list_files,
+                     holds_what_ran=holds_what_ran, service=service, list_files=list_files,
                      read_file=read_file
                  ),
                  code_outside=code_outside, leads=leads,
@@ -720,6 +737,7 @@ class _Writing:
                  spend: Budget,
                  *,
                  suite_naming: SuiteNaming,
+                 service: str,
                  read_at: str,
                  search: SourceSearcher,
                  search_by_meaning: MeaningSearcher,
@@ -735,7 +753,9 @@ class _Writing:
         self._shown = shown
         self._spend = spend
         self._suite_naming = suite_naming
-        # The commit every read the model asks for is answered at.
+        # Whose repository every read the model asks for is made in, and the
+        # commit it is answered at.
+        self._service = service
         self._read_at = read_at
         self._search = search
         self._search_by_meaning = search_by_meaning
@@ -837,7 +857,7 @@ class _Writing:
             proposed.path for proposed in submitted.files
         )):
             outside = _the_code_outside(submitted, self._read_at, self._code_outside,
-                                        self._list_files)
+                                        self._list_files, service=self._service)
             group = (the_group_outside(submitted.explanation or "", submitted.patch(),
                                        outside.listing, outside.read.defined)
                      if outside is not None and not self._explanation_sent_back else None)
@@ -927,7 +947,8 @@ class _Writing:
                 if call.name == ANSWER_TOOL_NAME
                 else the_answer_to(
                     call, self._read_at, self._search, self._search_by_meaning,
-                    self._list_files, self._read_file, self._notice
+                    self._list_files, self._read_file, self._notice,
+                    service=self._service
                 )
                 for call in turn.tool_calls
             ]
@@ -1197,7 +1218,9 @@ class _OutsideRead(NamedTuple):
 def _the_code_outside(submitted: SubmittedFix,
                       read_at: str,
                       code_outside: CodeOutsideReader,
-                      list_files: FileLister) -> _OutsideRead | None:
+                      list_files: FileLister,
+                      *,
+                      service: str) -> _OutsideRead | None:
     """How the code outside a submission's patch uses what it changes, at the
     commit the patch was written against - `None` where the read tier could
     not say.
@@ -1207,8 +1230,8 @@ def _the_code_outside(submitted: SubmittedFix,
     is said to have been skipped."""
     try:
         return _OutsideRead(
-            read=code_outside(submitted.patch(), read_at),
-            listing=list_files(read_at)
+            read=code_outside(submitted.patch(), read_at, service=service),
+            listing=list_files(read_at, service=service)
         )
     except Exception:
         logger.warning("code outside the patch could not be read", exc_info=True)

@@ -32,7 +32,9 @@ CONTAINING_TIMEOUT_SECONDS: Final = 10.0
 def the_branch_contains(ref: str,
                         revision: str,
                         settings: GitHubReadSettings,
-                        get: HttpGet = httpx2.get) -> bool:
+                        get: HttpGet = httpx2.get,
+                        *,
+                        repository: str) -> bool:
     """Whether `revision` is in `ref`'s history, a branch or a commit.
 
     Compared from the revision to the ref, and the order is the answer:
@@ -43,7 +45,7 @@ def the_branch_contains(ref: str,
     code, and a repository nobody could reach established no such thing.
     """
     url = (
-        f"{settings.github_api_url}/repos/{settings.github_repository}"
+        f"{settings.github_api_url}/repos/{repository}"
         f"/compare/{revision}{BETWEEN}{ref}"
     )
 
@@ -54,7 +56,7 @@ def the_branch_contains(ref: str,
     except Exception as error:
         raise unread(
             f"could not tell whether [{ref}] contains [{revision}] in "
-            f"[{settings.github_repository}]: {error}",
+            f"[{repository}]: {error}",
             error
         ) from error
 

@@ -69,7 +69,9 @@ COMPARISON_TIMEOUT_SECONDS: Final = 10.0
 def paths_changed_between(base: str,
                           head: str,
                           settings: GitHubReadSettings,
-                          get: HttpGet = httpx2.get) -> list[str] | None:
+                          get: HttpGet = httpx2.get,
+                          *,
+                          repository: str) -> list[str] | None:
     """Every path that differs between the two commits, or `None` for "I cannot
     say".
 
@@ -103,13 +105,13 @@ def paths_changed_between(base: str,
     would have a catch-up pass record the index as current over passages
     nobody updated.
     """
-    compared = _compared(base, head, settings, get)
+    compared = _compared(base, head, settings, get, repository=repository)
     if compared is None:
         return None
     sides = [compared.get(FILES_FIELD, [])]
 
     if compared.get(RELATION_FIELD) in (BEHIND, DIVERGED):
-        reversed_comparison = _compared(head, base, settings, get)
+        reversed_comparison = _compared(head, base, settings, get, repository=repository)
         if reversed_comparison is None:
             return None
         sides.append(reversed_comparison.get(FILES_FIELD, []))
@@ -129,11 +131,13 @@ def paths_changed_between(base: str,
 def _compared(base: str,
               head: str,
               settings: GitHubReadSettings,
-              get: HttpGet) -> dict[str, Any] | None:
+              get: HttpGet,
+              *,
+              repository: str) -> dict[str, Any] | None:
     """GitHub's comparison of the two commits, as it sent it, or `None` where
     the repository holds no such commit."""
     url = (
-        f"{settings.github_api_url}/repos/{settings.github_repository}"
+        f"{settings.github_api_url}/repos/{repository}"
         f"/compare/{base}{BETWEEN}{head}"
     )
 
@@ -149,7 +153,7 @@ def _compared(base: str,
             return None
         raise unread(
             f"could not compare [{base}] with [{head}] in "
-            f"[{settings.github_repository}]: {error}",
+            f"[{repository}]: {error}",
             error
         ) from error
 

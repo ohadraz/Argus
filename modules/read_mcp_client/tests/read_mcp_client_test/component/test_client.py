@@ -340,7 +340,7 @@ def test_whether_the_branch_contains_a_revision_reaches_the_caller_through_the_c
         ) \
         .when(
             _asking_the_server(the_server_s_endpoint, lambda read: read.branch_contains_revision(
-                SOME_BRANCH, SOME_REVISION
+                SOME_BRANCH, SOME_REVISION, service=SOME_SERVICE
             ))
         ) \
         .then(
@@ -360,7 +360,7 @@ def test_where_a_branch_points_reaches_the_caller_through_the_client(
         .when(
             _asking_the_server(
                 the_server_s_endpoint,
-                lambda read: read.get_branch_head(SOME_BRANCH)
+                lambda read: read.get_branch_head(SOME_BRANCH, service=SOME_SERVICE)
             )
         ) \
         .then(
@@ -393,7 +393,8 @@ def test_the_code_outside_a_patch_reaches_the_caller_through_the_client(
                 {some_ledger: "def record(account, price):\n"
                               "    return replace(account, total=account.total + price, "
                               "month=account.month + price)\n"},
-                SOME_BRANCH
+                SOME_BRANCH,
+                service=SOME_SERVICE
             ))
         ) \
         .then(

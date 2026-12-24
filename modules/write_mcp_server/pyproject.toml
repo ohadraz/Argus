@@ -14,6 +14,8 @@ dependencies = [
     "argus-deployment_platform",
     "argus-flag_provider",
     "argus-code_host",
+    # Which repository holds the service a fix is written for.
+    "argus-target_repository",
     "httpx2",
     "mcp>=2.3.0",
     # A change's hold asked for and let go on a worker thread, off the loop the
@@ -43,6 +45,7 @@ argus-incident_record = { workspace = true }
 argus-deployment_platform = { workspace = true }
 argus-flag_provider = { workspace = true }
 argus-code_host = { workspace = true }
+argus-target_repository = { workspace = true }
 argus-cache_store = { workspace = true }
 argus-argus_testkit = { workspace = true }
 

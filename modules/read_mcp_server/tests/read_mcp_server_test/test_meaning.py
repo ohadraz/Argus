@@ -40,7 +40,8 @@ from read_mcp_server.meaning import (
     the_index_notice,
 )
 from repository_index import Chunk, Found
-from target_repository import PYTEST_COLLECTS, SuiteNaming, TargetRepository
+
+from read_mcp_server_test.framework.builders import a_repository
 
 THE_COMMIT_DEPLOYED = "77296acf1d2b4e5a6c7d8e9f0a1b2c3d4e5f6a7b"
 AN_EARLIER_COMMIT = "3f1b9d2c8a7e6f5d4c3b2a1908f7e6d5c4b3a291"
@@ -923,13 +924,3 @@ def a_branch_nobody_can_look_up() -> Any:
 def an_embedder_answering(vector: list[float]) -> Any:
     """A stand-in for the model. The real one loads 130MB to answer a sentence."""
     return create_autospec(Embedder, instance=True, return_value=[vector])
-
-
-def a_repository(source_paths: str = "") -> TargetRepository:
-    """The repository searched, which this tool shares with substring
-    search - so a file one channel will not answer from is a file the other
-    will not either."""
-    return TargetRepository(name="dont-care/repository",
-                            deployed_branch="dont-care-branch",
-                            source_paths=source_paths,
-                            suite_naming=SuiteNaming(PYTEST_COLLECTS))

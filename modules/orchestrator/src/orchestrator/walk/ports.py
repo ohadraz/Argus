@@ -258,6 +258,9 @@ class ProposeFix(Protocol):
     what a caller can leave out with nothing saying so. `still_wanted` and
     `leads` are the walk's own questions, bound to the incident.
 
+    `service` is the one that alerted. The fix belongs in the repository that
+    holds it, and which one that is the walk neither knows nor asks.
+
     `done` is what Argus did about the incident, each action with its verdict
     and whether its change still stands - the later word on what the leads
     were weighed as.
@@ -274,6 +277,7 @@ class ProposeFix(Protocol):
                  hypothesis: Hypothesis | None,
                  incident_id: str, /,
                  *,
+                 service: str,
                  still_wanted: StillWanted,
                  leads: Leads,
                  done: Sequence[WhatArgusDid],

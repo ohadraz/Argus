@@ -43,6 +43,7 @@ from evidence_contract import (
     NoDiff,
     Side,
 )
+from target_repository import TargetRepository
 
 from read_mcp_server.deploy_history import the_revisions_deployed
 
@@ -68,7 +69,8 @@ def what_a_deployment_changed(service: str,
                               revision: str,
                               *,
                               platform: DeploymentPlatformReads,
-                              code: CodeHostReads) -> DeploymentChanges:
+                              code: CodeHostReads,
+                              repository: TargetRepository) -> DeploymentChanges:
     """What the deployment of `revision` changed, as lines a model reads - and
     whether they name every file it changed, which only a comparison can say.
 
@@ -77,6 +79,7 @@ def what_a_deployment_changed(service: str,
     before this one is in that history and in nothing the caller has seen, so a
     caller supplying it would be supplying a guess - and a comparison against a
     guessed base describes the wrong change in exactly the shape the right one has.
+    `repository` is the one that holds the service, where the two are compared.
 
     Three answers come back as prose rather than as a failure, because each is a
     fact about the deployment history rather than a failure to read it, and each
@@ -108,7 +111,7 @@ def what_a_deployment_changed(service: str,
         ], lists_every_file=False, comparison=DeploymentComparison.NOTHING_BEFORE_IT)
 
     before = deployed[landed - 1].reference
-    difference = code.difference_between(before, revision)
+    difference = code.difference_between(before, revision, repository=repository.name)
 
     return _said(service, difference)
 

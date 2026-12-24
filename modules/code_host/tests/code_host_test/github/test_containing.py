@@ -23,7 +23,7 @@ from argus_testkit.scenario import Scenario, attempting
 from code_host import RepositoryUnreadable
 from code_host.github.containing import the_branch_contains
 
-from code_host_test.framework.settings import some_settings
+from code_host_test.framework.settings import DONT_CARE_REPOSITORY, some_settings
 
 THE_BRANCH_READ = "main"
 THE_REVISION_THAT_RAN = "53f02e9f6cb774f7f5869637bcc879941dcbc82d"
@@ -39,7 +39,8 @@ def test_a_revision_the_branch_has_moved_past_is_contained() -> None:
     Scenario() \
         .when(
             lambda: the_branch_contains(
-                DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(), get=compared
+                DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(), get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(_the_answer_is(expected=True))
@@ -52,7 +53,8 @@ def test_the_revision_the_branch_points_at_is_contained() -> None:
     Scenario() \
         .when(
             lambda: the_branch_contains(
-                DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(), get=compared
+                DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(), get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(_the_answer_is(expected=True))
@@ -68,7 +70,8 @@ def test_a_revision_deployed_from_another_branch_is_not_contained() -> None:
     Scenario() \
         .when(
             lambda: the_branch_contains(
-                DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(), get=compared
+                DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(), get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(_the_answer_is(expected=False))
@@ -81,7 +84,8 @@ def test_a_revision_the_branch_has_not_reached_yet_is_not_contained() -> None:
     Scenario() \
         .when(
             lambda: the_branch_contains(
-                DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(), get=compared
+                DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(), get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(_the_answer_is(expected=False))
@@ -96,7 +100,8 @@ def test_the_comparison_asked_for_runs_from_the_revision_to_the_branch() -> None
     Scenario() \
         .when(
             lambda: the_branch_contains(
-                THE_BRANCH_READ, THE_REVISION_THAT_RAN, some_settings(), get=compared
+                THE_BRANCH_READ, THE_REVISION_THAT_RAN, some_settings(), get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(_the_request_ended_with(
@@ -115,7 +120,8 @@ def test_a_comparison_that_could_not_be_made_raises() -> None:
         .when(
             attempting(
                 lambda: the_branch_contains(
-                    DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(), get=refused
+                    DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(), get=refused,
+                    repository=DONT_CARE_REPOSITORY
                 )
             )
         ) \

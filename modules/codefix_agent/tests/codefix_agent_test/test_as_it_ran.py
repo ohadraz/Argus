@@ -15,14 +15,16 @@ Only reads, after the model's answer - nothing here is asked of the model.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
 
 import pytest
 from argus_testkit import Scenario, one_record_was_logged, the_answer_was
 from codefix_agent.as_it_ran import the_files_as_they_ran, the_uses_as_they_ran
+from codefix_agent.retrieval import FileLister, FileReader
 from fix_contract import CodeUse, FileAsItRan
 
-# The commit of the branch Code-Fix read every file at, and the revision that ran.
+# The service whose repository is read, the commit of the branch Code-Fix read every
+# file at, and the revision that ran.
+SOME_SERVICE = "payments"
 SOME_COMMIT_READ = "8c1d4b07a2e95f3360d1c4e8b7a9f20e51d6c3a4"
 SOME_REVISION = "53f02e9f6cb774f7f5869637bcc879941dcbc82d"
 SOME_PATH = "deploy/scrape.yaml"
@@ -46,7 +48,7 @@ def test_a_file_as_it_ran_that_matches_the_commit_read_stands_on_the_reading() -
         .when(
             lambda: the_files_as_they_ran(A_READING_NAMING_IT, read_at=SOME_COMMIT_READ,
                                           deployed=SOME_REVISION, list_files=list_files,
-                                          read_file=read_file)
+                                          read_file=read_file, service=SOME_SERVICE)
         ) \
         .then(
             the_answer_was([FileAsItRan(path=SOME_PATH, revision=SOME_REVISION,
@@ -65,7 +67,7 @@ def test_a_file_as_it_ran_that_differs_from_the_commit_read_is_kept_whole() -> N
         .when(
             lambda: the_files_as_they_ran(A_READING_NAMING_IT, read_at=SOME_COMMIT_READ,
                                           deployed=SOME_REVISION, list_files=list_files,
-                                          read_file=read_file)
+                                          read_file=read_file, service=SOME_SERVICE)
         ) \
         .then(
             the_answer_was([FileAsItRan(path=SOME_PATH, revision=SOME_REVISION,
@@ -84,7 +86,7 @@ def test_a_file_the_commit_read_does_not_hold_is_kept_as_it_ran() -> None:
         .when(
             lambda: the_files_as_they_ran(A_READING_NAMING_IT, read_at=SOME_COMMIT_READ,
                                           deployed=SOME_REVISION, list_files=list_files,
-                                          read_file=read_file)
+                                          read_file=read_file, service=SOME_SERVICE)
         ) \
         .then(
             the_answer_was([FileAsItRan(path=SOME_PATH, revision=SOME_REVISION,
@@ -106,7 +108,7 @@ def test_a_file_whose_read_at_the_commit_read_fails_is_said_with_why(
         .when(
             lambda: the_files_as_they_ran(A_READING_NAMING_IT, read_at=SOME_COMMIT_READ,
                                           deployed=SOME_REVISION, list_files=list_files,
-                                          read_file=read_file)
+                                          read_file=read_file, service=SOME_SERVICE)
         ) \
         .then(
             one_record_was_logged(caplog, "codefix_agent.as_it_ran", logging.WARNING,
@@ -126,7 +128,7 @@ def test_a_long_file_as_it_ran_is_cut_and_says_where() -> None:
         .when(
             lambda: the_files_as_they_ran(A_READING_NAMING_IT, read_at=SOME_COMMIT_READ,
                                           deployed=SOME_REVISION, list_files=list_files,
-                                          read_file=read_file)
+                                          read_file=read_file, service=SOME_SERVICE)
         ) \
         .then(
             the_answer_was([FileAsItRan(
@@ -148,7 +150,8 @@ def test_a_file_whose_read_at_the_revision_fails_is_left_out() -> None:
         .when(
             lambda: the_files_as_they_ran(f"{A_READING_NAMING_IT} So does {SOME_OTHER_PATH}.",
                                           read_at=SOME_COMMIT_READ, deployed=SOME_REVISION,
-                                          list_files=list_files, read_file=read_file)
+                                          list_files=list_files, read_file=read_file,
+                                          service=SOME_SERVICE)
         ) \
         .then(
             the_answer_was([FileAsItRan(path=SOME_OTHER_PATH, revision=SOME_REVISION,
@@ -167,7 +170,7 @@ def test_a_file_the_revision_does_not_hold_is_not_read() -> None:
         .when(
             lambda: the_files_as_they_ran(A_READING_NAMING_IT, read_at=SOME_COMMIT_READ,
                                           deployed=SOME_REVISION, list_files=list_files,
-                                          read_file=read_file)
+                                          read_file=read_file, service=SOME_SERVICE)
         ) \
         .then(
             the_answer_was([])
@@ -188,7 +191,8 @@ def test_a_file_the_reading_calls_only_by_a_word_is_not_read_as_it_ran() -> None
         .when(
             lambda: the_files_as_they_ran(f"Every port under the endpoints in {SOME_PATH}.",
                                           read_at=SOME_COMMIT_READ, deployed=SOME_REVISION,
-                                          list_files=list_files, read_file=read_file)
+                                          list_files=list_files, read_file=read_file,
+                                          service=SOME_SERVICE)
         ) \
         .then(
             the_answer_was([FileAsItRan(path=SOME_PATH, revision=SOME_REVISION,
@@ -209,7 +213,8 @@ def test_with_no_reading_or_no_revision_nothing_is_read(reading: str | None,
     Scenario() \
         .when(
             lambda: the_files_as_they_ran(reading, read_at=SOME_COMMIT_READ, deployed=deployed,
-                                          list_files=list_files, read_file=read_file)
+                                          list_files=list_files, read_file=read_file,
+                                          service=SOME_SERVICE)
         ) \
         .then(
             the_answer_was([])
@@ -235,7 +240,8 @@ def test_a_use_outside_the_patch_says_whether_its_file_ran_as_the_commit_read_ho
     Scenario() \
         .when(
             lambda: the_uses_as_they_ran([SOME_USE], read_at=SOME_COMMIT_READ,
-                                         deployed=SOME_REVISION, read_file=read_file)
+                                         deployed=SOME_REVISION, read_file=read_file,
+                                         service=SOME_SERVICE)
         ) \
         .then(
             the_answer_was([SOME_USE.model_copy(update={"revision": SOME_REVISION,
@@ -254,7 +260,8 @@ def test_each_use_outside_the_patch_is_said_of_by_its_own_file() -> None:
     Scenario() \
         .when(
             lambda: the_uses_as_they_ran([SOME_USE, some_other_use], read_at=SOME_COMMIT_READ,
-                                         deployed=SOME_REVISION, read_file=read_file)
+                                         deployed=SOME_REVISION, read_file=read_file,
+                                         service=SOME_SERVICE)
         ) \
         .then(
             the_answer_was([
@@ -272,7 +279,7 @@ def test_uses_outside_the_patch_with_no_revision_known_to_have_run_are_compared_
     Scenario() \
         .when(
             lambda: the_uses_as_they_ran([SOME_USE], read_at=SOME_COMMIT_READ, deployed=None,
-                                         read_file=read_file)
+                                         read_file=read_file, service=SOME_SERVICE)
         ) \
         .then(
             the_answer_was([SOME_USE])
@@ -282,19 +289,24 @@ def test_uses_outside_the_patch_with_no_revision_known_to_have_run_are_compared_
 def _a_repository(at_the_commit_read: dict[str, str],
                   at_the_revision: dict[str, str],
                   listed_at_the_revision: list[str] | None = None
-                  ) -> tuple[_ListFiles, _ReadFile]:
+                  ) -> tuple[FileLister, FileReader]:
     """A repository holding these files at the commit read and at the revision -
     listed at the revision as held there unless said, and raising for a file
-    a ref does not hold, as the read tier does."""
+    a ref does not hold, as the read tier does. It is `SOME_SERVICE`'s: asked
+    about any other, neither answers."""
     held = {SOME_COMMIT_READ: at_the_commit_read, SOME_REVISION: at_the_revision}
     listed = {SOME_COMMIT_READ: list(at_the_commit_read),
               SOME_REVISION: (listed_at_the_revision if listed_at_the_revision is not None
                               else list(at_the_revision))}
 
-    def list_files(ref: str, /) -> list[str]:
+    def list_files(ref: str, /, *, service: str) -> list[str]:
+        _asked_of_the_service(service)
+
         return listed[ref]
 
-    def read_file(path: str, ref: str, /) -> str:
+    def read_file(path: str, ref: str, /, *, service: str) -> str:
+        _asked_of_the_service(service)
+
         if path not in held[ref]:
             raise RuntimeError(f"no {path} at {ref}")
 
@@ -303,5 +315,6 @@ def _a_repository(at_the_commit_read: dict[str, str],
     return list_files, read_file
 
 
-type _ListFiles = Callable[[str], list[str]]
-type _ReadFile = Callable[[str, str], str]
+def _asked_of_the_service(service: str) -> None:
+    if service != SOME_SERVICE:
+        raise AssertionError(f"Expected only [{SOME_SERVICE}]'s source read, got [{service}]'s.")

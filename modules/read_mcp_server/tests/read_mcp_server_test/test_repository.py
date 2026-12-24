@@ -23,9 +23,13 @@ from read_mcp_server.repository import (
     read_code_outside_the_patch,
     search_repository,
 )
-from target_repository import PYTEST_COLLECTS, SuiteNaming, TargetRepository
+from target_repository import SuiteNaming
 
-PYTEST_S_NAMING = SuiteNaming(PYTEST_COLLECTS)
+from read_mcp_server_test.framework.builders import a_repository
+
+# The repository that holds the service asked about.
+SOME_REPOSITORY = "some-owner/some-service"
+SOME_REF = "9abaec7"
 DONT_CARE_REF = "main"
 
 
@@ -36,14 +40,14 @@ def test_the_files_of_a_repository_are_listed_from_the_ref_asked_about() -> None
 
     Scenario() \
         .when(
-            lambda: list_repository_files(some_ref, a_repository(), code=code)
+            lambda: list_repository_files(some_ref, a_repository(SOME_REPOSITORY), code=code)
         ) \
         .then(
             all_of(
                 _the_files_listed_are(
                     ["src/io_shop/spend_summary.py", "src/io_shop/accounts.py"]
                 ),
-                _the_files_were_listed_at(code, some_ref)
+                _the_files_were_listed_at(code, SOME_REPOSITORY, some_ref)
             )
         )
 
@@ -120,10 +124,12 @@ def test_the_source_is_searched_for_what_the_investigation_named() -> None:
 
     Scenario() \
         .when(
-            lambda: search_repository(the_flag, DONT_CARE_REF, a_repository(), code=code)
+            lambda: search_repository(the_flag, SOME_REF, a_repository(SOME_REPOSITORY),
+                                      code=code)
         ) \
         .then(
             all_of(
+                _the_source_was_read_at(code, SOME_REPOSITORY, SOME_REF),
                 _exactly_these_files_matched(["src/io_shop/spend_summary.py"]),
                 _a_hit_quotes(the_flag)
             )
@@ -226,7 +232,8 @@ def test_the_code_outside_a_patch_is_read_off_the_services_own_source_at_the_ref
             lambda: read_code_outside_the_patch(
                 some_patch,
                 some_ref,
-                a_repository(source_paths="src/io_shop", suite_naming=some_naming),
+                a_repository(SOME_REPOSITORY, source_paths="src/io_shop",
+                             suite_naming=some_naming),
                 code=code,
                 analyse=analyse
             )
@@ -234,7 +241,7 @@ def test_the_code_outside_a_patch_is_read_off_the_services_own_source_at_the_ref
         .then(
             all_of(
                 the_answer_was(some_answer),
-                _the_source_was_read_at(code, some_ref),
+                _the_source_was_read_at(code, SOME_REPOSITORY, some_ref),
                 _the_analysis_was_given(analyse, some_service_source, some_patch, some_naming)
             )
         )
@@ -258,24 +265,28 @@ def test_the_code_outside_a_patch_that_could_not_be_read_is_refused_rather_than_
         .then(an_error_was_raised(RepositoryUnreadable))
 
 
-def _the_files_were_listed_at(code: Any, ref: str) -> Assertion[Any]:
+def _the_files_were_listed_at(code: Any, repository: str, ref: str) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        asked = code.files_at.call_args.args[0]
+        made = code.files_at.call_args
+        asked = (made.kwargs["repository"], made.args[0])
 
-        if asked != ref:
-            raise AssertionError(f"Expected the files listed at [{ref}], got [{asked}].")
+        if asked != (repository, ref):
+            raise AssertionError(f"Expected the files listed of [{repository}] at [{ref}], "
+                                 f"got [{asked[0]}] at [{asked[1]}].")
 
         return True
 
     return assertion
 
 
-def _the_source_was_read_at(code: Any, ref: str) -> Assertion[Any]:
+def _the_source_was_read_at(code: Any, repository: str, ref: str) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        asked = code.source_at.call_args.args[0]
+        made = code.source_at.call_args
+        asked = (made.kwargs["repository"], made.args[0])
 
-        if asked != ref:
-            raise AssertionError(f"Expected the source read at [{ref}], got [{asked}].")
+        if asked != (repository, ref):
+            raise AssertionError(f"Expected the source read of [{repository}] at [{ref}], "
+                                 f"got [{asked[0]}] at [{asked[1]}].")
 
         return True
 
@@ -343,20 +354,6 @@ def _the_files_listed_are(paths: list[str]) -> Assertion[Any]:
         return True
 
     return assertion
-
-
-def a_repository(source_paths: str = "",
-                 suite_naming: SuiteNaming = PYTEST_S_NAMING) -> TargetRepository:
-    """The repository this tier reads, and the scope it reads it under.
-
-    `source_paths` says which directories hold the service itself. Empty is the
-    whole repository, which is right whenever the repository is nothing but the
-    service.
-    """
-    return TargetRepository(name="dont-care/repository",
-                            deployed_branch="dont-care-branch",
-                            source_paths=source_paths,
-                            suite_naming=suite_naming)
 
 
 def a_code_host_listing(*paths: str) -> Any:

@@ -23,11 +23,12 @@ from unittest.mock import create_autospec
 
 import httpx2
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, as_handed, attempting
+from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
 from code_host import RepositoryUnreadable
-from code_host.github import GitHubReadSettings
 from code_host.github.reading import the_source_at
 from core import AUTHORIZATION_HEADER, BEARER_SCHEME
+
+from code_host_test.framework.settings import DONT_CARE_REPOSITORY, some_settings
 
 SOME_REF = "cbe7bc3"
 SOME_PATH = "src/io_shop/spend_summary.py"
@@ -51,7 +52,7 @@ def test_every_file_comes_back_under_its_own_path() -> None:
         ) \
         .when(
             lambda: the_source_at(
-                SOME_REF, _some_settings(), some_repository.get
+                SOME_REF, some_settings(), some_repository.get, repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(
@@ -72,7 +73,7 @@ def test_the_archives_own_wrapping_directory_is_not_part_of_a_path() -> None:
         ) \
         .when(
             lambda: the_source_at(
-                SOME_REF, _some_settings(), some_repository.get
+                SOME_REF, some_settings(), some_repository.get, repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(_no_path_begins_with(SOME_ARCHIVE_PREFIX))
@@ -92,7 +93,7 @@ def test_a_file_that_is_not_text_is_passed_over_rather_than_refused() -> None:
         ) \
         .when(
             lambda: the_source_at(
-                SOME_REF, _some_settings(), some_repository.get
+                SOME_REF, some_settings(), some_repository.get, repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(
@@ -115,7 +116,7 @@ def test_a_repository_that_could_not_be_fetched_is_refused_rather_than_empty() -
         .when(
             attempting(
                 lambda: the_source_at(
-                    SOME_REF, _some_settings(), some_repository.get
+                    SOME_REF, some_settings(), some_repository.get, repository=DONT_CARE_REPOSITORY
                 )
             )
         ) \
@@ -130,9 +131,10 @@ def test_the_source_is_read_under_a_credential_that_cannot_write() -> None:
     the_read_only_token = "ghp_a-token-that-only-reads"
 
     Scenario() \
-        .given(the_settings := _some_settings(read_token=the_read_only_token)) \
+        .given(the_settings := some_settings(read_token=the_read_only_token)) \
         .when(
-            lambda: the_source_at(SOME_REF, the_settings, some_repository.get)
+            lambda: the_source_at(SOME_REF, the_settings, some_repository.get,
+                                  repository=DONT_CARE_REPOSITORY)
         ) \
         .then(_it_was_asked_bearing(some_repository, the_read_only_token))
 
@@ -145,7 +147,8 @@ def test_the_commit_asked_about_is_the_one_fetched() -> None:
 
     Scenario() \
         .when(
-            lambda: the_source_at(SOME_REF, _some_settings(), some_repository.get)
+            lambda: the_source_at(SOME_REF, some_settings(), some_repository.get,
+                                  repository=DONT_CARE_REPOSITORY)
         ) \
         .then(_it_asked_for_a_url_naming(some_repository, SOME_REF))
 
@@ -191,18 +194,6 @@ def _an_archive_of(entries: dict[str, bytes]) -> httpx2.Response:
         status_code=httpx2.codes.OK,
         content=archive.getvalue(),
         request=httpx2.Request("GET", "http://github.invalid/")
-    )
-
-
-def _some_settings(
-    api_url: str = "https://api.github.invalid",
-    repository: str = "dont-care/dont-care",
-    read_token: str = "ghp_dont-care-read-token"
-) -> GitHubReadSettings:
-    return as_handed(GitHubReadSettings)(
-        github_api_url=api_url,
-        github_repository=repository,
-        github_read_token=read_token
     )
 
 

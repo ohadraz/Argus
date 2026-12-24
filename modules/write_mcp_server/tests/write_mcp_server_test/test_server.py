@@ -32,6 +32,9 @@ the row recorded and nothing it could work out again, and those whose change
 carries a claim's mark are asked of the port under the claim the call's `_meta`
 names - the claim is the whole of whose a mark is, so a call naming none is
 answered without asking.
+
+And which repository a fix is written to: a caller names the service its incident
+is on, and the repository that holds it is this tier's to look up.
 """
 
 from __future__ import annotations
@@ -79,6 +82,7 @@ from mitigation_contract import (
     a_change_made_since,
 )
 from pydantic import BaseModel, TypeAdapter
+from target_repository import PYTEST_COLLECTS, RepositoryOf, SuiteNaming, TargetRepository
 from write_mcp_server.changing import refuse_a_table_not_served
 from write_mcp_server.fencing import FencedMCPServer, HoldForAChange
 from write_mcp_server.server import build_server
@@ -113,6 +117,10 @@ EVERY_MARKED = {
     "pin_autoscaler", "restore_autoscaler_floor", "pin_to_accelerator",
     "restore_accelerator_pin"
 }
+
+# The service a fix is for, and another, each held in a repository of its own.
+SOME_FIXED_SERVICE = "payments"
+TWO_SERVICES = {SOME_FIXED_SERVICE: "some-owner/payments", "checkout": "some-owner/checkout"}
 
 THE_HISTORY = "get_recent_flag_changes"
 WHETHER_ANYBODY_ELSE_CHANGED_IT = "was_flag_changed_by_others_since"
@@ -478,20 +486,25 @@ def test_a_flag_is_set_from_its_plan_to_the_state_asked_for(*, enabled: bool) ->
 def test_a_fix_is_put_on_its_branch_by_the_code_host_as_the_call_named_it() -> None:
     # Positional on the port, so the order is the whole of which is the branch
     # written and which the commit it is cut from: swapped, a fix would be cut
-    # from a branch name read as a commit, onto a ref named for a sha.
+    # from a branch name read as a commit, onto a ref named for a sha. And in the
+    # repository of the service it is for: a tier that took the service and wrote
+    # to one repository whatever it said would push one service's fix to another.
     code = create_autospec(CodeHostWrites, instance=True)
     code.commit_to_new_branch.return_value = SOME_FIX_BRANCH
 
     Scenario() \
-        .given(a_server := _a_server(code=code, hold=_a_hold_answering_held)) \
+        .given(a_server := _a_server(code=code, hold=_a_hold_answering_held,
+                                     repository_of=_each_held_in(TWO_SERVICES))) \
         .when(lambda: _asked(a_server, "commit_to_new_branch", _acting_for(SOME_ACTION_ID),
                              branch=SOME_FIX_BRANCH, base_commit=SOME_BASE_COMMIT,
-                             files=SOME_PATCH, message=SOME_MESSAGE).structured_content) \
+                             files=SOME_PATCH, message=SOME_MESSAGE,
+                             service=SOME_FIXED_SERVICE).structured_content) \
         .then(all_of(
             the_answer_was({"result": SOME_FIX_BRANCH}),
             lambda _: _the_code_host_was_asked(
                 code.commit_to_new_branch,
-                (SOME_FIX_BRANCH, SOME_BASE_COMMIT, SOME_PATCH, SOME_MESSAGE)
+                (SOME_FIX_BRANCH, SOME_BASE_COMMIT, SOME_PATCH, SOME_MESSAGE),
+                repository=TWO_SERVICES[SOME_FIXED_SERVICE]
             )
         ))
 
@@ -502,16 +515,19 @@ def test_a_fix_is_proposed_by_the_code_host_as_the_call_named_it() -> None:
     code.propose.return_value = SOME_PROPOSAL
 
     Scenario() \
-        .given(a_server := _a_server(code=code, hold=_a_hold_answering_held)) \
+        .given(a_server := _a_server(code=code, hold=_a_hold_answering_held,
+                                     repository_of=_each_held_in(TWO_SERVICES))) \
         .when(lambda: OpenedPullRequest.model_validate(
             _asked(a_server, "open_pull_request", _acting_for(SOME_ACTION_ID),
                    head_branch=SOME_FIX_BRANCH, base_branch=SOME_BASE_BRANCH,
-                   title=SOME_MESSAGE, body=SOME_BODY).structured_content
+                   title=SOME_MESSAGE, body=SOME_BODY,
+                   service=SOME_FIXED_SERVICE).structured_content
         )) \
         .then(all_of(
             the_answer_was(SOME_PROPOSAL),
             lambda _: _the_code_host_was_asked(
-                code.propose, (SOME_FIX_BRANCH, SOME_BASE_BRANCH, SOME_MESSAGE, SOME_BODY)
+                code.propose, (SOME_FIX_BRANCH, SOME_BASE_BRANCH, SOME_MESSAGE, SOME_BODY),
+                repository=TWO_SERVICES[SOME_FIXED_SERVICE]
             )
         ))
 
@@ -651,11 +667,15 @@ def _an_accelerator_pin() -> AcceleratorPinUndo:
 def _a_server(flags: Mock | None = None,
               platform: Mock | None = None,
               hold: HoldForAChange | None = None,
-              code: Mock | None = None) -> FencedMCPServer:
+              code: Mock | None = None,
+              repository_of: Mock | None = None) -> FencedMCPServer:
     return build_server(
         as_handed(WriteMcpEndpoint)(write_mcp_host="127.0.0.1", write_mcp_port=8199),
         flags if flags is not None else _a_provider(),
         code if code is not None else create_autospec(CodeHostWrites, instance=True),
+        repository_of if repository_of is not None else create_autospec(
+            RepositoryOf, instance=True, return_value=_a_repository()
+        ),
         platform if platform is not None else _a_platform(),
         create_autospec(CacheStore, instance=True),
         hold if hold is not None else _a_hold_never_asked
@@ -667,12 +687,34 @@ def _acting_for(action_id: str) -> dict[str, Any]:
     return {FENCE_META_KEY: SOME_FENCE.spoken(), ACTION_META_KEY: action_id}
 
 
-def _the_code_host_was_asked(asked: Mock, expected: tuple[object, ...]) -> bool:
-    made = [each.args for each in asked.call_args_list]
+def _each_held_in(repositories: dict[str, str]) -> Mock:
+    """The lookup a root hands this tier, over these services and no other."""
+    repository_of: Mock = create_autospec(
+        RepositoryOf, instance=True,
+        side_effect=lambda service, /: _a_repository(repositories[service])
+    )
 
-    if made != [expected]:
+    return repository_of
+
+
+def _a_repository(name: str = "dont-care/repository") -> TargetRepository:
+    """The repository a service is held in, of which a write takes the name alone."""
+    return TargetRepository(name=name,
+                            deployed_branch="dont-care-branch",
+                            source_paths="",
+                            suite_naming=SuiteNaming(PYTEST_COLLECTS))
+
+
+def _the_code_host_was_asked(asked: Mock,
+                             expected: tuple[object, ...],
+                             *,
+                             repository: str) -> bool:
+    made = [(each.args, each.kwargs) for each in asked.call_args_list]
+
+    if made != [(expected, {"repository": repository})]:
         raise AssertionError(
-            f"Expected the code host asked once with [{expected}], and it was asked [{made}]."
+            f"Expected the code host asked once with [{expected}] of [{repository}], and it "
+            f"was asked [{made}]."
         )
 
     return True
@@ -1486,16 +1528,17 @@ EVERY_FORESEEN_FAILURE = [
                      at="changes_since")),
                  id="flag-history"),
     pytest.param("commit_to_new_branch", _acting_for(SOME_ACTION_ID),
-                 {"branch": SOME_FIX_BRANCH, "base_commit": SOME_BASE_COMMIT,
-                  "files": SOME_PATCH, "message": SOME_MESSAGE},
+                 {"service": SOME_FIXED_SERVICE, "branch": SOME_FIX_BRANCH,
+                  "base_commit": SOME_BASE_COMMIT, "files": SOME_PATCH,
+                  "message": SOME_MESSAGE},
                  BranchNotWritten,
                  lambda: _a_server(code=_failing(
                      CodeHostWrites, BranchNotWritten(SOME_PORT_WORDS),
                      at="commit_to_new_branch"), hold=_a_hold_answering_held),
                  id="branch"),
     pytest.param("open_pull_request", _acting_for(SOME_ACTION_ID),
-                 {"head_branch": SOME_FIX_BRANCH, "base_branch": SOME_BASE_BRANCH,
-                  "title": SOME_MESSAGE, "body": SOME_BODY},
+                 {"service": SOME_FIXED_SERVICE, "head_branch": SOME_FIX_BRANCH,
+                  "base_branch": SOME_BASE_BRANCH, "title": SOME_MESSAGE, "body": SOME_BODY},
                  PullRequestNotOpened,
                  lambda: _a_server(code=_failing(
                      CodeHostWrites, PullRequestNotOpened(SOME_PORT_WORDS),

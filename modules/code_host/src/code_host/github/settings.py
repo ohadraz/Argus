@@ -8,9 +8,10 @@ incapable of writing anywhere - which is the read tier, and the index - and
 write settings with no field for the first keep the write tier to the one
 credential its writes need.
 
-Both read the repository from the one variable, `GITHUB_REPOSITORY`, declared
-once, on the base they share - which names it alone, with no credential, so
-the web process reads which repository a push must be news of from it too.
+Both carry the repository's name too, from the one variable, `GITHUB_REPOSITORY`,
+declared once, on the base they share. No adapter reads it: each call says which
+repository it is about. It is a process's root that names a repository by it - and
+the base holds no credential, so the web process can, which has none.
 """
 
 from __future__ import annotations

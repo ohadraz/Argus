@@ -6,8 +6,10 @@ can get wrong: which credential each class asks under, and, wherever two
 arguments are both strings, which is which. A base and a head passed the wrong
 way round still type-check, and invert every deployment diff a model reads.
 
-And that a rate limit told to one request holds every other its class makes. How
-long, and what a held request is answered, is `test_rate_limits`' to say.
+And that one of each class answers for every repository: each request is addressed
+to the repository its caller names, and a rate limit told to one holds every other
+the class makes, whichever repository that one is about. How long, and what a held
+request is answered, is `test_rate_limits`' to say.
 """
 
 from __future__ import annotations
@@ -46,9 +48,15 @@ from fix_contract import OpenedPullRequest
 
 from code_host_test.framework.assertions import github_was_asked
 from code_host_test.framework.clock import ASteadyClock
-from code_host_test.framework.settings import some_repository_settings, some_settings
+from code_host_test.framework.settings import (
+    DONT_CARE_REPOSITORY,
+    some_repository_settings,
+    some_settings,
+)
 
+# Two repositories one adapter is asked about, under the one token it holds.
 SOME_REPOSITORY = "kuki/io-shop"
+ANOTHER_REPOSITORY = "kuki/io-payments"
 SOME_READ_TOKEN = "ghp_some-read-only-token"
 SOME_TOKEN = "ghp_some-token-that-pushes"
 DONT_CARE_BRANCH = "main"
@@ -98,20 +106,13 @@ SOME_SECONDS_TO_WAIT = 90
 
 
 @pytest.mark.unit
-def test_the_repository_is_the_one_configured() -> None:
-    Scenario() \
-        .when(lambda: GitHubReads(some_settings(repository=SOME_REPOSITORY)).repository) \
-        .then(the_answer_was(SOME_REPOSITORY))
-
-
-@pytest.mark.unit
 def test_the_read_tier_s_adapter_reads_under_the_read_token() -> None:
     # The read tier's whole claim: what it holds cannot push.
     get = a_github_answering({SHA_FIELD: SOME_HEAD})
 
     Scenario() \
         .when(lambda: GitHubReads(some_settings(read_token=SOME_READ_TOKEN), get)
-              .head_of(DONT_CARE_BRANCH)) \
+              .head_of(DONT_CARE_BRANCH, repository=DONT_CARE_REPOSITORY)) \
         .then(all_of(
             the_answer_was(SOME_HEAD),
             _every_request_was_authorized_with(get, f"{BEARER_SCHEME} {SOME_READ_TOKEN}")
@@ -123,7 +124,8 @@ def test_a_file_is_read_at_the_path_and_ref_asked_for() -> None:
     get = a_github_answering({CONTENT_FIELD: base64.b64encode(SOME_SOURCE.encode()).decode()})
 
     Scenario() \
-        .when(lambda: GitHubReads(some_settings(), get).file_at(SOME_PATH, SOME_REF)) \
+        .when(lambda: GitHubReads(some_settings(), get).file_at(SOME_PATH, SOME_REF,
+                                                                repository=DONT_CARE_REPOSITORY)) \
         .then(all_of(
             the_answer_was(SOME_SOURCE),
             _a_request_ended_with(get, f"/contents/{SOME_PATH}"),
@@ -139,7 +141,8 @@ def test_a_difference_is_taken_from_the_base_to_the_head() -> None:
 
     Scenario() \
         .when(lambda: GitHubReads(some_settings(), get)
-              .difference_between(THE_REVISION_BEFORE, THE_REVISION_DEPLOYED)) \
+              .difference_between(THE_REVISION_BEFORE, THE_REVISION_DEPLOYED,
+                                  repository=DONT_CARE_REPOSITORY)) \
         .then(all_of(
             _a_difference_between(THE_REVISION_BEFORE, THE_REVISION_DEPLOYED),
             _a_request_ended_with(
@@ -154,7 +157,8 @@ def test_the_paths_changed_are_compared_from_the_base_to_the_head() -> None:
 
     Scenario() \
         .when(lambda: GitHubReads(some_settings(), get)
-              .paths_changed_between(THE_REVISION_BEFORE, THE_REVISION_DEPLOYED)) \
+              .paths_changed_between(THE_REVISION_BEFORE, THE_REVISION_DEPLOYED,
+                                     repository=DONT_CARE_REPOSITORY)) \
         .then(_a_request_ended_with(
             get, f"/compare/{THE_REVISION_BEFORE}{BETWEEN}{THE_REVISION_DEPLOYED}"
         ))
@@ -166,7 +170,8 @@ def test_whether_a_branch_holds_a_revision_compares_the_revision_to_the_branch()
     get = a_github_answering({RELATION_FIELD: AHEAD})
 
     Scenario() \
-        .when(lambda: GitHubReads(some_settings(), get).contains(SOME_BRANCH, SOME_REVISION)) \
+        .when(lambda: GitHubReads(some_settings(), get).contains(SOME_BRANCH, SOME_REVISION,
+                                                                 repository=DONT_CARE_REPOSITORY)) \
         .then(all_of(
             the_answer_was(expected=True),
             _a_request_ended_with(get, f"/compare/{SOME_REVISION}{BETWEEN}{SOME_BRANCH}")
@@ -190,7 +195,7 @@ def test_the_write_tier_s_adapter_writes_under_the_token_that_pushes() -> None:
     Scenario() \
         .when(lambda: GitHub(some_repository_settings(token=SOME_TOKEN), get, post)
               .commit_to_new_branch(SOME_FIX_BRANCH, THE_BASE_COMMIT, DONT_CARE_FILES,
-                                    DONT_CARE_MESSAGE)) \
+                                    DONT_CARE_MESSAGE, repository=DONT_CARE_REPOSITORY)) \
         .then(all_of(
             _every_request_was_authorized_with(get, f"{BEARER_SCHEME} {SOME_TOKEN}"),
             _every_request_was_authorized_with(post, f"{BEARER_SCHEME} {SOME_TOKEN}")
@@ -205,7 +210,8 @@ def test_a_fix_is_committed_to_its_own_branch_cut_from_the_base_commit() -> None
 
     Scenario() \
         .when(lambda: GitHub(some_repository_settings(), get, post).commit_to_new_branch(
-            SOME_FIX_BRANCH, THE_BASE_COMMIT, DONT_CARE_FILES, DONT_CARE_MESSAGE
+            SOME_FIX_BRANCH, THE_BASE_COMMIT, DONT_CARE_FILES, DONT_CARE_MESSAGE,
+            repository=DONT_CARE_REPOSITORY
         )) \
         .then(all_of(
             the_answer_was(SOME_FIX_BRANCH),
@@ -222,7 +228,8 @@ def test_a_fix_is_proposed_from_its_branch_onto_the_base_in_its_own_words() -> N
 
     Scenario() \
         .when(lambda: GitHub(some_repository_settings(), get, post).propose(
-            SOME_FIX_BRANCH, SOME_BASE_BRANCH, SOME_TITLE, SOME_BODY
+            SOME_FIX_BRANCH, SOME_BASE_BRANCH, SOME_TITLE, SOME_BODY,
+            repository=DONT_CARE_REPOSITORY
         )) \
         .then(all_of(
             the_answer_was(OpenedPullRequest(number=SOME_PULL_REQUEST_NUMBER,
@@ -235,32 +242,87 @@ def test_a_fix_is_proposed_from_its_branch_onto_the_base_in_its_own_words() -> N
 
 # Every read there is, each as its caller makes it.
 EVERY_READ = [
-    pytest.param(lambda reads: reads.files_at(SOME_REF), id="files_at"),
-    pytest.param(lambda reads: reads.file_at(SOME_PATH, SOME_REF), id="file_at"),
-    pytest.param(lambda reads: reads.source_at(SOME_REF), id="source_at"),
-    pytest.param(lambda reads: reads.difference_between(THE_REVISION_BEFORE,
-                                                        THE_REVISION_DEPLOYED),
+    pytest.param(lambda reads, repository: reads.files_at(SOME_REF, repository=repository),
+                 id="files_at"),
+    pytest.param(lambda reads, repository: reads.file_at(SOME_PATH, SOME_REF,
+                                                         repository=repository),
+                 id="file_at"),
+    pytest.param(lambda reads, repository: reads.source_at(SOME_REF, repository=repository),
+                 id="source_at"),
+    pytest.param(lambda reads, repository: reads.difference_between(THE_REVISION_BEFORE,
+                                                                    THE_REVISION_DEPLOYED,
+                                                                    repository=repository),
                  id="difference_between"),
-    pytest.param(lambda reads: reads.paths_changed_between(THE_REVISION_BEFORE,
-                                                           THE_REVISION_DEPLOYED),
+    pytest.param(lambda reads, repository: reads.paths_changed_between(THE_REVISION_BEFORE,
+                                                                       THE_REVISION_DEPLOYED,
+                                                                       repository=repository),
                  id="paths_changed_between"),
-    pytest.param(lambda reads: reads.head_of(SOME_BRANCH), id="head_of"),
-    pytest.param(lambda reads: reads.contains(SOME_BRANCH, SOME_REVISION), id="contains")
+    pytest.param(lambda reads, repository: reads.head_of(SOME_BRANCH, repository=repository),
+                 id="head_of"),
+    pytest.param(lambda reads, repository: reads.contains(SOME_BRANCH, SOME_REVISION,
+                                                          repository=repository),
+                 id="contains")
 ]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("a_read", EVERY_READ)
+def test_a_read_is_addressed_to_the_repository_it_is_asked_about(
+        a_read: Callable[[GitHubReads, str], Any]) -> None:
+    # Whatever it makes of the answer, which is another suite's to say. The
+    # settings name a repository of their own, and a request addressed there
+    # would answer for a service nobody asked about.
+    get = a_github_answering({})
+
+    Scenario() \
+        .when(attempting(lambda: a_read(GitHubReads(some_settings(), get), SOME_REPOSITORY))) \
+        .then(_every_request_was_addressed_to(SOME_REPOSITORY, get))
+
+
+@pytest.mark.unit
+def test_a_branch_is_written_in_the_repository_it_is_asked_for() -> None:
+    get, post = a_github_holding(THE_BASE_COMMIT)
+
+    Scenario() \
+        .when(lambda: GitHub(some_repository_settings(), get, post).commit_to_new_branch(
+            SOME_FIX_BRANCH, THE_BASE_COMMIT, DONT_CARE_FILES, DONT_CARE_MESSAGE,
+            repository=SOME_REPOSITORY
+        )) \
+        .then(all_of(
+            _every_request_was_addressed_to(SOME_REPOSITORY, get),
+            _every_request_was_addressed_to(SOME_REPOSITORY, post)
+        ))
+
+
+@pytest.mark.unit
+def test_a_fix_is_proposed_in_the_repository_it_is_asked_for() -> None:
+    get = a_github_answering([])
+    post = a_github_opening_a_pull_request()
+
+    Scenario() \
+        .when(lambda: GitHub(some_repository_settings(), get, post).propose(
+            SOME_FIX_BRANCH, SOME_BASE_BRANCH, SOME_TITLE, SOME_BODY, repository=SOME_REPOSITORY
+        )) \
+        .then(all_of(
+            _every_request_was_addressed_to(SOME_REPOSITORY, get),
+            _every_request_was_addressed_to(SOME_REPOSITORY, post)
+        ))
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("another_read", EVERY_READ)
 def test_a_read_put_off_over_a_rate_limit_holds_every_other_read(
-        another_read: Callable[[GitHubReads], Any]) -> None:
-    # And each says it as an outage, which the index's loop sleeps off: told of a
+        another_read: Callable[[GitHubReads, str], Any]) -> None:
+    # Asked about another repository too: the limit is on the token, not on what
+    # it reads. And each says it as an outage, which the index's loop sleeps off: told of a
     # refusal instead, it would count to its end over a limit that passes.
     get = a_github_over_its_limit(httpx2.get)
     reads = GitHubReads(some_settings(), get, ASteadyClock())
 
     Scenario() \
-        .given(calling(attempting(lambda: reads.head_of(DONT_CARE_BRANCH)))) \
-        .when(attempting(lambda: another_read(reads))) \
+        .given(calling(attempting(lambda: reads.head_of(DONT_CARE_BRANCH,
+                                                         repository=SOME_REPOSITORY)))) \
+        .when(attempting(lambda: another_read(reads, ANOTHER_REPOSITORY))) \
         .then(all_of(
             an_error_was_raised(RepositoryUnavailable),
             github_was_asked(get, times=1)
@@ -275,9 +337,10 @@ def test_a_read_is_made_again_once_the_limit_is_over() -> None:
     reads = GitHubReads(some_settings(), get, a_clock)
 
     Scenario() \
-        .given(calling(attempting(lambda: reads.head_of(DONT_CARE_BRANCH))),
+        .given(calling(attempting(lambda: reads.head_of(DONT_CARE_BRANCH,
+                                                        repository=DONT_CARE_REPOSITORY))),
                calling(lambda: a_clock.pass_by(SOME_SECONDS_TO_WAIT))) \
-        .when(lambda: reads.head_of(DONT_CARE_BRANCH)) \
+        .when(lambda: reads.head_of(DONT_CARE_BRANCH, repository=DONT_CARE_REPOSITORY)) \
         .then(the_answer_was(SOME_HEAD))
 
 
@@ -291,7 +354,8 @@ def test_a_look_put_off_over_a_rate_limit_holds_the_write_after_it() -> None:
 
     Scenario() \
         .when(attempting(lambda: writes.propose(SOME_FIX_BRANCH, SOME_BASE_BRANCH,
-                                                SOME_TITLE, SOME_BODY))) \
+                                                SOME_TITLE, SOME_BODY,
+                                                repository=DONT_CARE_REPOSITORY))) \
         .then(all_of(
             an_error_was_raised(PullRequestNotOpened),
             github_was_asked(get, times=1),
@@ -308,7 +372,8 @@ def test_a_write_put_off_over_a_rate_limit_is_not_looked_for_after() -> None:
 
     Scenario() \
         .when(attempting(lambda: writes.propose(SOME_FIX_BRANCH, SOME_BASE_BRANCH,
-                                                SOME_TITLE, SOME_BODY))) \
+                                                SOME_TITLE, SOME_BODY,
+                                                repository=DONT_CARE_REPOSITORY))) \
         .then(all_of(
             an_error_was_raised(PullRequestNotOpened),
             github_was_asked(get, times=1),
@@ -319,7 +384,7 @@ def test_a_write_put_off_over_a_rate_limit_is_not_looked_for_after() -> None:
 @pytest.mark.unit
 def test_a_limit_told_to_one_write_holds_the_next_until_it_is_over() -> None:
     # The branch and the proposal are two writes under one credential, and so
-    # under one limit.
+    # under one limit - whichever repository each is about.
     a_clock = ASteadyClock()
     get, post = a_github_holding(THE_BASE_COMMIT)
     get.side_effect = [_a_rate_limit(), _answered(200, [])]
@@ -328,9 +393,11 @@ def test_a_limit_told_to_one_write_holds_the_next_until_it_is_over() -> None:
 
     Scenario() \
         .given(calling(attempting(lambda: writes.propose(SOME_FIX_BRANCH, SOME_BASE_BRANCH,
-                                                         SOME_TITLE, SOME_BODY)))) \
+                                                         SOME_TITLE, SOME_BODY,
+                                                         repository=DONT_CARE_REPOSITORY)))) \
         .when(attempting(lambda: writes.commit_to_new_branch(
-            SOME_FIX_BRANCH, THE_BASE_COMMIT, DONT_CARE_FILES, DONT_CARE_MESSAGE
+            SOME_FIX_BRANCH, THE_BASE_COMMIT, DONT_CARE_FILES, DONT_CARE_MESSAGE,
+            repository=ANOTHER_REPOSITORY
         ))) \
         .then(all_of(
             an_error_was_raised(BranchNotWritten),
@@ -340,7 +407,7 @@ def test_a_limit_told_to_one_write_holds_the_next_until_it_is_over() -> None:
         .and_after_that() \
         .given(calling(lambda: a_clock.pass_by(SOME_SECONDS_TO_WAIT))) \
         .when(lambda: writes.propose(SOME_FIX_BRANCH, SOME_BASE_BRANCH, SOME_TITLE,
-                                     SOME_BODY)) \
+                                     SOME_BODY, repository=DONT_CARE_REPOSITORY)) \
         .then(the_answer_was(OpenedPullRequest(number=SOME_PULL_REQUEST_NUMBER,
                                                url=SOME_PULL_REQUEST_PAGE,
                                                branch=SOME_FIX_BRANCH)))
@@ -426,6 +493,20 @@ def _a_request_ended_with(get: Any, path: str) -> Assertion[Any]:
 
         if not any(url.endswith(path) for url in addressed):
             raise AssertionError(f"Expected a request ending [{path}], got {addressed}")
+
+        return True
+
+    return assertion
+
+
+def _every_request_was_addressed_to(repository: str, sent_by: Any) -> Assertion[Any]:
+    def assertion(_: Any) -> bool:
+        addressed = [made.args[0] for made in sent_by.call_args_list]
+
+        if not addressed or any(f"/repos/{repository}/" not in url for url in addressed):
+            raise AssertionError(
+                f"Expected every request addressed to [{repository}], they went to {addressed}."
+            )
 
         return True
 

@@ -147,20 +147,19 @@ class NearestPassages(Protocol):
 class IndexedSha(Protocol):
     """Which commit the stored passages describe, or nothing if none do.
 
-    Bound to a repository at the composition root for the same reason: this
-    module has one repository's index to talk about, and a parameter naming it
-    would be a parameter every caller passes the same value for.
+    Bound to a repository before it arrives here: the service asked about says
+    which repository it is, and that is settled once, where the tool is served.
     """
 
     def __call__(self) -> str | None: ...
 
 
 class HeadOf(Protocol):
-    """The commit a branch of the served repository points at.
+    """The commit a branch of the repository asked about points at.
 
-    Bound at the composition root, as the watermark read is. A caller asks
-    about the branch it cuts its fix from, by name, and a name compared with
-    the indexed commit differs from every commit there is.
+    Bound to that repository before it arrives here, as the watermark read is.
+    A caller asks about the branch it cuts its fix from, by name, and a name
+    compared with the indexed commit differs from every commit there is.
     """
 
     def __call__(self, branch: str, /) -> str: ...
@@ -188,8 +187,8 @@ def passages_in(search: VectorSearch) -> NearestPassages:
 def the_commit_indexed_for(repository: str,
                            recipe: str,
                            connections: Connections) -> IndexedSha:
-    """The real watermark read, bound to the repository this deployment serves
-    and the recipe its index is searched as.
+    """The real watermark read, bound to one repository, by its name, and the
+    recipe its index is searched as.
 
     That recipe's mark alone. Another recipe's describes another collection,
     and read as this one's it would call an index current that has not been

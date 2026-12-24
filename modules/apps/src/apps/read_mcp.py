@@ -117,8 +117,10 @@ def main() -> None:
             # handed on as its port - holding no credential, since a register of
             # what calls what has none to give.
             TargetServiceRegister(TargetServiceRegisterSettings()),
-            # The repository the tier reads, and which ways its code is searched.
-            repository,
+            # The repository that holds a service - the one this deployment
+            # declares, whichever service is asked about - and which ways its
+            # code is searched.
+            lambda _: repository,
             repository_settings.code_search,
             index,
             # The store's reading side, handed on as the port, which can only

@@ -15,6 +15,10 @@ to do with how anybody finds source.
 And one tool's answer, because no module beside this one holds it: which flags
 are on is the flag provider's port's to say, and the tool that says it is
 registration and nothing else.
+
+And which repository a tool reads, which is settled here and nowhere below: a
+caller names the service its incident is on, and this tier looks up the
+repository that holds it.
 """
 
 from __future__ import annotations
@@ -39,7 +43,7 @@ from argus_testkit import (
 from code_host import CodeHostReads, RepositoryUnreadable
 from core.embedding import Embedder
 from core.vector_store import VectorSearch, VectorStoreUnreachable
-from deployment_platform import DeploymentPlatformReads, PlatformUnreachable
+from deployment_platform import DeploymentPlatformReads, DeploymentRecord, PlatformUnreachable
 from evidence_contract import EvidenceWindows
 from flag_provider import FlagProviderReads, FlagProviderUnavailable
 from log_source import LogSource, LogsUnavailable
@@ -56,7 +60,9 @@ from read_mcp_server.rollouts import RolloutUnreadable
 from read_mcp_server.server import build_server
 from repository_index import IndexSettings
 from service_register import RegistryUnavailable, ServiceRegister
-from target_repository import PYTEST_COLLECTS, CodeSearch, SuiteNaming, TargetRepository
+from target_repository import CodeSearch, RepositoryOf
+
+from read_mcp_server_test.framework.builders import a_repository
 
 SEARCHING_BY_GREP_ALONE = CodeSearch.GREP
 SEARCHING_BOTH_WAYS = CodeSearch.BOTH
@@ -108,6 +114,32 @@ SOME_HEAD = "544cef36a8eaf45c5b030c3d5c21473d8176cef3"
 # submission is held to before it is asked anything.
 THE_CODE_OUTSIDE_A_PATCH = "get_code_outside_the_patch"
 
+# Two services, each held in a repository of its own.
+SOME_SERVICE = "checkout"
+SOME_REPOSITORY = "some-owner/checkout"
+SOME_OTHER_SERVICE = "payments"
+SOME_OTHER_REPOSITORY = "some-owner/payments"
+# What the search by meaning says of its index, asked for without searching.
+THE_INDEX_FRESHNESS = "get_repository_index_freshness"
+
+# Every tool that reads a service's repository through the code host, what it is
+# asked beside the service, and the read it makes there.
+EVERY_READ_OF_A_REPOSITORY = [
+    pytest.param("search_repository", {"query": SOME_FLAG, "ref": SOME_REF}, "source_at",
+                 id="search_repository"),
+    pytest.param("list_repository_files", {"ref": SOME_REF}, "files_at",
+                 id="list_repository_files"),
+    pytest.param(THE_FILE_READER, {"path": SOME_PATH, "ref": SOME_REF}, "file_at",
+                 id=THE_FILE_READER),
+    pytest.param(THE_CODE_OUTSIDE_A_PATCH, {"files": {SOME_PATH: SOME_SOURCE}, "ref": SOME_REF},
+                 "source_at", id=THE_CODE_OUTSIDE_A_PATCH),
+    pytest.param(THE_BRANCH_CONTAINING, {"ref": SOME_REF, "revision": SOME_REVISION},
+                 "contains", id=THE_BRANCH_CONTAINING),
+    pytest.param(THE_BRANCH_HEAD, {"branch": SOME_BRANCH}, "head_of", id=THE_BRANCH_HEAD),
+    pytest.param("get_what_a_deployment_changed", {"revision": SOME_REVISION},
+                 "difference_between", id="get_what_a_deployment_changed")
+]
+
 # What a failing port says, which every foreseen failure's answer ends in.
 SOME_PORT_WORDS = "the port did not answer"
 # What a tool reaching a failing port is asked about: read by nothing here but
@@ -146,7 +178,8 @@ EVERY_FORESEEN_FAILURE = [
                      FlagProviderReads, FlagProviderUnavailable(SOME_PORT_WORDS),
                      at="enabled")),
                  id="flags"),
-    pytest.param(THE_FILE_READER, {"path": SOME_PATH, "ref": SOME_REF},
+    pytest.param(THE_FILE_READER,
+                 {"service": DONT_CARE_SERVICE, "path": SOME_PATH, "ref": SOME_REF},
                  RepositoryUnreadable,
                  lambda: _a_read_tier(SEARCHING_BOTH_WAYS, code=_failing(
                      CodeHostReads, RepositoryUnreadable(SOME_PORT_WORDS),
@@ -173,7 +206,8 @@ EVERY_FORESEEN_FAILURE = [
                      at="placements_of")),
                  id="placements"),
     pytest.param(RETRIEVAL_BY_MEANING,
-                 {"description": DONT_CARE_DESCRIPTION, "ref": SOME_REF},
+                 {"service": DONT_CARE_SERVICE, "description": DONT_CARE_DESCRIPTION,
+                  "ref": SOME_REF},
                  IndexUnreachable,
                  lambda: _a_read_tier(SEARCHING_BOTH_WAYS,
                                       passages=_failing(
@@ -192,9 +226,9 @@ OFFERED_TO_A_MODEL = {
     "get_service_dependencies": {"service"},
     "get_what_a_deployment_changed": {"service"},
     "get_rollout_state": {"service"},
-    "search_repository": {"ref"},
-    "list_repository_files": {"ref"},
-    "read_repository_file": {"ref"}
+    "search_repository": {"service", "ref"},
+    "list_repository_files": {"service", "ref"},
+    "read_repository_file": {"service", "ref"}
 }
 
 # Anthropic's floor for a tool's description ("Define tools": at least three
@@ -417,7 +451,8 @@ def test_a_file_is_read_by_the_code_host_at_the_path_and_ref_asked_for() -> None
     Scenario() \
         .given(read_tier := _a_read_tier(SEARCHING_BY_GREP_ALONE, code=code)) \
         .when(lambda: _asked(read_tier, THE_FILE_READER,
-                             path=SOME_PATH, ref=SOME_REF).structured_content) \
+                             path=SOME_PATH, ref=SOME_REF,
+                             service=DONT_CARE_SERVICE).structured_content) \
         .then(all_of(
             the_answer_was({"result": SOME_SOURCE}),
             lambda _: _the_code_host_was_asked(code.file_at, (SOME_PATH, SOME_REF))
@@ -435,7 +470,8 @@ def test_whether_a_commit_holds_a_revision_is_asked_of_the_code_host_as_named() 
     Scenario() \
         .given(read_tier := _a_read_tier(SEARCHING_BY_GREP_ALONE, code=code)) \
         .when(lambda: _asked(read_tier, THE_BRANCH_CONTAINING,
-                             ref=SOME_HEAD, revision=SOME_REVISION).structured_content) \
+                             ref=SOME_HEAD, revision=SOME_REVISION,
+                             service=DONT_CARE_SERVICE).structured_content) \
         .then(all_of(
             the_answer_was({"result": True}),
             lambda _: _the_code_host_was_asked(code.contains, (SOME_HEAD, SOME_REVISION))
@@ -450,11 +486,54 @@ def test_where_a_branch_points_is_asked_of_the_code_host_for_the_branch_named() 
     Scenario() \
         .given(read_tier := _a_read_tier(SEARCHING_BY_GREP_ALONE, code=code)) \
         .when(lambda: _asked(read_tier, THE_BRANCH_HEAD,
-                             branch=SOME_BRANCH).structured_content) \
+                             branch=SOME_BRANCH, service=DONT_CARE_SERVICE).structured_content) \
         .then(all_of(
             the_answer_was({"result": SOME_HEAD}),
             lambda _: _the_code_host_was_asked(code.head_of, (SOME_BRANCH,))
         ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("tool", "arguments", "read"), EVERY_READ_OF_A_REPOSITORY)
+def test_a_tool_reads_the_repository_that_holds_the_service_it_is_asked_about(
+    tool: str, arguments: dict[str, object], read: str
+) -> None:
+    # A tool that took the service and read one repository whatever it said
+    # would answer an incident on one service from the source of another, in
+    # exactly the shape a right answer has.
+    code = _a_code_host()
+
+    Scenario() \
+        .given(read_tier := _a_read_tier(
+            SEARCHING_BY_GREP_ALONE, code=code,
+            platform=_a_platform_that_deployed(SOME_HEAD, SOME_REVISION),
+            repository_of=_each_held_in({SOME_SERVICE: SOME_REPOSITORY,
+                                         SOME_OTHER_SERVICE: SOME_OTHER_REPOSITORY})
+        )) \
+        .when(lambda: _asked(read_tier, tool, service=SOME_OTHER_SERVICE, **arguments)) \
+        .then(lambda _: _the_one_repository_asked_was(getattr(code, read),
+                                                      SOME_OTHER_REPOSITORY))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("tool", "arguments"), [
+    pytest.param(THE_INDEX_FRESHNESS, {"ref": SOME_REF}, id=THE_INDEX_FRESHNESS),
+    pytest.param(RETRIEVAL_BY_MEANING, {"description": DONT_CARE_DESCRIPTION, "ref": SOME_REF},
+                 id=RETRIEVAL_BY_MEANING)
+])
+def test_a_tool_over_the_index_looks_up_the_repository_of_the_service_it_is_asked_about(
+    tool: str, arguments: dict[str, object]
+) -> None:
+    # What is recorded of the index is kept by repository, and read from a
+    # database no case here has - so held to the lookup alone.
+    repository_of = _each_held_in({SOME_SERVICE: SOME_REPOSITORY,
+                                   SOME_OTHER_SERVICE: SOME_OTHER_REPOSITORY})
+
+    Scenario() \
+        .given(read_tier := _a_read_tier(SEARCHING_BOTH_WAYS, embed=_an_embedder(),
+                                         repository_of=repository_of)) \
+        .when(lambda: _asked(read_tier, tool, service=SOME_OTHER_SERVICE, **arguments)) \
+        .then(lambda _: _the_one_service_looked_up_was(repository_of, SOME_OTHER_SERVICE))
 
 
 @pytest.mark.unit
@@ -486,6 +565,53 @@ def _a_code_host() -> Mock:
     code: Mock = create_autospec(CodeHostReads, instance=True)
 
     return code
+
+
+def _a_platform_that_deployed(*revisions: str) -> Mock:
+    """A deployment platform whose history of any service is these revisions,
+    oldest first."""
+    platform: Mock = create_autospec(DeploymentPlatformReads, instance=True)
+    platform.deployments_of.return_value = [
+        DeploymentRecord(revision=revision, deployed_at=f"2026-09-04T{hour:02}:00:00Z",
+                         repo_url=None, path=None, initiated_by=None)
+        for hour, revision in enumerate(revisions, start=10)
+    ]
+
+    return platform
+
+
+def _each_held_in(repositories: dict[str, str]) -> Mock:
+    """The lookup a root hands this tier, over these services and no other."""
+    repository_of: Mock = create_autospec(
+        RepositoryOf, instance=True,
+        side_effect=lambda service, /: a_repository(repositories[service])
+    )
+
+    return repository_of
+
+
+def _the_one_repository_asked_was(asked: Mock, repository: str) -> bool:
+    made = [each.kwargs["repository"] for each in asked.call_args_list]
+
+    if made != [repository]:
+        raise AssertionError(
+            f"Expected the code host asked once, about [{repository}], and it was asked "
+            f"about {made}."
+        )
+
+    return True
+
+
+def _the_one_service_looked_up_was(repository_of: Mock, service: str) -> bool:
+    made = [each.args for each in repository_of.call_args_list]
+
+    if made != [(service,)]:
+        raise AssertionError(
+            f"Expected one repository looked up, [{service}]'s, and those looked up "
+            f"were {made}."
+        )
+
+    return True
 
 
 def _the_code_host_was_asked(asked: Mock, expected: tuple[object, ...]) -> bool:
@@ -619,7 +745,8 @@ def _a_read_tier(mode: CodeSearch,
                  register: Mock | None = None,
                  passages: Mock | None = None,
                  embed: Mock | None = None,
-                 rules: Mock | None = None) -> MCPServer:
+                 rules: Mock | None = None,
+                 repository_of: Mock | None = None) -> MCPServer:
     """One deployment's read tier, reaching nothing - each port answered by
     the stand-in a case gives for it, and by one told nothing where it gives
     none."""
@@ -638,10 +765,9 @@ def _a_read_tier(mode: CodeSearch,
         code if code is not None else _a_code_host(),
         register if register is not None else create_autospec(ServiceRegister,
                                                               instance=True),
-        TargetRepository(name="dont-care/repository",
-                         deployed_branch="dont-care-branch",
-                         source_paths="src",
-                         suite_naming=SuiteNaming(PYTEST_COLLECTS)),
+        repository_of if repository_of is not None else create_autospec(
+            RepositoryOf, instance=True, return_value=a_repository(source_paths="src")
+        ),
         mode,
         as_handed(IndexSettings)(repository_index_collection=DONT_CARE_COLLECTION,
                                  repository_index_embedding_model=DONT_CARE_EMBEDDING_MODEL,

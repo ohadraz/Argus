@@ -42,7 +42,7 @@ from code_host.github.listing import (
 )
 from core import AUTHORIZATION_HEADER, BEARER_SCHEME
 
-from code_host_test.framework.settings import some_settings
+from code_host_test.framework.settings import DONT_CARE_REPOSITORY, some_settings
 
 DONT_CARE_REF = "main"
 DONT_CARE_PATH = "src/io_shop/spend_summary.py"
@@ -61,7 +61,8 @@ def test_the_files_of_a_repository_are_listed_from_the_ref_asked_about() -> None
 
     Scenario() \
         .when(
-            lambda: list_repository_files(some_ref, some_settings(), repository.get)
+            lambda: list_repository_files(some_ref, some_settings(), repository.get,
+                                          repository=DONT_CARE_REPOSITORY)
         ) \
         .then(
             all_of(
@@ -81,7 +82,8 @@ def test_the_tree_is_asked_for_whole_rather_than_one_directory_deep() -> None:
 
     Scenario() \
         .when(
-            lambda: list_repository_files(DONT_CARE_REF, some_settings(), repository.get)
+            lambda: list_repository_files(DONT_CARE_REF, some_settings(), repository.get,
+                                          repository=DONT_CARE_REPOSITORY)
         ) \
         .then(_the_request_was_asked_with(repository, RECURSIVE_PARAMETER, RECURSIVELY))
 
@@ -94,7 +96,8 @@ def test_a_listing_asks_for_the_api_s_own_media_type() -> None:
 
     Scenario() \
         .when(
-            lambda: list_repository_files(DONT_CARE_REF, some_settings(), repository.get)
+            lambda: list_repository_files(DONT_CARE_REF, some_settings(), repository.get,
+                                          repository=DONT_CARE_REPOSITORY)
         ) \
         .then(_the_request_accepted(repository, GITHUB_MEDIA_TYPE))
 
@@ -106,7 +109,7 @@ def test_a_file_read_asks_for_the_api_s_own_media_type() -> None:
     Scenario() \
         .when(
             lambda: read_repository_file(DONT_CARE_PATH, DONT_CARE_REF, some_settings(),
-                                         repository.get)
+                                         repository.get, repository=DONT_CARE_REPOSITORY)
         ) \
         .then(_the_request_accepted(repository, GITHUB_MEDIA_TYPE))
 
@@ -121,7 +124,8 @@ def test_every_file_the_repository_holds_is_listed_whatever_directory_it_is_in()
 
     Scenario() \
         .when(
-            lambda: list_repository_files(DONT_CARE_REF, some_settings(), repository.get)
+            lambda: list_repository_files(DONT_CARE_REF, some_settings(), repository.get,
+                                          repository=DONT_CARE_REPOSITORY)
         ) \
         .then(_the_files_listed_are(
             ["src/io_shop/spend_summary.py", "src/target_app/scenarios.py", "README.md"]
@@ -140,7 +144,8 @@ def test_the_directories_a_repository_contains_are_not_listed_as_files() -> None
 
     Scenario() \
         .when(
-            lambda: list_repository_files(DONT_CARE_REF, some_settings(), repository.get)
+            lambda: list_repository_files(DONT_CARE_REF, some_settings(), repository.get,
+                                          repository=DONT_CARE_REPOSITORY)
         ) \
         .then(
             all_of(
@@ -164,7 +169,8 @@ def test_a_listing_the_repository_could_not_finish_is_not_offered_as_the_whole()
     Scenario() \
         .when(
             attempting(
-                lambda: list_repository_files(DONT_CARE_REF, some_settings(), repository.get)
+                lambda: list_repository_files(DONT_CARE_REF, some_settings(), repository.get,
+                                              repository=DONT_CARE_REPOSITORY)
             )
         ) \
         .then(
@@ -188,7 +194,8 @@ def test_a_listing_the_repository_could_not_finish_is_logged_as_a_warning(
     Scenario() \
         .when(
             attempting(
-                lambda: list_repository_files(DONT_CARE_REF, some_settings(), repository.get)
+                lambda: list_repository_files(DONT_CARE_REF, some_settings(), repository.get,
+                                              repository=DONT_CARE_REPOSITORY)
             )
         ) \
         .then(
@@ -206,7 +213,8 @@ def test_an_unreachable_repository_is_not_reported_as_an_empty_one() -> None:
     Scenario() \
         .when(
             attempting(
-                lambda: list_repository_files(DONT_CARE_REF, some_settings(), repository.get)
+                lambda: list_repository_files(DONT_CARE_REF, some_settings(), repository.get,
+                                              repository=DONT_CARE_REPOSITORY)
             )
         ) \
         .then(
@@ -224,7 +232,8 @@ def test_a_file_is_read_as_the_text_it_holds() -> None:
     Scenario() \
         .when(
             lambda: read_repository_file(
-                DONT_CARE_PATH, DONT_CARE_REF, some_settings(), repository.get
+                DONT_CARE_PATH, DONT_CARE_REF, some_settings(), repository.get,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(
@@ -242,7 +251,8 @@ def test_a_file_is_read_from_the_path_and_ref_asked_about() -> None:
 
     Scenario() \
         .when(
-            lambda: read_repository_file(some_path, some_ref, some_settings(), repository.get)
+            lambda: read_repository_file(some_path, some_ref, some_settings(), repository.get,
+                                         repository=DONT_CARE_REPOSITORY)
         ) \
         .then(
             all_of(
@@ -267,7 +277,8 @@ def test_the_repository_is_read_under_a_credential_that_cannot_write() -> None:
                 DONT_CARE_PATH,
                 DONT_CARE_REF,
                 some_settings(read_token=some_read_token),
-                repository.get
+                repository.get,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(
@@ -289,7 +300,8 @@ def test_a_repository_read_with_no_credential_configured_carries_none() -> None:
     Scenario() \
         .when(
             lambda: read_repository_file(
-                DONT_CARE_PATH, DONT_CARE_REF, some_settings(read_token=""), repository.get
+                DONT_CARE_PATH, DONT_CARE_REF, some_settings(read_token=""), repository.get,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(
@@ -316,7 +328,8 @@ def test_a_file_that_is_not_there_is_said_to_be_missing_rather_than_empty() -> N
         .when(
             attempting(
                 lambda: read_repository_file(
-                    DONT_CARE_PATH, DONT_CARE_REF, some_settings(), repository.get
+                    DONT_CARE_PATH, DONT_CARE_REF, some_settings(), repository.get,
+                    repository=DONT_CARE_REPOSITORY
                 )
             )
         ) \
@@ -345,7 +358,8 @@ def test_a_directory_read_as_a_file_is_said_to_be_one() -> None:
         .when(
             attempting(
                 lambda: read_repository_file(
-                    some_directory, some_ref, some_settings(), repository.get
+                    some_directory, some_ref, some_settings(), repository.get,
+                    repository=DONT_CARE_REPOSITORY
                 )
             )
         ) \
@@ -374,7 +388,8 @@ def test_a_file_that_is_not_text_is_refused_rather_than_mangled() -> None:
         .when(
             attempting(
                 lambda: read_repository_file(
-                    "docs/diagram.png", DONT_CARE_REF, some_settings(), repository.get
+                    "docs/diagram.png", DONT_CARE_REF, some_settings(), repository.get,
+                    repository=DONT_CARE_REPOSITORY
                 )
             )
         ) \

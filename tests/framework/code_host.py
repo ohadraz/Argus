@@ -22,9 +22,10 @@ SHA_FIELD: Final = "sha"
 _REQUEST_TIMEOUT_SECONDS: Final = 30.0
 
 
-def the_head_of(branch: str, /) -> str:
+def the_head_of(branch: str, /, *, service: str) -> str:
     """Where `branch` points in the double's repository, read as the read tier's
-    `get_branch_head` reads it."""
+    `get_branch_head` reads it. The double holds one, whichever `service` is
+    asked about."""
     response = httpx2.get(
         f"{GITHUB_DOUBLE_BASE_URL}/repos/{GitHubReadSettings().github_repository}"
         f"/git/ref/heads/{branch}",

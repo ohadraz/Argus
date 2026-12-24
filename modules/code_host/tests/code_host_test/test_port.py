@@ -12,6 +12,10 @@ and the wire suites' (`github/test_differences.py`). Every seed's change has one
 alignment - a line replaced, a line appended - so the lines are the same
 whichever diff wrote them. Two commits with no common ancestor are not asked
 about: `github_double` answers them for the stacks alone.
+
+Nor is which repository is asked: each double holds one, and answers for it under
+any name. That a request goes to the repository its caller names is
+`github/test_hosting.py`'s.
 """
 
 from __future__ import annotations
@@ -130,7 +134,7 @@ class _StandsUp(Protocol):
 
 
 def _in_memory(state: RepositoryState, *, unreachable: bool = False) -> _Host:
-    host = InMemoryCodeHost(state, repository=SOME_REPOSITORY, unreachable=unreachable)
+    host = InMemoryCodeHost(state, unreachable=unreachable)
 
     return _Host(reads=host, writes=host, proposed=lambda: [
         (each.head, each.base, each.title, each.body, each.draft) for each in host.proposed
@@ -141,10 +145,8 @@ def _github(state: RepositoryState, *, unreachable: bool = False) -> _Host:
     github = GitHubInProcess(unreachable=unreachable).holding(state, SOME_REPOSITORY)
 
     return _Host(
-        reads=GitHubReads(some_settings(api_url=THE_DOUBLES_ADDRESS, repository=SOME_REPOSITORY),
-                          get=github.get),
-        writes=GitHub(some_repository_settings(api_url=THE_DOUBLES_ADDRESS,
-                                               repository=SOME_REPOSITORY),
+        reads=GitHubReads(some_settings(api_url=THE_DOUBLES_ADDRESS), get=github.get),
+        writes=GitHub(some_repository_settings(api_url=THE_DOUBLES_ADDRESS),
                       get=github.get, post=github.post, sleep=dont_care_sleep),
         proposed=github.proposed
     )
@@ -166,21 +168,12 @@ def _the_double_put_back() -> Iterator[None]:
 
 @pytest.mark.integration
 @EVERY_ADAPTER
-def test_the_repository_is_the_one_the_host_holds(stand_up: _StandsUp) -> None:
-    Scenario() \
-        .given(host := stand_up(THE_SEED)) \
-        .when(lambda: host.reads.repository) \
-        .then(the_answer_was(SOME_REPOSITORY))
-
-
-@pytest.mark.integration
-@EVERY_ADAPTER
 def test_the_files_at_a_commit_are_every_file_it_holds_and_no_directory(
     stand_up: _StandsUp
 ) -> None:
     Scenario() \
         .given(host := stand_up(THE_SEED)) \
-        .when(lambda: sorted(host.reads.files_at(A_COMMIT_ON_IT))) \
+        .when(lambda: sorted(host.reads.files_at(A_COMMIT_ON_IT, repository=SOME_REPOSITORY))) \
         .then(the_answer_was(sorted(THE_FILES_ON_IT)))
 
 
@@ -189,7 +182,7 @@ def test_the_files_at_a_commit_are_every_file_it_holds_and_no_directory(
 def test_a_file_at_a_commit_is_what_it_says_there(stand_up: _StandsUp) -> None:
     Scenario() \
         .given(host := stand_up(THE_SEED)) \
-        .when(lambda: host.reads.file_at(A_FILE, A_COMMIT_ON_IT)) \
+        .when(lambda: host.reads.file_at(A_FILE, A_COMMIT_ON_IT, repository=SOME_REPOSITORY)) \
         .then(the_answer_was(WITH_A_LINE_REPLACED))
 
 
@@ -203,7 +196,8 @@ def test_a_file_at_a_commit_is_what_it_says_there(stand_up: _StandsUp) -> None:
 def test_a_path_that_is_no_file_at_a_commit_is_refused(stand_up: _StandsUp, path: str) -> None:
     Scenario() \
         .given(host := stand_up(THE_SEED)) \
-        .when(attempting(lambda: host.reads.file_at(path, THE_FIRST_COMMIT))) \
+        .when(attempting(lambda: host.reads.file_at(path, THE_FIRST_COMMIT,
+                                                    repository=SOME_REPOSITORY))) \
         .then(an_error_was_raised(RepositoryUnreadable))
 
 
@@ -212,7 +206,7 @@ def test_a_path_that_is_no_file_at_a_commit_is_refused(stand_up: _StandsUp, path
 def test_the_source_at_a_commit_is_every_file_and_what_each_says(stand_up: _StandsUp) -> None:
     Scenario() \
         .given(host := stand_up(THE_SEED)) \
-        .when(lambda: host.reads.source_at(A_COMMIT_ON_IT)) \
+        .when(lambda: host.reads.source_at(A_COMMIT_ON_IT, repository=SOME_REPOSITORY)) \
         .then(the_answer_was(THE_FILES_ON_IT))
 
 
@@ -221,7 +215,7 @@ def test_the_source_at_a_commit_is_every_file_and_what_each_says(stand_up: _Stan
 def test_a_branch_s_head_is_the_commit_it_points_at(stand_up: _StandsUp) -> None:
     Scenario() \
         .given(host := stand_up(THE_SEED)) \
-        .when(lambda: host.reads.head_of(SOME_BRANCH)) \
+        .when(lambda: host.reads.head_of(SOME_BRANCH, repository=SOME_REPOSITORY)) \
         .then(the_answer_was(A_COMMIT_ON_IT))
 
 
@@ -237,7 +231,7 @@ def test_a_branch_contains_its_head_and_every_commit_in_its_history(
 ) -> None:
     Scenario() \
         .given(host := stand_up(THE_SEED)) \
-        .when(lambda: host.reads.contains(SOME_BRANCH, revision)) \
+        .when(lambda: host.reads.contains(SOME_BRANCH, revision, repository=SOME_REPOSITORY)) \
         .then(the_answer_was(contained))
 
 
@@ -258,22 +252,33 @@ def test_a_commit_contains_itself_and_every_commit_in_its_history(
     # branch, a commit made on the branch since is not in what was read.
     Scenario() \
         .given(host := stand_up(THE_SEED)) \
-        .when(lambda: host.reads.contains(ref, revision)) \
+        .when(lambda: host.reads.contains(ref, revision, repository=SOME_REPOSITORY)) \
         .then(the_answer_was(contained))
 
 
 @pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize("ask", [
-    pytest.param(lambda reads: reads.head_of(NO_SUCH_BRANCH), id="the head of no branch"),
-    pytest.param(lambda reads: reads.contains(NO_SUCH_BRANCH, THE_FIRST_COMMIT),
+    pytest.param(lambda reads: reads.head_of(NO_SUCH_BRANCH,
+                                             repository=SOME_REPOSITORY),
+                 id="the head of no branch"),
+    pytest.param(lambda reads: reads.contains(NO_SUCH_BRANCH, THE_FIRST_COMMIT,
+                                              repository=SOME_REPOSITORY),
                  id="whether no branch contains a commit"),
-    pytest.param(lambda reads: reads.contains(SOME_BRANCH, NO_SUCH_COMMIT),
+    pytest.param(lambda reads: reads.contains(SOME_BRANCH, NO_SUCH_COMMIT,
+                                              repository=SOME_REPOSITORY),
                  id="whether a branch contains no commit"),
-    pytest.param(lambda reads: reads.files_at(NO_SUCH_COMMIT), id="the files at no commit"),
-    pytest.param(lambda reads: reads.file_at(A_FILE, NO_SUCH_COMMIT), id="a file at no commit"),
-    pytest.param(lambda reads: reads.source_at(NO_SUCH_COMMIT), id="the source at no commit"),
-    pytest.param(lambda reads: reads.difference_between(THE_FIRST_COMMIT, NO_SUCH_COMMIT),
+    pytest.param(lambda reads: reads.files_at(NO_SUCH_COMMIT,
+                                              repository=SOME_REPOSITORY),
+                 id="the files at no commit"),
+    pytest.param(lambda reads: reads.file_at(A_FILE, NO_SUCH_COMMIT,
+                                             repository=SOME_REPOSITORY),
+                 id="a file at no commit"),
+    pytest.param(lambda reads: reads.source_at(NO_SUCH_COMMIT,
+                                               repository=SOME_REPOSITORY),
+                 id="the source at no commit"),
+    pytest.param(lambda reads: reads.difference_between(THE_FIRST_COMMIT, NO_SUCH_COMMIT,
+                                                        repository=SOME_REPOSITORY),
                  id="the difference from a commit to none")
 ])
 def test_a_branch_or_commit_the_host_does_not_hold_is_refused(
@@ -301,7 +306,7 @@ def test_the_paths_changed_beside_a_commit_the_host_does_not_hold_cannot_be_said
     # reconsider everything.
     Scenario() \
         .given(host := stand_up(THE_SEED)) \
-        .when(lambda: host.reads.paths_changed_between(base, head)) \
+        .when(lambda: host.reads.paths_changed_between(base, head, repository=SOME_REPOSITORY)) \
         .then(the_answer_was(None))
 
 
@@ -334,7 +339,8 @@ def test_a_difference_is_what_the_head_changed_since_the_lines_parted_and_what_i
     # head, so every patch in the difference reads one way.
     Scenario() \
         .given(host := stand_up(THE_SEED)) \
-        .when(lambda: _as_read(host.reads.difference_between(base, head))) \
+        .when(lambda: _as_read(host.reads.difference_between(base, head,
+                                                             repository=SOME_REPOSITORY))) \
         .then(the_answer_was(
             (base, head, relation, merge_base, False, sorted(files), sorted(taken_away))
         ))
@@ -354,7 +360,9 @@ def test_the_paths_changed_are_every_path_either_line_changed_since_they_parted(
 ) -> None:
     Scenario() \
         .given(host := stand_up(THE_SEED)) \
-        .when(lambda: _sorted_or_none(host.reads.paths_changed_between(base, head))) \
+        .when(lambda: _sorted_or_none(host.reads.paths_changed_between(
+            base, head, repository=SOME_REPOSITORY
+        ))) \
         .then(the_answer_was(sorted(paths)))
 
 
@@ -365,11 +373,11 @@ def test_a_fix_is_one_commit_on_its_base_holding_the_base_s_files_with_the_fix_o
 ) -> None:
     def write_then_read() -> tuple[str, dict[str, str], bool]:
         branch = host.writes.commit_to_new_branch(A_NEW_BRANCH, THE_FIRST_COMMIT, A_FIX,
-                                                  SOME_MESSAGE)
-        head = host.reads.head_of(A_NEW_BRANCH)
+                                                  SOME_MESSAGE, repository=SOME_REPOSITORY)
+        head = host.reads.head_of(A_NEW_BRANCH, repository=SOME_REPOSITORY)
 
-        return (branch, host.reads.source_at(head),
-                host.reads.contains(A_NEW_BRANCH, THE_FIRST_COMMIT))
+        return (branch, host.reads.source_at(head, repository=SOME_REPOSITORY),
+                host.reads.contains(A_NEW_BRANCH, THE_FIRST_COMMIT, repository=SOME_REPOSITORY))
 
     Scenario() \
         .given(host := stand_up(THE_SEED)) \
@@ -381,12 +389,13 @@ def test_a_fix_is_one_commit_on_its_base_holding_the_base_s_files_with_the_fix_o
 @EVERY_ADAPTER
 def test_a_fix_asked_again_is_the_branch_it_already_wrote(stand_up: _StandsUp) -> None:
     def write_twice() -> tuple[str, bool]:
-        host.writes.commit_to_new_branch(A_NEW_BRANCH, THE_FIRST_COMMIT, A_FIX, SOME_MESSAGE)
-        first = host.reads.head_of(A_NEW_BRANCH)
+        host.writes.commit_to_new_branch(A_NEW_BRANCH, THE_FIRST_COMMIT, A_FIX, SOME_MESSAGE,
+                                         repository=SOME_REPOSITORY)
+        first = host.reads.head_of(A_NEW_BRANCH, repository=SOME_REPOSITORY)
         again = host.writes.commit_to_new_branch(A_NEW_BRANCH, THE_FIRST_COMMIT, A_FIX,
-                                                 SOME_MESSAGE)
+                                                 SOME_MESSAGE, repository=SOME_REPOSITORY)
 
-        return (again, host.reads.head_of(A_NEW_BRANCH) == first)
+        return (again, host.reads.head_of(A_NEW_BRANCH, repository=SOME_REPOSITORY) == first)
 
     Scenario() \
         .given(host := stand_up(THE_SEED)) \
@@ -399,10 +408,10 @@ def test_a_fix_asked_again_is_the_branch_it_already_wrote(stand_up: _StandsUp) -
 def test_a_branch_holding_other_work_is_refused_and_left_as_it_is(stand_up: _StandsUp) -> None:
     def write_then_read() -> tuple[Exception | None, str]:
         refused = attempting(lambda: host.writes.commit_to_new_branch(
-            SOME_BRANCH, THE_FIRST_COMMIT, A_FIX, SOME_MESSAGE
+            SOME_BRANCH, THE_FIRST_COMMIT, A_FIX, SOME_MESSAGE, repository=SOME_REPOSITORY
         ))()
 
-        return (refused, host.reads.head_of(SOME_BRANCH))
+        return (refused, host.reads.head_of(SOME_BRANCH, repository=SOME_REPOSITORY))
 
     Scenario() \
         .given(host := stand_up(THE_SEED)) \
@@ -419,7 +428,8 @@ def test_a_fix_on_a_commit_the_host_does_not_hold_is_refused(stand_up: _StandsUp
     Scenario() \
         .given(host := stand_up(THE_SEED)) \
         .when(attempting(lambda: host.writes.commit_to_new_branch(A_NEW_BRANCH, NO_SUCH_COMMIT,
-                                                                  A_FIX, SOME_MESSAGE))) \
+                                                                  A_FIX, SOME_MESSAGE,
+                                                                  repository=SOME_REPOSITORY))) \
         .then(an_error_was_raised(BranchNotWritten))
 
 
@@ -427,7 +437,8 @@ def test_a_fix_on_a_commit_the_host_does_not_hold_is_refused(stand_up: _StandsUp
 @EVERY_ADAPTER
 def test_a_proposal_is_a_draft_from_the_branch_onto_the_base(stand_up: _StandsUp) -> None:
     def propose_then_read() -> tuple[str, list[tuple[str, str, str, str, bool]]]:
-        opened = host.writes.propose(SOME_BRANCH, SOME_BASE_BRANCH, SOME_TITLE, SOME_BODY)
+        opened = host.writes.propose(SOME_BRANCH, SOME_BASE_BRANCH, SOME_TITLE, SOME_BODY,
+                                     repository=SOME_REPOSITORY)
 
         return (opened.branch, host.proposed())
 
@@ -443,8 +454,10 @@ def test_a_proposal_is_a_draft_from_the_branch_onto_the_base(stand_up: _StandsUp
 @EVERY_ADAPTER
 def test_a_proposal_asked_again_is_the_one_already_open(stand_up: _StandsUp) -> None:
     def propose_twice() -> tuple[bool, int]:
-        first = host.writes.propose(SOME_BRANCH, SOME_BASE_BRANCH, SOME_TITLE, SOME_BODY)
-        again = host.writes.propose(SOME_BRANCH, SOME_BASE_BRANCH, SOME_TITLE, SOME_BODY)
+        first = host.writes.propose(SOME_BRANCH, SOME_BASE_BRANCH, SOME_TITLE, SOME_BODY,
+                                    repository=SOME_REPOSITORY)
+        again = host.writes.propose(SOME_BRANCH, SOME_BASE_BRANCH, SOME_TITLE, SOME_BODY,
+                                    repository=SOME_REPOSITORY)
 
         return (again == first, len(host.proposed()))
 
@@ -465,7 +478,8 @@ def test_a_proposal_between_anything_but_two_branches_is_refused(
 ) -> None:
     Scenario() \
         .given(host := stand_up(THE_SEED)) \
-        .when(attempting(lambda: host.writes.propose(head, base, SOME_TITLE, SOME_BODY))) \
+        .when(attempting(lambda: host.writes.propose(head, base, SOME_TITLE, SOME_BODY,
+                                                     repository=SOME_REPOSITORY))) \
         .then(an_error_was_raised(PullRequestNotOpened))
 
 
@@ -483,10 +497,11 @@ def test_a_revision_on_a_host_whose_pages_are_not_known_has_none(stand_up: _Stan
 @EVERY_ADAPTER
 @pytest.mark.parametrize(("ask", "failure"), [
     pytest.param(lambda host: host.writes.commit_to_new_branch(A_NEW_BRANCH, THE_FIRST_COMMIT,
-                                                               A_FIX, SOME_MESSAGE),
+                                                               A_FIX, SOME_MESSAGE,
+                                                               repository=SOME_REPOSITORY),
                  BranchNotWritten, id="a branch"),
     pytest.param(lambda host: host.writes.propose(SOME_BRANCH, SOME_BASE_BRANCH, SOME_TITLE,
-                                                  SOME_BODY),
+                                                  SOME_BODY, repository=SOME_REPOSITORY),
                  PullRequestNotOpened, id="a proposal")
 ])
 def test_a_host_nothing_reaches_fails_each_write_as_its_port_says(
@@ -501,15 +516,26 @@ def test_a_host_nothing_reaches_fails_each_write_as_its_port_says(
 @pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize("ask", [
-    pytest.param(lambda reads: reads.files_at(THE_FIRST_COMMIT), id="the files at a commit"),
-    pytest.param(lambda reads: reads.file_at(A_FILE, THE_FIRST_COMMIT), id="a file"),
-    pytest.param(lambda reads: reads.source_at(THE_FIRST_COMMIT), id="the source at a commit"),
-    pytest.param(lambda reads: reads.head_of(SOME_BRANCH), id="a branch's head"),
-    pytest.param(lambda reads: reads.contains(SOME_BRANCH, THE_FIRST_COMMIT),
+    pytest.param(lambda reads: reads.files_at(THE_FIRST_COMMIT,
+                                              repository=SOME_REPOSITORY),
+                 id="the files at a commit"),
+    pytest.param(lambda reads: reads.file_at(A_FILE, THE_FIRST_COMMIT,
+                                             repository=SOME_REPOSITORY),
+                 id="a file"),
+    pytest.param(lambda reads: reads.source_at(THE_FIRST_COMMIT,
+                                               repository=SOME_REPOSITORY),
+                 id="the source at a commit"),
+    pytest.param(lambda reads: reads.head_of(SOME_BRANCH,
+                                             repository=SOME_REPOSITORY),
+                 id="a branch's head"),
+    pytest.param(lambda reads: reads.contains(SOME_BRANCH, THE_FIRST_COMMIT,
+                                              repository=SOME_REPOSITORY),
                  id="whether a branch contains a commit"),
-    pytest.param(lambda reads: reads.difference_between(THE_FIRST_COMMIT, A_COMMIT_ON_IT),
+    pytest.param(lambda reads: reads.difference_between(THE_FIRST_COMMIT, A_COMMIT_ON_IT,
+                                                        repository=SOME_REPOSITORY),
                  id="a difference"),
-    pytest.param(lambda reads: reads.paths_changed_between(THE_FIRST_COMMIT, A_COMMIT_ON_IT),
+    pytest.param(lambda reads: reads.paths_changed_between(THE_FIRST_COMMIT, A_COMMIT_ON_IT,
+                                                           repository=SOME_REPOSITORY),
                  id="the paths changed")
 ])
 def test_every_read_of_a_host_nothing_reaches_says_it_is_out_of_reach_for_now(

@@ -32,6 +32,7 @@ from write_mcp_client import WriteTier, write_mcp
 A_LEASE_ALREADY_OVER: Final = timedelta(seconds=-1)
 A_GENEROUS_LEASE: Final = timedelta(minutes=5)
 
+SOME_SERVICE: Final = "io-shop"
 SOME_BRANCH: Final = "argus/fix-for-a-lost-run"
 # The commit the branch would be cut from. Never read: the change is refused
 # before anything reaches the code host.
@@ -63,7 +64,7 @@ def _a_claim_the_run_was_taken_back_from() -> Fence:
     """The claim a paused worker still holds, after the run was claimed again."""
     with connect_from_env() as conn:
         incident_id = incidents.create(
-            conn, Alert(service="io-shop", alert_name="HighErrorRate"), at=utc_now()
+            conn, Alert(service=SOME_SERVICE, alert_name="HighErrorRate"), at=utc_now()
         )
         runs.enqueue(conn, incident_id)
         paused = runs.claim(conn, "worker-that-was-paused", A_LEASE_ALREADY_OVER)
@@ -79,7 +80,8 @@ def _writing_a_branch_holding(holding: Holding, held: Fence, write: WriteTier) -
             branch=SOME_BRANCH,
             base_commit=DONT_CARE_BASE_COMMIT,
             files={"io_shop/dont_care.py": "dont care\n"},
-            message="dont care"
+            message="dont care",
+            service=SOME_SERVICE
         )
 
 

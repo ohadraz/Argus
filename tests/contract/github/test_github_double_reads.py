@@ -94,12 +94,15 @@ class _Host:
         """What it answers `path` with, where it answers at all."""
         return self.asked(path, **query).raise_for_status().json()
 
-    def as_the_read_tier_reads_it(self) -> GitHubReads:
-        return GitHubReads(GitHubReadSettings(
+    def source_as_the_read_tier_reads_it(self, commit: str) -> dict[str, str]:
+        """Every file of its repository at `commit`, by path."""
+        host = GitHubReads(GitHubReadSettings(
             github_api_url=self.api_url,
             github_repository=self.repository,
             github_read_token=self.token
         ))
+
+        return host.source_at(commit, repository=self.repository)
 
 
 GITHUB: Final = _Host(
@@ -144,7 +147,7 @@ def test_the_whole_source_reads_the_same_from_the_double_as_from_github() -> Non
         .then(all_of(
             _it_holds_some_file(),
             _it_is_the_source(
-                lambda: THE_DOUBLE.as_the_read_tier_reads_it().source_at(SOME_COMMIT))
+                lambda: THE_DOUBLE.source_as_the_read_tier_reads_it(SOME_COMMIT))
         ))
 
 
@@ -245,7 +248,7 @@ def _the_double_holds_the_commit() -> None:
 @cache
 def _the_source_at_github() -> dict[str, str]:
     """Every file at the commit. Downloaded once: a commit cannot change."""
-    return GITHUB.as_the_read_tier_reads_it().source_at(SOME_COMMIT)
+    return GITHUB.source_as_the_read_tier_reads_it(SOME_COMMIT)
 
 
 def _the_last_pull_request_at_github() -> dict[str, Any]:

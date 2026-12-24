@@ -39,7 +39,9 @@ ARCHIVE_TIMEOUT_SECONDS: Final = 30.0
 
 def the_source_at(ref: str,
                   settings: GitHubReadSettings,
-                  get: HttpGet = httpx2.get) -> dict[str, str]:
+                  get: HttpGet = httpx2.get,
+                  *,
+                  repository: str) -> dict[str, str]:
     """Every readable file at `ref`, keyed by its path from the repository root.
 
     Files that are not text are skipped rather than refused. A repository's
@@ -51,7 +53,7 @@ def the_source_at(ref: str,
     has no files" and "I could not read the repository" are opposite things and
     must not arrive looking alike.
     """
-    url = f"{settings.github_api_url}/repos/{settings.github_repository}/tarball/{ref}"
+    url = f"{settings.github_api_url}/repos/{repository}/tarball/{ref}"
 
     try:
         response = get(
@@ -73,7 +75,7 @@ def the_source_at(ref: str,
             }
     except Exception as error:
         raise unread(
-            f"could not read the source of [{settings.github_repository}] at "
+            f"could not read the source of [{repository}] at "
             f"[{ref}]: {error}",
             error
         ) from error

@@ -146,8 +146,11 @@ def main(argv: list[str] | None = None) -> None:
                         # an argument out.
                         recorded=lambda: get(work, repository=repository.name,
                                              built_with=built_with),
-                        head_of=code.head_of,
-                        changed_between=code.paths_changed_between,
+                        head_of=lambda branch: code.head_of(branch,
+                                                            repository=repository.name),
+                        changed_between=lambda base, head: code.paths_changed_between(
+                            base, head, repository=repository.name
+                        ),
                         index=lambda sha, paths: index_repository(
                             sha,
                             settings=index_settings,

@@ -51,7 +51,11 @@ from read_mcp_server.deployments import (
     what_a_deployment_changed,
 )
 
+from read_mcp_server_test.framework.builders import a_repository
+
 SOME_SERVICE = "io-shop"
+# The repository that holds it, where the two revisions are compared.
+SOME_REPOSITORY = "some-owner/io-shop"
 
 THE_REVISION_DEPLOYED = "0d8e826225f0de73958a8a8dd3d867b2ae249e72"
 THE_REVISION_DEPLOYED_BEFORE = "544cef36a8eaf45c5b030c3d5c21473d8176cef3"
@@ -100,6 +104,25 @@ THE_SCRAPE_REMOVED = "@@ -1,2 +0,0 @@\n-scrape:\n-  port: metrics\n"
 
 
 @pytest.mark.unit
+def test_the_two_revisions_are_compared_in_the_repository_that_holds_the_service() -> None:
+    # A commit of one service's repository is no commit of another's: compared
+    # elsewhere, every deployment would be a repository that could not be read.
+    code = a_code_host_finding()
+
+    Scenario() \
+        .when(
+            lambda: what_a_deployment_changed(
+                SOME_SERVICE,
+                THE_REVISION_DEPLOYED,
+                platform=an_application_deployed_twice(),
+                code=code,
+                repository=a_repository(SOME_REPOSITORY)
+            )
+        ) \
+        .then(_the_comparison_was_made_in(code, SOME_REPOSITORY))
+
+
+@pytest.mark.unit
 def test_what_a_deployment_changed_names_the_file_and_shows_the_change_in_it() -> None:
     # The patch is the point. A path alone leaves a reader inferring
     # configuration from a directory name, which is the inference that failed;
@@ -114,7 +137,8 @@ def test_what_a_deployment_changed_names_the_file_and_shows_the_change_in_it() -
                 SOME_SERVICE,
                 THE_REVISION_DEPLOYED,
                 platform=an_application_deployed_twice(),
-                code=code
+                code=code,
+                repository=a_repository()
             )
         ) \
         .then(all_of(
@@ -137,7 +161,8 @@ def test_the_deployment_is_compared_against_the_revision_deployed_before_it() ->
                 SOME_SERVICE,
                 THE_REVISION_DEPLOYED,
                 platform=an_application_deployed_twice(),
-                code=code
+                code=code,
+                repository=a_repository()
             )
         ) \
         .then(_the_comparison_made_was(
@@ -161,7 +186,8 @@ def test_the_revision_before_is_the_one_immediately_before_and_not_the_earliest(
                 SOME_SERVICE,
                 THE_REVISION_DEPLOYED,
                 platform=an_application_deployed_three_times(),
-                code=code
+                code=code,
+                repository=a_repository()
             )
         ) \
         .then(_the_comparison_made_was(
@@ -185,7 +211,8 @@ def test_a_deployment_with_nothing_before_it_says_there_is_nothing_to_compare()\
                 SOME_SERVICE,
                 THE_REVISION_DEPLOYED_BEFORE,
                 platform=an_application_deployed_once(),
-                code=code
+                code=code,
+                repository=a_repository()
             )
         ) \
         .then(all_of(
@@ -207,7 +234,8 @@ def test_a_revision_no_deployment_has_says_so_and_names_the_flag_channel() -> No
                 SOME_SERVICE,
                 A_FLAG_NAME,
                 platform=an_application_deployed_twice(),
-                code=code
+                code=code,
+                repository=a_repository()
             )
         ) \
         .then(all_of(
@@ -229,7 +257,8 @@ def test_a_deployment_that_changed_nothing_says_so() -> None:
                 SOME_SERVICE,
                 THE_REVISION_DEPLOYED,
                 platform=an_application_deployed_twice(),
-                code=code
+                code=code,
+                repository=a_repository()
             )
         ) \
         .then(_the_answer_mentions("changed no file"))
@@ -255,7 +284,8 @@ def test_a_file_outside_the_service_s_own_source_is_reported_like_any_other() ->
                 SOME_SERVICE,
                 THE_REVISION_DEPLOYED,
                 platform=an_application_deployed_twice(),
-                code=code
+                code=code,
+                repository=a_repository()
             )
         ) \
         .then(all_of(
@@ -278,7 +308,8 @@ def test_a_file_with_no_diff_is_named_with_the_reason_it_has_none() -> None:
                 SOME_SERVICE,
                 THE_REVISION_DEPLOYED,
                 platform=an_application_deployed_twice(),
-                code=code
+                code=code,
+                repository=a_repository()
             )
         ) \
         .then(all_of(
@@ -303,7 +334,8 @@ def test_a_comparison_that_listed_only_part_of_the_change_says_so() -> None:
                 SOME_SERVICE,
                 THE_REVISION_DEPLOYED,
                 platform=an_application_deployed_twice(),
-                code=code
+                code=code,
+                repository=a_repository()
             )
         ) \
         .then(_the_answer_mentions("not all of it"))
@@ -325,7 +357,8 @@ def test_more_files_than_can_be_named_are_counted_rather_than_listed() -> None:
                 SOME_SERVICE,
                 THE_REVISION_DEPLOYED,
                 platform=an_application_deployed_twice(),
-                code=code
+                code=code,
+                repository=a_repository()
             )
         ) \
         .then(all_of(
@@ -353,7 +386,8 @@ def test_changes_past_the_line_budget_are_named_without_being_shown() -> None:
                 SOME_SERVICE,
                 THE_REVISION_DEPLOYED,
                 platform=an_application_deployed_twice(),
-                code=code
+                code=code,
+                repository=a_repository()
             )
         ) \
         .then(_the_answer_mentions("not shown"))
@@ -374,7 +408,8 @@ def test_a_repository_that_could_not_be_compared_raises() -> None:
                     SOME_SERVICE,
                     THE_REVISION_DEPLOYED,
                     platform=an_application_deployed_twice(),
-                    code=refused
+                    code=refused,
+                    repository=a_repository()
                 )
             )
         ) \
@@ -395,7 +430,8 @@ def test_a_deploy_ahead_of_the_one_before_it_is_said_as_it_always_was() -> None:
                 SOME_SERVICE,
                 THE_REVISION_DEPLOYED,
                 platform=an_application_deployed_twice(),
-                code=code
+                code=code,
+                repository=a_repository()
             ).said
         ) \
         .then(the_answer_was([
@@ -426,7 +462,8 @@ def test_a_deploy_back_to_an_earlier_revision_says_it_went_back_and_what_it_took
                 SOME_SERVICE,
                 THE_REVISION_DEPLOYED,
                 platform=an_application_deployed_twice(),
-                code=code
+                code=code,
+                repository=a_repository()
             )
         ) \
         .then(all_of(
@@ -458,7 +495,8 @@ def test_a_deploy_from_another_line_says_what_it_brought_and_what_it_took_away()
                 SOME_SERVICE,
                 THE_REVISION_DEPLOYED,
                 platform=an_application_deployed_twice(),
-                code=code
+                code=code,
+                repository=a_repository()
             )
         ) \
         .then(all_of(
@@ -487,7 +525,8 @@ def test_a_deploy_from_another_line_with_no_merge_base_named_says_the_lines_part
                 SOME_SERVICE,
                 THE_REVISION_DEPLOYED,
                 platform=an_application_deployed_twice(),
-                code=code
+                code=code,
+                repository=a_repository()
             )
         ) \
         .then(all_of(
@@ -513,7 +552,8 @@ def test_a_copy_taken_away_says_why_it_has_no_diff() -> None:
                 SOME_SERVICE,
                 THE_REVISION_DEPLOYED,
                 platform=an_application_deployed_twice(),
-                code=code
+                code=code,
+                repository=a_repository()
             )
         ) \
         .then(all_of(
@@ -534,7 +574,8 @@ def test_a_deploy_back_to_a_revision_holding_the_same_files_changed_no_file() ->
                 SOME_SERVICE,
                 THE_REVISION_DEPLOYED,
                 platform=an_application_deployed_twice(),
-                code=code
+                code=code,
+                repository=a_repository()
             )
         ) \
         .then(_the_answer_mentions("changed no file"))
@@ -566,7 +607,8 @@ def test_the_answer_says_whether_it_lists_every_file_the_two_revisions_differ_in
                 SOME_SERVICE,
                 THE_REVISION_DEPLOYED,
                 platform=an_application_deployed_twice(),
-                code=code
+                code=code,
+                repository=a_repository()
             ).lists_every_file
         ) \
         .then(the_answer_was(lists_every_file))
@@ -581,7 +623,8 @@ def test_a_deployment_with_nothing_before_it_lists_no_file() -> None:
                 SOME_SERVICE,
                 THE_REVISION_DEPLOYED_BEFORE,
                 platform=an_application_deployed_once(),
-                code=a_code_host_finding()
+                code=a_code_host_finding(),
+                repository=a_repository()
             ).lists_every_file
         ) \
         .then(the_answer_was(expected=False))
@@ -607,7 +650,8 @@ def test_the_answer_says_whether_a_comparison_was_made_and_why_not_where_none_wa
                 SOME_SERVICE,
                 revision,
                 platform=platform(),
-                code=a_code_host_finding()
+                code=a_code_host_finding(),
+                repository=a_repository()
             ).comparison
         ) \
         .then(the_answer_was(comparison))
@@ -628,7 +672,8 @@ def test_the_answer_says_which_two_revisions_it_is_about() -> None:
                 SOME_SERVICE,
                 THE_REVISION_DEPLOYED,
                 platform=an_application_deployed_twice(),
-                code=code
+                code=code,
+                repository=a_repository()
             )
         ) \
         .then(all_of(
@@ -804,6 +849,23 @@ def _the_comparison_made_was(code: Any,
             raise AssertionError(
                 f"Expected a comparison of [{base}] with [{head}], and "
                 f"[{compared}] was asked for."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_comparison_was_made_in(code: Any, repository: str) -> Assertion[DeploymentChanges]:
+    """Which repository was asked how the two revisions differ."""
+    compare = code.difference_between
+
+    def assertion(dont_care_answer: DeploymentChanges) -> bool:
+        asked = [made.kwargs["repository"] for made in compare.call_args_list]
+
+        if asked != [repository]:
+            raise AssertionError(
+                f"Expected one comparison, made in [{repository}], and they were made in {asked}."
             )
 
         return True

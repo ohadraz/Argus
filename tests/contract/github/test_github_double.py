@@ -73,10 +73,11 @@ def test_a_comparison_reads_the_same_from_the_double_as_from_github() -> None:
     Scenario() \
         .given(at_github := _the_code_host_at(
             GitHubReadSettings().github_api_url,
-            GitHubReadSettings().github_repository,
             GitHubReadSettings().github_read_token
         )) \
-        .when(lambda: at_github.difference_between(THE_COMMIT_BEFORE_MAIN, MAIN)) \
+        .when(lambda: at_github.difference_between(
+            THE_COMMIT_BEFORE_MAIN, MAIN, repository=GitHubReadSettings().github_repository
+        )) \
         .then(all_of(_it_names_some_file(), _it_reads_as(_the_double_compared())))
 
 
@@ -218,9 +219,9 @@ def _the_double_compared() -> SourceDifference:
         timeout=10.0
     ).raise_for_status()
 
-    return _the_code_host_at(
-        DEFAULT_BASE_URL, "some-owner/some-repository", "the-double-never-reads-this"
-    ).difference_between(DEFAULT_BASE_BRANCH, some_commit)
+    return _the_code_host_at(DEFAULT_BASE_URL, "the-double-never-reads-this").difference_between(
+        DEFAULT_BASE_BRANCH, some_commit, repository="some-owner/some-repository"
+    )
 
 
 def _it_names_some_file() -> Assertion[SourceDifference]:
@@ -276,11 +277,12 @@ def _as_read(difference: SourceDifference) -> set[tuple[str, str]]:
     }
 
 
-def _the_code_host_at(api_url: str, repository: str, token: str) -> GitHubReads:
-    """The code host's adapter as the read tier builds it, reading `repository`
-    at `api_url` - GitHub's, or the double's."""
+def _the_code_host_at(api_url: str, token: str) -> GitHubReads:
+    """The code host's adapter as the read tier builds it, reading at `api_url` -
+    GitHub's, or the double's. Which repository is each call's to say, so the one
+    the settings name is read by nothing."""
     return GitHubReads(as_handed(GitHubReadSettings)(
         github_api_url=api_url,
-        github_repository=repository,
+        github_repository="dont-care/dont-care",
         github_read_token=token
     ))

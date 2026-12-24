@@ -116,6 +116,7 @@ def codefix_node(state: IncidentState,
         proposed = propose_fix(
             state.cursor.hypothesis,
             state.incident_id,
+            service=state.alert.service,
             still_wanted=partial(still_wanted, state.incident_id),
             leads=partial(leads_of, state.incident_id),
             done=what_argus_did(state.incident_id),

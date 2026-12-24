@@ -12,6 +12,10 @@ what they hold: two commits with the same files can be on different lines. A
 comparison lists what the head changed since the two lines parted, as a host
 lists one, and two commits with no common ancestor are refused - nothing the
 suite holds says what a host answers for them.
+
+It holds one repository, and answers for it whichever repository a call names, as
+`github_double` does: that a call names the right one is for whoever makes it to
+be held to.
 """
 
 from __future__ import annotations
@@ -67,18 +71,15 @@ class Proposed:
 class InMemoryCodeHost:
     """A code host held in memory, answering both ports.
 
-    `repository` is the one repository it holds, as `owner/name`. `unreachable`
-    builds a host nothing reaches, every call to which fails as its port says
-    that call fails - a read as `RepositoryUnavailable`, a branch as
+    `unreachable` builds a host nothing reaches, every call to which fails as its
+    port says that call fails - a read as `RepositoryUnavailable`, a branch as
     `BranchNotWritten`, a proposal as `PullRequestNotOpened`.
     """
 
     def __init__(self,
                  state: RepositoryState,
                  *,
-                 repository: str,
                  unreachable: bool = False) -> None:
-        self._repository = repository
         self._trees = {commit.sha: dict(commit.files) for commit in state.commits}
         self._parents = {commit.sha: commit.parents for commit in state.commits}
         self._branches = dict(state.branches)
@@ -86,18 +87,14 @@ class InMemoryCodeHost:
         self._unreachable = unreachable
 
     @property
-    def repository(self) -> str:
-        return self._repository
-
-    @property
     def proposed(self) -> tuple[Proposed, ...]:
         """Every draft opened, in the order they were opened."""
         return tuple(self._proposed)
 
-    def files_at(self, ref: str, /) -> list[str]:
+    def files_at(self, ref: str, /, *, repository: str) -> list[str]:
         return sorted(self._tree_at(ref))
 
-    def file_at(self, path: str, ref: str, /) -> str:
+    def file_at(self, path: str, ref: str, /, *, repository: str) -> str:
         tree = self._tree_at(ref)
 
         if path not in tree:
@@ -105,10 +102,15 @@ class InMemoryCodeHost:
 
         return tree[path]
 
-    def source_at(self, ref: str, /) -> dict[str, str]:
+    def source_at(self, ref: str, /, *, repository: str) -> dict[str, str]:
         return dict(self._tree_at(ref))
 
-    def difference_between(self, base: str, head: str, /) -> SourceDifference:
+    def difference_between(self,
+                           base: str,
+                           head: str,
+                           /,
+                           *,
+                           repository: str) -> SourceDifference:
         """What `head` changed since the two lines parted; and, for a head not
         ahead, what `base` changed since then, each file read from `base`'s
         content to the merge base's - as `head` has it wherever it left the
@@ -132,7 +134,12 @@ class InMemoryCodeHost:
             taken_away=taken_away
         )
 
-    def paths_changed_between(self, base: str, head: str, /) -> list[str] | None:
+    def paths_changed_between(self,
+                              base: str,
+                              head: str,
+                              /,
+                              *,
+                              repository: str) -> list[str] | None:
         """Every path either side changed since the two lines parted, or `None`
         where either end is no branch or commit held here, as a host cannot say
         what changed beside a commit it does not hold. Never cut short."""
@@ -151,7 +158,7 @@ class InMemoryCodeHost:
 
         return list(dict.fromkeys(path for side in sides for path in side))
 
-    def head_of(self, branch: str, /) -> str:
+    def head_of(self, branch: str, /, *, repository: str) -> str:
         self._reached()
 
         if branch not in self._branches:
@@ -159,7 +166,7 @@ class InMemoryCodeHost:
 
         return self._branches[branch]
 
-    def contains(self, ref: str, revision: str, /) -> bool:
+    def contains(self, ref: str, revision: str, /, *, repository: str) -> bool:
         return self._commit_of(revision) in self._history_of(self._commit_of(ref))
 
     def where_to_read(self,
@@ -176,7 +183,9 @@ class InMemoryCodeHost:
                              base_commit: str,
                              files: Mapping[str, str],
                              message: str,
-                             /) -> str:
+                             /,
+                             *,
+                             repository: str) -> str:
         """One commit of the base's files with `files` over them, made on
         `base_commit`, and `branch` created pointing at it, last.
 
@@ -207,7 +216,14 @@ class InMemoryCodeHost:
 
         return branch
 
-    def propose(self, head: str, base: str, title: str, body: str, /) -> OpenedPullRequest:
+    def propose(self,
+                head: str,
+                base: str,
+                title: str,
+                body: str,
+                /,
+                *,
+                repository: str) -> OpenedPullRequest:
         """A draft from `head` onto `base`, recorded - or, asked again, the one
         already open from `head` onto `base`. Refused where either is no
         branch."""
@@ -230,7 +246,7 @@ class InMemoryCodeHost:
 
         return OpenedPullRequest(
             number=opened.number,
-            url=f"{_UNREACHABLE_PAGES}/{self._repository}/pull/{opened.number}",
+            url=f"{_UNREACHABLE_PAGES}/{repository}/pull/{opened.number}",
             branch=head
         )
 

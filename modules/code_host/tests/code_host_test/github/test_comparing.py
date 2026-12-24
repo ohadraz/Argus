@@ -30,7 +30,7 @@ from code_host.github.comparing import (
     paths_changed_between,
 )
 
-from code_host_test.framework.settings import some_settings
+from code_host_test.framework.settings import DONT_CARE_REPOSITORY, some_settings
 
 AN_EARLIER_COMMIT = "3f1b9d2c8a7e6f5d4c3b2a1908f7e6d5c4b3a291"
 THE_COMMIT_PUSHED = "77296acf1d2b4e5a6c7d8e9f0a1b2c3d4e5f6a7b"
@@ -62,7 +62,8 @@ def test_the_files_a_comparison_names_come_back_as_paths() -> None:
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(_the_paths_changed_are([
@@ -85,7 +86,8 @@ def test_a_file_that_was_deleted_is_named_so_it_can_be_forgotten() -> None:
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(_the_paths_changed_are([SOME_FILE_DELETED]))
@@ -108,7 +110,8 @@ def test_a_renamed_file_names_both_where_it_was_and_where_it_is() -> None:
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(_the_paths_changed_are([
@@ -128,7 +131,8 @@ def test_two_commits_with_nothing_between_them_changed_nothing() -> None:
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(_the_paths_changed_are([]))
@@ -152,7 +156,8 @@ def test_a_comparison_too_large_to_list_says_it_cannot_say() -> None:
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(_nothing_can_be_said_about_what_changed())
@@ -173,7 +178,8 @@ def test_a_comparison_that_could_not_be_made_raises() -> None:
                     DONT_CARE_BASE,
                     DONT_CARE_HEAD,
                     some_settings(),
-                    get=refused
+                    get=refused,
+                    repository=DONT_CARE_REPOSITORY
                 )
             )
         ) \
@@ -196,7 +202,8 @@ def test_a_commit_the_repository_does_not_hold_says_it_cannot_say() -> None:
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=unheld
+                get=unheld,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(_nothing_can_be_said_about_what_changed())
@@ -215,7 +222,8 @@ def test_a_comparison_refused_for_any_other_reason_raises() -> None:
                     DONT_CARE_BASE,
                     DONT_CARE_HEAD,
                     some_settings(),
-                    get=refused
+                    get=refused,
+                    repository=DONT_CARE_REPOSITORY
                 )
             )
         ) \
@@ -234,7 +242,8 @@ def test_the_comparison_asked_for_is_the_one_between_the_two_commits() -> None:
                 AN_EARLIER_COMMIT,
                 THE_COMMIT_PUSHED,
                 some_settings(),
-                get=compared
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(_the_request_ended_with(
@@ -260,7 +269,8 @@ def test_two_commits_on_different_lines_name_what_either_side_changed() -> None:
                 AN_EARLIER_COMMIT,
                 THE_COMMIT_PUSHED,
                 some_settings(),
-                get=compared
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(all_of(
@@ -286,7 +296,8 @@ def test_a_side_too_large_to_list_says_it_cannot_say() -> None:
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(_nothing_can_be_said_about_what_changed())
@@ -302,7 +313,8 @@ def test_a_push_ahead_of_the_last_one_is_one_comparison() -> None:
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(_only_one_comparison_was_asked(compared))

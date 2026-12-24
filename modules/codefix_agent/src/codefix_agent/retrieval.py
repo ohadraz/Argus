@@ -19,11 +19,12 @@ from fix_contract import CodeOutsideThePatch
 # investigator's retrieval channels are: a test stands each of these in with
 # `create_autospec`, which needs something introspectable. Each is the read
 # tier's own method's shape, so the worker's root binds the tier's methods to
-# them as they stand.
+# them as they stand. `service` is whose repository is read, and keyword-only
+# because every argument beside it is a string too.
 
 
 class SourceSearcher(Protocol):
-    def __call__(self, query: str, ref: str, /) -> list[str]: ...
+    def __call__(self, query: str, ref: str, /, *, service: str) -> list[str]: ...
 
 
 class MeaningSearcher(Protocol):
@@ -35,7 +36,7 @@ class MeaningSearcher(Protocol):
     code.
     """
 
-    def __call__(self, description: str, ref: str, /) -> list[str]: ...
+    def __call__(self, description: str, ref: str, /, *, service: str) -> list[str]: ...
 
 
 class IndexNotice(Protocol):
@@ -47,15 +48,15 @@ class IndexNotice(Protocol):
     nothing to say, which is the ordinary state.
     """
 
-    def __call__(self, ref: str, /) -> str: ...
+    def __call__(self, ref: str, /, *, service: str) -> str: ...
 
 
 class FileLister(Protocol):
-    def __call__(self, ref: str, /) -> list[str]: ...
+    def __call__(self, ref: str, /, *, service: str) -> list[str]: ...
 
 
 class FileReader(Protocol):
-    def __call__(self, path: str, ref: str, /) -> str: ...
+    def __call__(self, path: str, ref: str, /, *, service: str) -> str: ...
 
 
 class FileNotice(Protocol):
@@ -76,7 +77,7 @@ class BranchMembership(Protocol):
     has done since.
     """
 
-    def __call__(self, ref: str, revision: str, /) -> bool: ...
+    def __call__(self, ref: str, revision: str, /, *, service: str) -> bool: ...
 
 
 class BranchHead(Protocol):
@@ -88,7 +89,7 @@ class BranchHead(Protocol):
     and a push of the same claim writes the same tree.
     """
 
-    def __call__(self, branch: str, /) -> str: ...
+    def __call__(self, branch: str, /, *, service: str) -> str: ...
 
 
 class CodeOutsideReader(Protocol):
@@ -100,7 +101,12 @@ class CodeOutsideReader(Protocol):
     explanation speaking of several such lines at once goes back with them.
     """
 
-    def __call__(self, files: dict[str, str], ref: str, /) -> CodeOutsideThePatch: ...
+    def __call__(self,
+                 files: dict[str, str],
+                 ref: str,
+                 /,
+                 *,
+                 service: str) -> CodeOutsideThePatch: ...
 
 
 class ReadTierTools(Protocol):

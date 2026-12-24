@@ -38,7 +38,9 @@ HEAD_TIMEOUT_SECONDS: Final = 10.0
 
 def the_head_of(branch: str,
                 settings: GitHubReadSettings,
-                get: HttpGet = httpx2.get) -> str:
+                get: HttpGet = httpx2.get,
+                *,
+                repository: str) -> str:
     """The commit `branch` points at.
 
     Raises `RepositoryUnreadable` rather than answering emptily. Nothing
@@ -47,7 +49,7 @@ def the_head_of(branch: str,
     build an index at a commit that does not exist, every pass, forever.
     """
     url = (
-        f"{settings.github_api_url}/repos/{settings.github_repository}"
+        f"{settings.github_api_url}/repos/{repository}"
         f"/commits/{BRANCH_REF_PREFIX}{branch}"
     )
 
@@ -62,6 +64,6 @@ def the_head_of(branch: str,
     except Exception as error:
         raise unread(
             f"could not read where [{branch}] points in "
-            f"[{settings.github_repository}]: {error}",
+            f"[{repository}]: {error}",
             error
         ) from error

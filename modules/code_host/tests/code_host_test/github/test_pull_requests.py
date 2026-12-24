@@ -33,7 +33,7 @@ from code_host.github.pull_requests import open_pull_request
 from core import AUTHORIZATION_HEADER, BEARER_SCHEME
 
 from code_host_test.framework.assertions import the_error_did_not_mention
-from code_host_test.framework.settings import some_repository_settings
+from code_host_test.framework.settings import DONT_CARE_REPOSITORY, some_repository_settings
 
 DONT_CARE_BRANCH = "dont-care-branch"
 DONT_CARE_BASE = "main"
@@ -62,7 +62,8 @@ def test_a_fix_is_proposed_from_its_own_branch_against_the_one_it_fixes() -> Non
                 body=DONT_CARE_BODY,
                 settings=some_repository_settings(),
                 post=repository.post,
-                get=repository.get
+                get=repository.get,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(
@@ -89,7 +90,8 @@ def test_a_proposed_fix_is_opened_as_a_draft() -> None:
                 body=DONT_CARE_BODY,
                 settings=some_repository_settings(),
                 post=repository.post,
-                get=repository.get
+                get=repository.get,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(
@@ -117,7 +119,8 @@ def test_a_proposed_fix_carries_the_words_it_was_given() -> None:
                 body=some_body,
                 settings=some_repository_settings(),
                 post=repository.post,
-                get=repository.get
+                get=repository.get,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(
@@ -141,11 +144,10 @@ def test_a_proposed_fix_addresses_the_repository_it_is_proposed_to() -> None:
                 base_branch=DONT_CARE_BASE,
                 title=DONT_CARE_TITLE,
                 body=DONT_CARE_BODY,
-                settings=some_repository_settings(
-                    api_url=some_api_url, repository=some_repository
-                ),
+                settings=some_repository_settings(api_url=some_api_url),
                 post=repository.post,
-                get=repository.get
+                get=repository.get,
+                repository=some_repository
             )
         ) \
         .then(
@@ -174,7 +176,8 @@ def test_a_proposed_fix_is_written_under_the_credential_that_can_write() -> None
                 body=DONT_CARE_BODY,
                 settings=some_repository_settings(token=some_token),
                 post=repository.post,
-                get=repository.get
+                get=repository.get,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(
@@ -199,7 +202,8 @@ def test_a_pull_request_opened_with_no_credential_configured_carries_none() -> N
                 body=DONT_CARE_BODY,
                 settings=some_repository_settings(token=""),
                 post=repository.post,
-                get=repository.get
+                get=repository.get,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(
@@ -230,7 +234,8 @@ def test_an_opened_pull_request_carries_where_a_human_can_read_it() -> None:
                 body=DONT_CARE_BODY,
                 settings=some_repository_settings(),
                 post=repository.post,
-                get=repository.get
+                get=repository.get,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(
@@ -262,7 +267,8 @@ def test_a_repository_that_refuses_is_not_reported_as_a_pull_request_opened() ->
             settings=some_repository_settings(),
             post=repository.post,
             get=repository.get,
-            sleep=repository.sleep
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
         ))) \
         .then(
             all_of(
@@ -302,7 +308,8 @@ def test_a_refusal_carries_what_the_repository_said_was_wrong() -> None:
             settings=some_repository_settings(),
             post=repository.post,
             get=repository.get,
-            sleep=repository.sleep
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
         ))) \
         .then(
             all_of(
@@ -327,7 +334,8 @@ def test_an_unreachable_repository_is_not_reported_as_a_pull_request_opened() ->
             settings=some_repository_settings(),
             post=repository.post,
             get=repository.get,
-            sleep=repository.sleep
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
         ))) \
         .then(
             all_of(
@@ -358,7 +366,8 @@ def test_a_repository_answering_without_a_pull_request_is_not_reported_as_one() 
             settings=some_repository_settings(),
             post=repository.post,
             get=repository.get,
-            sleep=repository.sleep
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
         ))) \
         .then(
             all_of(
@@ -386,7 +395,8 @@ def test_a_pull_request_github_failed_to_open_for_a_moment_is_opened_on_the_next
             settings=some_repository_settings(retries=SOME_RETRIES),
             post=repository.post,
             get=repository.get,
-            sleep=repository.sleep
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
         )) \
         .then(
             all_of(
@@ -418,7 +428,8 @@ def test_a_pull_request_opened_despite_a_500_is_read_back_rather_than_opened_aga
             settings=some_repository_settings(retries=SOME_RETRIES),
             post=repository.post,
             get=repository.get,
-            sleep=repository.sleep
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
         )) \
         .then(
             all_of(
@@ -454,7 +465,8 @@ def test_a_pull_request_already_open_from_the_branch_is_read_back_rather_than_op
             settings=some_repository_settings(),
             post=repository.post,
             get=repository.get,
-            sleep=repository.sleep
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
         )) \
         .then(
             all_of(
@@ -483,7 +495,8 @@ def test_a_pull_request_github_failed_to_open_is_said_in_github_s_own_terms() ->
             settings=some_repository_settings(),
             post=repository.post,
             get=repository.get,
-            sleep=repository.sleep
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
         ))) \
         .then(
             all_of(
@@ -513,7 +526,8 @@ def test_a_pull_request_opened_is_logged(caplog: pytest.LogCaptureFixture) -> No
                 body=DONT_CARE_BODY,
                 settings=some_repository_settings(),
                 post=repository.post,
-                get=repository.get
+                get=repository.get,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(

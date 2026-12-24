@@ -93,6 +93,7 @@ write_mcp = [
     "argus-background_loop",
     "argus-mcp_transport",
     "argus-write_mcp_server",
+    "argus-target_repository",
     "argus-cache_store",
     "argus-code_host",
     "argus-deployment_platform",

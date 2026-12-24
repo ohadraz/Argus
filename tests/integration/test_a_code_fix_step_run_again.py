@@ -41,6 +41,9 @@ from write_mcp_client import WriteTier, write_mcp
 from tests.framework.code_fix import a_code_fix_through
 from tests.framework.recordings import the_model_answers
 
+# The service the incident is on, which each read and write of the fix is about.
+SOME_SERVICE: Final = "io-shop"
+
 # The model's two answers to the first attempt: a submission, and a "no" to the
 # question every submission is asked. The second attempt is answered nothing -
 # none is queued for it - so a second attempt that asked would fail.
@@ -97,6 +100,7 @@ def _code_fix_for(incident_id: str, records: Records, write: WriteTier) -> Propo
     return a_code_fix_through(write).propose_fix(
         _a_hypothesis_about(incident_id),
         incident_id,
+        service=SOME_SERVICE,
         still_wanted=lambda: True,
         leads=lambda: [],
         done=(),
@@ -110,7 +114,7 @@ def _a_claimed_run() -> Run:
     """An incident whose run a worker has claimed, as the claim it holds."""
     with connect_from_env() as conn:
         incident_id = incidents.create(
-            conn, Alert(service="io-shop", alert_name="HighErrorRate"), at=utc_now()
+            conn, Alert(service=SOME_SERVICE, alert_name="HighErrorRate"), at=utc_now()
         )
         runs.enqueue(conn, incident_id)
         the_run = runs.claim(conn, "dont-care-worker", A_GENEROUS_LEASE)

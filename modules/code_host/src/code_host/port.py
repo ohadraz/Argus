@@ -1,7 +1,7 @@
-"""What Argus asks of whatever hosts the Target Service's repository.
+"""What Argus asks of whatever hosts the repositories it works on.
 
 Split where the MCP servers are split (spec §12.1): one port that can only read
-the repository, and one that can only put a proposed fix on a branch of its own
+a repository, and one that can only put a proposed fix on a branch of its own
 and propose it. The read server and the index are handed the first, so a write
 typed there does not type-check; the write server the second, so a read typed
 there does not either - and the line the two servers draw holds in the code
@@ -11,6 +11,14 @@ Every operation is named for what Argus wants rather than for the route that
 answers it, and every answer is Argus's own value. Nothing here is a URL, a
 token, a media type or an archive's layout; those are an adapter's, and an
 adapter is named for its vendor.
+
+Which repository is said with each call, as `repository`, its full name on the
+host - so one adapter answers for every one of them. It has to: a host limits how
+often a token may ask, whichever repository it asks about, and the wait a limit
+asks for is kept by the adapter that was told of it. An adapter for each repository
+would go on asking while another waited. It is keyword-only because it travels
+beside refs, paths and branches, every one a string: two of them crossed would pass
+the type checker.
 
 There is no merge, and there will not be one. Merging is a deploy, and no
 deploy is among the actions Argus may take unasked (§13): the port cannot say
@@ -102,7 +110,7 @@ class SourceDifference:
 
 
 class CodeHostReads(Protocol):
-    """The repository read, and nothing that could change it.
+    """Repositories read, and nothing that could change one.
 
     Every read raises `RepositoryUnreadable` rather than answering emptily. A
     repository that could not be reached, a path that is not there and a
@@ -115,43 +123,42 @@ class CodeHostReads(Protocol):
     kind `RepositoryUnavailable`, for a caller that will ask again later.
     """
 
-    @property
-    def repository(self) -> str:
-        """The repository, as `owner/name` - what the index's record of it is
-        kept under."""
-        ...
-
-    def files_at(self, ref: str, /) -> list[str]:
+    def files_at(self, ref: str, /, *, repository: str) -> list[str]:
         """Every file in the repository at `ref`, as paths from its root -
         directories left out, and a listing the host cut short refused."""
         ...
 
-    def file_at(self, path: str, ref: str, /) -> str:
+    def file_at(self, path: str, ref: str, /, *, repository: str) -> str:
         """What one file says at `ref`, as text - refused for a path that is
         not there and for a file that is not text."""
         ...
 
-    def source_at(self, ref: str, /) -> dict[str, str]:
+    def source_at(self, ref: str, /, *, repository: str) -> dict[str, str]:
         """Every readable file at `ref`, keyed by its path from the root; a
         file that is not text is passed over rather than refused."""
         ...
 
-    def difference_between(self, base: str, head: str, /) -> SourceDifference:
+    def difference_between(self, base: str, head: str, /, *, repository: str) -> SourceDifference:
         """Every file that differs between the two commits, and what changed in
         each - in that order, since reversed it describes undoing the change."""
         ...
 
-    def paths_changed_between(self, base: str, head: str, /) -> list[str] | None:
+    def paths_changed_between(self,
+                              base: str,
+                              head: str,
+                              /,
+                              *,
+                              repository: str) -> list[str] | None:
         """Every path that differs between the two commits, or `None` for "I
         cannot say" - a listing at the host's ceiling is not a complete one,
         and a commit the host does not hold has no changes to list since it."""
         ...
 
-    def head_of(self, branch: str, /) -> str:
+    def head_of(self, branch: str, /, *, repository: str) -> str:
         """The commit `branch` points at."""
         ...
 
-    def contains(self, ref: str, revision: str, /) -> bool:
+    def contains(self, ref: str, revision: str, /, *, repository: str) -> bool:
         """Whether `revision` is in the history of `ref` - a branch's, or a
         commit's."""
         ...
@@ -164,7 +171,8 @@ class CodeHostReads(Protocol):
         """The pages a person opens a deployed revision at - the repository a
         deployment platform names by `repo_url`, the commit, its files, and the
         directory - or `None` for a repository on a host whose pages are not
-        known. Reads nothing: an address is worked out, not asked for."""
+        known. Reads nothing: an address is worked out, not asked for. So it is
+        handed the platform's address for the repository and no name for it."""
         ...
 
 
@@ -191,7 +199,9 @@ class CodeHostWrites(Protocol):
                              base_commit: str,
                              files: Mapping[str, str],
                              message: str,
-                             /) -> str:
+                             /,
+                             *,
+                             repository: str) -> str:
         """Commits `files` - each path's whole new content - as one change on
         `base_commit`, and creates `branch` pointing at it, last. Returns the
         branch.
@@ -204,7 +214,14 @@ class CodeHostWrites(Protocol):
         """
         ...
 
-    def propose(self, head: str, base: str, title: str, body: str, /) -> OpenedPullRequest:
+    def propose(self,
+                head: str,
+                base: str,
+                title: str,
+                body: str,
+                /,
+                *,
+                repository: str) -> OpenedPullRequest:
         """Proposes `head` onto `base` as a draft. Always a draft: there is no
         parameter that makes it anything else.
 

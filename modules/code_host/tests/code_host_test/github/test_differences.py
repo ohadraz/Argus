@@ -33,7 +33,7 @@ from code_host import ChangedFile, Relation, RepositoryUnreadable, SourceDiffere
 from code_host.github.comparing import MOST_FILES_A_COMPARISON_LISTS
 from code_host.github.differences import the_difference_between
 
-from code_host_test.framework.settings import some_settings
+from code_host_test.framework.settings import DONT_CARE_REPOSITORY, some_settings
 
 THE_REVISION_DEPLOYED_BEFORE = "544cef36a8eaf45c5b030c3d5c21473d8176cef3"
 THE_REVISION_DEPLOYED = "0d8e826225f0de73958a8a8dd3d867b2ae249e72"
@@ -102,7 +102,8 @@ def test_a_changed_file_comes_back_with_its_path_and_what_changed_in_it() -> Non
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(all_of(
@@ -132,7 +133,8 @@ def test_a_file_outside_the_service_s_own_source_is_reported_like_any_other() ->
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(_the_files_that_changed_are([THE_CONFIGURATION_FILE]))
@@ -153,7 +155,8 @@ def test_a_file_the_api_gave_no_patch_for_says_so_rather_than_reading_as_unchang
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(all_of(
@@ -180,7 +183,8 @@ def test_a_renamed_file_names_where_it_was_as_well_as_where_it_is() -> None:
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(all_of(
@@ -202,7 +206,8 @@ def test_two_commits_with_nothing_between_them_differ_in_no_file() -> None:
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(all_of(
@@ -235,7 +240,8 @@ def test_a_comparison_at_the_api_s_ceiling_says_there_were_more_than_it_listed()
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(all_of(
@@ -261,7 +267,8 @@ def test_a_comparison_within_the_ceiling_says_every_file_was_listed() -> None:
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(_every_file_was_listed())
@@ -282,7 +289,8 @@ def test_a_comparison_that_could_not_be_made_raises() -> None:
                     DONT_CARE_BASE,
                     DONT_CARE_HEAD,
                     some_settings(),
-                    get=refused
+                    get=refused,
+                    repository=DONT_CARE_REPOSITORY
                 )
             )
         ) \
@@ -302,7 +310,8 @@ def test_the_comparison_asked_for_is_the_one_between_the_two_commits() -> None:
                 THE_REVISION_DEPLOYED_BEFORE,
                 THE_REVISION_DEPLOYED,
                 some_settings(),
-                get=compared
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(_the_request_ended_with(
@@ -324,7 +333,8 @@ def test_the_difference_names_the_two_revisions_it_was_taken_between() -> None:
                 THE_REVISION_DEPLOYED_BEFORE,
                 THE_REVISION_DEPLOYED,
                 some_settings(),
-                get=compared
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(_the_revisions_compared_were(
@@ -351,7 +361,8 @@ def test_a_deploy_back_to_an_earlier_revision_says_what_it_took_away() -> None:
                 THE_REVISION_DEPLOYED_BEFORE,
                 THE_REVISION_DEPLOYED,
                 some_settings(),
-                get=compared
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(all_of(
@@ -385,7 +396,8 @@ def test_a_deploy_from_another_line_says_what_it_brought_and_what_it_took_away()
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(all_of(
@@ -413,7 +425,8 @@ def test_a_file_renamed_on_the_side_taken_away_is_renamed_back() -> None:
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(
@@ -442,7 +455,8 @@ def test_a_file_copied_on_the_side_taken_away_is_removed_with_where_it_was_copie
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(
@@ -468,7 +482,8 @@ def test_a_deploy_ahead_of_what_ran_before_it_is_one_comparison_and_takes_nothin
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(all_of(
@@ -496,7 +511,8 @@ def test_a_side_taken_away_at_the_api_s_ceiling_says_there_were_more_than_it_lis
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(

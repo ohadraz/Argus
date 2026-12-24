@@ -52,7 +52,9 @@ RECURSIVELY: Final = "1"
 
 def list_repository_files(ref: str,
                           settings: GitHubReadSettings,
-                          get: HttpGet = httpx2.get) -> list[str]:
+                          get: HttpGet = httpx2.get,
+                          *,
+                          repository: str) -> list[str]:
     """Every file in the repository at `ref`, as paths from its root.
 
     Directories are left out. The tree answers with both, and a directory is not
@@ -65,7 +67,7 @@ def list_repository_files(ref: str,
     missed the flag would conclude that a file it cannot see is a file that does
     not exist.
     """
-    url = f"{_repository(settings)}/git/trees/{ref}"
+    url = f"{_the_address_of(repository, settings)}/git/trees/{ref}"
 
     try:
         response = get(
@@ -78,7 +80,7 @@ def list_repository_files(ref: str,
         answered: dict[str, Any] = response.json()
     except Exception as error:
         raise unread(
-            f"could not list the files of [{settings.github_repository}] at "
+            f"could not list the files of [{repository}] at "
             f"[{ref}]: {error}",
             error
         ) from error
@@ -87,7 +89,7 @@ def list_repository_files(ref: str,
         logger.warning("repository listing truncated", extra={"ref": ref})
 
         raise RepositoryUnreadable(
-            f"[{settings.github_repository}] at [{ref}] is too large to list: the "
+            f"[{repository}] at [{ref}] is too large to list: the "
             f"listing came back truncated, so what it does not name cannot be "
             f"taken to be absent"
         )
@@ -102,7 +104,9 @@ def list_repository_files(ref: str,
 def read_repository_file(path: str,
                          ref: str,
                          settings: GitHubReadSettings,
-                         get: HttpGet = httpx2.get) -> str:
+                         get: HttpGet = httpx2.get,
+                         *,
+                         repository: str) -> str:
     """What one file says, at `ref`, as text.
 
     Raises `RepositoryUnreadable` for a path that is not there rather than
@@ -119,7 +123,7 @@ def read_repository_file(path: str,
     archives beside its source, and decoding one as UTF-8 yields replacement
     characters that reach a model looking like code.
     """
-    url = f"{_repository(settings)}/contents/{path}"
+    url = f"{_the_address_of(repository, settings)}/contents/{path}"
 
     try:
         response = get(
@@ -155,5 +159,5 @@ def _as_text(held: bytes, path: str) -> str:
         ) from error
 
 
-def _repository(settings: GitHubReadSettings) -> str:
-    return f"{settings.github_api_url}/repos/{settings.github_repository}"
+def _the_address_of(repository: str, settings: GitHubReadSettings) -> str:
+    return f"{settings.github_api_url}/repos/{repository}"

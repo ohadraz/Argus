@@ -43,6 +43,7 @@ from mitigation_contract import (
     Planned,
     RestartedService,
 )
+from target_repository import RepositoryOf
 
 from write_mcp_server import discarding, flag_state, restarting
 from write_mcp_server.changing import (
@@ -66,6 +67,7 @@ _ANTICIPATED: tuple[type[Exception], ...] = (
 def build_server(endpoint: WriteMcpEndpoint,
                  flags: FlagProviderWrites,
                  code: CodeHostWrites,
+                 repository_of: RepositoryOf,
                  platform: DeploymentPlatformWrites,
                  store: CacheStore,
                  hold_for_a_change: HoldForAChange) -> FencedMCPServer:
@@ -81,6 +83,10 @@ def build_server(endpoint: WriteMcpEndpoint,
     them belongs in another's calls. What keeps the *tiers* apart is what each
     server is handed - the read server gets its reads ports, and no settings
     with a field any of these could arrive in - not a check made here.
+
+    A fix is written for a service, and `repository_of` says which repository
+    holds it, from what this tier's own root declared: a caller names what its
+    incident is on, and never where to push.
 
     The tool bodies stay registration only. The behaviour of every change to the
     deployment platform that leaves something to put back lives behind its port,
@@ -282,13 +288,14 @@ def build_server(endpoint: WriteMcpEndpoint,
         return flags.others_changed_since(flag, parse_iso(since))
 
     @mcp.change(marked=False)
-    def commit_to_new_branch(branch: str,
+    def commit_to_new_branch(service: str,
+                             branch: str,
                              base_commit: str,
                              files: dict[str, str],
                              message: str) -> str:
-        """Puts a proposed fix on a branch of its own, cut from `base_commit` -
-        where the branch it fixes pointed when the fix was claimed - and
-        returns the branch it wrote.
+        """Puts a proposed fix on a branch of its own in the service's
+        repository, cut from `base_commit` - where the branch it fixes pointed
+        when the fix was claimed - and returns the branch it wrote.
 
         `files` maps a repository path to that file's whole new content. A
         branch is the only thing this writes to - never the base - so a wrong
@@ -298,15 +305,17 @@ def build_server(endpoint: WriteMcpEndpoint,
         brings the test exposing the bug is the one a person can trust. The
         behavior lives behind the code host's writes port; this is
         registration only."""
-        return code.commit_to_new_branch(branch, base_commit, files, message)
+        return code.commit_to_new_branch(branch, base_commit, files, message,
+                                         repository=repository_of(service).name)
 
     @mcp.change(marked=False)
-    def open_pull_request(head_branch: str,
+    def open_pull_request(service: str,
+                          head_branch: str,
                           base_branch: str,
                           title: str,
                           body: str) -> OpenedPullRequest:
-        """Opens a draft pull request proposing a code fix, from the branch the
-        fix sits on onto the branch it fixes.
+        """Opens a draft pull request in the service's repository, proposing a
+        code fix from the branch the fix sits on onto the branch it fixes.
 
         The half of a deploy that Argus is trusted with (§13). Opening a
         proposal changes nothing about the running service; *merging* one is
@@ -319,7 +328,8 @@ def build_server(endpoint: WriteMcpEndpoint,
         Returns the pull request's number and the address a person can read it
         at. The behavior lives behind the code host's writes port; this is
         registration only."""
-        return code.propose(head_branch, base_branch, title, body)
+        return code.propose(head_branch, base_branch, title, body,
+                            repository=repository_of(service).name)
 
     serve_a_change_told_by_the_account(mcp, ROLLBACKS, platform.rollbacks,
                                        the_change="the rollback of {}")

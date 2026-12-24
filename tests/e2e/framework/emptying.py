@@ -245,14 +245,15 @@ def the_index_describes_what_is_deployed() -> None:
     if settings.code_search is CodeSearch.GREP:
         return
 
-    repository = GitHubReads(GitHubReadSettings())
-    deployed = repository.head_of(settings.deployed_branch)
+    code_host = GitHubReadSettings()
+    repository = code_host.github_repository
+    deployed = GitHubReads(code_host).head_of(settings.deployed_branch, repository=repository)
     recipe = IndexSettings().recipe(settings.service_source_paths)
     deadline = time.monotonic() + THE_INDEX_CATCHES_UP_SECONDS
 
     while True:
         with connect_from_env() as conn:
-            recorded = the_index_recorded_for(conn, repository.repository, recipe)
+            recorded = the_index_recorded_for(conn, repository, recipe)
 
         indexed = recorded.indexed_sha if recorded is not None else None
 

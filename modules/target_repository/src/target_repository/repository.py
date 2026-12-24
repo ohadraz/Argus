@@ -11,6 +11,7 @@ deployment makes for all it reads, and no property of a repository.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Protocol
 
 from target_repository.suite_naming import SuiteNaming
 
@@ -30,3 +31,14 @@ class TargetRepository:
     deployed_branch: str
     source_paths: str
     suite_naming: SuiteNaming
+
+
+class RepositoryOf(Protocol):
+    """Which repository holds a service, by the name the service is known by.
+
+    What a tier's tools are handed in place of a repository: an incident is on a
+    service, so a service is what a caller has to say, and each tier answers from
+    what its own root declared.
+    """
+
+    def __call__(self, service: str, /) -> TargetRepository: ...

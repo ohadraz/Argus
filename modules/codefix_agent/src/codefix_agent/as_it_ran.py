@@ -36,10 +36,12 @@ def the_files_as_they_ran(reading: str | None,
                           *,
                           read_at: str,
                           deployed: str | None,
+                          service: str,
                           list_files: FileLister,
                           read_file: FileReader) -> list[FileAsItRan]:
-    """Each file `reading` names that `deployed` holds, as it ran there, and
-    whether that is the file `read_at` - the commit Code-Fix read - holds.
+    """Each file `reading` names that `deployed` holds in `service`'s repository,
+    as it ran there, and whether that is the file `read_at` - the commit Code-Fix
+    read - holds.
 
     Named against the listing at the revision, as the opening's names are
     against the commit read's: a name that revision has no file for is not one.
@@ -56,23 +58,26 @@ def the_files_as_they_ran(reading: str | None,
         return []
 
     try:
-        listing = list_files(deployed)
+        listing = list_files(deployed, service=service)
     except Exception:
         logger.warning("could not list the revision that ran", exc_info=True)
 
         return []
 
     return [ran for path in files_named_in([reading], listing).held
-            if (ran := _as_it_ran(path, read_at, deployed, read_file)) is not None]
+            if (ran := _as_it_ran(path, read_at, deployed, read_file,
+                                     service=service)) is not None]
 
 
 def the_uses_as_they_ran(uses: list[CodeUse],
                          *,
                          read_at: str,
                          deployed: str | None,
+                         service: str,
                          read_file: FileReader) -> list[CodeUse]:
     """Each line outside the patch, saying whether its file ran as `read_at`
-    holds it - compared at `deployed`, byte for byte, each file once.
+    holds it - compared at `deployed`, byte for byte, each file once, both read in
+    `service`'s repository.
 
     The lines are read at the commit Code-Fix read, and a write-up applied them
     to what ran: true only where the file ran as that commit holds it. A file
@@ -83,18 +88,24 @@ def the_uses_as_they_ran(uses: list[CodeUse],
     if deployed is None:
         return uses
 
-    held = {path: _the_same_on_both(path, read_at, deployed, read_file)
+    held = {path: _the_same_on_both(path, read_at, deployed, read_file, service=service)
             for path in dict.fromkeys(use.path for use in uses)}
 
     return [use.model_copy(update={"revision": deployed, "as_read": held[use.path]})
             for use in uses]
 
 
-def _the_same_on_both(path: str, read_at: str, deployed: str, read_file: FileReader) -> bool:
+def _the_same_on_both(path: str,
+                      read_at: str,
+                      deployed: str,
+                      read_file: FileReader,
+                      *,
+                      service: str) -> bool:
     """Whether a file at the revision that ran is the file the commit read
     holds - false where either read fails."""
     try:
-        return read_file(path, deployed) == read_file(path, read_at)
+        return (read_file(path, deployed, service=service)
+                == read_file(path, read_at, service=service))
     except Exception:
         logger.warning("could not compare a file with what ran", extra={"path": path},
                        exc_info=True)
@@ -105,18 +116,20 @@ def _the_same_on_both(path: str, read_at: str, deployed: str, read_file: FileRea
 def _as_it_ran(path: str,
                read_at: str,
                deployed: str,
-               read_file: FileReader) -> FileAsItRan | None:
+               read_file: FileReader,
+               *,
+               service: str) -> FileAsItRan | None:
     """One file at the revision that ran, compared with the commit read's - or
     `None` where it could not be read there."""
     try:
-        ran = read_file(path, deployed)
+        ran = read_file(path, deployed, service=service)
     except Exception:
         logger.warning("could not read a file as it ran", extra={"path": path}, exc_info=True)
 
         return None
 
     try:
-        read = read_file(path, read_at)
+        read = read_file(path, read_at, service=service)
     except Exception:
         logger.warning("could not read a file at the commit read", extra={"path": path},
                        exc_info=True)

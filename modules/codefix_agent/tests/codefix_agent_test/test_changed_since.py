@@ -17,7 +17,9 @@ from argus_testkit import Assertion, Scenario, all_of, one_record_was_logged, th
 from codefix_agent.changed_since import how_files_changed_since
 from codefix_agent.retrieval import FileLister, FileReader
 
-# The commit of the branch Code-Fix read every file at, and the revision that ran.
+# The service whose repository is read, the commit of the branch Code-Fix read every
+# file at, and the revision that ran.
+SOME_SERVICE = "payments"
 SOME_COMMIT_READ = "8c1d4b07a2e95f3360d1c4e8b7a9f20e51d6c3a4"
 SOME_REVISION = "53f02e9f6cb774f7f5869637bcc879941dcbc82d"
 SOME_BRANCH = "main"
@@ -38,7 +40,8 @@ def test_a_file_the_branch_has_changed_since_it_ran_is_said_to_differ() -> None:
         .when(
             lambda: how_files_changed_since(
                 read_at=SOME_COMMIT_READ, deployed=SOME_REVISION, branch=SOME_BRANCH,
-                holds_what_ran=True, list_files=list_files, read_file=read_file
+                holds_what_ran=True, list_files=list_files, read_file=read_file,
+                service=SOME_SERVICE
             )(SOME_PATH, SOME_CONTENT)
         ) \
         .then(
@@ -60,7 +63,8 @@ def test_a_file_the_branch_has_gained_since_it_ran_is_said_to_have_been_absent()
         .when(
             lambda: how_files_changed_since(
                 read_at=SOME_COMMIT_READ, deployed=SOME_REVISION, branch=SOME_BRANCH,
-                holds_what_ran=True, list_files=list_files, read_file=read_file
+                holds_what_ran=True, list_files=list_files, read_file=read_file,
+                service=SOME_SERVICE
             )(SOME_PATH, SOME_CONTENT)
         ) \
         .then(
@@ -80,7 +84,8 @@ def test_a_file_that_is_the_file_that_ran_has_nothing_said_of_it() -> None:
         .when(
             lambda: how_files_changed_since(
                 read_at=SOME_COMMIT_READ, deployed=SOME_REVISION, branch=SOME_BRANCH,
-                holds_what_ran=True, list_files=list_files, read_file=read_file
+                holds_what_ran=True, list_files=list_files, read_file=read_file,
+                service=SOME_SERVICE
             )(SOME_PATH, SOME_CONTENT)
         ) \
         .then(
@@ -104,7 +109,8 @@ def test_where_there_is_nothing_to_compare_nothing_is_said_and_nothing_read(
         .when(
             lambda: how_files_changed_since(
                 read_at=SOME_COMMIT_READ, deployed=deployed, branch=SOME_BRANCH,
-                holds_what_ran=holds_what_ran, list_files=list_files, read_file=read_file
+                holds_what_ran=holds_what_ran, list_files=list_files, read_file=read_file,
+                service=SOME_SERVICE
             )(SOME_PATH, SOME_CONTENT)
         ) \
         .then(
@@ -128,7 +134,8 @@ def test_a_revision_whose_files_could_not_be_listed_has_nothing_said_of_them(
         .when(
             lambda: how_files_changed_since(
                 read_at=SOME_COMMIT_READ, deployed=SOME_REVISION, branch=SOME_BRANCH,
-                holds_what_ran=True, list_files=list_files, read_file=read_file
+                holds_what_ran=True, list_files=list_files, read_file=read_file,
+                service=SOME_SERVICE
             )(SOME_PATH, SOME_CONTENT)
         ) \
         .then(
@@ -153,7 +160,8 @@ def test_a_file_that_could_not_be_read_as_it_ran_has_nothing_said_of_it(
         .when(
             lambda: how_files_changed_since(
                 read_at=SOME_COMMIT_READ, deployed=SOME_REVISION, branch=SOME_BRANCH,
-                holds_what_ran=True, list_files=list_files, read_file=read_file
+                holds_what_ran=True, list_files=list_files, read_file=read_file,
+                service=SOME_SERVICE
             )(SOME_PATH, SOME_CONTENT)
         ) \
         .then(
@@ -168,14 +176,14 @@ def test_a_file_that_could_not_be_read_as_it_ran_has_nothing_said_of_it(
 
 def _what_ran_held(files: dict[str, str]) -> tuple[Mock, Mock]:
     """The listing and the reader of a repository whose revision that ran held
-    `files` - the only ref either is to be asked at."""
-    def listed(ref: str, /) -> list[str]:
-        _asked_at_what_ran(ref)
+    `files` - the only ref either is to be asked at, of the only service."""
+    def listed(ref: str, /, *, service: str) -> list[str]:
+        _asked_at_what_ran(ref, service)
 
         return list(files)
 
-    def read(path: str, ref: str, /) -> str:
-        _asked_at_what_ran(ref)
+    def read(path: str, ref: str, /, *, service: str) -> str:
+        _asked_at_what_ran(ref, service)
 
         return files[path]
 
@@ -185,9 +193,10 @@ def _what_ran_held(files: dict[str, str]) -> tuple[Mock, Mock]:
     return list_files, read_file
 
 
-def _asked_at_what_ran(ref: str) -> None:
-    if ref != SOME_REVISION:
-        raise AssertionError(f"Expected only [{SOME_REVISION}] read, got [{ref}].")
+def _asked_at_what_ran(ref: str, service: str) -> None:
+    if (ref, service) != (SOME_REVISION, SOME_SERVICE):
+        raise AssertionError(f"Expected only [{SOME_SERVICE}] read at [{SOME_REVISION}], got "
+                             f"[{service}] at [{ref}].")
 
 
 def _it_says(expected: str) -> Assertion[str]:

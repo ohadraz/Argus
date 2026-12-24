@@ -51,7 +51,8 @@ def list_repository_files(ref: str,
     full - the host truncating its own answer included: a listing missing files
     reads as a repository without them.
     """
-    return [path for path in code.files_at(ref) if _is_the_service_s_own(path, repository)]
+    return [path for path in code.files_at(ref, repository=repository.name)
+            if _is_the_service_s_own(path, repository)]
 
 
 def search_repository(query: str,
@@ -87,7 +88,7 @@ def search_repository(query: str,
     facts about the world, and the silent one teaches a model that the cause is
     not in the code.
     """
-    held = code.source_at(ref)
+    held = code.source_at(ref, repository=repository.name)
     hits: list[str] = []
 
     for path, source in held.items():
@@ -133,7 +134,7 @@ def read_code_outside_the_patch(
     because none exist and no uses because nothing was read are opposite facts,
     and the silent one says nothing outside the patch depends on what it changed.
     """
-    held = code.source_at(ref)
+    held = code.source_at(ref, repository=repository.name)
 
     return analyse(
         {path: source for path, source in held.items()

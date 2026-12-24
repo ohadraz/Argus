@@ -24,7 +24,7 @@ from argus_testkit.scenario import Scenario, attempting
 from code_host import RepositoryUnreadable
 from code_host.github.heads import the_head_of
 
-from code_host_test.framework.settings import some_settings
+from code_host_test.framework.settings import DONT_CARE_REPOSITORY, some_settings
 
 THE_DEPLOYED_BRANCH = "main"
 THE_COMMIT_IT_POINTS_AT = "77296acf1d2b4e5a6c7d8e9f0a1b2c3d4e5f6a7b"
@@ -39,7 +39,7 @@ def test_the_commit_a_branch_points_at_is_answered() -> None:
     Scenario() \
         .when(
             lambda: the_head_of(
-                DONT_CARE_BRANCH, some_settings(), get=repository
+                DONT_CARE_BRANCH, some_settings(), get=repository, repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(_the_head_is(THE_COMMIT_IT_POINTS_AT))
@@ -56,7 +56,8 @@ def test_a_branch_is_asked_for_as_a_branch_and_not_as_a_name() -> None:
     Scenario() \
         .when(
             lambda: the_head_of(
-                THE_DEPLOYED_BRANCH, some_settings(), get=repository
+                THE_DEPLOYED_BRANCH, some_settings(), get=repository,
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(_the_request_ended_with(
@@ -77,7 +78,7 @@ def test_a_branch_that_could_not_be_read_is_refused_rather_than_answered() -> No
         .when(
             attempting(
                 lambda: the_head_of(
-                    DONT_CARE_BRANCH, some_settings(), get=refused
+                    DONT_CARE_BRANCH, some_settings(), get=refused, repository=DONT_CARE_REPOSITORY
                 )
             )
         ) \

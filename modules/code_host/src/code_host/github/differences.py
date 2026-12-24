@@ -93,7 +93,9 @@ _RELATIONS: Final = {
 def the_difference_between(base: str,
                            head: str,
                            settings: GitHubReadSettings,
-                           get: HttpGet = httpx2.get) -> SourceDifference:
+                           get: HttpGet = httpx2.get,
+                           *,
+                           repository: str) -> SourceDifference:
     """Every file that differs between the two commits, and what changed in each.
 
     Ordered, and it matters: reversed, the difference describes putting a
@@ -115,10 +117,10 @@ def the_difference_between(base: str,
     deploy back to an ancestor changed nothing since then: listed alone, it read
     as a deploy that changed no file at all, which rules it out as a cause.
     """
-    compared = _compared(base, head, settings, get)
+    compared = _compared(base, head, settings, get, repository=repository)
     listed = compared.get(FILES_FIELD, [])
     relation = compared.get(RELATION_FIELD)
-    away = (_compared(head, base, settings, get).get(FILES_FIELD, [])
+    away = (_compared(head, base, settings, get, repository=repository).get(FILES_FIELD, [])
             if relation in (BEHIND, DIVERGED) else [])
 
     return SourceDifference(
@@ -136,10 +138,12 @@ def the_difference_between(base: str,
 def _compared(base: str,
               head: str,
               settings: GitHubReadSettings,
-              get: HttpGet) -> dict[str, Any]:
+              get: HttpGet,
+              *,
+              repository: str) -> dict[str, Any]:
     """GitHub's comparison of the two commits, as it sent it."""
     url = (
-        f"{settings.github_api_url}/repos/{settings.github_repository}"
+        f"{settings.github_api_url}/repos/{repository}"
         f"/compare/{base}{BETWEEN}{head}"
     )
 
@@ -152,7 +156,7 @@ def _compared(base: str,
     except Exception as error:
         raise unread(
             f"could not read what changed between [{base}] and [{head}] in "
-            f"[{settings.github_repository}]: {error}",
+            f"[{repository}]: {error}",
             error
         ) from error
 

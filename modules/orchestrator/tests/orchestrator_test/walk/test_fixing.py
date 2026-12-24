@@ -933,6 +933,28 @@ def test_the_agent_is_told_which_incident_it_is_fixing() -> None:
 
 
 @pytest.mark.unit
+def test_the_agent_is_told_the_service_the_alert_was_for() -> None:
+    # Whose source it reads and whose it changes: each tier looks up the
+    # repository that holds the service, and the walk knows of none.
+    some_service = "payments"
+
+    Scenario() \
+        .given(
+            an_incident_on_that_service := _an_incident_in(
+                IncidentStatus.FIXING,
+                alert=Alert(service=some_service, alert_name="HighErrorRate")
+            ),
+            the_agent := _AnAgentRememberingWhatItWasAsked()
+        ) \
+        .when(
+            lambda: codefix_node(an_incident_on_that_service, the_agent.propose, **_run_with())
+        ) \
+        .then(
+            _the_agent_was_asked_about_service(the_agent, some_service)
+        )
+
+
+@pytest.mark.unit
 def test_the_agent_is_told_the_revision_running_when_the_alert_fired() -> None:
     # Code-Fix reads one branch, and is told when that branch does not hold
     # what ran. What ran is the newest deploy the alert came after - not one
@@ -1153,6 +1175,7 @@ class _AnAgentRememberingWhatItWasAsked:
     def __init__(self) -> None:
         self.hypothesis: Hypothesis | None = None
         self.incident_id: str | None = None
+        self.service: str | None = None
         self.still_wanted: StillWanted | None = None
         self.leads: Leads | None = None
         self.done: Sequence[WhatArgusDid] | None = None
@@ -1164,6 +1187,7 @@ class _AnAgentRememberingWhatItWasAsked:
                 hypothesis: Hypothesis | None,
                 incident_id: str,
                 *,
+                service: str,
                 still_wanted: StillWanted,
                 leads: Leads,
                 done: Sequence[WhatArgusDid],
@@ -1172,6 +1196,7 @@ class _AnAgentRememberingWhatItWasAsked:
                 claim: ClaimFix) -> ProposedFix:
         self.hypothesis = hypothesis
         self.incident_id = incident_id
+        self.service = service
         self.still_wanted = still_wanted
         self.leads = leads
         self.done = done
@@ -1188,6 +1213,7 @@ def _an_agent_offering(proposal: OpenedPullRequest | None,
     def propose(dont_care_hypothesis: Hypothesis | None,
                 dont_care_incident_id: str,
                 *,
+                service: str,
                 still_wanted: StillWanted,
                 leads: Leads,
                 done: Sequence[WhatArgusDid],
@@ -1204,6 +1230,7 @@ def _an_agent_that_read(branch: str, *, holds_what_ran: bool | None) -> ProposeF
     def propose(dont_care_hypothesis: Hypothesis | None,
                 dont_care_incident_id: str,
                 *,
+                service: str,
                 still_wanted: StillWanted,
                 leads: Leads,
                 done: Sequence[WhatArgusDid],
@@ -1222,6 +1249,7 @@ def _an_agent_finding(as_it_ran: list[FileAsItRan]) -> ProposeFix:
     def propose(dont_care_hypothesis: Hypothesis | None,
                 dont_care_incident_id: str,
                 *,
+                service: str,
                 still_wanted: StillWanted,
                 leads: Leads,
                 done: Sequence[WhatArgusDid],
@@ -1240,6 +1268,7 @@ def _an_agent_finding_the_uses(uses_outside: list[CodeUse]) -> ProposeFix:
     def propose(dont_care_hypothesis: Hypothesis | None,
                 dont_care_incident_id: str,
                 *,
+                service: str,
                 still_wanted: StillWanted,
                 leads: Leads,
                 done: Sequence[WhatArgusDid],
@@ -1258,6 +1287,7 @@ def _an_agent_holding_back(explaining: str = "an explanation") -> ProposeFix:
     def propose(dont_care_hypothesis: Hypothesis | None,
                 dont_care_incident_id: str,
                 *,
+                service: str,
                 still_wanted: StillWanted,
                 leads: Leads,
                 done: Sequence[WhatArgusDid],
@@ -1281,6 +1311,7 @@ def _an_agent_that_fails(failure: BaseException) -> ProposeFix:
     def propose(dont_care_hypothesis: Hypothesis | None,
                 dont_care_incident_id: str,
                 *,
+                service: str,
                 still_wanted: StillWanted,
                 leads: Leads,
                 done: Sequence[WhatArgusDid],
@@ -1368,6 +1399,20 @@ def _a_deploy(revision: str, at: str) -> ChangeEvent:
                        occurred_at=at,
                        reference=revision,
                        summary="dont-care-summary")
+
+
+def _the_agent_was_asked_about_service(agent: _AnAgentRememberingWhatItWasAsked,
+                                       service: str) -> Assertion[StateDelta]:
+    def assertion(_updates: StateDelta) -> bool:
+        if agent.service != service:
+            raise AssertionError(
+                f"Expected Code-Fix asked for a fix of [{service}], and it was asked for one "
+                f"of [{agent.service}]."
+            )
+
+        return True
+
+    return assertion
 
 
 def _the_agent_was_told_what_ran(
@@ -1474,6 +1519,7 @@ def _an_agent_raising(error: Exception) -> ProposeFix:
     def refuse(dont_care_hypothesis: Hypothesis | None,
                dont_care_incident_id: str,
                *,
+               service: str,
                still_wanted: StillWanted,
                leads: Leads,
                done: Sequence[WhatArgusDid],

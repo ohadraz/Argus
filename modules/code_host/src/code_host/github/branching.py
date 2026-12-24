@@ -94,7 +94,9 @@ def commit_to_new_branch(branch: str,
                          settings: GitHubSettings,
                          get: HttpGet = httpx2.get,
                          post: HttpPost = httpx2.post,
-                         sleep: Sleep = time.sleep) -> str:
+                         sleep: Sleep = time.sleep,
+                         *,
+                         repository: str) -> str:
     """Commits `files` as one change on `base_commit` and creates `branch`
     pointing at it.
 
@@ -135,15 +137,19 @@ def commit_to_new_branch(branch: str,
                             wait_ms=settings.github_write_retry_wait_ms,
                             landed=landed, sleep=sleep)
 
-    base_tree = again(lambda: _tree_of(base_commit, settings, get), landed=None)
+    base_tree = again(lambda: _tree_of(base_commit, settings, get, repository=repository),
+                      landed=None)
 
-    tree = again(lambda: _write_tree(files, base_tree, settings, post), landed=None)
-    commit = again(lambda: _write_commit(tree, base_commit, message, settings, post),
+    tree = again(lambda: _write_tree(files, base_tree, settings, post, repository=repository),
+                 landed=None)
+    commit = again(lambda: _write_commit(tree, base_commit, message, settings, post,
+                                         repository=repository),
                    landed=None)
 
     try:
-        on = again(lambda: _create_branch(branch, commit, settings, post),
-                   landed=lambda: _the_branch_holding(branch, tree, settings, get))
+        on = again(lambda: _create_branch(branch, commit, settings, post, repository=repository),
+                   landed=lambda: _the_branch_holding(branch, tree, settings, get,
+                                                      repository=repository))
     except TakenByOtherWork as taken:
         raise BranchNotWritten(str(taken)) from taken
 
@@ -154,7 +160,9 @@ def commit_to_new_branch(branch: str,
 
 def _tree_of(commit: str,
              settings: GitHubSettings,
-             get: HttpGet) -> str:
+             get: HttpGet,
+             *,
+             repository: str) -> str:
     """The tree `commit` points at: the base's, which the fix is written over,
     or that of a branch found already there, which says whose work it holds.
 
@@ -164,7 +172,7 @@ def _tree_of(commit: str,
     only the files it touched - every other file in the service deleted, in a
     patch that reads as a small one.
     """
-    url = f"{_repository(settings)}/git/commits/{commit}"
+    url = f"{_the_address_of(repository, settings)}/git/commits/{commit}"
 
     try:
         response = get(url, headers=write_headers_for(settings), timeout=REQUEST_TIMEOUT_SECONDS)
@@ -182,7 +190,9 @@ def _tree_of(commit: str,
 def _write_tree(files: Mapping[str, str],
                 base_tree: str,
                 settings: GitHubSettings,
-                post: HttpPost) -> str:
+                post: HttpPost,
+                *,
+                repository: str) -> str:
     """The whole fix as one tree, written over the base's.
 
     Each entry carries its content directly rather than a blob written in a call
@@ -194,7 +204,7 @@ def _write_tree(files: Mapping[str, str],
     was - this describes a repository, not a patch, and a tree written from
     nothing would describe one with nothing else in it.
     """
-    url = f"{_repository(settings)}/git/trees"
+    url = f"{_the_address_of(repository, settings)}/git/trees"
     entries = [
         {
             PATH_FIELD: path,
@@ -218,14 +228,16 @@ def _write_commit(tree: str,
                   parent: str,
                   message: str,
                   settings: GitHubSettings,
-                  post: HttpPost) -> str:
+                  post: HttpPost,
+                  *,
+                  repository: str) -> str:
     """The one commit the fix arrives as.
 
     Its parent is the base commit, which is what makes it a change *to* that
     code rather than an unrelated history: a commit written without one is a
     root commit, and a pull request from it has nothing to diff against.
     """
-    url = f"{_repository(settings)}/git/commits"
+    url = f"{_the_address_of(repository, settings)}/git/commits"
 
     return _written(
         url,
@@ -266,7 +278,9 @@ def _written(url: str,
 def _create_branch(branch: str,
                    at: str,
                    settings: GitHubSettings,
-                   post: HttpPost) -> str:
+                   post: HttpPost,
+                   *,
+                   repository: str) -> str:
     """Points a new branch at the finished commit - the last thing written -
     and returns the commit it points at.
 
@@ -274,7 +288,7 @@ def _create_branch(branch: str,
     ordering is the module's safety: `main` is never a ref this writes, and a
     branch either names a whole commit or was never created.
     """
-    url = f"{_repository(settings)}/git/refs"
+    url = f"{_the_address_of(repository, settings)}/git/refs"
 
     try:
         response = post(
@@ -295,7 +309,9 @@ def _create_branch(branch: str,
 def _the_branch_holding(branch: str,
                         tree: str,
                         settings: GitHubSettings,
-                        get: HttpGet) -> str | None:
+                        get: HttpGet,
+                        *,
+                        repository: str) -> str | None:
     """The commit `branch` points at, where that commit's tree is `tree` - the
     fix this call wrote, on its branch already - or `None` where the look for
     the branch is answered with anything but a 200: no branch, or a look that
@@ -309,7 +325,7 @@ def _the_branch_holding(branch: str,
     different fix, or the name was somebody else's first - naming the branch,
     which a person has to look at.
     """
-    url = f"{_repository(settings)}/git/ref/heads/{branch}"
+    url = f"{_the_address_of(repository, settings)}/git/ref/heads/{branch}"
     response = get(url, headers=write_headers_for(settings), timeout=REQUEST_TIMEOUT_SECONDS)
 
     if response.status_code != httpx2.codes.OK:
@@ -317,7 +333,7 @@ def _the_branch_holding(branch: str,
 
     found: dict[str, Any] = response.json()
     at = str(found[OBJECT_FIELD][SHA_FIELD])
-    holding = _tree_of(at, settings, get)
+    holding = _tree_of(at, settings, get, repository=repository)
 
     if holding != tree:
         raise TakenByOtherWork(
@@ -329,5 +345,5 @@ def _the_branch_holding(branch: str,
     return at
 
 
-def _repository(settings: GitHubSettings) -> str:
-    return f"{settings.github_api_url}/repos/{settings.github_repository}"
+def _the_address_of(repository: str, settings: GitHubSettings) -> str:
+    return f"{settings.github_api_url}/repos/{repository}"
