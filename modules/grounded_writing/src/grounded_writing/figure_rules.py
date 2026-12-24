@@ -9,16 +9,17 @@ blank where a figure goes.
 
 Over sentences rather than an answer, so the postmortem's checks and the
 executive synopsis's run the same rules. What a writer is told to do instead is
-its own to say (`instead`): a postmortem may name a working of two figures, and an
-overview may not. Each rule's faults come back under that rule's own name: a
-fault is sent back once per rule, and one merged rule would keep a second answer
-a different rule would refuse.
+its own to say (`Instead`): a postmortem may name a working of two figures and say
+any other size in words, and an overview may do neither. Each rule's faults come
+back under that rule's own name: a fault is sent back once per rule, and one
+merged rule would keep a second answer a different rule would refuse.
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Collection, Iterable, Mapping
+from dataclasses import dataclass
 from itertools import pairwise
 from typing import Final
 
@@ -92,21 +93,30 @@ _A_FIGURE_IN_A_WORD: Final = re.compile(
 _A_PLACE_IN_A_FILE: Final = frozenset({"line", "lines"})
 
 
+@dataclass(frozen=True, kw_only=True)
+class Instead:
+    """What a writer is told to write instead: of a figure it wrote itself, and of
+    a name no figure has."""
+
+    of_a_figure: str
+    of_a_name: str
+
+
 def figure_faults(sentences: Collection[str],
                   figures: Mapping[str, Figure],
                   *,
-                  instead: str,
+                  instead: Instead,
                   revisions: frozenset[str] = frozenset(),
                   quoted: Collection[str] = frozenset()) -> dict[str, list[str]]:
     """Every figure the sentences write themselves, and every name they give
     that no figure has, under the name of the rule that found it - only the
-    rules that found something. `instead` is what each figure written is answered
-    with: what this writer is to write in its place."""
+    rules that found something. `instead` is what each is answered with: what this
+    writer is to write in its place."""
     found = {
-        "numbers_in_digits": numbers_in_digits(sentences, revisions, instead),
-        "figures_spelled_out": figures_spelled_out(sentences, instead),
-        "figures_said_in_a_word": figures_said_in_a_word(sentences, instead),
-        "figures_nobody_gave": figures_nobody_gave(sentences, figures, quoted)
+        "numbers_in_digits": numbers_in_digits(sentences, revisions, instead.of_a_figure),
+        "figures_spelled_out": figures_spelled_out(sentences, instead.of_a_figure),
+        "figures_said_in_a_word": figures_said_in_a_word(sentences, instead.of_a_figure),
+        "figures_nobody_gave": figures_nobody_gave(sentences, figures, quoted, instead.of_a_name)
     }
 
     return {rule: faults for rule, faults in found.items() if faults}
@@ -173,17 +183,17 @@ def figures_said_in_a_word(sentences: Iterable[str], instead: str) -> list[str]:
 
 def figures_nobody_gave(sentences: Iterable[str],
                         figures: Mapping[str, Figure],
-                        quoted: Collection[str]) -> list[str]:
-    """Each figure's name in the prose that names no figure the incident gave.
+                        quoted: Collection[str],
+                        instead: str) -> list[str]:
+    """Each figure's name in the prose that names no figure the incident gave, and
+    what to write `instead`.
 
     Written in, it would be a blank where a figure goes - and nothing here can
     know which figure it meant. Not a word the evidence itself holds in braces:
     that is the evidence's text, quoted, and is left as written.
     """
     return [
-        f"your answer names [{{{name}}}], which is no figure you were given - write a "
-        f"figure's name exactly as it is shown after the figure, or say the size "
-        f"with no number in it"
+        f"your answer names [{{{name}}}], which is no figure you were given - {instead}"
         for prose in sentences
         for name in names_in(prose)
         if name not in figures and name not in quoted

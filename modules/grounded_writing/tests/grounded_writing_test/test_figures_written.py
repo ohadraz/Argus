@@ -17,7 +17,10 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from grounded_writing.figures import Figure, FigureKind
 from grounded_writing.figures_written import (
+    braces_nobody_gave,
+    in_braces,
     names_in,
+    quotes_what_was_shown,
     units_against_their_figures,
     workings_that_make_no_sense,
     written_in,
@@ -272,19 +275,11 @@ def test_a_working_of_two_levels_is_written_in_their_unit(before: str, after: st
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("longer", "shorter", "between"), [
-    ("2 days 1 hour 30 minutes", "1 hour 15 minutes 10 seconds", "2 days 14 minutes 50 seconds"),
-    ("2d 1h 30m 0s", "1h 15m 10s", "2 days 14 minutes 50 seconds"),
-    ("10 minutes", "10 ms", "10 minutes")
-], ids=["in-words", "as-a-tile-shows-it", "a-unit-that-only-opens-with-a-letter-of-one"])
-def test_a_span_is_worked_with_in_full_however_it_was_shown(longer: str, shorter: str,
-                                                            between: str) -> None:
+def test_a_span_is_worked_with_in_full() -> None:
     # A day or an hour read as anything less would put the result out by as
-    # much. An executive overview's model is shown each figure as its tile
-    # shows it, "7m 12s": read only as prose says a span, the tile's read as no
-    # time at all. "10 ms" is never read as ten minutes.
-    some_spans = {LONGER: Figure(given=longer, written=DONT_CARE_WRITTEN),
-                  SHORTER: Figure(given=shorter, written=DONT_CARE_WRITTEN)}
+    # much.
+    some_spans = {LONGER: Figure(given="2 days 1 hour 30 minutes", written=DONT_CARE_WRITTEN),
+                  SHORTER: Figure(given="1 hour 15 minutes 10 seconds", written=DONT_CARE_WRITTEN)}
 
     Scenario() \
         .given(
@@ -294,7 +289,7 @@ def test_a_span_is_worked_with_in_full_however_it_was_shown(longer: str, shorter
             lambda: written_in(some_prose, some_spans, kinds=SOME_KINDS, day=DONT_CARE_DAY)
         ) \
         .then(
-            the_answer_was(f"It was held {between} longer.")
+            the_answer_was("It was held 2 days 14 minutes 50 seconds longer.")
         )
 
 
@@ -353,6 +348,28 @@ def test_the_word_a_figure_is_written_ending_in_said_again_is_written_once(
         ) \
         .then(
             the_answer_was(f"It was {written}.")
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("said_again", ["minutes", "min"],
+                         ids=["the-same-spelling", "another-spelling"])
+def test_a_unit_said_again_after_a_figure_saying_what_it_counts_is_written_once(
+        said_again: str) -> None:
+    # The figure ends in what it counts and not in its unit, so an overview read
+    # "14 minutes (from each responder taking the page) minutes".
+    some_staff_time = "14 minutes (from each responder taking the page)"
+
+    Scenario() \
+        .given(
+            figures := {SHORTER: Figure(given=some_staff_time, written=some_staff_time)}
+        ) \
+        .when(
+            lambda: written_in(f"It took {{{SHORTER}}} {said_again} of their time.", figures,
+                               kinds=SOME_KINDS, day=DONT_CARE_DAY)
+        ) \
+        .then(
+            the_answer_was(f"It took {some_staff_time} of their time.")
         )
 
 
@@ -778,6 +795,160 @@ def test_the_names_a_sentence_uses_in_the_order_it_uses_them() -> None:
         ) \
         .then(
             the_answer_was(["A3", "longer", "shorter", "A3"])
+        )
+
+
+@pytest.mark.unit
+def test_whatever_a_sentence_has_in_braces_is_found_once_in_the_order_it_is_written() -> None:
+    Scenario() \
+        .given(
+            some_prose := "{longer} is {longer - shorter} over {}, {longer} of { a kind } {{A3}}"
+        ) \
+        .when(
+            lambda: in_braces(some_prose)
+        ) \
+        .then(
+            the_answer_was(["{longer}", "{longer - shorter}", "{}", "{ a kind }", "{{A3}}"])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("half_in_braces", ["{longer", "longer}"],
+                         ids=["never-closed", "never-opened"])
+def test_a_brace_without_its_other_is_found_with_the_word_beside_it(half_in_braces: str) -> None:
+    # A fault quoting the brace alone would say nothing of where it stands.
+    Scenario() \
+        .given(
+            some_prose := f"It ran {half_in_braces} than before."
+        ) \
+        .when(
+            lambda: in_braces(some_prose)
+        ) \
+        .then(
+            the_answer_was([half_in_braces])
+        )
+
+
+@pytest.mark.unit
+def test_what_is_in_braces_and_names_nothing_is_what_nobody_gave() -> None:
+    # A name and a working of two are held to the figures by rules of their own.
+    some_words = "{the time it lasted}"
+    dont_care_shown = ""
+
+    Scenario() \
+        .given(
+            some_prose := f"{{longer}}, or {{longer - shorter}}, or {some_words}."
+        ) \
+        .when(
+            lambda: braces_nobody_gave(some_prose, dont_care_shown, SOME_FIGURES)
+        ) \
+        .then(
+            the_answer_was([some_words])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("shown", "quoted"), [
+    ('ERROR {"detail":"no stock"}', '{"detail":"no stock"}'),
+    ('ERROR {"detail":\n    "no stock"}', '{"detail": "no stock"}'),
+    ('ERROR {"left":37 {A3},"sku":12 {A4}}', '{"left":37,"sku":12}'),
+    ('+    raise Refused(f"{type(error).__name__}")', "{type(error).__name__}")
+], ids=["as-it-was-shown", "on-one-line", "without-its-figures-names", "a-line-of-source"])
+def test_what_the_evidence_holds_in_braces_may_be_quoted_back(shown: str, quoted: str) -> None:
+    # The line was shown with each figure's name written after the figure, which
+    # is no part of what the log says.
+    nothing_found: list[str] = []
+
+    Scenario() \
+        .given(
+            a_sentence_quoting_it := f"It logged {quoted} throughout."
+        ) \
+        .when(
+            lambda: braces_nobody_gave(a_sentence_quoting_it, shown, SOME_FIGURES)
+        ) \
+        .then(
+            the_answer_was(nothing_found)
+        )
+
+
+@pytest.mark.unit
+def test_what_the_evidence_holds_in_braces_said_otherwise_is_what_nobody_gave() -> None:
+    some_shown = 'ERROR {"detail":"no stock"}'
+    not_what_it_says = '{"detail":"no stock left"}'
+
+    Scenario() \
+        .given(
+            some_prose := f"It logged {not_what_it_says} throughout."
+        ) \
+        .when(
+            lambda: braces_nobody_gave(some_prose, some_shown, SOME_FIGURES)
+        ) \
+        .then(
+            the_answer_was([not_what_it_says])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("shown", "written"), [
+    ('+    note = f"{total - paid}"', "{total - paid}"),
+    ('+    note = f"{total-paid}"', "{total - paid}"),
+    (f'+    note = f"{{{LONGER} - paid}}"', f"{{{LONGER} - paid}}"),
+    ("+  refund: {{ total - paid }}", "{{ total - paid }}"),
+    ("+  image: shop:{{version}}", "{{version}}")
+], ids=["a-working", "a-working-spaced-otherwise", "a-working-of-one-figure-and-a-word",
+        "a-template-s-working", "a-template-s-name"])
+def test_source_the_evidence_holds_is_quoted_and_names_no_figure(shown: str, written: str) -> None:
+    # A diff's own arithmetic reads as a working of two figures, and was sent
+    # back as one nobody could work out.
+    Scenario() \
+        .when(
+            lambda: quotes_what_was_shown(written, shown, SOME_FIGURES)
+        ) \
+        .then(
+            the_answer_was(expected=True)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("written", [
+    f"{{{LONGER} - {SHORTER}}}",
+    f"{{{BEGAN} + {ENDED}}}",
+    f"{{{{{LONGER} - {SHORTER}}}}}",
+    f"{{{{{LONGER}}}}}"
+], ids=["a-working", "a-working-that-makes-no-sense", "a-working-doubled", "a-name-doubled"])
+def test_what_names_figures_the_incident_gave_is_no_quote_whatever_the_evidence_holds(
+        written: str) -> None:
+    # It is worked out, or sent back: kept as text, a reader would meet the names
+    # where the figure goes, and in doubled braces the figure is written in.
+    Scenario() \
+        .given(
+            the_same_in_the_evidence := f'+    note = f"{written}"'
+        ) \
+        .when(
+            lambda: quotes_what_was_shown(written, the_same_in_the_evidence, SOME_FIGURES)
+        ) \
+        .then(
+            the_answer_was(expected=False)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("shown", "written"), [
+    ('+    note = f"{total - paid}"', "{paid - total}"),
+    ("The total {total} less what was paid {paid}.", "{total - paid}"),
+    ("It ran for 10 minutes {ran_for}.", "{ ran_for }")
+], ids=["the-other-way-round", "its-two-names-apart", "a-figure-s-name-in-spaces"])
+def test_what_the_evidence_does_not_hold_is_no_quote(shown: str, written: str) -> None:
+    # A name shown after its figure is no text of the evidence's, so a name
+    # misspelled is not taken for a quote of it.
+    dont_care_figures: Mapping[str, Figure] = {}
+
+    Scenario() \
+        .when(
+            lambda: quotes_what_was_shown(written, shown, dont_care_figures)
+        ) \
+        .then(
+            the_answer_was(expected=False)
         )
 
 

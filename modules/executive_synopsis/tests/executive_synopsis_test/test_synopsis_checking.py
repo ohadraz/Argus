@@ -22,8 +22,8 @@ RESPONDER_COST = "responder_cost"
 
 SOME_FIGURES = {DURATION: "7m 12s", CUSTOMER_LOSS: "1,840.01 USD",
                 RESPONDERS: "3", ENGINEER_MINUTES: "14 min", RESPONDER_COST: "31.50 USD"}
-# The same figures as prose says them, which is what goes in. The duration ends
-# in its unit here and not on its tile, and the engineers' minutes the other way.
+# The same figures as prose says them, which is what goes in: the duration ending
+# in its unit, and the engineers' minutes in what they count, after theirs.
 SOME_FIGURES_SAID = {**SOME_FIGURES, DURATION: "7 minutes 12 seconds",
                      ENGINEER_MINUTES: "14 minutes (from the page until it was closed)"}
 
@@ -33,8 +33,12 @@ AN_OVERVIEW_NAMING_ALL = (
     f"{{{RESPONDER_COST}}}. Argus turned the flag off and opened a draft fix for review."
 )
 
-# How a fault offers a working of two figures, which an overview has none of.
+# How a fault offers what a postmortem may write and an overview may not: a
+# working of two figures, and a size said in words.
 A_WORKING_OFFERED = "a working"
+A_SIZE_IN_WORDS_OFFERED = "no number in it"
+# What an overview is told to do with a size it has no figure for.
+LEAVE_IT_OUT = "size out"
 
 
 @pytest.mark.unit
@@ -50,8 +54,6 @@ def test_an_overview_naming_what_it_must_and_writing_no_figure_is_kept() -> None
 
 @pytest.mark.unit
 def test_a_figure_the_overview_writes_itself_is_refused_by_the_postmortems_rule() -> None:
-    # And never answered with a working: a model told it may name one would name
-    # what the next check refuses.
     some_number = 7
 
     Scenario() \
@@ -63,9 +65,32 @@ def test_a_figure_the_overview_writes_itself_is_refused_by_the_postmortems_rule(
                 SOME_FIGURES, said=SOME_FIGURES_SAID)
         ) \
         .then(
+            _refused_by_quoting("numbers_in_digits", f"[{some_number}]")
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("rule, sentence", [
+    ("numbers_in_digits", "It failed for 7 minutes."),
+    ("figures_spelled_out", "It lost one thousand two hundred dollars."),
+    ("figures_said_in_a_word", "Errors tripled."),
+    ("figures_nobody_gave", "Requests failed at {peak}."),
+    ("braces_around_no_name", f"Takings fell by {{{CUSTOMER_LOSS} / {DURATION}}}.")
+], ids=["in-digits", "spelled-out", "in-a-word", "a-name-nobody-gave", "a-working"])
+def test_no_fault_on_a_figure_offers_what_the_ask_forbids(rule: str, sentence: str) -> None:
+    # Told it might name a working, a model would name what the next check
+    # refuses; told it might say "several minutes", it would write what its own
+    # ask bars, and nothing would send that back.
+    Scenario() \
+        .when(
+            lambda: overview_faults(f"{AN_OVERVIEW_NAMING_ALL} {sentence}", SOME_FIGURES,
+                                    said=SOME_FIGURES_SAID)
+        ) \
+        .then(
             all_of(
-                _refused_by_quoting("numbers_in_digits", f"[{some_number}]"),
-                _never_saying(A_WORKING_OFFERED)
+                _refused_by_quoting(rule, LEAVE_IT_OUT),
+                _never_saying(A_WORKING_OFFERED),
+                _never_saying(A_SIZE_IN_WORDS_OFFERED)
             )
         )
 
@@ -136,7 +161,7 @@ def test_a_required_figure_named_only_in_a_working_is_refused_as_unnamed_too() -
 @pytest.mark.parametrize("misread", [
     f"{{{DURATION}}} hours",
     f"{{{ENGINEER_MINUTES}}} hours"
-], ids=["by-the-unit-prose-says-it-in", "by-the-unit-its-tile-says-it-in"])
+], ids=["a-figure-ending-in-its-unit", "a-figure-ending-in-what-it-counts"])
 def test_another_unit_said_after_a_figure_is_refused(misread: str) -> None:
     # Written in, "{duration} hours" reads "7 minutes 12 seconds hours".
     Scenario() \
@@ -152,9 +177,11 @@ def test_another_unit_said_after_a_figure_is_refused(misread: str) -> None:
 @pytest.mark.unit
 @pytest.mark.parametrize("said_after", [
     f"{{{DURATION}}} seconds",
+    f"{{{ENGINEER_MINUTES}}} minutes",
     f"{{{RESPONDERS}}} people",
     f"{{{CUSTOMER_LOSS}}} in takings"
-], ids=["its-own-unit-again", "what-it-counts", "a-word-of-the-sentence"])
+], ids=["its-own-unit-again", "its-own-unit-after-what-it-counts", "what-it-counts",
+        "a-word-of-the-sentence"])
 def test_a_word_after_a_figure_that_misreads_nothing_is_not_refused(said_after: str) -> None:
     Scenario() \
         .when(

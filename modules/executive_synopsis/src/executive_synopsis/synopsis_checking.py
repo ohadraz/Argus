@@ -27,7 +27,9 @@ from typing import Final
 from grounded_writing import (
     A_FIGURE_NAME,
     Figure,
+    Instead,
     figure_faults,
+    in_braces,
     units_against_their_figures,
 )
 
@@ -41,14 +43,14 @@ _WE: Final = re.compile(r"\b(?:[Ww]e|[Oo]ur(?:s|selves)?|[Uu]s)\b")
 # Resolution list quotes whoever ended the incident - their "we" is theirs.
 _QUOTED: Final = re.compile("\"[^\"]*\"|“[^”]*”")
 
-# Whatever stands in braces, however many; and where a brace has no other, the
-# word it is written against, so that a fault can quote more than the brace.
-_IN_BRACES: Final = re.compile(r"\{+[^{}]*\}+|\{+[^{}\s]*|[^{}\s]*\}+")
-
-# What an overview is told to write where it wrote a figure itself.
-_NAME_ONE_FIGURE: Final = (
-    "write a figure the incident gave as the name shown after it, braces and all, "
-    "and say any other size with no number in it (\"most requests\", \"several minutes\")"
+# What an overview is told to write instead of a figure it wrote itself, and of a
+# name no figure has. No other way to say a size, as a postmortem is given: its ask
+# bars a word that sizes a figure (`NO_SIZE_IN_WORDS`), so there is none.
+_NAME_ONE_FIGURE: Final = Instead(
+    of_a_figure="write a figure the incident gave as the name shown after it, braces and "
+                "all, and leave any other size out",
+    of_a_name="write a figure's name exactly as it is shown after the figure, or leave the "
+              "size out"
 )
 
 
@@ -69,17 +71,16 @@ def overview_faults(overview: str,
                            for name, written in figures.items()},
                           instead=_NAME_ONE_FIGURE)
 
-    in_braces = [f"your overview writes [{written}] - only one figure's name goes in braces, "
-                 f"exactly as it is shown after the figure: name one figure, or say the size "
-                 f"with no number in it"
-                 for written in dict.fromkeys(_IN_BRACES.findall(overview))
-                 if A_FIGURE_NAME.fullmatch(written) is None]
-    if in_braces:
-        found["braces_around_no_name"] = in_braces
+    no_name = [f"your overview writes [{written}] - only one figure's name goes in braces, "
+               f"exactly as it is shown after the figure: name one figure, or leave the size out"
+               for written in in_braces(overview)
+               if A_FIGURE_NAME.fullmatch(written) is None]
+    if no_name:
+        found["braces_around_no_name"] = no_name
 
     misread = [f"your overview writes [{written}], but the synopsis writes that figure in "
                f"with its unit - write the name alone"
-               for written in _units_misread(overview, figures, said)]
+               for written in _units_misread(overview, said)]
     if misread:
         found["units_against_their_figures"] = misread
 
@@ -97,21 +98,14 @@ def overview_faults(overview: str,
     return found
 
 
-def _units_misread(overview: str,
-                   figures: Mapping[str, str],
-                   said: Mapping[str, str]) -> list[str]:
+def _units_misread(overview: str, said: Mapping[str, str]) -> list[str]:
     """Each figure's name the overview follows with another unit of what the
     figure measures: "{duration} hours" would go out as "7 minutes 12 seconds hours".
 
-    Read against both ways a figure is written, since either may be the one that
-    ends in its unit: "7m 12s" ends in none and "7 minutes 12 seconds" does, where
-    "14 min" does and what prose says of those minutes ends in what they count.
-    """
-    return list(dict.fromkeys(
-        written
-        for way in (said, figures)
-        for written, _ in units_against_their_figures(
-            overview,
-            {name: Figure(given=figure, written=figure) for name, figure in way.items()},
-            kinds={},
-            day=None)))
+    Read against the figure as prose says it, which is what goes in: its tile's "7m
+    12s" ends in no unit."""
+    return [written for written, _ in units_against_their_figures(
+        overview,
+        {name: Figure(given=figure, written=figure) for name, figure in said.items()},
+        kinds={},
+        day=None)]

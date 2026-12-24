@@ -1093,6 +1093,121 @@ def test_braces_the_evidence_quotes_are_accepted_as_its_text() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("in_braces", [
+    "{duration * responders}",
+    "{(duration + responders) / A3}",
+    "{duration + responders + A3}",
+    "{ duration }",
+    "{duration:minutes}",
+    "{duration in minutes}",
+    "{{duration}}",
+    "{duration",
+    "{the time it lasted}",
+    "{}"
+], ids=["an-operation-nobody-works-out", "a-working-in-brackets", "a-working-of-three",
+        "a-name-in-spaces", "a-name-and-a-format", "a-name-and-words", "braces-doubled",
+        "never-closed", "words", "nothing"])
+def test_braces_around_neither_a_name_nor_a_working_of_two_are_named(in_braces: str) -> None:
+    # Nothing can be written in for any of them, so each would go out as the model
+    # wrote it.
+    Scenario() \
+        .given(
+            an_answer_with_stray_braces := _an_answer(
+                cause_in_plain_words=f"it came to {in_braces}")
+        ) \
+        .when(
+            lambda: faults_in(an_answer_with_stray_braces,
+                              given=_given_figures("A3", "duration", "responders"))
+        ) \
+        .then(
+            all_of(
+                _named(f"[{in_braces}]"),
+                _found(1)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_stray_braces_are_answered_with_a_name_a_working_or_the_evidence_s_own() -> None:
+    Scenario() \
+        .given(
+            an_answer_with_stray_braces := _an_answer(cause_in_plain_words="it came to {}")
+        ) \
+        .when(
+            lambda: faults_in(an_answer_with_stray_braces, given=SOME_GIVEN)
+        ) \
+        .then(
+            _named("only one figure's name, exactly as it is shown after the figure, or a working "
+                   "of two such names ({a - b}, {a / b}) goes in braces, unless you quote the "
+                   "evidence's own exactly")
+        )
+
+
+@pytest.mark.unit
+def test_what_the_model_was_shown_in_braces_is_accepted_quoted_back() -> None:
+    some_logged = '{"detail":"no stock"}'
+
+    Scenario() \
+        .given(
+            an_answer_quoting_a_log_line := _an_answer(
+                cause_in_plain_words=f"the service answered {some_logged}")
+        ) \
+        .when(
+            lambda: faults_in(an_answer_quoting_a_log_line,
+                              given=SOME_GIVEN.model_copy(update={"shown": f"ERROR {some_logged}"}))
+        ) \
+        .then(
+            _found_nothing_wrong()
+        )
+
+
+@pytest.mark.unit
+def test_a_working_the_evidence_holds_as_text_is_accepted_quoted_back() -> None:
+    # A diff's arithmetic reads as a working of two figures. Neither is one the
+    # incident gave, so there is nothing to work out: it is the evidence's text.
+    some_source = "{total - paid}"
+
+    Scenario() \
+        .given(
+            an_answer_quoting_a_diff := _an_answer(
+                cause_in_plain_words=f"the refund was written as '{some_source}'")
+        ) \
+        .when(
+            lambda: faults_in(an_answer_quoting_a_diff, given=SOME_GIVEN.model_copy(update={
+                "quoted": frozenset({"total", "paid"}),
+                "shown": f'+    note = f"{some_source}"'}))
+        ) \
+        .then(
+            _found_nothing_wrong()
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("written", ["{began + argus_stopped}", "{{began}}"],
+                         ids=["a-working-that-makes-no-sense", "a-name-doubled"])
+def test_figures_the_incident_gave_are_held_to_the_rules_whatever_the_evidence_holds(
+        written: str) -> None:
+    # Two instants have no sum, and a source file that adds two names spelled the
+    # same gives them none.
+    Scenario() \
+        .given(
+            an_answer_naming_given_figures := _an_answer(
+                cause_in_plain_words=f"it ended at {written}")
+        ) \
+        .when(
+            lambda: faults_in(an_answer_naming_given_figures,
+                              given=_given_figures("began", "argus_stopped").model_copy(
+                                  update={"shown": f'+    note = f"{written}"'}))
+        ) \
+        .then(
+            all_of(
+                _named(f"[{written}]"),
+                _found(1)
+            )
+        )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("before", ["between", "from", "Between"])
 def test_a_range_figure_after_a_word_that_opens_a_range_is_named(before: str) -> None:
     # A range is written in whole, so "between {G}" reads "between 21:41–22:01".

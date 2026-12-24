@@ -6,14 +6,15 @@ name, because a fault is sent back once per rule: one merged rule would keep a
 second answer that a different rule would refuse.
 
 What a writer is to write instead is its own to say, and is handed in: a
-postmortem may name a working of two figures, and an overview may not.
+postmortem may name a working of two figures and say any other size in words,
+and an overview may do neither.
 """
 
 from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario
-from grounded_writing.figure_rules import figure_faults
+from grounded_writing.figure_rules import Instead, figure_faults
 from grounded_writing.figures import Figure
 
 SOME_FIGURE_NAME = "duration"
@@ -25,9 +26,10 @@ DONT_CARE_FIGURES: dict[str, Figure] = {}
 
 SOME_REVISION = "1234567890abcdef"
 
-# What a writer is told to write in a figure's place, in words of its own.
-SOME_ADVICE = "name the figure"
-DONT_CARE_ADVICE = "dont care"
+# What a writer is told to write instead, in words of its own: of a figure it
+# wrote itself, and of a name no figure has.
+SOME_ADVICE = Instead(of_a_figure="name the figure", of_a_name="name it as it is shown")
+DONT_CARE_ADVICE = Instead(of_a_figure="dont care", of_a_name="dont care")
 
 
 @pytest.mark.unit
@@ -100,7 +102,7 @@ def test_a_figure_refused_is_answered_with_what_its_writer_is_to_write_instead(
             lambda: figure_faults([sentence], DONT_CARE_FIGURES, instead=SOME_ADVICE)
         ) \
         .then(
-            _refused_by_quoting(rule, f" - {SOME_ADVICE}")
+            _refused_by_quoting(rule, f" - {SOME_ADVICE.of_a_figure}")
         )
 
 
@@ -144,6 +146,21 @@ def test_a_name_no_figure_has_is_refused_by_its_rule() -> None:
         ) \
         .then(
             _refused_by_quoting("figures_nobody_gave", f"[{some_name_no_figure_has}]")
+        )
+
+
+@pytest.mark.unit
+def test_a_name_no_figure_has_is_answered_with_what_its_writer_is_to_write_instead() -> None:
+    # An overview was told to say the size in words, which its ask forbids.
+    some_name_no_figure_has = "{customer_loss}"
+
+    Scenario() \
+        .when(
+            lambda: figure_faults([f"The shop lost {some_name_no_figure_has}."], SOME_FIGURES,
+                                  instead=SOME_ADVICE)
+        ) \
+        .then(
+            _refused_by_quoting("figures_nobody_gave", f" - {SOME_ADVICE.of_a_name}")
         )
 
 

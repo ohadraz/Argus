@@ -57,10 +57,12 @@ from grounded_writing import (
     A_FIGURE_NAME,
     AROUND_A_WORD,
     Figure,
+    braces_nobody_gave,
     figures_nobody_gave,
     figures_said_in_a_word,
     figures_spelled_out,
     numbers_in_digits,
+    quotes_what_was_shown,
     units_against_their_figures,
     workings_that_make_no_sense,
 )
@@ -129,6 +131,11 @@ _STATE_IT_BY_ITS_NAME: Final = (
     "write a figure the incident gave as the name shown after it, braces and all, "
     "or a working of two such names ({a - b}, {a / b}), and say any other size with "
     "no number in it (\"most requests\", \"several minutes\")"
+)
+# And what a name no figure has is answered with.
+_NAME_IT_AS_SHOWN: Final = (
+    "write a figure's name exactly as it is shown after the figure, or say the size with no "
+    "number in it"
 )
 
 # One unit of time, named with its article before "of": "first logged in the
@@ -265,10 +272,15 @@ class Given(BaseModel):
     # grounding judge reads beside a citation, as the page says a row by what
     # it is.
     headings: dict[str, str] = {}
-    # Each word in braces the evidence holds as its own text and no figure is
-    # named - a format string a candidate or a diff quotes, '{amount_cents}'.
-    # Quoted back, it is the evidence, and nothing is to be written in for it.
+    # Each word in braces the incident's own text holds, wherever the model was
+    # shown it, and no figure is named - a format string a candidate or a diff
+    # quotes, '{amount_cents}', or a host in the alert's title. Quoted back, it is
+    # the incident's, and nothing is to be written in for it.
     quoted: frozenset[str] = frozenset()
+    # Everything the model was handed to write from, as it read it. What it has in
+    # braces that is no figure's name - a log line's JSON, a rule's labels - may be
+    # quoted back.
+    shown: str = ""
 
 
 def faults_in(answer: SubmittedPostmortem,
@@ -315,6 +327,7 @@ def faults_by_check(answer: SubmittedPostmortem,
         partial(_figures_spelled_out, answer),
         partial(_figures_said_in_a_word, answer),
         partial(_figures_nobody_gave, answer, given),
+        partial(_braces_nobody_gave, answer, given),
         partial(_ranges_after_an_opening_or_a_moment, answer, given),
         partial(_spans_called_one_unit_of_time, answer, given),
         partial(_workings_that_make_no_sense, answer, given),
@@ -981,20 +994,36 @@ def _figures_said_in_a_word(answer: SubmittedPostmortem) -> list[str]:
 def _figures_nobody_gave(answer: SubmittedPostmortem, given: Given) -> list[str]:
     """Each figure's name in the prose that names no figure the incident gave
     (`figures_nobody_gave`)."""
-    return figures_nobody_gave(answer.sentences(), given.figures, given.quoted)
+    return figures_nobody_gave(answer.sentences(), given.figures, given.quoted,
+                               _NAME_IT_AS_SHOWN)
+
+
+def _braces_nobody_gave(answer: SubmittedPostmortem, given: Given) -> list[str]:
+    """Whatever the prose has in braces that is no figure's name, no working of
+    two and nothing the model was shown in them (`braces_nobody_gave`)."""
+    return [
+        f"your answer writes [{written}] - only one figure's name, exactly as it is shown "
+        f"after the figure, or a working of two such names ({{a - b}}, {{a / b}}) goes in "
+        f"braces, unless you quote the evidence's own exactly: name a figure, or say the "
+        f"size with no number in it"
+        for prose in answer.sentences()
+        for written in braces_nobody_gave(prose, given.shown, given.figures)
+    ]
 
 
 def _workings_that_make_no_sense(answer: SubmittedPostmortem, given: Given) -> list[str]:
     """Each working the prose asks for that works out to nothing, with why.
 
     Left in, it would reach the page in braces: nothing can be written in for
-    a sum of two instants, or for a span below nothing.
+    a sum of two instants, or for a span below nothing. Not a line of source
+    quoted back, `{total - paid}`: that is the evidence's text.
     """
     return [
         f"your answer asks for [{written}], but {why}; or name one figure"
         for prose in answer.sentences()
         for written, why in workings_that_make_no_sense(prose, given.figures,
                                                         kinds=MEASURED_FIGURE_KINDS)
+        if not quotes_what_was_shown(written, given.shown, given.figures)
     ]
 
 

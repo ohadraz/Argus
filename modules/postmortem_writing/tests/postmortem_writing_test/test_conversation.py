@@ -95,12 +95,14 @@ from postmortem_writing.conversation import (
     AskingStopped,
     answer_worth_writing,
 )
+from postmortem_writing.evidence import IncidentEvidence
 from postmortem_writing.log_groups import grouped
 from postmortem_writing.ordering import ORDER_FIELD
 
 from postmortem_writing_test.framework.assertions import built_with
 from postmortem_writing_test.framework.builders import (
     ONSET,
+    RECOVERED_AT,
     AGrounding,
     a_candidate,
     a_grounding_flagging,
@@ -133,6 +135,9 @@ A_LINE_INSIDE_THE_GAP = f"{to_iso(ONSET + timedelta(minutes=4))} WARN io-shop: d
 # What a shop's integrity check reports, in its own words: one figure, which
 # the incident then gives the name A1.
 SOME_FINDING = "The widest total is short by 1,297.31."
+
+# A name in braces that somebody wrote about the incident, and no figure has.
+A_NAME_IN_THE_INCIDENT_S_WORDS = "{host}"
 
 # A claim no row of the record supports, in a root cause that is otherwise
 # fine, the root cause corrected, and why the judge says the claim is not.
@@ -1722,6 +1727,180 @@ def test_braces_the_evidence_itself_quotes_are_kept_as_written() -> None:
                 _was_asked(asks, times=1),
                 _answered_with(CAUSE_IN_PLAIN_WORDS_FIELD,
                                f"The new revision writes {some_format}."),
+                _found_no_fault()
+            )
+        )
+
+
+@pytest.mark.unit
+def test_braces_the_brief_holds_outside_the_evidence_are_kept_as_written() -> None:
+    # The alert's title is in the brief and is no labelled piece of evidence: what
+    # may be quoted back is everything the model was shown.
+    asks: Kept[Transcript] = Kept()
+    some_labels = '{route="/pay"}'
+
+    Scenario() \
+        .given(
+            a_model_quoting_the_alert := a_model_answering_in_turn(
+                an_answer(symptom=f"The alert named {some_labels}."), recording_into=asks)
+        ) \
+        .when(
+            lambda: answer_worth_writing(
+                a_model_quoting_the_alert,
+                an_evidence_bundle(alert_title=f"Requests failing at {some_labels}"),
+                a_measured_incident(),
+                **asked_as_usual())
+        ) \
+        .then(
+            all_of(
+                _was_asked(asks, times=1),
+                _answered_with(SYMPTOM_FIELD, f"The alert named {some_labels}."),
+                _found_no_fault()
+            )
+        )
+
+
+@pytest.mark.unit
+def test_braces_that_name_no_figure_and_quote_nothing_are_sent_back() -> None:
+    # Nothing would be written in for them, and they went out as they stood.
+    asks: Kept[Transcript] = Kept()
+    some_stray_braces = "{ duration }"
+
+    Scenario() \
+        .given(
+            a_model := a_model_answering_in_turn(
+                an_answer(symptom=f"Checkout failed for {some_stray_braces}."),
+                an_answer(), recording_into=asks)
+        ) \
+        .when(
+            lambda: answer_worth_writing(a_model, an_evidence_bundle(), a_measured_incident(),
+                                         **asked_as_usual())
+        ) \
+        .then(
+            all_of(
+                _was_asked(asks, times=2),
+                _the_correction_named(asks, f"[{some_stray_braces}]"),
+                _found_no_fault()
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_working_the_evidence_holds_as_text_is_kept_as_written() -> None:
+    # Sent back, it cost a second answer - and written again, a cross beside the
+    # analysis, for a line of the diff quoted as it is.
+    asks: Kept[Transcript] = Kept()
+    some_source = "'{total - paid}'"
+
+    Scenario() \
+        .given(
+            a_model_quoting_the_evidence := a_model_answering_in_turn(
+                an_answer(cause_in_plain_words=f"The new revision writes {some_source}."),
+                recording_into=asks)
+        ) \
+        .when(
+            lambda: answer_worth_writing(
+                a_model_quoting_the_evidence,
+                an_evidence_bundle(candidates=[
+                    a_candidate(f"The refund became the text {some_source}.")]),
+                a_measured_incident(),
+                **asked_as_usual())
+        ) \
+        .then(
+            all_of(
+                _was_asked(asks, times=1),
+                _answered_with(CAUSE_IN_PLAIN_WORDS_FIELD,
+                               f"The new revision writes {some_source}."),
+                _found_no_fault()
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_working_of_two_given_figures_is_worked_out_though_the_evidence_holds_its_text() -> None:
+    # The incident gave both, so the reader is owed the figure and not the names.
+    some_working = "{back_to_normal - began}"
+    ran_for = said_as_a_span(RECOVERED_AT - ONSET)
+
+    Scenario() \
+        .given(
+            a_model := a_model_answering_in_turn(
+                an_answer(cause_in_plain_words=f"It took {some_working}."))
+        ) \
+        .when(
+            lambda: answer_worth_writing(
+                a_model,
+                an_evidence_bundle(candidates=[
+                    a_candidate(f"The report became the text '{some_working}'.")]),
+                a_measured_incident(),
+                **asked_as_usual())
+        ) \
+        .then(
+            all_of(
+                _answered_with(CAUSE_IN_PLAIN_WORDS_FIELD, f"It took {ran_for}."),
+                _found_no_fault()
+            )
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("some_evidence", [
+    an_evidence_bundle(alert_title=f"Checkout failing on {A_NAME_IN_THE_INCIDENT_S_WORDS}"),
+    an_evidence_bundle(leads=[a_lead(f"look at {A_NAME_IN_THE_INCIDENT_S_WORDS} first")])
+], ids=["in-the-alert-s-title", "in-what-a-person-wrote"])
+def test_a_name_in_braces_the_incident_s_own_words_hold_is_kept_as_written(
+        some_evidence: IncidentEvidence) -> None:
+    # Neither is a labelled piece of evidence, and both are shown: quoted back, the
+    # name was sent back as a figure nobody gave.
+    asks: Kept[Transcript] = Kept()
+    a_sentence_quoting_it = f"The host was {A_NAME_IN_THE_INCIDENT_S_WORDS}."
+
+    Scenario() \
+        .given(
+            a_model := a_model_answering_in_turn(
+                an_answer(cause_in_plain_words=a_sentence_quoting_it,
+                          lead_effects={"L1": DONT_CARE_WORDS} if some_evidence.leads else None),
+                recording_into=asks)
+        ) \
+        .when(
+            lambda: answer_worth_writing(a_model, some_evidence, a_measured_incident(),
+                                         **asked_as_usual())
+        ) \
+        .then(
+            all_of(
+                _was_asked(asks, times=1),
+                _answered_with(CAUSE_IN_PLAIN_WORDS_FIELD, a_sentence_quoting_it),
+                _found_no_fault()
+            )
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("some_evidence", "a_name_nobody_gave"), [
+    (an_evidence_bundle(alert_title=f"Checkout failing on {A_NAME_IN_THE_INCIDENT_S_WORDS}"),
+     "{duratoin}"),
+    (an_evidence_bundle(rule=f"checkout on {A_NAME_IN_THE_INCIDENT_S_WORDS}"),
+     A_NAME_IN_THE_INCIDENT_S_WORDS)
+], ids=["a-figure-s-name-mistyped", "a-name-the-model-was-never-shown"])
+def test_a_name_in_braces_the_model_read_nowhere_in_the_incident_is_sent_back(
+        some_evidence: IncidentEvidence, a_name_nobody_gave: str) -> None:
+    # The rule's own name is on the record and not in the brief, so it is no quote.
+    asks: Kept[Transcript] = Kept()
+
+    Scenario() \
+        .given(
+            a_model := a_model_answering_in_turn(
+                an_answer(cause_in_plain_words=f"It took {a_name_nobody_gave}."),
+                an_answer(), recording_into=asks)
+        ) \
+        .when(
+            lambda: answer_worth_writing(a_model, some_evidence, a_measured_incident(),
+                                         **asked_as_usual())
+        ) \
+        .then(
+            all_of(
+                _was_asked(asks, times=2),
+                _the_correction_named(asks, f"your answer names [{a_name_nobody_gave}]"),
                 _found_no_fault()
             )
         )

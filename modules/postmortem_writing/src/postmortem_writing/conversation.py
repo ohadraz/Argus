@@ -211,12 +211,13 @@ def answer_worth_writing(llm: LLMClient,
     # And as the summary's paragraph says them, which the two sentences it
     # carries are written with.
     off_the_page = the_day_said_off_the_page(evidence, measured)
-    given = _what_was_given(evidence, measured, figures).model_copy(update={
+    given = _what_was_given(evidence, measured, figures,
+                            shown=_what_was_shown(asked)).model_copy(update={
         "serving_as_before_asked": LOGS_SHOW_SERVING_AS_BEFORE_FIELD in submit.required,
         "stops_the_harm_asked": STOPS_THE_HARM_FIELD in submit.required,
         "why_it_did_not_help_asked": WHY_IT_DID_NOT_HELP_FIELD in submit.required,
         "cause_asked": cause_asked})
-    grounding = _the_grounding(grounding_for, judge, asked, given, evidence.incident_id)
+    grounding = _the_grounding(grounding_for, judge, given, evidence.incident_id)
     # The answer read last and its faults, kept if the asking stops: none
     # before the first turn comes back.
     so_far: tuple[SubmittedPostmortem, list[str]] = (SubmittedPostmortem(), [])
@@ -335,14 +336,18 @@ class _Reading(NamedTuple):
     shown: dict[str, str]
 
 
-def _the_grounding(grounding_for: GroundingFor, judge: LLMClient, asked: Transcript,
-                   given: Given, incident_id: str) -> Flagging:
+def _what_was_shown(asked: Transcript) -> str:
+    """The brief as the model reads it, whole: what its answer is judged against,
+    and what it may quote."""
+    return "\n".join(exchange.text for exchange in asked if isinstance(exchange, Ask))
+
+
+def _the_grounding(grounding_for: GroundingFor, judge: LLMClient, given: Given,
+                   incident_id: str) -> Flagging:
     """The grounding judge as the write-up's attempts call on it: once an
     answer the checks passed, with its flags as faults - or, on the answer
     kept, its doubts, for the review."""
-    record = "\n".join(exchange.text for exchange in asked if isinstance(exchange, Ask))
-
-    return grounding_for(judge, record, given.labels | given.timeline_rows, WRITE_UP_SCOPE,
+    return grounding_for(judge, given.shown, given.labels | given.timeline_rows, WRITE_UP_SCOPE,
                          incident_id, logger=logger, logged_as="postmortem claim not grounded")
 
 
@@ -396,14 +401,17 @@ def _with_its_chain_in_order(llm: LLMClient,
 
 def _what_was_given(evidence: IncidentEvidence,
                     measured: Measurements,
-                    figures: dict[str, Figure]) -> Given:
+                    figures: dict[str, Figure],
+                    *,
+                    shown: str) -> Given:
     """What the answer is held to: the labels it could cite and which of them
     are hypotheses, the items already on the record, the revisions the incident
     read and the one the deploy that set it off went to, the figures it may
     name, each file shown as it ran - named by its first line, its path at
     its revision - each line outside Code-Fix's patch, under its label, each
-    change only the walk read, under its label with the flag it switched, and
-    each word the evidence holds in braces that names no figure.
+    change only the walk read, under its label with the flag it switched,
+    everything it was `shown`, and each word the incident's own text has there in
+    braces that names no figure.
 
     Not a walk-alone change whose flag a candidate blamed - its subject, or a
     flag its words name: the walk turns back only a flag a candidate named, so a
@@ -445,10 +453,25 @@ def _what_was_given(evidence: IncidentEvidence,
                        for label, entry in zip(labels_of_the_narration(evidence.timeline),
                                                evidence.timeline, strict=True)},
         headings=the_headings_of(evidence, measured),
-        quoted=frozenset(name for cited in the_evidence_labelled(evidence, measured)
-                         for name in names_in(cited.text)
-                         if name not in figures)
+        quoted=_the_incident_s_own_names(evidence, measured, shown) - figures.keys(),
+        shown=shown
     )
+
+
+def _the_incident_s_own_names(evidence: IncidentEvidence,
+                              measured: Measurements,
+                              shown: str) -> frozenset[str]:
+    """Each name in braces the model was shown that the incident's own text has
+    there: a labelled piece of evidence, the alert's title, what a person wrote.
+
+    Read from the whole record of it, and not from the brief alone: a name the
+    brief gave as its own - in an instruction, or after a figure - would let a
+    figure this run never measured go out as text. And only a name it was shown:
+    one held by the record alone is no quote."""
+    of_the_incident = {name for record in (evidence, measured)
+                       for name in names_in(record.model_dump_json())}
+
+    return frozenset(of_the_incident.intersection(names_in(shown)))
 
 
 def _the_deploy_s_revision(change: CitedChange | None) -> str | None:

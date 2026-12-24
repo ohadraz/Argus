@@ -17,6 +17,7 @@ writer has judged for where a sentence sits (`the_judge_brief`).
 from __future__ import annotations
 
 from grounded_writing.figure_rules import (
+    Instead,
     figure_faults,
     figures_nobody_gave,
     figures_said_in_a_word,
@@ -35,7 +36,10 @@ from grounded_writing.figures import (
 )
 from grounded_writing.figures_written import (
     A_FIGURE_NAME,
+    braces_nobody_gave,
+    in_braces,
     names_in,
+    quotes_what_was_shown,
     units_against_their_figures,
     workings_that_make_no_sense,
     written_in,
@@ -60,18 +64,22 @@ __all__ = [
     "Flagging",
     "Grounding",
     "GroundingFor",
+    "Instead",
     "as_a_reader_says",
+    "braces_nobody_gave",
     "faults_of",
     "figure_faults",
     "figures_nobody_gave",
     "figures_said_in_a_word",
     "figures_spelled_out",
     "flags_on",
+    "in_braces",
     "is_a_figure",
     "is_an_instant",
     "kind_of",
     "names_in",
     "numbers_in_digits",
+    "quotes_what_was_shown",
     "said_with_its_day",
     "the_judge_brief",
     "the_pull_request_named",

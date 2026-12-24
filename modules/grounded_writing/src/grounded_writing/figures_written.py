@@ -17,8 +17,9 @@ an instant worked out is said against (`day`): neither is defaulted, so a writer
 that has none says so.
 
 Before anything is written in, a sentence's namings are held to what can be:
-a unit said after a figure that misreads its scale, and a working that works
-out to nothing, are sent back to the model rather than written.
+a unit said after a figure that misreads its scale, a working that works out to
+nothing, and anything in braces that is neither a name nor a working, are sent
+back to the model rather than written.
 """
 
 from __future__ import annotations
@@ -49,6 +50,22 @@ _A_WORKING: Final = re.compile(rf"\{{\s*({_A_NAME})\s*([-+/])\s*({_A_NAME})\s*\}
 # Either, in the order a sentence writes them: a name alone in group 1, or a
 # working's two names in groups 2 and 4.
 _A_NAMING: Final = re.compile(f"{A_FIGURE_NAME.pattern}|{_A_WORKING.pattern}")
+
+# A figure's name where a writer is shown it, after the figure - and not one the
+# evidence has in braces of its own, doubled, as a template does: `{{version}}`.
+_A_NAME_SHOWN: Final = re.compile(
+    rf"(?<!\{{){A_FIGURE_NAME.pattern}|{A_FIGURE_NAME.pattern}(?!\}})"
+)
+
+# Whatever a sentence has in braces: a naming; anything else between them, however
+# many; and where a brace has no other, the word it is written against, so that a
+# fault can quote more than the brace.
+_IN_BRACES: Final = re.compile(
+    rf"{_A_NAMING.pattern}"
+    r"|\{+[^{}]*\}+"
+    r"|\{+\s*[^{}\s]*"
+    r"|(?:[^{}\s]+\s*)?\}+"
+)
 
 
 class _Measure(StrEnum):
@@ -84,6 +101,10 @@ _UNITS: Final = {
         ("times", _Measure.RATIO, ("times",)))
     for spelling in spellings
 }
+
+# What a figure says in brackets after its unit: what it counts, "14 minutes (from
+# each responder taking the page until the page was closed)".
+_WHAT_IT_COUNTS: Final = re.compile(r"\s*\([^()]*\)$")
 
 # The longest spelling first, so "percentage points" is not read as "points".
 _SPELLINGS_LONGEST_FIRST: Final = sorted(_UNITS, key=len, reverse=True)
@@ -170,14 +191,9 @@ _WORKINGS: Final[dict[tuple[FigureKind, str, FigureKind],
 _A_LEVEL_SHOWN: Final = re.compile(r"^(?P<number>[-+]?(?:[\d.]+|Inf|NaN))(?P<unit>.*)$")
 _PERCENT_SHOWN: Final = "%"
 
-# A span, a count and its unit at a time: as `said_as_a_span` says one ("7
-# minutes 12 seconds"), and as a tile shows one ("7m 12s") - which is what an
-# executive overview's model is shown, and a working it names is worked out
-# from. Read the one way only, the tile's read nothing and came out as no time
-# at all. A letter only where the tile writes it, against its number, so "10
-# ms" is never read as ten minutes.
-_A_COUNT_OF_A_UNIT: Final = re.compile(r"(\d+)(?: (day|hour|minute|second)s?|([dhms]))\b")
-_A_UNIT_S_LETTER: Final = {"d": "day", "h": "hour", "m": "minute", "s": "second"}
+# A span, a count and its unit at a time, as `said_as_a_span` says one: "7
+# minutes 12 seconds".
+_A_COUNT_OF_A_UNIT: Final = re.compile(r"(\d+) (day|hour|minute|second)s?\b")
 
 
 def names_in(prose: str) -> list[str]:
@@ -187,6 +203,48 @@ def names_in(prose: str) -> list[str]:
             for naming in _A_NAMING.finditer(prose)
             for name in ([naming.group(1)] if naming.group(1) is not None
                          else [naming.group(2), naming.group(4)])]
+
+
+def in_braces(prose: str) -> list[str]:
+    """Whatever a sentence has in braces, braces and all, each once and in the
+    order it is written: what it names, and what names nothing."""
+    return list(dict.fromkeys(found.group(0) for found in _IN_BRACES.finditer(prose)))
+
+
+def braces_nobody_gave(prose: str, shown: str, figures: Mapping[str, Figure]) -> list[str]:
+    """What a sentence has in braces that is no figure's name, no working of two
+    and no quote of what its writer was shown (`quotes_what_was_shown`).
+
+    Left in, it goes out as written: nothing here can know what `{ duration }` or
+    `{duration * responders}` was meant to come to.
+    """
+    return [written for written in in_braces(prose)
+            if _A_NAMING.fullmatch(written) is None
+            and not quotes_what_was_shown(written, shown, figures)]
+
+
+def quotes_what_was_shown(written: str, shown: str, figures: Mapping[str, Figure]) -> bool:
+    """Whether what a sentence has in braces is the evidence's own text, quoted
+    back: `shown` holds it, `shown` being everything its writer was handed to
+    write from. A line of a log or of source is left as it is.
+
+    Never a name `figures` gives, nor a working of two it gives, whatever the
+    evidence holds: that one is written in, or refused where it comes to nothing.
+    A diff's `{total - paid}` is text while either is no figure of the incident's.
+
+    It is looked for without its spaces and with no figure's name in it, since the
+    line was shown with each of its figures' names written after the figure.
+    """
+    quoted = _without_spaces(written)
+    named = names_in(quoted)
+    if named and all(name in figures for name in named):
+        return False
+
+    return quoted in _without_spaces(_A_NAME_SHOWN.sub("", shown))
+
+
+def _without_spaces(text: str) -> str:
+    return "".join(text.split())
 
 
 def written_in(prose: str,
@@ -398,9 +456,10 @@ def _the_unit_of(written: str) -> tuple[str, _Measure] | None:
 
 
 def _the_unit_ending(written: str) -> str:
-    """The spelling a figure's written form ends in, as it spells it - nothing
-    where it ends in no unit."""
-    lowered = written.lower()
+    """The spelling a figure's written form ends in, as it spells it, before
+    whatever it says in brackets that it counts - nothing where it ends in no
+    unit."""
+    lowered = _WHAT_IT_COUNTS.sub("", written.lower())
 
     for spelling in _SPELLINGS_LONGEST_FIRST:
         if (lowered.endswith(spelling) if spelling == "%"
@@ -533,8 +592,8 @@ def _percent_shown(share: Figure) -> Decimal:
 
 def _span_shown(span: Figure) -> timedelta:
     """A span as the model was shown it, read back out of its words."""
-    return sum((timedelta(**{f"{unit or _A_UNIT_S_LETTER[letter]}s": int(count)})
-                for count, unit, letter in _A_COUNT_OF_A_UNIT.findall(span.given)),
+    return sum((timedelta(**{f"{unit}s": int(count)})
+                for count, unit in _A_COUNT_OF_A_UNIT.findall(span.given)),
                timedelta())
 
 
