@@ -18,6 +18,7 @@ members = [
     "argus-apps",
     "argus-argocd-double",
     "argus-argus-testkit",
+    "argus-background-loop",
     "argus-cache-store",
     "argus-cache-store-double",
     "argus-chat-platform",
@@ -531,6 +532,21 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.0" },
     { name = "pytest", specifier = ">=8.0" },
 ]
+
+[[package]]
+name = "argus-background-loop"
+version = "0.1.0"
+source = { editable = "modules/background_loop" }
+
+[package.dev-dependencies]
+dev = [
+    { name = "argus-argus-testkit" },
+]
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
 
 [[package]]
 name = "argus-cache-store"

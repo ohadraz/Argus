@@ -189,6 +189,7 @@ root_packages = [
     "alerting_platform",
     "anomaly",
     "apps",
+    "background_loop",
     "cache_store",
     "chat_platform",
     "code_host",
@@ -263,6 +264,17 @@ name = "http_applying depends on nothing in this workspace"
 type = "forbidden"
 source_modules = ["http_applying"]
 forbidden_modules = ["*"]
+
+[[tool.importlinter.contracts]]
+name = "background_loop depends on nothing in this workspace"
+type = "forbidden"
+source_modules = ["background_loop"]
+forbidden_modules = ["*"]
+# Every process that loops installs this, so whatever it imported all of them
+# would. The database least of all: which failures pass by themselves is its
+# caller's to say, and a loop that knew of a connection could hold one round
+# its passes, where a lost run is still the driver's error and is counted as a
+# fault.
 
 [[tool.importlinter.contracts]]
 name = "incident_cost depends on nothing in this workspace"

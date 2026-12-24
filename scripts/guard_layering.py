@@ -294,6 +294,8 @@ EVERYTHING = frozenset({"BaseException", "BaseExceptionGroup"})
 # The functions that catch everything and do not raise it again, each by its
 # module and its name there, and why. Reported stale the day it no longer does.
 HANDED_ON: Mapping[str, str] = {
+    "background_loop.running.side_by_side.until_it_stops": "hands it to the thread that waits, "
+                                                           "which raises it",
     "llm_anthropic.bounding.within_the_time.run": "hands it to the thread that waits, which "
                                                   "raises it",
     "message_intent.watching.side_by_side.until_it_stops": "hands it to the thread that waits, "
