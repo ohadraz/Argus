@@ -867,9 +867,9 @@ class CapacityRestored(BaseModel):
     something nobody established.
 
     `left_because` and `reconciliation_still_suspended` say what they say on the
-    rollback's: the count was neither what Argus asked for nor what it was, so
-    it was somebody else's since and left as they set it, with the
-    reconciliation Argus suspended left suspended where it still was.
+    rollback's: the count was neither what Argus asked for under this action's
+    mark nor what it was, so it was somebody else's since and left as they set
+    it, with the reconciliation Argus suspended left suspended where it still was.
 
     `count_left_to_its_autoscaler` is the other way a count is nobody's to
     write: the deployment has an autoscaler, whose controller owns the count
@@ -899,9 +899,10 @@ class AcceleratorPinRestored(BaseModel):
     suspended is still suspended.
 
     `left_because` and `reconciliation_still_suspended` say what they say on the
-    rollback's: the selector held neither the card Argus pinned nor the one it
-    found, so it was somebody else's since and left as they set it, with the
-    reconciliation Argus suspended left suspended where it still was.
+    rollback's: the selector held neither the card Argus asked for under this
+    action's mark nor the one it found, so it was somebody else's since and left
+    as they set it, with the reconciliation Argus suspended left suspended where
+    it still was.
     """
 
     pin_put_back: bool
@@ -930,10 +931,10 @@ class AutoscalingRestored(BaseModel):
     are not the same fact, for the reason their descriptors are two descriptors.
 
     `left_because` and `reconciliation_still_suspended` say what they say on the
-    rollback's: the floor was neither what Argus asked for nor what it was - or
-    the autoscaler it was set on is gone - so it was somebody else's since and
-    left as they set it, with the reconciliation Argus suspended left suspended
-    where it still was.
+    rollback's: the floor was neither what Argus asked for under this action's
+    mark nor what it was - or the autoscaler it was set on is gone - so it was
+    somebody else's since and left as they set it, with the reconciliation Argus
+    suspended left suspended where it still was.
     """
 
     floor_put_back: bool

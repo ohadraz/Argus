@@ -34,10 +34,15 @@ a deliberate human one.
 For a change on the deployment platform - a rollback, a scale-out, an autoscaler
 pin or an accelerator pin - the write tier SHALL answer it from what the platform
 holds, read before anything is written and compared with what the action's undo
-descriptor records it found and set; the marks on the platform's objects SHALL
-NOT decide it. A subject still as Argus left it SHALL be put back; one already
-back where Argus found it SHALL count as put back with nothing written; a replica
-count an autoscaler now owns SHALL be left to it, with no count written and the
+descriptor records it found and set. The marks on the platform's objects SHALL
+NOT decide it alone, since a person's edit leaves them in place. A replica count,
+an autoscaler's floor or a node selector still the one Argus asked for SHALL count
+as Argus's only where its object carries this action's mark, since the value alone
+says only that somebody set it.
+
+A subject still as Argus left it SHALL be put back; one already back where Argus
+found it SHALL count as put back with nothing written; a replica count an
+autoscaler now owns SHALL be left to it, with no count written and the
 reconciliation Argus suspended resumed; and a rollback whose platform is in the
 middle of a sync of its own, or whose rollback has not yet finished, SHALL be
 reported as not established, with nothing written. Anything else is somebody's

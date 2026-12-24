@@ -59,10 +59,12 @@ it asked for beside them, which is what that withdrawal compares the live count
 with.
 
 A withdrawal puts back only what is still Argus's, and reads the platform before
-it writes to find out. A count still the one Argus asked for is put back; one
-already back where Argus found it needs no write; any other is somebody's since,
-and is left as they set it - with the reconciliation Argus suspended left
-suspended too, because resuming it would have the platform re-apply git over them.
+it writes to find out. A count still the one Argus asked for, under the mark of
+the action that asked for it, is put back; one already back where Argus found it
+needs no write; any other - the very count Argus asked for without that mark among
+them - is somebody's since, and is left as they set it - with the reconciliation
+Argus suspended left suspended too, because resuming it would have the platform
+re-apply git over them.
 Where an autoscaler owns the count, the count is the controller's whatever it
 reads, and nobody's to put back: only the sync is.
 """
@@ -360,13 +362,14 @@ def still_argus_s(descriptor: ReplicaUndo,
         return ChangeFound(still_argus_s=None,
                            found=f"could not read what [{application}] is now: {error}")
 
-    if _compared(descriptor, asked_for, found, action_id).made:
+    compared = _compared(descriptor, asked_for, found, action_id)
+
+    if compared.made:
         return ChangeFound(still_argus_s=True)
 
     return ChangeFound(
         still_argus_s=False,
-        found=f"{_as_it_stands(application, found)}, which is not where the scale-out "
-              f"from [{descriptor.was_replicas}] to [{asked_for}] left it"
+        found=_what_became_of_it(descriptor, found, compared)
     )
 
 
@@ -399,13 +402,24 @@ class _Compared:
 
 def _what_is_there(application: str, platform: ArgoCdServer) -> _Found:
     """The reads a scale-out is compared with. Raises `DeploymentPlatformError`
-    where any of them fails."""
+    where any of them fails.
+
+    Each mark before the value it speaks for, and the count last of all. A person's
+    edit leaves the mark in place, so one made between the two reads is seen in
+    the value; read the other way round, it would be written over as Argus's own.
+    """
+    autoscaler = platform.autoscaler_of(application)
+    count_marked_by = platform.mark_on(application, MarkedObject.DEPLOYMENT)
+    switch_marked_by = platform.mark_on(application, MarkedObject.APPLICATION)
+    syncing_now = platform.is_syncing_itself(application)
+    running = platform.rollout_of(application).replicas_wanted
+
     return _Found(
-        running=platform.rollout_of(application).replicas_wanted,
-        autoscaler=platform.autoscaler_of(application),
-        syncing_now=platform.is_syncing_itself(application),
-        count_marked_by=platform.mark_on(application, MarkedObject.DEPLOYMENT),
-        switch_marked_by=platform.mark_on(application, MarkedObject.APPLICATION)
+        running=running,
+        autoscaler=autoscaler,
+        syncing_now=syncing_now,
+        count_marked_by=count_marked_by,
+        switch_marked_by=switch_marked_by
     )
 
 
@@ -478,13 +492,62 @@ def _compared_with_the_plan(planned: Planned[ReplicaUndo],
 
     if compared.changed_since:
         raise ScaleRefused(a_change_made_since(
-            f"{_as_it_stands(application, found)}, which is not where the scale-out "
-            f"from [{descriptor.was_replicas}] to [{asked_for}] found it or would leave it",
+            _where_it_was_overtaken(descriptor, found, compared),
             compared.left_behind,
             performed=compared.count_landed
         ))
 
     return found, compared
+
+
+def _what_became_of_it(descriptor: ReplicaUndo,
+                       found: _Found,
+                       compared: _Compared) -> str:
+    """What was found, for a scale-out that was made and is no longer as Argus left
+    it: the mark that is missing where all else stands as it was left, and
+    otherwise that it does not."""
+    as_it_stands = _as_it_stands(descriptor.application, found)
+    the_scale_out = f"the scale-out from [{descriptor.was_replicas}] to [{compared.asked_for}]"
+
+    if found.running == compared.asked_for and not found.syncing_now:
+        return f"{as_it_stands}, {_the_missing_mark(the_scale_out, compared)}"
+
+    return f"{as_it_stands}, which is not where {the_scale_out} left it"
+
+
+def _where_it_was_overtaken(descriptor: ReplicaUndo,
+                            found: _Found,
+                            compared: _Compared) -> str:
+    """What was found, for a scale-out somebody has overtaken since its plan.
+
+    Where the count and the sync stand as the scale-out leaves them, only the marks
+    say who put them there, so the one that is missing is what is said. Where they
+    stand as the plan found them, this action's mark says it was here before
+    somebody put them back. Anywhere else is where neither would have them."""
+    as_it_stands = _as_it_stands(descriptor.application, found)
+    the_scale_out = f"the scale-out from [{descriptor.was_replicas}] to [{compared.asked_for}]"
+
+    if found.running == compared.asked_for and not found.syncing_now:
+        return f"{as_it_stands}, {_the_missing_mark(the_scale_out, compared)}"
+
+    if found.running == descriptor.was_replicas and (
+            found.syncing_now is descriptor.was_reconciling_itself):
+        undone = the_scale_out if compared.count_landed else f"the suspension for {the_scale_out}"
+
+        return (f"{as_it_stands}, which is where {the_scale_out} found it, and by this "
+                f"action's mark {undone} was made and undone since - by whom, nothing says")
+
+    return f"{as_it_stands}, which is not where {the_scale_out} found it or would leave it"
+
+
+def _the_missing_mark(the_scale_out: str, compared: _Compared) -> str:
+    """What sets a count and a sync standing where the scale-out leaves them apart
+    from the scale-out itself: which of the two carries no mark of this action's."""
+    unmarked = [*([] if compared.count_landed else ["count"]),
+                *(["sync"] if compared.switch is Switch.CHANGED_SINCE else [])]
+
+    return (f"which is where {the_scale_out} leaves it, without this action's mark on the "
+            f"{' or the '.join(unmarked)}")
 
 
 def _as_it_stands(application: str, found: _Found) -> str:
@@ -505,12 +568,19 @@ def restore_replica_count(descriptor: ReplicaUndo,
     caller turns the pair into a verdict; this reports facts.
 
     The platform is read before anything is written, and what it says decides how
-    much is. A live count still the one Argus asked for is put back. One already
-    back where Argus found it needs no write, and counts as put back. Any other is
-    somebody's change since: nothing is written, sync is not resumed, and the
-    answer says what was found and whether Argus's suspension still stands.
-    Writing over it would be this module deciding that somebody else's change
-    should not stand, which is not its question to answer.
+    much is. A live count still the one Argus asked for, on a Deployment carrying
+    `mark`'s action, is put back. One already back where Argus found it needs no
+    write, and counts as put back. Any other is somebody's change since: nothing is
+    written, sync is not resumed, and the answer says what was found and whether
+    Argus's suspension still stands. Writing over it would be this module deciding
+    that somebody else's change should not stand, which is not its question to
+    answer.
+
+    Both the count and the mark, because neither says it alone: a person can set
+    the very count Argus asked for, and a person's edit leaves Argus's mark where
+    it was. Every count Argus writes carries its mark in the same patch, so the
+    count without the mark is never Argus's own. The mark is read first and the
+    count last, so a count somebody sets in between is seen, and left.
 
     Where an autoscaler owns the count, no count is written whatever it reads: a
     figure written here would be re-derived within a sync period, and a count a
@@ -539,13 +609,9 @@ def restore_replica_count(descriptor: ReplicaUndo,
 
     try:
         autoscaler = platform.autoscaler_of(application)
-        running = (
-            None if autoscaler is not None
-            else platform.rollout_of(application).replicas_wanted
-        )
     except DeploymentPlatformError:
         logger.error("restore check failed", exc_info=True,
-                     extra={"application": application, "read": "the count"})
+                     extra={"application": application, "read": "the autoscaler"})
         return _said(_nothing_established(), application)
 
     if autoscaler is not None:
@@ -555,7 +621,22 @@ def restore_replica_count(descriptor: ReplicaUndo,
         return _with_reconciliation_put_back(descriptor, platform, mark, count=True,
                                        left_to_its_autoscaler=True)
 
+    try:
+        marked_by = platform.mark_on(application, MarkedObject.DEPLOYMENT)
+        running = platform.rollout_of(application).replicas_wanted
+    except DeploymentPlatformError:
+        logger.error("restore check failed", exc_info=True,
+                     extra={"application": application, "read": "the count and its mark"})
+        return _said(_nothing_established(), application)
+
     if running == asked_for:
+        if not is_this_claim_s(marked_by, mark):
+            return _left_as_somebody_set_it(
+                f"[{application}] is asked to run [{running}] replicas, which is the "
+                f"count Argus asked for, without this action's mark on it",
+                descriptor, platform
+            )
+
         return _with_reconciliation_put_back(
             descriptor, platform, mark,
             count=tried(

@@ -28,11 +28,12 @@ it. Both have to be put back by a withdrawal, and only this module ever knew
 either.
 
 A withdrawal lets go only of what is still Argus's, and reads the platform before
-it writes to find out. Pods still held to the card Argus pinned them to are let
-go; pods already back where Argus found them need no write; any other selector -
-another card, or none at all - is somebody's change since, and is left as they set
-it, with the reconciliation Argus suspended left suspended too, because resuming
-it would have the platform re-apply git over them.
+it writes to find out. Pods still held to the card Argus asked for, under the mark
+of the action that asked for it, are let go; pods already back where Argus found
+them need no write; any other selector - another card, none at all, or the very
+card Argus asked for without that mark - is somebody's change since, and is left as
+they set it, with the reconciliation Argus suspended left suspended too, because
+resuming it would have the platform re-apply git over them.
 
 How Argo CD is asked any of this is the client's (`client.ArgoCdClient`).
 """
@@ -267,13 +268,14 @@ def still_argus_s(descriptor: AcceleratorPinUndo,
             found=f"could not read which card [{application}] is held to now: {error}"
         )
 
-    if _compared(descriptor, found, action_id).made:
+    compared = _compared(descriptor, found, action_id)
+
+    if compared.made:
         return ChangeFound(still_argus_s=True)
 
     return ChangeFound(
         still_argus_s=False,
-        found=f"{_as_it_stands(application, found)}, which is not where the pin from "
-              f"{_the_card(descriptor.was_pinned_to)} to [{descriptor.pinned_to}] left it"
+        found=_what_became_of_it(descriptor, found, compared)
     )
 
 
@@ -304,12 +306,22 @@ class _Compared:
 
 def _what_is_there(application: str, platform: ArgoCdServer) -> _Found:
     """The reads a pin to a card is compared with. Raises
-    `DeploymentPlatformError` where any of them fails."""
+    `DeploymentPlatformError` where any of them fails.
+
+    Each mark before the value it speaks for, and the card last of all. A person's
+    edit leaves the mark in place, so one made between the two reads is seen in
+    the value; read the other way round, it would be written over as Argus's own.
+    """
+    switch_marked_by = platform.mark_on(application, MarkedObject.APPLICATION)
+    pin_marked_by = platform.mark_on(application, MarkedObject.DEPLOYMENT)
+    syncing_now = platform.is_syncing_itself(application)
+    held_to = platform.accelerator_pin_of(application)
+
     return _Found(
-        held_to=platform.accelerator_pin_of(application),
-        syncing_now=platform.is_syncing_itself(application),
-        switch_marked_by=platform.mark_on(application, MarkedObject.APPLICATION),
-        pin_marked_by=platform.mark_on(application, MarkedObject.DEPLOYMENT)
+        held_to=held_to,
+        syncing_now=syncing_now,
+        switch_marked_by=switch_marked_by,
+        pin_marked_by=pin_marked_by
     )
 
 
@@ -372,14 +384,64 @@ def _compared_with_the_plan(planned: Planned[AcceleratorPinUndo],
 
     if compared.changed_since:
         raise AcceleratorPinRefused(a_change_made_since(
-            f"{_as_it_stands(application, found)}, which is not where the pin from "
-            f"{_the_card(descriptor.was_pinned_to)} to [{accelerator}] found it or would "
-            f"leave it",
+            _where_it_was_overtaken(descriptor, found, compared),
             compared.left_behind,
             performed=compared.pin_landed
         ))
 
     return found, compared
+
+
+def _what_became_of_it(descriptor: AcceleratorPinUndo,
+                       found: _Found,
+                       compared: _Compared) -> str:
+    """What was found, for a pin that was made and is no longer as Argus left
+    it: the mark that is missing where all else stands as it was left, and
+    otherwise that it does not."""
+    as_it_stands = _as_it_stands(descriptor.application, found)
+    the_pin = (f"the pin from {_the_card(descriptor.was_pinned_to)} to "
+               f"[{descriptor.pinned_to}]")
+
+    if found.held_to == descriptor.pinned_to and not found.syncing_now:
+        return f"{as_it_stands}, {_the_missing_mark(the_pin, compared)}"
+
+    return f"{as_it_stands}, which is not where {the_pin} left it"
+
+
+def _where_it_was_overtaken(descriptor: AcceleratorPinUndo,
+                            found: _Found,
+                            compared: _Compared) -> str:
+    """What was found, for a pin somebody has overtaken since its plan.
+
+    Where the card and the sync stand as the pin leaves them, only the marks
+    say who put them there, so the one that is missing is what is said. Where they
+    stand as the plan found them, this action's mark says it was here before
+    somebody put them back. Anywhere else is where neither would have them."""
+    as_it_stands = _as_it_stands(descriptor.application, found)
+    the_pin = (f"the pin from {_the_card(descriptor.was_pinned_to)} to "
+               f"[{descriptor.pinned_to}]")
+
+    if found.held_to == descriptor.pinned_to and not found.syncing_now:
+        return f"{as_it_stands}, {_the_missing_mark(the_pin, compared)}"
+
+    if found.held_to == descriptor.was_pinned_to and (
+            found.syncing_now is descriptor.was_reconciling_itself):
+        undone = the_pin if compared.pin_landed else f"the suspension for {the_pin}"
+
+        return (f"{as_it_stands}, which is where {the_pin} found it, and by this "
+                f"action's mark {undone} was made and undone since - by whom, nothing says")
+
+    return f"{as_it_stands}, which is not where {the_pin} found it or would leave it"
+
+
+def _the_missing_mark(the_pin: str, compared: _Compared) -> str:
+    """What sets a card and a sync standing where the pin leaves them apart
+    from the pin itself: which of the two carries no mark of this action's."""
+    unmarked = [*([] if compared.pin_landed else ["card"]),
+                *(["sync"] if compared.switch is Switch.CHANGED_SINCE else [])]
+
+    return (f"which is where {the_pin} leaves it, without this action's mark on the "
+            f"{' or the '.join(unmarked)}")
 
 
 def _as_it_stands(application: str, found: _Found) -> str:
@@ -400,14 +462,22 @@ def restore_accelerator_pin(descriptor: AcceleratorPinUndo,
     one: a restore can half-succeed and the half that fails is the quiet one.
 
     The platform is read before anything is written, and what it says decides how
-    much is. Pods still held to the card Argus pinned them to are let go. Pods
-    already held where Argus found them need no write, and count as put back. Any
-    other selector is somebody's change since - one somebody took off as much as
-    one somebody moved: nothing is written, sync is not resumed, and the answer
-    says what was found and whether Argus's suspension still stands. Writing over
-    it would be this module deciding that somebody else's change should not stand,
-    which is not its question to answer. A read that never came back writes
-    nothing and claims nothing - neither half back, nothing found.
+    much is. Pods still held to the card Argus asked for, by a Deployment carrying
+    `mark`'s action, are let go. Pods already held where Argus found them need no
+    write, and count as put back. Any other selector is somebody's change since -
+    one somebody took off as much as one somebody moved: nothing is written, sync is
+    not resumed, and the answer says what was found and whether Argus's suspension
+    still stands. Writing over it would be this module deciding that somebody
+    else's change should not stand, which is not its question to answer. A read
+    that never came back writes nothing and claims nothing - neither half back,
+    nothing found.
+
+    Both the card and the mark, because neither says it alone: a person can hold
+    the pods to the very card Argus asked for, and a person's edit leaves Argus's
+    mark where it was. Every selector Argus writes carries its mark in the same
+    patch, so the card without the mark is never Argus's own. The mark is read
+    first and the card last, so a card somebody chooses in between is seen, and
+    left.
 
     The pin first and reconciliation second. Re-enabling sync first would have
     the platform take the selector off on its own - unverifiably, at a moment
@@ -418,13 +488,21 @@ def restore_accelerator_pin(descriptor: AcceleratorPinUndo,
     application = descriptor.application
 
     try:
+        marked_by = platform.mark_on(application, MarkedObject.DEPLOYMENT)
         held_to = platform.accelerator_pin_of(application)
     except DeploymentPlatformError:
         logger.error("restore check failed", exc_info=True,
-                     extra={"application": application, "read": "the pin"})
+                     extra={"application": application, "read": "the pin and its mark"})
         return _said(_nothing_established(), application)
 
     if held_to == descriptor.pinned_to:
+        if not is_this_claim_s(marked_by, mark):
+            return _left_as_somebody_set_it(
+                f"[{application}]'s pods are held to {_the_card(held_to)}, which is the "
+                f"card Argus asked for, without this action's mark on it",
+                descriptor, platform
+            )
+
         pin = tried(
             application, "pin",
             lambda: platform.set_accelerator_pin(application, descriptor.was_pinned_to, mark),

@@ -24,10 +24,11 @@ marks show already landed: where its suspension still stands, the plan travels
 on the refusal as what it left behind.
 
 And a withdrawal lets go only of what is still Argus's. Pods still held to the card
-Argus pinned them to are let go; pods already back where Argus found them need no
-write; any other selector is somebody's since, and is left as they set it - with
-the reconciliation Argus suspended left suspended where it still is, since
-resuming it would have the platform re-apply git over them.
+Argus asked for, under this claim's mark, are let go; pods already back where Argus
+found them need no write; any other selector is somebody's since, and is left as
+they set it - the very card Argus asked for among them, where the mark is not this
+claim's - with the reconciliation Argus suspended left suspended where it still is,
+since resuming it would have the platform re-apply git over them.
 
 How Argo CD is asked any of this - the selectors, a merge patch carried as text,
 a null that removes a key - is the client's, and pinned in its own suite.
@@ -50,6 +51,7 @@ from argus_testkit import (
     attempting,
     calling,
     one_record_was_logged,
+    the_error_mentioned,
 )
 from deployment_platform import PlatformRefused, PlatformUnreachable
 from deployment_platform.argocd.accelerators import (
@@ -160,11 +162,19 @@ def a_platform(pinned_to: str | None = None,
 
 
 def a_platform_as_the_pin_left_it(pinned_to: str | None = THE_FLEETS_CARD,
-                                  *, reconciling_itself: bool = False) -> Any:
+                                  *, reconciling_itself: bool = False,
+                                  marked_by: str | None = THIS_CLAIM) -> Any:
     """A platform a pin of Argus's has been through: the pods held to the card
     the pin named unless a case names another, and not syncing itself, because
-    the pin suspended that, unless a case says somebody turned it back on."""
-    return a_platform(pinned_to=pinned_to, reconciling_itself=reconciling_itself)
+    the pin suspended that, unless a case says somebody turned it back on.
+
+    The Deployment carries this claim's mark, which a person's edit leaves in
+    place, unless a case names another in `marked_by` - or none, where the
+    suspension landed and the pin never did."""
+    pin_marked = {} if marked_by is None else {MarkedObject.DEPLOYMENT: marked_by}
+
+    return a_platform(pinned_to=pinned_to, reconciling_itself=reconciling_itself,
+                      marked={MarkedObject.APPLICATION: THIS_CLAIM, **pin_marked})
 
 
 @pytest.mark.unit
@@ -530,6 +540,108 @@ def test_pods_somebody_moved_under_this_claims_suspension_leave_the_suspension()
 
 
 @pytest.mark.unit
+def test_a_sync_somebody_turned_off_where_a_pin_is_made_is_refused_naming_the_missing_mark(
+) -> None:
+    # The card is this claim's and so was the suspension, until the Application was
+    # re-created without its mark and somebody turned its sync off. All of it stands
+    # as the pin leaves it, so the mark the sync has lost is what is said.
+    platform = a_platform(pinned_to=THE_FLEETS_CARD, reconciling_itself=False,
+                          marked={MarkedObject.DEPLOYMENT: THIS_CLAIM})
+
+    Scenario() \
+        .given(a_plan := _a_plan(was_pinned_to=None, was_reconciling_itself=True)) \
+        .when(attempting(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK))) \
+        .then(all_of(
+            it_was_refused_as_changed_since(),
+            the_error_mentioned("without this action's mark on the sync"),
+            _nothing_was_changed(platform)
+        ))
+
+
+@pytest.mark.unit
+def test_a_pin_made_and_undone_since_is_refused_saying_so() -> None:
+    # The card and the sync are both back where the plan found them, under the
+    # marks this claim left on them. "Not where it was found" would be untrue.
+    platform = a_platform(pinned_to=None, reconciling_itself=True,
+                          marked={MarkedObject.APPLICATION: THIS_CLAIM,
+                                  MarkedObject.DEPLOYMENT: THIS_CLAIM})
+
+    Scenario() \
+        .given(a_plan := _a_plan(was_pinned_to=None, was_reconciling_itself=True)) \
+        .when(attempting(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK))) \
+        .then(all_of(
+            it_was_refused_as_changed_since(),
+            its_change_is_said_performed(expected=True),
+            the_error_mentioned("mark the pin from"),
+            the_error_mentioned("was made and undone since"),
+            _nothing_was_changed(platform)
+        ))
+
+
+@pytest.mark.unit
+def test_a_suspension_alone_made_and_undone_since_is_refused_saying_so() -> None:
+    # The card never moved, and the sync is running again under this claim's mark:
+    # what was made and undone is the suspension and no more.
+    platform = a_platform(pinned_to=None, reconciling_itself=True,
+                          marked={MarkedObject.APPLICATION: THIS_CLAIM})
+
+    Scenario() \
+        .given(a_plan := _a_plan(was_pinned_to=None, was_reconciling_itself=True)) \
+        .when(attempting(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK))) \
+        .then(all_of(
+            it_was_refused_as_changed_since(),
+            its_change_is_said_performed(expected=False),
+            the_error_mentioned("mark the suspension for the pin from"),
+            the_error_mentioned("was made and undone since"),
+            _nothing_was_changed(platform)
+        ))
+
+
+@pytest.mark.unit
+def test_a_card_somebody_sets_while_the_sync_is_read_is_not_written_over() -> None:
+    # As the plan found it until the sync is read, which is the last read before the
+    # card's own, and somebody's from then on. Read any earlier, the card would still
+    # be the plan's and be written.
+    platform = _where_somebody_sets_a_card_while_the_sync_is_read(
+        a_platform(pinned_to=None, reconciling_itself=True), A_CARD_SOMEBODY_CHOSE
+    )
+
+    Scenario() \
+        .given(a_plan := _a_plan(was_pinned_to=None, was_reconciling_itself=True)) \
+        .when(attempting(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK))) \
+        .then(all_of(
+            it_was_refused_as_changed_since(),
+            the_error_mentioned(f"[{A_CARD_SOMEBODY_CHOSE}]"),
+            _nothing_was_changed(platform)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("marked_by", [None, ANOTHER_CLAIM],
+                         ids=["unmarked", "under-another-claim"])
+def test_pods_somebody_held_to_the_card_the_plan_names_are_refused_naming_the_missing_mark(
+    marked_by: str | None
+) -> None:
+    # The suspension landed under this claim and the pin did not, and somebody
+    # held the pods to the very card the plan names. That is where the pin would
+    # have left them, so what tells the two apart - the mark - is what is said.
+    pin_marked = {} if marked_by is None else {MarkedObject.DEPLOYMENT: marked_by}
+    platform = a_platform(pinned_to=THE_FLEETS_CARD, reconciling_itself=False,
+                          marked={MarkedObject.APPLICATION: THIS_CLAIM, **pin_marked})
+
+    Scenario() \
+        .given(a_plan := _a_plan(was_pinned_to=None, was_reconciling_itself=True)) \
+        .when(attempting(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK))) \
+        .then(all_of(
+            it_was_refused_as_changed_since(),
+            its_change_is_said_performed(expected=False),
+            it_left_behind(a_plan.descriptor),
+            the_error_mentioned("without this action's mark on the card"),
+            _nothing_was_changed(platform)
+        ))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("found_on", [THE_FLEETS_CARD, SOME_OTHER_CARD],
                          ids=["the-fleet-s-card", "another-card"])
 def test_a_plan_pinning_the_pods_where_it_found_them_is_refused_by_the_write(
@@ -835,7 +947,8 @@ def test_a_restore_that_could_not_reach_the_platform_at_all_says_so() -> None:
 
 @pytest.mark.unit
 def test_a_pin_still_argus_s_is_let_go_and_said_to_be_nobody_else_s() -> None:
-    # The pods are still held to the card Argus pinned them to.
+    # The pods are still held to the card Argus pinned them to, under this
+    # claim's mark.
     platform = a_platform_as_the_pin_left_it(pinned_to=THE_FLEETS_CARD)
 
     Scenario() \
@@ -885,6 +998,64 @@ def test_a_pin_somebody_changed_since_is_left_as_they_set_it(somebody_s: str | N
 
 
 @pytest.mark.unit
+def test_a_card_somebody_sets_while_the_mark_is_read_is_left_as_they_set_it() -> None:
+    # Argus's own until its mark is read, and somebody's from then on - under the
+    # same mark, which a person's edit leaves in place. Read before the mark, the
+    # card would still be Argus's and be put back over theirs.
+    platform = _where_somebody_sets_a_card_while_the_marks_are_read(
+        a_platform_as_the_pin_left_it(), A_CARD_SOMEBODY_CHOSE
+    )
+
+    Scenario() \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
+        .when(lambda: restore_accelerator_pin(a_descriptor, platform, SOME_MARK)) \
+        .then(all_of(
+            _nothing_was_written(platform),
+            it_was_left_because(f"[{A_CARD_SOMEBODY_CHOSE}]"),
+            the_suspension_is_said_to_stand(expected=True)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("marked_by", [None, ANOTHER_CLAIM],
+                         ids=["unmarked", "under-another-claim"])
+def test_the_card_argus_asked_for_chosen_by_somebody_else_is_left_as_they_set_it(
+    marked_by: str | None
+) -> None:
+    # Argus's suspension landed and its pin never did, and somebody held the
+    # pods to the very card Argus was about to. The card reads as Argus's own
+    # and the mark says it is not: let go, it would undo what they did.
+    platform = a_platform_as_the_pin_left_it(pinned_to=THE_FLEETS_CARD, marked_by=marked_by)
+
+    Scenario() \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
+        .when(lambda: restore_accelerator_pin(a_descriptor, platform, SOME_MARK)) \
+        .then(all_of(
+            _nothing_was_written(platform),
+            it_was_left_because(f"[{THE_FLEETS_CARD}]", "without this action's mark"),
+            the_suspension_is_said_to_stand(expected=True)
+        ))
+
+
+@pytest.mark.unit
+def test_pods_argus_never_moved_need_no_mark_for_the_sync_to_be_put_back() -> None:
+    # The suspension landed and the pin never did, so nothing marks the
+    # Deployment. There is no pin to let go of and so nothing to ask of whose it
+    # is, and the sync Argus suspended is still Argus's to resume.
+    platform = a_platform_as_the_pin_left_it(pinned_to=SOME_OTHER_CARD, marked_by=None)
+
+    Scenario() \
+        .given(a_descriptor := _a_descriptor(was_pinned_to=SOME_OTHER_CARD)) \
+        .when(lambda: restore_accelerator_pin(a_descriptor, platform, SOME_MARK)) \
+        .then(all_of(
+            _it_pinned(platform, []),
+            every_write_carried(platform, "resume_sync", SOME_MARK),
+            _it_reports_restored(pin=True, automated_sync=True),
+            it_was_not_left_alone()
+        ))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(
     ("was_reconciling_itself", "syncing_now", "still_suspended"),
     [
@@ -912,13 +1083,13 @@ def test_a_pin_left_as_somebody_set_it_says_whether_argus_s_suspension_still_sta
 
 
 @pytest.mark.unit
-def test_a_restore_that_could_not_read_which_card_the_pods_are_held_to_writes_nothing(
-) -> None:
+@pytest.mark.parametrize("read", ["accelerator_pin_of", "mark_on"])
+def test_a_restore_that_could_not_read_whose_the_pin_is_writes_nothing(read: str) -> None:
     # Writing on a reading that never came back is the blind put-back the check
     # exists to prevent - so neither half is written, neither is said to be
     # back, and nothing is said to have been found.
     platform = a_platform_as_the_pin_left_it()
-    platform.accelerator_pin_of.side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
+    getattr(platform, read).side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
@@ -1046,6 +1217,36 @@ def test_a_restore_step_that_failed_is_logged_as_an_error(
                                           "step": "automated sync"},
                                   failure=PlatformUnreachable)
         )
+
+
+def _where_somebody_sets_a_card_while_the_marks_are_read(platform: Any, card: str) -> Any:
+    """`platform`, holding what it held until the first mark is read and `card`
+    from then on: somebody's change, made between two of a caller's reads."""
+    the_marks: Callable[[str, MarkedObject], MarkFound | None] = platform.mark_on.side_effect
+
+    def mark_on(application: str, kind: MarkedObject) -> MarkFound | None:
+        platform.accelerator_pin_of.return_value = card
+
+        return the_marks(application, kind)
+
+    platform.mark_on.side_effect = mark_on
+
+    return platform
+
+
+def _where_somebody_sets_a_card_while_the_sync_is_read(platform: Any, card: str) -> Any:
+    """`platform`, holding what it held until its sync is read and `card` from
+    then on: somebody's change, made between a caller's last two reads."""
+    syncing_itself: bool = platform.is_syncing_itself.return_value
+
+    def is_syncing_itself(application: str) -> bool:
+        platform.accelerator_pin_of.return_value = card
+
+        return syncing_itself
+
+    platform.is_syncing_itself.side_effect = is_syncing_itself
+
+    return platform
 
 
 def _a_descriptor(was_pinned_to: str | None = None,
@@ -1377,7 +1578,7 @@ def test_pods_on_the_card_named_without_this_claims_mark_are_a_change_since(
     marked_by: str | None
 ) -> None:
     # The right card by somebody else's hand - written over Argus's since,
-    # whoever wrote it.
+    # whoever wrote it. It is where the pin left it, so the mark is what is said.
     pin_marked = {} if marked_by is None else {MarkedObject.DEPLOYMENT: marked_by}
     platform = a_platform(pinned_to=THE_FLEETS_CARD, reconciling_itself=False,
                           marked={MarkedObject.APPLICATION: THIS_CLAIM, **pin_marked})
@@ -1385,7 +1586,7 @@ def test_pods_on_the_card_named_without_this_claims_mark_are_a_change_since(
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM)) \
-        .then(it_was_changed_since())
+        .then(it_was_changed_since("without this action's mark"))
 
 
 @pytest.mark.unit

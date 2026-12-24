@@ -38,11 +38,13 @@ or whether reconciliation was on, so an undo hours later can put back exactly as
 much as this records and no more.
 
 And a withdrawal puts back only what is still Argus's. A count that is still the
-one Argus asked for is put back; one already back where Argus found it needs no
-write; any other is somebody's since, and is left as they set it - with the
-reconciliation Argus suspended left suspended where it still is, since resuming
-it would have the platform re-apply git over them. Where an autoscaler owns the
-count, the count is the controller's and nobody's to put back: only the sync is.
+one Argus asked for, under this claim's mark, is put back; one already back where
+Argus found it needs no write; any other is somebody's since, and is left as they
+set it - the very count Argus asked for among them, where the mark is not this
+claim's - with the reconciliation Argus suspended left suspended where it still
+is, since resuming it would have the platform re-apply git over them. Where an
+autoscaler owns the count, the count is the controller's and nobody's to put
+back: only the sync is.
 
 How the count is read and written on Argo CD - the manifest, the merge patch the
 count and the mark travel in - is the client's, and pinned in its own suite.
@@ -51,7 +53,7 @@ count and the mark travel in - is the client's, and pinned in its own suite.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import create_autospec
@@ -65,6 +67,7 @@ from argus_testkit import (
     attempting,
     calling,
     one_record_was_logged,
+    the_error_mentioned,
 )
 from deployment_platform import (
     THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR,
@@ -203,12 +206,20 @@ def a_platform(replicas: int = THE_COUNT_RUNNING,
 
 def a_platform_as_the_scale_out_left_it(replicas: int = TWICE_THAT,
                                         *, reconciling_itself: bool = False,
-                                        autoscaler: Autoscaler | None = None) -> Any:
+                                        autoscaler: Autoscaler | None = None,
+                                        marked_by: str | None = THIS_CLAIM) -> Any:
     """A platform a scale-out of Argus's has been through: running the count it
     asked for unless a case names another, and not syncing itself, because the
-    scale-out suspended that, unless a case says somebody turned it back on."""
+    scale-out suspended that, unless a case says somebody turned it back on.
+
+    The Deployment carries this claim's mark, which a person's edit leaves in
+    place, unless a case names another in `marked_by` - or none, where the
+    suspension landed and the count never did."""
+    count_marked = {} if marked_by is None else {MarkedObject.DEPLOYMENT: marked_by}
+
     return a_platform(replicas=replicas, reconciling_itself=reconciling_itself,
-                      autoscaler=autoscaler)
+                      autoscaler=autoscaler,
+                      marked={MarkedObject.APPLICATION: THIS_CLAIM, **count_marked})
 
 
 @pytest.mark.unit
@@ -616,6 +627,108 @@ def test_a_count_somebody_set_under_this_claims_suspension_leaves_the_suspension
 
 
 @pytest.mark.unit
+def test_a_sync_somebody_turned_off_where_a_scale_out_is_made_is_refused_naming_the_missing_mark(
+) -> None:
+    # The count is this claim's and so was the suspension, until the Application was
+    # re-created without its mark and somebody turned its sync off. All of it stands
+    # as the scale-out leaves it, so the mark the sync has lost is what is said.
+    platform = a_platform(replicas=TWICE_THAT, reconciling_itself=False,
+                          marked={MarkedObject.DEPLOYMENT: THIS_CLAIM})
+
+    Scenario() \
+        .given(a_plan := _a_plan(was_reconciling_itself=True)) \
+        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK))) \
+        .then(all_of(
+            it_was_refused_as_changed_since(),
+            the_error_mentioned("without this action's mark on the sync"),
+            _nothing_was_changed(platform)
+        ))
+
+
+@pytest.mark.unit
+def test_a_scale_out_made_and_undone_since_is_refused_saying_so() -> None:
+    # The count and the sync are both back where the plan found them, under the
+    # marks this claim left on them. "Not where it was found" would be untrue.
+    platform = a_platform(replicas=THE_COUNT_RUNNING, reconciling_itself=True,
+                          marked={MarkedObject.APPLICATION: THIS_CLAIM,
+                                  MarkedObject.DEPLOYMENT: THIS_CLAIM})
+
+    Scenario() \
+        .given(a_plan := _a_plan(was_reconciling_itself=True)) \
+        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK))) \
+        .then(all_of(
+            it_was_refused_as_changed_since(),
+            its_change_is_said_performed(expected=True),
+            the_error_mentioned("mark the scale-out from"),
+            the_error_mentioned("was made and undone since"),
+            _nothing_was_changed(platform)
+        ))
+
+
+@pytest.mark.unit
+def test_a_suspension_alone_made_and_undone_since_is_refused_saying_so() -> None:
+    # The count never moved, and the sync is running again under this claim's mark:
+    # what was made and undone is the suspension and no more.
+    platform = a_platform(replicas=THE_COUNT_RUNNING, reconciling_itself=True,
+                          marked={MarkedObject.APPLICATION: THIS_CLAIM})
+
+    Scenario() \
+        .given(a_plan := _a_plan(was_reconciling_itself=True)) \
+        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK))) \
+        .then(all_of(
+            it_was_refused_as_changed_since(),
+            its_change_is_said_performed(expected=False),
+            the_error_mentioned("mark the suspension for the scale-out from"),
+            the_error_mentioned("was made and undone since"),
+            _nothing_was_changed(platform)
+        ))
+
+
+@pytest.mark.unit
+def test_a_count_somebody_sets_while_the_sync_is_read_is_not_written_over() -> None:
+    # As the plan found it until the sync is read, which is the last read before the
+    # count's own, and somebody's from then on. Read any earlier, the count would still
+    # be the plan's and be written.
+    platform = _where_somebody_sets_a_count_while_the_sync_is_read(
+        a_platform(replicas=THE_COUNT_RUNNING, reconciling_itself=True), A_COUNT_SOMEBODY_SET
+    )
+
+    Scenario() \
+        .given(a_plan := _a_plan(was_reconciling_itself=True)) \
+        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK))) \
+        .then(all_of(
+            it_was_refused_as_changed_since(),
+            the_error_mentioned(f"[{A_COUNT_SOMEBODY_SET}]"),
+            _nothing_was_changed(platform)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("marked_by", [None, ANOTHER_CLAIM],
+                         ids=["unmarked", "under-another-claim"])
+def test_a_count_somebody_set_to_what_the_plan_asks_for_is_refused_naming_the_missing_mark(
+    marked_by: str | None
+) -> None:
+    # The suspension landed under this claim and the count did not, and somebody
+    # set the very count the plan asks for. That is where the scale-out would
+    # have left it, so what tells the two apart - the mark - is what is said.
+    count_marked = {} if marked_by is None else {MarkedObject.DEPLOYMENT: marked_by}
+    platform = a_platform(replicas=TWICE_THAT, reconciling_itself=False,
+                          marked={MarkedObject.APPLICATION: THIS_CLAIM, **count_marked})
+
+    Scenario() \
+        .given(a_plan := _a_plan(was_reconciling_itself=True)) \
+        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK))) \
+        .then(all_of(
+            it_was_refused_as_changed_since(),
+            its_change_is_said_performed(expected=False),
+            it_left_behind(a_plan.descriptor),
+            the_error_mentioned("without this action's mark on the count"),
+            _nothing_was_changed(platform)
+        ))
+
+
+@pytest.mark.unit
 def test_a_plan_asking_past_the_ceiling_is_refused_by_the_write() -> None:
     # The write takes its count from the plan rather than working it out, so
     # the ceiling is checked again where the count is written: a plan built by
@@ -993,6 +1106,84 @@ def test_a_count_left_as_somebody_set_it_says_whether_argus_s_suspension_still_s
 
 
 @pytest.mark.unit
+def test_a_count_somebody_sets_while_the_mark_is_read_is_left_as_they_set_it() -> None:
+    # Argus's own until its mark is read, and somebody's from then on - under the
+    # same mark, which a person's edit leaves in place. Read before the mark, the
+    # count would still be Argus's and be put back over theirs.
+    platform = _where_somebody_sets_a_count_while_the_marks_are_read(
+        a_platform_as_the_scale_out_left_it(), A_COUNT_SOMEBODY_SET
+    )
+
+    Scenario() \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
+        .when(lambda: restore_replica_count(a_descriptor, platform, SOME_MARK)) \
+        .then(all_of(
+            _nothing_was_written(platform),
+            it_was_left_because(f"[{A_COUNT_SOMEBODY_SET}]"),
+            the_suspension_is_said_to_stand(expected=True)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("marked_by", [None, ANOTHER_CLAIM],
+                         ids=["unmarked", "under-another-claim"])
+def test_the_count_argus_asked_for_set_by_somebody_else_is_left_as_they_set_it(
+    marked_by: str | None
+) -> None:
+    # Argus's suspension landed and its count never did, and somebody set the
+    # very count Argus was about to. The number reads as Argus's own and the
+    # mark says it is not: written back, it would undo what they did.
+    platform = a_platform_as_the_scale_out_left_it(replicas=TWICE_THAT, marked_by=marked_by)
+
+    Scenario() \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
+        .when(lambda: restore_replica_count(a_descriptor, platform, SOME_MARK)) \
+        .then(all_of(
+            _nothing_was_written(platform),
+            it_was_left_because(f"[{TWICE_THAT}]", "without this action's mark"),
+            the_suspension_is_said_to_stand(expected=True)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("marked_by", [None, ANOTHER_CLAIM],
+                         ids=["unmarked", "under-another-claim"])
+def test_the_count_argus_asked_for_set_by_somebody_else_is_said_to_miss_the_mark(
+    marked_by: str | None
+) -> None:
+    # The same count, asked of by a walk resumed after its worker died. It is
+    # where the scale-out left it, so what is found amiss is the mark.
+    platform = a_platform_as_the_scale_out_left_it(replicas=TWICE_THAT, marked_by=marked_by)
+
+    Scenario() \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
+        .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM)) \
+        .then(it_was_changed_since(f"[{TWICE_THAT}]", "without this action's mark"))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("autoscaler", [None, SOME_AUTOSCALER],
+                         ids=["back-where-argus-found-it", "owned-by-an-autoscaler"])
+def test_a_count_argus_never_moved_needs_no_mark_for_the_sync_to_be_put_back(
+    autoscaler: Autoscaler | None
+) -> None:
+    # The suspension landed and the count never did, so nothing marks the
+    # Deployment. There is no count to put back and so nothing to ask of whose
+    # it is, and the sync Argus suspended is still Argus's to resume.
+    platform = a_platform_as_the_scale_out_left_it(replicas=THE_COUNT_RUNNING,
+                                                   autoscaler=autoscaler, marked_by=None)
+
+    Scenario() \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
+        .when(lambda: restore_replica_count(a_descriptor, platform, SOME_MARK)) \
+        .then(all_of(
+            _the_count_was_not_written(platform),
+            every_write_carried(platform, "resume_sync", SOME_MARK),
+            it_was_not_left_alone()
+        ))
+
+
+@pytest.mark.unit
 def test_a_count_an_autoscaler_owns_is_left_to_it_and_the_sync_is_put_back() -> None:
     # Whatever the count reads, it is the controller's: a figure written here
     # would be re-derived within a sync period, and a count matching neither of
@@ -1027,7 +1218,7 @@ def test_a_count_an_autoscaler_owns_leaves_reconciliation_off_where_argus_found_
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("read", ["autoscaler_of", "rollout_of"])
+@pytest.mark.parametrize("read", ["autoscaler_of", "rollout_of", "mark_on"])
 def test_a_restore_that_could_not_read_whose_the_count_is_writes_nothing(read: str) -> None:
     # Writing on a reading that never came back is the blind put-back the check
     # exists to prevent - so neither half is written, neither is said to be
@@ -1363,6 +1554,36 @@ def _the_refusal_says_the_action_is_exhausted() -> Assertion[Exception | None]:
         return True
 
     return assertion
+
+
+def _where_somebody_sets_a_count_while_the_marks_are_read(platform: Any, replicas: int) -> Any:
+    """`platform`, holding what it held until the first mark is read and `replicas`
+    from then on: somebody's change, made between two of a caller's reads."""
+    the_marks: Callable[[str, MarkedObject], MarkFound | None] = platform.mark_on.side_effect
+
+    def mark_on(application: str, kind: MarkedObject) -> MarkFound | None:
+        platform.rollout_of.return_value = _running(replicas)
+
+        return the_marks(application, kind)
+
+    platform.mark_on.side_effect = mark_on
+
+    return platform
+
+
+def _where_somebody_sets_a_count_while_the_sync_is_read(platform: Any, replicas: int) -> Any:
+    """`platform`, holding what it held until its sync is read and `replicas` from
+    then on: somebody's change, made between a caller's last two reads."""
+    syncing_itself: bool = platform.is_syncing_itself.return_value
+
+    def is_syncing_itself(application: str) -> bool:
+        platform.rollout_of.return_value = _running(replicas)
+
+        return syncing_itself
+
+    platform.is_syncing_itself.side_effect = is_syncing_itself
+
+    return platform
 
 
 def _a_descriptor(*, was_reconciling_itself: bool) -> ReplicaUndo:

@@ -41,11 +41,12 @@ was thrashing between, and reconciliation is off so that nothing re-applies it.
 Both have to be put back by a withdrawal, and only this module ever knew either.
 
 A withdrawal puts back only what is still Argus's, and reads the platform before
-it writes to find out. A floor still the one Argus asked for is put back; one
-already back where Argus found it needs no write; any other - or an autoscaler no
-longer there at all - is somebody's change since, and is left as they set it, with
-the reconciliation Argus suspended left suspended too, because resuming it would
-have the platform re-apply git over them.
+it writes to find out. A floor still the one Argus asked for, under the mark of the
+action that asked for it, is put back; one already back where Argus found it needs
+no write; any other - the very floor Argus asked for without that mark, or an
+autoscaler no longer there at all, among them - is somebody's change since, and is
+left as they set it, with the reconciliation Argus suspended left suspended too,
+because resuming it would have the platform re-apply git over them.
 """
 
 from __future__ import annotations
@@ -308,14 +309,14 @@ def still_argus_s(descriptor: AutoscalerUndo,
             found=f"could not read what [{application}]'s autoscaler is now: {error}"
         )
 
-    if _compared(descriptor, found, action_id).made:
+    compared = _compared(descriptor, found, action_id)
+
+    if compared.made:
         return ChangeFound(still_argus_s=True)
 
     return ChangeFound(
         still_argus_s=False,
-        found=f"{_as_it_stands(application, found)}, which is not where the pin from "
-              f"[{descriptor.was_min_replicas}] to [{descriptor.min_replicas_asked_for}] "
-              f"left it"
+        found=_what_became_of_it(descriptor, found, compared)
     )
 
 
@@ -347,16 +348,25 @@ class _Compared:
 
 def _what_is_there(application: str, platform: ArgoCdServer) -> _Found:
     """The reads a pin is compared with. Raises `DeploymentPlatformError` where
-    any of them fails."""
+    any of them fails.
+
+    Each mark before the value it speaks for, and the floor last of all. A person's
+    edit leaves the mark in place, so one made between the two reads is seen in
+    the value; read the other way round, it would be written over as Argus's own.
+    """
     autoscaler = platform.autoscaler_of(application)
+    switch_marked_by = platform.mark_on(application, MarkedObject.APPLICATION)
+    floor_marked_by = platform.mark_on(application, MarkedObject.AUTOSCALER)
+    syncing_now = platform.is_syncing_itself(application)
+    bounds = (None if autoscaler is None
+              else platform.autoscaler_bounds(application, autoscaler))
 
     return _Found(
         autoscaler=autoscaler,
-        bounds=(None if autoscaler is None
-                else platform.autoscaler_bounds(application, autoscaler)),
-        syncing_now=platform.is_syncing_itself(application),
-        switch_marked_by=platform.mark_on(application, MarkedObject.APPLICATION),
-        floor_marked_by=platform.mark_on(application, MarkedObject.AUTOSCALER)
+        bounds=bounds,
+        syncing_now=syncing_now,
+        switch_marked_by=switch_marked_by,
+        floor_marked_by=floor_marked_by
     )
 
 
@@ -423,13 +433,66 @@ def _compared_with_the_plan(planned: Planned[AutoscalerUndo],
 
     if compared.changed_since or found.autoscaler is None:
         raise PinRefused(a_change_made_since(
-            f"{_as_it_stands(application, found)}, which is not where the pin from "
-            f"[{descriptor.was_min_replicas}] to [{asked_for}] found it or would leave it",
+            _where_it_was_overtaken(descriptor, found, compared),
             compared.left_behind,
             performed=compared.floor_landed
         ))
 
     return found.autoscaler, found, compared
+
+
+def _what_became_of_it(descriptor: AutoscalerUndo,
+                       found: _Found,
+                       compared: _Compared) -> str:
+    """What was found, for a pin that was made and is no longer as Argus left
+    it: the mark that is missing where all else stands as it was left, and
+    otherwise that it does not."""
+    as_it_stands = _as_it_stands(descriptor.application, found)
+    the_pin = (f"the pin from [{descriptor.was_min_replicas}] to "
+               f"[{descriptor.min_replicas_asked_for}]")
+    floor = None if found.bounds is None else found.bounds.floor
+
+    if floor == descriptor.min_replicas_asked_for and not found.syncing_now:
+        return f"{as_it_stands}, {_the_missing_mark(the_pin, compared)}"
+
+    return f"{as_it_stands}, which is not where {the_pin} left it"
+
+
+def _where_it_was_overtaken(descriptor: AutoscalerUndo,
+                            found: _Found,
+                            compared: _Compared) -> str:
+    """What was found, for a pin somebody has overtaken since its plan.
+
+    Where the floor and the sync stand as the pin leaves them, only the marks
+    say who put them there, so the one that is missing is what is said. Where they
+    stand as the plan found them, this action's mark says it was here before
+    somebody put them back. Anywhere else is where neither would have them."""
+    as_it_stands = _as_it_stands(descriptor.application, found)
+    the_pin = (f"the pin from [{descriptor.was_min_replicas}] to "
+               f"[{descriptor.min_replicas_asked_for}]")
+    floor = None if found.bounds is None else found.bounds.floor
+
+    if floor == descriptor.min_replicas_asked_for and not found.syncing_now:
+        return f"{as_it_stands}, {_the_missing_mark(the_pin, compared)}"
+
+    if floor == descriptor.was_min_replicas and (
+            found.syncing_now is descriptor.was_reconciling_itself):
+        undone = the_pin if compared.floor_landed else f"the suspension for {the_pin}"
+
+        return (f"{as_it_stands}, which is where {the_pin} found it, and by this "
+                f"action's mark {undone} was made and undone since - by whom, nothing says")
+
+    return f"{as_it_stands}, which is not where {the_pin} found it or would leave it"
+
+
+def _the_missing_mark(the_pin: str, compared: _Compared) -> str:
+    """What sets a floor and a sync standing where the pin leaves them apart
+    from the pin itself: which of the two carries no mark of this action's."""
+    unmarked = [*([] if compared.floor_landed else ["floor"]),
+                *(["sync"] if compared.switch is Switch.CHANGED_SINCE else [])]
+
+    return (f"which is where {the_pin} leaves it, without this action's mark on the "
+            f"{' or the '.join(unmarked)}")
 
 
 def _as_it_stands(application: str, found: _Found) -> str:
@@ -453,15 +516,22 @@ def restore_autoscaler_floor(descriptor: AutoscalerUndo,
     caller turns the pair into a verdict; this reports facts.
 
     The platform is read before anything is written, and what it says decides how
-    much is. A floor still the one Argus asked for is put back. One already back
-    where Argus found it needs no write, and counts as put back. Any other is
-    somebody's change since, and so is an autoscaler no longer among the
-    application's resources - somebody took away the controller Argus held still.
+    much is. A floor still the one Argus asked for, on an autoscaler carrying
+    `mark`'s action, is put back. One already back where Argus found it needs no
+    write, and counts as put back. Any other is somebody's change since, and so is
+    an autoscaler no longer among the application's resources - somebody took away
+    the controller Argus held still.
     Either way nothing is written, sync is not resumed, and the answer says what
     was found and whether Argus's suspension still stands. Writing over it would
     be this module deciding that somebody else's change should not stand, which is
     not its question to answer; resuming sync over a removed autoscaler would have
     the platform bring back what they removed.
+
+    Both the floor and the mark, because neither says it alone: a person can set
+    the very floor Argus asked for, and a person's edit leaves Argus's mark where
+    it was. Every floor Argus writes carries its mark in the same patch, so the
+    floor without the mark is never Argus's own. The mark is read first and the
+    floor last, so a floor somebody sets in between is seen, and left.
 
     A read that never came back writes nothing and claims nothing - neither half
     back, nothing found. An autoscaler the platform could not be asked about is not
@@ -495,13 +565,21 @@ def restore_autoscaler_floor(descriptor: AutoscalerUndo,
         )
 
     try:
+        marked_by = platform.mark_on(application, MarkedObject.AUTOSCALER)
         floor = platform.autoscaler_bounds(application, autoscaler).floor
     except DeploymentPlatformError:
         logger.error("restore check failed", exc_info=True,
-                     extra={"application": application, "read": "the floor"})
+                     extra={"application": application, "read": "the floor and its mark"})
         return _said(_nothing_established(), application)
 
     if floor == descriptor.min_replicas_asked_for:
+        if not is_this_claim_s(marked_by, mark):
+            return _left_as_somebody_set_it(
+                f"[{application}]'s autoscaler may fall to [{floor}], which is the floor "
+                f"Argus asked for, without this action's mark on it",
+                descriptor, platform
+            )
+
         floor_put_back = tried(
             application, "floor",
             lambda: platform.set_autoscaler_floor(

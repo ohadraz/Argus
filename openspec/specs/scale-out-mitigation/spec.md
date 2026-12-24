@@ -124,10 +124,11 @@ default - an application somebody had already stopped reconciling is left
 stopped, because Argus does not turn on a thing it did not turn off.
 
 The undo SHALL read the live count before writing anything, and SHALL put back
-only what is still Argus's. A live count still the one Argus asked for SHALL be
-set back to the count recorded; one already back where Argus found it SHALL need
-no write and count as put back. Any other count is somebody's change since: the
-undo SHALL write nothing, SHALL leave automated sync suspended, and SHALL say what
+only what is still Argus's. A live count still the one Argus asked for, under
+this action's mark, SHALL be set back to the count recorded; one already back
+where Argus found it SHALL need no write and count as put back. Any other count,
+the one Argus asked for without that mark among them, is somebody's change since:
+the undo SHALL write nothing, SHALL leave automated sync suspended, and SHALL say what
 it found - writing over it would decide that somebody else's change should not
 stand. Where an autoscaler owns the count, the undo SHALL write no count, since a
 count a controller re-derives is a count Argus is no longer responsible for, and
@@ -146,7 +147,7 @@ SHALL still resume the reconciliation Argus suspended.
 
 #### Scenario: The undo puts the count back
 - **GIVEN** a scale-out that was refuted or an incident that was withdrawn, and
-  a live count still the one Argus asked for
+  a live count still the one Argus asked for, under this action's mark
 - **WHEN** the undo runs
 - **THEN** the replica count recorded on the descriptor is set again
 

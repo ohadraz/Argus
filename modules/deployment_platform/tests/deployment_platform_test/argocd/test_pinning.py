@@ -36,10 +36,11 @@ turning it on first would have the platform put the floor back on its own,
 unverifiably, at a moment nothing here chose.
 
 And a withdrawal puts back only what is still Argus's. A floor that is still the
-one Argus asked for is put back; one already back where Argus found it needs no
-write; any other is somebody's since, and is left as they set it - with the
-reconciliation Argus suspended left suspended where it still is, since resuming
-it would have the platform re-apply git over them.
+one Argus asked for, under this claim's mark, is put back; one already back where
+Argus found it needs no write; any other is somebody's since, and is left as they
+set it - the very floor Argus asked for among them, where the mark is not this
+claim's - with the reconciliation Argus suspended left suspended where it still
+is, since resuming it would have the platform re-apply git over them.
 
 How Argo CD is asked any of this - the tree, the selectors, a merge patch carried
 as text - is the client's, and pinned in its own suite.
@@ -201,13 +202,21 @@ def a_platform(floor: int = THE_FLOOR,
 
 def a_platform_as_the_pin_left_it(floor: int = THE_CEILING,
                                   *, reconciling_itself: bool = False,
-                                  holding_an_autoscaler: bool = True) -> Any:
+                                  holding_an_autoscaler: bool = True,
+                                  marked_by: str | None = THIS_CLAIM) -> Any:
     """A platform a pin of Argus's has been through: its autoscaler held at the
     floor the pin asked for unless a case names another, and not syncing
     itself, because the pin suspended that, unless a case says somebody turned
-    it back on."""
+    it back on.
+
+    The autoscaler carries this claim's mark, which a person's edit leaves in
+    place, unless a case names another in `marked_by` - or none, where the
+    suspension landed and the floor never did."""
+    floor_marked = {} if marked_by is None else {MarkedObject.AUTOSCALER: marked_by}
+
     return a_platform(floor=floor, reconciling_itself=reconciling_itself,
-                      holding_an_autoscaler=holding_an_autoscaler)
+                      holding_an_autoscaler=holding_an_autoscaler,
+                      marked={MarkedObject.APPLICATION: THIS_CLAIM, **floor_marked})
 
 
 @pytest.mark.unit
@@ -674,6 +683,108 @@ def test_a_floor_somebody_set_under_this_claims_suspension_leaves_the_suspension
 
 
 @pytest.mark.unit
+def test_a_sync_somebody_turned_off_where_a_pin_is_made_is_refused_naming_the_missing_mark(
+) -> None:
+    # The floor is this claim's and so was the suspension, until the Application was
+    # re-created without its mark and somebody turned its sync off. All of it stands
+    # as the pin leaves it, so the mark the sync has lost is what is said.
+    platform = a_platform(floor=THE_CEILING, reconciling_itself=False,
+                          marked={MarkedObject.AUTOSCALER: THIS_CLAIM})
+
+    Scenario() \
+        .given(a_plan := _a_plan(was_reconciling_itself=True)) \
+        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK))) \
+        .then(all_of(
+            it_was_refused_as_changed_since(),
+            the_error_mentioned("without this action's mark on the sync"),
+            _nothing_was_changed(platform)
+        ))
+
+
+@pytest.mark.unit
+def test_a_pin_made_and_undone_since_is_refused_saying_so() -> None:
+    # The floor and the sync are both back where the plan found them, under the
+    # marks this claim left on them. "Not where it was found" would be untrue.
+    platform = a_platform(floor=THE_FLOOR, reconciling_itself=True,
+                          marked={MarkedObject.APPLICATION: THIS_CLAIM,
+                                  MarkedObject.AUTOSCALER: THIS_CLAIM})
+
+    Scenario() \
+        .given(a_plan := _a_plan(was_reconciling_itself=True)) \
+        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK))) \
+        .then(all_of(
+            it_was_refused_as_changed_since(),
+            its_change_is_said_performed(expected=True),
+            the_error_mentioned("mark the pin from"),
+            the_error_mentioned("was made and undone since"),
+            _nothing_was_changed(platform)
+        ))
+
+
+@pytest.mark.unit
+def test_a_suspension_alone_made_and_undone_since_is_refused_saying_so() -> None:
+    # The floor never moved, and the sync is running again under this claim's mark:
+    # what was made and undone is the suspension and no more.
+    platform = a_platform(floor=THE_FLOOR, reconciling_itself=True,
+                          marked={MarkedObject.APPLICATION: THIS_CLAIM})
+
+    Scenario() \
+        .given(a_plan := _a_plan(was_reconciling_itself=True)) \
+        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK))) \
+        .then(all_of(
+            it_was_refused_as_changed_since(),
+            its_change_is_said_performed(expected=False),
+            the_error_mentioned("mark the suspension for the pin from"),
+            the_error_mentioned("was made and undone since"),
+            _nothing_was_changed(platform)
+        ))
+
+
+@pytest.mark.unit
+def test_a_floor_somebody_sets_while_the_sync_is_read_is_not_written_over() -> None:
+    # As the plan found it until the sync is read, which is the last read before the
+    # floor's own, and somebody's from then on. Read any earlier, the floor would still
+    # be the plan's and be written.
+    platform = _where_somebody_sets_a_floor_while_the_sync_is_read(
+        a_platform(floor=THE_FLOOR, reconciling_itself=True), A_FLOOR_SOMEBODY_SET
+    )
+
+    Scenario() \
+        .given(a_plan := _a_plan(was_reconciling_itself=True)) \
+        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK))) \
+        .then(all_of(
+            it_was_refused_as_changed_since(),
+            the_error_mentioned(f"[{A_FLOOR_SOMEBODY_SET}]"),
+            _nothing_was_changed(platform)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("marked_by", [None, ANOTHER_CLAIM],
+                         ids=["unmarked", "under-another-claim"])
+def test_a_floor_somebody_set_to_what_the_plan_asks_for_is_refused_naming_the_missing_mark(
+    marked_by: str | None
+) -> None:
+    # The suspension landed under this claim and the floor did not, and somebody
+    # set the very floor the plan asks for. That is where the pin would have left
+    # it, so what tells the two apart - the mark - is what is said.
+    floor_marked = {} if marked_by is None else {MarkedObject.AUTOSCALER: marked_by}
+    platform = a_platform(floor=THE_CEILING, reconciling_itself=False,
+                          marked={MarkedObject.APPLICATION: THIS_CLAIM, **floor_marked})
+
+    Scenario() \
+        .given(a_plan := _a_plan(was_reconciling_itself=True)) \
+        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK))) \
+        .then(all_of(
+            it_was_refused_as_changed_since(),
+            its_change_is_said_performed(expected=False),
+            it_left_behind(a_plan.descriptor),
+            the_error_mentioned("without this action's mark on the floor"),
+            _nothing_was_changed(platform)
+        ))
+
+
+@pytest.mark.unit
 def test_a_plan_asking_past_the_autoscaler_s_ceiling_is_refused_by_the_write() -> None:
     # The write takes its floor from the plan rather than working it out, so the
     # ceiling - a human's declaration, read where the floor is written - is
@@ -989,7 +1100,8 @@ def test_a_restore_that_could_not_reach_the_platform_at_all_says_so() -> None:
 
 @pytest.mark.unit
 def test_a_floor_still_argus_s_is_put_back_and_said_to_be_nobody_else_s() -> None:
-    # The autoscaler holds the floor Argus asked for, so nobody has moved it.
+    # The autoscaler holds the floor Argus asked for under this claim's mark, so
+    # nobody has moved it.
     platform = a_platform_as_the_pin_left_it(floor=THE_CEILING)
 
     Scenario() \
@@ -1037,6 +1149,64 @@ def test_a_floor_somebody_set_since_is_left_as_they_set_it() -> None:
 
 
 @pytest.mark.unit
+def test_a_floor_somebody_sets_while_the_mark_is_read_is_left_as_they_set_it() -> None:
+    # Argus's own until its mark is read, and somebody's from then on - under the
+    # same mark, which a person's edit leaves in place. Read before the mark, the
+    # floor would still be Argus's and be put back over theirs.
+    platform = _where_somebody_sets_a_floor_while_the_marks_are_read(
+        a_platform_as_the_pin_left_it(), A_FLOOR_SOMEBODY_SET
+    )
+
+    Scenario() \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
+        .when(lambda: restore_autoscaler_floor(a_descriptor, platform, SOME_MARK)) \
+        .then(all_of(
+            _nothing_was_written(platform),
+            it_was_left_because(f"[{A_FLOOR_SOMEBODY_SET}]"),
+            the_suspension_is_said_to_stand(expected=True)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("marked_by", [None, ANOTHER_CLAIM],
+                         ids=["unmarked", "under-another-claim"])
+def test_the_floor_argus_asked_for_set_by_somebody_else_is_left_as_they_set_it(
+    marked_by: str | None
+) -> None:
+    # Argus's suspension landed and its floor never did, and somebody set the
+    # very floor Argus was about to. The number reads as Argus's own and the
+    # mark says it is not: written back, it would undo what they did.
+    platform = a_platform_as_the_pin_left_it(floor=THE_CEILING, marked_by=marked_by)
+
+    Scenario() \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
+        .when(lambda: restore_autoscaler_floor(a_descriptor, platform, SOME_MARK)) \
+        .then(all_of(
+            _nothing_was_written(platform),
+            it_was_left_because(f"[{THE_CEILING}]", "without this action's mark"),
+            the_suspension_is_said_to_stand(expected=True)
+        ))
+
+
+@pytest.mark.unit
+def test_a_floor_argus_never_moved_needs_no_mark_for_the_sync_to_be_put_back() -> None:
+    # The suspension landed and the floor never did, so nothing marks the
+    # autoscaler. There is no floor to put back and so nothing to ask of whose
+    # it is, and the sync Argus suspended is still Argus's to resume.
+    platform = a_platform_as_the_pin_left_it(floor=THE_FLOOR, marked_by=None)
+
+    Scenario() \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
+        .when(lambda: restore_autoscaler_floor(a_descriptor, platform, SOME_MARK)) \
+        .then(all_of(
+            _the_floor_was_not_written(platform),
+            every_write_carried(platform, "resume_sync", SOME_MARK),
+            _it_reports_restored(floor=True, automated_sync=True),
+            it_was_not_left_alone()
+        ))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(
     ("was_reconciling_itself", "syncing_now", "still_suspended"),
     [
@@ -1064,7 +1234,7 @@ def test_a_floor_left_as_somebody_set_it_says_whether_argus_s_suspension_still_s
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("read", ["autoscaler_of", "autoscaler_bounds"])
+@pytest.mark.parametrize("read", ["autoscaler_of", "autoscaler_bounds", "mark_on"])
 def test_a_restore_that_could_not_read_whose_the_floor_is_writes_nothing(read: str) -> None:
     # Writing on a reading that never came back is the blind put-back the check
     # exists to prevent - so neither half is written, neither is said to be
@@ -1384,6 +1554,40 @@ def _the_refusal_says_the_action_is_exhausted() -> Assertion[Exception | None]:
         return True
 
     return assertion
+
+
+def _where_somebody_sets_a_floor_while_the_marks_are_read(platform: Any, floor: int) -> Any:
+    """`platform`, holding what it held until the first mark is read and `floor`
+    from then on: somebody's change, made between two of a caller's reads."""
+    the_marks: Callable[[str, MarkedObject], MarkFound | None] = platform.mark_on.side_effect
+
+    def mark_on(application: str, kind: MarkedObject) -> MarkFound | None:
+        platform.autoscaler_bounds.return_value = AutoscalerBounds(
+            floor=floor, ceiling=THE_CEILING
+        )
+
+        return the_marks(application, kind)
+
+    platform.mark_on.side_effect = mark_on
+
+    return platform
+
+
+def _where_somebody_sets_a_floor_while_the_sync_is_read(platform: Any, floor: int) -> Any:
+    """`platform`, holding what it held until its sync is read and `floor` from
+    then on: somebody's change, made between a caller's last two reads."""
+    syncing_itself: bool = platform.is_syncing_itself.return_value
+
+    def is_syncing_itself(application: str) -> bool:
+        platform.autoscaler_bounds.return_value = AutoscalerBounds(
+            floor=floor, ceiling=THE_CEILING
+        )
+
+        return syncing_itself
+
+    platform.is_syncing_itself.side_effect = is_syncing_itself
+
+    return platform
 
 
 def _a_descriptor(*, was_reconciling_itself: bool) -> AutoscalerUndo:
@@ -1733,7 +1937,7 @@ def test_the_floor_asked_for_without_this_claims_mark_is_a_change_since(
     marked_by: str | None
 ) -> None:
     # The right floor by somebody else's hand - written over Argus's since,
-    # whoever wrote it.
+    # whoever wrote it. It is where the pin left it, so the mark is what is said.
     floor_marked = {} if marked_by is None else {MarkedObject.AUTOSCALER: marked_by}
     platform = a_platform(floor=THE_CEILING, reconciling_itself=False,
                           marked={MarkedObject.APPLICATION: THIS_CLAIM, **floor_marked})
@@ -1741,7 +1945,7 @@ def test_the_floor_asked_for_without_this_claims_mark_is_a_change_since(
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM)) \
-        .then(it_was_changed_since())
+        .then(it_was_changed_since("without this action's mark"))
 
 
 @pytest.mark.unit
