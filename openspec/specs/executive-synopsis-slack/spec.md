@@ -51,10 +51,17 @@ already says it was withheld.
 ### Requirement: What Slack did not take is recorded
 A post Slack refuses SHALL be recorded where the chat relay records any line
 that did not land, naming the member or channel, and SHALL NOT stop the posts to
-the others.
+the others. It SHALL be recorded once, when nobody the synopsis is for is still
+waiting for it.
 
 #### Scenario: A channel the app was not invited to
 - **GIVEN** a configured channel the app is not a member of, and one member
 - **WHEN** the synopsis is posted
 - **THEN** the member gets it, and the channel's refusal is recorded
+
+#### Scenario: A channel the app was not invited to, and a member told to wait
+- **GIVEN** a configured channel the app is not a member of, and one member
+- **WHEN** Slack asks for the member's post to be made later
+- **THEN** the member gets it on a later try, and the channel's refusal is
+  recorded once
 

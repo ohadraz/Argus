@@ -17,18 +17,24 @@ all; `incident_record.following` is where those seams meet postgres.
 
 At-least-once rather than exactly-once, deliberately. A line said twice is a
 nuisance a reader forgives; a line nobody ever says is the failure this exists
-to prevent, so the place only ever moves past a line that landed.
+to prevent, so the place only ever moves past a line that landed. A process that
+ends between the two leaves the line to be said again by the next, however many
+do. One that lives posts a message again only where the platform's answer was
+lost, since nobody can tell then whether it was taken; what the platform
+answered that it took is not posted again, however often the line is tried
+(`LineInHand`).
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from enum import StrEnum
 from typing import Final, Protocol
 
-from chat_platform import Link
+from chat_platform import ChatPlatformWrites, Line, Link, Offer, Posted
 from core.telemetry import ARGUS_INCIDENT_ID
-from incident_events import UnreadableEvent
+from incident_events import RecordedEvent, UnreadableEvent
 from incident_record import Backlog, Place
 from narration import NarrationLine, a_narration_line
 
@@ -53,6 +59,11 @@ class Outcome(StrEnum):
     say the same thing on every pass for as long as the workspace stays the
     way it is, and a relay waiting for it to change would go silent about
     every line behind it too.
+
+    A line may be several messages - a write-up and the war room's pointer to
+    it, a synopsis sent to each of several people, an ending and the offers it
+    takes the button off. It is finished once each of them was taken or refused
+    for good, and is `NOT_NOW` until then, whatever of it has landed.
 
     The destination decides which it was and writes a lost line down where a
     reader will find it. All the relay does with that is move, or wait.
@@ -99,77 +110,189 @@ class Destination(Protocol):
                  link: Link | None, /) -> Outcome: ...
 
 
-def relay_once(backlog: Backlog,
-               place: Place,
-               say: Destination,
-               batch: int = _A_BATCH) -> int:
-    """One look at the log: says what is new, and moves on behind itself.
+class LineInHand:
+    """The chat platform, as whatever says a line is handed it: one that does
+    not post again what the platform answered that it took, however often the
+    line is tried.
 
-    One look rather than a loop, so that what schedules it - a process, a test,
-    a single call in a walkthrough - is somebody else's decision. Returns how
-    many lines it said, which is what a caller logs and what a test asks.
+    A line is tried again until the place moves past it, and what stops the
+    place moving is often the record refusing a write, or another part of the
+    line told to wait - with this message already in its channel. The try after
+    it has to run whole, because the thread, or the offer, is what the last one
+    failed to keep; what it must not do is post again. So a post to a channel
+    this line has reached answers what the platform answered the first time,
+    and posts nothing.
 
-    Each line is said before the place moves past it. A relay killed
-    between the two says one line twice, which is the direction this is meant
-    to fail in.
+    By channel and never by the words. Two lines may say the same, and one
+    line's words can change between two tries, as the incident's revisions are
+    read. A write-up and the war room's pointer to it are one line in two
+    channels, and each gets its own.
 
-    A line that could not be said *now* stops the batch where it is. The ones
-    behind it wait rather than going out in front of it, because an account
-    said with its middle missing reads as a different incident - and the
-    gap would never be filled, the place having moved past it.
-
-    A line that will never be said is passed over instead. The destination has
-    already written it down where a reader will find it, and waiting for a
-    renamed channel to come back is how a relay stays silent about an incident
-    that is still running.
-
-    A line nobody needs to hear is passed over and the place moves past it all
-    the same: a relay that stopped at the first retrieval would sit there for
-    ever, re-reading something it is never going to say.
-
-    An event nobody can read is passed over too, with an error, since no pass
-    will read it and every line behind it would wait for good. One a newer
-    release wrote stops the batch instead, as a line not said now does, with
-    an error on every look: the release that knows it says it, and a line
-    silently missed is the failure this exists to prevent. Rolled back to an
-    older release, the relay waits there until a person moves its place.
+    Only what the platform answered that it took is remembered. A post told to
+    wait is made again, and so is one whose answer never came back, which the
+    platform may have taken all the same. And only for the line in hand, so a
+    process that ends forgets, and the next may say that line again.
     """
-    said = 0
 
-    for recorded in backlog(place.where(), batch):
-        if isinstance(recorded, UnreadableEvent):
-            unreadable = recorded.unreadable
-            told = {ARGUS_INCIDENT_ID: recorded.incident_id, "seq": recorded.seq,
-                    "why": unreadable.why}
+    def __init__(self, chat: ChatPlatformWrites) -> None:
+        self._chat = chat
+        self._seq: int | None = None
+        self._landed: dict[str, Posted] = {}
+        self._became: Outcome | None = None
 
-            if unreadable.newer:
-                logger.error("relay waiting: an event was written by a newer release",
-                             extra=told)
+    def taken_up(self, seq: int) -> Outcome | None:
+        """Takes up the line at this place in the log, forgetting any other,
+        and answers what became of it where an earlier try got that far.
 
-                break
+        Known, because a line said whole, or refused for good and written down
+        as a gap, has only its place left to move. Saying it again would write
+        the gap on the timeline once a try.
+        """
+        if seq != self._seq:
+            self._seq = seq
+            self._landed = {}
+            self._became = None
 
-            logger.error("relay passed over an event it cannot read", extra=told)
-            place.move_to(recorded.seq)
+        return self._became
 
-            continue
+    def dealt_with(self, outcome: Outcome) -> None:
+        """Keeps what became of the line in hand, unless it is to be tried
+        again."""
+        if outcome is not Outcome.NOT_NOW:
+            self._became = outcome
 
-        register = how_it_is_said(recorded.event)
+    @property
+    def name(self) -> str:
+        return self._chat.name
 
-        if register is not Register.UNSAID:
-            outcome = say(recorded.event.incident_id,
-                          a_narration_line(recorded.event),
-                          the_offers_in(recorded.event),
-                          register,
-                          None)
+    def post(self,
+             channel: str,
+             line: Line,
+             thread: str | None,
+             offer: Offer | None) -> Posted:
+        landed = self._landed.get(channel)
 
-            if outcome is Outcome.NOT_NOW:
-                logger.warning("relay paused")
+        if landed is not None:
+            return landed
 
-                break
+        posted = self._chat.post(channel, line, thread=thread, offer=offer)
 
-            if outcome is Outcome.SAID:
-                said += 1
+        if posted.message is not None:
+            self._landed[channel] = posted
 
-        place.move_to(recorded.seq)
+        return posted
 
-    return said
+    def rewrite(self, channel: str, message: str, line: Line) -> Posted:
+        """Rewritten as often as it is asked: the message says the same however
+        many times it is."""
+        return self._chat.rewrite(channel, message, line)
+
+
+class Relay:
+    """The publisher over the log: what it follows, how far it has got, and the
+    line it is in the middle of saying.
+
+    One for as long as the process lives, because it remembers that line
+    between two looks (`LineInHand`).
+
+    It is handed the chat platform and how to build a destination over one,
+    rather than a destination already built, so that a destination posts through
+    that memory and cannot be built around it by mistake.
+    """
+
+    def __init__(self,
+                 *,
+                 backlog: Backlog,
+                 place: Place,
+                 chat: ChatPlatformWrites,
+                 saying_through: Callable[[ChatPlatformWrites], Destination]) -> None:
+        self._backlog = backlog
+        self._place = place
+        self._in_hand = LineInHand(chat)
+        self._say = saying_through(self._in_hand)
+
+    def say_what_is_new(self, batch: int = _A_BATCH) -> int:
+        """One look at the log: says what is new, and moves on behind itself.
+
+        One look rather than a loop, so that what schedules it - a process, a test,
+        a single call in a walkthrough - is somebody else's decision. Returns how
+        many lines it said, which is what a caller logs and what a test asks.
+
+        Each line is said before the place moves past it. A relay killed
+        between the two leaves that line to be said again, which is the direction
+        this is meant to fail in. In one that lives on, where the place could not
+        be moved, or what was said could not be kept, the failure is raised, and
+        the next look finishes the line without posting again what the platform
+        answered that it took.
+
+        A line that could not be said *now*, or not all of it, stops the batch
+        where it is. The ones behind it wait rather than going out in front of
+        it, because an account said with its middle missing reads as a different
+        incident - and the gap would never be filled, the place having moved
+        past it.
+
+        A line that will never be said is passed over instead. The destination has
+        already written it down where a reader will find it, and waiting for a
+        renamed channel to come back is how a relay stays silent about an incident
+        that is still running.
+
+        A line nobody needs to hear is passed over and the place moves past it all
+        the same: a relay that stopped at the first retrieval would sit there for
+        ever, re-reading something it is never going to say.
+
+        An event nobody can read is passed over too, with an error, since no pass
+        will read it and every line behind it would wait for good. One a newer
+        release wrote stops the batch instead, as a line not said now does, with
+        an error on every look: the release that knows it says it, and a line
+        silently missed is the failure this exists to prevent. Rolled back to an
+        older release, the relay waits there until a person moves its place.
+        """
+        said = 0
+
+        for recorded in self._backlog(self._place.where(), batch):
+            if isinstance(recorded, UnreadableEvent):
+                unreadable = recorded.unreadable
+                told = {ARGUS_INCIDENT_ID: recorded.incident_id, "seq": recorded.seq,
+                        "why": unreadable.why}
+
+                if unreadable.newer:
+                    logger.error("relay waiting: an event was written by a newer release",
+                                 extra=told)
+
+                    break
+
+                logger.error("relay passed over an event it cannot read", extra=told)
+                self._place.move_to(recorded.seq)
+
+                continue
+
+            register = how_it_is_said(recorded.event)
+
+            if register is not Register.UNSAID:
+                outcome = self._said(recorded, register)
+
+                if outcome is Outcome.NOT_NOW:
+                    logger.warning("relay paused")
+
+                    break
+
+                if outcome is Outcome.SAID:
+                    said += 1
+
+            self._place.move_to(recorded.seq)
+
+        return said
+
+    def _said(self, recorded: RecordedEvent, register: Register) -> Outcome:
+        """What became of one line: said now, or as an earlier try left it."""
+        became = self._in_hand.taken_up(recorded.seq)
+
+        if became is None:
+            became = self._say(recorded.event.incident_id,
+                               a_narration_line(recorded.event),
+                               the_offers_in(recorded.event),
+                               register,
+                               None)
+            self._in_hand.dealt_with(became)
+
+        return became

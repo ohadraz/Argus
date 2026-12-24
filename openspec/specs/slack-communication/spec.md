@@ -123,6 +123,37 @@ Communicator.
 - **WHEN** an incident is walked from acceptance to a terminal status
 - **THEN** the incident reaches that status
 
+### Requirement: A line is tried until it is finished
+A line is finished once Slack has taken every message of it, or refused it for
+good, and the incident's record has kept what it is to keep. Until then the
+relay SHALL try the line again. It SHALL NOT, while it runs, post again a
+message Slack answered that it took. It MAY post a line again where it ended
+before the line was finished, and a message whose answer from Slack never
+arrived, which Slack may have taken. What Slack refused for good SHALL be
+recorded once, by the try that finishes the line.
+
+#### Scenario: The record refuses what a post left to keep
+- **GIVEN** a message Slack accepted, whose thread the record would not keep
+- **WHEN** the line is tried again and the record takes writes
+- **THEN** nothing more is posted, and the thread is remembered
+
+#### Scenario: A write-up filed elsewhere, tried again
+- **GIVEN** a postmortem posted to its own channel, whose pointer never reached
+  the war room
+- **WHEN** the line is tried again
+- **THEN** the pointer is posted, and the postmortem is not posted again
+
+#### Scenario: A pointer told to wait
+- **GIVEN** a postmortem posted to its own channel
+- **WHEN** Slack asks for the war room's pointer to be sent later
+- **THEN** the line is tried again until the war room has the pointer
+
+#### Scenario: A button told to wait
+- **GIVEN** an ended incident with an open offer
+- **WHEN** Slack asks for the update taking its button away to be made later
+- **THEN** the line is tried again until the offer carries no button, and the
+  ending is not posted again
+
 ### Requirement: An offer to resolve is posted with a button
 
 The system SHALL post an offer to resolve as a reply in the incident's thread,

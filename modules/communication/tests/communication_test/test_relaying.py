@@ -13,13 +13,16 @@ test of this module is what says the wiring is real.
 
 Delivery is at-least-once. A line said twice is a nuisance; a line nobody ever
 says is the failure this exists to prevent, so the place only ever moves past a
-line that landed - or past one nobody was ever going to be told about.
+line that landed - or past one nobody was ever going to be told about. The
+nuisance is bounded: a line the relay cannot move past is tried again on every
+look, and what the platform answered that it took is not posted again.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from typing import Any, Protocol
 from unittest.mock import Mock, call, create_autospec
 
 import pytest
@@ -27,12 +30,14 @@ from argus_testkit import (
     Assertion,
     Scenario,
     all_of,
+    attempting,
     calling,
     one_record_was_logged,
 )
-from communication.offers import the_offers_in
+from chat_platform import ChatPlatformWrites, Line, Link, Posted
+from communication.offers import OfferFacts, the_offers_in
 from communication.policy import Register
-from communication.relaying import Destination, Outcome, relay_once
+from communication.relaying import Destination, Outcome, Relay
 from core import new_id
 from core.stored import Unreadable
 from core.telemetry import ARGUS_INCIDENT_ID
@@ -41,9 +46,11 @@ from incident_events import (
     RetrievalRequested,
     UnreadableEvent,
 )
+from incident_record import Place
 from incident_record.repository import events
 from investigation_contract import RetrievalChannel
-from narration import a_narration_line
+from narration import NarrationLine, a_narration_line
+from postgres import StoreUnavailable
 
 from communication_test.framework.assertions import it_said, the_lines_said_were
 from communication_test.framework.builders import (
@@ -51,6 +58,7 @@ from communication_test.framework.builders import (
     a_destination_that_cannot_say_more_now,
     a_destination_that_takes_everything,
     a_destination_that_will_never_say_more,
+    a_relay_saying_everything_to,
     three_steps_of,
 )
 
@@ -63,6 +71,10 @@ A_ROW_A_NEWER_RELEASE_WROTE = Unreadable(why=SOME_REASON, newer=True)
 ITS_PLACE = 2
 # The relay knows of no page that holds more than a line does, and says so.
 NO_LINK = None
+# What the platform called a message it took, and why it asked for one to wait.
+SOME_MESSAGE = "some message"
+SOME_THROTTLE = "some throttle"
+SOME_CHANNEL = "some-channel"
 
 
 @pytest.mark.unit
@@ -73,10 +85,12 @@ def test_everything_since_the_place_is_said_in_order() -> None:
 
     Scenario() \
         .given(
-            the_log := _a_log_holding(three_steps_of(AN_INCIDENT)),
-            the_place := _a_place_at(0)
+            the_place := _a_place_at(0),
+            a_relay := a_relay_saying_everything_to(
+                a_destination, place=the_place,
+                backlog=_a_log_holding(three_steps_of(AN_INCIDENT)))
         ) \
-        .when(lambda: relay_once(the_log, the_place, a_destination)) \
+        .when(lambda: a_relay.say_what_is_new()) \
         .then(all_of(
             it_said(3),
             the_lines_said_were(a_destination, ["onset-detected",
@@ -88,7 +102,7 @@ def test_everything_since_the_place_is_said_in_order() -> None:
 
 @pytest.mark.unit
 def test_a_line_already_behind_the_place_is_not_said_again() -> None:
-    # The place is the whole of the relay's memory. Reading from the beginning
+    # The place is all a relay just started knows. Reading from the beginning
     # every time would say an incident over from the top on every pass, which
     # is the failure that makes people mute a channel.
     a_destination = a_destination_that_takes_everything()
@@ -96,10 +110,12 @@ def test_a_line_already_behind_the_place_is_not_said_again() -> None:
 
     Scenario() \
         .given(
-            the_log := _a_log_holding(three_steps_of(AN_INCIDENT)),
-            the_place := _a_place_at(the_first_two)
+            the_place := _a_place_at(the_first_two),
+            a_relay := a_relay_saying_everything_to(
+                a_destination, place=the_place,
+                backlog=_a_log_holding(three_steps_of(AN_INCIDENT)))
         ) \
-        .when(lambda: relay_once(the_log, the_place, a_destination)) \
+        .when(lambda: a_relay.say_what_is_new()) \
         .then(all_of(
             it_said(1),
             the_lines_said_were(a_destination, ["status-changed"])
@@ -114,10 +130,12 @@ def test_the_place_moves_to_the_last_line_that_landed() -> None:
 
     Scenario() \
         .given(
-            the_log := _a_log_holding(three_steps_of(AN_INCIDENT)),
-            the_place := _a_place_at(0)
+            the_place := _a_place_at(0),
+            a_relay := a_relay_saying_everything_to(
+                a_destination, place=the_place,
+                backlog=_a_log_holding(three_steps_of(AN_INCIDENT)))
         ) \
-        .when(lambda: relay_once(the_log, the_place, a_destination)) \
+        .when(lambda: a_relay.say_what_is_new()) \
         .then(_the_place_is_now(the_place, 3))
 
 
@@ -131,10 +149,12 @@ def test_a_line_that_could_not_be_said_now_stops_the_batch_where_it_is() -> None
 
     Scenario() \
         .given(
-            the_log := _a_log_holding(three_steps_of(AN_INCIDENT)),
-            the_place := _a_place_at(0)
+            the_place := _a_place_at(0),
+            a_relay := a_relay_saying_everything_to(
+                a_destination, place=the_place,
+                backlog=_a_log_holding(three_steps_of(AN_INCIDENT)))
         ) \
-        .when(lambda: relay_once(the_log, the_place, a_destination)) \
+        .when(lambda: a_relay.say_what_is_new()) \
         .then(all_of(
             it_said(1),
             the_lines_said_were(a_destination, ["onset-detected"]),
@@ -152,10 +172,12 @@ def test_a_line_that_will_never_be_said_is_passed_over_rather_than_waited_on() -
 
     Scenario() \
         .given(
-            the_log := _a_log_holding(three_steps_of(AN_INCIDENT)),
-            the_place := _a_place_at(0)
+            the_place := _a_place_at(0),
+            a_relay := a_relay_saying_everything_to(
+                a_destination, place=the_place,
+                backlog=_a_log_holding(three_steps_of(AN_INCIDENT)))
         ) \
-        .when(lambda: relay_once(the_log, the_place, a_destination)) \
+        .when(lambda: a_relay.say_what_is_new()) \
         .then(all_of(
             it_said(1),
             the_lines_said_were(a_destination, ["onset-detected"]),
@@ -172,10 +194,12 @@ def test_a_look_with_nothing_new_says_nothing_and_stays_where_it_is() -> None:
 
     Scenario() \
         .given(
-            the_log := _a_log_holding(three_steps_of(AN_INCIDENT)),
-            the_place := _a_place_at(the_end_of_the_log)
+            the_place := _a_place_at(the_end_of_the_log),
+            a_relay := a_relay_saying_everything_to(
+                a_destination, place=the_place,
+                backlog=_a_log_holding(three_steps_of(AN_INCIDENT)))
         ) \
-        .when(lambda: relay_once(the_log, the_place, a_destination)) \
+        .when(lambda: a_relay.say_what_is_new()) \
         .then(all_of(
             it_said(0),
             the_lines_said_were(a_destination, []),
@@ -192,10 +216,12 @@ def test_a_line_nobody_needs_to_hear_is_not_said() -> None:
 
     Scenario() \
         .given(
-            the_log := _a_log_holding(_three_steps_with_a_look_between(AN_INCIDENT)),
-            the_place := _a_place_at(0)
+            the_place := _a_place_at(0),
+            a_relay := a_relay_saying_everything_to(
+                a_destination, place=the_place,
+                backlog=_a_log_holding(_three_steps_with_a_look_between(AN_INCIDENT)))
         ) \
-        .when(lambda: relay_once(the_log, the_place, a_destination)) \
+        .when(lambda: a_relay.say_what_is_new()) \
         .then(all_of(
             it_said(3),
             the_lines_said_were(a_destination, ["onset-detected",
@@ -214,10 +240,12 @@ def test_the_place_moves_past_a_line_nobody_needs_to_hear() -> None:
 
     Scenario() \
         .given(
-            the_log := _a_log_holding(_three_steps_with_a_look_between(AN_INCIDENT)),
-            the_place := _a_place_at(0)
+            the_place := _a_place_at(0),
+            a_relay := a_relay_saying_everything_to(
+                a_destination, place=the_place,
+                backlog=_a_log_holding(_three_steps_with_a_look_between(AN_INCIDENT)))
         ) \
-        .when(lambda: relay_once(the_log, the_place, a_destination)) \
+        .when(lambda: a_relay.say_what_is_new()) \
         .then(_the_place_is_now(the_place, the_whole_log))
 
 
@@ -231,10 +259,12 @@ def test_how_loudly_each_line_is_said_travels_with_it() -> None:
 
     Scenario() \
         .given(
-            the_log := _a_log_holding(three_steps_of(AN_INCIDENT)),
-            the_place := _a_place_at(0)
+            the_place := _a_place_at(0),
+            a_relay := a_relay_saying_everything_to(
+                a_destination, place=the_place,
+                backlog=_a_log_holding(three_steps_of(AN_INCIDENT)))
         ) \
-        .when(lambda: relay_once(the_log, the_place, a_destination)) \
+        .when(lambda: a_relay.say_what_is_new()) \
         .then(_they_were_said(a_destination, [Register.FOLLOWED,
                                               Register.FOLLOWED,
                                               Register.ANNOUNCED]))
@@ -250,10 +280,12 @@ def test_the_words_said_are_the_ones_the_dashboard_shows() -> None:
 
     Scenario() \
         .given(
-            the_log := _a_log_holding(the_steps),
-            the_place := _a_place_at(0)
+            the_place := _a_place_at(0),
+            a_relay := a_relay_saying_everything_to(
+                a_destination, place=the_place,
+                backlog=_a_log_holding(the_steps))
         ) \
-        .when(lambda: relay_once(the_log, the_place, a_destination)) \
+        .when(lambda: a_relay.say_what_is_new()) \
         .then(_they_read_as_the_narration_of(a_destination, the_steps))
 
 
@@ -269,10 +301,12 @@ def test_each_line_is_handed_what_its_event_offers() -> None:
 
     Scenario() \
         .given(
-            the_log := _a_log_holding(the_steps),
-            the_place := _a_place_at(0)
+            the_place := _a_place_at(0),
+            a_relay := a_relay_saying_everything_to(
+                a_destination, place=the_place,
+                backlog=_a_log_holding(the_steps))
         ) \
-        .when(lambda: relay_once(the_log, the_place, a_destination)) \
+        .when(lambda: a_relay.say_what_is_new()) \
         .then(_it_was_told(a_destination, [
             call(AN_INCIDENT, a_narration_line(onset), the_offers_in(onset),
                  Register.FOLLOWED, NO_LINK),
@@ -294,8 +328,9 @@ def test_the_log_is_asked_for_no_more_than_one_batch() -> None:
     Scenario() \
         .given(
             the_log := _a_log_holding(three_steps_of(AN_INCIDENT)),
-            the_place := _a_place_at(0),
-            calling(lambda: relay_once(the_log, the_place, a_destination, batch=room_for_two))
+            a_relay := a_relay_saying_everything_to(a_destination, backlog=the_log,
+                                                    place=_a_place_at(0)),
+            calling(lambda: a_relay.say_what_is_new(batch=room_for_two))
         ) \
         .when(lambda: the_log.asked_for) \
         .then(_it_asked_for(room_for_two))
@@ -311,10 +346,12 @@ def test_a_relay_held_where_it_is_is_logged_as_a_warning(
 
     Scenario() \
         .given(
-            the_log := _a_log_holding(three_steps_of(AN_INCIDENT)),
-            the_place := _a_place_at(0)
+            the_place := _a_place_at(0),
+            a_relay := a_relay_saying_everything_to(
+                a_destination, place=the_place,
+                backlog=_a_log_holding(three_steps_of(AN_INCIDENT)))
         ) \
-        .when(lambda: relay_once(the_log, the_place, a_destination)) \
+        .when(lambda: a_relay.say_what_is_new()) \
         .then(
             one_record_was_logged(caplog, "communication.relaying", logging.WARNING,
                                   "relay paused")
@@ -333,10 +370,12 @@ def test_an_event_nobody_can_read_is_passed_over_and_the_lines_behind_it_said(
 
     Scenario() \
         .given(
-            the_log := _a_log_holding([onset, A_ROW_NOBODY_CAN_READ, action, ending]),
-            the_place := _a_place_at(0)
+            the_place := _a_place_at(0),
+            a_relay := a_relay_saying_everything_to(
+                a_destination, place=the_place,
+                backlog=_a_log_holding([onset, A_ROW_NOBODY_CAN_READ, action, ending]))
         ) \
-        .when(lambda: relay_once(the_log, the_place, a_destination)) \
+        .when(lambda: a_relay.say_what_is_new()) \
         .then(all_of(
             it_said(3),
             the_lines_said_were(a_destination, ["onset-detected",
@@ -362,10 +401,12 @@ def test_an_event_a_newer_release_wrote_stops_the_batch_where_it_is(
 
     Scenario() \
         .given(
-            the_log := _a_log_holding([onset, A_ROW_A_NEWER_RELEASE_WROTE, action, ending]),
-            the_place := _a_place_at(0)
+            the_place := _a_place_at(0),
+            a_relay := a_relay_saying_everything_to(
+                a_destination, place=the_place,
+                backlog=_a_log_holding([onset, A_ROW_A_NEWER_RELEASE_WROTE, action, ending]))
         ) \
-        .when(lambda: relay_once(the_log, the_place, a_destination)) \
+        .when(lambda: a_relay.say_what_is_new()) \
         .then(all_of(
             it_said(1),
             the_lines_said_were(a_destination, ["onset-detected"]),
@@ -375,6 +416,107 @@ def test_an_event_a_newer_release_wrote_stops_the_batch_where_it_is(
                                   {ARGUS_INCIDENT_ID: AN_INCIDENT, "seq": ITS_PLACE,
                                    "why": SOME_REASON})
         ))
+
+
+@pytest.mark.unit
+def test_two_lines_with_the_same_words_are_both_posted() -> None:
+    # An incident may move to a status, leave it and come back, and be told the
+    # same of itself each time. Known by its words, the second would be taken
+    # for the first tried again, and nobody would hear it.
+    a_chat = _a_chat_that_answers([Posted(SOME_MESSAGE), Posted(SOME_MESSAGE)])
+    dont_care_record = create_autospec(KeepsAMessage, instance=True)
+    the_same_step = three_steps_of(AN_INCIDENT)[0]
+
+    Scenario() \
+        .given(
+            the_place := _a_place_at(0),
+            a_relay := Relay(backlog=_a_log_holding([the_same_step, the_same_step]),
+                             place=the_place, chat=a_chat,
+                             saying_through=_a_destination_that_posts_and_then(dont_care_record))
+        ) \
+        .when(lambda: a_relay.say_what_is_new()) \
+        .then(all_of(
+            it_said(2),
+            _the_chat_was_posted_to(a_chat, times=2)
+        ))
+
+
+@pytest.mark.unit
+def test_a_post_told_to_wait_is_made_again_on_the_next_look() -> None:
+    # Nobody has read it. What is remembered of a line is where it landed, and
+    # this one landed nowhere.
+    a_chat = _a_chat_that_answers([Posted(None, SOME_THROTTLE, worth_another_go=True),
+                                   Posted(SOME_MESSAGE)])
+    dont_care_record = create_autospec(KeepsAMessage, instance=True)
+    one_step = three_steps_of(AN_INCIDENT)[:1]
+
+    Scenario() \
+        .given(
+            the_place := _a_place_at(0),
+            a_relay := Relay(backlog=_a_log_holding(one_step), place=the_place, chat=a_chat,
+                             saying_through=_a_destination_that_posts_and_then(dont_care_record)),
+            calling(lambda: a_relay.say_what_is_new())
+        ) \
+        .when(lambda: a_relay.say_what_is_new()) \
+        .then(all_of(
+            it_said(1),
+            _the_chat_was_posted_to(a_chat, times=2),
+            _the_place_is_now(the_place, 1)
+        ))
+
+
+@pytest.mark.unit
+def test_a_line_posted_and_not_kept_is_finished_on_the_next_look_and_posted_once() -> None:
+    # The platform took the message and the record refused what was to be
+    # written about it: the thread, the offer. The next look owes the record
+    # that same message, and owes the channel nothing.
+    a_chat = _a_chat_that_answers([Posted(SOME_MESSAGE), Posted("another message")])
+    a_record = create_autospec(KeepsAMessage, instance=True,
+                               side_effect=[_the_database_failing(), None])
+    one_step = three_steps_of(AN_INCIDENT)[:1]
+
+    Scenario() \
+        .given(
+            the_place := _a_place_at(0),
+            a_relay := Relay(backlog=_a_log_holding(one_step), place=the_place, chat=a_chat,
+                             saying_through=_a_destination_that_posts_and_then(a_record)),
+            calling(attempting(lambda: a_relay.say_what_is_new()))
+        ) \
+        .when(lambda: a_relay.say_what_is_new()) \
+        .then(all_of(
+            it_said(1),
+            _the_chat_was_posted_to(a_chat, times=1),
+            _it_was_told(a_record, [call(SOME_MESSAGE), call(SOME_MESSAGE)]),
+            _the_place_is_now(the_place, 1)
+        ))
+
+
+@pytest.mark.unit
+def test_a_line_refused_for_good_is_given_up_on_once_though_the_place_would_not_move() -> None:
+    # Giving a line up writes a gap on the incident's timeline. Given up again
+    # on every look, for as long as the place will not move, it would fill the
+    # timeline with one line's gap.
+    a_destination = create_autospec(Destination, instance=True, return_value=Outcome.NEVER)
+    the_log = _a_log_holding(three_steps_of(AN_INCIDENT)[:1])
+
+    Scenario() \
+        .given(
+            a_place := _a_place_that_moves_only_on_a_second_try(),
+            a_relay := a_relay_saying_everything_to(a_destination, backlog=the_log,
+                                                    place=a_place),
+            calling(attempting(lambda: a_relay.say_what_is_new()))
+        ) \
+        .when(lambda: a_relay.say_what_is_new()) \
+        .then(all_of(
+            _it_was_told_of(a_destination, lines=1),
+            _it_was_told(a_place.move_to, [call(1), call(1)])
+        ))
+
+
+class KeepsAMessage(Protocol):
+    """What a destination writes about a message once the platform took it."""
+
+    def __call__(self, message: str, /) -> None: ...
 
 
 class _ALog:
@@ -424,6 +566,53 @@ def _a_log_holding(published: Sequence[IncidentEvent | Unreadable]) -> _ALog:
 
 def _a_place_at(seq: int) -> _APlace:
     return _APlace(seq)
+
+
+def _a_place_that_moves_only_on_a_second_try() -> Mock:
+    """At the beginning of the log, and refusing to leave it once."""
+    place: Mock = create_autospec(Place, instance=True)
+    place.where.return_value = 0
+    place.move_to.side_effect = [_the_database_failing(), None]
+
+    return place
+
+
+def _the_database_failing() -> StoreUnavailable:
+    return StoreUnavailable("the database could not be reached", sqlstate=None)
+
+
+def _a_chat_that_answers(answers: list[Posted]) -> Mock:
+    """A chat platform that answers each post with the next of `answers`."""
+    chat: Mock = create_autospec(ChatPlatformWrites, instance=True)
+    chat.post.side_effect = answers
+
+    return chat
+
+
+def _a_destination_that_posts_and_then(
+        keep: KeepsAMessage) -> Callable[[ChatPlatformWrites], Destination]:
+    """How to build a destination that posts each line to one channel and hands
+    `keep` what the platform called the message, as a real one keeps a thread -
+    or answers that the line is to wait, where the platform took none."""
+    def over(chat: ChatPlatformWrites) -> Destination:
+        def say(incident_id: str,
+                line: NarrationLine,
+                offers: OfferFacts,
+                register: Register,
+                link: Link | None, /) -> Outcome:
+            posted = chat.post(SOME_CHANNEL, Line(who=line.who, text=line.text),
+                               thread=None, offer=None)
+
+            if posted.message is None:
+                return Outcome.NOT_NOW
+
+            keep(posted.message)
+
+            return Outcome.SAID
+
+        return say
+
+    return over
 
 
 def _three_steps_with_a_look_between(incident_id: str) -> list[IncidentEvent]:
@@ -509,12 +698,37 @@ def _they_read_as_the_narration_of(destination: ADestination,
     return assertion
 
 
-def _it_was_told(destination: Mock, expected: Sequence[object]) -> Assertion[object]:
+def _the_chat_was_posted_to(chat: Mock, times: int) -> Assertion[object]:
     def assertion(_: object) -> bool:
-        if destination.call_args_list != list(expected):
+        if chat.post.call_count != times:
             raise AssertionError(
-                f"Expected the destination told {expected}, "
-                f"it was told {destination.call_args_list}."
+                f"Expected [{times}] posts to the chat platform, got [{chat.post.call_count}]: "
+                f"{chat.post.call_args_list}"
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_was_told_of(destination: Mock, lines: int) -> Assertion[object]:
+    def assertion(_: object) -> bool:
+        if destination.call_count != lines:
+            raise AssertionError(
+                f"Expected the destination told of [{lines}] line(s), it was told of "
+                f"[{destination.call_count}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_was_told(told: Any, expected: Sequence[object]) -> Assertion[object]:
+    def assertion(_: object) -> bool:
+        if told.call_args_list != list(expected):
+            raise AssertionError(
+                f"Expected it to be told {expected}, it was told {told.call_args_list}"
             )
 
         return True

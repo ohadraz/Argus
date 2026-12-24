@@ -17,10 +17,10 @@ find again is a channel of loose sentences.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Final
 
-from chat_platform import ChatPlatformWrites, Line, Link, Offer
+from chat_platform import ChatPlatformWrites, Line, Link, Offer, Posted
 from core.models import (
     CHAT_BRIEFING,
     CHAT_THREAD,
@@ -135,11 +135,16 @@ def a_destination_per_register(*,
         # is worse than the silence it was meant to fix. A line of this
         # destination's own rather than an event's, so it offers nothing.
         if outcome is Outcome.SAID and filed_in:
-            conversation(incident_id,
-                         _where_to_read_it(line, filed_in),
-                         nothing_offered(),
-                         Register.ANNOUNCED,
-                         its_page)
+            pointed = conversation(incident_id,
+                                   _where_to_read_it(line, filed_in),
+                                   nothing_offered(),
+                                   Register.ANNOUNCED,
+                                   its_page)
+
+            # The write-up is said, and the line is not finished until the war
+            # room has its pointer or has refused it for good.
+            if pointed is Outcome.NOT_NOW:
+                return Outcome.NOT_NOW
 
         return outcome
 
@@ -189,6 +194,11 @@ def a_chat_destination(connections: Connections,
     The channel is given rather than read here, so that the war room and the
     postmortem channel are the same code twice rather than a branch - and so a
     test can point one at a scratch channel without a configured workspace.
+
+    A line that takes an offer's button away is said once every button is gone
+    or refused for good. So this may answer that a line is to wait which the
+    channel already has, and is to be given a `chat` that does not post it
+    there again: the relay's (`LineInHand`).
     """
 
     def say(incident_id: str,
@@ -249,12 +259,9 @@ def a_chat_destination(connections: Connections,
 
         # Once the ending - or Argus carrying on without an answer - has been
         # said, not before: a line held back by a throttle comes round again,
-        # and its offers are retired then. In a fixed order, so the offers of
-        # one ending are rewritten in the same order on every pass.
-        for kind in sorted(offers.retires):
-            _retire_the_offers(connections, incident_id, channel, kind, line, said, chat)
-
-        return Outcome.SAID
+        # and its offers are retired then.
+        return _retire_the_offers(connections, incident_id, channel, offers.retires,
+                                  line, said, chat)
 
     return say
 
@@ -274,7 +281,8 @@ def a_briefing(connections: Connections,
     Each id reached is remembered against the incident, so a pass repeated
     after a throttle sends it only to the ids it has not reached. An id refused
     for good is written down where a reader will find it, and costs the others
-    nothing.
+    nothing. Written down by the pass that leaves nobody waiting: until then it
+    is asked again with the rest, and each pass would write it down once more.
 
     A synopsis that cannot be read is answered as the relay answers such an
     event, rather than raised, which would stop every line of every incident
@@ -305,15 +313,23 @@ def a_briefing(connections: Connections,
             return _what_becomes_of_one_unread(Unreadable.of(failure), connections,
                                                incident_id, line, waiting)
 
-        outcomes = [_sent_to(recipient, connections, incident_id, line, said, chat)
-                    for recipient in waiting]
+        answers = {recipient: _sent_to(recipient, connections, incident_id, said, chat)
+                   for recipient in waiting}
 
         # Held for another pass while anybody it is for was only asked to
         # wait; passed over once everybody left was refused for good.
-        if Outcome.NOT_NOW in outcomes:
+        if any(_told_to_wait(answer) for answer in answers.values()):
             return Outcome.NOT_NOW
 
-        return Outcome.SAID if Outcome.SAID in outcomes else Outcome.NEVER
+        refused = {recipient: answer.refusal for recipient, answer in answers.items()
+                   if answer.message is None}
+
+        for recipient, refusal in refused.items():
+            logger.error("synopsis will never be sent",
+                         extra={"channel": recipient, "refusal": refusal})
+            _write_the_gap_down(connections, incident_id, recipient, line, refusal)
+
+        return Outcome.NEVER if len(refused) == len(answers) else Outcome.SAID
 
     return say
 
@@ -366,27 +382,17 @@ def _the_synopsis_line(connections: Connections,
 def _sent_to(recipient: str,
              connections: Connections,
              incident_id: str,
-             line: NarrationLine,
              said: Line,
-             chat: ChatPlatformWrites) -> Outcome:
-    """The synopsis posted to one id, and what became of it - remembered where
-    it landed, written down where it never will."""
+             chat: ChatPlatformWrites) -> Posted:
+    """The synopsis posted to one id, and what the platform answered -
+    remembered at once where it landed."""
     posted = chat.post(recipient, said, thread=None, offer=None)
 
-    if posted.message is None:
-        if posted.worth_another_go:
-            return Outcome.NOT_NOW
+    if posted.message is not None:
+        incident_names_over(connections).give(
+            incident_id, [a_chat_briefing(chat.name, recipient, posted.message)])
 
-        logger.error("synopsis will never be sent",
-                     extra={"channel": recipient, "refusal": posted.refusal})
-        _write_the_gap_down(connections, incident_id, recipient, line, posted.refusal)
-
-        return Outcome.NEVER
-
-    incident_names_over(connections).give(
-        incident_id, [a_chat_briefing(chat.name, recipient, posted.message)])
-
-    return Outcome.SAID
+    return posted
 
 
 def _the_chat_line(line: NarrationLine,
@@ -454,12 +460,13 @@ def _with_its_move(line: NarrationLine) -> NarrationLine:
 def _retire_the_offers(connections: Connections,
                        incident_id: str,
                        channel: str,
-                       kind: str,
+                       kinds: Collection[str],
                        line: NarrationLine,
                        said: Line,
-                       chat: ChatPlatformWrites) -> None:
-    """Rewrites every offer of `kind` this incident has in this channel to say
-    how it ended, with nothing left to press.
+                       chat: ChatPlatformWrites) -> Outcome:
+    """Rewrites every offer of these `kinds` this incident has in this channel
+    to say how it ended, with nothing left to press - and answers whether that
+    is done, or is to be tried again.
 
     In the ending's own words, because they are the ones that say who ended it
     and through what - or, where Argus ended it, what status it ended in - and
@@ -469,14 +476,33 @@ def _retire_the_offers(connections: Connections,
     way, and a press on the button left behind changes nothing; what is lost is
     a message that still asks, which is written down where a reader will find
     it, as a line that could not be said is.
-    """
-    for offer in _the_messages_of(connections, incident_id, kind, channel):
-        rewritten = chat.rewrite(channel, offer, said)
 
-        if rewritten.message is None:
+    An offer only told to wait is tried again, and the others with it: a
+    message rewritten twice says what it said. So what was refused is written
+    down by the try that leaves nothing waiting, or it would be written down
+    once a try. In a fixed order, so the offers of one ending are rewritten in
+    the same order on every pass.
+    """
+    rewritten = [chat.rewrite(channel, offer, said)
+                 for kind in sorted(kinds)
+                 for offer in _the_messages_of(connections, incident_id, kind, channel)]
+
+    if any(_told_to_wait(answer) for answer in rewritten):
+        return Outcome.NOT_NOW
+
+    for answer in rewritten:
+        if answer.message is None:
             logger.warning("offer keeps its button",
-                           extra={"channel": channel, "refusal": rewritten.refusal})
-            _write_the_gap_down(connections, incident_id, channel, line, rewritten.refusal)
+                           extra={"channel": channel, "refusal": answer.refusal})
+            _write_the_gap_down(connections, incident_id, channel, line, answer.refusal)
+
+    return Outcome.SAID
+
+
+def _told_to_wait(answer: Posted) -> bool:
+    """Whether the platform did not take a message now and may take the same
+    one later."""
+    return answer.message is None and answer.worth_another_go
 
 
 def _write_the_gap_down(connections: Connections,

@@ -16,8 +16,8 @@ break, and none of them is more of a reason to keep the name than another.
 
 What this does **not** ask is whether the name is called. A type alias, a
 Protocol, an exception or the parameter type of an exported function is part of
-the surface by being nameable: `relay_once` takes a `Place`, and a caller that
-cannot name `Place` cannot call it. So a name written in any annotation inside
+the surface by being nameable: `Relay` is built over a `Place`, and a caller
+that cannot name `Place` cannot build one. So a name written in any annotation inside
 its own package counts as used, whoever imports it. An earlier sweep that
 looked for calls reported nine names of which five were correct as they were,
 which is the mistake this checks against instead of repeating.

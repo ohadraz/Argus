@@ -20,17 +20,9 @@ from argus_testkit import (
     one_record_was_logged,
     these_were_collected,
 )
+from communication.relaying import Relay
 from communication.watching import watch_forever
-from core import new_id
-from incident_events import UnreadableEvent
-from incident_record import Backlog, Place
-from incident_record.repository import events
 from postgres import StoreUnavailable
-
-from communication_test.framework.builders import (
-    a_destination_that_takes_everything,
-    three_steps_of,
-)
 
 # One look at the log, beside the pauses in what a loop did.
 LOOKED = "looked"
@@ -44,14 +36,13 @@ def test_the_relay_looks_again_at_once_after_saying_something_and_pauses_after_n
     # A pause after every look would add itself to each batch of a backlog, and
     # no pause at all would ask the database without end while nothing happens.
     some_pause = 1.5
+    some_lines_said = 3
+    nothing_said = 0
     happened = Kept[str | float]()
-    a_backlog = _a_backlog_of([_three_steps_recorded(), []], happened)
 
     Scenario() \
-        .given(a_backlog) \
-        .when(attempting(lambda: watch_forever(a_backlog, _a_place(),
-                                               a_destination_that_takes_everything(),
-                                               some_pause,
+        .given(a_relay := _a_relay_that_says([some_lines_said, nothing_said], happened)) \
+        .when(attempting(lambda: watch_forever(a_relay, some_pause,
                                                sleep=a_sleep_that_ends_the_loop(happened.take)))) \
         .then(these_were_collected(happened, [LOOKED, LOOKED, some_pause]))
 
@@ -66,9 +57,8 @@ def test_a_look_the_database_failed_is_slept_off() -> None:
     happened = Kept[str | float]()
 
     Scenario() \
-        .when(attempting(lambda: watch_forever(_a_backlog_the_database_failed(), _a_place(),
-                                               a_destination_that_takes_everything(),
-                                               some_pause,
+        .given(a_relay := _a_relay_the_database_failed()) \
+        .when(attempting(lambda: watch_forever(a_relay, some_pause,
                                                sleep=a_sleep_that_ends_the_loop(happened.take)))) \
         .then(these_were_collected(happened, [some_pause]))
 
@@ -82,47 +72,34 @@ def test_a_look_the_database_failed_is_logged_as_a_warning(
     dont_care_pause = 1.5
 
     Scenario() \
+        .given(a_relay := _a_relay_the_database_failed()) \
         .when(attempting(lambda: watch_forever(
-            _a_backlog_the_database_failed(), _a_place(), a_destination_that_takes_everything(),
-            dont_care_pause, sleep=a_sleep_that_ends_the_loop(dont_care_sleep)))) \
+            a_relay, dont_care_pause, sleep=a_sleep_that_ends_the_loop(dont_care_sleep)))) \
         .then(one_record_was_logged(caplog, THE_RELAY, logging.WARNING, "relaying failed",
                                     failure=StoreUnavailable))
 
 
-def _three_steps_recorded() -> list[events.RecordedEvent | UnreadableEvent]:
-    return [events.RecordedEvent(seq=seq, event=event)
-            for seq, event in enumerate(three_steps_of(new_id()), start=1)]
+def _a_relay_that_says(lines: list[int], happened: Kept[str | float]) -> Mock:
+    """A relay that says the next of `lines` on each look, and fails once there
+    are no more, so a loop that never pauses ends too."""
+    left = iter(lines)
 
-
-def _a_backlog_of(batches: list[list[events.RecordedEvent | UnreadableEvent]],
-                  happened: Kept[str | float]) -> Mock:
-    """A log that answers each look with the next of `batches`, and fails once
-    there are no more, so a loop that never pauses ends too."""
-    left = iter(batches)
-
-    def following(_since: int, _batch: int) -> list[events.RecordedEvent | UnreadableEvent]:
-        found = next(left)
+    def say_what_is_new() -> int:
+        said = next(left)
         happened.take(LOOKED)
 
-        return found
+        return said
 
-    backlog: Mock = create_autospec(Backlog, instance=True, side_effect=following)
+    relay: Mock = create_autospec(Relay, instance=True)
+    relay.say_what_is_new.side_effect = say_what_is_new
 
-    return backlog
-
-
-def _a_backlog_the_database_failed() -> Mock:
-    """A log the database could not be asked."""
-    backlog: Mock = create_autospec(
-        Backlog, instance=True,
-        side_effect=StoreUnavailable("the database could not be reached", sqlstate=None)
-    )
-
-    return backlog
+    return relay
 
 
-def _a_place() -> Mock:
-    place: Mock = create_autospec(Place, instance=True)
-    place.where.return_value = 0
+def _a_relay_the_database_failed() -> Mock:
+    """A relay whose look at the log the database could not answer."""
+    relay: Mock = create_autospec(Relay, instance=True)
+    relay.say_what_is_new.side_effect = StoreUnavailable("the database could not be reached",
+                                                         sqlstate=None)
 
-    return place
+    return relay

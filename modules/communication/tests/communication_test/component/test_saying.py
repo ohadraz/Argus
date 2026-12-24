@@ -80,14 +80,15 @@ from incident_events import (
     StatusChanged,
     WithdrawalOffered,
 )
-from incident_record.repository import events, incidents, postmortems, references, synopses
+from incident_record.repository import events, incidents, references
 from mitigation_contract import REVERT_FEATURE_FLAG
 from narration import NarrationLine, a_narration_line
 from postgres import connect_from_env
-from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument
 from slack_sdk import WebClient
 
-from communication_test.framework.slack import messages_posted_to
+from communication_test.framework.assertions import the_gaps_written_down_are
+from communication_test.framework.builders import an_incident_with_a_synopsis
+from communication_test.framework.slack import messages_posted_to, slack_will_throttle
 
 # The chat platform's name, as its adapter gives it - what a reader is
 # told a report came from, and what its references are filed under.
@@ -118,9 +119,6 @@ MESSAGE_NOT_FOUND = "message_not_found"
 
 # Why a synopsis nobody could read reached nobody, as the timeline says it.
 SYNOPSIS_UNREADABLE = "the synopsis could not be read"
-
-# What Slack answers a post it wants made later, as the double is told to answer it.
-RATE_LIMITED = "rate_limited"
 
 # Where Argus answers, as somebody outside it would reach it. A test's own
 # address rather than the configured one: a link is right or wrong regardless
@@ -177,7 +175,6 @@ DONT_CARE_MOMENT = datetime(2026, 10, 11, 12, 0, tzinfo=UTC)
 DONT_CARE_MESSAGE = Reference(source="some-chat", kind="some-kind", value="some-message")
 DONT_CARE_PROSE = "dont care"
 DONT_CARE_DETAIL = "dont care what the node said"
-DONT_CARE_OVERVIEW = "dont care what the overview says"
 DONT_CARE_CAUSE = "A month with no purchases broke the account pages."
 DONT_CARE_SUMMARY = f"Account pages failed for a third of shoppers. {DONT_CARE_CAUSE}"
 DONT_CARE_ENGINEER_MINUTES = 34
@@ -1119,7 +1116,7 @@ def test_a_synopsis_is_sent_to_each_id_configured_and_nowhere_else(
     # member's id is a direct message and a channel's a post there - Slack
     # takes either as where to post, so one list holds both.
     with connect_from_env() as conn:
-        an_incident_id = _an_incident_with_a_synopsis(conn)
+        an_incident_id = an_incident_with_a_synopsis(conn)
 
         Scenario() \
             .given(
@@ -1153,7 +1150,7 @@ def test_a_synopsis_is_its_overview_and_a_link_to_the_whole_of_it(
     some_overview = "Checkout failed for 7m 12s after a flag change; Argus turned it off."
 
     with connect_from_env() as conn:
-        an_incident_id = _an_incident_with_a_synopsis(conn, overview=some_overview)
+        an_incident_id = an_incident_with_a_synopsis(conn, overview=some_overview)
         its_pdf = f"{ARGUS_AT}/incidents/{an_incident_id}/synopsis.pdf"
 
         Scenario() \
@@ -1178,7 +1175,7 @@ def test_ids_written_with_a_space_after_each_comma_are_each_sent_it(
     # How a person writes a list. An id with a space in front of it is one
     # Slack has never heard of.
     with connect_from_env() as conn:
-        an_incident_id = _an_incident_with_a_synopsis(conn)
+        an_incident_id = an_incident_with_a_synopsis(conn)
 
         Scenario() \
             .given(
@@ -1203,7 +1200,7 @@ def test_nothing_is_sent_where_no_id_is_configured(
     no_ids = ""
 
     with connect_from_env() as conn:
-        an_incident_id = _an_incident_with_a_synopsis(conn)
+        an_incident_id = an_incident_with_a_synopsis(conn)
 
         Scenario() \
             .given(
@@ -1226,7 +1223,7 @@ def test_an_id_slack_refuses_is_written_down_and_the_others_are_still_sent_it(
     # good, and nothing to do with the next id on the list. The timeline says
     # which id and why, since each needs somebody different to fix it.
     with connect_from_env() as conn:
-        an_incident_id = _an_incident_with_a_synopsis(conn)
+        an_incident_id = an_incident_with_a_synopsis(conn)
 
         Scenario() \
             .given(
@@ -1253,7 +1250,7 @@ def test_a_synopsis_every_id_refuses_never_lands(
         slack: str, a_clean_database: None) -> None:
     # Nobody it was for has it, and the next pass would be refused the same.
     with connect_from_env() as conn:
-        an_incident_id = _an_incident_with_a_synopsis(conn)
+        an_incident_id = an_incident_with_a_synopsis(conn)
 
         Scenario() \
             .given(
@@ -1276,7 +1273,7 @@ def test_an_id_slack_asks_to_wait_is_sent_it_on_the_next_pass_and_nobody_twice(
     # round again. Whoever already has the synopsis is not sent it a second
     # time: each id it reached is remembered against the incident.
     with connect_from_env() as conn:
-        an_incident_id = _an_incident_with_a_synopsis(conn)
+        an_incident_id = an_incident_with_a_synopsis(conn)
         a_line, its_offers = _told(_the_synopsis_written_for(an_incident_id))
 
         Scenario() \
@@ -1284,7 +1281,7 @@ def test_an_id_slack_asks_to_wait_is_sent_it_on_the_next_pass_and_nobody_twice(
                 a_destination := _a_briefing_pointed_at(slack,
                                                         sent_to=f"{A_MEMBER},{A_BOARD_CHANNEL}",
                                                         argus_at=DONT_CARE_ARGUS_AT),
-                calling(lambda: _slack_will_throttle(slack))
+                calling(lambda: slack_will_throttle(slack))
             ) \
             .when(lambda: [a_destination(an_incident_id, a_line, its_offers, Register.BRIEFED,
                                          NO_LINK),
@@ -1298,12 +1295,48 @@ def test_an_id_slack_asks_to_wait_is_sent_it_on_the_next_pass_and_nobody_twice(
 
 
 @pytest.mark.component
+def test_an_id_refused_while_another_is_told_to_wait_is_written_down_once(
+        slack: str, a_clean_database: None, caplog: pytest.LogCaptureFixture) -> None:
+    # The refused id is asked again with the one that waits, and refused again.
+    # Written down each time, a throttle of a minute would put one refusal on
+    # the timeline thirty times - so it is written by the look that leaves
+    # nobody waiting.
+    with connect_from_env() as conn:
+        an_incident_id = an_incident_with_a_synopsis(conn)
+        a_line, its_offers = _told(_the_synopsis_written_for(an_incident_id))
+
+        Scenario() \
+            .given(
+                a_destination := _a_briefing_pointed_at(slack,
+                                                        sent_to=f"{A_CHANNEL_GONE},{A_MEMBER}",
+                                                        argus_at=DONT_CARE_ARGUS_AT),
+                calling(lambda: _slack_will_refuse(slack)),
+                calling(lambda: slack_will_throttle(slack)),
+                calling(lambda: _slack_will_refuse(slack))
+            ) \
+            .when(lambda: [a_destination(an_incident_id, a_line, its_offers, Register.BRIEFED,
+                                         NO_LINK),
+                           a_destination(an_incident_id, a_line, its_offers, Register.BRIEFED,
+                                         NO_LINK)]) \
+            .then(all_of(
+                _the_outcomes_were([Outcome.NOT_NOW, Outcome.SAID]),
+                _the_messages_in(slack, A_MEMBER, count=1),
+                the_gaps_written_down_are(conn, an_incident_id,
+                                          [(A_CHANNEL_GONE, CHANNEL_NOT_FOUND)]),
+                one_record_was_logged(caplog, LOGGED_BY, logging.ERROR,
+                                      "synopsis will never be sent",
+                                      values={"channel": A_CHANNEL_GONE,
+                                              "refusal": CHANNEL_NOT_FOUND})
+            ))
+
+
+@pytest.mark.component
 def test_a_synopsis_nobody_can_read_never_lands_and_is_written_down(
         slack: str, a_clean_database: None, caplog: pytest.LogCaptureFixture) -> None:
     # Raised instead, every start of the relay would end at this line, and no
     # incident's line behind it would be said again.
     with connect_from_env() as conn:
-        an_incident_id = _an_incident_with_a_synopsis(conn)
+        an_incident_id = an_incident_with_a_synopsis(conn)
 
         Scenario() \
             .given(
@@ -1333,7 +1366,7 @@ def test_a_synopsis_a_newer_release_wrote_is_waited_for(
     # The release that knows its shape will send it, as it will say an event
     # this one cannot read.
     with connect_from_env() as conn:
-        an_incident_id = _an_incident_with_a_synopsis(conn)
+        an_incident_id = an_incident_with_a_synopsis(conn)
         a_line, its_offers = _told(_the_synopsis_written_for(an_incident_id))
 
         Scenario() \
@@ -1377,37 +1410,6 @@ def _a_destination_pointed_at(base_url: str, channel: str = A_WAR_ROOM) -> Desti
 def _a_briefing_pointed_at(base_url: str, sent_to: str, argus_at: str) -> Destination:
     return a_briefing(connect_from_env, sent_to=sent_to, chat=_slack_at(base_url),
                       argus_at=argus_at)
-
-
-def _an_incident_with_a_synopsis(conn: psycopg.Connection,
-                                 overview: str = DONT_CARE_OVERVIEW) -> str:
-    """An incident with its postmortem and the synopsis written from it, as the
-    walk leaves them before it publishes that the synopsis was written."""
-    incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
-    postmortems.record(conn, incident_id, _a_postmortem(), at=utc_now())
-    synopses.record(conn, incident_id,
-                    ExecutiveSynopsisDocument(overview=overview, withheld_because=None,
-                                              cost_by_title=[]),
-                    at=utc_now())
-    conn.commit()
-
-    return incident_id
-
-
-def _a_postmortem() -> PostmortemDocument:
-    """A postmortem with nothing measured - all a synopsis needs to be read."""
-    return PostmortemDocument(
-        root_cause=DONT_CARE_PROSE,
-        executive_summary=DONT_CARE_PROSE,
-        customer_loss_estimate=None,
-        estimate_currency=None,
-        engineer_minutes=None,
-        responders=None,
-        responder_titles=[],
-        tokens_spent=None,
-        assumptions=[],
-        pull_request=None
-    )
 
 
 def _the_synopsis_written_for(incident_id: str) -> IncidentEvent:
@@ -1561,12 +1563,6 @@ def _slack_will_refuse(base_url: str) -> None:
     """Queues the refusal the next post is met with."""
     httpx2.post(f"{base_url}/double-control/seed",
                 json={"error": CHANNEL_NOT_FOUND}).raise_for_status()
-
-
-def _slack_will_throttle(base_url: str) -> None:
-    """Queues a throttle for the next post: Slack asking Argus to wait."""
-    httpx2.post(f"{base_url}/double-control/seed",
-                json={"error": RATE_LIMITED}).raise_for_status()
 
 
 def _it_landed() -> Assertion[Outcome]:

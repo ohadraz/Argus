@@ -16,17 +16,14 @@ import logging
 import time
 from collections.abc import Callable
 
-from incident_record import Backlog, Place
 from postgres import StoreUnavailable
 
-from communication.relaying import Destination, relay_once
+from communication.relaying import Relay
 
 logger = logging.getLogger(__name__)
 
 
-def watch_forever(backlog: Backlog,
-                  place: Place,
-                  say: Destination,
+def watch_forever(relay: Relay,
                   pause: float,
                   *,
                   sleep: Callable[[float], None] = time.sleep) -> None:
@@ -39,7 +36,9 @@ def watch_forever(backlog: Backlog,
 
     A pass the database failed - a deadlock, a restart under the relay - is
     logged and slept off, and the next starts from the place the last one
-    kept: from the last line anybody saw, saying at worst one line twice. A
+    kept, finishing the line that one was in the middle of without posting
+    again what the platform answered that it took - however many passes in a
+    row the database fails. A
     relay that died of one would leave every incident after it unheard of
     until something restarted it, and in the e2e stack nothing does. A
     warning, because nobody has to act. Only the database failing to answer
@@ -51,7 +50,7 @@ def watch_forever(backlog: Backlog,
     """
     while True:
         try:
-            said = relay_once(backlog, place, say)
+            said = relay.say_what_is_new()
         except StoreUnavailable:
             logger.warning("relaying failed", exc_info=True)
             said = False

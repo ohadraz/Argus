@@ -1,15 +1,28 @@
-"""The events an incident produced, as a human would be told them, and a
-destination that remembers being told."""
+"""The events an incident produced, as a human would be told them, an incident
+written up, and a destination that remembers being told with a relay that says
+everything to it."""
 
 from __future__ import annotations
 
-from chat_platform import Link
+from unittest.mock import create_autospec
+
+import psycopg
+from chat_platform import ChatPlatformWrites, Link
 from communication.offers import OfferFacts
 from communication.policy import Register
-from communication.relaying import Outcome
-from core.models import IncidentStatus
+from communication.relaying import Destination, Outcome, Relay
+from core import utc_now
+from core.models import Alert, IncidentStatus
 from incident_events import ActionTaken, IncidentEvent, OnsetDetected, StatusChanged
+from incident_record import Backlog, Place
+from incident_record.repository import incidents, postmortems, synopses
 from narration import NarrationLine
+from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument
+
+# Nothing a case asserts reads any of these.
+DONT_CARE_ALERT = Alert(service="io-shop", alert_name="HighErrorRate")
+DONT_CARE_PROSE = "dont care"
+DONT_CARE_OVERVIEW = "dont care what the overview says"
 
 
 def three_steps_of(incident_id: str) -> list[IncidentEvent]:
@@ -32,6 +45,48 @@ def three_steps_of(incident_id: str) -> list[IncidentEvent]:
         ),
         StatusChanged(incident_id=incident_id, to_status=IncidentStatus.RESOLVED)
     ]
+
+
+def an_incident_with_a_synopsis(conn: psycopg.Connection,
+                                overview: str = DONT_CARE_OVERVIEW) -> str:
+    """An incident with its postmortem and the synopsis written from it, as the
+    walk leaves them before it publishes that the synopsis was written."""
+    incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
+    postmortems.record(conn, incident_id, _a_postmortem(), at=utc_now())
+    synopses.record(conn, incident_id,
+                    ExecutiveSynopsisDocument(overview=overview, withheld_because=None,
+                                              cost_by_title=[]),
+                    at=utc_now())
+    conn.commit()
+
+    return incident_id
+
+
+def _a_postmortem() -> PostmortemDocument:
+    """A postmortem with nothing measured - all a synopsis needs to be read."""
+    return PostmortemDocument(
+        root_cause=DONT_CARE_PROSE,
+        executive_summary=DONT_CARE_PROSE,
+        customer_loss_estimate=None,
+        estimate_currency=None,
+        engineer_minutes=None,
+        responders=None,
+        responder_titles=[],
+        tokens_spent=None,
+        assumptions=[],
+        pull_request=None
+    )
+
+
+def a_relay_saying_everything_to(destination: Destination,
+                                 *,
+                                 backlog: Backlog,
+                                 place: Place) -> Relay:
+    """A relay whose every line goes to `destination`, which posts nowhere - so
+    the chat platform it is handed is one nobody asks anything of."""
+    return Relay(backlog=backlog, place=place,
+                 chat=create_autospec(ChatPlatformWrites, instance=True),
+                 saying_through=lambda _: destination)
 
 
 class ADestination:
