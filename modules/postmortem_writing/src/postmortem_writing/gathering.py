@@ -18,7 +18,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Mapping
 from datetime import datetime
-from typing import Final, NamedTuple, get_args
+from typing import Final, NamedTuple, assert_never, get_args
 
 from conversation_contract import Meaning
 from core import parse_iso
@@ -800,10 +800,12 @@ def _whose_sync_it_left_stopped(taken_action: TakenAction) -> str | None:
 
     match taken_action.undo_descriptor:
         case (DeploymentRollbackUndo() | ReplicaUndo() | AutoscalerUndo()
-              | AcceleratorPinUndo()) as undo if undo.was_reconciling_itself:
-            return undo.application
-        case _:
+              | AcceleratorPinUndo()) as undo:
+            return undo.application if undo.was_reconciling_itself else None
+        case FlagUndo() | None:
             return None
+        case _:
+            assert_never(taken_action.undo_descriptor)
 
 
 def _what_it_did(taken_action: TakenAction, said: Mapping[str, ActionTaken]) -> str:
@@ -842,8 +844,11 @@ def _the_card_it_held_to(taken_action: TakenAction) -> str | None:
     match taken_action.undo_descriptor:
         case AcceleratorPinUndo() as pin:
             return pin.pinned_to
-        case _:
+        case (DeploymentRollbackUndo() | ReplicaUndo() | AutoscalerUndo()
+              | FlagUndo() | None):
             return None
+        case _:
+            assert_never(taken_action.undo_descriptor)
 
 
 class _ChangesRead(NamedTuple):
