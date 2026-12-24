@@ -62,6 +62,30 @@ def test_a_suite_named_another_way_has_its_own_tests_and_no_others(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("path", "is_a_test"), [
+    ("checks/spend_summary.py", True),
+    ("services/billing/checks/spend_summary.py", True),
+    ("src/io_shop/spend_summary.py", False),
+    ("spot_checks/spend_summary.py", False)
+], ids=["at-the-root", "deeper", "another-directory", "a-directory-ending-so"])
+def test_a_pattern_that_names_a_directory_is_asked_of_the_whole_path(
+    path: str, *, is_a_test: bool
+) -> None:
+    # As pytest asks it: a pattern holding a `/` is matched against where the file
+    # is, at any depth, and one holding none against the file's name alone.
+    Scenario() \
+        .given(
+            naming := SuiteNaming(("checks/*.py",))
+        ) \
+        .when(
+            lambda: naming.is_a_test_file(path)
+        ) \
+        .then(
+            the_answer_was(is_a_test)
+        )
+
+
+@pytest.mark.unit
 def test_a_new_test_is_named_by_the_first_of_the_patterns() -> None:
     the_first = "check_*.py"
 
@@ -84,6 +108,29 @@ def test_a_naming_that_holds_no_pattern_is_refused() -> None:
     Scenario() \
         .when(
             attempting(lambda: SuiteNaming(()))
+        ) \
+        .then(
+            an_error_was_raised(ValueError)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("matches_nothing", [
+    "",
+    "  ",
+    "/checks/*.py",
+    "checks/",
+    "checks//*.py",
+    "./checks/*.py",
+    "../checks/*.py"
+], ids=["empty", "blank", "from-the-root", "a-directory-alone", "a-part-left-empty",
+        "from-here", "from-above"])
+def test_a_pattern_no_file_could_match_is_refused(matches_nothing: str) -> None:
+    # Beside one that does match, because that is where it would go unseen: the
+    # suite would be known by the other alone.
+    Scenario() \
+        .when(
+            attempting(lambda: SuiteNaming(("check_*.py", matches_nothing)))
         ) \
         .then(
             an_error_was_raised(ValueError)
