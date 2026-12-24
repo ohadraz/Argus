@@ -57,14 +57,16 @@ adapter may be named for a vendor the guard does not list, but for those that
 read the watched service; no root may name a vendor but those listed as its alone
 to build; and nothing roots share may read the environment. And no process may
 reach the database without the shared wait for one out of reach as it starts, but
-for the job that runs once - reported, not yet refused. And three keep a vendor's
+for the job that runs once - reported, not yet refused. And five keep a vendor's
 client with its adapter, reported, not yet refused: a process that runs an adapter
 names the extra its package keeps the client in; no other module of that package
-imports the client; and the extra names nothing the package installs without it,
-nor anything the adapter does not import. Their failure is silent, like every
-guard's: a rule that stopped matching passes every build while the import it was
-written against comes back. So each case builds the graph or the source it is
-about, and asks the rule what it makes of it.
+imports the client; the extra names nothing the package installs without it, nor
+anything the adapter does not import; each of the package's own dependencies, the
+kernel aside, is imported behind its front door; and a package that holds an
+adapter, and is not named for its vendor, keeps a port. Their failure is silent,
+like every guard's: a rule that stopped matching passes every build while the
+import it was written against comes back. So each case builds the graph or the
+source it is about, and asks the rule what it makes of it.
 
 Built by hand rather than read from the workspace, because the cases are about
 imports the workspace must not have.
@@ -85,6 +87,7 @@ from scripts.guard_layering import (
     the_admissions_made_outside_the_walk,
     the_chains_to_a_store_the_fence_cannot_reach,
     the_clients_imported_past_their_adapter,
+    the_clients_installed_with_the_port,
     the_defaults_a_port_gives,
     the_defaults_that_do_nothing,
     the_doors_nobody_uses,
@@ -102,6 +105,7 @@ from scripts.guard_layering import (
     the_lost_runs_caught_outside_the_worker,
     the_module_named_by,
     the_modules_reached_past_their_doors,
+    the_packages_holding_an_adapter_and_no_port,
     the_packages_without_an_entry,
     the_partials_made_in_a_root,
     the_port_types_shaped_like_their_vendor,
@@ -115,6 +119,7 @@ from scripts.guard_layering import (
     the_stale_hand_overs,
     the_stale_justifications,
     the_stale_own_words,
+    the_stale_packages_without_a_port,
     the_stale_port_defaults,
     the_stale_ports_of_several_vendors,
     the_stale_readers,
@@ -2155,6 +2160,63 @@ def test_a_package_of_the_workspace_s_in_an_extra_is_held_as_a_third_party_is() 
         .then(the_answer_was([(f"{A_PORT_S_PACKAGE}.port", "http_applying")]))
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize("imports", [
+    pytest.param([(ITS_ADAPTER, THE_CLIENT)], id="its-adapter-does"),
+    pytest.param([(ITS_ADAPTER, f"{A_PORT_S_PACKAGE}.deliveries"),
+                  (f"{A_PORT_S_PACKAGE}.deliveries", THE_CLIENT)],
+                 id="a-module-only-its-adapter-reaches-does"),
+    pytest.param([(f"{A_PORT_S_PACKAGE}.port", "core"), ("core", THE_CLIENT)],
+                 id="another-package-the-port-imports-does"),
+    pytest.param([], id="nothing-does")
+])
+def test_a_client_installed_with_a_port_that_does_not_import_it_is_reported(
+    imports: list[tuple[str, str]]
+) -> None:
+    # Left out of its adapter's extra, a client is installed by whoever wants the
+    # port alone, and no rule over the extras has anything to compare it with.
+    Scenario() \
+        .given(a_graph := _a_graph_with((A_PORT_S_PACKAGE, f"{A_PORT_S_PACKAGE}.port"),
+                                        (f"{A_PORT_S_PACKAGE}.port", "pydantic"), *imports)) \
+        .when(lambda: the_clients_installed_with_the_port(
+            a_graph, _a_port_s_package(dependencies=(THE_CLIENT_S_DISTRIBUTION,)))) \
+        .then(the_answer_was([(A_PORT_S_PACKAGE, THE_CLIENT)]))
+
+
+@pytest.mark.unit
+def test_a_package_of_the_workspace_s_installed_with_a_port_is_held_as_a_third_party_is() -> None:
+    # It installs what it is written in: an HTTP client would come with the port
+    # again, under a name of Argus's own.
+    Scenario() \
+        .given(a_graph := _a_graph_with((A_PORT_S_PACKAGE, "pydantic"),
+                                        (ITS_ADAPTER, "http_applying"))) \
+        .when(lambda: the_clients_installed_with_the_port(
+            a_graph, _a_port_s_package(dependencies=("argus-http_applying",)))) \
+        .then(the_answer_was([(A_PORT_S_PACKAGE, "http_applying")]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("imports", [
+    pytest.param([(A_PORT_S_PACKAGE, "pydantic")], id="the-front-door"),
+    pytest.param([(A_PORT_S_PACKAGE, f"{A_PORT_S_PACKAGE}.port"),
+                  (f"{A_PORT_S_PACKAGE}.port", "pydantic")], id="the-port"),
+    pytest.param([(A_PORT_S_PACKAGE, f"{A_PORT_S_PACKAGE}.port"),
+                  (f"{A_PORT_S_PACKAGE}.port", f"{A_PORT_S_PACKAGE}.reading"),
+                  (f"{A_PORT_S_PACKAGE}.reading", "pydantic")], id="a-module-the-port-is-made-of"),
+    pytest.param([(A_PORT_S_PACKAGE, f"{A_PORT_S_PACKAGE}.reading.lines"),
+                  (f"{A_PORT_S_PACKAGE}.reading", "pydantic")],
+                 id="a-package-that-runs-before-a-module-in-it")
+])
+def test_what_a_port_is_written_in_is_installed_with_it(imports: list[tuple[str, str]]) -> None:
+    # The kernel is among the package's own dependencies too, and imported by
+    # nothing here: every package has it, and what it installs is held by a rule of
+    # its own.
+    Scenario() \
+        .given(a_graph := _a_graph_with(*imports)) \
+        .when(lambda: the_clients_installed_with_the_port(a_graph, _a_port_s_package())) \
+        .then(the_answer_was([]))
+
+
 def _a_port_s_package(dependencies: tuple[str, ...] = (),
                       teams: tuple[str, ...] = ()) -> dict[str, dict[str, Any]]:
     """A port's package as its `pyproject.toml` declares it, by its name: a port
@@ -2444,6 +2506,83 @@ def test_an_allowance_for_an_adapter_of_no_vendor_that_nothing_needs_is_stale(
         .given(sources := {AN_UNLISTED_ADAPTER: _a_module_reading(*declaring),
                            "deployment_platform.argocd": _a_module_reading(*declaring)}) \
         .when(lambda: the_stale_adapters_of_no_vendor(sources, {allowed}, ())) \
+        .then(_these_allowances_are_stale(stale))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("module", "declaring", "package"), [
+    pytest.param(AN_UNLISTED_ADAPTER, AN_ADAPTER_S_SETTINGS, "deployment_platform",
+                 id="known-by-its-settings"),
+    pytest.param("alert_source.grafana", (), "alert_source", id="known-by-its-vendor-s-name"),
+    pytest.param("code_host.github.reading", (), "code_host", id="a-module-beneath-an-adapter"),
+    pytest.param("llm_anthropic.qdrant", (), "llm_anthropic",
+                 id="in-a-package-named-for-another-vendor"),
+    pytest.param("chat_platform.slack.port", (), "chat_platform",
+                 id="its-only-port-is-beneath-the-adapter")
+])
+def test_a_package_holding_an_adapter_and_no_port_is_reported(
+    module: str, declaring: tuple[str, ...], package: str
+) -> None:
+    # Every rule over a client finds a port's package by that module: without it the
+    # package could install anything, and nothing would say so.
+    Scenario() \
+        .given(sources := {module: _a_module_reading(*declaring)}) \
+        .when(lambda: the_packages_holding_an_adapter_and_no_port(sources, (), ())) \
+        .then(the_answer_was([package]))
+
+
+@pytest.mark.unit
+def test_the_only_module_that_may_import_an_sdk_needs_a_port_beside_it() -> None:
+    Scenario() \
+        .given(spoken := {"cache_store.redis", "embedding_fastembed"}) \
+        .when(lambda: the_packages_holding_an_adapter_and_no_port({}, (), spoken)) \
+        .then(the_answer_was(["cache_store"]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("modules", "declaring"), [
+    pytest.param((AN_UNLISTED_ADAPTER, "deployment_platform.port"), AN_ADAPTER_S_SETTINGS,
+                 id="it-keeps-a-port"),
+    pytest.param(("vector_store_qdrant.settings",), AN_ADAPTER_S_SETTINGS,
+                 id="it-is-named-for-its-vendor"),
+    pytest.param((A_LIBRARY,), ("from core import DeclaredSettings",
+                                "class RunSettings(DeclaredSettings): ..."),
+                 id="it-holds-no-adapter")
+])
+def test_a_package_that_keeps_a_port_or_needs_none_passes(
+    modules: tuple[str, ...], declaring: tuple[str, ...]
+) -> None:
+    Scenario() \
+        .given(sources := {module: _a_module_reading(*declaring) for module in modules}) \
+        .when(lambda: the_packages_holding_an_adapter_and_no_port(sources, (), ())) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+def test_where_traces_are_sent_needs_no_port_of_argus_s() -> None:
+    # Asked with what the guard ships: instrumented code speaks OpenTelemetry's API.
+    Scenario() \
+        .given(sources := {"telemetry.langfuse": _a_module_reading(*AN_ADAPTER_S_SETTINGS)}) \
+        .when(lambda: the_packages_holding_an_adapter_and_no_port(sources, spoken=())) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("allowed", "modules", "stale"), [
+    pytest.param("telemetry", ("telemetry.langfuse",), [], id="still-an-adapter-and-no-port"),
+    pytest.param("telemetry", ("telemetry.langfuse", "telemetry.port"), ["telemetry"],
+                 id="it-keeps-a-port"),
+    pytest.param("telemetry", ("telemetry.levels",), ["telemetry"], id="it-holds-no-adapter"),
+    pytest.param("vector_store_qdrant", ("vector_store_qdrant.settings",),
+                 ["vector_store_qdrant"], id="it-is-named-for-its-vendor"),
+    pytest.param("telemetry", (), ["telemetry"], id="not-there")
+])
+def test_an_allowance_for_a_package_without_a_port_that_nothing_needs_is_stale(
+    allowed: str, modules: tuple[str, ...], stale: list[str]
+) -> None:
+    Scenario() \
+        .given(sources := {module: _a_module_reading() for module in modules}) \
+        .when(lambda: the_stale_packages_without_a_port(sources, {allowed}, ())) \
         .then(_these_allowances_are_stale(stale))
 
 

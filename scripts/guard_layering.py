@@ -72,7 +72,11 @@ extra of that package, named for the vendor as the adapter is
 that chooses it, names that extra - one that names the package alone starts in the
 workspace, where another process's extra brings the client, and fails in its own
 image. And what such an extra installs is imported by its adapter, by no other
-module of the package, and is not among the package's own dependencies too.
+module of the package, and is not among the package's own dependencies too. Nor
+is a client left there with no extra to hold it: each of its own dependencies,
+the kernel aside, is imported by something its front door reaches. All of it is
+asked of the packages that keep a module `port`, so a package that holds an
+adapter and is not named for its vendor keeps one.
 
 And it holds that a vendor is one adapter and one line that chooses it. An
 adapter that several roots build is chosen in `apps.adapters`, which is no
@@ -666,6 +670,14 @@ OF_NO_VENDOR: Mapping[str, str] = {
                                  "vendor",
     "service_register.target_service": "reads the register of the service Argus watches, "
                                        "which is no vendor"
+}
+
+# The packages that hold an adapter, are not named for its vendor and keep no port,
+# and what the adapter answers instead. Reported stale the day one keeps a port, or
+# holds no adapter.
+WITHOUT_A_PORT: Mapping[str, str] = {
+    "telemetry": "answers OpenTelemetry's own API, which instrumented code speaks: a backend "
+                 "is where the exporters send, and brings no client of its own"
 }
 
 # The last part of a port's dotted name - `deployment_platform.port` - which is
@@ -2597,7 +2609,7 @@ def the_adapters_run_without_their_extra(
     return sorted({
         (module, importer, f"{package}[{extra}]")
         for module in _the_roots_in(graph)
-        for importer in {module, *_what_runs_where_roots_share(module, graph)}
+        for importer in {module, *_what_importing_runs(module, graph, within=WHERE_ROOTS_SHARE)}
         for imported in graph.find_modules_directly_imported_by(importer)
         for package in [imported.partition(".")[0]]
         for extra in [_the_extra_of(imported, declared.get(package, set()))]
@@ -2655,6 +2667,70 @@ def what_an_extra_does_not_hold_back(
                      for client in clients if client in base or client not in imported}
 
     return sorted(idle)
+
+
+def the_clients_installed_with_the_port(
+    graph: ImportGraph,
+    ports: Mapping[str, Mapping[str, Any]]
+) -> list[tuple[str, str]]:
+    """Each of a port's package's own dependencies, the kernel aside, that nothing its
+    front door reaches inside the package imports, as the package and what it is
+    imported as.
+
+    Only an adapter could want it, and whoever installs the port alone would
+    install it: a client nobody put in an extra, which no rule over the extras can
+    see. A package of the workspace's is one as much as a vendor's is, since it
+    installs what it is written in - `http_applying` brings an HTTP client. A
+    distribution imported under another name than its own is reported too, never
+    passed. Empty where each is what the port is written in.
+    """
+    # The kernel is left out by name: every package has it, whether its port says a
+    # type of it or its adapter alone does, and what it may install is held by a rule
+    # of its own.
+    return sorted(
+        (package, client)
+        for package, configuration in ports.items()
+        for reached in [{package, *_what_importing_runs(package, graph, within={package})}]
+        for client in _what_the_base_installs(configuration) - {KERNEL}
+        if not any(client in _the_packages_imported_by(module, graph) for module in reached)
+    )
+
+
+def the_packages_holding_an_adapter_and_no_port(
+    sources: Mapping[str, str],
+    allowed: Collection[str] = frozenset(WITHOUT_A_PORT),
+    spoken: Collection[str] = frozenset(SPOKEN_ONLY_BY_ITS_ADAPTER.values())
+) -> list[str]:
+    """Every package that holds an adapter, is not named for its vendor and keeps no
+    module `port`, `allowed` aside.
+
+    An adapter is what `the_adapters_of_no_listed_vendor` takes for one, and a
+    module named for a vendor. The rules over a vendor's client know a port's
+    package by that module, so one without it could install anything and nothing
+    would say so. A package named for its vendor is the adapter whole, and whoever
+    installs it wants the client.
+    """
+    adapters = (_the_adapters_in(sources) | set(spoken)
+                | {module for module in sources if _whose_adapter(module)})
+
+    return sorted({
+        package
+        for adapter in adapters
+        for package in [adapter.partition(".")[0]]
+        if package not in allowed and f"{package}.{PORT}" not in sources
+        and not (_whose_adapter(package) and _whose_adapter(package) == _whose_adapter(adapter))
+    })
+
+
+def the_stale_packages_without_a_port(
+    sources: Mapping[str, str],
+    allowed: Collection[str] = frozenset(WITHOUT_A_PORT),
+    spoken: Collection[str] = frozenset(SPOKEN_ONLY_BY_ITS_ADAPTER.values())
+) -> list[str]:
+    """Every package allowed to hold an adapter and no port that is not there, keeps
+    a port, holds no adapter or is named for its vendor."""
+    return sorted(set(allowed)
+                  - set(the_packages_holding_an_adapter_and_no_port(sources, (), spoken)))
 
 
 def _the_extra_of(module: str, extras: Collection[str]) -> str | None:
@@ -2740,7 +2816,7 @@ def the_extras_passed_where_roots_share(
     return sorted(
         (module, shared, package)
         for module in _the_roots_in(graph)
-        for shared in _what_runs_where_roots_share(module, graph)
+        for shared in _what_importing_runs(module, graph, within=WHERE_ROOTS_SHARE)
         for package in _the_packages_imported_by(shared, graph)
         if package in workspace and package not in _installed_by_the_process_of(module, installs)
     )
@@ -2767,9 +2843,11 @@ def _installed_by_the_process_of(module: str, installs: Mapping[str, set[str]]) 
     return installs.get(module.split(".")[1], {APPS})
 
 
-def _what_runs_where_roots_share(module: str, graph: ImportGraph) -> set[str]:
-    """Every module roots share that importing `module` runs, those one of them
-    imports included."""
+def _what_importing_runs(module: str, graph: ImportGraph, *,
+                         within: Collection[str]) -> set[str]:
+    """Every module of the packages `within` that importing `module` runs, however
+    many of them away, and each package one sits in, which runs before it. What is
+    reached only through a module outside them is not followed."""
     ran: set[str] = set()
     waiting = [module]
 
@@ -2778,7 +2856,7 @@ def _what_runs_where_roots_share(module: str, graph: ImportGraph) -> set[str]:
             parts = imported.split(".")
             ran_by_it = {".".join(parts[:depth]) for depth in range(1, len(parts) + 1)}
             new = {each for each in ran_by_it
-                   if _is_within(each, WHERE_ROOTS_SHARE)} - ran
+                   if _is_within(each, within)} - ran
             ran |= new
             waiting.extend(new)
 
@@ -3014,8 +3092,11 @@ def _every_root_imports_what_its_process_installs(graph: ImportGraph) -> None:
 def _each_client_is_installed_with_its_adapter(graph: ImportGraph) -> None:
     """Reports, and does not yet refuse, a vendor's client installed past its
     adapter: a process that runs an adapter and does not name its extra, a module
-    of a port's package that imports another adapter's client, and an extra
-    naming what its package installs anyway or its adapter does not import."""
+    of a port's package that imports another adapter's client, an extra naming
+    what its package installs anyway or its adapter does not import, and a client
+    among the package's own dependencies. And a package that holds an adapter and
+    keeps no port, which none of those would see, and an allowance for one that
+    nothing needs any more."""
     with APPS_CONFIGURATION.open("rb") as configuration:
         installed = the_extras_each_process_installs(tomllib.load(configuration))
 
@@ -3023,6 +3104,12 @@ def _each_client_is_installed_with_its_adapter(graph: ImportGraph) -> None:
     without = the_adapters_run_without_their_extra(graph, installed, ports)
     past = the_clients_imported_past_their_adapter(graph, ports)
     idle = what_an_extra_does_not_hold_back(graph, ports)
+    with_the_port = the_clients_installed_with_the_port(graph, ports)
+
+    sources = {module: path.read_text(encoding="utf-8")
+               for module, path in _the_shipped_modules().items()}
+    portless = the_packages_holding_an_adapter_and_no_port(sources)
+    portless_stale = the_stale_packages_without_a_port(sources)
 
     if without:
         print(
@@ -3052,6 +3139,35 @@ def _each_client_is_installed_with_its_adapter(graph: ImportGraph) -> None:
             + "\n".join(f"  {extra} -> {client}" for extra, client in idle)
             + "\nName it once: in the extra where the adapter alone imports it, in the "
               "package's dependencies where another module does.",
+            file=sys.stderr
+        )
+
+    if with_the_port:
+        print(
+            "reported, not yet refused - these packages install with their port what "
+            "nothing their front door reaches imports:\n"
+            + "\n".join(f"  {package} -> {client}" for package, client in with_the_port)
+            + "\nMove it into the extra named for the adapter that imports it, or take it out "
+              "where nothing does.",
+            file=sys.stderr
+        )
+
+    if portless:
+        print(
+            "reported, not yet refused - these packages hold an adapter, are not named for "
+            f"its vendor and keep no module `{PORT}`:\n"
+            + "\n".join(f"  {package}" for package in portless)
+            + f"\nKeep the port the adapter answers in `<package>.{PORT}`, or say in "
+              "`WITHOUT_A_PORT` in scripts/guard_layering.py what it answers instead.",
+            file=sys.stderr
+        )
+
+    if portless_stale:
+        print(
+            "reported, not yet refused - these packages may hold an adapter and no port, and "
+            "need not:\n"
+            + "\n".join(f"  {package}" for package in portless_stale)
+            + "\nTake them out of `WITHOUT_A_PORT` in scripts/guard_layering.py.",
             file=sys.stderr
         )
 
@@ -4777,8 +4893,9 @@ def main() -> None:
     no port carries its vendor's shape unexplained, the kernel installs its own
     two third parties alone, the walk reaches no unfenced store, only the walk
     admits, only the write tier writes, every root imports what its process
-    installs, each vendor's client is installed with its adapter alone - reported,
-    not yet refused - only a root reads the environment and every environment variable
+    installs, each vendor's client is installed with its adapter alone and each
+    package that holds an adapter keeps its port - reported, not yet refused -
+    only a root reads the environment and every environment variable
     is declared by one settings class alone, by a name it can work out, nothing
     takes a lost run for a failure, every variable the configuration names is
     declared by a settings class, no caller can forget what it should hand over,
