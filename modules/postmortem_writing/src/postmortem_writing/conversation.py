@@ -173,7 +173,7 @@ def answer_worth_writing(llm: LLMClient,
     one writing the document that has to admit to them.
 
     An answer the checks pass is read by `judge` against the brief it was
-    written from (`grounding`): a claim the record does not support is sent
+    written from (`Grounding`): a claim the record does not support is sent
     back as a fault like any other, once. On the answer kept
     a flag withholds nothing: it is a doubt, said in the log with the judge's
     reason and returned apart from the faults, for the review to leave to a

@@ -21,6 +21,7 @@ dependencies = [
     # What the incident cost: the money's ports and the arithmetic on them.
     "argus-incident_cost",
     "argus-narration",
+    "pydantic>=2.0",
 ]
 
 

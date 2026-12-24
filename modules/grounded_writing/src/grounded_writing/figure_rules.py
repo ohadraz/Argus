@@ -8,10 +8,11 @@ A name that names no figure the incident gave is refused too: written in, it wou
 blank where a figure goes.
 
 Over sentences rather than an answer, so the postmortem's checks and the
-executive synopsis's run the same rules with the same words. Each rule's
-faults come back under that rule's own name: a fault is sent back once per
-rule, and one merged rule would keep a second answer a different rule would
-refuse.
+executive synopsis's run the same rules. What a writer is told to do instead is
+its own to say (`instead`): a postmortem may name a working of two figures, and an
+overview may not. Each rule's faults come back under that rule's own name: a
+fault is sent back once per rule, and one merged rule would keep a second answer
+a different rule would refuse.
 """
 
 from __future__ import annotations
@@ -90,34 +91,32 @@ _A_FIGURE_IN_A_WORD: Final = re.compile(
 # The words after which a number is a place in a source file, not a figure.
 _A_PLACE_IN_A_FILE: Final = frozenset({"line", "lines"})
 
-# What every fault about a figure asks for instead.
-_STATE_IT_BY_ITS_NAME: Final = (
-    "write a figure the incident gave as the name shown after it, braces and all, "
-    "or a working of two such names ({a - b}, {a / b}), and say any other size with "
-    "no number in it (\"most requests\", \"several minutes\")"
-)
-
 
 def figure_faults(sentences: Collection[str],
                   figures: Mapping[str, Figure],
                   *,
+                  instead: str,
                   revisions: frozenset[str] = frozenset(),
                   quoted: Collection[str] = frozenset()) -> dict[str, list[str]]:
     """Every figure the sentences write themselves, and every name they give
     that no figure has, under the name of the rule that found it - only the
-    rules that found something."""
+    rules that found something. `instead` is what each figure written is answered
+    with: what this writer is to write in its place."""
     found = {
-        "numbers_in_digits": numbers_in_digits(sentences, revisions),
-        "figures_spelled_out": figures_spelled_out(sentences),
-        "figures_said_in_a_word": figures_said_in_a_word(sentences),
+        "numbers_in_digits": numbers_in_digits(sentences, revisions, instead),
+        "figures_spelled_out": figures_spelled_out(sentences, instead),
+        "figures_said_in_a_word": figures_said_in_a_word(sentences, instead),
         "figures_nobody_gave": figures_nobody_gave(sentences, figures, quoted)
     }
 
     return {rule: faults for rule, faults in found.items() if faults}
 
 
-def numbers_in_digits(sentences: Iterable[str], revisions: frozenset[str]) -> list[str]:
-    """Every word of the prose that is a figure written in digits.
+def numbers_in_digits(sentences: Iterable[str],
+                      revisions: frozenset[str],
+                      instead: str) -> list[str]:
+    """Every word of the prose that is a figure written in digits, and what to
+    write `instead`.
 
     Word by word, so the fault names the number as the reader would see it -
     `33.8%`, `$1,200,000`, `21:45` - rather than a fragment of it.
@@ -130,7 +129,7 @@ def numbers_in_digits(sentences: Iterable[str], revisions: frozenset[str]) -> li
     name the evidence gives it.
     """
     return [
-        f"your answer writes [{word}] in digits - {_STATE_IT_BY_ITS_NAME}"
+        f"your answer writes [{word}] in digits - {instead}"
         for prose in sentences
         for before, word in pairwise(
             ["", *(each.strip(AROUND_A_WORD) for each in prose.split())]
@@ -141,28 +140,30 @@ def numbers_in_digits(sentences: Iterable[str], revisions: frozenset[str]) -> li
     ]
 
 
-def figures_spelled_out(sentences: Iterable[str]) -> list[str]:
-    """Every run of number words in the prose that says one figure.
+def figures_spelled_out(sentences: Iterable[str], instead: str) -> list[str]:
+    """Every run of number words in the prose that says one figure, and what to
+    write `instead`.
 
     The whole run, so the fault quotes the figure as the reader would meet it -
     `one thousand two hundred ninety-seven and thirty-one hundredths` - rather
     than a word of it.
     """
     return [
-        f"your answer spells out [{spelled.group(0)}] in words - {_STATE_IT_BY_ITS_NAME}"
+        f"your answer spells out [{spelled.group(0)}] in words - {instead}"
         for prose in sentences
         for spelled in _A_FIGURE_SPELLED_OUT.finditer(prose)
     ]
 
 
-def figures_said_in_a_word(sentences: Iterable[str]) -> list[str]:
-    """Every figure the prose says in one word, as it says it.
+def figures_said_in_a_word(sentences: Iterable[str], instead: str) -> list[str]:
+    """Every figure the prose says in one word, as it says it, and what to write
+    `instead`.
 
     Not one inside a figure already spelled out: "twenty-four hours" is one
     figure, refused once, as spelled out.
     """
     return [
-        f"your answer says [{said.group(0)}] in words - {_STATE_IT_BY_ITS_NAME}"
+        f"your answer says [{said.group(0)}] in words - {instead}"
         for prose in sentences
         for spelled in [[out.span() for out in _A_FIGURE_SPELLED_OUT.finditer(prose)]]
         for said in _A_FIGURE_IN_A_WORD.finditer(prose)

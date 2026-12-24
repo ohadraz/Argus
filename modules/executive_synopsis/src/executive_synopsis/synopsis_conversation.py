@@ -31,14 +31,12 @@ from agent_runtime import (
 )
 from grounded_writing import (
     Figure,
-    FigureKind,
     Flagging,
     Grounding,
     GroundingFor,
     faults_of,
     written_in,
 )
-from postmortem_contract import SynopsisFigure
 from pydantic import BaseModel
 
 from executive_synopsis.synopsis_checking import overview_faults
@@ -61,11 +59,6 @@ OVERVIEW_SCOPE: Final = (
     "The overview is written in plain words for the people who lead the company. A claim "
     "said more plainly than the postmortem says it is grounded where it means the same."
 )
-
-# What each figure an overview may name measures, for a working of it: how long
-# the incident lasted is a span. The others have none here, so a working of one
-# comes to nothing.
-_KINDS: Final[Mapping[str, FigureKind]] = {SynopsisFigure.DURATION: FigureKind.SPAN}
 
 
 class Overview(BaseModel):
@@ -179,7 +172,9 @@ def _reading_of(turn: Turn,
     if overview is None:
         return "", [f"you answered without calling {OVERVIEW_TOOL_NAME}"]
 
-    faults = [fault for found in overview_faults(overview, figures).values() for fault in found]
+    faults = [fault
+              for found in overview_faults(overview, figures, said=said).values()
+              for fault in found]
 
     return _with_figures_written(overview, figures, said), faults
 
@@ -197,13 +192,13 @@ def _with_figures_written(overview: str,
                           said: Mapping[str, str]) -> str:
     """The overview with each figure it names written in as prose says it, by
     the one engine a postmortem's sentences are written in by (`written_in`):
-    each figure as its tile shows it (`figures`), which a working works from,
-    and as prose says it (`said`), which goes in. No figure of an overview is an
-    instant, so there is no day to say one against."""
+    each figure as its tile shows it (`figures`), and as prose says it (`said`),
+    which goes in. An overview names no working (`synopsis_checking`), so nothing
+    is said of what its figures measure, nor of a day to say an instant against."""
     return written_in(overview,
                       {name: Figure(given=figures.get(name, written), written=written)
                        for name, written in said.items()},
-                      kinds=_KINDS,
+                      kinds={},
                       day=None)
 
 

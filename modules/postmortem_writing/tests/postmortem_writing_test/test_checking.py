@@ -915,6 +915,26 @@ def test_a_figure_said_in_one_word_is_named(said: str) -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("written", ["541", "one thousand two hundred", "tripled"],
+                         ids=["in-digits", "spelled-out", "in-a-word"])
+def test_a_figure_the_prose_writes_is_answered_with_a_name_or_a_working_of_two(
+        written: str) -> None:
+    # A size the incident never gave as one figure is a working of two it did,
+    # which only a write-up may name: an overview is told of the name alone.
+    Scenario() \
+        .given(
+            an_answer_writing_a_figure := _an_answer(
+                cause_in_plain_words=f"after the deploy it was {written}")
+        ) \
+        .when(
+            lambda: faults_in(an_answer_writing_a_figure, given=SOME_GIVEN)
+        ) \
+        .then(
+            _named("or a working of two such names ({a - b}, {a / b})")
+        )
+
+
+@pytest.mark.unit
 def test_a_fraction_of_something_is_named() -> None:
     # udf's write-up said "io-pay is a third-party service", and was refused
     # for [a third]: a fraction is one only where it is of something, or ends

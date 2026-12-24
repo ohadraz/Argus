@@ -6,8 +6,8 @@ figures as the page writes them, what a reader saw, the cause in plain words,
 and what was done - so the overview says the same incident the document does,
 in words for the people who lead rather than the people who responded.
 
-Every figure goes by name, and code writes it in (`figure_rules` refuses one the
-prose writes itself). Pay goes by name alone, never by amount: the request
+Every figure goes by name, and code writes it in (`synopsis_checking` refuses one
+the prose writes itself). Pay goes by name alone, never by amount: the request
 reaches the model's provider and its recording is committed, and the model
 needs only where the figure goes.
 """

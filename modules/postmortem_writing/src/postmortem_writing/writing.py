@@ -143,7 +143,7 @@ def write_postmortem(evidence: IncidentEvidence,
     the page cannot see. The sections code writes from the record are not: each
     is a value computed from the evidence, and placing it is all this does.
 
-    `judge` is the grounding judge the answer is read by (`grounding`).
+    `judge` is the grounding judge the answer is read by (`Grounding`).
     `outage_ends_it` is whether a model that cannot be reached ends the asking,
     as on a run's last try, rather than the run.
     """

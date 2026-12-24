@@ -2002,6 +2002,7 @@ dependencies = [
     { name = "argus-mitigation-contract" },
     { name = "argus-narration" },
     { name = "argus-postmortem-contract" },
+    { name = "pydantic" },
 ]
 
 [package.dev-dependencies]
@@ -2024,6 +2025,7 @@ requires-dist = [
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
     { name = "argus-narration", editable = "modules/narration" },
     { name = "argus-postmortem-contract", editable = "modules/postmortem_contract" },
+    { name = "pydantic", specifier = ">=2.0" },
 ]
 
 [package.metadata.requires-dev]

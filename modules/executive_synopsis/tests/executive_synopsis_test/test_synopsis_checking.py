@@ -1,15 +1,15 @@
 """What is wrong with an overview, said in words the model can act on.
 
 The postmortem's figure rules, run by the same code, and the synopsis's own:
-the figures the record holds that the overview has to name, and Argus said by
-name rather than as "we". Each fault comes back under the rule that found it,
-so a fault is sent back once per rule.
+the figures the record holds that the overview has to name, nothing in braces
+but one figure's name, and Argus said by name rather than as "we". Each fault
+comes back under the rule that found it, so a fault is sent back once per rule.
 """
 
 from __future__ import annotations
 
 import pytest
-from argus_testkit import Assertion, Scenario
+from argus_testkit import Assertion, Scenario, all_of
 from executive_synopsis.synopsis_checking import overview_faults
 
 # The figures' names as the synopsis knows them: the overview has to name the
@@ -17,10 +17,15 @@ from executive_synopsis.synopsis_checking import overview_faults
 DURATION = "duration"
 CUSTOMER_LOSS = "customer_loss"
 RESPONDERS = "responders"
+ENGINEER_MINUTES = "engineer_minutes"
 RESPONDER_COST = "responder_cost"
 
 SOME_FIGURES = {DURATION: "7m 12s", CUSTOMER_LOSS: "1,840.01 USD",
-                RESPONDERS: "3", RESPONDER_COST: "31.50 USD"}
+                RESPONDERS: "3", ENGINEER_MINUTES: "14 min", RESPONDER_COST: "31.50 USD"}
+# The same figures as prose says them, which is what goes in. The duration ends
+# in its unit here and not on its tile, and the engineers' minutes the other way.
+SOME_FIGURES_SAID = {**SOME_FIGURES, DURATION: "7 minutes 12 seconds",
+                     ENGINEER_MINUTES: "14 minutes (from the page until it was closed)"}
 
 AN_OVERVIEW_NAMING_ALL = (
     f"Checkout failed for {{{DURATION}}} after a flag change, costing the shop "
@@ -28,12 +33,15 @@ AN_OVERVIEW_NAMING_ALL = (
     f"{{{RESPONDER_COST}}}. Argus turned the flag off and opened a draft fix for review."
 )
 
+# How a fault offers a working of two figures, which an overview has none of.
+A_WORKING_OFFERED = "a working"
+
 
 @pytest.mark.unit
 def test_an_overview_naming_what_it_must_and_writing_no_figure_is_kept() -> None:
     Scenario() \
         .when(
-            lambda: overview_faults(AN_OVERVIEW_NAMING_ALL, SOME_FIGURES)
+            lambda: overview_faults(AN_OVERVIEW_NAMING_ALL, SOME_FIGURES, said=SOME_FIGURES_SAID)
         ) \
         .then(
             _refused_by_exactly([])
@@ -42,6 +50,8 @@ def test_an_overview_naming_what_it_must_and_writing_no_figure_is_kept() -> None
 
 @pytest.mark.unit
 def test_a_figure_the_overview_writes_itself_is_refused_by_the_postmortems_rule() -> None:
+    # And never answered with a working: a model told it may name one would name
+    # what the next check refuses.
     some_number = 7
 
     Scenario() \
@@ -50,10 +60,109 @@ def test_a_figure_the_overview_writes_itself_is_refused_by_the_postmortems_rule(
                 AN_OVERVIEW_NAMING_ALL.replace(
                     f"for {_named(DURATION)}",
                     f"for {_named(DURATION)}, {some_number} minutes,"),
-                SOME_FIGURES)
+                SOME_FIGURES, said=SOME_FIGURES_SAID)
         ) \
         .then(
-            _refused_by_quoting("numbers_in_digits", f"[{some_number}]")
+            all_of(
+                _refused_by_quoting("numbers_in_digits", f"[{some_number}]"),
+                _never_saying(A_WORKING_OFFERED)
+            )
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("in_braces", [
+    f"{{{CUSTOMER_LOSS} / {DURATION}}}",
+    f"{{{DURATION} + {DURATION}}}",
+    f"{{{DURATION} * {RESPONDERS}}}",
+    f"{{({CUSTOMER_LOSS} + {RESPONDER_COST}) / {DURATION}}}",
+    f"{{{CUSTOMER_LOSS} + {RESPONDER_COST} + {ENGINEER_MINUTES}}}",
+    f"{{ {DURATION} }}",
+    f"{{{DURATION}:minutes}}",
+    f"{{{DURATION} in minutes}}",
+    f"{{{{{DURATION}}}}}",
+    "{the time it lasted}",
+    "{}"
+], ids=["a-working", "a-working-of-two-spans", "an-operation-nobody-works-out",
+        "a-working-in-brackets", "a-working-of-three", "a-name-in-spaces", "a-name-and-a-format",
+        "a-name-and-words", "braces-doubled", "words", "nothing"])
+def test_anything_in_braces_but_one_figure_s_name_is_refused(in_braces: str) -> None:
+    # Nothing can be written in for any of them, so each would go out as the model
+    # wrote it: "takings fell by {customer_loss / duration}".
+    Scenario() \
+        .when(
+            lambda: overview_faults(f"{AN_OVERVIEW_NAMING_ALL} It came to {in_braces}.",
+                                    SOME_FIGURES, said=SOME_FIGURES_SAID)
+        ) \
+        .then(
+            _refused_by_quoting("braces_around_no_name", f"[{in_braces}]")
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("half_in_braces", [f"{{{RESPONDERS}", f"{RESPONDERS}}}"],
+                         ids=["never-closed", "never-opened"])
+def test_a_brace_without_its_other_is_refused_with_the_word_beside_it(
+        half_in_braces: str) -> None:
+    Scenario() \
+        .when(
+            lambda: overview_faults(
+                f"All {half_in_braces} went home. {AN_OVERVIEW_NAMING_ALL}",
+                SOME_FIGURES, said=SOME_FIGURES_SAID)
+        ) \
+        .then(
+            _refused_by_quoting("braces_around_no_name", f"[{half_in_braces}]")
+        )
+
+
+@pytest.mark.unit
+def test_a_required_figure_named_only_in_a_working_is_refused_as_unnamed_too() -> None:
+    # Both at once: told of the working alone, a model takes it out, and its last
+    # attempt is given up for the name that went with it.
+    a_working_of_it = f"{{{DURATION} / {RESPONDERS}}}"
+
+    Scenario() \
+        .when(
+            lambda: overview_faults(
+                AN_OVERVIEW_NAMING_ALL.replace(_named(DURATION), a_working_of_it),
+                SOME_FIGURES, said=SOME_FIGURES_SAID)
+        ) \
+        .then(
+            _refused_by_exactly(["braces_around_no_name", "figures_left_unnamed"])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("misread", [
+    f"{{{DURATION}}} hours",
+    f"{{{ENGINEER_MINUTES}}} hours"
+], ids=["by-the-unit-prose-says-it-in", "by-the-unit-its-tile-says-it-in"])
+def test_another_unit_said_after_a_figure_is_refused(misread: str) -> None:
+    # Written in, "{duration} hours" reads "7 minutes 12 seconds hours".
+    Scenario() \
+        .when(
+            lambda: overview_faults(f"{AN_OVERVIEW_NAMING_ALL} It took {misread}.",
+                                    SOME_FIGURES, said=SOME_FIGURES_SAID)
+        ) \
+        .then(
+            _refused_by_quoting("units_against_their_figures", f"[{misread}]")
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("said_after", [
+    f"{{{DURATION}}} seconds",
+    f"{{{RESPONDERS}}} people",
+    f"{{{CUSTOMER_LOSS}}} in takings"
+], ids=["its-own-unit-again", "what-it-counts", "a-word-of-the-sentence"])
+def test_a_word_after_a_figure_that_misreads_nothing_is_not_refused(said_after: str) -> None:
+    Scenario() \
+        .when(
+            lambda: overview_faults(f"{AN_OVERVIEW_NAMING_ALL} It came to {said_after}.",
+                                    SOME_FIGURES, said=SOME_FIGURES_SAID)
+        ) \
+        .then(
+            _refused_by_exactly([])
         )
 
 
@@ -63,7 +172,7 @@ def test_a_required_figure_left_unnamed_is_refused() -> None:
     Scenario() \
         .when(
             lambda: overview_faults(AN_OVERVIEW_NAMING_ALL.replace(f" for {_named(DURATION)}", ""),
-                                    SOME_FIGURES)
+                                    SOME_FIGURES, said=SOME_FIGURES_SAID)
         ) \
         .then(
             _refused_by_quoting("figures_left_unnamed", f"[{_named(DURATION)}]")
@@ -79,7 +188,8 @@ def test_a_figure_the_record_lacks_is_not_required() -> None:
         .when(
             lambda: overview_faults(f"The alarm was false; {_named(RESPONDERS)} engineers "
                                     f"looked, at {_named(RESPONDER_COST)}.",
-                                    some_figures_of_a_false_alarm)
+                                    some_figures_of_a_false_alarm,
+                                    said=some_figures_of_a_false_alarm)
         ) \
         .then(
             _refused_by_exactly([])
@@ -94,7 +204,7 @@ def test_a_name_no_figure_has_is_refused() -> None:
         .when(
             lambda: overview_faults(
                 f"{AN_OVERVIEW_NAMING_ALL} Requests failed at {some_name_no_figure_has}.",
-                SOME_FIGURES)
+                SOME_FIGURES, said=SOME_FIGURES_SAID)
         ) \
         .then(
             _refused_by_quoting("figures_nobody_gave", f"[{some_name_no_figure_has}]")
@@ -105,7 +215,7 @@ def test_a_name_no_figure_has_is_refused() -> None:
 def test_an_empty_overview_is_refused() -> None:
     Scenario() \
         .when(
-            lambda: overview_faults("  ", {})
+            lambda: overview_faults("  ", {}, said={})
         ) \
         .then(
             _refused_by_quoting("an_empty_overview", "empty")
@@ -127,7 +237,8 @@ def test_an_overview_speaking_as_we_is_refused(sentence_around: str, word: str) 
 
     Scenario() \
         .when(
-            lambda: overview_faults(f"{AN_OVERVIEW_NAMING_ALL} {sentence}", SOME_FIGURES)
+            lambda: overview_faults(f"{AN_OVERVIEW_NAMING_ALL} {sentence}", SOME_FIGURES,
+                                    said=SOME_FIGURES_SAID)
         ) \
         .then(
             _refused_by_quoting("speaking_as_we", f"[{word}]")
@@ -143,7 +254,8 @@ def test_an_overview_speaking_as_we_is_refused(sentence_around: str, word: str) 
 def test_a_word_merely_containing_we_or_us_is_not_refused(sentence: str) -> None:
     Scenario() \
         .when(
-            lambda: overview_faults(f"{AN_OVERVIEW_NAMING_ALL} {sentence}", SOME_FIGURES)
+            lambda: overview_faults(f"{AN_OVERVIEW_NAMING_ALL} {sentence}", SOME_FIGURES,
+                                    said=SOME_FIGURES_SAID)
         ) \
         .then(
             _refused_by_exactly([])
@@ -160,7 +272,8 @@ def test_we_inside_a_person_s_quoted_words_is_not_refused(sentence: str) -> None
     # theirs, not Argus speaking as one.
     Scenario() \
         .when(
-            lambda: overview_faults(f"{AN_OVERVIEW_NAMING_ALL} {sentence}", SOME_FIGURES)
+            lambda: overview_faults(f"{AN_OVERVIEW_NAMING_ALL} {sentence}", SOME_FIGURES,
+                                    said=SOME_FIGURES_SAID)
         ) \
         .then(
             _refused_by_exactly([])
@@ -175,7 +288,7 @@ def test_we_outside_the_quoted_words_is_still_refused() -> None:
         .when(
             lambda: overview_faults(
                 f'{AN_OVERVIEW_NAMING_ALL} {some_word_as_we} heard Dana say "all good".',
-                SOME_FIGURES)
+                SOME_FIGURES, said=SOME_FIGURES_SAID)
         ) \
         .then(
             _refused_by_quoting("speaking_as_we", f"[{some_word_as_we}]")
@@ -203,6 +316,17 @@ def _refused_by_exactly(rules: list[str]) -> Assertion[dict[str, list[str]]]:
     def assertion(faults: dict[str, list[str]]) -> bool:
         if sorted(faults) != sorted(rules):
             raise AssertionError(f"Expected the rules {rules} to refuse it, got {faults}.")
+
+        return True
+
+    return assertion
+
+
+def _never_saying(words: str) -> Assertion[dict[str, list[str]]]:
+    def assertion(faults: dict[str, list[str]]) -> bool:
+        saying = [fault for found in faults.values() for fault in found if words in fault]
+        if saying:
+            raise AssertionError(f"Expected no fault to say [{words}], got {saying}.")
 
         return True
 

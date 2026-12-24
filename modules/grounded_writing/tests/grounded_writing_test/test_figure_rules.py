@@ -4,6 +4,9 @@ The postmortem's checks run them over its answer; the executive synopsis runs
 them over its overview. Each rule's faults come back under that rule's own
 name, because a fault is sent back once per rule: one merged rule would keep a
 second answer that a different rule would refuse.
+
+What a writer is to write instead is its own to say, and is handed in: a
+postmortem may name a working of two figures, and an overview may not.
 """
 
 from __future__ import annotations
@@ -22,6 +25,10 @@ DONT_CARE_FIGURES: dict[str, Figure] = {}
 
 SOME_REVISION = "1234567890abcdef"
 
+# What a writer is told to write in a figure's place, in words of its own.
+SOME_ADVICE = "name the figure"
+DONT_CARE_ADVICE = "dont care"
+
 
 @pytest.mark.unit
 def test_a_figure_in_digits_is_refused_by_its_rule() -> None:
@@ -30,7 +37,7 @@ def test_a_figure_in_digits_is_refused_by_its_rule() -> None:
     Scenario() \
         .when(
             lambda: figure_faults([f"Checkout failed for {some_number} minutes."],
-                                  DONT_CARE_FIGURES)
+                                  DONT_CARE_FIGURES, instead=DONT_CARE_ADVICE)
         ) \
         .then(
             _refused_by_quoting("numbers_in_digits", f"[{some_number}]")
@@ -43,7 +50,8 @@ def test_a_figure_in_digits_is_refused_by_its_rule() -> None:
 def test_a_figure_in_digits_is_quoted_as_the_reader_would_see_it(written: str) -> None:
     Scenario() \
         .when(
-            lambda: figure_faults([f"It reached ({written}), at worst."], DONT_CARE_FIGURES)
+            lambda: figure_faults([f"It reached ({written}), at worst."], DONT_CARE_FIGURES,
+                                  instead=DONT_CARE_ADVICE)
         ) \
         .then(
             _refused_by_quoting("numbers_in_digits", f"[{written}]")
@@ -57,7 +65,7 @@ def test_a_figure_spelled_out_is_refused_by_its_rule() -> None:
     Scenario() \
         .when(
             lambda: figure_faults([f"The shop lost {some_figure_spelled_out} dollars."],
-                                  DONT_CARE_FIGURES)
+                                  DONT_CARE_FIGURES, instead=DONT_CARE_ADVICE)
         ) \
         .then(
             _refused_by_quoting("figures_spelled_out", f"[{some_figure_spelled_out}]")
@@ -71,10 +79,28 @@ def test_a_figure_said_in_one_word_is_refused_by_its_rule() -> None:
     Scenario() \
         .when(
             lambda: figure_faults([f"Errors {some_figure_in_a_word} while it was broken."],
-                                  DONT_CARE_FIGURES)
+                                  DONT_CARE_FIGURES, instead=DONT_CARE_ADVICE)
         ) \
         .then(
             _refused_by_quoting("figures_said_in_a_word", f"[{some_figure_in_a_word}]")
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("rule, sentence", [
+    ("numbers_in_digits", "It failed for 7 minutes."),
+    ("figures_spelled_out", "The shop lost one thousand two hundred dollars."),
+    ("figures_said_in_a_word", "Errors tripled while it was broken.")
+], ids=["in-digits", "spelled-out", "in-a-word"])
+def test_a_figure_refused_is_answered_with_what_its_writer_is_to_write_instead(
+        rule: str, sentence: str) -> None:
+    # An overview was told it could name a working of two figures, and has none.
+    Scenario() \
+        .when(
+            lambda: figure_faults([sentence], DONT_CARE_FIGURES, instead=SOME_ADVICE)
+        ) \
+        .then(
+            _refused_by_quoting(rule, f" - {SOME_ADVICE}")
         )
 
 
@@ -85,7 +111,8 @@ def test_a_figure_said_in_one_word_is_refused_by_its_rule() -> None:
 def test_a_figure_said_in_a_word_or_two_is_refused_whole(said: str) -> None:
     Scenario() \
         .when(
-            lambda: figure_faults([f"It was {said} of the usual."], DONT_CARE_FIGURES)
+            lambda: figure_faults([f"It was {said} of the usual."], DONT_CARE_FIGURES,
+                                  instead=DONT_CARE_ADVICE)
         ) \
         .then(
             _refused_by_quoting("figures_said_in_a_word", f"[{said}]")
@@ -99,7 +126,7 @@ def test_a_figure_spelled_out_with_what_it_measures_is_refused_once() -> None:
     Scenario() \
         .when(
             lambda: figure_faults([f"It ran for {some_figure_spelled_out} hours."],
-                                  DONT_CARE_FIGURES)
+                                  DONT_CARE_FIGURES, instead=DONT_CARE_ADVICE)
         ) \
         .then(
             _refused_by_quoting("figures_spelled_out", f"[{some_figure_spelled_out}]")
@@ -112,7 +139,8 @@ def test_a_name_no_figure_has_is_refused_by_its_rule() -> None:
 
     Scenario() \
         .when(
-            lambda: figure_faults([f"The shop lost {some_name_no_figure_has}."], SOME_FIGURES)
+            lambda: figure_faults([f"The shop lost {some_name_no_figure_has}."], SOME_FIGURES,
+                                  instead=DONT_CARE_ADVICE)
         ) \
         .then(
             _refused_by_quoting("figures_nobody_gave", f"[{some_name_no_figure_has}]")
@@ -123,7 +151,8 @@ def test_a_name_no_figure_has_is_refused_by_its_rule() -> None:
 def test_two_rules_breaking_are_two_entries() -> None:
     Scenario() \
         .when(
-            lambda: figure_faults(["It lasted 7 minutes and errors tripled."], DONT_CARE_FIGURES)
+            lambda: figure_faults(["It lasted 7 minutes and errors tripled."], DONT_CARE_FIGURES,
+                                  instead=DONT_CARE_ADVICE)
         ) \
         .then(
             _refused_by_exactly(["numbers_in_digits", "figures_said_in_a_word"])
@@ -142,7 +171,7 @@ def test_two_rules_breaking_are_two_entries() -> None:
 def test_what_names_or_describes_rather_than_measures_is_not_refused(sentence: str) -> None:
     Scenario() \
         .when(
-            lambda: figure_faults([sentence], SOME_FIGURES,
+            lambda: figure_faults([sentence], SOME_FIGURES, instead=DONT_CARE_ADVICE,
                                   revisions=frozenset({SOME_REVISION}))
         ) \
         .then(
@@ -158,7 +187,7 @@ def test_a_word_the_evidence_quotes_in_braces_is_not_refused() -> None:
     Scenario() \
         .when(
             lambda: figure_faults([f"It formats {{{some_quoted_word}}} wrongly."], SOME_FIGURES,
-                                  quoted=frozenset({some_quoted_word}))
+                                  instead=DONT_CARE_ADVICE, quoted=frozenset({some_quoted_word}))
         ) \
         .then(
             _refused_by_exactly([])

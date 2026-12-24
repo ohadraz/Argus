@@ -21,7 +21,7 @@ passed where "about 20 minutes" was refused, so it judged the spelling and not
 the claim. Said with no number in it ("most requests", "several minutes"), a
 magnitude carries what a sentence needs and claims no precision nobody
 measured; a figure the incident never gave as one is a working of two it did
-(`figures_written`). A count of things ("about a hundred shoppers") and a number that
+(`grounded_writing`). A count of things ("about a hundred shoppers") and a number that
 describes rather than measures ("one-minute buckets") are no figure. A word
 mixing letters and digits is no figure but a name - a label, a revision, a pod -
 and is written as given. A revision is held to the ones the incident read
@@ -33,7 +33,7 @@ measured differently, which every run does. A figure's name is held to the
 figures the incident gave, as a citation is held to the evidence: both are
 names, which figures a run names follows from what it measured and read, and a
 replay - rebuilding the world its recording was made in - gives the same ones.
-So does a working's verdict (`figures_written`): a difference that comes out below
+So does a working's verdict (`grounded_writing`): a difference that comes out below
 nothing, or a division by nothing, is read from the figures this run gave.
 
 Faults are phrased for the model rather than for a log. "Missing field" and
@@ -123,6 +123,13 @@ _WORDS_THAT_PLACE_A_MOMENT: Final = frozenset({"at", "by", "since", "until", "ti
                                                "around", "about", "near"})
 _WORDS_A_RANGE_MAY_NOT_FOLLOW: Final = _WORDS_THAT_OPEN_A_RANGE | _WORDS_THAT_PLACE_A_MOMENT
 _A_RANGE_DASH: Final = re.compile(r"[–—]")
+
+# What every fault about a figure the prose writes itself asks for instead.
+_STATE_IT_BY_ITS_NAME: Final = (
+    "write a figure the incident gave as the name shown after it, braces and all, "
+    "or a working of two such names ({a - b}, {a / b}), and say any other size with "
+    "no number in it (\"most requests\", \"several minutes\")"
+)
 
 # One unit of time, named with its article before "of": "first logged in the
 # minute of {G}" asks for one minute, and G written in as "13:34–13:41" made it a
@@ -890,8 +897,8 @@ def _factor_labels_in_the_prose(answer: SubmittedPostmortem) -> list[str]:
 
 def _numbers_in_digits(answer: SubmittedPostmortem, given: Given) -> list[str]:
     """Every word of the prose that is a figure written in digits
-    (`figure_rules`)."""
-    return numbers_in_digits(answer.sentences(), given.revisions)
+    (`numbers_in_digits`)."""
+    return numbers_in_digits(answer.sentences(), given.revisions, _STATE_IT_BY_ITS_NAME)
 
 
 def _ranges_after_an_opening_or_a_moment(answer: SubmittedPostmortem, given: Given) -> list[str]:
@@ -961,18 +968,19 @@ def _more_than_one_minute(figure: Figure) -> bool:
 
 def _figures_spelled_out(answer: SubmittedPostmortem) -> list[str]:
     """Every run of number words in the prose that says one figure
-    (`figure_rules`)."""
-    return figures_spelled_out(answer.sentences())
+    (`figures_spelled_out`)."""
+    return figures_spelled_out(answer.sentences(), _STATE_IT_BY_ITS_NAME)
 
 
 def _figures_said_in_a_word(answer: SubmittedPostmortem) -> list[str]:
-    """Every figure the prose says in one word, as it says it (`figure_rules`)."""
-    return figures_said_in_a_word(answer.sentences())
+    """Every figure the prose says in one word, as it says it
+    (`figures_said_in_a_word`)."""
+    return figures_said_in_a_word(answer.sentences(), _STATE_IT_BY_ITS_NAME)
 
 
 def _figures_nobody_gave(answer: SubmittedPostmortem, given: Given) -> list[str]:
     """Each figure's name in the prose that names no figure the incident gave
-    (`figure_rules`)."""
+    (`figures_nobody_gave`)."""
     return figures_nobody_gave(answer.sentences(), given.figures, given.quoted)
 
 
@@ -996,7 +1004,7 @@ def _units_against_their_figures(answer: SubmittedPostmortem, given: Given) -> l
     Written in, "{series_before} seconds" on a figure of 215 ms reads "215 ms
     seconds": a misreading of the figure's scale, which nothing but the model
     can settle. The same unit said again is no fault - the document writes it
-    once (`figures_written`).
+    once (`written_in`).
     """
     return [
         f"your answer writes [{written}], but the document writes that figure in "

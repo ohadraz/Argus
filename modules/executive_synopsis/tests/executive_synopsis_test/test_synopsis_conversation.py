@@ -62,6 +62,10 @@ SOME_REASON = "the model declined to answer"
 SOME_NUMBER_OF_ITS_OWN = 7
 # The word that speaks for Argus as though it were people.
 WE = "We"
+# A working of two figures, which nothing can be written in for, and the duration
+# with another unit after it than the one prose says it in.
+A_WORKING = "{customer_loss / duration}"
+THE_DURATION_MISREAD = "{duration} hours"
 
 A_GOOD_OVERVIEW = ("Checkout failed for {duration}, costing the shop {customer_loss}; "
                    "the response cost {responder_cost}.")
@@ -69,6 +73,8 @@ A_GOOD_OVERVIEW_WRITTEN = A_GOOD_OVERVIEW.format(**SOME_FIGURES_SAID)
 AN_OVERVIEW_IN_DIGITS = A_GOOD_OVERVIEW.replace("{duration}",
                                                 f"{SOME_NUMBER_OF_ITS_OWN} minutes")
 AN_OVERVIEW_AS_WE = f"{A_GOOD_OVERVIEW} {WE} turned the flag off."
+AN_OVERVIEW_WITH_A_WORKING = f"{A_GOOD_OVERVIEW} Takings fell by {A_WORKING} on average."
+AN_OVERVIEW_MISREADING_A_UNIT = A_GOOD_OVERVIEW.replace("{duration}", THE_DURATION_MISREAD)
 
 # What prose puts around a figure that is a floor: before a stretch still going,
 # and after a loss still adding up.
@@ -274,6 +280,33 @@ def test_an_overview_speaking_as_we_is_sent_back_and_the_correction_kept() -> No
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("an_overview, quoted", [
+    (AN_OVERVIEW_WITH_A_WORKING, A_WORKING),
+    (AN_OVERVIEW_MISREADING_A_UNIT, THE_DURATION_MISREAD)
+], ids=["a-working", "another-unit"])
+def test_an_overview_that_would_read_wrong_written_in_is_sent_back_and_the_correction_kept(
+        an_overview: str, quoted: str) -> None:
+    # Written in, one keeps its braces and the other reads "7 minutes 12 seconds
+    # hours". The unit is read off the duration as prose says it: its tile, "7m
+    # 12s", ends in none.
+    asked: Kept[Transcript] = Kept()
+
+    Scenario() \
+        .given(
+            a_model := a_model_answering_in_turn({OVERVIEW_FIELD: an_overview},
+                                                 {OVERVIEW_FIELD: A_GOOD_OVERVIEW},
+                                                 recording_into=asked)
+        ) \
+        .when(
+            lambda: _the_overview_from(a_model)
+        ) \
+        .then(all_of(
+            _kept(A_GOOD_OVERVIEW_WRITTEN),
+            _the_second_ask_refused_quoting(asked, f"[{quoted}]")
+        ))
+
+
+@pytest.mark.unit
 def test_an_answer_with_no_call_is_asked_for_again() -> None:
     Scenario() \
         .given(
@@ -288,17 +321,22 @@ def test_an_answer_with_no_call_is_asked_for_again() -> None:
 
 
 @pytest.mark.unit
-def test_an_overview_refused_twice_is_given_up_saying_why() -> None:
+@pytest.mark.parametrize("an_overview, quoted", [
+    (AN_OVERVIEW_IN_DIGITS, f"[{SOME_NUMBER_OF_ITS_OWN}]"),
+    (AN_OVERVIEW_WITH_A_WORKING, f"[{A_WORKING}]"),
+    (AN_OVERVIEW_MISREADING_A_UNIT, f"[{THE_DURATION_MISREAD}]")
+], ids=["a-figure-in-digits", "a-working", "another-unit"])
+def test_an_overview_refused_twice_is_given_up_saying_why(an_overview: str, quoted: str) -> None:
     Scenario() \
         .given(
-            a_model := a_model_answering_in_turn({OVERVIEW_FIELD: AN_OVERVIEW_IN_DIGITS},
-                                                 {OVERVIEW_FIELD: AN_OVERVIEW_IN_DIGITS})
+            a_model := a_model_answering_in_turn({OVERVIEW_FIELD: an_overview},
+                                                 {OVERVIEW_FIELD: an_overview})
         ) \
         .when(
             lambda: _the_overview_from(a_model)
         ) \
         .then(
-            _given_up_saying(f"[{SOME_NUMBER_OF_ITS_OWN}]")
+            _given_up_saying(quoted)
         )
 
 
