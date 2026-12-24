@@ -695,7 +695,7 @@ ignore_imports = [
 unmatched_ignore_imports_alerting = "warn"
 
 [[tool.importlinter.contracts]]
-name = "apps is the only importer of an adapter, of telemetry, and of a root"
+name = "apps is the only importer of an adapter, of a tier's client or server, of telemetry, and of a root"
 type = "protected"
 # Ports and Adapters holds only if the adapters are chosen where processes are
 # assembled and nowhere else. That is `apps`: a vendor several processes reach is
@@ -708,8 +708,15 @@ type = "protected"
 # another.
 #
 # Which of the two a vendor belongs in, this does not say: it lets a root import
-# any adapter. `scripts/guard_layering.py` reports a root that names a vendor it
+# any adapter. `scripts/guard_layering.py` refuses a root that names a vendor it
 # does not build alone.
+#
+# A tier's client and its server are chosen there too. An agent, and the walk,
+# names its own ports, and the worker's root binds them to the two tiers
+# (`apps.worker.assembling`, and `apps.worker.tiers` for Code-Fix); a server is
+# built by the root that serves it. The servers are listed beside the clients
+# because each reads the wire: a package that imported one would reach the
+# transport through it, past the contract on the transport below.
 #
 # One list of what is chosen, rather than an allowance per process per
 # adapter: a process that comes to build an adapter needs no line here, and a
@@ -745,11 +752,15 @@ protected_modules = [
     "pay_band_source.bamboohr_adapter",
     "pay_band_source.bamboohr_settings",
     "push_source.github",
+    "read_mcp_client",
+    "read_mcp_server",
     "revenue_source.stripe_adapter",
     "revenue_source.stripe_settings",
     "service_register.target_service",
     "telemetry",
     "vector_store_qdrant",
+    "write_mcp_client",
+    "write_mcp_server",
 ]
 allowed_importers = ["apps"]
 ignore_imports = [
@@ -795,27 +806,32 @@ source_modules = ["read_mcp_server"]
 forbidden_modules = ["cache_store"]
 
 [[tool.importlinter.contracts]]
-name = "a change's refusal is decided on in the domain's words, never the wire's"
-type = "forbidden"
-# A write tool refuses with `mitigation_contract.ChangeRefused`, and the write tier's
-# client raises the same refusal on the other side of the call: the Mitigator,
-# the walk, the tools that make a change and the deployment platform's adapter,
+name = "what reads the wire is what carries it: the tiers' clients, their servers and the roots"
+type = "protected"
+# A refusal is decided on in the domain's words, never the wire's. A write tool
+# refuses with `mitigation_contract.ChangeRefused`, and the write tier's client
+# raises the same refusal on the other side of the call: the Mitigator, the
+# walk, the tools that make a change and the deployment platform's adapter,
 # which makes the platform's, decide on what was refused, never on how the
-# refusal travelled. What reads the transport is what carries it - the server,
-# its fence and the two modules that read a call's meta keys - so moving the
-# tier in-process changes the codec and nothing that decides. Direct imports
-# alone: the tiers' clients carry the transport beneath the Mitigator and the
-# walk - what carries a refusal, and decides on none.
-allow_indirect_imports = "true"
-source_modules = [
-    "deployment_platform",
-    "mitigation",
-    "orchestrator",
-    "write_mcp_server.discarding",
-    "write_mcp_server.flag_state",
-    "write_mcp_server.restarting",
+# refusal travelled. So moving a tier in-process changes the codec and nothing
+# that decides.
+#
+# What carries a call is the two clients, the read server's `server`, and the
+# write server's own with its fence and the two modules that read a call's meta
+# keys. A server is named by the module and not by the package, so that a tool
+# which came to read the wire is refused. The roots take each tier's endpoint
+# from the transport.
+protected_modules = ["mcp_transport"]
+allowed_importers = [
+    "apps",
+    "read_mcp_client",
+    "read_mcp_server.server",
+    "write_mcp_client",
+    "write_mcp_server.fencing",
+    "write_mcp_server.marking",
+    "write_mcp_server.refusing",
+    "write_mcp_server.server",
 ]
-forbidden_modules = ["mcp_transport"]
 
 [[tool.importlinter.contracts]]
 name = "the write server reads neither the service's logs nor its register"
