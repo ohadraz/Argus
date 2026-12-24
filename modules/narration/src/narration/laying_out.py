@@ -1,0 +1,201 @@
+"""What was said of an event, laid out as the line a reader follows: set apart
+around its mark, beside every other fact the line carries.
+"""
+
+from __future__ import annotations
+
+from fix_contract import FixOutcome
+from incident_events import (
+    ActionRecommended,
+    ActionRefused,
+    ActionTaken,
+    AnchoredOnTheAlarm,
+    CandidateSelected,
+    ChangesRetrieved,
+    CommunicationFailed,
+    FixAttempted,
+    FlagChangesRetrieved,
+    HypothesisFormed,
+    IncidentEvent,
+    LogsRetrieved,
+    MessageUnderstood,
+    MetricsRetrieved,
+    OfferExpired,
+    OnsetDetected,
+    PersonWrote,
+    QuestionAnswered,
+    RecoveryChecked,
+    ResolutionOffered,
+    RetrievalRequested,
+    SimilarIncidentsRecalled,
+    StatusChanged,
+    VerdictReached,
+    WithdrawalOffered,
+)
+from mitigation_contract import Refusal
+
+from narration.candidates import a_candidate_cause, a_candidate_line
+from narration.lines import CandidateNamed, NarrationLine, Said, set_apart
+from narration.logs import a_log_line
+from narration.metrics import a_bucket_row
+from narration.mitigation import what_its_undo_did
+from narration.ruling_out import what_it_rules_out
+
+# How what Code-Fix said of the code is introduced beside its line: a static
+# reading, which no test or run confirmed, and Code-Fix's rather than Argus's.
+_A_READING_NOTHING_RAN = "Code-Fix's reading of the code, which nothing ran"
+
+
+def the_line(event: IncidentEvent, said: Said) -> NarrationLine:
+    """The line an event is told as: what was said of it, set apart around
+    its mark, beside every other fact the line carries, each read off the
+    event itself."""
+    before, marked, after = set_apart(said.text, said.emphasis)
+
+    return NarrationLine(
+        at=event.at,
+        kind=event.kind,
+        who=said.who,
+        text=said.text,
+        before_emphasis=before,
+        emphasis=marked,
+        after_emphasis=after,
+        moved_from=said.moved_from,
+        moved_to=said.moved_to,
+        names_minute=_the_minute_it_names(event),
+        names_url=_the_address_it_names(event),
+        names_incident=_the_incident_it_names(event),
+        names_candidate=_the_candidate_it_names(event, said.text),
+        aside=_what_it_says_beside_itself(event),
+        outside_the_walk=_outside_the_walk(event),
+        emphasis_is_markdown=isinstance(event, QuestionAnswered),
+        buckets=(
+            [a_bucket_row(bucket) for bucket in event.buckets]
+            if isinstance(event, MetricsRetrieved)
+            else []
+        ),
+        log_lines=(
+            [a_log_line(line) for line in event.lines]
+            if isinstance(event, LogsRetrieved)
+            else []
+        ),
+        changes=event.changes if isinstance(event, ChangesRetrieved) else [],
+        flag_changes=event.changes if isinstance(event, FlagChangesRetrieved) else [],
+        candidates=(
+            [a_candidate_line(event)] if isinstance(event, HypothesisFormed) else []
+        ),
+        channel=event.channel if isinstance(event, RetrievalRequested) else None,
+        rules_out=what_it_rules_out(event),
+        may_rule_out=event.may_rule_out,
+        put_back=what_its_undo_did(event)
+    )
+
+
+def _outside_the_walk(event: IncidentEvent) -> bool:
+    """Whether something other than the walk's own steps put this event in
+    the account.
+
+    What a person wrote or reported, what the intent reader made of it, an offer
+    and its expiry, and the relay failing to post. A status move is outside
+    only when a person reported it; the walk's own moves are its steps. A lead
+    weighed is not: it answers a person, at a step the walk takes either way.
+    """
+    match event:
+        case StatusChanged():
+            return event.reported is not None
+        case (PersonWrote() | MessageUnderstood() | ResolutionOffered() | WithdrawalOffered()
+              | OfferExpired() | QuestionAnswered() | CommunicationFailed()):
+            return True
+        case _:
+            return False
+
+
+def _the_minute_it_names(event: IncidentEvent) -> str:
+    """The one minute a line is about, where it is about one.
+
+    Three events name one: the onset names where the incident began, the anchor
+    where the investigation looked from when nothing dated it, and a look that
+    found the service back names where it ended. Each is a single minute picked
+    out of a window of ninety, which is what a destination with a table of
+    minutes anchors on, and none is reachable from the prose - the sentence says
+    `10:13` where the table is keyed by the whole instant.
+
+    A look that is still waiting names none, and a confirmation nothing could
+    date names none either: the field is the minute this line is *about*, and a
+    line with no minute in it must not offer a reader a row to jump to.
+    """
+    if isinstance(event, OnsetDetected):
+        return event.onset
+
+    if isinstance(event, AnchoredOnTheAlarm):
+        return event.minute
+
+    if isinstance(event, RecoveryChecked) and event.recovered_minute is not None:
+        return event.recovered_minute
+
+    return ""
+
+
+def _the_incident_it_names(event: IncidentEvent) -> str:
+    """The one other incident a line is about, where it is about one.
+
+    The closest match memory found: the record the line after it may move a
+    candidate on the strength of, and named by a whole id - a name a reader can
+    only use where a destination leads them to it. And the incident whose
+    change is open on a subject the claim was refused for, where it is another
+    incident's: the page leads there, which is where a reader sees when the
+    subject frees.
+    """
+    if isinstance(event, SimilarIncidentsRecalled):
+        return event.recalled[0].incident_id
+
+    if (isinstance(event, ActionRefused) and event.refusal is Refusal.SUBJECT_ALREADY_OPEN
+            and event.open_in is not None and event.open_in != event.incident_id):
+        return event.open_in
+
+    return ""
+
+
+def _the_address_it_names(event: IncidentEvent) -> str:
+    """Somewhere a reader can go, where the line offers one.
+
+    Read off the pull request rather than off the sentence: the URL is already
+    a field on the event, and a destination recovering it by scanning the prose
+    for something beginning `http` would be parsing its own output.
+    """
+    if isinstance(event, FixAttempted) and event.pull_request:
+        return event.pull_request.url
+
+    return ""
+
+
+def _what_it_says_beside_itself(event: IncidentEvent) -> str:
+    """What Code-Fix said of the code, where no pull request holds it.
+
+    By whether a pull request holds the explanation rather than by a list of
+    outcomes: a proposal's explanation is in the pull request it opened, and
+    every other outcome that carries one - nothing to change, a fix not kept,
+    a model that declined and said why - is the one place a reader learns what
+    would have to change instead.
+    """
+    if (not isinstance(event, FixAttempted)
+            or event.outcome is FixOutcome.PROPOSED
+            or not event.explanation):
+        return ""
+
+    return f"{_A_READING_NOTHING_RAN}: {event.explanation}"
+
+
+def _the_candidate_it_names(event: IncidentEvent, text: str) -> CandidateNamed | None:
+    """The candidate a line acting for one names, where `text` names it - the
+    move on to it, an action taken or reached for, a refusal, a recommendation."""
+    match event:
+        case (CandidateSelected() | ActionTaken() | VerdictReached() | ActionRefused()
+              | ActionRecommended()):
+            if event.hypothesis_id is None or event.candidate_number is None:
+                return None
+            said_as = a_candidate_cause(event.candidate_number)
+            return (CandidateNamed(hypothesis_id=event.hypothesis_id, said_as=said_as)
+                    if said_as in text else None)
+        case _:
+            return None

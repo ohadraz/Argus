@@ -26,7 +26,10 @@ from narration.actions import (
     whether_it_can_be_put_back,
 )
 from narration.addresses import ArgusAddressSettings
+from narration.candidates import a_candidate_cause
+from narration.clauses import as_a_clause
 from narration.clock import a_minute, a_moment, a_window, is_a_moment
+from narration.conversation import said_as_meant
 from narration.days import A_DAY_SAID, said_as_a_day, said_as_a_time, the_day_said
 from narration.detection import shorter_than_the_rules_wait, the_detection_lesson_said
 from narration.findings import Finding, a_finding, pointed_at
@@ -43,24 +46,12 @@ from narration.levels import (
     said_as_a_level,
     said_as_a_share,
 )
+from narration.lifecycle import where_a_report_came_from
+from narration.lines import CandidateLine, CandidateNamed, NarrationLine
 from narration.logs import LogLine, a_log_line, the_minutes_logged, what_narrowed_reads_leave_out
 from narration.metrics import BucketRow, a_bucket_row, in_minute_order
 from narration.money import said_as_money
-from narration.narrating import (
-    A_PERSON,
-    THE_PARTS_OF_ARGUS,
-    CandidateLine,
-    CandidateNamed,
-    NarrationLine,
-    a_candidate_cause,
-    a_narration_line,
-    as_a_clause,
-    build_narration,
-    each_wait_told_once,
-    said_as_meant,
-    said_in_full,
-    where_a_report_came_from,
-)
+from narration.narrating import a_narration_line, build_narration, each_wait_told_once, said_in_full
 from narration.prose import InstantInProse, said_plainly, the_instants_in
 from narration.readings import changes_not_listed, no_logs_listed
 from narration.revisions import A_REVISION, said_short, short_form, the_revision_named
@@ -76,6 +67,7 @@ from narration.showing import (
     the_short_forms,
 )
 from narration.spans import said_as_a_span
+from narration.voices import A_PERSON, THE_PARTS_OF_ARGUS
 
 __all__ = [
     "A_DAY_SAID",

@@ -43,7 +43,7 @@ from incident_events import ChangesRetrieved, FixAttempted, IncidentEvent
 from postmortem_contract import CitedChange
 from pydantic import BaseModel, ConfigDict
 
-from narration.narrating import NarrationLine
+from narration.lines import NarrationLine
 from narration.revisions import said_short, short_form
 
 # A name quoted in brackets: not straight after a word, as an index is; nothing
