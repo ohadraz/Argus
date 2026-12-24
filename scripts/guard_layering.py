@@ -66,6 +66,18 @@ that installing the web process installs no agent - and import-linter cannot
 read an extra. So every module under `apps.<process>` imports only the
 workspace packages that extra, or the package's own dependencies, name.
 
+And it says, without refusing anything yet, what keeps a vendor one adapter and
+one line that chooses it. An adapter that several roots build is chosen in
+`apps.adapters`, which is no process and has no extra: what a module there
+imports, every process that reaches it must install. A root names no vendor
+itself but those whose adapter it alone builds, listed with what for. The roots
+and that place choose one vendor for each port, or a swap made in one tier alone
+would have Argus read one platform and change another - and every adapter is
+named for a vendor `VENDORS` lists, since one that is not is a vendor none of
+these rules can see. And that place is handed
+its settings, never reading them, so a root still shows every setting its
+process reads. Said and not refused until a run of CI has shown what they find.
+
 And it holds that only a process's root reads the environment, which is a name
 rather than an import: a connection to the database the environment names,
 `os.environ` and its kin, and any class built on `BaseSettings` - found by
@@ -268,6 +280,11 @@ APPS = "apps"
 APPS_CONFIGURATION = MODULES / APPS / "pyproject.toml"
 WORKSPACE_DISTRIBUTION = "argus-"
 
+# Where the adapter that several roots build is chosen, once for all of them. In
+# the roots' package and no root: it is no process, has no extra, and runs in
+# whichever process imports it.
+WHERE_ADAPTERS_ARE_CHOSEN = f"{APPS}.adapters"
+
 # What a run taken back is raised as, and the one module that catches it.
 RUN_LOST = "RunLost"
 WHERE_A_LOST_RUN_IS_CAUGHT = "orchestrator.worker"
@@ -397,11 +414,15 @@ A_MAP_ENTRY_S_PACKAGE = re.compile(r"`((?:modules|test_support)/[a-z0-9_]+)/`")
 # a row: `unleashed` and `striped` name nobody. PromQL is Prometheus's language
 # and Claude is Anthropic's models, each named for its vendor. A vendor is
 # spoken by its adapter, and an adapter is a module named for it - so a name or
-# a string carrying one anywhere else is the vendor leaking past its port.
+# a string carrying one anywhere else is the vendor leaking past its port. An
+# embedder's library is one too, though it is no service: a question's vector
+# held against passages another embedder read finds the wrong ones, and nothing
+# fails.
 VENDORS = {
     "anthropic": ("anthropic", "claude"),
     "argocd": ("argocd", "argo cd"),
     "bamboohr": ("bamboohr", "bamboo hr"),
+    "fastembed": ("fastembed", "fast embed"),
     "frankfurter": ("frankfurter",),
     "github": ("github", "git hub"),
     "grafana": ("grafana",),
@@ -409,6 +430,7 @@ VENDORS = {
     "pagerduty": ("pagerduty", "pager duty"),
     "prometheus": ("prometheus", "promql", "prom ql"),
     "qdrant": ("qdrant",),
+    "redis": ("redis",),
     "slack": ("slack",),
     "stripe": ("stripe",),
     "unleash": ("unleash",)
@@ -433,6 +455,10 @@ READS_THE_ENVIRONMENT = frozenset({"connect_from_env",
 # every module's and adapter's own. Using one is reading the environment
 # whatever it is handed: each field it is not handed comes from there.
 READS_ITS_FIELDS_FROM_THE_ENVIRONMENT = "BaseSettings"
+
+# The kernel's base for an adapter's settings, which is how a module says it is an
+# adapter: where a vendor is reached is a setting.
+AN_ADAPTER_S_SETTINGS = "AdapterSettings"
 
 # What a deployment's environment is written from, beside the code: the example
 # every `.env` is copied from, and the compose files the stacks are stood up
@@ -556,6 +582,46 @@ ALLOWED_BESIDE_ITS_OWN: dict[str, frozenset[str]] = {
     module: (NOT_YET[module][0] if module in NOT_YET else frozenset())
     | SAID_ON_ITS_VENDOR_S_WIRE.get(module, frozenset())
     for module in NOT_YET.keys() | SAID_ON_ITS_VENDOR_S_WIRE.keys()
+}
+
+# The vendors a root may name itself, by the module that names them, and what it
+# builds each for: a side of a port that no other root builds, so the root is the
+# one place it is chosen already. Each is reported stale the day the module names
+# it no more. The code host is not the read tier's: the index's root reads it too.
+BUILT_BY_ONE_ROOT: dict[str, tuple[frozenset[str], str]] = {
+    "apps.read_mcp": (frozenset({"argocd", "grafana", "prometheus", "unleash"}),
+                      "the reading sides of the deployment platform and the flags, and the "
+                      "alert rules and the metrics, which the read tier alone serves"),
+    "apps.web": (frozenset({"github", "grafana"}),
+                 "the senders of pushes and of alerts, whose deliveries the web process "
+                 "alone hears"),
+    "apps.worker.assembling": (frozenset({"bamboohr", "frankfurter", "stripe"}),
+                               "the pay bands, the rates and the revenue an incident's cost "
+                               "is worked out from, which the walk alone reads"),
+    "apps.write_mcp": (frozenset({"argocd", "github", "redis", "unleash"}),
+                       "the writing sides of the deployment platform, the code host and the "
+                       "flags, which `WHO_MAY_WRITE` leaves to the write tier, and the cache "
+                       "whose entries it discards")
+}
+VENDORS_OF_ONE_ROOT: dict[str, frozenset[str]] = {
+    module: vendors for module, (vendors, _) in BUILT_BY_ONE_ROOT.items()
+}
+
+# The ports several vendors may answer at once, and why that is no swap left half
+# made. Reported stale the day no root chooses an adapter of one.
+ANSWERED_BY_SEVERAL: Mapping[str, str] = {
+    "alert_source": "hears as many senders as are registered, each at an address of its own "
+                    "- which is what registering them is for"
+}
+
+# The adapters named for no vendor, and why there is none to name. Each covers a
+# module and everything beneath it, and is reported stale the day no adapter there
+# is named for none.
+OF_NO_VENDOR: Mapping[str, str] = {
+    "log_source.target_service": "reads the logs of the service Argus watches, which is no "
+                                 "vendor",
+    "service_register.target_service": "reads the register of the service Argus watches, "
+                                       "which is no vendor"
 }
 
 # The last part of a port's dotted name - `deployment_platform.port` - which is
@@ -2448,19 +2514,216 @@ def the_processes_reaching_past_their_extra(
     `apps.worker.assembling`. A root whose process has no extra is a process
     nobody can install, and everything it imports is refused. Direct imports
     only: what a package imports in turn is that package's own dependencies'
-    to install. Only `workspace`'s packages are held to it - the packages
-    `root_packages` names; a third party's distribution name is not its import
-    name. Empty where every root imports what its process installs.
+    to install, and what a root reaches through `apps.adapters`, which is no
+    process, is `the_extras_passed_where_adapters_are_chosen`'s to say. Only
+    `workspace`'s packages are held to it - the packages `root_packages` names; a
+    third party's distribution name is not its import name. Empty where every
+    root imports what its process installs.
     """
-    roots = graph.find_descendants(APPS) if APPS in graph.modules else set()
-
     return sorted(
         (module, package)
-        for module in roots
-        for package in {imported.partition(".")[0]
-                        for imported in graph.find_modules_directly_imported_by(module)}
-        if package in workspace
-        and package not in installs.get(module.split(".")[1], {APPS})
+        for module in _the_roots_in(graph)
+        for package in _the_packages_imported_by(module, graph)
+        if package in workspace and package not in _installed_by_the_process_of(module, installs)
+    )
+
+
+def the_extras_passed_where_adapters_are_chosen(
+    graph: ImportGraph,
+    installs: Mapping[str, set[str]],
+    workspace: Collection[str]
+) -> list[tuple[str, str, str]]:
+    """Every workspace package a root's process runs through `apps.adapters` and
+    does not install, as the root's module, the module there that imports the
+    package, and the package.
+
+    A module there has no extra to be held to, so each process that reaches it
+    is: through as many of them as it takes, and through the `__init__` of every
+    package they sit in, which importing one runs. Without this a root would pass
+    here and fail in its own image, on an import its extra does not name. Only
+    `workspace`'s packages, as for what a root imports itself. Empty where every
+    process installs what it reaches there.
+    """
+    return sorted(
+        (module, chosen_in, package)
+        for module in _the_roots_in(graph)
+        for chosen_in in _what_runs_where_adapters_are_chosen(module, graph)
+        for package in _the_packages_imported_by(chosen_in, graph)
+        if package in workspace and package not in _installed_by_the_process_of(module, installs)
+    )
+
+
+def _the_roots_in(graph: ImportGraph) -> set[str]:
+    """Every module of a process's root: those beneath `apps`, but where adapters
+    are chosen, which is no process."""
+    beneath = graph.find_descendants(APPS) if APPS in graph.modules else set()
+
+    return {module for module in beneath
+            if not _is_within(module, {WHERE_ADAPTERS_ARE_CHOSEN})}
+
+
+def _the_packages_imported_by(module: str, graph: ImportGraph) -> set[str]:
+    """The top-level package of everything `module` imports itself."""
+    return {imported.partition(".")[0]
+            for imported in graph.find_modules_directly_imported_by(module)}
+
+
+def _installed_by_the_process_of(module: str, installs: Mapping[str, set[str]]) -> set[str]:
+    """What the process a root's module is of installs, and the roots' own package
+    alone for one that has no extra."""
+    return installs.get(module.split(".")[1], {APPS})
+
+
+def _what_runs_where_adapters_are_chosen(module: str, graph: ImportGraph) -> set[str]:
+    """Every module of `apps.adapters` that importing `module` runs, those one of
+    them imports included."""
+    ran: set[str] = set()
+    waiting = [module]
+
+    while waiting:
+        for imported in graph.find_modules_directly_imported_by(waiting.pop()):
+            parts = imported.split(".")
+            ran_by_it = {".".join(parts[:depth]) for depth in range(1, len(parts) + 1)}
+            new = {each for each in ran_by_it
+                   if _is_within(each, {WHERE_ADAPTERS_ARE_CHOSEN})} - ran
+            ran |= new
+            waiting.extend(new)
+
+    return ran
+
+
+def the_ports_answered_by_several_vendors(
+    graph: ImportGraph, allowed: Collection[str] = frozenset(ANSWERED_BY_SEVERAL)
+) -> list[tuple[str, str, str]]:
+    """Every adapter chosen for a port that more than one vendor answers, as the
+    port, the vendor and the module of `apps` that chooses it, `allowed` aside.
+
+    A port is an adapter's package less its vendor's name: `vector_store` for
+    `vector_store_qdrant`, which a second store's package would be too, and
+    `code_host` for `code_host.github`. Chosen is imported directly, by a root or
+    in `apps.adapters`. Two vendors for one port are a swap made in one place and
+    missed in another - a tier reading one platform while the other changes the
+    other.
+
+    A vendor is one `VENDORS` lists, which `the_adapters_of_no_listed_vendor` holds
+    every adapter to that has settings or an SDK of its own. One with neither it
+    cannot see: `alert_source.grafana` alone, whose port several vendors may answer
+    in any case. A third party named for a vendor is no adapter. Empty where each
+    port has one vendor.
+    """
+    chosen = _the_adapters_chosen(graph)
+    vendors_of: dict[str, set[str]] = {}
+
+    for port, vendor, _ in chosen:
+        vendors_of.setdefault(port, set()).add(vendor)
+
+    return sorted((port, vendor, module) for port, vendor, module in chosen
+                  if len(vendors_of[port]) > 1 and port not in allowed)
+
+
+def the_stale_ports_of_several_vendors(
+    graph: ImportGraph, allowed: Collection[str] = frozenset(ANSWERED_BY_SEVERAL)
+) -> list[str]:
+    """Every port several vendors may answer that no root chooses an adapter of:
+    renamed or gone, with an allowance left for whatever takes its name next. One
+    vendor is no reason to call it stale, since the allowance is there so that a
+    second may come."""
+    return sorted(set(allowed) - {port for port, _, _ in _the_adapters_chosen(graph)})
+
+
+def _the_adapters_chosen(graph: ImportGraph) -> set[tuple[str, str, str]]:
+    """Every adapter a module of `apps` imports, as its port, its vendor and that
+    module."""
+    choosing = graph.find_descendants(APPS) if APPS in graph.modules else set()
+
+    return {
+        (_the_port_of(adapter, vendor), vendor, module)
+        for module in choosing
+        for adapter in graph.find_modules_directly_imported_by(module)
+        if not graph.is_module_squashed(adapter) and not _is_within(adapter, {APPS})
+        for vendor in _whose_adapter(adapter)
+    }
+
+
+def _the_port_of(adapter: str, vendor: str) -> str:
+    """The package an adapter is in, less its vendor's name where that is part of
+    the package's own."""
+    package = adapter.partition(".")[0]
+    port = f"_{package}_"
+
+    for spelling in VENDORS[vendor]:
+        port = port.replace(f"_{spelling.replace(' ', '_')}_", "_")
+
+    return port.strip("_") or package
+
+
+def the_adapters_of_no_listed_vendor(
+    sources: Mapping[str, str],
+    allowed: Collection[str] = frozenset(OF_NO_VENDOR),
+    spoken: Collection[str] = frozenset(SPOKEN_ONLY_BY_ITS_ADAPTER.values())
+) -> list[str]:
+    """Every adapter named for no vendor `VENDORS` lists, by module, `allowed` and
+    what is beneath it aside.
+
+    An adapter is a module that declares settings on `AdapterSettings` - directly,
+    or on another such class - or one of `spoken`, the only packages that may import
+    a vendor's SDK. The rules over vendors know the listed ones alone, so an adapter
+    for another could be named anywhere, or answer a port beside the vendor it was
+    to replace, and nothing would say so. Empty where each is named for one.
+    """
+    return sorted(adapter for adapter in _the_adapters_in(sources) | set(spoken)
+                  if not _whose_adapter(adapter) and not _is_within(adapter, allowed))
+
+
+def the_stale_adapters_of_no_vendor(
+    sources: Mapping[str, str],
+    allowed: Collection[str] = frozenset(OF_NO_VENDOR),
+    spoken: Collection[str] = frozenset(SPOKEN_ONLY_BY_ITS_ADAPTER.values())
+) -> list[str]:
+    """Every module allowed to be an adapter of no vendor that is not there, is no
+    adapter, or is named for a vendor after all."""
+    unnamed = the_adapters_of_no_listed_vendor(sources, (), spoken)
+
+    return sorted(each for each in allowed
+                  if not any(_is_within(adapter, {each}) for adapter in unnamed))
+
+
+def _the_adapters_in(sources: Mapping[str, str]) -> set[str]:
+    """Every module that declares a class on `AdapterSettings`, directly or on
+    another such class, however its base is named."""
+    trees = _the_trees_of(sources)
+    bases = {AN_ADAPTER_S_SETTINGS} | _the_classes_built_on(trees.values(), AN_ADAPTER_S_SETTINGS)
+    declaring: set[str] = set()
+
+    for module, tree in trees.items():
+        imported_as = _the_names_imported_as(tree)
+
+        if any(imported_as.get(name, name) in bases
+               for node in ast.walk(tree) if isinstance(node, ast.ClassDef)
+               for base in node.bases
+               if (name := _the_name_referred_to(base)) is not None):
+            declaring.add(module.removesuffix(f".{INIT}"))
+
+    return declaring
+
+
+def the_vendors_named_by_a_root(
+    sources: Mapping[str, str], allowed: Mapping[str, frozenset[str]] = VENDORS_OF_ONE_ROOT
+) -> list[tuple[str, int, str, str]]:
+    """Every place a process's root names a vendor, as
+    `the_vendors_named_outside_their_adapter` says it, but for the vendors
+    `allowed` leaves to the module as its alone to build.
+
+    An adapter that several roots build is chosen in `apps.adapters` and taken
+    from there under its port's name, so that swapping the vendor edits its
+    adapter and that place. Named is more than imported: a root reading a setting
+    by its vendor's name is one the swap would have to edit too. Empty where no
+    root names a vendor it does not build alone.
+    """
+    return the_vendors_named_outside_their_adapter(
+        {module: source for module, source in sources.items() if _is_within(module, {APPS})},
+        wiring={WHERE_ADAPTERS_ARE_CHOSEN},
+        allowed=allowed
     )
 
 
@@ -2468,11 +2731,8 @@ def _every_root_imports_what_its_process_installs(graph: ImportGraph) -> None:
     """Refuses a root that imports a workspace package its extra does not name,
     over the graph of the whole workspace - its third parties are in it, and
     the rule reads only the workspace's packages."""
-    with APPS_CONFIGURATION.open("rb") as configuration:
-        installs = what_each_process_installs(tomllib.load(configuration))
-
     reaching = the_processes_reaching_past_their_extra(
-        graph, installs, _the_modules_the_contracts_see()
+        graph, _what_the_processes_install(), _the_modules_the_contracts_see()
     )
 
     if reaching:
@@ -2489,6 +2749,116 @@ def _every_root_imports_what_its_process_installs(graph: ImportGraph) -> None:
             file=sys.stderr
         )
         sys.exit(1)
+
+
+def _what_the_processes_install() -> dict[str, set[str]]:
+    """What each process installs, as the roots' `pyproject.toml` declares it."""
+    with APPS_CONFIGURATION.open("rb") as configuration:
+        return what_each_process_installs(tomllib.load(configuration))
+
+
+def _an_adapter_is_chosen_in_one_place(graph: ImportGraph) -> None:
+    """Says what keeps a vendor from being one adapter and one line that chooses
+    it: a process reaching through `apps.adapters` past what it installs, a port
+    two vendors answer, an adapter of a vendor nobody listed, a root naming a vendor
+    it does not build alone, the environment read where adapters are chosen, and an
+    allowance nothing needs any more.
+
+    Reported and never refused, until a run has shown what it finds: a gate that
+    fails the build lands only once it is known to pass.
+    """
+    modules = _the_shipped_modules()
+    sources = {module: path.read_text(encoding="utf-8") for module, path in modules.items()}
+
+    def where(module: str) -> str:
+        return modules[module].relative_to(REPOSITORY).as_posix()
+
+    passed = the_extras_passed_where_adapters_are_chosen(
+        graph, _what_the_processes_install(), _the_modules_the_contracts_see()
+    )
+    several = the_ports_answered_by_several_vendors(graph)
+    several_stale = the_stale_ports_of_several_vendors(graph)
+    unlisted = the_adapters_of_no_listed_vendor(sources)
+    unlisted_stale = the_stale_adapters_of_no_vendor(sources)
+    named = the_vendors_named_by_a_root(sources)
+    # The roots' allowances alone: that place names whatever vendors it chooses.
+    named_stale = the_stale_allowances(sources, wiring=(), allowed=VENDORS_OF_ONE_ROOT)
+    read = the_environment_read_where_adapters_are_chosen(sources)
+
+    if passed:
+        print(
+            "report only - these processes run, through the module between, a workspace package "
+            "they do not install:\n"
+            + "\n".join(f"  {root} -> {chosen_in} -> {package}"
+                        for root, chosen_in, package in passed)
+            + f"\nAdd the package to the process's extra in "
+              f"{APPS_CONFIGURATION.relative_to(REPOSITORY).as_posix()}, or choose the adapter "
+              "in a module the process does not reach."
+        )
+
+    if several:
+        print(
+            "report only - more than one vendor answers these ports:\n"
+            + "\n".join(f"  {port}: {vendor}, chosen by {module}"
+                        for port, vendor, module in several)
+            + "\nChoose one vendor everywhere, or say in `ANSWERED_BY_SEVERAL` in "
+              "scripts/guard_layering.py why several may answer it."
+        )
+
+    if several_stale:
+        print(
+            "report only - several vendors may answer these ports, and no root chooses an "
+            "adapter of them:\n"
+            + "\n".join(f"  {port}" for port in several_stale)
+            + "\nTake them out of `ANSWERED_BY_SEVERAL` in scripts/guard_layering.py."
+        )
+
+    if unlisted:
+        print(
+            "report only - these adapters are named for no vendor in `VENDORS`:\n"
+            + "\n".join(f"  {adapter}" for adapter in unlisted)
+            + "\nName the module for its vendor and list the vendor there, or say in "
+              "`OF_NO_VENDOR` in scripts/guard_layering.py why there is none."
+        )
+
+    if unlisted_stale:
+        print(
+            "report only - these may be adapters of no vendor, and are not, or are not there:\n"
+            + "\n".join(f"  {adapter}" for adapter in unlisted_stale)
+            + "\nTake them out of `OF_NO_VENDOR` in scripts/guard_layering.py."
+        )
+
+    if named:
+        lines: dict[tuple[str, str], list[int]] = {}
+
+        for module, line, vendor, _ in named:
+            if line not in (on := lines.setdefault((module, vendor), [])):
+                on.append(line)
+
+        print(
+            f"report only - these {len(lines)} name a vendor in a root that does not build it "
+            "alone:\n"
+            + "\n".join(f"  {where(module)} -> {vendor}, on {', '.join(map(str, on))}"
+                        for (module, vendor), on in lines.items())
+            + f"\nChoose the adapter in `{WHERE_ADAPTERS_ARE_CHOSEN}` and take it from there under "
+              "its port's name, or say in `BUILT_BY_ONE_ROOT` in scripts/guard_layering.py what "
+              "that root alone builds it for."
+        )
+
+    if named_stale:
+        print(
+            "report only - these roots may name a vendor they name no more, or are not there:\n"
+            + "\n".join(f"  {allowance}" for allowance in named_stale)
+            + "\nTake them out of `BUILT_BY_ONE_ROOT` in scripts/guard_layering.py."
+        )
+
+    if read:
+        print(
+            "report only - these read the environment where adapters are chosen:\n"
+            + "\n".join(f"  {where(module)}:{line} -> {said}" for module, line, said in read)
+            + "\nLet the root build the settings and hand them over. A class given its port's "
+              "name is renamed where it is imported (`import ... as ...`): an assignment uses it."
+        )
 
 
 def the_settings_classes_in(trees: Iterable[ast.AST]) -> set[str]:
@@ -2994,18 +3364,51 @@ def the_environment_read_outside_a_root(
     annotation's types, a class's bases, an import. Which classes those are is
     read from `sources` themselves, so a class declared on another settings
     class is found however far down it sits, and under whatever name a module
-    imported it as. `allowed` is where the readers are defined. Empty where only
-    roots read it.
+    imported it as. `allowed` is where the readers are defined. What is under
+    `apps` and no root, `the_environment_read_where_adapters_are_chosen` holds.
+    Empty where only roots read it.
+    """
+    trees = _the_trees_of(sources)
+
+    return _the_environment_read_in(
+        {module: tree for module, tree in trees.items()
+         if not _is_within(module, {APPS}) and module not in allowed},
+        the_settings_classes_in(trees.values())
+    )
+
+
+def the_environment_read_where_adapters_are_chosen(
+    sources: Mapping[str, str]
+) -> list[tuple[str, int, str]]:
+    """Every place a module of `apps.adapters` reads the environment, as
+    `the_environment_read_outside_a_root` says it.
+
+    What is chosen there is handed its settings by the root that runs it, so that
+    a process's variables are found by reading its root, and a suite may hand its
+    own. An assignment is a use, so a settings class is given its port's name where
+    it is imported - and is known by that name in every module there, so one that
+    takes it from another is held as well. Empty where nothing there reads it.
     """
     trees = _the_trees_of(sources)
     settings_classes = the_settings_classes_in(trees.values())
+    choosing = {module: tree for module, tree in trees.items()
+                if _is_within(module, {WHERE_ADAPTERS_ARE_CHOSEN})}
+    renamed = {asname
+               for tree in choosing.values()
+               for asname, name in _the_names_imported_as(tree).items()
+               if name in settings_classes}
+
+    return _the_environment_read_in(choosing, settings_classes | renamed)
+
+
+def _the_environment_read_in(trees: Mapping[str, ast.AST],
+                             settings_classes: Collection[str]) -> list[tuple[str, int, str]]:
+    """Every place these modules read the environment, by `READS_THE_ENVIRONMENT`
+    or by one of `settings_classes`."""
     found: set[tuple[str, int, str]] = set()
 
     for module, tree in sorted(trees.items()):
-        if _is_within(module, {APPS}) or module in allowed:
-            continue
-
-        known_here = settings_classes | {
+        known_here = set(settings_classes) | {
             asname for asname, name in _the_names_imported_as(tree).items()
             if name in settings_classes
         }
@@ -3856,7 +4259,7 @@ def the_roots_reading_the_clock_late(sources: Mapping[str, str]) -> list[str]:
     late: list[str] = []
 
     for module, tree in _the_trees_of(
-        {module: source for module, source in sources.items() if _is_within(module, WIRING)}
+        {module: source for module, source in sources.items() if _is_within(module, {APPS})}
     ).items():
         for node in getattr(tree, "body", []):
             if not (isinstance(node, ast.FunctionDef) and node.name == ENTRY_POINT):
@@ -3877,7 +4280,7 @@ def _every_root_reads_the_clock_first() -> None:
     modules = _the_shipped_modules()
     late = the_roots_reading_the_clock_late(
         {module: path.read_text(encoding="utf-8")
-         for module, path in modules.items() if _is_within(module, WIRING)}
+         for module, path in modules.items() if _is_within(module, {APPS})}
     )
 
     if late:
@@ -3900,11 +4303,12 @@ def main() -> None:
     two third parties alone, the walk reaches no unfenced store, only the walk
     admits, only the write tier writes, every root imports what its process
     installs, only a root reads the environment and every environment variable
-    is declared by one settings class alone, by a name it can work out, and
-    nothing takes a lost run for a failure - then says, without refusing
-    anything, each variable the configuration names and no settings class
-    declares and each default that lets a caller forget what it should hand over
-    - then checks every root asks for the clock first, and runs every contract.
+    is declared by one settings class alone, by a name it can work out, and nothing
+    takes a lost run for a failure - then says, without refusing anything, each
+    variable the configuration names and no settings class declares, each default
+    that lets a caller forget what it should hand over and each adapter chosen in
+    more places than one, or chosen wrongly in that one - then checks every root
+    asks for the clock first, and runs every contract.
 
     Those are checked before import-linter rather than after, because
     import-linter exits the process with its own status and anything after it
@@ -3923,7 +4327,7 @@ def main() -> None:
     _the_suites_keep_to_the_autonomy_contract()
     _no_repository_commits()
     # Built once: it is the whole workspace with every third party in it, and
-    # five rules read it.
+    # seven rules read it.
     whole = _the_whole_graph()
     _every_vendor_is_spoken_by_its_adapter_alone(whole)
     _the_driver_is_spoken_to_by_the_store_alone(whole)
@@ -3939,6 +4343,7 @@ def main() -> None:
     _nothing_takes_a_lost_run_for_a_failure()
     _every_configured_variable_is_declared()
     _nothing_needed_can_be_left_out()
+    _an_adapter_is_chosen_in_one_place(whole)
     _every_root_reads_the_clock_first()
     # This repository's contracts by path: left to find its own, import-linter
     # reads the working directory's. With the packages already shown to be this

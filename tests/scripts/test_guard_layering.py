@@ -1,7 +1,7 @@
 """The layering guard's own rules that import-linter cannot hold, asked of
 graphs and sources built here.
 
-Nineteen rules. No package that walks an incident may reach a store the fence cannot
+Twenty-four rules. No package that walks an incident may reach a store the fence cannot
 reach - a vector store, a chat platform's SDK - except recall's one read. No
 module but a vendor's adapter may import that vendor's SDK. No module but the
 database's own, the incident record's and the two repositories that write
@@ -42,12 +42,19 @@ every failure inside a block that holds a connection - reported, not yet
 refused - since each is a walk going on for a run another claim holds. No
 parameter may default to a function that does nothing, nor be given a default by
 a port unless it is listed with what takes its place - reported, not yet
-refused - since each is something a caller forgets with nothing said. And no
+refused - since each is something a caller forgets with nothing said. No
 process's root may import a workspace package its process does not install,
-which is an extra of `apps` - something import-linter cannot read at all. Their
-failure is silent, like every guard's: a rule that stopped matching passes every
-build while the import it was written against comes back. So each case builds
-the graph or the source it is about, and asks the rule what it makes of it.
+which is an extra of `apps` - something import-linter cannot read at all. And
+five that keep a vendor one adapter and one line that chooses it, reported, not
+yet refused: no process may run, through `apps.adapters`, a package it does not
+install; no two vendors may be chosen for one port, but for one listed as heard
+from several; no adapter may be named for a vendor the guard does not list, but
+for those that read the watched service; no root may name a vendor but those
+listed as its alone to build; and nothing in `apps.adapters` may read the
+environment. Their failure is silent, like every guard's: a rule that stopped
+matching passes every build while the import it was written against comes back.
+So each case builds the graph or the source it is about, and asks the rule what
+it makes of it.
 
 Built by hand rather than read from the workspace, because the cases are about
 imports the workspace must not have.
@@ -62,6 +69,7 @@ from argus_testkit import Assertion, Scenario, the_answer_was
 from grimp import ImportGraph
 
 from scripts.guard_layering import (
+    the_adapters_of_no_listed_vendor,
     the_admissions_made_outside_the_walk,
     the_chains_to_a_store_the_fence_cannot_reach,
     the_defaults_a_port_gives,
@@ -71,6 +79,8 @@ from scripts.guard_layering import (
     the_entries_without_a_package,
     the_env_files_loaded_by,
     the_environment_read_outside_a_root,
+    the_environment_read_where_adapters_are_chosen,
+    the_extras_passed_where_adapters_are_chosen,
     the_failures_caught_holding_a_connection,
     the_kernel_s_dependencies_past_its_own,
     the_kernel_s_imports_past_its_third_parties,
@@ -79,20 +89,24 @@ from scripts.guard_layering import (
     the_modules_reached_past_their_doors,
     the_packages_without_an_entry,
     the_port_types_shaped_like_their_vendor,
+    the_ports_answered_by_several_vendors,
     the_processes_reaching_past_their_extra,
     the_roots_reading_the_clock_late,
+    the_stale_adapters_of_no_vendor,
     the_stale_allowances,
     the_stale_configured_allowances,
     the_stale_hand_overs,
     the_stale_justifications,
     the_stale_own_words,
     the_stale_port_defaults,
+    the_stale_ports_of_several_vendors,
     the_stale_readers,
     the_suites_reaching_past,
     the_variable_names_not_worked_out,
     the_variables_configured,
     the_variables_declared_twice,
     the_variables_nothing_declares,
+    the_vendors_named_by_a_root,
     the_vendors_named_outside_their_adapter,
     the_vendors_spoken_past_their_adapter,
     the_workspace_packages_named_by,
@@ -107,8 +121,8 @@ THE_WALK = {"apps.worker", "orchestrator"}
 
 # The packages that are somebody else's, which the rules are about reaching - and
 # one of the standard library's, which a graph built with externals may hold too.
-THIRD_PARTIES = {"qdrant_client", "slack_sdk", "psycopg", "psycopg_pool", "pydantic",
-                 "opentelemetry", "json"}
+THIRD_PARTIES = {"qdrant_client", "prometheus_client", "slack_sdk", "psycopg", "psycopg_pool",
+                 "pydantic", "opentelemetry", "json"}
 
 
 @pytest.mark.unit
@@ -1688,6 +1702,68 @@ def test_an_allowance_to_read_that_nothing_uses_is_stale(sources: dict[str, str]
         .then(the_answer_was(stale))
 
 
+# The chat platform as a module of `apps.adapters` chooses it, its settings given
+# their port's name where they are imported, and a second module that may take
+# them from there.
+THE_CHAT_S_CHOICE = "apps.adapters.chat"
+THE_SETTINGS_RENAMED = "from chat_platform.slack import SlackSettings as ChatSettings"
+ANOTHER_S_CHOICE = "apps.adapters.oncall"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("choosing", "reported_on"), [
+    pytest.param((THE_SETTINGS_RENAMED, "chosen = slack_from(ChatSettings())"), [2],
+                 id="settings-built"),
+    pytest.param((THE_SETTINGS_RENAMED, "def chosen(build=ChatSettings): ..."), [2],
+                 id="settings-left-to-be-built"),
+    # An assignment is a use, which is why the import is what renames them.
+    pytest.param(("from chat_platform.slack import SlackSettings",
+                  "ChatSettings = SlackSettings"), [2], id="settings-renamed-by-assignment"),
+    pytest.param(("import os", "url = os.environ['SLACK_BASE_URL']"), [2],
+                 id="the-environment-itself"),
+    pytest.param(("from postgres import connect_from_env", "held = connect_from_env()"), [1, 2],
+                 id="a-connection")
+])
+def test_the_environment_read_where_adapters_are_chosen_is_reported(
+    choosing: tuple[str, ...], reported_on: list[int]
+) -> None:
+    # Beneath `apps`, and no root: what it read, nobody reading the root that
+    # runs it would find.
+    Scenario() \
+        .given(sources := _a_choice_of_the_chat_platform(*choosing)) \
+        .when(lambda: the_environment_read_where_adapters_are_chosen(sources)) \
+        .then(_the_reads_refused_are_on_lines(reported_on))
+
+
+@pytest.mark.unit
+def test_settings_one_choice_takes_from_another_are_known_by_the_name_it_gave_them() -> None:
+    Scenario() \
+        .given(sources := {**_a_choice_of_the_chat_platform(THE_SETTINGS_RENAMED),
+                           ANOTHER_S_CHOICE: _a_module_reading(
+                               f"from {THE_CHAT_S_CHOICE} import ChatSettings",
+                               "settings = ChatSettings()")}) \
+        .when(lambda: the_environment_read_where_adapters_are_chosen(sources)) \
+        .then(the_answer_was([(ANOTHER_S_CHOICE, 2, "ChatSettings")]))
+
+
+@pytest.mark.unit
+def test_a_choice_handed_its_settings_passes() -> None:
+    # Named, exported and handed on: each says what the settings are, and the root
+    # beside it is the one that reads them.
+    Scenario() \
+        .given(sources := {**_a_choice_of_the_chat_platform(
+                               "from chat_platform import ChatPlatformReads",
+                               THE_SETTINGS_RENAMED,
+                               "__all__ = ['ChatSettings', 'the_platform']",
+                               "def the_platform(settings: ChatSettings) -> ChatPlatformReads:",
+                               "    return slack_from(settings)"),
+                           "apps.web": _a_module_reading(
+                               f"from {THE_CHAT_S_CHOICE} import ChatSettings, the_platform",
+                               "chat = the_platform(ChatSettings())")}) \
+        .when(lambda: the_environment_read_where_adapters_are_chosen(sources)) \
+        .then(_the_reads_refused_are_on_lines([]))
+
+
 # The workspace's packages, as `root_packages` would name them for these cases.
 THE_WORKSPACE = frozenset({"apps", "communication", "core", "orchestrator", "telemetry",
                            "web_app"})
@@ -1772,6 +1848,294 @@ def test_a_root_importing_a_third_party_is_not_held_to_its_extra() -> None:
         .when(lambda: the_processes_reaching_past_their_extra(
             a_graph, what_each_process_installs(ROOTS), THE_WORKSPACE)) \
         .then(_these_are_refused([]))
+
+
+# Where the adapters several roots build are chosen, and two modules there: one that
+# hands out what the walk alone installs, and one that every root may take.
+A_CHOICE_OF_THE_WALK_S = "apps.adapters.walking"
+ANOTHER_CHOICE = "apps.adapters.chat"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("reaching", [
+    pytest.param([("apps.web", A_CHOICE_OF_THE_WALK_S)], id="directly"),
+    pytest.param([("apps.web", ANOTHER_CHOICE), (ANOTHER_CHOICE, A_CHOICE_OF_THE_WALK_S)],
+                 id="through-another-choice"),
+    pytest.param([("apps.web", ANOTHER_CHOICE), (ANOTHER_CHOICE, A_CHOICE_OF_THE_WALK_S),
+                  (A_CHOICE_OF_THE_WALK_S, ANOTHER_CHOICE)],
+                 id="through-two-that-import-each-other"),
+    pytest.param([("apps.web", ANOTHER_CHOICE), ("apps.adapters", A_CHOICE_OF_THE_WALK_S)],
+                 id="through-the-front-door-above-them"),
+    pytest.param([("apps.web", f"{ANOTHER_CHOICE}.posting"),
+                  (ANOTHER_CHOICE, A_CHOICE_OF_THE_WALK_S)],
+                 id="through-a-front-door-further-down")
+])
+def test_a_process_running_a_choice_it_does_not_install_is_reported(
+    reaching: list[tuple[str, str]]
+) -> None:
+    # The web process would start in the workspace, where everything is
+    # installed, and fail in its image on an import its extra does not name.
+    Scenario() \
+        .given(a_graph := _a_graph_with(*reaching, (A_CHOICE_OF_THE_WALK_S, "orchestrator"))) \
+        .when(lambda: the_extras_passed_where_adapters_are_chosen(
+            a_graph, what_each_process_installs(ROOTS), THE_WORKSPACE)) \
+        .then(the_answer_was([("apps.web", A_CHOICE_OF_THE_WALK_S, "orchestrator")]))
+
+
+@pytest.mark.unit
+def test_a_root_with_no_extra_is_reported_for_everything_a_choice_imports() -> None:
+    Scenario() \
+        .given(a_graph := _a_graph_with(("apps.relay", ANOTHER_CHOICE), (ANOTHER_CHOICE, "core"))) \
+        .when(lambda: the_extras_passed_where_adapters_are_chosen(
+            a_graph, what_each_process_installs(ROOTS), THE_WORKSPACE)) \
+        .then(the_answer_was([("apps.relay", ANOTHER_CHOICE, "core")]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("imports", [
+    pytest.param([("apps.worker.assembling", A_CHOICE_OF_THE_WALK_S),
+                  (A_CHOICE_OF_THE_WALK_S, "orchestrator")], id="its-extra-installs-it"),
+    pytest.param([("apps.web", ANOTHER_CHOICE), (ANOTHER_CHOICE, "telemetry")],
+                 id="every-process-installs-it"),
+    pytest.param([("apps.web", ANOTHER_CHOICE), (A_CHOICE_OF_THE_WALK_S, "orchestrator")],
+                 id="a-choice-it-does-not-reach"),
+    pytest.param([("apps.web", ANOTHER_CHOICE), (ANOTHER_CHOICE, "slack_sdk")],
+                 id="a-third-party"),
+    # Its own import, which the rule over the roots' own refuses already.
+    pytest.param([("apps.web", "orchestrator")], id="no-choice-between")
+])
+def test_a_process_installing_every_choice_it_runs_passes(imports: list[tuple[str, str]]) -> None:
+    Scenario() \
+        .given(a_graph := _a_graph_with(*imports)) \
+        .when(lambda: the_extras_passed_where_adapters_are_chosen(
+            a_graph, what_each_process_installs(ROOTS), THE_WORKSPACE)) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("module", "refused"), [
+    pytest.param("apps.adapters", [], id="the-package"),
+    pytest.param(A_CHOICE_OF_THE_WALK_S, [], id="a-module-of-it"),
+    pytest.param("apps.adapters_of_ours", [("apps.adapters_of_ours", "orchestrator")],
+                 id="a-root-only-named-like-it")
+])
+def test_where_adapters_are_chosen_is_no_process(module: str,
+                                                 refused: list[tuple[str, ...]]) -> None:
+    # It has no extra and never will: what it imports is held to each process
+    # that runs it instead.
+    Scenario() \
+        .given(a_graph := _a_graph_with((module, "orchestrator"))) \
+        .when(lambda: the_processes_reaching_past_their_extra(
+            a_graph, what_each_process_installs(ROOTS), THE_WORKSPACE)) \
+        .then(_these_are_refused(refused))
+
+
+# The two tiers' roots, which choose one platform's two sides apart, and that
+# platform's port.
+THE_READING_TIER = "apps.read_mcp"
+THE_WRITING_TIER = "apps.write_mcp"
+THE_PLATFORM_S_PORT = "deployment_platform"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("chosen", "reported"), [
+    pytest.param([(THE_READING_TIER, "deployment_platform.argocd"),
+                  (THE_WRITING_TIER, "deployment_platform.github")],
+                 [(THE_PLATFORM_S_PORT, "argocd", THE_READING_TIER),
+                  (THE_PLATFORM_S_PORT, "github", THE_WRITING_TIER)],
+                 id="a-swap-in-one-tier-alone"),
+    pytest.param([(THE_READING_TIER, "deployment_platform_argo_cd.client"),
+                  (THE_WRITING_TIER, "deployment_platform.github")],
+                 [(THE_PLATFORM_S_PORT, "argocd", THE_READING_TIER),
+                  (THE_PLATFORM_S_PORT, "github", THE_WRITING_TIER)],
+                 id="a-package-named-for-its-vendor"),
+    pytest.param([("apps.adapters.vector_search", "vector_store_qdrant"),
+                  ("apps.adapters.vector_index", "vector_store_github.indexing")],
+                 [("vector_store", "github", "apps.adapters.vector_index"),
+                  ("vector_store", "qdrant", "apps.adapters.vector_search")],
+                 id="two-choices-side-by-side"),
+    # A question's vector held against another model's: nothing fails, and
+    # what is found is wrong.
+    pytest.param([("apps.deliverer", "embedding_fastembed"),
+                  ("apps.worker.assembling", "embedding_anthropic")],
+                 [("embedding", "anthropic", "apps.worker.assembling"),
+                  ("embedding", "fastembed", "apps.deliverer")],
+                 id="two-embedders")
+])
+def test_a_port_two_vendors_answer_is_reported(chosen: list[tuple[str, str]],
+                                               reported: list[tuple[str, str, str]]) -> None:
+    # Argus would read one platform and change another, with each side of it
+    # working as it should.
+    Scenario() \
+        .given(a_graph := _a_graph_with(*chosen)) \
+        .when(lambda: the_ports_answered_by_several_vendors(a_graph, ())) \
+        .then(the_answer_was(reported))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("chosen", [
+    pytest.param([(THE_READING_TIER, "deployment_platform.argocd"),
+                  (THE_WRITING_TIER, "deployment_platform.argocd")], id="one-vendor-twice"),
+    pytest.param([("apps.adapters.vector_search", "vector_store_qdrant"),
+                  ("apps.adapters.vector_index", "vector_store_qdrant.indexing")],
+                 id="one-vendor-s-two-sides"),
+    pytest.param([("apps.web", "chat_platform.slack"), ("apps.web", "push_source.github")],
+                 id="a-vendor-for-each-port"),
+    pytest.param([(THE_READING_TIER, "deployment_platform.argocd"),
+                  ("read_mcp_server.deployments", "deployment_platform.github")],
+                 id="named-by-no-root"),
+    # Each would be a port called `client`, were a third party an adapter.
+    pytest.param([("apps.web", "qdrant_client"), ("apps.web", "prometheus_client")],
+                 id="third-parties-named-for-their-vendors"),
+    pytest.param([("apps.web", "apps.adapters.slack"), ("apps.web", "apps.adapters.github")],
+                 id="choices-named-for-their-vendors")
+])
+def test_a_port_one_vendor_answers_passes(chosen: list[tuple[str, str]]) -> None:
+    Scenario() \
+        .given(a_graph := _a_graph_with(*chosen)) \
+        .when(lambda: the_ports_answered_by_several_vendors(a_graph, ())) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+def test_alerts_may_be_heard_from_several_senders_and_no_other_port_may() -> None:
+    # Asked with the allowance the guard ships: a second sender of alerts is what
+    # registering them by name is for, and it excuses nothing beside it.
+    Scenario() \
+        .given(a_graph := _a_graph_with(("apps.web", "alert_source.grafana"),
+                                        ("apps.web", "alert_source.prometheus"),
+                                        ("apps.web", "push_source.github"),
+                                        ("apps.web", "push_source.slack"))) \
+        .when(lambda: the_ports_answered_by_several_vendors(a_graph)) \
+        .then(the_answer_was([("push_source", "github", "apps.web"),
+                              ("push_source", "slack", "apps.web")]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("chosen", "stale"), [
+    # One sender is no reason to drop it: it is there so that a second may come.
+    pytest.param([("apps.web", "alert_source.grafana")], [], id="one-sender-so-far"),
+    pytest.param([("apps.web", "alert_source")], ["alert_source"], id="no-adapter-chosen"),
+    pytest.param([("apps.web", "web_app")], ["alert_source"], id="gone"),
+    pytest.param([("alert_source_test", "alert_source.grafana")], ["alert_source"],
+                 id="chosen-by-no-root")
+])
+def test_an_allowance_for_a_port_no_root_chooses_an_adapter_of_is_stale(
+    chosen: list[tuple[str, str]], stale: list[str]
+) -> None:
+    Scenario() \
+        .given(a_graph := _a_graph_with(*chosen)) \
+        .when(lambda: the_stale_ports_of_several_vendors(a_graph, {"alert_source"})) \
+        .then(_these_allowances_are_stale(stale))
+
+
+# A second deployment platform, under a vendor the guard does not list, and the
+# class each adapter declares its settings on.
+AN_UNLISTED_ADAPTER = "deployment_platform.spinnaker"
+AN_ADAPTER_S_SETTINGS = ("from core import AdapterSettings",
+                         "class ServerSettings(AdapterSettings): ...")
+# An adapter with no settings: what says it is one is the SDK that it alone may
+# import.
+AN_SDK_S_ADAPTER = "embedding_cohere"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("declaring", [
+    pytest.param(AN_ADAPTER_S_SETTINGS, id="its-settings"),
+    pytest.param(("import core", "class ServerSettings(core.AdapterSettings): ..."),
+                 id="their-base-through-its-module"),
+    pytest.param(("from core import AdapterSettings as Base", "class ServerSettings(Base): ..."),
+                 id="their-base-under-another-name"),
+    pytest.param(("from deployment_platform.argocd import ArgoCdServerSettings",
+                  "class ReadSettings(ArgoCdServerSettings): ..."),
+                 id="settings-declared-on-another-adapter-s")
+])
+def test_a_second_deployment_platform_of_a_vendor_nobody_listed_is_reported(
+    declaring: tuple[str, ...]
+) -> None:
+    # The rule over ports would see one vendor there, the listed one, while the
+    # two tiers read and changed different platforms.
+    Scenario() \
+        .given(sources := {"core.config": _a_module_reading(*THE_KERNEL_S_BASE),
+                           "deployment_platform.argocd": _a_module_reading(
+                               "from core import AdapterSettings",
+                               "class ArgoCdServerSettings(AdapterSettings): ..."),
+                           AN_UNLISTED_ADAPTER: _a_module_reading(*declaring)}) \
+        .when(lambda: the_adapters_of_no_listed_vendor(sources, (), ())) \
+        .then(the_answer_was([AN_UNLISTED_ADAPTER]))
+
+
+@pytest.mark.unit
+def test_an_adapter_that_is_a_package_is_reported_by_the_package_s_name() -> None:
+    Scenario() \
+        .given(sources := {f"{AN_UNLISTED_ADAPTER}.__init__": _a_module_reading(
+            *AN_ADAPTER_S_SETTINGS)}) \
+        .when(lambda: the_adapters_of_no_listed_vendor(sources, (), ())) \
+        .then(the_answer_was([AN_UNLISTED_ADAPTER]))
+
+
+@pytest.mark.unit
+def test_the_only_module_that_may_import_an_sdk_is_an_adapter_without_settings() -> None:
+    Scenario() \
+        .given(spoken := {AN_SDK_S_ADAPTER, "embedding_fastembed"}) \
+        .when(lambda: the_adapters_of_no_listed_vendor({}, (), spoken)) \
+        .then(the_answer_was([AN_SDK_S_ADAPTER]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("module", "declaring"), [
+    pytest.param("cache_store.redis", AN_ADAPTER_S_SETTINGS, id="named-for-a-listed-vendor"),
+    pytest.param("vector_store_qdrant.settings", AN_ADAPTER_S_SETTINGS,
+                 id="in-a-package-named-for-one"),
+    pytest.param(A_LIBRARY, ("from core import DeclaredSettings",
+                             "class RunSettings(DeclaredSettings): ..."),
+                 id="a-module-s-own-settings"),
+    pytest.param(A_LIBRARY, ("from core import AdapterSettings",
+                             "def reached(settings: AdapterSettings) -> None: ..."),
+                 id="naming-the-base-and-declaring-nothing-on-it")
+])
+def test_an_adapter_of_a_listed_vendor_and_what_is_no_adapter_pass(
+    module: str, declaring: tuple[str, ...]
+) -> None:
+    Scenario() \
+        .given(sources := {"core.config": _a_module_reading(*THE_KERNEL_S_BASE),
+                           module: _a_module_reading(*declaring)}) \
+        .when(lambda: the_adapters_of_no_listed_vendor(sources, (), ())) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+def test_what_reads_the_watched_service_may_name_no_vendor_and_nothing_beside_it_may() -> None:
+    # Asked with what the guard ships: the service's own logs and register are no
+    # vendor's, and every package that may import an SDK is named for one.
+    Scenario() \
+        .given(sources := {module: _a_module_reading(*AN_ADAPTER_S_SETTINGS)
+                           for module in ("log_source.target_service",
+                                          "log_source.loki",
+                                          "service_register.target_service.settings")}) \
+        .when(lambda: the_adapters_of_no_listed_vendor(sources)) \
+        .then(the_answer_was(["log_source.loki"]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("allowed", "declaring", "stale"), [
+    pytest.param(AN_UNLISTED_ADAPTER, AN_ADAPTER_S_SETTINGS, [], id="still-an-adapter-of-none"),
+    pytest.param("deployment_platform", AN_ADAPTER_S_SETTINGS, [], id="one-beneath-it-is"),
+    pytest.param(AN_UNLISTED_ADAPTER, ("class ServerSettings: ...",), [AN_UNLISTED_ADAPTER],
+                 id="an-adapter-no-more"),
+    pytest.param("deployment_platform.argocd", AN_ADAPTER_S_SETTINGS,
+                 ["deployment_platform.argocd"], id="named-for-a-listed-vendor"),
+    pytest.param("deployment_platform.nomad", AN_ADAPTER_S_SETTINGS,
+                 ["deployment_platform.nomad"], id="not-there")
+])
+def test_an_allowance_for_an_adapter_of_no_vendor_that_nothing_needs_is_stale(
+    allowed: str, declaring: tuple[str, ...], stale: list[str]
+) -> None:
+    Scenario() \
+        .given(sources := {AN_UNLISTED_ADAPTER: _a_module_reading(*declaring),
+                           "deployment_platform.argocd": _a_module_reading(*declaring)}) \
+        .when(lambda: the_stale_adapters_of_no_vendor(sources, {allowed}, ())) \
+        .then(_these_allowances_are_stale(stale))
 
 
 # A port, which names what Argus needs and no vendor that answers it.
@@ -2019,6 +2383,67 @@ def test_another_vendor_s_name_an_adapter_no_longer_says_is_stale() -> None:
         .when(lambda: the_stale_allowances(
             sources, NOBODY, {THE_ALERTING_ADAPTER: frozenset({"prometheus"})})) \
         .then(_these_allowances_are_stale([f"{THE_ALERTING_ADAPTER}: prometheus"]))
+
+
+# A root's own module that builds what no other root does, and what it may name
+# for that.
+THE_COST_S_WIRING = "apps.worker.assembling"
+BUILT_THERE_ALONE = {THE_COST_S_WIRING: frozenset({"stripe"})}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("module", "naming", "vendor", "named"), [
+    pytest.param("apps.relay", "from chat_platform.slack import build", "slack",
+                 "chat_platform.slack", id="building-it"),
+    # Imports nothing of the vendor's, and a swap would edit it all the same.
+    pytest.param("apps.relay", "channel = settings.slack_war_room_channel", "slack",
+                 "slack_war_room_channel", id="reading-its-setting"),
+    pytest.param(THE_COST_S_WIRING, "from telemetry.langfuse import build", "langfuse",
+                 "telemetry.langfuse", id="beside-one-it-builds-alone"),
+    pytest.param("apps.worker.process", "from revenue_source.stripe_adapter import build",
+                 "stripe", "revenue_source.stripe_adapter", id="beside-the-module-that-may")
+])
+def test_a_root_naming_a_vendor_it_does_not_build_alone_is_reported(
+    module: str, naming: str, vendor: str, named: str
+) -> None:
+    Scenario() \
+        .given(sources := {module: _a_module_reading(naming)}) \
+        .when(lambda: the_vendors_named_by_a_root(sources, BUILT_THERE_ALONE)) \
+        .then(_these_vendor_names_are_refused([(module, vendor, named)]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("module", "naming"), [
+    pytest.param(THE_COST_S_WIRING, "from revenue_source.stripe_adapter import build",
+                 id="one-it-builds-alone"),
+    pytest.param("apps.adapters.chat", "from chat_platform.slack import build",
+                 id="where-adapters-are-chosen"),
+    # Refused already, by the rule over everything that ships.
+    pytest.param("web_app.pages", "from chat_platform.slack import build", id="no-root")
+])
+def test_a_root_naming_no_vendor_but_those_it_builds_alone_passes(module: str,
+                                                                  naming: str) -> None:
+    Scenario() \
+        .given(sources := {module: _a_module_reading(naming)}) \
+        .when(lambda: the_vendors_named_by_a_root(sources, BUILT_THERE_ALONE)) \
+        .then(_these_vendor_names_are_refused([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("sources", "stale"), [
+    pytest.param({THE_COST_S_WIRING: "from revenue_source.stripe_adapter import build"}, [],
+                 id="still-built"),
+    pytest.param({THE_COST_S_WIRING: "from revenue_source import Takings"},
+                 [f"{THE_COST_S_WIRING}: stripe"], id="named-no-more"),
+    pytest.param({"apps.worker.process": "from revenue_source.stripe_adapter import build"},
+                 [f"{THE_COST_S_WIRING}: stripe"], id="the-module-gone")
+])
+def test_a_root_s_vendor_it_no_longer_builds_is_stale(sources: dict[str, str],
+                                                      stale: list[str]) -> None:
+    Scenario() \
+        .given(sources) \
+        .when(lambda: the_stale_allowances(sources, NOBODY, BUILT_THERE_ALONE)) \
+        .then(_these_allowances_are_stale(stale))
 
 
 # A port, and the adapter beside it that speaks its vendor's wire.
@@ -2703,6 +3128,14 @@ def _the_reads_refused_are_on_lines(expected: list[int]
 
 def _a_module_reading(*lines: str) -> str:
     return "\n".join(lines) + "\n"
+
+
+def _a_choice_of_the_chat_platform(*choosing: str) -> dict[str, str]:
+    """The module of `apps.adapters` that chooses the chat platform, reading so, with
+    the settings it names declared as they are."""
+    return {THE_CHAT_S_CHOICE: _a_module_reading(*choosing),
+            SLACK_S_ADAPTER: _a_module_reading(*SLACK_S_SETTINGS),
+            "core.config": _a_module_reading(*THE_KERNEL_S_BASE)}
 
 
 def _a_workspace_declaring(*declaring: str) -> dict[str, str]:
