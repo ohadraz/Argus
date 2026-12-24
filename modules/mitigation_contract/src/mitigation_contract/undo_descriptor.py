@@ -41,9 +41,9 @@ class FlagUndo(BaseModel):
     # it today: the tool name is the write tier's MCP wire word, nothing reads
     # it off a record, and storing it would re-type every row already written
     # the day a tool is renamed - and would promise one tool per kind of change
-    # for ever, in both directions. Which tool puts a kind back is the write
-    # tier's client's to know. A row stored with one still reads: the key is
-    # ignored.
+    # for ever, in both directions. Which tools a kind is asked through is the
+    # table's to say (`changes`), which is code and stored nowhere. A row stored
+    # with one still reads: the key is ignored.
     kind: Literal["feature-flag"] = "feature-flag"
     flag: str
     was_enabled: bool
@@ -229,6 +229,14 @@ type UndoDescriptor = Annotated[
     | AcceleratorPinUndo,
     Field(discriminator="kind")
 ]
+
+# The four of them that put back a change to the deployment platform: each made of
+# the kind's own change and the platform's reconciliation suspended for it, and put
+# back by one tool, where a flag is put back by being planned and set again. Listed
+# beside the union rather than used in it, since an alias inside a tagged union
+# changes the schema the write tier's tools declare. A record this one forgets is a
+# type error at its row in `changes`.
+type PlatformUndo = DeploymentRollbackUndo | ReplicaUndo | AutoscalerUndo | AcceleratorPinUndo
 
 _descriptors = TypeAdapter[UndoDescriptor](UndoDescriptor)
 

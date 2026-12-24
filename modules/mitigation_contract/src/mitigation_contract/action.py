@@ -845,6 +845,11 @@ class DeploymentRestored(BaseModel):
     left_because: str | None = None
     reconciliation_still_suspended: bool = False
 
+    @property
+    def its_own_half_put_back(self) -> bool:
+        """Whether the revision is back, as `PutBack` asks it of every kind."""
+        return self.revision_put_back
+
 
 class CapacityRestored(BaseModel):
     """Which of the two things a scale-out changed were put back.
@@ -878,6 +883,11 @@ class CapacityRestored(BaseModel):
     reconciliation_still_suspended: bool = False
     count_left_to_its_autoscaler: bool = False
 
+    @property
+    def its_own_half_put_back(self) -> bool:
+        """Whether the count is back, as `PutBack` asks it of every kind."""
+        return self.count_put_back
+
 
 class AcceleratorPinRestored(BaseModel):
     """Which of the two things a pin to an accelerator changed were put back.
@@ -898,6 +908,11 @@ class AcceleratorPinRestored(BaseModel):
     reconciliation_put_back: bool
     left_because: str | None = None
     reconciliation_still_suspended: bool = False
+
+    @property
+    def its_own_half_put_back(self) -> bool:
+        """Whether the pods are held as they were, as `PutBack` asks it of every kind."""
+        return self.pin_put_back
 
 
 class AutoscalingRestored(BaseModel):
@@ -925,6 +940,11 @@ class AutoscalingRestored(BaseModel):
     reconciliation_put_back: bool
     left_because: str | None = None
     reconciliation_still_suspended: bool = False
+
+    @property
+    def its_own_half_put_back(self) -> bool:
+        """Whether the floor is back, as `PutBack` asks it of every kind."""
+        return self.floor_put_back
 
 
 class ActionIdentity(BaseModel, frozen=True):

@@ -8,11 +8,13 @@ kernel, the evidence an action is worked out from (`evidence_contract`) and the
 hypothesis a candidate answers (`investigation_contract`): the circumstances a
 round established for an action, the kinds of action and the verdict on one,
 what puts a change back and what putting it back did, the plan read before a
-change, a platform's refusal and the gate's, the row an action leaves and the
-claim a resumed walk reads back, what an attempt found out about its candidate,
-and the candidate, the attempt and the record that name an action by its
-identity. Which actions Argus may take on its own is the Mitigator's policy and
-no part of this. A caller names this package and nothing under it.
+change, the table saying what each kind that leaves something to put back is
+asked for with and through which of the write tier's tools, a platform's refusal
+and the gate's, the row an action leaves and the claim a resumed walk reads back,
+what an attempt found out about its candidate, and the candidate, the attempt and
+the record that name an action by its identity. Which actions Argus may take on
+its own is the Mitigator's policy and no part of this. A caller names this
+package and nothing under it.
 
 A walk's saved state holds these models, and is brought up by no step: a field
 or a value added to one it holds raises the orchestrator's `WALK_STATE_SHAPE`,
@@ -79,6 +81,19 @@ from mitigation_contract.change_refusal import (
     an_unreachable_platform,
     with_what_it_left,
 )
+from mitigation_contract.changes import (
+    FLAG_CHANGES,
+    THE_CHANGE_KINDS,
+    ChangeKind,
+    ChangeTool,
+    OnAFlag,
+    OnAnApplication,
+    OnAnApplicationsCard,
+    PlatformChangeKind,
+    PutBack,
+    ReadTool,
+    the_tools_of,
+)
 from mitigation_contract.circumstances import (
     Circumstances,
 )
@@ -128,6 +143,7 @@ __all__ = [
     "CACHE",
     "DEPLOYMENT_PLATFORM",
     "DISCARD_CACHE_ENTRIES",
+    "FLAG_CHANGES",
     "FLAG_PROVIDER",
     "PIN_AUTOSCALER",
     "PIN_TO_ACCELERATOR",
@@ -135,6 +151,7 @@ __all__ = [
     "REVERT_FEATURE_FLAG",
     "ROLL_BACK_DEPLOYMENT",
     "SCALE_OUT",
+    "THE_CHANGE_KINDS",
     "AcceleratorPinRestored",
     "AcceleratorPinUndo",
     "Action",
@@ -150,9 +167,11 @@ __all__ = [
     "CandidateResult",
     "CapacityRestored",
     "ChangeFound",
+    "ChangeKind",
     "ChangeRefusal",
     "ChangeRefusalKind",
     "ChangeRefused",
+    "ChangeTool",
     "Circumstances",
     "ClaimAnswer",
     "Claimed",
@@ -166,12 +185,18 @@ __all__ = [
     "Leaves",
     "Made",
     "NotMade",
+    "OnAFlag",
+    "OnAnApplication",
+    "OnAnApplicationsCard",
     "Outcome",
     "OutcomeUnknown",
     "PinAutoscaler",
     "PinToAccelerator",
     "Planned",
     "Platform",
+    "PlatformChangeKind",
+    "PutBack",
+    "ReadTool",
     "Refusal",
     "ReplicaUndo",
     "RestartService",
@@ -204,6 +229,7 @@ __all__ = [
     "the_identity_of",
     "the_identity_recorded",
     "the_kind",
+    "the_tools_of",
     "whose_open_change",
     "why_it_was_refused",
     "with_what_it_left"

@@ -1,6 +1,7 @@
-"""The values an action is known by, and the outcomes it can come back with.
+"""The values an action is known by, the outcomes it can come back with, and what
+putting one back answers.
 
-Two subjects, both about a shape a reader downstream has to be able to trust.
+Three subjects, each about a shape a reader downstream has to be able to trust.
 
 What an action *is*, for the purpose of asking whether it has been done before:
 the kind and the thing it was done to, together. Asked at two timescales - the
@@ -22,11 +23,16 @@ Nothing on the read path can make one, since a spelling a verdict has becomes
 that verdict. A builder can, which is where this sort of value gets born and is
 the whole of the defect `subject` was: a shape production cannot produce, green
 in a test. So the type refuses it.
+
+And the half of a put-back that is its kind's own - the revision, the count, the
+floor, the card - which every answer gives under one name beside its own, so that
+a reader need not know which kind it was.
 """
 
 from __future__ import annotations
 
-from typing import get_args
+from collections.abc import Mapping
+from typing import Any, Final, get_args
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
@@ -41,13 +47,20 @@ from mitigation_contract import (
     REVERT_FEATURE_FLAG,
     ROLL_BACK_DEPLOYMENT,
     SCALE_OUT,
+    THE_CHANGE_KINDS,
+    AcceleratorPinRestored,
     ActionIdentity,
     ActionKind,
     ActionType,
+    AutoscalingRestored,
+    CapacityRestored,
+    DeploymentRestored,
     DiscardCacheEntries,
     FlagUndo,
     Leaves,
     PinToAccelerator,
+    PlatformChangeKind,
+    PutBack,
     RestartService,
     RevertFeatureFlag,
     RollBackDeployment,
@@ -67,6 +80,18 @@ SOME_SPELLING_NO_VERDICT_HAS = "dissolved"
 A_SPELLING_A_VERDICT_HAS = Verdict.CONFIRMED.value
 SOME_APPLICATION = "io-shop"
 SOME_ACCELERATOR = "Tesla-V100-SXM2-16GB"
+
+# Written out rather than read off each answer's fields, so that one whose own
+# half answered for the platform's reconciliation does not agree with itself.
+THE_HALF_THAT_IS_ITS_OWN: Final[Mapping[object, str]] = {
+    DeploymentRestored: "revision_put_back",
+    CapacityRestored: "count_put_back",
+    AutoscalingRestored: "floor_put_back",
+    AcceleratorPinRestored: "pin_put_back"
+}
+EVERY_ANSWER_TO_A_PUT_BACK: Final[list[Any]] = [
+    kind.answer for kind in THE_CHANGE_KINDS if isinstance(kind, PlatformChangeKind)
+]
 
 
 @pytest.mark.unit
@@ -662,6 +687,52 @@ def test_every_kind_states_every_fact_about_one_action() -> None:
                        for kind in every_kind
                        if the_kind(kind).__abstractmethods__}) \
         .then(_none_is_left_unstated())
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("its_own_half", [True, False], ids=["put-back", "not-put-back"])
+@pytest.mark.parametrize("answer", EVERY_ANSWER_TO_A_PUT_BACK)
+def test_every_put_back_answers_for_the_half_that_is_its_kinds_own(
+    answer: Any, *, its_own_half: bool
+) -> None:
+    # A reader who does not care which kind it was asks all of them by one name.
+    # The other half is answered the other way round, so an answer that gave the
+    # platform's reconciliation for its own is seen.
+    Scenario() \
+        .given(
+            a_put_back := _a_put_back(answer, its_own_half=its_own_half,
+                                      reconciliation=not its_own_half)
+        ) \
+        .when(lambda: a_put_back.its_own_half_put_back) \
+        .then(_its_own_half_is_put_back(expected=its_own_half))
+
+
+def _a_put_back(answer: Any, *, its_own_half: bool, reconciliation: bool) -> PutBack:
+    if answer not in THE_HALF_THAT_IS_ITS_OWN:
+        raise AssertionError(
+            f"Expected the half of [{answer.__name__}] that is its kind's own to be "
+            f"written in this file, and it is not."
+        )
+
+    put_back: PutBack = answer(**{
+        THE_HALF_THAT_IS_ITS_OWN[answer]: its_own_half,
+        "reconciliation_put_back": reconciliation
+    })
+
+    return put_back
+
+
+def _its_own_half_is_put_back(*, expected: bool) -> Assertion[bool]:
+    def assertion(put_back: object) -> bool:
+        if put_back is not expected:
+            raise AssertionError(
+                f"Expected the kind's own half being put back to be [{expected}], "
+                f"got [{put_back}]."
+            )
+
+        return True
+
+    return assertion
 
 
 def _none_is_left_unstated() -> Assertion[dict[str, list[str]]]:
