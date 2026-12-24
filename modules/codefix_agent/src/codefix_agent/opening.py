@@ -81,8 +81,8 @@ def the_opening_message(hypothesis: Hypothesis | None,
                         repository: RepositorySettings,
                         index_notice: IndexNotice,
                         list_files: FileLister,
-                        leads: Sequence[ThreadMessage] = (),
-                        done: Sequence[WhatArgusDid] = (),
+                        leads: Sequence[ThreadMessage],
+                        done: Sequence[WhatArgusDid],
                         *,
                         read_at: str,
                         deployed: str | None,
@@ -347,10 +347,10 @@ def _the_listing(read_at: str, list_files: FileLister) -> list[str]:
     None for a listing that could not be fetched at all, which is the same
     sentence to the model as an empty one and a very different one to the walk.
     This call is made while the message is being built, before the conversation
-    exists, and the walk reads anything escaping `propose_fix` as "no fix could
-    be proposed". So a raise here would spend the whole attempt on one flaky
-    call, where the same failure a turn later costs a single tool result and a
-    model that reads it.
+    exists, and the walk reads anything escaping `CodeFix.propose_fix` as "no fix
+    could be proposed". So a raise here would spend the whole attempt on one
+    flaky call, where the same failure a turn later costs a single tool result
+    and a model that reads it.
     """
     try:
         return list_files(read_at)

@@ -55,7 +55,6 @@ from codefix_agent.judging import (
     explanation_judge_policy,
     the_explanation_sent_back,
     the_record,
-    unjudged,
 )
 from codefix_agent.prompting import SUBMIT_FIX
 from codefix_agent.tools import (
@@ -214,7 +213,6 @@ THE_FILES_INCLUDED = "the files included"
 
 DONT_CARE_EXPLANATION = "The fix divides by the month's items only where there are some."
 DONT_CARE_RECORD = "The record: a file read."
-DONT_CARE_INCIDENT = "incident-7"
 DONT_CARE_TIME_LEFT = 60.0
 DONT_CARE_MESSAGE = "a fault under the judge"
 DONT_CARE_CALL_ID = "call-1"
@@ -665,21 +663,6 @@ def test_a_judge_over_the_conversations_is_built_for_the_incident_under_its_own_
                 _built_for(a_factory, SOME_INCIDENT, a_recorder,
                            explanation_judge_policy(SOME_MODEL, SOME_EFFORT))
             )
-        )
-
-
-@pytest.mark.unit
-def test_with_no_judge_an_explanation_is_flagged_nothing() -> None:
-    Scenario() \
-        .given(
-            dont_care_recorder := create_autospec(Recorder, instance=True)
-        ) \
-        .when(
-            lambda: unjudged(DONT_CARE_INCIDENT, dont_care_recorder)(
-                DONT_CARE_EXPLANATION, record=DONT_CARE_RECORD, within=DONT_CARE_TIME_LEFT)
-        ) \
-        .then(
-            the_answer_was([])
         )
 
 

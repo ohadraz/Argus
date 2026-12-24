@@ -22,7 +22,6 @@ from typing import Final
 from agent_runtime import ToolCall, ToolDefinition, ToolResult, fenced, served_by_name
 from target_repository import CodeSearch
 
-from codefix_agent.changed_since import nothing_to_say
 from codefix_agent.prompting import ANSWER_QUESTION, REPORT_NOTHING_TO_CHANGE, SUBMIT_FIX
 from codefix_agent.retrieval import (
     FileLister,
@@ -88,7 +87,7 @@ def the_answer_to(call: ToolCall,
                   search_by_meaning: MeaningSearcher,
                   list_files: FileLister,
                   read_file: FileReader,
-                  notice: FileNotice = nothing_to_say) -> ToolResult:
+                  notice: FileNotice) -> ToolResult:
     """One tool call, answered at `read_at` - including when answering it
     failed.
 

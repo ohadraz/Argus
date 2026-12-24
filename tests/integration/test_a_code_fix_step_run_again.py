@@ -25,24 +25,20 @@ from typing import Any, Final
 
 import httpx2
 import pytest
-from agent_runtime import ToolDefinition, conversations_through
 from argus_testkit import Assertion, Scenario, all_of, calling
-from codefix_agent import FixSettings, propose_fix
 from core import Fence, Holding, utc_now
 from core.models import Alert
-from fix_contract import CodeOutsideThePatch, ProposedFix
+from fix_contract import ProposedFix
 from incident_record import Run, events_into_connection
 from incident_record.repository import incidents, runs
 from investigation_contract import FailureMode, Hypothesis
-from llm_anthropic import AnthropicSettings
 from mcp_transport import WriteMcpEndpoint
 from orchestrator import Records
 from postgres import connect_from_env
 from target_repository import RepositorySettings
 from write_mcp_client import WriteTier, write_mcp
 
-from tests.framework.code_host import the_head_of
-from tests.framework.models import the_configured_models
+from tests.framework.code_fix import a_code_fix_through
 from tests.framework.recordings import the_model_answers
 
 # The model's two answers to the first attempt: a submission, and a "no" to the
@@ -97,25 +93,14 @@ def test_a_code_fix_step_run_again_proposes_the_fix_its_first_attempt_claimed(
 
 def _code_fix_for(incident_id: str, records: Records, write: WriteTier) -> ProposedFix:
     """Code-Fix for the incident, its claim the record's and its writes the
-    write tier's - each attempt as the walk would bind it."""
-    return propose_fix(
+    write tier's - each attempt as the walk would ask for it."""
+    return a_code_fix_through(write).propose_fix(
         _a_hypothesis_about(incident_id),
         incident_id,
-        settings=FixSettings(),
-        repository=RepositorySettings(),
-        model=AnthropicSettings().codefix_model,
-        read_tier_tools=_nothing_served,
-        search=_nothing_found,
-        search_by_meaning=_nothing_found,
-        index_notice=_nothing_to_say,
-        list_files=_no_files,
-        contains=_contained,
-        read_file=_an_empty_file,
-        code_outside=_nothing_outside,
-        branch_head=the_head_of,
-        write_branch=write.commit_to_new_branch,
-        open_pull_request=write.open_pull_request,
-        conversations=conversations_through(the_configured_models()),
+        still_wanted=lambda: True,
+        leads=lambda: [],
+        done=(),
+        deployed=None,
         claimed=lambda: records.claimed_fix(incident_id),
         claim=lambda fix: records.claim_fix(incident_id, fix, at=utc_now())
     )
@@ -144,37 +129,6 @@ def _a_hypothesis_about(incident_id: str) -> Hypothesis:
         confidence=0.9,
         supporting_evidence=[]
     )
-
-
-# The read side, which nothing in this case reaches but the head: the model's
-# first answer is the submission. Empty rather than raising, because a read
-# that raised would be answered to the model as a failed tool call.
-def _nothing_served() -> list[ToolDefinition]:
-    return []
-
-
-def _nothing_found(_asked: str, _ref: str, /) -> list[str]:
-    return []
-
-
-def _nothing_to_say(_ref: str, /) -> str:
-    return ""
-
-
-def _no_files(_ref: str, /) -> list[str]:
-    return []
-
-
-def _contained(_branch: str, _revision: str, /) -> bool:
-    return True
-
-
-def _an_empty_file(_path: str, _ref: str, /) -> str:
-    return ""
-
-
-def _nothing_outside(_files: dict[str, str], _ref: str, /) -> CodeOutsideThePatch:
-    return CodeOutsideThePatch(uses=[], defined={})
 
 
 def _it_proposed_what_the_first_attempt_did(attempts: list[ProposedFix]

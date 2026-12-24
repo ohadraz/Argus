@@ -1,9 +1,8 @@
 """What a node asks of the world, said as a type rather than as an import.
 
-Every collaborator a node takes as a default-argument parameter has its shape
-here. The node then names a `Protocol`, not a function: the real thing goes in
-where the graph is assembled, and a test puts in whatever answers the same
-call.
+Every collaborator a node takes as a parameter has its shape here. The node then
+names a `Protocol`, not a function: the real thing goes in where the graph is
+assembled, and a test puts in whatever answers the same call.
 """
 
 from __future__ import annotations
@@ -255,9 +254,16 @@ class ProposeFix(Protocol):
     it as one. That is the difference between an incident a human is told
     nothing could be done about and an incident nobody looked at.
 
+    The rest are keyword-only, and none is defaulted: what a port defaults is
+    what a caller can leave out with nothing saying so. `still_wanted` and
+    `leads` are the walk's own questions, bound to the incident.
+
     `done` is what Argus did about the incident, each action with its verdict
     and whether its change still stands - the later word on what the leads
     were weighed as.
+
+    `deployed` is the revision running when the alert fired, `None` where none
+    is known.
 
     `claimed` and `claim` are the incident's fix claim, read and written: a
     fix is claimed before any of it is written, and a step run again pushes
@@ -268,12 +274,12 @@ class ProposeFix(Protocol):
                  hypothesis: Hypothesis | None,
                  incident_id: str, /,
                  *,
-                 still_wanted: StillWanted = ...,
-                 leads: Leads = ...,
-                 done: Sequence[WhatArgusDid] = ...,
-                 deployed: str | None = ...,
-                 claimed: FixClaimed = ...,
-                 claim: ClaimFix = ...) -> ProposedFix: ...
+                 still_wanted: StillWanted,
+                 leads: Leads,
+                 done: Sequence[WhatArgusDid],
+                 deployed: str | None,
+                 claimed: FixClaimed,
+                 claim: ClaimFix) -> ProposedFix: ...
 
 
 class WritePostmortem(Protocol):

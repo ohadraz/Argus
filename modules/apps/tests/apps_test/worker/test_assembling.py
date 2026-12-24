@@ -51,7 +51,7 @@ from argus_testkit import (
     the_answer_was,
     the_error_mentioned,
 )
-from codefix_agent import explanation_judge_policy
+from codefix_agent import CodeFix, explanation_judge_policy
 from core import DeclaredSettings, Holding
 from incident_memory import IncidentMemorySettings, RememberedIncident
 from llm_anthropic import AnthropicProvider, context_window_of
@@ -244,9 +244,9 @@ def test_code_fix_s_explanation_is_judged_through_the_agents_provider_under_its_
     # Through the agents' provider rather than the grounding judge's: its
     # answers are recorded in the walk's own series, in the order they were
     # given, so a recording cut at any answer cuts the judge's with it. Under
-    # its own brief, at the judges' model and effort. A binding that left
-    # Code-Fix its default judges nothing, and every fix goes out unjudged
-    # with every test downstream of here still green.
+    # its own brief, at the judges' model and effort. A judge bound over another
+    # provider or under another policy has the type this one has, and every test
+    # downstream of here stays green.
     settings = _settings_with_the_judges_effort_alone()
     vendors = _vendors_with_the_judges_model_alone()
 
@@ -268,6 +268,26 @@ def test_code_fix_s_explanation_is_judged_through_the_agents_provider_under_its_
                 explanation_judge_policy(vendors.model_settings.judge_model,
                                          settings.postmortem.judge_effort),
                 models.agents)
+        )
+
+
+@pytest.mark.unit
+def test_the_agents_leave_their_receipts_where_the_walk_does() -> None:
+    # What an agent read and what its model was asked are read back beside what
+    # the walk read, as one incident's receipts. An agent built with a recorder
+    # of its own has the type this one has, and its receipts are found by nobody.
+    Scenario() \
+        .given(no_connections := _connections_that_must_not_be_opened()) \
+        .when(lambda: against(no_connections,
+                              _a_read_tier_that_must_not_be_reached(),
+                              _a_write_tier_that_must_not_be_reached(),
+                              None,
+                              Holding(),
+                              settings=Configuration.read(as_handed),
+                              vendors=Vendors.read(as_handed),
+                              models=_models_that_must_not_be_asked())) \
+        .then(
+            _every_agent_s_recorder_is_the_walk_s()
         )
 
 
@@ -530,6 +550,16 @@ def _the_mitigator_asked_by(asking: object) -> Mitigator:
     return mitigator
 
 
+def _the_code_fix_asked_by(asking: object) -> CodeFix:
+    """The Code-Fix the walk's port is a method of."""
+    code_fix = getattr(asking, "__self__", None)
+
+    if not isinstance(code_fix, CodeFix):
+        raise AssertionError(f"Expected a method of a CodeFix, got [{asking}].")
+
+    return code_fix
+
+
 def _what_is_held_inside(held: AbstractContextManager[Any]) -> Any:
     with held as inside:
         return inside
@@ -694,6 +724,29 @@ def _an_attempt_publishes_where_the_walk_does() -> Assertion[Collaborators]:
     return assertion
 
 
+def _every_agent_s_recorder_is_the_walk_s() -> Assertion[Collaborators]:
+    """The recorder each agent was built with, by identity: two recorders built
+    alike are still two."""
+    def assertion(collaborators: Collaborators) -> bool:
+        walks_recorder = collaborators.walk.recorder
+        elsewhere = {
+            who: recorder
+            for who, recorder in {
+                "Code-Fix": _the_code_fix_asked_by(collaborators.fix.propose_fix).recorder
+            }.items()
+            if recorder is not walks_recorder
+        }
+
+        if elsewhere:
+            raise AssertionError(
+                f"Expected every agent to leave its receipts with the walk's own recorder "
+                f"[{walks_recorder}], and these leave them elsewhere: {elsewhere}.")
+
+        return True
+
+    return assertion
+
+
 def _reading_the_deploy_history_needs_only(
     supplied: frozenset[str]
 ) -> Assertion[Collaborators]:
@@ -790,11 +843,11 @@ def _read_by_the_grounding_judge_under(record: str, writer: str, policy: ModelPo
 def _the_explanation_judged_under(policy: ModelPolicy,
                                   provider: ModelProvider) -> Assertion[Collaborators]:
     """The policy and the provider Code-Fix's explanation judge is built with,
-    read off the binding - where alone they can be seen, as the grounding
-    judge's are: the judge is built per incident, inside the walk, over the
-    conversations its provider answers."""
+    read off the object it was built into - where alone they can be seen, as
+    the grounding judge's are off its binding: the judge is built per incident,
+    inside the walk, over the conversations its provider answers."""
     def assertion(collaborators: Collaborators) -> bool:
-        judge = getattr(collaborators.fix.propose_fix, "keywords", {}).get("judge")
+        judge = _the_code_fix_asked_by(collaborators.fix.propose_fix).judge
         bound = getattr(judge, "keywords", {})
         conversations = next(iter(getattr(judge, "args", ())), None)
         client_for = getattr(conversations, "keywords", {}).get("client_for")
@@ -813,14 +866,16 @@ def _the_explanation_judged_under(policy: ModelPolicy,
 def _answered_by(record: str, agent: str,
                  provider: ModelProvider) -> Assertion[Collaborators]:
     """The provider the model of `agent`, a field of `record`, is built over,
-    read off the binding.
+    read off the binding - or, for Code-Fix, off the object built with it.
 
     The two agents with a loop are handed a factory of conversations, whose
     client comes from a factory bound to the provider; the two writers are
     handed the client factory itself.
     """
     def assertion(collaborators: Collaborators) -> bool:
-        bound = getattr(getattr(getattr(collaborators, record), agent), "keywords", {})
+        asking = getattr(getattr(collaborators, record), agent)
+        bound = ({"conversations": _the_code_fix_asked_by(asking).conversations}
+                 if record == "fix" else getattr(asking, "keywords", {}))
         conversations = bound.get("conversations")
         client_for = (getattr(conversations, "keywords", {}).get("client_for")
                       if conversations is not None else bound.get("client_for"))

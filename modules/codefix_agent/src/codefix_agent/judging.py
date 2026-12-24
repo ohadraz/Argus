@@ -272,11 +272,6 @@ def the_explanation_sent_back(claims: Sequence[FlaggedClaim]) -> str:
     ])
 
 
-def unjudged(incident_id: str, recorder: Recorder) -> ExplanationJudge:
-    """No judge: an explanation is flagged nothing."""
-    return _flagging_nothing
-
-
 def explanation_judge_over(conversations: Conversations,
                            *,
                            model: str,
@@ -295,10 +290,6 @@ def _a_judge_for(conversations: Conversations,
                  policy: ModelPolicy) -> ExplanationJudge:
     return partial(claims_flagged_in_the_explanation,
                    conversations(incident_id, recorder, policy=policy))
-
-
-def _flagging_nothing(explanation: str, *, record: str, within: float) -> list[FlaggedClaim]:
-    return []
 
 
 def _as_read(read: Read) -> list[str]:

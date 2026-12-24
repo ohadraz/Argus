@@ -12,10 +12,10 @@ incident Argus did not produce, and what decides on it reads it here.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from datetime import datetime
 from enum import StrEnum
-from typing import Final, Literal
+from typing import Final, Literal, Protocol
 
 from core import UuidStr
 from core.models import IncidentStatus, Reference
@@ -115,10 +115,16 @@ class FailedSoFar(BaseModel):
     since: datetime
 
 
-# What people have told an incident so far, as leads in the order they wrote
-# them. Asked rather than handed over once, because a person can write while
-# an agent is working, and an agent asks before each turn.
-type Leads = Callable[[], list[ThreadMessage]]
+class Leads(Protocol):
+    """What people have told an incident so far, as leads in the order they wrote
+    them.
+
+    Asked rather than handed over once, because a person can write while an
+    agent is working, and an agent asks before each turn. Already bound to its
+    incident, and so asked with nothing.
+    """
+
+    def __call__(self) -> list[ThreadMessage]: ...
 
 
 def no_leads() -> list[ThreadMessage]:

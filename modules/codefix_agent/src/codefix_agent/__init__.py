@@ -9,6 +9,12 @@ its own over the write tier, and opens a draft pull request. That is as far as
 it goes, by construction rather than by restraint: merging is a deploy, and the
 tool for it exists nowhere on either server (§13).
 
+`CodeFix` is built once, by the worker's root, over both tiers (`fixes_over`) and
+from everything else it needs: how its model is reached, its settings, the
+service's repository, its explanation's judge and where its receipts go. None of
+them is defaulted, so one the root leaves out is a type error at the root's own
+line. What it is asked with is the incident's.
+
 `SubmittedFix` is a door because one thing outside has to answer the question
 "what would be written to the branch?" - the grader that runs each recorded
 patch against the Target Service's own tests. It read the recordings itself and
@@ -41,12 +47,12 @@ from codefix_agent.prompting import (
     changes_only_configuration,
 )
 from codefix_agent.proposing import (
+    CodeFix,
     FixDeclined,
     FixNotAnswered,
     FixNotProposed,
     FixStopped,
     fixes_over,
-    propose_fix,
 )
 from codefix_agent.tools import (
     DESCRIPTION_ARGUMENT,
@@ -71,6 +77,7 @@ __all__ = [
     "SEARCH_BY_MEANING_TOOL",
     "SEARCH_TOOL",
     "SUBMIT_FIX",
+    "CodeFix",
     "FixDeclined",
     "FixNotAnswered",
     "FixNotProposed",
@@ -81,6 +88,5 @@ __all__ = [
     "explanation_judge_over",
     "explanation_judge_policy",
     "fixes_over",
-    "propose_fix",
     "tools_for"
 ]

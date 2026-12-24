@@ -8,13 +8,11 @@ from datetime import datetime
 from functools import partial
 
 from codefix_agent import FixDeclined, FixNotAnswered, FixNotProposed, FixStopped
-from conversation_contract import ThreadMessage
 from core import parse_iso, said_in_its_words, utc_now
 from evidence_contract import ChangeKind
-from fix_contract import ClaimedFix, FixOutcome, OpenedPullRequest, ProposedFix
-from incident_events import FixAttempted, Narrator, Publisher, nobody
+from fix_contract import FixOutcome, OpenedPullRequest, ProposedFix
+from incident_events import FixAttempted, Narrator, Publisher
 from incident_record import IsStillWanted
-from mitigation_contract import WhatArgusDid
 
 from orchestrator.later_tries import A_LATER_TRY_MAY_PASS
 from orchestrator.walk.deltas import Narration, StateDelta
@@ -31,45 +29,15 @@ from orchestrator.walk.state import IncidentState, NoMitigationForTheMode
 logger = logging.getLogger(__name__)
 
 
-def _nobody_stops_it(incident_id: str, /) -> bool:
-    """The answer for a caller with no walk to stop - a test about something
-    else - whose Code-Fix runs to its own end as it always did."""
-    return True
-
-
-def _nobody_wrote(incident_id: str, /) -> list[ThreadMessage]:
-    """The thread for a caller with no thread to read - a test about something
-    else - whose Code-Fix is told nothing, as it always was."""
-    return []
-
-
-def _nothing_on_record(incident_id: str, /) -> list[WhatArgusDid]:
-    """What was done for a caller with no record to read - a test about
-    something else - whose Code-Fix is told nothing of it, as it always was."""
-    return []
-
-
-def _nothing_claimed(incident_id: str, /) -> ClaimedFix | None:
-    """The claim read for a caller with no record - a test about something
-    else - whose Code-Fix finds nothing claimed."""
-    return None
-
-
-def _claimed_as_asked(incident_id: str, fix: ClaimedFix, /, *,
-                      at: datetime) -> ClaimedFix:
-    """The claim written for a caller with no record, standing as asked."""
-    return fix
-
-
 def codefix_node(state: IncidentState,
                  propose_fix: ProposeFix,
-                 publisher: Publisher = nobody,
-                 still_wanted: IsStillWanted = _nobody_stops_it,
-                 leads_of: LeadsOf = _nobody_wrote,
-                 what_argus_did: WhatArgusDidIn = _nothing_on_record,
-                 claimed_fix: FixClaimedIn = _nothing_claimed,
-                 claim_fix: ClaimFixFor = _claimed_as_asked,
-                 last_try: Callable[[], bool] = lambda: False,
+                 publisher: Publisher,
+                 still_wanted: IsStillWanted,
+                 leads_of: LeadsOf,
+                 what_argus_did: WhatArgusDidIn,
+                 claimed_fix: FixClaimedIn,
+                 claim_fix: ClaimFixFor,
+                 last_try: Callable[[], bool],
                  now: Callable[[], datetime] = utc_now) -> StateDelta:
     """Looks for a permanent fix, once mitigation has done what it can (spec §7.4).
 
@@ -128,7 +96,7 @@ def codefix_node(state: IncidentState,
     except where the row is one of what Argus did: the next step reads the same
     rows, and the run fails there. On any other try it raises, and the run is
     tried again from this step, the model asked afresh unless a fix was already
-    claimed. Never the last, unless whoever assembled the walk says.
+    claimed.
     """
     narrator = Narrator(state.incident_id, publisher)
 

@@ -54,14 +54,10 @@ from agent_runtime import (
     told_next,
     within_room,
 )
-from conversation_contract import Leads, ThreadMessage, no_leads, not_yet_shown
+from conversation_contract import Leads, ThreadMessage, not_yet_shown
 from core import said_in_its_words
-
-# Aliased because `replay`'s no-op sink is called `nobody`, as `events`' is, and
-# this module has no use for the other one to be confused with.
 from core.replay import Recorder, Replay, receipted
-from core.replay import nobody as records_nothing
-from core.still_wanted import StillWanted, wanted_throughout
+from core.still_wanted import StillWanted
 from fix_contract import (
     ClaimedFix,
     ClaimFix,
@@ -70,8 +66,6 @@ from fix_contract import (
     FixClaimed,
     OpenedPullRequest,
     ProposedFix,
-    claimed_as_asked,
-    nothing_claimed,
 )
 from investigation_contract import Hypothesis
 from mitigation_contract import WhatArgusDid
@@ -90,7 +84,6 @@ from codefix_agent.judging import (
     Read,
     the_explanation_sent_back,
     the_record,
-    unjudged,
 )
 from codefix_agent.opening import (
     the_opening_message,
@@ -226,8 +219,8 @@ class FixNotProposed(Exception):
         self.branch = branch
 
 
-# What the proposal half asks of the write tier, and what the walk asks of this
-# module - said as shapes for the reason the read channels are, in `retrieval`.
+# What the proposal half asks of the write tier, said as shapes for the reason
+# the read channels are, in `retrieval`.
 
 
 class BranchWriter(Protocol):
@@ -246,27 +239,6 @@ class PullRequestOpener(Protocol):
                  base_branch: str,
                  title: str,
                  body: str) -> OpenedPullRequest: ...
-
-
-class Fixer(Protocol):
-    """What a bound fix channel looks like to whoever walks an incident.
-
-    The shape the Orchestrator's `ProposeFix` names, said here too rather than
-    imported from there: the walk installs this package and never the other way
-    round, and an agent that imported the walk to describe its own answer would
-    have the walk depend on itself through it.
-    """
-
-    def __call__(self,
-                 hypothesis: Hypothesis | None,
-                 incident_id: str, /,
-                 *,
-                 still_wanted: StillWanted = ...,
-                 leads: Leads = ...,
-                 done: Sequence[WhatArgusDid] = ...,
-                 deployed: str | None = ...,
-                 claimed: FixClaimed = ...,
-                 claim: ClaimFix = ...) -> ProposedFix: ...
 
 
 # What the model is told when one call is all that is left, ridden in on the
@@ -312,12 +284,12 @@ def fixes_over(read: ReadTier,
                write: WriteTier,
                settings: FixSettings,
                conversations: Conversations,
-               recorder: Recorder = records_nothing,
+               recorder: Recorder,
                *,
                repository: RepositorySettings,
                model: str,
-               judge: ExplanationJudgeFor) -> Fixer:
-    """The fix channel, over each tier it needs.
+               judge: ExplanationJudgeFor) -> CodeFix:
+    """Code-Fix, over each tier it needs.
 
     Two tiers rather than one, because the two halves of proposing a fix are
     two tiers by design: the repository is *read* from the process that cannot
@@ -328,18 +300,17 @@ def fixes_over(read: ReadTier,
 
     `conversations` is how the model is reached, built over whichever provider
     the process chose, and `model` the one it asks, named in that provider's
-    catalogue; nothing here has a default for either. `repository` is the
-    branch a fix is read from and proposed onto, and the ways its code is
-    searched. Nor for `judge`,
-    the explanation judge: `propose_fix` judges nothing by default, so a
-    binding that dropped it would send every fix out unjudged and nothing
-    would notice.
+    catalogue. `repository` is the branch a fix is read from and proposed onto,
+    and the ways its code is searched. `recorder` is where what Code-Fix asked
+    and wrote is kept, and `judge` builds the explanation judge. Nothing here
+    has a default: a binding that dropped the judge would send every fix out
+    unjudged, one that dropped the recorder would leave nothing to examine a fix
+    from, and nothing would notice.
 
-    Bound where a process starts, so the walk is handed something it can call
+    Built where a process starts, so the walk is handed something it can call
     with an incident rather than the means to build one.
     """
-    return partial(
-        propose_fix,
+    return CodeFix(
         settings=settings,
         repository=repository,
         model=model,
@@ -362,84 +333,46 @@ def fixes_over(read: ReadTier,
     )
 
 
-def propose_fix(hypothesis: Hypothesis | None,
-                incident_id: str,
-                *,
-                settings: FixSettings,
-                repository: RepositorySettings,
-                model: str,
-                read_tier_tools: ReadTierTools,
-                search: SourceSearcher,
-                search_by_meaning: MeaningSearcher,
-                index_notice: IndexNotice,
-                list_files: FileLister,
-                contains: BranchMembership,
-                read_file: FileReader,
-                code_outside: CodeOutsideReader,
-                branch_head: BranchHead,
-                write_branch: BranchWriter,
-                open_pull_request: PullRequestOpener,
-                conversations: Conversations,
-                recorder: Recorder = records_nothing,
-                still_wanted: StillWanted = wanted_throughout,
-                leads: Leads = no_leads,
-                done: Sequence[WhatArgusDid] = (),
-                deployed: str | None = None,
-                claimed: FixClaimed = nothing_claimed,
-                claim: ClaimFix = claimed_as_asked,
-                now: Callable[[], float] = time.monotonic,
-                judge: ExplanationJudgeFor = unjudged
-                ) -> ProposedFix:
-    """Proposes a fix for `hypothesis` as a draft pull request, or nothing -
-    with what the model said of the code either way.
+@dataclass(frozen=True, kw_only=True)
+class CodeFix:
+    """What proposes a permanent fix for the cause an incident was traced to -
+    built once, by the worker's root, from everything it needs, and asked with
+    an incident.
 
-    No pull request means the model answered and had nothing to change - "the
-    fault is not in the code", which is a real conclusion and the one a human
-    acts on. None is opened for it: an empty proposal sends somebody to read a
-    diff with nothing in it. Why there was nothing comes back all the same,
-    since it is as much a finding about the code as a fix would be.
+    Required but for the clock, so that one left out is a type error where this
+    is built rather than a collaborator that does nothing. What is known of the
+    incident is no field here: it comes with each call of `propose_fix`. The
+    collaborators are the real tool calls in production and doubles in a test,
+    with no monkeypatching either way.
 
-    No pull request with `needs_code_outside` is a fix the model wrote and
-    said helps nobody until code outside the repository changes too. Nothing is
-    written for it either: merged alone it spares no one, and what comes back
-    is what would have to change there.
+    `conversations` is how the model is reached: which provider answers is the
+    composition root's to choose. A factory rather than a conversation, because
+    one that files its receipts has to be built from the incident, the recorder
+    and this agent's policy, and the incident is not known until a fix is asked
+    for; a test hands over one that returns its script. `model` is the one it
+    asks, named in the provider's catalogue, and `repository` the branch the fix
+    is read from and proposed onto, and the ways its code is searched - each the
+    configuration of somebody other than Code-Fix.
 
-    Raises `FixNotAnswered` when the model never submitted within its budget,
-    which is a different thing entirely and used to arrive looking identical.
+    `recorder` is the process's, one for every incident. It changes nothing
+    about the answer and everything about what can be said afterwards. Code-Fix
+    spends more than any other agent here and is the hardest to second-guess
+    from outside: a patch it declined to write leaves nothing behind at all.
+    Every read of the repository leaves a receipt there, whoever asked for it,
+    and so does each of the two writes, on whichever path reached it
+    (`receipts`): a run is examined later from what it read and wrote.
 
-    Raises whatever the repository raised. A push that was refused and a fix
-    that was not found reach the same human, and only one of them is something
-    somebody can go and fix - so the failure is not flattened into no proposal.
+    `judge` builds the explanation judge for an incident and `recorder`, so its
+    calls are that incident's spend. It is asked at most once a walk, of the
+    first submission every check lets through whose explanation has words to
+    quote - one made again after the group check sent it back included - in the
+    time Code-Fix has left, and not once the incident is no longer wanted; a
+    claim it flags sends the submission back to be made again. Its own tokens
+    are recorded through its conversation and never charged to Code-Fix's token
+    bound.
 
-    The collaborators are keyword seams: the real tool calls in production,
-    doubles in a test, and no monkeypatching either way.
-
-    `conversations` is how the model is reached, and it has no default: which
-    provider answers is the composition root's to choose. A factory rather
-    than a conversation, because one that files its receipts has to be built
-    from this incident, this recorder and this agent's policy, and none is
-    known until here; a test hands over one that returns its script. `model`
-    is the one it asks, named in the provider's catalogue, and `repository`
-    the branch the fix is read from and proposed onto, and the ways its code
-    is searched - each the configuration of somebody other than Code-Fix.
-
-    `recorder` changes nothing about the answer and everything about what can be
-    said afterwards. Code-Fix spends more than any other agent here and is the
-    hardest to second-guess from outside: a patch it declined to write leaves
-    nothing behind at all.
-
-    `still_wanted` is asked before every turn and once more before the branch
-    is written, and `FixStopped` is raised on "no". A turn in flight comes back
-    and is recorded; nothing after it is asked for, and nothing is written.
-
-    `leads` is what people have told the incident in its thread, each with the
-    standing the Investigator gave it or none. Asked before the conversation,
-    for the opening, and again after every turn: a lead written since rides on
-    the next result, and each is shown once.
-
-    `done` is what Argus did about the incident, each action with its verdict
-    and whether its change still stands. Said beside the leads in the opening,
-    as the later word on what they were weighed as, and nowhere without one.
+    `read_tier_tools` is the repository tools the model is offered, as the read
+    tier declares them - asked once, before the conversation starts.
 
     `branch_head` is asked once, before anything else is read, where the
     deployed branch is, and everything after is read at that commit: the
@@ -449,168 +382,219 @@ def propose_fix(hypothesis: Hypothesis | None,
     whose every file was read before it. A head that cannot be read is raised as
     the repository raised it, before the model is asked anything.
 
-    `deployed` is the revision running when the alert fired, where one is
-    known. `contains` is asked once whether the commit read has it: the
-    opening says so only where it does not, and the answer comes back on
-    whatever is proposed, for the write-up. Where it does have it, each file
-    the model reads that differs at `deployed`, or was not there, says so.
-
-    `read_tier_tools` is the repository tools the model is offered, as the read
-    tier declares them - asked once, before the conversation starts.
+    `contains` is asked once whether the commit read has the revision that was
+    running (`deployed`): the opening says so only where it does not, and the
+    answer comes back on whatever is proposed, for the write-up.
 
     `now` is the clock the time bound is kept on, a seam so a test of it need
     not wait the bound out.
-
-    `judge` builds the explanation judge for this incident and `recorder`, so
-    its calls are this incident's spend. It is asked at most once a walk, of
-    the first submission every check lets through whose explanation has words
-    to quote - one made again after the group check sent it back included - in
-    the time Code-Fix has left, and not once `still_wanted` says no; a claim
-    it flags sends the submission back to be made again. Its own
-    tokens are recorded through its conversation and never charged to
-    Code-Fix's token bound. By default nothing is judged.
-
-    Every read of the repository leaves a receipt with `recorder`, whoever
-    asked for it, and so does each of the two writes, on whichever path reached
-    it (`receipts`): a run is examined later from what it read and wrote.
-
-    A fix is claimed before any of it is written (`claim`): its files, the
-    commit every file was read at, the pull request's words and the reading.
-    What the claim answers - this one, or one this step claimed when it was
-    interrupted - is what is written, on its commit. `claimed` is
-    asked before anything else: a fix the interrupted step claimed
-    is written again as it was claimed, and nothing is read or asked of the
-    model. Asked again, the model may write another patch, which the branch
-    the interrupted step wrote would refuse; written again on the same commit,
-    the claim finds that branch, and the pull request it opened.
     """
-    # Before the claim is asked about, because a fix claimed by the interrupted
-    # step is still written - and a write is a call out of the process
-    # whichever path reached it.
-    replay = Replay(incident_id, recorder)
-    write_branch = receipted(replay, WRITE_BRANCH_TOOL, write_branch)
-    open_pull_request = receipted(replay, OPEN_PULL_REQUEST_TOOL, open_pull_request)
 
-    earlier = claimed()
+    settings: FixSettings
+    repository: RepositorySettings
+    model: str
+    conversations: Conversations
+    recorder: Recorder
+    judge: ExplanationJudgeFor
+    read_tier_tools: ReadTierTools
+    search: SourceSearcher
+    search_by_meaning: MeaningSearcher
+    index_notice: IndexNotice
+    list_files: FileLister
+    contains: BranchMembership
+    read_file: FileReader
+    code_outside: CodeOutsideReader
+    branch_head: BranchHead
+    write_branch: BranchWriter
+    open_pull_request: PullRequestOpener
+    now: Callable[[], float] = time.monotonic
 
-    if earlier is not None:
+    def propose_fix(self,
+                    hypothesis: Hypothesis | None,
+                    incident_id: str,
+                    /,
+                    *,
+                    still_wanted: StillWanted,
+                    leads: Leads,
+                    done: Sequence[WhatArgusDid],
+                    deployed: str | None,
+                    claimed: FixClaimed,
+                    claim: ClaimFix) -> ProposedFix:
+        """Proposes a fix for `hypothesis` as a draft pull request, or nothing -
+        with what the model said of the code either way.
+
+        No pull request means the model answered and had nothing to change - "the
+        fault is not in the code", which is a real conclusion and the one a human
+        acts on. None is opened for it: an empty proposal sends somebody to read a
+        diff with nothing in it. Why there was nothing comes back all the same,
+        since it is as much a finding about the code as a fix would be.
+
+        No pull request with `needs_code_outside` is a fix the model wrote and
+        said helps nobody until code outside the repository changes too. Nothing is
+        written for it either: merged alone it spares no one, and what comes back
+        is what would have to change there.
+
+        Raises `FixNotAnswered` when the model never submitted within its budget,
+        which is a different thing entirely and used to arrive looking identical.
+
+        Raises whatever the repository raised. A push that was refused and a fix
+        that was not found reach the same human, and only one of them is something
+        somebody can go and fix - so the failure is not flattened into no proposal.
+
+        `still_wanted` is asked before every turn and once more before the branch
+        is written, and `FixStopped` is raised on "no". A turn in flight comes back
+        and is recorded; nothing after it is asked for, and nothing is written.
+
+        `leads` is what people have told the incident in its thread, each with the
+        standing the Investigator gave it or none. Asked before the conversation,
+        for the opening, and again after every turn: a lead written since rides on
+        the next result, and each is shown once.
+
+        `done` is what Argus did about the incident, each action with its verdict
+        and whether its change still stands. Said beside the leads in the opening,
+        as the later word on what they were weighed as, and nowhere without one.
+
+        `deployed` is the revision running when the alert fired, `None` where none
+        is known. Where the commit read has it, each file the model reads that
+        differs at `deployed`, or was not there, says so.
+
+        A fix is claimed before any of it is written (`claim`): its files, the
+        commit every file was read at, the pull request's words and the reading.
+        What the claim answers - this one, or one this step claimed when it was
+        interrupted - is what is written, on its commit. `claimed` is
+        asked before anything else: a fix the interrupted step claimed
+        is written again as it was claimed, and nothing is read or asked of the
+        model. Asked again, the model may write another patch, which the branch
+        the interrupted step wrote would refuse; written again on the same commit,
+        the claim finds that branch, and the pull request it opened.
+        """
+        # Before the claim is asked about, because a fix claimed by the interrupted
+        # step is still written - and a write is a call out of the process
+        # whichever path reached it.
+        replay = Replay(incident_id, self.recorder)
+        write_branch = receipted(replay, WRITE_BRANCH_TOOL, self.write_branch)
+        open_pull_request = receipted(replay, OPEN_PULL_REQUEST_TOOL, self.open_pull_request)
+
+        earlier = claimed()
+
+        if earlier is not None:
+            if not still_wanted():
+                logger.info("fix not proposed again, incident no longer wanted")
+                raise FixStopped("the incident is no longer wanted; the fix was not proposed")
+
+            logger.info("fix claimed by the interrupted step, proposed again")
+            return _the_claim_proposed(earlier, incident_id,
+                                       write_branch=write_branch,
+                                       open_pull_request=open_pull_request)
+
+        search = receipted(replay, SEARCH_TOOL, self.search, QUERY_ARGUMENT, REF_ARGUMENT)
+        search_by_meaning = receipted(replay, SEARCH_BY_MEANING_TOOL, self.search_by_meaning,
+                                      DESCRIPTION_ARGUMENT, REF_ARGUMENT)
+        index_notice = receipted(replay, INDEX_FRESHNESS_TOOL, self.index_notice, REF_ARGUMENT)
+        list_files = receipted(replay, LIST_FILES_TOOL, self.list_files, REF_ARGUMENT)
+        contains = receipted(replay, CONTAINS_TOOL, self.contains, REF_ARGUMENT, REVISION_ARGUMENT)
+        read_file = receipted(replay, READ_FILE_TOOL, self.read_file, PATH_ARGUMENT, REF_ARGUMENT)
+        code_outside = receipted(replay, CODE_OUTSIDE_TOOL, self.code_outside, FILES_ARGUMENT,
+                                 REF_ARGUMENT)
+        branch_head = receipted(replay, BRANCH_HEAD_TOOL, self.branch_head, BRANCH_ARGUMENT)
+
+        # The one commit every read is made at, and the fix is cut from.
+        read_at = branch_head(self.repository.deployed_branch)
+        holds_what_ran = whether_it_holds_what_ran(read_at, deployed, contains)
+        submitted, uses_outside = _what_the_model_submitted(
+            hypothesis,
+            settings=self.settings,
+            repository=self.repository,
+            read_tier_tools=self.read_tier_tools,
+            search=search,
+            search_by_meaning=search_by_meaning,
+            index_notice=index_notice,
+            list_files=list_files,
+            read_at=read_at,
+            holds_what_ran=holds_what_ran,
+            deployed=deployed,
+            read_file=read_file,
+            code_outside=code_outside,
+            converse=self.conversations(
+                incident_id,
+                self.recorder,
+                policy=ModelPolicy(
+                    model=self.model,
+                    effort=self.settings.codefix_effort,
+                    max_output_tokens=self.settings.codefix_max_output_tokens,
+                    brief=STANDING_BRIEF
+                )
+            ),
+            still_wanted=still_wanted,
+            leads=leads,
+            done=done,
+            now=self.now,
+            judge=self.judge(incident_id, self.recorder)
+        )
+
+        # Read once the model has answered, and only read: no request it is sent
+        # changes, and the write-up can show what ran.
+        as_it_ran = the_files_as_they_ran(submitted.explanation,
+                                          read_at=read_at,
+                                          deployed=deployed,
+                                          list_files=list_files,
+                                          read_file=read_file)
+        uses_outside = the_uses_as_they_ran(uses_outside,
+                                            read_at=read_at,
+                                            deployed=deployed,
+                                            read_file=read_file)
+
+        if isinstance(submitted, AnswerToTheQuestion):
+            # Written and not kept: merged alone it spares nobody. What comes
+            # back is what would have to change outside, for whoever takes it
+            # there.
+            logger.info("fix not kept, it needs code outside the repository")
+            return ProposedFix(pull_request=None,
+                               explanation=submitted.explanation,
+                               needs_code_outside=True,
+                               holds_what_ran=holds_what_ran,
+                               branch_read=self.repository.deployed_branch,
+                               as_it_ran=as_it_ran,
+                               uses_outside=uses_outside)
+
+        patch = submitted.patch()
+
+        if not patch:
+            return ProposedFix(pull_request=None, explanation=submitted.explanation,
+                               holds_what_ran=holds_what_ran,
+                               branch_read=self.repository.deployed_branch,
+                               as_it_ran=as_it_ran)
+
+        # The branch and the pull request are changes to the world, and the turn
+        # that produced this patch may have been answered after somebody said stop.
         if not still_wanted():
-            logger.info("fix not proposed again, incident no longer wanted")
+            logger.info("fix not proposed, incident no longer wanted")
             raise FixStopped("the incident is no longer wanted; the fix was not proposed")
 
-        logger.info("fix claimed by the interrupted step, proposed again")
-        return _the_claim_proposed(earlier, incident_id,
+        reading = ProposedFix(pull_request=None,
+                              explanation=submitted.explanation,
+                              holds_what_ran=holds_what_ran,
+                              branch_read=self.repository.deployed_branch,
+                              as_it_ran=as_it_ran,
+                              uses_outside=uses_outside)
+
+        try:
+            standing = claim(ClaimedFix(
+                files=patch,
+                base_branch=self.repository.deployed_branch,
+                base_commit=read_at,
+                title=submitted.summary or f"fix for incident {incident_id}",
+                body=_the_case_for(submitted, hypothesis, incident_id, uses_outside),
+                brings_a_test=brings_a_test(submitted.files),
+                reading=reading
+            ))
+        except Exception as error:
+            raise FixNotProposed(said_in_its_words(error),
+                                 reading=reading, branch=None) from error
+
+        return _the_claim_proposed(standing, incident_id,
                                    write_branch=write_branch,
                                    open_pull_request=open_pull_request)
-
-    search = receipted(replay, SEARCH_TOOL, search, QUERY_ARGUMENT, REF_ARGUMENT)
-    search_by_meaning = receipted(replay, SEARCH_BY_MEANING_TOOL, search_by_meaning,
-                                  DESCRIPTION_ARGUMENT, REF_ARGUMENT)
-    index_notice = receipted(replay, INDEX_FRESHNESS_TOOL, index_notice, REF_ARGUMENT)
-    list_files = receipted(replay, LIST_FILES_TOOL, list_files, REF_ARGUMENT)
-    contains = receipted(replay, CONTAINS_TOOL, contains, REF_ARGUMENT, REVISION_ARGUMENT)
-    read_file = receipted(replay, READ_FILE_TOOL, read_file, PATH_ARGUMENT, REF_ARGUMENT)
-    code_outside = receipted(replay, CODE_OUTSIDE_TOOL, code_outside, FILES_ARGUMENT,
-                             REF_ARGUMENT)
-    branch_head = receipted(replay, BRANCH_HEAD_TOOL, branch_head, BRANCH_ARGUMENT)
-
-    # The one commit every read is made at, and the fix is cut from.
-    read_at = branch_head(repository.deployed_branch)
-    holds_what_ran = whether_it_holds_what_ran(read_at, deployed, contains)
-    submitted, uses_outside = _what_the_model_submitted(
-        hypothesis,
-        settings=settings,
-        repository=repository,
-        read_tier_tools=read_tier_tools,
-        search=search,
-        search_by_meaning=search_by_meaning,
-        index_notice=index_notice,
-        list_files=list_files,
-        read_at=read_at,
-        holds_what_ran=holds_what_ran,
-        deployed=deployed,
-        read_file=read_file,
-        code_outside=code_outside,
-        converse=conversations(
-            incident_id,
-            recorder,
-            policy=ModelPolicy(
-                model=model,
-                effort=settings.codefix_effort,
-                max_output_tokens=settings.codefix_max_output_tokens,
-                brief=STANDING_BRIEF
-            )
-        ),
-        still_wanted=still_wanted,
-        leads=leads,
-        done=done,
-        now=now,
-        judge=judge(incident_id, recorder)
-    )
-
-    # Read once the model has answered, and only read: no request it is sent
-    # changes, and the write-up can show what ran.
-    as_it_ran = the_files_as_they_ran(submitted.explanation,
-                                      read_at=read_at,
-                                      deployed=deployed,
-                                      list_files=list_files,
-                                      read_file=read_file)
-    uses_outside = the_uses_as_they_ran(uses_outside,
-                                        read_at=read_at,
-                                        deployed=deployed,
-                                        read_file=read_file)
-
-    if isinstance(submitted, AnswerToTheQuestion):
-        # Written and not kept: merged alone it spares nobody. What comes
-        # back is what would have to change outside, for whoever takes it
-        # there.
-        logger.info("fix not kept, it needs code outside the repository")
-        return ProposedFix(pull_request=None,
-                           explanation=submitted.explanation,
-                           needs_code_outside=True,
-                           holds_what_ran=holds_what_ran,
-                           branch_read=repository.deployed_branch,
-                           as_it_ran=as_it_ran,
-                           uses_outside=uses_outside)
-
-    patch = submitted.patch()
-
-    if not patch:
-        return ProposedFix(pull_request=None, explanation=submitted.explanation,
-                           holds_what_ran=holds_what_ran,
-                           branch_read=repository.deployed_branch,
-                           as_it_ran=as_it_ran)
-
-    # The branch and the pull request are changes to the world, and the turn
-    # that produced this patch may have been answered after somebody said stop.
-    if not still_wanted():
-        logger.info("fix not proposed, incident no longer wanted")
-        raise FixStopped("the incident is no longer wanted; the fix was not proposed")
-
-    reading = ProposedFix(pull_request=None,
-                          explanation=submitted.explanation,
-                          holds_what_ran=holds_what_ran,
-                          branch_read=repository.deployed_branch,
-                          as_it_ran=as_it_ran,
-                          uses_outside=uses_outside)
-
-    try:
-        standing = claim(ClaimedFix(
-            files=patch,
-            base_branch=repository.deployed_branch,
-            base_commit=read_at,
-            title=submitted.summary or f"fix for incident {incident_id}",
-            body=_the_case_for(submitted, hypothesis, incident_id, uses_outside),
-            brings_a_test=brings_a_test(submitted.files),
-            reading=reading
-        ))
-    except Exception as error:
-        raise FixNotProposed(said_in_its_words(error),
-                             reading=reading, branch=None) from error
-
-    return _the_claim_proposed(standing, incident_id,
-                               write_branch=write_branch,
-                               open_pull_request=open_pull_request)
 
 
 def _the_claim_proposed(fix: ClaimedFix,

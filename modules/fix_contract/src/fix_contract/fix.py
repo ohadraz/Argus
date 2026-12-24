@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Callable
 from enum import StrEnum
+from typing import Protocol
 
 from pydantic import BaseModel
 
@@ -180,21 +180,19 @@ class ClaimedFix(BaseModel):
     reading: ProposedFix
 
 
-# What an earlier run of Code-Fix claimed for the incident it is working on,
-# where one did - and claiming a fix for it, answered with the claim that
-# stands. Bound to the incident by the walk, as `Leads` is: the agent asks
-# without knowing which incident it is fixing.
-type FixClaimed = Callable[[], ClaimedFix | None]
-type ClaimFix = Callable[[ClaimedFix], ClaimedFix]
+class FixClaimed(Protocol):
+    """What an earlier run of Code-Fix claimed for the incident it is working on,
+    where one did.
+
+    Bound to the incident by the walk, as `Leads` is: the agent asks without
+    knowing which incident it is fixing.
+    """
+
+    def __call__(self) -> ClaimedFix | None: ...
 
 
-def nothing_claimed() -> ClaimedFix | None:
-    """No earlier run claimed anything - the default wherever Code-Fix is
-    run with no record behind it."""
-    return None
+class ClaimFix(Protocol):
+    """Claims a fix for the incident Code-Fix is working on, answered with the
+    claim that stands. Bound to the incident for `FixClaimed`'s reason."""
 
-
-def claimed_as_asked(fix: ClaimedFix) -> ClaimedFix:
-    """A claim nothing records, standing as it was asked - the default
-    wherever Code-Fix is run with no record behind it."""
-    return fix
+    def __call__(self, fix: ClaimedFix, /) -> ClaimedFix: ...

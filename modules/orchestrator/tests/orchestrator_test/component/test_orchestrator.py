@@ -37,8 +37,6 @@ from fix_contract import (
     ClaimFix,
     FixClaimed,
     ProposedFix,
-    claimed_as_asked,
-    nothing_claimed,
 )
 from incident_events import IncidentEvent, Publisher, StepRunAgain, nobody
 from incident_record import EndedByAPerson, WaitForPeople, the_current_step
@@ -588,10 +586,9 @@ def test_code_fix_is_handed_what_people_told_the_incident(
 def test_code_fix_is_handed_what_argus_did(
     collaborators: Collaborators
 ) -> None:
-    # The same wiring for what was done about the incident. The node's own
-    # default reads nothing, so a graph that never handed the record down would
-    # leave Code-Fix told what the leads were weighed as and nothing of what
-    # the actions then showed.
+    # The same wiring for what was done about the incident. Handed any reader
+    # but the walk's own, Code-Fix would be told what the leads were weighed as
+    # and nothing of what the actions then showed.
     dont_care_standing = "still in place"
     some_done = [WhatArgusDid(identity=reverting(SOME_FLAG),
                               verdict=Verdict.CONFIRMED,
@@ -1152,12 +1149,12 @@ def _code_fix_stopping_once_it_has_claimed(handed: list[ClaimedFix | None]
     def propose(dont_care_hypothesis: Hypothesis | None,
                 dont_care_incident_id: str,
                 *,
-                still_wanted: StillWanted = wanted_throughout,
-                leads: Leads = no_leads,
-                done: Sequence[WhatArgusDid] = (),
-                deployed: str | None = None,
-                claimed: FixClaimed = nothing_claimed,
-                claim: ClaimFix = claimed_as_asked) -> ProposedFix:
+                still_wanted: StillWanted,
+                leads: Leads,
+                done: Sequence[WhatArgusDid],
+                deployed: str | None,
+                claimed: FixClaimed,
+                claim: ClaimFix) -> ProposedFix:
         handed.append(claimed())
 
         if len(handed) == 1:
@@ -2011,12 +2008,12 @@ def _a_fix_channel_whose_question_is_traced(asked: list[str],
     def propose(dont_care_hypothesis: Hypothesis | None,
                 dont_care_incident_id: str,
                 *,
-                still_wanted: StillWanted = wanted_throughout,
-                leads: Leads = no_leads,
-                done: Sequence[WhatArgusDid] = (),
-                deployed: str | None = None,
-                claimed: FixClaimed = nothing_claimed,
-                claim: ClaimFix = claimed_as_asked) -> ProposedFix:
+                still_wanted: StillWanted,
+                leads: Leads,
+                done: Sequence[WhatArgusDid],
+                deployed: str | None,
+                claimed: FixClaimed,
+                claim: ClaimFix) -> ProposedFix:
         before = len(asked)
         still_wanted()
         reached.append(len(asked) > before)
@@ -2033,12 +2030,12 @@ def _a_fix_channel_noting_what_it_was_told(told: list[list[ThreadMessage]]
     def propose(dont_care_hypothesis: Hypothesis | None,
                 dont_care_incident_id: str,
                 *,
-                still_wanted: StillWanted = wanted_throughout,
-                leads: Leads = no_leads,
-                done: Sequence[WhatArgusDid] = (),
-                deployed: str | None = None,
-                claimed: FixClaimed = nothing_claimed,
-                claim: ClaimFix = claimed_as_asked) -> ProposedFix:
+                still_wanted: StillWanted,
+                leads: Leads,
+                done: Sequence[WhatArgusDid],
+                deployed: str | None,
+                claimed: FixClaimed,
+                claim: ClaimFix) -> ProposedFix:
         told.append(leads())
 
         return ProposedFix(pull_request=None, explanation=None)
@@ -2051,12 +2048,12 @@ def _a_fix_channel_that_met_a_newer_claim() -> ports.ProposeFix:
     def propose(dont_care_hypothesis: Hypothesis | None,
                 dont_care_incident_id: str,
                 *,
-                still_wanted: StillWanted = wanted_throughout,
-                leads: Leads = no_leads,
-                done: Sequence[WhatArgusDid] = (),
-                deployed: str | None = None,
-                claimed: FixClaimed = nothing_claimed,
-                claim: ClaimFix = claimed_as_asked) -> ProposedFix:
+                still_wanted: StillWanted,
+                leads: Leads,
+                done: Sequence[WhatArgusDid],
+                deployed: str | None,
+                claimed: FixClaimed,
+                claim: ClaimFix) -> ProposedFix:
         raise NewerShape("shape 2 of [fix-claim], and this reader knows up to 1")
 
     return propose
@@ -2068,12 +2065,12 @@ def _a_fix_channel_noting_what_argus_did(handed: list[list[WhatArgusDid]]
     def propose(dont_care_hypothesis: Hypothesis | None,
                 dont_care_incident_id: str,
                 *,
-                still_wanted: StillWanted = wanted_throughout,
-                leads: Leads = no_leads,
-                done: Sequence[WhatArgusDid] = (),
-                deployed: str | None = None,
-                claimed: FixClaimed = nothing_claimed,
-                claim: ClaimFix = claimed_as_asked) -> ProposedFix:
+                still_wanted: StillWanted,
+                leads: Leads,
+                done: Sequence[WhatArgusDid],
+                deployed: str | None,
+                claimed: FixClaimed,
+                claim: ClaimFix) -> ProposedFix:
         handed.append(list(done))
 
         return ProposedFix(pull_request=None, explanation=None)

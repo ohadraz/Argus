@@ -163,7 +163,7 @@ def test_what_a_read_returned_reaches_the_model_fenced() -> None:
 
     Scenario() \
         .when(lambda: the_answer_to(_a_call(READ_FILE_TOOL, {PATH_ARGUMENT: SOME_FILE_PATH}),
-                                    DONT_CARE_REF, *a_repository)) \
+                                    DONT_CARE_REF, *a_repository, _nothing_to_say())) \
         .then(all_of(_the_content_is(fenced(some_file_text)),
                      _it_was_served()))
 
@@ -193,7 +193,7 @@ def test_what_a_listing_returned_reaches_the_model_fenced() -> None:
 
     Scenario() \
         .when(lambda: the_answer_to(_a_call(LIST_FILES_TOOL, {}), DONT_CARE_REF,
-                                    *a_repository)) \
+                                    *a_repository, _nothing_to_say())) \
         .then(all_of(_the_content_is(fenced("\n".join(some_paths))),
                      _it_was_served()))
 
@@ -206,7 +206,7 @@ def test_what_a_search_found_reaches_the_model_fenced() -> None:
 
     Scenario() \
         .when(lambda: the_answer_to(_a_call(SEARCH_TOOL, {QUERY_ARGUMENT: SOME_QUERY}),
-                                    DONT_CARE_REF, *a_repository)) \
+                                    DONT_CARE_REF, *a_repository, _nothing_to_say())) \
         .then(all_of(_the_content_is(fenced("\n".join(some_lines_found))),
                      _it_was_served()))
 
@@ -220,7 +220,7 @@ def test_what_a_search_by_meaning_found_reaches_the_model_fenced() -> None:
     Scenario() \
         .when(lambda: the_answer_to(
             _a_call(SEARCH_BY_MEANING_TOOL, {DESCRIPTION_ARGUMENT: SOME_DESCRIPTION}),
-            DONT_CARE_REF, *a_repository)) \
+            DONT_CARE_REF, *a_repository, _nothing_to_say())) \
         .then(all_of(_the_content_is(fenced("\n\n".join(some_passages))),
                      _it_was_served()))
 
@@ -237,7 +237,7 @@ def test_argus_own_sentence_reaches_the_model_unfenced(call: ToolCall,
     # Nothing found, or no such tool, is Argus's word - and says what to do
     # next, which the brief says nothing between the tags may.
     Scenario() \
-        .when(lambda: the_answer_to(call, DONT_CARE_REF, *a_repository)) \
+        .when(lambda: the_answer_to(call, DONT_CARE_REF, *a_repository, _nothing_to_say())) \
         .then(all_of(_nothing_was_fenced(),
                      _it_was_served()))
 
@@ -252,9 +252,16 @@ def test_a_read_that_failed_reaches_the_model_with_its_words_fenced() -> None:
 
     Scenario() \
         .when(lambda: the_answer_to(_a_call(READ_FILE_TOOL, {PATH_ARGUMENT: SOME_FILE_PATH}),
-                                    DONT_CARE_REF, *a_repository)) \
+                                    DONT_CARE_REF, *a_repository, _nothing_to_say())) \
         .then(all_of(_the_content_is(f"{LookupError.__name__}:\n{fenced(some_error_words)}"),
                      _it_failed()))
+
+
+def _nothing_to_say() -> Mock:
+    """Says nothing beside a file read: it is the file that ran."""
+    notice: Mock = create_autospec(FileNotice, instance=True, return_value="")
+
+    return notice
 
 
 def _nothing_was_fenced() -> Assertion[ToolResult]:

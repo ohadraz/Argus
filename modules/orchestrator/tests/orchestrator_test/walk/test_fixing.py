@@ -15,9 +15,10 @@ human it was on its way to, and the investigation behind it would be lost.
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, TypedDict, Unpack
+from unittest.mock import create_autospec
 
 import pytest
 from agent_runtime import ModelUnavailable
@@ -31,10 +32,10 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from codefix_agent import FixDeclined, FixNotAnswered, FixNotProposed, FixStopped
-from conversation_contract import Leads, ThreadMessage, no_leads
+from conversation_contract import Leads, ThreadMessage
 from core import RunLost
 from core.models import Alert, IncidentStatus
-from core.still_wanted import StillWanted, wanted_throughout
+from core.still_wanted import StillWanted
 from core.stored import NewerShape
 from evidence_contract import ChangeEvent, ChangeKind
 from fix_contract import (
@@ -46,16 +47,20 @@ from fix_contract import (
     FixOutcome,
     OpenedPullRequest,
     ProposedFix,
-    claimed_as_asked,
-    nothing_claimed,
 )
-from incident_events import FixAttempted, IncidentEvent
+from incident_events import FixAttempted, IncidentEvent, Publisher
 from incident_record import IsStillWanted
 from investigation_contract import Hypothesis
 from mitigation_contract import REVERT_FEATURE_FLAG, ActionIdentity, Verdict, WhatArgusDid
 from orchestrator.walk.deltas import Narration, StateDelta
 from orchestrator.walk.fixing import codefix_node, route_after_codefix
-from orchestrator.walk.ports import LeadsOf, ProposeFix, WhatArgusDidIn
+from orchestrator.walk.ports import (
+    ClaimFixFor,
+    FixClaimedIn,
+    LeadsOf,
+    ProposeFix,
+    WhatArgusDidIn,
+)
 from orchestrator.walk.routes import POSTMORTEM_ROUTE
 from orchestrator.walk.state import (
     CandidateCursor,
@@ -97,7 +102,7 @@ def test_an_agent_with_no_fix_to_offer_is_reported_as_finding_none() -> None:
             an_agent_with_nothing := _an_agent_offering(None)
         ) \
         .when(
-            lambda: codefix_node(an_incident_being_fixed, an_agent_with_nothing)
+            lambda: codefix_node(an_incident_being_fixed, an_agent_with_nothing, **_run_with())
         ) \
         .then(all_of(
             the_updates_carry("fix_found", expected=False),
@@ -113,7 +118,7 @@ def test_a_fix_the_agent_proposed_is_reported_as_found() -> None:
             an_agent_with_a_fix := _an_agent_offering(a_pull_request())
         ) \
         .when(
-            lambda: codefix_node(an_incident_being_fixed, an_agent_with_a_fix)
+            lambda: codefix_node(an_incident_being_fixed, an_agent_with_a_fix, **_run_with())
         ) \
         .then(all_of(
             the_updates_carry("fix_found", expected=True),
@@ -134,7 +139,7 @@ def test_what_is_narrated_is_where_the_proposal_can_be_read() -> None:
             an_agent_with_a_fix := _an_agent_offering(a_pull_request(url=some_url))
         ) \
         .when(
-            lambda: codefix_node(an_incident_being_fixed, an_agent_with_a_fix)
+            lambda: codefix_node(an_incident_being_fixed, an_agent_with_a_fix, **_run_with())
         ) \
         .then(
             _the_narration_mentions(some_url)
@@ -155,7 +160,7 @@ def test_a_proposal_that_could_not_be_made_does_not_fail_the_walk() -> None:
             )
         ) \
         .when(
-            lambda: codefix_node(an_incident_being_fixed, an_agent_that_could_not)
+            lambda: codefix_node(an_incident_being_fixed, an_agent_that_could_not, **_run_with())
         ) \
         .then(all_of(
             the_updates_carry("fix_found", expected=False),
@@ -176,7 +181,8 @@ def test_a_proposal_stopped_because_the_run_was_lost_is_not_said_as_a_failed_fix
             )
         ) \
         .when(attempting(
-            lambda: codefix_node(an_incident_being_fixed, an_agent_told_the_run_was_lost),
+            lambda: codefix_node(an_incident_being_fixed, an_agent_told_the_run_was_lost,
+                                 **_run_with()),
             even=RunLost
         )) \
         .then(
@@ -197,7 +203,7 @@ def test_what_a_later_try_may_get_past_is_not_said_as_a_failed_fix(stopped_by: E
             an_agent_stopped_for_now := _an_agent_that_fails(stopped_by)
         ) \
         .when(attempting(
-            lambda: codefix_node(an_incident_being_fixed, an_agent_stopped_for_now)
+            lambda: codefix_node(an_incident_being_fixed, an_agent_stopped_for_now, **_run_with())
         )) \
         .then(
             an_error_was_raised(type(stopped_by))
@@ -218,7 +224,7 @@ def test_what_a_later_try_may_get_past_is_said_as_a_failed_fix_on_the_last_one(
         ) \
         .when(
             lambda: codefix_node(an_incident_being_fixed, an_agent_stopped_for_now,
-                                 last_try=lambda: True)
+                                 **_run_with(last_try=lambda: True))
         ) \
         .then(all_of(
             the_updates_carry("fix_found", expected=False),
@@ -239,7 +245,7 @@ def test_a_proposal_that_could_not_be_made_says_so_rather_than_saying_none_was_f
             an_agent_that_could_not := _an_agent_that_fails(RuntimeError(some_failure))
         ) \
         .when(
-            lambda: codefix_node(an_incident_being_fixed, an_agent_that_could_not)
+            lambda: codefix_node(an_incident_being_fixed, an_agent_that_could_not, **_run_with())
         ) \
         .then(
             _the_narration_mentions(some_failure)
@@ -264,7 +270,7 @@ def test_what_code_fix_found_is_published_as_an_event_of_its_own() -> None:
         .when(
             lambda: codefix_node(an_incident_being_fixed,
                                  an_agent_with_a_fix,
-                                 publisher=published.append)
+                                 **_run_with(publisher=published.append))
         ) \
         .then(_exactly_one_attempt_was_announced(
             FixOutcome.PROPOSED, the_proposal, published
@@ -287,7 +293,7 @@ def test_a_fix_that_was_not_warranted_is_published_as_the_finding_it_is() -> Non
         .when(
             lambda: codefix_node(an_incident_being_fixed,
                                  an_agent_with_nothing,
-                                 publisher=published.append)
+                                 **_run_with(publisher=published.append))
         ) \
         .then(_exactly_one_attempt_was_announced(
             FixOutcome.NOT_WARRANTED, None, published
@@ -312,7 +318,7 @@ def test_what_code_fix_said_of_the_code_is_published_with_what_came_of_it(
         ) \
         .when(
             lambda: codefix_node(an_incident_being_fixed, an_agent,
-                                 publisher=published.append)
+                                 **_run_with(publisher=published.append))
         ) \
         .then(
             _the_attempt_explains(the_explanation, published)
@@ -337,7 +343,7 @@ def test_the_attempt_keeps_which_branch_code_fix_read_and_whether_it_holds_what_
         ) \
         .when(
             lambda: codefix_node(an_incident_being_fixed, an_agent,
-                                 publisher=published.append)
+                                 **_run_with(publisher=published.append))
         ) \
         .then(
             _the_attempt_says_it_read(some_branch, holds_what_ran=holds_what_ran,
@@ -360,7 +366,7 @@ def test_the_attempt_keeps_the_files_code_fix_s_reading_names_as_they_ran() -> N
         ) \
         .when(
             lambda: codefix_node(an_incident_being_fixed, an_agent,
-                                 publisher=published.append)
+                                 **_run_with(publisher=published.append))
         ) \
         .then(
             _the_attempt_found_as_they_ran([some_file], published)
@@ -384,7 +390,7 @@ def test_the_attempt_keeps_how_the_code_outside_the_patch_uses_what_it_changes()
         ) \
         .when(
             lambda: codefix_node(an_incident_being_fixed, an_agent,
-                                 publisher=published.append)
+                                 **_run_with(publisher=published.append))
         ) \
         .then(
             _the_attempt_found_the_uses_outside([some_use], published)
@@ -406,7 +412,7 @@ def test_a_fix_that_needs_code_outside_is_published_as_written_and_not_opened() 
         .when(
             lambda: codefix_node(an_incident_being_fixed,
                                  an_agent_holding_back,
-                                 publisher=published.append)
+                                 **_run_with(publisher=published.append))
         ) \
         .then(all_of(
             _exactly_one_attempt_was_announced(FixOutcome.NOT_OPENED, None, published),
@@ -431,7 +437,7 @@ def test_a_fix_that_needs_code_outside_publishes_what_would_have_to_change_there
         .when(
             lambda: codefix_node(an_incident_being_fixed,
                                  an_agent_holding_back,
-                                 publisher=published.append)
+                                 **_run_with(publisher=published.append))
         ) \
         .then(
             _the_attempt_explains(what_has_to_change_outside, published)
@@ -455,7 +461,7 @@ def test_a_proposal_that_could_not_be_made_is_published_as_a_failure() -> None:
         .when(
             lambda: codefix_node(an_incident_being_fixed,
                                  an_agent_that_could_not,
-                                 publisher=published.append)
+                                 **_run_with(publisher=published.append))
         ) \
         .then(all_of(
             _exactly_one_attempt_was_announced(
@@ -490,7 +496,7 @@ def test_a_proposal_that_could_not_be_made_keeps_the_fix_code_fix_wrote(
         .when(
             lambda: codefix_node(an_incident_being_fixed,
                                  an_agent_that_could_not,
-                                 publisher=published.append)
+                                 **_run_with(publisher=published.append))
         ) \
         .then(all_of(
             _exactly_one_attempt_was_announced(
@@ -520,7 +526,7 @@ def test_a_failure_with_nothing_to_say_is_still_named_by_its_type() -> None:
         .when(
             lambda: codefix_node(an_incident_being_fixed,
                                  an_agent_that_failed_without_a_word,
-                                 publisher=published.append)
+                                 **_run_with(publisher=published.append))
         ) \
         .then(all_of(
             _exactly_one_attempt_was_announced(
@@ -549,7 +555,7 @@ def test_an_agent_that_never_answered_is_not_reported_as_having_found_nothing() 
         .when(
             lambda: codefix_node(an_incident_being_fixed,
                                  an_agent_that_never_answered,
-                                 publisher=published.append)
+                                 **_run_with(publisher=published.append))
         ) \
         .then(all_of(
             _exactly_one_attempt_was_announced(
@@ -579,7 +585,7 @@ def test_a_model_that_declined_is_not_reported_as_a_repository_that_refused() ->
         .when(
             lambda: codefix_node(an_incident_being_fixed,
                                  a_model_that_declined,
-                                 publisher=published.append)
+                                 **_run_with(publisher=published.append))
         ) \
         .then(all_of(
             _exactly_one_attempt_was_announced(
@@ -614,7 +620,7 @@ def test_a_fix_that_failed_says_why_once_on_its_own_line(error: Exception,
         .when(
             lambda: codefix_node(an_incident_being_fixed,
                                  an_agent_that_failed,
-                                 publisher=published.append)
+                                 **_run_with(publisher=published.append))
         ) \
         .then(
             _the_attempt_says_only(reason, published)
@@ -640,7 +646,7 @@ def test_the_move_after_a_failed_fix_says_what_failed_and_why(error: Exception,
             an_agent_that_failed := _an_agent_raising(error)
         ) \
         .when(
-            lambda: codefix_node(an_incident_being_fixed, an_agent_that_failed)
+            lambda: codefix_node(an_incident_being_fixed, an_agent_that_failed, **_run_with())
         ) \
         .then(
             _the_move_says(the_move_says)
@@ -664,7 +670,7 @@ def test_the_move_after_a_fix_left_unopened_says_why_and_not_that_a_person_has_i
             an_agent := _an_agent_holding_back() if holds_back else _an_agent_offering(None)
         ) \
         .when(
-            lambda: codefix_node(an_incident_being_fixed, an_agent)
+            lambda: codefix_node(an_incident_being_fixed, an_agent, **_run_with())
         ) \
         .then(
             _the_move_says(the_move_says)
@@ -691,7 +697,7 @@ def test_a_failure_in_somebody_elses_service_asks_code_fix_nothing() -> None:
         ) \
         .when(
             lambda: codefix_node(an_incident_in_somebody_elses_service, the_agent.propose,
-                                 publisher=published.append)
+                                 **_run_with(publisher=published.append))
         ) \
         .then(all_of(
             the_updates_carry("fix_found", expected=False),
@@ -717,7 +723,7 @@ def test_a_candidate_after_one_whose_fault_was_somebody_elses_is_still_asked_abo
             the_agent := _AnAgentRememberingWhatItWasAsked()
         ) \
         .when(
-            lambda: codefix_node(an_incident_past_it, the_agent.propose)
+            lambda: codefix_node(an_incident_past_it, the_agent.propose, **_run_with())
         ) \
         .then(
             _the_agent_was_asked_about(the_agent, a_hypothesis)
@@ -742,7 +748,7 @@ def test_a_fix_stopped_because_nobody_wants_it_any_more_says_nothing() -> None:
         .when(
             lambda: codefix_node(an_incident_being_fixed,
                                  an_agent_that_was_stopped,
-                                 publisher=published.append)
+                                 **_run_with(publisher=published.append))
         ) \
         .then(all_of(
             the_result_is(StateDelta()),
@@ -765,7 +771,8 @@ def test_the_agent_asks_whether_this_incident_is_still_wanted() -> None:
         .when(
             lambda: codefix_node(an_incident_being_fixed,
                                  the_agent.propose,
-                                 still_wanted=_a_question_recording_who_it_asks_about(asked))
+                                 **_run_with(
+                                     still_wanted=_a_question_recording_who_it_asks_about(asked)))
         ) \
         .then(
             _the_question_handed_down_asks_about(the_agent, asked, DONT_CARE_INCIDENT_ID)
@@ -788,8 +795,8 @@ def test_the_agent_is_handed_what_people_told_this_incident() -> None:
         .when(
             lambda: codefix_node(an_incident_being_fixed,
                                  the_agent.propose,
-                                 leads_of=_a_thread_noting_who_it_is_asked_about(
-                                     asked, some_leads))
+                                 **_run_with(leads_of=_a_thread_noting_who_it_is_asked_about(
+                                     asked, some_leads)))
         ) \
         .then(
             _the_leads_handed_down_are(some_leads, the_agent, asked, DONT_CARE_INCIDENT_ID)
@@ -817,8 +824,8 @@ def test_the_agent_is_told_what_argus_did_about_this_incident() -> None:
         .when(
             lambda: codefix_node(an_incident_being_fixed,
                                  the_agent.propose,
-                                 what_argus_did=_a_record_noting_who_it_is_asked_about(
-                                     asked, some_done))
+                                 **_run_with(what_argus_did=_a_record_noting_who_it_is_asked_about(
+                                     asked, some_done)))
         ) \
         .then(
             _what_argus_did_handed_down_is(some_done, the_agent, asked, DONT_CARE_INCIDENT_ID)
@@ -845,7 +852,7 @@ def test_the_agent_reads_this_incident_s_fix_claim() -> None:
         .when(
             lambda: codefix_node(an_incident_being_fixed,
                                  the_agent.propose,
-                                 claimed_fix=a_record_noting_whose_claim_is_read)
+                                 **_run_with(claimed_fix=a_record_noting_whose_claim_is_read))
         ) \
         .then(
             _the_claim_read_was(some_claim, the_agent, asked, DONT_CARE_INCIDENT_ID)
@@ -874,29 +881,13 @@ def test_the_agent_claims_its_fix_for_this_incident_when_the_walk_says_it_is() -
         .when(
             lambda: codefix_node(an_incident_being_fixed,
                                  the_agent.propose,
-                                 claim_fix=a_record_noting_what_is_claimed,
+                                 **_run_with(claim_fix=a_record_noting_what_is_claimed),
                                  now=lambda: some_moment)
         ) \
         .then(
             _the_claim_made_was(some_claim, the_claim_that_stands, the_agent, claimed,
                                 (DONT_CARE_INCIDENT_ID, some_claim, some_moment))
         )
-
-
-@pytest.mark.unit
-def test_a_node_nobody_is_listening_to_still_does_its_work() -> None:
-    # Publishing is an account, never a participant (spec §4 principle 8). A
-    # node that behaved differently with no subscriber would make every test
-    # above a test of a different code path than production runs.
-    Scenario() \
-        .given(
-            an_incident_being_fixed := _an_incident_in(IncidentStatus.MITIGATED),
-            an_agent_with_a_fix := _an_agent_offering(a_pull_request())
-        ) \
-        .when(
-            lambda: codefix_node(an_incident_being_fixed, an_agent_with_a_fix)
-        ) \
-        .then(the_updates_carry("fix_found", expected=True))
 
 
 @pytest.mark.unit
@@ -914,7 +905,7 @@ def test_the_agent_is_asked_about_the_hypothesis_the_walk_reached() -> None:
             the_agent := _AnAgentRememberingWhatItWasAsked()
         ) \
         .when(
-            lambda: codefix_node(an_incident_with_a_hypothesis, the_agent.propose)
+            lambda: codefix_node(an_incident_with_a_hypothesis, the_agent.propose, **_run_with())
         ) \
         .then(
             _the_agent_was_asked_about(the_agent, a_hypothesis)
@@ -934,7 +925,7 @@ def test_the_agent_is_told_which_incident_it_is_fixing() -> None:
             the_agent := _AnAgentRememberingWhatItWasAsked()
         ) \
         .when(
-            lambda: codefix_node(an_incident_being_fixed, the_agent.propose)
+            lambda: codefix_node(an_incident_being_fixed, the_agent.propose, **_run_with())
         ) \
         .then(
             _the_agent_was_asked_for_incident(the_agent, some_incident)
@@ -963,7 +954,7 @@ def test_the_agent_is_told_the_revision_running_when_the_alert_fired() -> None:
             the_agent := _AnAgentRememberingWhatItWasAsked()
         ) \
         .when(
-            lambda: codefix_node(an_incident_after_three_deploys, the_agent.propose)
+            lambda: codefix_node(an_incident_after_three_deploys, the_agent.propose, **_run_with())
         ) \
         .then(
             _the_agent_was_told_what_ran(the_agent, THE_REVISION_THAT_RAN)
@@ -982,7 +973,7 @@ def test_an_incident_with_no_deploy_recorded_tells_the_agent_of_none() -> None:
             the_agent := _AnAgentRememberingWhatItWasAsked()
         ) \
         .when(
-            lambda: codefix_node(an_incident_with_no_deploys_read, the_agent.propose)
+            lambda: codefix_node(an_incident_with_no_deploys_read, the_agent.propose, **_run_with())
         ) \
         .then(
             _the_agent_was_told_what_ran(the_agent, None)
@@ -1004,7 +995,8 @@ def test_an_alert_that_dated_nothing_tells_the_agent_of_none() -> None:
             the_agent := _AnAgentRememberingWhatItWasAsked()
         ) \
         .when(
-            lambda: codefix_node(an_incident_whose_alert_dated_nothing, the_agent.propose)
+            lambda: codefix_node(an_incident_whose_alert_dated_nothing, the_agent.propose,
+                                 **_run_with())
         ) \
         .then(
             _the_agent_was_told_what_ran(the_agent, None)
@@ -1022,7 +1014,8 @@ def test_an_incident_with_no_hypothesis_is_still_asked_about() -> None:
             the_agent := _AnAgentRememberingWhatItWasAsked()
         ) \
         .when(
-            lambda: codefix_node(an_incident_that_concluded_nothing, the_agent.propose)
+            lambda: codefix_node(an_incident_that_concluded_nothing, the_agent.propose,
+                                 **_run_with())
         ) \
         .then(
             _the_agent_was_asked_about(the_agent, None)
@@ -1066,7 +1059,7 @@ def test_what_code_fix_found_is_logged(caplog: pytest.LogCaptureFixture) -> None
             an_agent_with_a_fix := _an_agent_offering(a_pull_request(url=some_url))
         ) \
         .when(
-            lambda: codefix_node(an_incident_being_fixed, an_agent_with_a_fix)
+            lambda: codefix_node(an_incident_being_fixed, an_agent_with_a_fix, **_run_with())
         ) \
         .then(
             one_record_was_logged(caplog, "orchestrator.walk.fixing", logging.INFO,
@@ -1090,12 +1083,63 @@ def test_a_proposal_that_could_not_be_made_is_logged_as_a_warning(
             )
         ) \
         .when(
-            lambda: codefix_node(an_incident_being_fixed, an_agent_that_could_not)
+            lambda: codefix_node(an_incident_being_fixed, an_agent_that_could_not, **_run_with())
         ) \
         .then(
             one_record_was_logged(caplog, "orchestrator.walk.fixing", logging.WARNING,
                                   "fix could not be proposed", failure=RuntimeError)
         )
+
+
+class _RunWith(TypedDict):
+    """What the node is run with, beside the incident and its Code-Fix."""
+
+    publisher: Publisher
+    still_wanted: IsStillWanted
+    leads_of: LeadsOf
+    what_argus_did: WhatArgusDidIn
+    claimed_fix: FixClaimedIn
+    claim_fix: ClaimFixFor
+    last_try: Callable[[], bool]
+
+
+class _Instead(TypedDict, total=False):
+    """Any of `_RunWith`, named by a case that runs the node with it instead."""
+
+    publisher: Publisher
+    still_wanted: IsStillWanted
+    leads_of: LeadsOf
+    what_argus_did: WhatArgusDidIn
+    claimed_fix: FixClaimedIn
+    claim_fix: ClaimFixFor
+    last_try: Callable[[], bool]
+
+
+def _run_with(**instead: Unpack[_Instead]) -> _RunWith:
+    """What the node is run with, as a case about something else needs it: an
+    account nobody reads, an incident still wanted, that nobody wrote about and
+    that Argus did nothing for, with no fix claimed before, a claim that stands
+    as it is made, and later tries to come. A case names what it runs the node
+    with instead."""
+    built = _RunWith(publisher=create_autospec(Publisher, instance=True),
+                     still_wanted=create_autospec(IsStillWanted, instance=True,
+                                                  return_value=True),
+                     leads_of=create_autospec(LeadsOf, instance=True, return_value=[]),
+                     what_argus_did=create_autospec(WhatArgusDidIn, instance=True,
+                                                    return_value=[]),
+                     claimed_fix=create_autospec(FixClaimedIn, instance=True,
+                                                 return_value=None),
+                     claim_fix=create_autospec(ClaimFixFor, instance=True,
+                                               side_effect=_the_fix_it_was_asked_to_claim),
+                     last_try=lambda: False)
+    built.update(instead)
+
+    return built
+
+
+def _the_fix_it_was_asked_to_claim(dont_care_incident_id: str, fix: ClaimedFix, /, *,
+                                   at: datetime) -> ClaimedFix:
+    return fix
 
 
 class _AnAgentRememberingWhatItWasAsked:
@@ -1120,12 +1164,12 @@ class _AnAgentRememberingWhatItWasAsked:
                 hypothesis: Hypothesis | None,
                 incident_id: str,
                 *,
-                still_wanted: StillWanted = wanted_throughout,
-                leads: Leads = no_leads,
-                done: Sequence[WhatArgusDid] = (),
-                deployed: str | None = None,
-                claimed: FixClaimed = nothing_claimed,
-                claim: ClaimFix = claimed_as_asked) -> ProposedFix:
+                still_wanted: StillWanted,
+                leads: Leads,
+                done: Sequence[WhatArgusDid],
+                deployed: str | None,
+                claimed: FixClaimed,
+                claim: ClaimFix) -> ProposedFix:
         self.hypothesis = hypothesis
         self.incident_id = incident_id
         self.still_wanted = still_wanted
@@ -1144,12 +1188,12 @@ def _an_agent_offering(proposal: OpenedPullRequest | None,
     def propose(dont_care_hypothesis: Hypothesis | None,
                 dont_care_incident_id: str,
                 *,
-                still_wanted: StillWanted = wanted_throughout,
-                leads: Leads = no_leads,
-                done: Sequence[WhatArgusDid] = (),
-                deployed: str | None = None,
-                claimed: FixClaimed = nothing_claimed,
-                claim: ClaimFix = claimed_as_asked) -> ProposedFix:
+                still_wanted: StillWanted,
+                leads: Leads,
+                done: Sequence[WhatArgusDid],
+                deployed: str | None,
+                claimed: FixClaimed,
+                claim: ClaimFix) -> ProposedFix:
         return ProposedFix(pull_request=proposal, explanation=explaining)
 
     return propose
@@ -1160,12 +1204,12 @@ def _an_agent_that_read(branch: str, *, holds_what_ran: bool | None) -> ProposeF
     def propose(dont_care_hypothesis: Hypothesis | None,
                 dont_care_incident_id: str,
                 *,
-                still_wanted: StillWanted = wanted_throughout,
-                leads: Leads = no_leads,
-                done: Sequence[WhatArgusDid] = (),
-                deployed: str | None = None,
-                claimed: FixClaimed = nothing_claimed,
-                claim: ClaimFix = claimed_as_asked) -> ProposedFix:
+                still_wanted: StillWanted,
+                leads: Leads,
+                done: Sequence[WhatArgusDid],
+                deployed: str | None,
+                claimed: FixClaimed,
+                claim: ClaimFix) -> ProposedFix:
         return ProposedFix(pull_request=a_pull_request(), explanation="dont care",
                            branch_read=branch, holds_what_ran=holds_what_ran)
 
@@ -1178,12 +1222,12 @@ def _an_agent_finding(as_it_ran: list[FileAsItRan]) -> ProposeFix:
     def propose(dont_care_hypothesis: Hypothesis | None,
                 dont_care_incident_id: str,
                 *,
-                still_wanted: StillWanted = wanted_throughout,
-                leads: Leads = no_leads,
-                done: Sequence[WhatArgusDid] = (),
-                deployed: str | None = None,
-                claimed: FixClaimed = nothing_claimed,
-                claim: ClaimFix = claimed_as_asked) -> ProposedFix:
+                still_wanted: StillWanted,
+                leads: Leads,
+                done: Sequence[WhatArgusDid],
+                deployed: str | None,
+                claimed: FixClaimed,
+                claim: ClaimFix) -> ProposedFix:
         return ProposedFix(pull_request=a_pull_request(), explanation="dont care",
                            as_it_ran=as_it_ran)
 
@@ -1196,12 +1240,12 @@ def _an_agent_finding_the_uses(uses_outside: list[CodeUse]) -> ProposeFix:
     def propose(dont_care_hypothesis: Hypothesis | None,
                 dont_care_incident_id: str,
                 *,
-                still_wanted: StillWanted = wanted_throughout,
-                leads: Leads = no_leads,
-                done: Sequence[WhatArgusDid] = (),
-                deployed: str | None = None,
-                claimed: FixClaimed = nothing_claimed,
-                claim: ClaimFix = claimed_as_asked) -> ProposedFix:
+                still_wanted: StillWanted,
+                leads: Leads,
+                done: Sequence[WhatArgusDid],
+                deployed: str | None,
+                claimed: FixClaimed,
+                claim: ClaimFix) -> ProposedFix:
         return ProposedFix(pull_request=a_pull_request(), explanation="dont care",
                            uses_outside=uses_outside)
 
@@ -1214,12 +1258,12 @@ def _an_agent_holding_back(explaining: str = "an explanation") -> ProposeFix:
     def propose(dont_care_hypothesis: Hypothesis | None,
                 dont_care_incident_id: str,
                 *,
-                still_wanted: StillWanted = wanted_throughout,
-                leads: Leads = no_leads,
-                done: Sequence[WhatArgusDid] = (),
-                deployed: str | None = None,
-                claimed: FixClaimed = nothing_claimed,
-                claim: ClaimFix = claimed_as_asked) -> ProposedFix:
+                still_wanted: StillWanted,
+                leads: Leads,
+                done: Sequence[WhatArgusDid],
+                deployed: str | None,
+                claimed: FixClaimed,
+                claim: ClaimFix) -> ProposedFix:
         return ProposedFix(pull_request=None, explanation=explaining,
                            needs_code_outside=True)
 
@@ -1237,12 +1281,12 @@ def _an_agent_that_fails(failure: BaseException) -> ProposeFix:
     def propose(dont_care_hypothesis: Hypothesis | None,
                 dont_care_incident_id: str,
                 *,
-                still_wanted: StillWanted = wanted_throughout,
-                leads: Leads = no_leads,
-                done: Sequence[WhatArgusDid] = (),
-                deployed: str | None = None,
-                claimed: FixClaimed = nothing_claimed,
-                claim: ClaimFix = claimed_as_asked) -> ProposedFix:
+                still_wanted: StillWanted,
+                leads: Leads,
+                done: Sequence[WhatArgusDid],
+                deployed: str | None,
+                claimed: FixClaimed,
+                claim: ClaimFix) -> ProposedFix:
         raise failure
 
     return propose
@@ -1430,12 +1474,12 @@ def _an_agent_raising(error: Exception) -> ProposeFix:
     def refuse(dont_care_hypothesis: Hypothesis | None,
                dont_care_incident_id: str,
                *,
-               still_wanted: StillWanted = wanted_throughout,
-               leads: Leads = no_leads,
-               done: Sequence[WhatArgusDid] = (),
-               deployed: str | None = None,
-               claimed: FixClaimed = nothing_claimed,
-               claim: ClaimFix = claimed_as_asked) -> Any:
+               still_wanted: StillWanted,
+               leads: Leads,
+               done: Sequence[WhatArgusDid],
+               deployed: str | None,
+               claimed: FixClaimed,
+               claim: ClaimFix) -> Any:
         raise error
 
     return refuse

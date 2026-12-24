@@ -41,27 +41,24 @@ from typing import Any, Final
 
 import httpx2
 import pytest
-from agent_runtime import ToolDefinition, conversations_through
 from anthropic.types import Message
 from anthropic_double import recordings
 from argus_testkit import Assertion, Scenario, all_of, calling
 from code_host.github import GitHubReadSettings
-from codefix_agent import SUBMIT_FIX, FixSettings, SubmittedFix, propose_fix
+from codefix_agent import SUBMIT_FIX, SubmittedFix
 from core import Fence, Holding, utc_now
 from core.models import Alert
-from fix_contract import CodeOutsideThePatch, ProposedFix
+from fix_contract import ProposedFix
 from github_double.server import DEFAULT_BASE_URL as GITHUB_DOUBLE_BASE_URL
 from incident_record import Run
 from incident_record.repository import incidents, runs
 from investigation_contract import FailureMode, Hypothesis
-from llm_anthropic import AnthropicSettings, to_turn
+from llm_anthropic import to_turn
 from mcp_transport import WriteMcpEndpoint
 from postgres import connect_from_env
-from target_repository import RepositorySettings
 from write_mcp_client import write_mcp
 
-from tests.framework.code_host import the_head_of
-from tests.framework.models import the_configured_models
+from tests.framework.code_fix import a_code_fix_through
 from tests.framework.recordings import the_model_answers
 
 # The two answers the model gives, each a real one. The first is a submission
@@ -86,7 +83,6 @@ A_GENEROUS_LEASE: Final = timedelta(minutes=5)
 def test_a_fix_that_rewrites_a_large_file_reaches_the_branch_whole(
     anthropic_double: httpx2.Client, github_double: httpx2.Client
 ) -> None:
-    settings = RepositorySettings()
     holding = Holding()
     # Walked by a worker holding its run, as every fix is proposed: the write
     # tier makes a change only for the claim that holds the run it is for.
@@ -103,24 +99,15 @@ def test_a_fix_that_rewrites_a_large_file_reaches_the_branch_whole(
                                                   RECORDED_ANSWER_NO))
             ) \
             .when(
-                lambda: propose_fix(
+                lambda: a_code_fix_through(write).propose_fix(
                     _a_hypothesis_about(claimed.incident_id),
                     claimed.incident_id,
-                    settings=FixSettings(),
-                    repository=settings,
-                    model=AnthropicSettings().codefix_model,
-                    read_tier_tools=_nothing_served,
-                    search=_nothing_found,
-                    search_by_meaning=_nothing_found,
-                    index_notice=_nothing_to_say,
-                    list_files=_no_files,
-                    contains=_contained,
-                    read_file=_an_empty_file,
-                    code_outside=_nothing_outside,
-                    branch_head=the_head_of,
-                    write_branch=write.commit_to_new_branch,
-                    open_pull_request=write.open_pull_request,
-                    conversations=conversations_through(the_configured_models())
+                    still_wanted=lambda: True,
+                    leads=lambda: [],
+                    done=(),
+                    deployed=None,
+                    claimed=lambda: None,
+                    claim=lambda fix: fix
                 )
             ) \
             .then(
@@ -154,38 +141,6 @@ def _a_hypothesis_about(incident_id: str) -> Hypothesis:
         confidence=0.9,
         supporting_evidence=[]
     )
-
-
-# The read side, which nothing in this case reaches: the model's first answer is
-# the submission. Empty rather than raising, because a read that raised would be
-# answered to the model as a failed tool call - and the test would fail on the
-# queue running dry, a step later and for a reason that reads like the double's.
-def _nothing_served() -> list[ToolDefinition]:
-    return []
-
-
-def _nothing_found(_asked: str, _ref: str, /) -> list[str]:
-    return []
-
-
-def _nothing_to_say(_ref: str, /) -> str:
-    return ""
-
-
-def _no_files(_ref: str, /) -> list[str]:
-    return []
-
-
-def _contained(_branch: str, _revision: str, /) -> bool:
-    return True
-
-
-def _an_empty_file(_path: str, _ref: str, /) -> str:
-    return ""
-
-
-def _nothing_outside(_files: dict[str, str], _ref: str, /) -> CodeOutsideThePatch:
-    return CodeOutsideThePatch(uses=[], defined={})
 
 
 def _the_patch_in(recording: str) -> dict[str, str]:

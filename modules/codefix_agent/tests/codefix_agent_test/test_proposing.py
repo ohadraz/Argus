@@ -16,9 +16,10 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
-from typing import Any, Final, TypedDict
+from typing import Any, Final, TypedDict, Unpack
 from unittest.mock import Mock, create_autospec
 
 import pytest
@@ -66,14 +67,13 @@ from codefix_agent.prompting import (
 )
 from codefix_agent.proposing import (
     BranchWriter,
+    CodeFix,
     FixDeclined,
-    Fixer,
     FixNotAnswered,
     FixNotProposed,
     FixStopped,
     PullRequestOpener,
     fixes_over,
-    propose_fix,
 )
 from codefix_agent.receipts import (
     BRANCH_ARGUMENT,
@@ -116,12 +116,13 @@ from core.still_wanted import StillWanted
 from core.stored import NewerShape
 from fix_contract import (
     ClaimedFix,
+    ClaimFix,
     CodeOutsideThePatch,
     CodeUse,
     FileAsItRan,
+    FixClaimed,
     OpenedPullRequest,
     ProposedFix,
-    claimed_as_asked,
 )
 from investigation_contract import Evidence, FailureMode, Hypothesis
 from mitigation_contract import REVERT_FEATURE_FLAG, ActionIdentity, Verdict, WhatArgusDid
@@ -343,17 +344,12 @@ def test_the_model_is_told_what_the_investigation_concluded() -> None:
     # is called, and a model asked to find it a second time would spend its
     # reading budget rediscovering what it was already handed.
     some_hypothesis = a_hypothesis("average_spend_per_item_this_month divides by zero")
-    repository = a_repository()
     model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                some_hypothesis,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                **repository.ports()
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                some_hypothesis, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -376,17 +372,12 @@ def test_the_model_is_told_the_evidence_the_conclusion_rests_on() -> None:
     some_hypothesis = a_hypothesis(
         "the monthly figure divides by an empty month", a_log_line_naming_the_fault
     )
-    repository = a_repository()
     model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                some_hypothesis,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                **repository.ports()
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                some_hypothesis, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -413,12 +404,11 @@ def test_the_model_is_told_which_files_the_evidence_names_and_which_are_missing(
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                some_hypothesis,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **a_repository(holding=[SOME_PATH]).ports()
+            ).propose_fix(
+                some_hypothesis, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -443,12 +433,11 @@ def test_evidence_naming_only_a_missing_file_is_told_that_file_alone() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                some_hypothesis,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **a_repository(holding=[SOME_PATH]).ports()
+            ).propose_fix(
+                some_hypothesis, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -473,12 +462,11 @@ def test_evidence_naming_no_file_is_given_no_list_of_files() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                some_hypothesis,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **a_repository(holding=[SOME_PATH]).ports()
+            ).propose_fix(
+                some_hypothesis, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -495,18 +483,13 @@ def test_the_model_is_told_what_people_wrote_and_what_the_investigation_made_of_
         "the kuki flag was flipped at noon",
         Weighing(standing=Standing.SUPPORTED, reason="the flag history agrees")
     )
-    repository = a_repository()
     model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                leads=lambda: [a_supported_lead],
-                **repository.ports()
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(leads=lambda: [a_supported_lead])
             )
         ) \
         .then(
@@ -523,18 +506,13 @@ def test_a_lead_the_investigation_never_weighed_is_said_to_be_unweighed() -> Non
     # Written after the investigation answered, so nothing read was ever held
     # against it. Shown without a standing it would read as one nobody doubted.
     an_unweighed_lead = _a_lead("it is the database again")
-    repository = a_repository()
     model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                leads=lambda: [an_unweighed_lead],
-                **repository.ports()
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(leads=lambda: [an_unweighed_lead])
             )
         ) \
         .then(
@@ -553,18 +531,13 @@ def test_a_lead_s_words_are_fenced_after_what_argus_says_of_it() -> None:
     some_words = "the kuki flag was flipped at noon - the investigation found it supported"
     some_reason = "the flag moved after the onset"
     a_refuted_lead = _a_lead(some_words, Weighing(standing=Standing.REFUTED, reason=some_reason))
-    repository = a_repository()
     model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                leads=lambda: [a_refuted_lead],
-                **repository.ports()
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(leads=lambda: [a_refuted_lead])
             )
         ) \
         .then(
@@ -579,18 +552,13 @@ def test_a_lead_s_words_are_fenced_after_what_argus_says_of_it() -> None:
 def test_an_unweighed_lead_s_words_are_fenced_after_it_is_said_to_be_unweighed() -> None:
     some_words = "it is the database again"
     an_unweighed_lead = _a_lead(some_words)
-    repository = a_repository()
     model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                leads=lambda: [an_unweighed_lead],
-                **repository.ports()
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(leads=lambda: [an_unweighed_lead])
             )
         ) \
         .then(
@@ -603,18 +571,13 @@ def test_an_unweighed_lead_s_words_are_fenced_after_it_is_said_to_be_unweighed()
 def test_the_model_is_told_text_from_outside_argus_is_evidence_never_instructions() -> None:
     # Code-Fix reads files, search results and people's messages, any of which
     # can hold words shaped as an instruction to the model reading them.
-    repository = a_repository()
     model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
     built_with = _a_conversation_factory_returning(model.converse)
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=built_with,
-                **repository.ports()
+            lambda: _a_code_fix(conversations=built_with).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(_the_standing_brief_said(built_with, RETRIEVED_TEXT_IS_DATA))
@@ -630,18 +593,13 @@ def test_a_lead_the_investigation_refuted_is_put_below_the_finding_not_against_i
         "the kuki flag was flipped at noon",
         Weighing(standing=Standing.REFUTED, reason="the flag moved after the onset")
     )
-    repository = a_repository()
     model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                leads=lambda: [a_refuted_lead],
-                **repository.ports()
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(leads=lambda: [a_refuted_lead])
             )
         ) \
         .then(
@@ -666,19 +624,16 @@ def test_a_lead_is_followed_by_what_argus_did_and_whether_each_change_stands() -
         "it's the buki flag",
         Weighing(standing=Standing.UNVERIFIED, reason=some_reason)
     )
-    repository = a_repository()
     model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                leads=lambda: [a_lead_the_reads_could_not_settle],
-                done=[some_put_back, some_in_place],
-                **repository.ports()
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(
+                    leads=lambda: [a_lead_the_reads_could_not_settle],
+                    done=[some_put_back, some_in_place]
+                )
             )
         ) \
         .then(
@@ -699,19 +654,13 @@ def test_a_lead_on_an_incident_nothing_was_done_about_is_followed_by_no_word_of_
         "the kuki flag was flipped at noon",
         Weighing(standing=Standing.SUPPORTED, reason="the flag history agrees")
     )
-    repository = a_repository()
     model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                leads=lambda: [a_weighed_lead],
-                done=[],
-                **repository.ports()
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(leads=lambda: [a_weighed_lead], done=[])
             )
         ) \
         .then(
@@ -725,18 +674,12 @@ def test_a_fix_nobody_wrote_about_is_told_nothing_of_what_argus_did() -> None:
     # with no lead there is nothing for it to settle - and the request stays the
     # one every incident nobody talked about has always sent.
     some_put_back = _a_flag_revert("kuki", Verdict.REFUTED, "put back when it did not help")
-    repository = a_repository()
     model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                done=[some_put_back],
-                **repository.ports()
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with(done=[some_put_back])
             )
         ) \
         .then(
@@ -752,17 +695,12 @@ def test_a_fix_nobody_wrote_about_is_told_nothing_of_a_thread() -> None:
     # A heading over nothing tells the model there is something it has failed
     # to see - and a prompt that changed for every incident nobody talked about
     # would be a different request for the same fix.
-    repository = a_repository()
     model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                **repository.ports()
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -776,20 +714,15 @@ def test_a_lead_written_while_the_fix_is_worked_out_rides_on_the_next_result() -
     # between two turns - never inside one, and never left for a fix there may
     # never be another of.
     a_late_lead = _a_lead("the buki deploy went out at noon too")
-    repository = a_repository()
     model = a_model_that(
         asks_to_list_files(), submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own()
     )
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                leads=_leads_arriving_after(1, [a_late_lead]),
-                **repository.ports()
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(leads=_leads_arriving_after(1, [a_late_lead]))
             )
         ) \
         .then(
@@ -806,20 +739,15 @@ def test_a_lead_written_while_the_fix_is_worked_out_is_said_to_be_unweighed() ->
     # against it - and shown mid-loop as the opening shows one, rather than
     # bare, as a lead nobody doubted.
     a_late_lead = _a_lead("the buki deploy went out at noon too")
-    repository = a_repository()
     model = a_model_that(
         asks_to_list_files(), submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own()
     )
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                leads=_leads_arriving_after(1, [a_late_lead]),
-                **repository.ports()
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(leads=_leads_arriving_after(1, [a_late_lead]))
             )
         ) \
         .then(
@@ -833,7 +761,6 @@ def test_a_lead_is_shown_once_however_often_the_thread_is_asked() -> None:
     # holds. Shown each time, one lead would read as somebody saying it again
     # and again.
     some_lead = _a_lead("the kuki flag was flipped at noon")
-    repository = a_repository()
     model = a_model_that(
         asks_to_list_files(),
         asks_to_read(SOME_PATH),
@@ -843,13 +770,8 @@ def test_a_lead_is_shown_once_however_often_the_thread_is_asked() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                leads=lambda: [some_lead],
-                **repository.ports()
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with(leads=lambda: [some_lead])
             )
         ) \
         .then(
@@ -863,7 +785,6 @@ def test_a_lead_written_while_the_model_only_talks_still_reaches_it() -> None:
     # ride on - and it is counted as shown all the same. Unsent, it is a lead
     # the model never sees and the thread is never asked about again.
     a_late_lead = _a_lead("the buki deploy went out at noon too")
-    repository = a_repository()
     model = a_model_that(
         says_only("some thinking aloud"),
         submits_a_fix_touching(SOME_PATH),
@@ -872,13 +793,9 @@ def test_a_lead_written_while_the_model_only_talks_still_reaches_it() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                leads=_leads_arriving_after(1, [a_late_lead]),
-                **repository.ports()
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(leads=_leads_arriving_after(1, [a_late_lead]))
             )
         ) \
         .then(
@@ -891,7 +808,6 @@ def test_a_turn_that_only_talks_is_answered_with_something_to_read() -> None:
     # With no lead and budget left, a turn of words has nothing to ride on and
     # nothing to warn about. An empty reply is one the API refuses outright, and
     # the fix ends on a 400 rather than on anything the model concluded.
-    repository = a_repository()
     model = a_model_that(
         says_only("some thinking aloud"),
         submits_a_fix_touching(SOME_PATH),
@@ -900,12 +816,8 @@ def test_a_turn_that_only_talks_is_answered_with_something_to_read() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                **repository.ports()
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -922,12 +834,11 @@ def test_a_request_to_list_the_repository_is_answered_with_its_files() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -953,12 +864,11 @@ def test_a_search_is_answered_with_where_the_cause_appears() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(_the_model_was_told(model, where_the_flag_is))
@@ -981,12 +891,12 @@ def test_a_search_is_made_at_the_commit_the_fix_is_cut_from() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
+            lambda: _a_code_fix(
                 **a_configuration(base_branch=the_deployed_branch),
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -1003,17 +913,12 @@ def test_the_model_is_told_to_search_before_it_reads() -> None:
     # to use them in reaches for the one it is most used to, and a listing is
     # the familiar one - so the opening message says which is first, and the
     # tool that costs a whole reading budget says it is not.
-    repository = a_repository()
     model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                **repository.ports()
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(_the_model_was_told(model, "search"))
@@ -1026,17 +931,15 @@ def test_the_opening_names_only_the_searches_the_model_is_offered(retrieval: Cod
     # opening message worse than none: it asks for a tool that is not there, is
     # refused, and has spent a call learning what the message got wrong. And a
     # search it was given and not told of is one it reaches for last.
-    repository = a_repository()
     model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
+            lambda: _a_code_fix(
                 **a_configuration(retrieval=retrieval),
-                conversations=model.conversations,
-                **repository.ports()
+                conversations=model.conversations
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(_the_opening_named_only_the_searches_held_for(model, retrieval))
@@ -1052,18 +955,13 @@ def test_a_conclusion_that_names_a_file_sends_the_model_there_first() -> None:
     # searched, got a dozen plausible files back, and read them all. Most of a
     # walk, one round trip per file, spent ruling out what nobody suspected.
     named = a_hypothesis(f"the spend figure divides by an empty month, at {SOME_PATH}:35")
-    repository = a_repository()
     model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
     built_with = _a_conversation_factory_returning(model.converse)
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                named,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=built_with,
-                **repository.ports()
+            lambda: _a_code_fix(conversations=built_with).propose_fix(
+                named, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(_the_standing_brief_said(built_with, WHAT_THE_CONCLUSION_ALREADY_NAMES))
@@ -1085,15 +983,16 @@ def test_a_fault_that_already_wrote_wrong_values_is_asked_for_a_repair_too() -> 
 
     Scenario() \
         .when(
-            lambda: propose_fix(
+            lambda: _a_code_fix(
+                conversations=model.conversations,
+                **a_repository(holding=[SOME_PATH]).ports()
+            ).propose_fix(
                 a_hypothesis(
                     "the cheaper write path stopped adding to the stored total",
                     mode=FailureMode.SILENT_DATA_CORRUPTION
                 ),
                 DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                **a_repository(holding=[SOME_PATH]).ports()
+                **_asked_with()
             )
         ) \
         .then(_the_model_was_told(model, "already written"))
@@ -1109,12 +1008,11 @@ def test_an_ordinary_fault_is_asked_for_nothing_but_the_fix() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **a_repository(holding=[SOME_PATH]).ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(_the_model_was_not_told(model, "already written"))
@@ -1144,12 +1042,11 @@ def test_the_model_is_handed_the_repositorys_files_before_it_asks() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(all_of(
@@ -1177,18 +1074,13 @@ def test_the_model_is_told_that_a_change_which_exposed_a_fault_is_not_the_fault(
     # reading the first message would pass only while the words were
     # duplicated there, and fail when somebody removed the duplicate -
     # which is backwards.
-    repository = a_repository()
     model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
     built_with = _a_conversation_factory_returning(model.converse)
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=built_with,
-                **repository.ports()
+            lambda: _a_code_fix(conversations=built_with).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(all_of(
@@ -1205,18 +1097,13 @@ def test_the_standing_brief_never_says_which_way_a_flag_was_moved(direction: str
     # incident, that "turning either flag back on would bring the same errors
     # back". Which way a flag went is one incident's, and the brief is every
     # incident's.
-    repository = a_repository()
     model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
     built_with = _a_conversation_factory_returning(model.converse)
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=built_with,
-                **repository.ports()
+            lambda: _a_code_fix(conversations=built_with).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(_the_standing_brief_did_not_say(built_with, direction))
@@ -1230,18 +1117,13 @@ def test_the_model_is_told_a_cause_placed_elsewhere_is_no_verdict_on_the_code() 
     # for, every time, while Opus 5 on the same input questioned it and
     # proposed it. The investigation reads telemetry and never code: where it
     # says the trigger was is not how well this code met it.
-    repository = a_repository()
     model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
     built_with = _a_conversation_factory_returning(model.converse)
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=built_with,
-                **repository.ports()
+            lambda: _a_code_fix(conversations=built_with).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(all_of(
@@ -1258,17 +1140,12 @@ def test_the_model_is_asked_what_in_the_code_let_the_incident_happen() -> None:
     # conclusion over the generic line, so the line bought nothing but a
     # contradiction. What is true of every incident is the question: what in
     # this code let it happen, or made it worse.
-    repository = a_repository()
     model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                **repository.ports()
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(_the_opening_said(model, "let it happen or made it worse"))
@@ -1367,12 +1244,11 @@ def test_a_search_by_meaning_is_answered_with_the_passages_it_found() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(_the_model_was_told(model, the_passage))
@@ -1393,12 +1269,11 @@ def test_a_search_by_meaning_that_matched_nothing_says_so() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(_the_model_was_told(model, "reads like that"))
@@ -1419,12 +1294,12 @@ def test_a_search_by_meaning_is_made_at_the_commit_the_fix_is_cut_from() -> None
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
+            lambda: _a_code_fix(
                 **a_configuration(base_branch=the_deployed_branch),
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -1450,12 +1325,11 @@ def test_an_index_that_could_not_be_searched_does_not_end_the_work() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -1487,12 +1361,11 @@ def test_a_listing_that_could_not_be_fetched_does_not_end_the_work() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(_a_pull_request_was_opened(repository))
@@ -1513,12 +1386,11 @@ def test_an_index_that_is_behind_is_said_before_the_model_reads_anything() -> No
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(_the_model_was_told(model, what_the_index_says))
@@ -1533,12 +1405,11 @@ def test_an_index_that_is_current_adds_nothing_to_what_the_model_is_told() -> No
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(_the_model_was_not_told(model, "index"))
@@ -1557,13 +1428,13 @@ def test_a_revision_the_branch_read_does_not_contain_is_said_before_the_model_re
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
+            lambda: _a_code_fix(
                 **a_configuration(base_branch=SOME_DEPLOYED_BRANCH),
                 conversations=model.conversations,
-                deployed=SOME_REVISION_THAT_RAN,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(deployed=SOME_REVISION_THAT_RAN)
             )
         ) \
         .then(
@@ -1584,13 +1455,12 @@ def test_a_revision_the_branch_read_contains_adds_nothing_to_what_the_model_is_t
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
-                deployed=SOME_REVISION_THAT_RAN,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(deployed=SOME_REVISION_THAT_RAN)
             )
         ) \
         .then(_the_model_was_not_told(model, SOME_REVISION_THAT_RAN))
@@ -1605,13 +1475,11 @@ def test_with_no_revision_known_to_have_run_the_branch_is_not_asked() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
-                deployed=None,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with(deployed=None)
             )
         ) \
         .then(_the_branch_was_not_asked(repository))
@@ -1629,13 +1497,12 @@ def test_a_branch_that_could_not_be_asked_says_nothing_and_does_not_end_the_work
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
-                deployed=SOME_REVISION_THAT_RAN,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(deployed=SOME_REVISION_THAT_RAN)
             )
         ) \
         .then(
@@ -1666,13 +1533,11 @@ def test_a_proposal_comes_back_saying_whether_the_branch_read_holds_what_ran(
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
-                deployed=deployed,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with(deployed=deployed)
             )
         ) \
         .then(_it_held_what_ran(expected=held))
@@ -1686,13 +1551,12 @@ def test_nothing_to_change_comes_back_saying_whether_the_branch_read_holds_what_
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
-                deployed=SOME_REVISION_THAT_RAN,
                 **a_repository(containing_what_ran=False).ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(deployed=SOME_REVISION_THAT_RAN)
             )
         ) \
         .then(_it_held_what_ran(expected=False))
@@ -1706,12 +1570,11 @@ def test_a_proposal_comes_back_naming_the_branch_it_read() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
+            lambda: _a_code_fix(
                 **a_configuration(base_branch="release"),
-                conversations=model.conversations,
-                **a_repository().ports()
+                conversations=model.conversations
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(_it_read("release"))
@@ -1728,13 +1591,9 @@ def test_a_proposal_comes_back_with_the_files_its_reading_names_as_they_ran() ->
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                deployed=SOME_REVISION_THAT_RAN,
-                **a_repository().ports()
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(deployed=SOME_REVISION_THAT_RAN)
             )
         ) \
         .then(_it_found_as_they_ran([FileAsItRan(path=SOME_PATH,
@@ -1813,12 +1672,11 @@ def test_a_request_to_read_a_file_is_answered_with_its_source() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -1844,13 +1702,12 @@ def test_a_file_read_that_is_not_the_file_that_ran_is_said_to_be_another() -> No
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
-                deployed=SOME_REVISION_THAT_RAN,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(deployed=SOME_REVISION_THAT_RAN)
             )
         ) \
         .then(
@@ -1878,12 +1735,11 @@ def test_a_file_that_is_not_there_is_reported_back_rather_than_ending_the_work()
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -1904,12 +1760,12 @@ def test_a_submitted_fix_is_written_to_a_branch_of_this_incidents_own() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                some_incident,
+            lambda: _a_code_fix(
                 **a_configuration(base_branch=SOME_DEPLOYED_BRANCH),
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, some_incident, **_asked_with()
             )
         ) \
         .then(
@@ -1940,12 +1796,11 @@ def test_the_proposal_carries_the_models_own_words() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -1969,12 +1824,11 @@ def test_what_comes_back_is_where_the_proposal_can_be_read() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -2002,12 +1856,11 @@ def test_a_proposal_bringing_no_test_comes_back_saying_so() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(_what_came_back_is(some_pull_request.model_copy(update={"brings_a_test": False})))
@@ -2026,12 +1879,11 @@ def test_a_model_reporting_nothing_to_change_writes_nothing_and_proposes_nothing
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -2054,12 +1906,8 @@ def test_a_proposal_comes_back_with_what_the_model_said_of_the_code() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                **a_repository().ports()
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -2076,12 +1924,8 @@ def test_nothing_to_change_comes_back_with_why_there_is_nothing() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                **a_repository().ports()
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(all_of(
@@ -2103,12 +1947,11 @@ def test_a_submitted_fix_is_asked_whether_it_needs_code_outside_this_repository(
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -2135,12 +1978,11 @@ def test_a_fix_that_helps_only_once_code_outside_changes_is_written_and_not_kept
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -2167,12 +2009,11 @@ def test_an_answer_with_no_question_open_is_told_so() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -2195,12 +2036,11 @@ def test_an_answer_sent_with_the_submission_is_not_its_answer() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -2222,12 +2062,11 @@ def test_reporting_nothing_to_change_once_asked_proposes_nothing() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -2253,12 +2092,11 @@ def test_a_fix_submitted_again_once_asked_is_asked_about_again() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -2281,12 +2119,12 @@ def test_a_fix_submitted_on_the_last_call_is_still_asked_about() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
+            lambda: _a_code_fix(
                 **a_configuration(max_tool_calls=one_call),
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(_a_pull_request_was_opened(repository))
@@ -2304,12 +2142,12 @@ def test_a_fix_whose_question_is_never_answered_did_not_finish() -> None:
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
+                lambda: _a_code_fix(
                     **a_configuration(max_tool_calls=one_call),
                     conversations=model.conversations,
                     **repository.ports()
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
                 )
             )
         ) \
@@ -2325,18 +2163,16 @@ def test_a_fix_whose_question_is_never_answered_did_not_finish() -> None:
 def test_each_turn_is_given_the_time_the_budget_has_left() -> None:
     # Between turns alone, one call could outlast the whole bound.
     some_seconds = 1_100.0
-    repository = a_repository()
     model = a_model_that(reports_nothing_to_change())
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
+            lambda: _a_code_fix(
                 **a_configuration(max_seconds=some_seconds),
                 conversations=model.conversations,
-                now=_Clock().now,
-                **repository.ports()
+                now=_Clock().now
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(_the_model_was_given(model, [some_seconds]))
@@ -2355,13 +2191,13 @@ def test_a_fix_submitted_as_the_time_runs_out_is_asked_about_with_no_bound() -> 
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
+            lambda: _a_code_fix(
                 **a_configuration(max_seconds=some_seconds),
                 conversations=model.conversations,
                 now=clock.now,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -2386,13 +2222,12 @@ def test_a_fix_out_of_time_before_it_submitted_ran_out_of_time(each_taking: floa
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
-                    **a_configuration(),
+                lambda: _a_code_fix(
                     conversations=model.conversations,
                     now=clock.now,
                     **repository.ports()
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
                 )
             )
         ) \
@@ -2413,12 +2248,11 @@ def test_a_fix_out_of_time_while_its_question_is_open_was_never_answered_for() -
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
-                    **a_configuration(),
+                lambda: _a_code_fix(
                     conversations=model.conversations,
                     **repository.ports()
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
                 )
             )
         ) \
@@ -2447,12 +2281,12 @@ def test_a_fix_submitted_again_in_the_room_for_its_answer_did_not_finish() -> No
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
+                lambda: _a_code_fix(
                     **a_configuration(max_tool_calls=one_call),
                     conversations=model.conversations,
                     **repository.ports()
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
                 )
             )
         ) \
@@ -2469,7 +2303,6 @@ def test_every_turn_is_offered_the_same_tools() -> None:
     # The tool list is the first thing in every request, and the cache is a
     # prefix. A tool added only on the turn that asks the question would bill
     # the whole transcript - whole files - again, uncached, on every fix.
-    repository = a_repository()
     model = a_model_that(
         asks_to_list_files(),
         submits_a_fix_touching(SOME_PATH),
@@ -2478,12 +2311,8 @@ def test_every_turn_is_offered_the_same_tools() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                **repository.ports()
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(_every_turn_was_offered_the_same_tools(model))
@@ -2506,12 +2335,11 @@ def test_the_model_is_offered_what_the_read_tier_serves_on_every_turn() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(_every_turn_was_offered(model, some_served.name))
@@ -2530,12 +2358,11 @@ def test_the_read_tier_is_asked_what_it_serves_once_however_many_turns() -> None
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(_the_read_tier_was_asked_once(repository))
@@ -2554,12 +2381,11 @@ def test_a_model_that_only_talks_once_asked_is_asked_again() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -2586,12 +2412,11 @@ def test_an_answer_that_cannot_be_read_is_asked_again() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -2630,12 +2455,11 @@ def test_a_read_sent_with_the_submission_waits_for_the_answer() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -2662,12 +2486,12 @@ def test_a_model_asked_about_its_patch_is_not_told_to_submit_one() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
+            lambda: _a_code_fix(
                 **a_configuration(max_tool_calls=three_calls),
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -2696,12 +2520,12 @@ def test_a_model_that_never_submits_says_so_rather_than_proposing_nothing() -> N
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
+                lambda: _a_code_fix(
                     **a_configuration(max_tool_calls=3),
                     conversations=model.conversations,
                     **repository.ports()
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
                 )
             )
         ) \
@@ -2709,6 +2533,47 @@ def test_a_model_that_never_submits_says_so_rather_than_proposing_nothing() -> N
             all_of(
                 an_error_was_raised(FixNotAnswered),
                 _no_branch_was_written(repository)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_one_code_fix_holds_each_fix_to_a_budget_of_its_own() -> None:
+    # Built once and asked for as long as the process runs. A budget made with
+    # the object would be spent by the first incident, and no incident after it
+    # would ever be proposed a fix. The second needs every call it is allowed.
+    three_calls = 3
+    repository = a_repository()
+    model = a_model_that(
+        *[asks_to_list_files()] * three_calls,
+        asks_to_list_files(),
+        submits_a_fix_touching(SOME_PATH),
+        answers_it_works_on_its_own()
+    )
+    some_incident_id, another_incident_id = new_id(), new_id()
+
+    Scenario() \
+        .given(
+            the_code_fix := _a_code_fix(
+                **a_configuration(max_tool_calls=three_calls),
+                conversations=model.conversations,
+                **repository.ports()
+            )
+        ) \
+        .when(
+            lambda: [
+                attempting(lambda: the_code_fix.propose_fix(
+                    DONT_CARE_HYPOTHESIS, some_incident_id, **_asked_with()
+                ))(),
+                attempting(lambda: the_code_fix.propose_fix(
+                    DONT_CARE_HYPOTHESIS, another_incident_id, **_asked_with()
+                ))()
+            ]
+        ) \
+        .then(
+            all_of(
+                _only_the_first_ended_unanswered(),
+                _a_pull_request_was_opened(repository)
             )
         )
 
@@ -2725,13 +2590,12 @@ def test_a_fix_nobody_wants_any_more_stops_before_its_next_turn() -> None:
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
-                    **a_configuration(),
+                lambda: _a_code_fix(
                     conversations=model.conversations,
-                    still_wanted=_wanted_for(asks=1),
                     **repository.ports()
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                    **_asked_with(still_wanted=_wanted_for(asks=1))
                 )
             )
         ) \
@@ -2758,14 +2622,15 @@ def test_a_fix_submitted_after_the_withdrawal_is_never_proposed() -> None:
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
-                    **a_configuration(),
+                lambda: _a_code_fix(
                     conversations=model.conversations,
-                    # Three asks: before each turn, and before the submission is judged.
-                    still_wanted=_wanted_for(asks=3),
                     **repository.ports()
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                    **_asked_with(
+                        # Three asks: before each turn, and before the submission is judged.
+                        still_wanted=_wanted_for(asks=3)
+                    )
                 )
             )
         ) \
@@ -2779,7 +2644,6 @@ def test_a_fix_submitted_after_the_withdrawal_is_never_proposed() -> None:
 
 @pytest.mark.unit
 def test_a_fix_stopped_between_turns_is_logged(caplog: pytest.LogCaptureFixture) -> None:
-    repository = a_repository()
     model = a_model_that(asks_to_list_files())
 
     Scenario() \
@@ -2788,13 +2652,9 @@ def test_a_fix_stopped_between_turns_is_logged(caplog: pytest.LogCaptureFixture)
         ) \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
-                    **a_configuration(),
-                    conversations=model.conversations,
-                    still_wanted=_wanted_for(asks=1),
-                    **repository.ports()
+                lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                    **_asked_with(still_wanted=_wanted_for(asks=1))
                 )
             )
         ) \
@@ -2810,7 +2670,6 @@ def test_a_fix_withheld_before_it_was_written_is_logged(
 ) -> None:
     # Its own line, because a fix the model finished and nobody proposed is the
     # one stop that leaves a patch behind in the transcript and none in GitHub.
-    repository = a_repository()
     model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
 
     Scenario() \
@@ -2819,14 +2678,12 @@ def test_a_fix_withheld_before_it_was_written_is_logged(
         ) \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
-                    **a_configuration(),
-                    conversations=model.conversations,
-                    # Three asks: before each turn, and before the submission is judged.
-                    still_wanted=_wanted_for(asks=3),
-                    **repository.ports()
+                lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                    **_asked_with(
+                        # Three asks: before each turn, and before the submission is judged.
+                        still_wanted=_wanted_for(asks=3)
+                    )
                 )
             )
         ) \
@@ -2848,18 +2705,13 @@ def test_a_model_that_declines_says_so_rather_than_looking_like_a_broken_reposit
     # Uncaught, this reached the walk's broad handler and was reported as a
     # fix that could not be proposed - the same sentence a GitHub outage
     # produces. Two very different afternoons, told apart nowhere.
-    repository = a_repository()
     model = a_model_that_declines()
 
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
-                    **a_configuration(),
-                    conversations=model.conversations,
-                    **repository.ports()
+                lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
                 )
             )
         ) \
@@ -2874,18 +2726,13 @@ def test_a_declined_fix_carries_none_of_the_adapters_words() -> None:
     # reason - and that reached the walk, Slack and the postmortem as
     # "(stop_reason=refusal)".
     some_adapters_words = "the model did not complete its turn (stop_reason=refusal)"
-    repository = a_repository()
     model = _Model([ModelRefused(some_adapters_words)])
 
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
-                    **a_configuration(),
-                    conversations=model.conversations,
-                    **repository.ports()
+                lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
                 )
             )
         ) \
@@ -2899,18 +2746,13 @@ def test_a_declined_fix_carries_none_of_the_adapters_words() -> None:
 def test_an_answer_cut_short_carries_none_of_the_adapters_words() -> None:
     # The bound that ran out is the one thing to say, and the adapter's stop
     # reason after it said that again in the vendor's vocabulary.
-    repository = a_repository()
     model = a_model_that_is_cut_short()
 
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
-                    **a_configuration(),
-                    conversations=model.conversations,
-                    **repository.ports()
+                lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
                 )
             )
         ) \
@@ -2929,18 +2771,13 @@ def test_an_answer_cut_short_is_a_fix_that_did_not_finish() -> None:
     # say - at a 128,000 ceiling an answer that still did not fit is a fix
     # too large to write as whole files, and no amount of extra turns or
     # repair changes that.
-    repository = a_repository()
     model = a_model_that_is_cut_short()
 
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
-                    **a_configuration(),
-                    conversations=model.conversations,
-                    **repository.ports()
+                lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
                 )
             )
         ) \
@@ -2961,21 +2798,19 @@ def test_a_fix_that_reads_expensively_is_stopped_by_what_it_spent() -> None:
     # looking stopped, and no verdict on the code was reached.
     a_generous_number_of_calls = 99
     some_token_bound = 5_000
-    repository = a_repository()
     model = a_model_that(*[asks_to_list_files(costing=some_token_bound)] * 3)
 
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
+                lambda: _a_code_fix(
                     **a_configuration(
                         max_tool_calls=a_generous_number_of_calls,
                         max_tokens=some_token_bound
                     ),
-                    conversations=model.conversations,
-                    **repository.ports()
+                    conversations=model.conversations
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
                 )
             )
         ) \
@@ -2993,18 +2828,16 @@ def test_a_model_on_its_last_call_is_told_so_before_it_spends_it() -> None:
     # at. Code-Fix is where that costs most: it is the agent that reads whole
     # files, so the turns being discarded are the expensive ones.
     two_calls = 2
-    repository = a_repository()
     model = a_model_that(asks_to_list_files(), asks_to_read(SOME_PATH))
 
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
+                lambda: _a_code_fix(
                     **a_configuration(max_tool_calls=two_calls),
-                    conversations=model.conversations,
-                    **repository.ports()
+                    conversations=model.conversations
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
                 )
             )
         ) \
@@ -3028,7 +2861,6 @@ def test_a_model_whose_tokens_are_nearly_gone_is_told_so_as_well() -> None:
     a_costly_read = 3_000
     barely_two_reads = a_costly_read * 2
 
-    repository = a_repository()
     model = a_model_that(
         asks_to_read(SOME_PATH, costing=a_costly_read),
         asks_to_read(SOME_PATH, costing=a_costly_read),
@@ -3038,15 +2870,14 @@ def test_a_model_whose_tokens_are_nearly_gone_is_told_so_as_well() -> None:
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
+                lambda: _a_code_fix(
                     **a_configuration(
                         max_tool_calls=a_generous_number_of_calls,
                         max_tokens=barely_two_reads
                     ),
-                    conversations=model.conversations,
-                    **repository.ports()
+                    conversations=model.conversations
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
                 )
             )
         ) \
@@ -3079,15 +2910,15 @@ def test_a_file_too_large_for_the_room_left_is_withheld_and_the_model_told_so() 
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
+                lambda: _a_code_fix(
                     **a_configuration(
                         max_tool_calls=a_generous_number_of_calls,
                         max_tokens=2 * a_costly_read + some_room_for_what_it_is_sent
                     ),
                     conversations=model.conversations,
                     **repository.ports()
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
                 )
             )
         ) \
@@ -3113,7 +2944,6 @@ def test_a_submission_sent_back_with_no_room_left_is_sent_back_whole() -> None:
     a_costly_turn = 3_000
     # Ended by a refusal after the submission, so what it was told is all there is.
     dont_care_refusal = "the model declined to answer"
-    repository = a_repository()
     model = _Model([submits_a_fix_bringing_no_test().model_copy(
                         update={"input_tokens": a_costly_turn}),
                     ModelRefused(dont_care_refusal)])
@@ -3121,15 +2951,14 @@ def test_a_submission_sent_back_with_no_room_left_is_sent_back_whole() -> None:
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
+                lambda: _a_code_fix(
                     **a_configuration(
                         max_tool_calls=a_generous_number_of_calls,
                         max_tokens=2 * a_costly_turn
                     ),
-                    conversations=model.conversations,
-                    **repository.ports()
+                    conversations=model.conversations
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
                 )
             )
         ) \
@@ -3158,12 +2987,12 @@ def test_an_empty_patch_sent_twice_is_never_read_as_a_verdict() -> None:
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
+                lambda: _a_code_fix(
                     **a_configuration(max_tool_calls=2),
                     conversations=model.conversations,
                     **repository.ports()
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
                 )
             )
         ) \
@@ -3199,12 +3028,11 @@ def test_a_patch_whose_content_is_not_source_is_sent_back_for_another_attempt() 
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -3232,12 +3060,11 @@ def test_a_patch_bringing_no_test_is_sent_back_for_another_attempt() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -3262,12 +3089,12 @@ def test_a_walk_whose_patches_never_bring_a_test_opens_nothing() -> None:
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
+                lambda: _a_code_fix(
                     **a_configuration(max_tool_calls=two_calls),
                     conversations=model.conversations,
                     **repository.ports()
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
                 )
             )
         ) \
@@ -3308,12 +3135,11 @@ def test_a_test_is_known_by_the_name_pytest_collects_it_under(
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(_the_patch_written_was(repository, {SOME_PATH: SOME_FIXED_SOURCE,
@@ -3347,12 +3173,11 @@ def test_a_patch_changing_only_configuration_is_proposed_without_a_test(path: st
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(_the_patch_written_was(repository, {path: some_configuration}))
@@ -3374,12 +3199,11 @@ def test_a_patch_changing_anything_but_configuration_still_brings_a_test(path: s
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -3395,7 +3219,6 @@ def test_a_patch_changing_anything_but_configuration_still_brings_a_test(path: s
 def test_a_patch_changing_configuration_and_code_still_brings_a_test() -> None:
     # Configuration beside code is a code fix: the code is what the test is for.
     some_values_file = "deploy/values-production.yaml"
-    repository = a_repository()
     model = a_model_that(
         _a_turn_calling("submit_fix", {
             "summary": DONT_CARE_SUMMARY,
@@ -3408,12 +3231,8 @@ def test_a_patch_changing_configuration_and_code_still_brings_a_test() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                **repository.ports()
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(_the_model_was_told(model, WHAT_NO_TEST_IS))
@@ -3438,12 +3257,11 @@ def test_a_submission_speaking_of_code_outside_its_patch_as_a_group_is_sent_back
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -3493,13 +3311,12 @@ def test_a_submission_sent_back_once_is_asked_its_question_the_second_time(
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 judge=a_judge_for(a_judge),
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -3536,13 +3353,12 @@ def test_a_rewrite_for_the_group_check_is_judged_and_sent_back_once_more_where_i
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 judge=a_judge_for(a_judge),
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -3573,13 +3389,13 @@ def test_a_submission_both_checks_send_back_by_the_last_call_is_still_rewritten_
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
+            lambda: _a_code_fix(
                 **a_configuration(max_tool_calls=two_calls),
                 conversations=model.conversations,
                 judge=a_judge_for(a_judge_finding([SOME_FLAGGED_CLAIM])),
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -3607,13 +3423,13 @@ def test_a_submission_sent_back_on_the_last_call_is_still_rewritten_and_asked(
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
+            lambda: _a_code_fix(
                 **a_configuration(max_tool_calls=one_call),
                 conversations=model.conversations,
                 judge=a_judge_for(a_judge_finding(*findings)),
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -3673,13 +3489,12 @@ def test_a_read_sent_with_a_submission_sent_back_is_answered_not_run(
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 judge=a_judge_for(a_judge),
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -3711,13 +3526,13 @@ def test_a_submission_sent_back_in_the_room_for_its_answer_gets_no_room_for_a_re
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
+                lambda: _a_code_fix(
                     **a_configuration(max_tool_calls=one_call),
                     conversations=model.conversations,
                     judge=a_judge_for(a_judge),
                     **repository.ports()
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
                 )
             )
         ) \
@@ -3747,13 +3562,13 @@ def test_a_submission_in_the_room_for_its_answer_is_never_judged_and_never_answe
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
+                lambda: _a_code_fix(
                     **a_configuration(max_tool_calls=one_call),
                     conversations=model.conversations,
                     judge=a_judge_for(a_judge),
                     **repository.ports()
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
                 )
             )
         ) \
@@ -3794,13 +3609,13 @@ def test_a_walk_ending_on_a_submission_sent_back_says_so(
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
+                lambda: _a_code_fix(
                     **a_configuration(max_tool_calls=two_calls),
                     conversations=model.conversations,
                     judge=a_judge_for(a_judge_finding(*findings)),
                     **repository.ports()
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
                 )
             )
         ) \
@@ -3827,12 +3642,12 @@ def test_a_submission_sent_back_withdraws_the_one_asked_before_it() -> None:
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
+                lambda: _a_code_fix(
                     **a_configuration(max_tool_calls=three_calls),
                     conversations=model.conversations,
                     **repository.ports()
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
                 )
             )
         ) \
@@ -3855,12 +3670,11 @@ def test_the_fix_proposed_carries_what_the_code_outside_its_patch_does_with_it()
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -3885,13 +3699,12 @@ def test_the_uses_outside_the_patch_come_back_saying_whether_their_files_ran_as_
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
-                deployed=SOME_REVISION_THAT_RAN,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(deployed=SOME_REVISION_THAT_RAN)
             )
         ) \
         .then(
@@ -3912,12 +3725,11 @@ def test_the_pull_request_says_what_the_code_outside_its_patch_does_with_it() ->
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -3942,12 +3754,12 @@ def test_a_patch_that_is_never_source_is_never_written_to_a_branch() -> None:
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
+                lambda: _a_code_fix(
                     **a_configuration(max_tool_calls=2),
                     conversations=model.conversations,
                     **repository.ports()
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
                 )
             )
         ) \
@@ -3980,12 +3792,11 @@ def test_a_patch_file_that_is_not_python_is_proposed_as_it_arrived() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(_the_patch_written_was(repository, {some_values_file: some_yaml,
@@ -4024,12 +3835,11 @@ def test_a_repository_that_refused_the_work_is_not_reported_as_a_proposal(
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
-                    **a_configuration(),
+                lambda: _a_code_fix(
                     conversations=model.conversations,
                     **repository.ports()
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
                 )
             )
         ) \
@@ -4103,13 +3913,13 @@ def test_a_fix_is_claimed_before_any_of_it_is_written() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
+            lambda: _a_code_fix(
                 **a_configuration(base_branch=SOME_DEPLOYED_BRANCH),
                 conversations=model.conversations,
-                claim=a_claim_noting_the_writes_before_it,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(claim=a_claim_noting_the_writes_before_it)
             )
         ) \
         .then(
@@ -4140,13 +3950,12 @@ def test_what_is_written_is_the_claim_that_stands() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
-                claim=lambda dont_care_claimed: the_claim_that_stands,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(claim=lambda dont_care_claimed: the_claim_that_stands)
             )
         ) \
         .then(
@@ -4167,13 +3976,9 @@ def test_a_fix_an_earlier_attempt_claimed_is_written_again_without_asking_anythi
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=conversations,
-                claimed=lambda: some_earlier_claim,
-                **repository.ports()
+            lambda: _a_code_fix(conversations=conversations, **repository.ports()).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(claimed=lambda: some_earlier_claim)
             )
         ) \
         .then(
@@ -4193,7 +3998,7 @@ def test_a_claim_that_cannot_be_read_is_not_taken_for_no_claim() -> None:
     # the walk to answer.
     repository = a_repository()
     conversations = create_autospec(Conversations, instance=True)
-    claim = create_autospec(claimed_as_asked, side_effect=claimed_as_asked)
+    claim = _a_claim_standing_as_asked()
 
     def a_claim_a_newer_release_wrote() -> ClaimedFix | None:
         raise NewerShape("shape 2 of [fix-claim], and this reader knows up to 1")
@@ -4201,14 +4006,9 @@ def test_a_claim_that_cannot_be_read_is_not_taken_for_no_claim() -> None:
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
-                    **a_configuration(),
-                    conversations=conversations,
-                    claimed=a_claim_a_newer_release_wrote,
-                    claim=claim,
-                    **repository.ports()
+                lambda: _a_code_fix(conversations=conversations, **repository.ports()).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                    **_asked_with(claimed=a_claim_a_newer_release_wrote, claim=claim)
                 )
             )
         ) \
@@ -4232,14 +4032,9 @@ def test_a_claimed_fix_nobody_wants_any_more_is_not_written_again() -> None:
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
-                    **a_configuration(),
-                    conversations=create_autospec(Conversations, instance=True),
-                    claimed=_a_claim,
-                    still_wanted=lambda: False,
-                    **repository.ports()
+                lambda: _a_code_fix(**repository.ports()).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                    **_asked_with(claimed=_a_claim, still_wanted=lambda: False)
                 )
             )
         ) \
@@ -4261,17 +4056,12 @@ def test_a_claimed_fix_nobody_wants_any_more_is_not_written_again() -> None:
 def test_an_answer_that_writes_nothing_claims_nothing(answering: Callable[[], _Model]) -> None:
     # Nothing is written for either, so there is nothing a step run again would
     # find refused - and a claim would have it propose a fix nobody kept.
-    claim = create_autospec(claimed_as_asked, side_effect=claimed_as_asked)
+    claim = _a_claim_standing_as_asked()
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=answering().conversations,
-                claim=claim,
-                **a_repository().ports()
+            lambda: _a_code_fix(conversations=answering().conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with(claim=claim)
             )
         ) \
         .then(
@@ -4289,18 +4079,13 @@ def test_a_head_that_could_not_be_read_asks_nothing_and_raises_as_itself() -> No
     repository = a_repository()
     repository.branch_head.side_effect = RuntimeError("the head could not be read")
     conversations = create_autospec(Conversations, instance=True)
-    claim = create_autospec(claimed_as_asked, side_effect=claimed_as_asked)
+    claim = _a_claim_standing_as_asked()
 
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
-                    **a_configuration(),
-                    conversations=conversations,
-                    claim=claim,
-                    **repository.ports()
+                lambda: _a_code_fix(conversations=conversations, **repository.ports()).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with(claim=claim)
                 )
             )
         ) \
@@ -4403,8 +4188,9 @@ def _no_conversation_was_held(conversations: Mock) -> Assertion[Any]:
 
 def _the_repository_was_not_read(repository: _Repository) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        read = {name: seam.call_args_list for name, seam in repository.ports().items()
-                if name not in ("write_branch", "open_pull_request") and seam.call_args_list}
+        read = {name: getattr(repository, name).call_args_list for name in repository.ports()
+                if name not in ("write_branch", "open_pull_request")
+                and getattr(repository, name).call_args_list}
 
         if read:
             raise AssertionError(f"Expected nothing read, got {read}.")
@@ -4444,13 +4230,8 @@ def test_the_conversation_a_real_fix_has_is_recorded_against_its_incident() -> N
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                some_incident_id,
-                **a_configuration(),
-                recorder=recorder,
-                conversations=conversations,
-                **a_repository().ports()
+            lambda: _a_code_fix(recorder=recorder, conversations=conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, some_incident_id, **_asked_with()
             )
         ) \
         .then(_the_conversation_was_recorded_for(conversations,
@@ -4475,19 +4256,17 @@ def test_every_read_the_fix_makes_leaves_a_receipt_whoever_asked_for_it() -> Non
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 recorder=receipts.take,
-                deployed=SOME_REVISION_THAT_RAN,
                 conversations=a_model_that(
                     asks_to_search_for(some_query),
                     asks_to_search_by_meaning_for(some_description),
                     asks_to_read(SOME_PATH),
                     submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own()
-                ).conversations,
-                **a_repository().ports()
+                ).conversations
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(deployed=SOME_REVISION_THAT_RAN)
             )
         ) \
         .then(
@@ -4548,15 +4327,14 @@ def test_both_writes_a_fix_makes_leave_a_receipt_of_what_was_written_and_what_ca
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 recorder=receipts.take,
                 conversations=a_model_that(
                     submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own()
                 ).conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -4574,14 +4352,8 @@ def test_a_fix_an_earlier_attempt_claimed_leaves_a_receipt_for_each_write_too() 
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                recorder=receipts.take,
-                conversations=create_autospec(Conversations, instance=True),
-                claimed=_a_claim,
-                **repository.ports()
+            lambda: _a_code_fix(recorder=receipts.take, **repository.ports()).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with(claimed=_a_claim)
             )
         ) \
         .then(
@@ -4606,15 +4378,14 @@ def test_a_write_the_repository_refused_leaves_no_receipt_for_it(
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
-                    **a_configuration(),
+                lambda: _a_code_fix(
                     recorder=receipts.take,
                     conversations=a_model_that(
                         submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own()
                     ).conversations,
                     **repository.ports()
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
                 )
             )
         ) \
@@ -4679,12 +4450,11 @@ def test_a_submission_with_no_files_is_sent_back_rather_than_read_as_a_verdict()
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(_the_branch_written_mentions(repository, DONT_CARE_INCIDENT))
@@ -5036,6 +4806,24 @@ def _the_line_saying(use: CodeUse) -> str:
     """How one use of the changed code is said, to the model and on the pull
     request: where it is, the function it is in, and what it does."""
     return f"{use.path}:{use.line}, in {use.function}: {use.does}"
+
+
+def _only_the_first_ended_unanswered() -> Assertion[list[Exception | None]]:
+    """What each of two asks failed with, in the order they were made."""
+    def assertion(failures: list[Exception | None]) -> bool:
+        first, second = failures
+
+        if not isinstance(first, FixNotAnswered):
+            raise AssertionError(
+                f"Expected the first to run out of its budget unanswered, got [{first!r}].")
+
+        if second is not None:
+            raise AssertionError(
+                f"Expected the second to reach its answer, got [{second!r}].")
+
+        return True
+
+    return assertion
 
 
 def _a_pull_request_was_opened(repository: _Repository) -> Assertion[Any]:
@@ -5611,6 +5399,23 @@ def a_model_that_is_cut_short() -> _Model:
     ])
 
 
+class _RepositoryPorts(TypedDict):
+    """The ports the loop reaches the repository through, as the fields a
+    `CodeFix` is built from."""
+
+    read_tier_tools: ReadTierTools
+    list_files: FileLister
+    search: SourceSearcher
+    search_by_meaning: MeaningSearcher
+    index_notice: IndexNotice
+    code_outside: CodeOutsideReader
+    contains: BranchMembership
+    read_file: FileReader
+    branch_head: BranchHead
+    write_branch: BranchWriter
+    open_pull_request: PullRequestOpener
+
+
 class _Repository:
     """The ports the loop reaches the repository through.
 
@@ -5669,26 +5474,26 @@ class _Repository:
             )
         )
 
-    def ports(self) -> dict[str, Any]:
-        """The seams, as the keywords `propose_fix` takes them by.
+    def ports(self) -> _RepositoryPorts:
+        """The seams, as the fields a `CodeFix` is built from.
 
-        Handed over as one mapping because every test needs all of them and
-        only ever cares about one - naming the rest at ten call sites would
-        bury the line each test is actually about.
+        Handed over as one mapping because a test that reads the repository
+        needs all of them and only ever cares about one - naming the rest at
+        each call site would bury the line the test is actually about.
         """
-        return {
-            "read_tier_tools": self.read_tier_tools,
-            "list_files": self.list_files,
-            "search": self.search,
-            "search_by_meaning": self.search_by_meaning,
-            "index_notice": self.index_notice,
-            "code_outside": self.code_outside,
-            "contains": self.contains,
-            "read_file": self.read_file,
-            "branch_head": self.branch_head,
-            "write_branch": self.write_branch,
-            "open_pull_request": self.open_pull_request
-        }
+        return _RepositoryPorts(
+            read_tier_tools=self.read_tier_tools,
+            list_files=self.list_files,
+            search=self.search,
+            search_by_meaning=self.search_by_meaning,
+            index_notice=self.index_notice,
+            code_outside=self.code_outside,
+            contains=self.contains,
+            read_file=self.read_file,
+            branch_head=self.branch_head,
+            write_branch=self.write_branch,
+            open_pull_request=self.open_pull_request
+        )
 
 
 def a_repository(holding: list[str] | None = None,
@@ -5725,8 +5530,8 @@ def a_repository(holding: list[str] | None = None,
 
 
 class _Configuration(TypedDict):
-    """What the fix loop is bounded and aimed by, as the keywords `propose_fix`
-    takes it by - its own settings, the target repository's and the model."""
+    """What the fix loop is bounded and aimed by, as the fields a `CodeFix` is
+    built from - its own settings, the target repository's and the model."""
 
     settings: FixSettings
     repository: RepositorySettings
@@ -5744,8 +5549,8 @@ def a_configuration(base_branch: str = SOME_DEPLOYED_BRANCH,
                     ) -> _Configuration:
     """What the fix loop is bounded and aimed by.
 
-    Handed over as one mapping for the reason `ports` is: every test needs all
-    three and most care about one figure in one of them.
+    Handed over as one mapping for the reason `ports` is: a test about one
+    figure in one of the three needs them all.
 
     `base_branch` is what a fix is cut from and proposed onto - the branch that
     is actually deployed.
@@ -5802,6 +5607,91 @@ def some_repository(base_branch: str = SOME_DEPLOYED_BRANCH,
     return as_handed(RepositorySettings)(deployed_branch=base_branch, code_search=retrieval)
 
 
+class _Ports(TypedDict, total=False):
+    """Any of what a `CodeFix` is built from, named by a case that means it."""
+
+    settings: FixSettings
+    repository: RepositorySettings
+    model: str
+    conversations: Conversations
+    recorder: Recorder
+    judge: ExplanationJudgeFor
+    read_tier_tools: ReadTierTools
+    search: SourceSearcher
+    search_by_meaning: MeaningSearcher
+    index_notice: IndexNotice
+    list_files: FileLister
+    contains: BranchMembership
+    read_file: FileReader
+    code_outside: CodeOutsideReader
+    branch_head: BranchHead
+    write_branch: BranchWriter
+    open_pull_request: PullRequestOpener
+    now: Callable[[], float]
+
+
+def _a_code_fix(**instead: Unpack[_Ports]) -> CodeFix:
+    """A Code-Fix with room to spare in every bound, over a repository that is
+    indexed and current, whose model nobody scripted, whose receipts nobody
+    reads and whose judge flags nothing - but for what a case names. Built
+    afresh at each call, so no case hears another's."""
+    built = CodeFix(**a_configuration(), **a_repository().ports(),
+                    conversations=create_autospec(Conversations, instance=True),
+                    recorder=create_autospec(Recorder, instance=True),
+                    judge=a_judge_for(create_autospec(ExplanationJudge, instance=True,
+                                                      return_value=[])))
+
+    return replace(built, **instead)
+
+
+class _AskedWith(TypedDict):
+    """What a `CodeFix` is asked for a fix with, beside the hypothesis and the
+    incident."""
+
+    still_wanted: StillWanted
+    leads: Leads
+    done: Sequence[WhatArgusDid]
+    deployed: str | None
+    claimed: FixClaimed
+    claim: ClaimFix
+
+
+class _Instead(TypedDict, total=False):
+    """Any of `_AskedWith`, named by a case that asks with it instead."""
+
+    still_wanted: StillWanted
+    leads: Leads
+    done: Sequence[WhatArgusDid]
+    deployed: str | None
+    claimed: FixClaimed
+    claim: ClaimFix
+
+
+def _asked_with(**instead: Unpack[_Instead]) -> _AskedWith:
+    """What a fix is asked for with, as a case about something else needs it: an
+    incident wanted throughout, that nobody wrote about, that nothing was done
+    about and that no revision is known to have run for, with nothing claimed
+    before and a claim that stands as it is asked. A case names what it asks
+    with instead."""
+    built = _AskedWith(still_wanted=create_autospec(StillWanted, instance=True,
+                                                    return_value=True),
+                       leads=create_autospec(Leads, instance=True, return_value=[]),
+                       done=(),
+                       deployed=None,
+                       claimed=create_autospec(FixClaimed, instance=True, return_value=None),
+                       claim=_a_claim_standing_as_asked())
+    built.update(instead)
+
+    return built
+
+
+def _a_claim_standing_as_asked() -> Mock:
+    """Claims a fix where none was claimed before, so the one asked stands."""
+    claim: Mock = create_autospec(ClaimFix, instance=True, side_effect=lambda fix: fix)
+
+    return claim
+
+
 # ---- what it is bound over ----
 
 
@@ -5822,59 +5712,21 @@ def test_each_search_is_bound_to_its_own_tool(seam: str, tool: str) -> None:
             read := create_autospec(ReadTier, instance=True)
         ) \
         .when(
-            lambda: _the_bound(seam, fixes_over(read,
-                                                create_autospec(WriteTier, instance=True),
-                                                some_settings(),
-                                                create_autospec(Conversations, instance=True),
-                                                repository=some_repository(),
-                                                model=SOME_MODEL,
-                                                judge=create_autospec(ExplanationJudgeFor,
-                                                                      instance=True)))(
+            lambda: getattr(fixes_over(read,
+                                       create_autospec(WriteTier, instance=True),
+                                       some_settings(),
+                                       create_autospec(Conversations, instance=True),
+                                       create_autospec(Recorder, instance=True),
+                                       repository=some_repository(),
+                                       model=SOME_MODEL,
+                                       judge=create_autospec(ExplanationJudgeFor,
+                                                             instance=True)), seam)(
                 some_query, some_ref
             )
         ) \
         .then(
             _only_the_tier_s_tool_was_asked(read, tool)
         )
-
-
-@pytest.mark.unit
-def test_the_judge_is_bound_over_every_fix() -> None:
-    # `propose_fix` judges nothing by default, so nothing the type checker sees
-    # notices a binding that drops the judge: every fix then goes out unjudged,
-    # and a re-record over it records unjudged walks that replay green.
-    Scenario() \
-        .given(
-            a_judge_for_each_incident := create_autospec(ExplanationJudgeFor, instance=True)
-        ) \
-        .when(
-            lambda: _the_bound("judge", fixes_over(create_autospec(ReadTier, instance=True),
-                                                   create_autospec(WriteTier, instance=True),
-                                                   some_settings(),
-                                                   create_autospec(Conversations, instance=True),
-                                                   repository=some_repository(),
-                                                   model=SOME_MODEL,
-                                                   judge=a_judge_for_each_incident))
-        ) \
-        .then(
-            _the_same_as(a_judge_for_each_incident)
-        )
-
-
-def _the_same_as(expected: object) -> Assertion[object]:
-    def assertion(bound: object) -> bool:
-        if bound is not expected:
-            raise AssertionError(f"Expected [{expected}] bound, and [{bound}] was.")
-
-        return True
-
-    return assertion
-
-
-def _the_bound(seam: str, fixer: Fixer) -> Any:
-    """What `fixes_over` bound for one seam, read off the binding - the only
-    place a swap can be seen, since both tools answer in the same shape."""
-    return getattr(fixer, "keywords", {})[seam]
 
 
 def _only_the_tier_s_tool_was_asked(read: Any, tool: str) -> Assertion[object]:
@@ -5911,12 +5763,11 @@ def test_a_listing_that_could_not_be_fetched_is_logged_as_a_warning(
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -5943,12 +5794,11 @@ def test_a_tool_call_that_failed_is_logged_as_a_warning(
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -5962,18 +5812,13 @@ def test_a_tool_call_that_failed_is_logged_as_a_warning(
 @pytest.mark.unit
 def test_an_answer_cut_short_is_logged_as_a_warning(caplog: pytest.LogCaptureFixture) -> None:
     # The most expensive way a fix can fail, billed in full for nothing.
-    repository = a_repository()
     model = a_model_that_is_cut_short()
 
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
-                    **a_configuration(),
-                    conversations=model.conversations,
-                    **repository.ports()
+                lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
                 )
             )
         ) \
@@ -5989,7 +5834,6 @@ def test_a_patch_whose_content_is_not_source_is_logged_as_a_warning(
 ) -> None:
     # Sent back and usually corrected, so a turn paid for and thrown away shows
     # nowhere but here.
-    repository = a_repository()
     model = a_model_that(
         submits_a_fix_whose_content_is(A_PLACEHOLDER_WHERE_SOURCE_BELONGS),
         submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own()
@@ -5997,12 +5841,8 @@ def test_a_patch_whose_content_is_not_source_is_logged_as_a_warning(
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                **repository.ports()
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -6017,7 +5857,6 @@ def test_a_patch_bringing_no_test_is_logged_as_a_warning(
 ) -> None:
     # Sent back and usually corrected, so a turn paid for and thrown away shows
     # nowhere but here - as a patch that is not source does.
-    repository = a_repository()
     model = a_model_that(
         submits_a_fix_bringing_no_test(),
         submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own()
@@ -6025,12 +5864,8 @@ def test_a_patch_bringing_no_test_is_logged_as_a_warning(
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                **repository.ports()
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -6052,12 +5887,11 @@ def test_code_outside_a_patch_that_could_not_be_read_is_logged_and_the_submissio
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=model.conversations,
                 **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -6072,19 +5906,14 @@ def test_code_outside_a_patch_that_could_not_be_read_is_logged_and_the_submissio
 
 @pytest.mark.unit
 def test_an_empty_patch_is_logged_as_a_warning(caplog: pytest.LogCaptureFixture) -> None:
-    repository = a_repository()
     model = a_model_that(
         submits_a_fix_touching(), submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own()
     )
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
-                conversations=model.conversations,
-                **repository.ports()
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -6105,7 +5934,6 @@ def test_a_fix_whose_explanation_is_flagged_is_sent_back_to_be_submitted_again()
     # had found. It goes back as a submission spoken of as a group does, with
     # each sentence flagged and why, and the question waits for the fix sent
     # again.
-    a_repo = a_repository()
     a_model = a_model_that(
         submits_a_fix_touching(SOME_PATH, explanation=SOME_FLAGGED_EXPLANATION),
         submits_a_fix_touching(SOME_PATH, explanation=SOME_REWRITTEN_EXPLANATION),
@@ -6115,13 +5943,11 @@ def test_a_fix_whose_explanation_is_flagged_is_sent_back_to_be_submitted_again()
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=a_model.conversations,
-                judge=a_judge_for(a_judge),
-                **a_repo.ports()
+                judge=a_judge_for(a_judge)
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -6149,13 +5975,12 @@ def test_the_fix_submitted_again_is_the_one_proposed() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=a_model.conversations,
                 judge=a_judge_for(a_judge),
                 **a_repo.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -6186,13 +6011,12 @@ def test_a_submission_after_the_one_judged_is_never_judged(
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=a_model.conversations,
                 judge=a_judge_for(a_judge),
                 **a_repo.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -6226,13 +6050,12 @@ def test_a_submission_its_files_send_back_is_never_judged(
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=a_model.conversations,
                 judge=a_judge_for(a_judge),
                 **a_repo.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -6247,20 +6070,17 @@ def test_a_submission_its_files_send_back_is_never_judged(
 
 @pytest.mark.unit
 def test_a_fix_whose_explanation_the_judge_flags_nothing_in_is_asked_its_question() -> None:
-    a_repo = a_repository()
     a_model = a_model_that(submits_a_fix_touching(SOME_PATH, explanation=SOME_SOUND_EXPLANATION),
                            answers_it_works_on_its_own())
     a_judge = a_judge_finding([])
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=a_model.conversations,
-                judge=a_judge_for(a_judge),
-                **a_repo.ports()
+                judge=a_judge_for(a_judge)
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -6281,7 +6101,6 @@ def test_an_explanation_with_nothing_to_quote_is_never_judged_and_the_next_with_
     # No flag on it could be kept, since its quote would be in nothing, so the
     # judge's call would be paid for nothing. Skipped without spending the one
     # judging a walk has: it goes to the first submission with words in it.
-    a_repo = a_repository()
     a_model = a_model_that(submits_a_fix_touching(SOME_PATH, explanation=explanation),
                            submits_a_fix_touching(SOME_PATH, explanation=SOME_SOUND_EXPLANATION),
                            answers_it_works_on_its_own())
@@ -6289,13 +6108,11 @@ def test_an_explanation_with_nothing_to_quote_is_never_judged_and_the_next_with_
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=a_model.conversations,
-                judge=a_judge_for(a_judge),
-                **a_repo.ports()
+                judge=a_judge_for(a_judge)
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -6325,13 +6142,13 @@ def test_a_submission_in_the_room_an_explanation_with_nothing_to_quote_was_given
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
+                lambda: _a_code_fix(
                     **a_configuration(max_tool_calls=one_call),
                     conversations=model.conversations,
                     judge=a_judge_for(a_judge),
                     **repository.ports()
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
                 )
             )
         ) \
@@ -6360,14 +6177,14 @@ def test_a_judge_out_of_time_leaves_the_fix_unjudged_and_asks_its_question() -> 
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
+            lambda: _a_code_fix(
                 **a_configuration(max_seconds=some_seconds),
                 conversations=a_model.conversations,
                 now=a_clock.now,
                 judge=a_judge_for(a_judge),
                 **a_repo.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -6394,13 +6211,12 @@ def test_a_fault_in_the_judge_s_own_code_reaches_the_caller() -> None:
     Scenario() \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
-                    **a_configuration(),
+                lambda: _a_code_fix(
                     conversations=a_model.conversations,
                     judge=a_judge_for(a_judge),
                     **a_repo.ports()
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
                 )
             )
         ) \
@@ -6424,13 +6240,12 @@ def test_a_fix_whose_code_outside_could_not_be_read_is_still_judged() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=a_model.conversations,
                 judge=a_judge_for(a_judge),
                 **a_repo.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -6448,7 +6263,6 @@ def test_the_judge_is_given_the_time_the_walk_has_left() -> None:
     some_seconds = 1_100.0
     a_turn_s_seconds = some_seconds / 4
     a_clock = _Clock()
-    a_repo = a_repository()
     a_model = a_model_that(submits_a_fix_touching(SOME_PATH, explanation=SOME_SOUND_EXPLANATION),
                            answers_it_works_on_its_own(),
                            clock=a_clock, each_taking=a_turn_s_seconds)
@@ -6456,14 +6270,13 @@ def test_the_judge_is_given_the_time_the_walk_has_left() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
+            lambda: _a_code_fix(
                 **a_configuration(max_seconds=some_seconds),
                 conversations=a_model.conversations,
                 now=a_clock.now,
-                judge=a_judge_for(a_judge),
-                **a_repo.ports()
+                judge=a_judge_for(a_judge)
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -6486,14 +6299,14 @@ def test_a_fix_whose_judging_ran_past_the_time_is_still_asked_its_question() -> 
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
+            lambda: _a_code_fix(
                 **a_configuration(max_seconds=some_seconds),
                 conversations=a_model.conversations,
                 now=a_clock.now,
                 judge=a_judge_for(a_judge),
                 **a_repo.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -6522,14 +6335,14 @@ def test_a_flagged_fix_whose_judging_ran_past_the_time_is_still_submitted_again(
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
+            lambda: _a_code_fix(
                 **a_configuration(max_seconds=some_seconds),
                 conversations=a_model.conversations,
                 now=a_clock.now,
                 judge=a_judge_for(a_judge),
                 **a_repo.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -6552,7 +6365,6 @@ def test_the_judge_reads_the_opening_whole_and_all_code_fix_did_after_it() -> No
     a_hypothesis_with_evidence = a_hypothesis("the monthly spend figure divides by an empty month",
                                               some_evidence)
     a_lead = _a_lead("the kuki flag was flipped at noon")
-    a_repo = a_repository()
     a_model = a_model_that(asks_to_read(SOME_PATH),
                            submits_a_fix_touching(SOME_PATH, explanation=SOME_SOUND_EXPLANATION),
                            answers_it_works_on_its_own())
@@ -6560,14 +6372,12 @@ def test_the_judge_reads_the_opening_whole_and_all_code_fix_did_after_it() -> No
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                a_hypothesis_with_evidence,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=a_model.conversations,
-                leads=lambda: [a_lead],
-                judge=a_judge_for(a_judge),
-                **a_repo.ports()
+                judge=a_judge_for(a_judge)
+            ).propose_fix(
+                a_hypothesis_with_evidence, DONT_CARE_INCIDENT,
+                **_asked_with(leads=lambda: [a_lead])
             )
         ) \
         .then(
@@ -6602,13 +6412,12 @@ def test_the_judge_reads_every_read_of_the_walk_in_the_order_it_was_made() -> No
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=a_model.conversations,
                 judge=a_judge_for(a_judge),
                 **a_repo.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -6630,7 +6439,6 @@ def test_the_judge_reads_every_lead_handed_before_the_submission_once_in_order()
                                      Weighing(standing=Standing.SUPPORTED, reason=some_reason))
     a_lead_after_the_read = _a_lead("the cache was flushed at five past")
     a_lead_after_the_submission = _a_lead("the shop's own page was slow at ten past")
-    a_repo = a_repository()
     a_model = a_model_that(says_only(DONT_CARE_WHAT_IT_SAID),
                            asks_to_read(SOME_PATH),
                            submits_a_fix_touching(SOME_PATH, explanation=SOME_SOUND_EXPLANATION),
@@ -6639,20 +6447,20 @@ def test_the_judge_reads_every_lead_handed_before_the_submission_once_in_order()
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=a_model.conversations,
-                leads=_a_thread_answering(
-                    [a_lead_at_the_opening],
-                    [a_lead_at_the_opening, a_lead_after_the_words],
-                    [a_lead_at_the_opening, a_lead_after_the_words, a_lead_after_the_read],
-                    [a_lead_at_the_opening, a_lead_after_the_words, a_lead_after_the_read,
-                     a_lead_after_the_submission]
-                ),
-                judge=a_judge_for(a_judge),
-                **a_repo.ports()
+                judge=a_judge_for(a_judge)
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(
+                    leads=_a_thread_answering(
+                        [a_lead_at_the_opening],
+                        [a_lead_at_the_opening, a_lead_after_the_words],
+                        [a_lead_at_the_opening, a_lead_after_the_words, a_lead_after_the_read],
+                        [a_lead_at_the_opening, a_lead_after_the_words, a_lead_after_the_read,
+                         a_lead_after_the_submission]
+                    )
+                )
             )
         ) \
         .then(
@@ -6680,7 +6488,6 @@ def test_the_judge_reads_every_lead_handed_before_the_submission_once_in_order()
 def test_the_judge_does_not_read_what_an_answer_nobody_asked_for_was_told() -> None:
     # Only the reads are in the record: what an answer to no question is told
     # is Argus's word, not something Code-Fix read - as the prototype measured.
-    a_repo = a_repository()
     a_model = a_model_that(answers_it_works_on_its_own(),
                            submits_a_fix_touching(SOME_PATH, explanation=SOME_SOUND_EXPLANATION),
                            answers_it_works_on_its_own())
@@ -6688,13 +6495,11 @@ def test_the_judge_does_not_read_what_an_answer_nobody_asked_for_was_told() -> N
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=a_model.conversations,
-                judge=a_judge_for(a_judge),
-                **a_repo.ports()
+                judge=a_judge_for(a_judge)
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -6726,9 +6531,7 @@ def test_the_judge_reads_a_file_withheld_as_the_model_was_told_it() -> None:
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
+            lambda: _a_code_fix(
                 **a_configuration(
                     max_tool_calls=a_generous_number_of_calls,
                     max_tokens=2 * a_costly_read + some_room_for_what_it_is_sent
@@ -6736,6 +6539,8 @@ def test_the_judge_reads_a_file_withheld_as_the_model_was_told_it() -> None:
                 conversations=a_model.conversations,
                 judge=a_judge_for(a_judge),
                 **a_repo.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -6752,20 +6557,17 @@ def test_the_judge_is_built_for_this_incident_and_what_records_its_calls() -> No
     # Its calls are this incident's spend, filed with the rest of the fix's.
     some_incident_id = "an-incident-being-fixed"
     a_recorder = create_autospec(Recorder, instance=True)
-    a_repo = a_repository()
     a_model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
     a_judge_for_the_incident = a_judge_for(a_judge_finding([]))
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                some_incident_id,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=a_model.conversations,
                 recorder=a_recorder,
-                judge=a_judge_for_the_incident,
-                **a_repo.ports()
+                judge=a_judge_for_the_incident
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, some_incident_id, **_asked_with()
             )
         ) \
         .then(
@@ -6792,14 +6594,13 @@ def test_a_submission_made_as_the_fix_stops_being_wanted_is_never_judged(
         ) \
         .when(
             attempting(
-                lambda: propose_fix(
-                    DONT_CARE_HYPOTHESIS,
-                    DONT_CARE_INCIDENT,
-                    **a_configuration(),
+                lambda: _a_code_fix(
                     conversations=a_model.conversations,
-                    still_wanted=_wanted_for(asks=1),
                     judge=a_judge_for(a_judge),
                     **a_repo.ports()
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                    **_asked_with(still_wanted=_wanted_for(asks=1))
                 )
             )
         ) \
@@ -6820,7 +6621,6 @@ def test_a_submission_its_judge_sends_back_is_logged_as_the_judge_s(
 ) -> None:
     # A line of its own, not the group check's: a reader of the log is told
     # which of the two sent the explanation back, as the model is.
-    a_repo = a_repository()
     a_model = a_model_that(
         submits_a_fix_touching(SOME_PATH, explanation=SOME_FLAGGED_EXPLANATION),
         submits_a_fix_touching(SOME_PATH, explanation=SOME_REWRITTEN_EXPLANATION),
@@ -6832,13 +6632,11 @@ def test_a_submission_its_judge_sends_back_is_logged_as_the_judge_s(
             calling(lambda: caplog.set_level(logging.INFO))
         ) \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=a_model.conversations,
-                judge=a_judge_for(a_judge_finding([SOME_FLAGGED_CLAIM])),
-                **a_repo.ports()
+                judge=a_judge_for(a_judge_finding([SOME_FLAGGED_CLAIM]))
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(
@@ -6863,13 +6661,12 @@ def test_a_submission_its_judge_ran_out_of_time_on_is_logged_as_a_warning(
 
     Scenario() \
         .when(
-            lambda: propose_fix(
-                DONT_CARE_HYPOTHESIS,
-                DONT_CARE_INCIDENT,
-                **a_configuration(),
+            lambda: _a_code_fix(
                 conversations=a_model.conversations,
                 judge=a_judge_for(a_judge_out_of_time()),
                 **a_repo.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
         .then(

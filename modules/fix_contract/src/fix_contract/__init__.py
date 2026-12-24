@@ -19,8 +19,6 @@ from fix_contract.fix import (
     FixClaimed,
     FixOutcome,
     ProposedFix,
-    claimed_as_asked,
-    nothing_claimed,
 )
 from fix_contract.pull_request import (
     NOTHING_RECORDED_AFTER_IT_WAS_OPENED,
@@ -37,7 +35,5 @@ __all__ = [
     "FixClaimed",
     "FixOutcome",
     "OpenedPullRequest",
-    "ProposedFix",
-    "claimed_as_asked",
-    "nothing_claimed"
+    "ProposedFix"
 ]

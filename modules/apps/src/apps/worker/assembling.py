@@ -535,22 +535,24 @@ def _the_fix(read: ReadTier,
              vendors: Vendors,
              models: Models) -> FixPorts:
     """Code-Fix over both tiers, and the claim its answer is kept in."""
+    # Both tiers, because proposing a fix is the one act that spans them: the
+    # repository is read from the process that cannot write, and the branch and
+    # the draft pull request come from the one that can (§13).
+    #
+    # Code-Fix's explanation is judged through the agents' provider, so its
+    # judge's answers sit in the incident's own series, in order, at the judges'
+    # model and effort.
+    code_fix = fixes_over(read, write, settings.fixes,
+                          conversations_through(models.agents), recorder,
+                          repository=settings.repository,
+                          model=vendors.model_settings.codefix_model,
+                          judge=explanation_judge_over(
+                              conversations_through(models.agents),
+                              model=vendors.model_settings.judge_model,
+                              effort=settings.postmortem.judge_effort))
+
     return FixPorts(
-        # Both tiers, because proposing a fix is the one act that spans them:
-        # the repository is read from the process that cannot write, and the
-        # branch and the draft pull request come from the one that can (§13).
-        #
-        # Code-Fix's explanation is judged through the agents' provider, so its
-        # judge's answers sit in the incident's own series, in order, at the
-        # judges' model and effort.
-        propose_fix=fixes_over(read, write, settings.fixes,
-                               conversations_through(models.agents), recorder,
-                               repository=settings.repository,
-                               model=vendors.model_settings.codefix_model,
-                               judge=explanation_judge_over(
-                                   conversations_through(models.agents),
-                                   model=vendors.model_settings.judge_model,
-                                   effort=settings.postmortem.judge_effort)),
+        propose_fix=code_fix.propose_fix,
         what_argus_did=records.what_argus_did,
         claimed_fix=records.claimed_fix,
         claim_fix=records.claim_fix,
