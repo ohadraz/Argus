@@ -99,13 +99,12 @@ as the module of that name where the package binds a function to it. A door
 nobody goes through is refused too, and so is a package with no entry in
 `docs/workspace-map.md`, and an entry whose package is gone.
 
-And it says, without refusing anything yet, what could take a lost run for a
-failure (spec §7.1). `RunLost` is a `BaseException`, so that a handler of
-failures lets it by; what is left is a handler written for it anywhere but in
-the worker, which alone answers it; one that catches everything and does not
-raise it again; and one that catches every failure inside a block holding a
-connection, where the refusal is still the driver's own error and an ordinary
-one. Said and not refused until a run of CI has shown what they find.
+And it holds that nothing takes a lost run for a failure (spec §7.1). `RunLost`
+is a `BaseException`, so that a handler of failures lets it by; what is left,
+and refused, is a handler written for it anywhere but in the worker, which
+alone answers it; one that catches everything and does not raise it again; and
+one that catches every failure inside a block holding a connection, where the
+refusal is still the driver's own error and an ordinary one.
 
 And it says, without refusing anything yet, what a caller can forget to hand
 over with nothing said: a parameter or a field that defaults to a function which
@@ -3587,12 +3586,10 @@ def _where_each_name_is_from(tree: ast.AST) -> dict[str, str]:
 
 
 def _nothing_takes_a_lost_run_for_a_failure() -> None:
-    """Says each place that could: a second catch of `RunLost`, a catch of
+    """Refuses each place that could: a second catch of `RunLost`, a catch of
     everything that keeps it, one of every failure where a connection is held,
-    and an allowance nothing needs any more.
-
-    Reported and never refused, until a run has shown what it finds: a gate
-    that fails the build lands only once it is known to pass.
+    and an allowance nothing needs any more. Every one of them is said before
+    the build fails.
     """
     modules = _the_shipped_modules()
     sources = {module: path.read_text(encoding="utf-8") for module, path in modules.items()}
@@ -3607,36 +3604,42 @@ def _nothing_takes_a_lost_run_for_a_failure() -> None:
 
     if caught:
         print(
-            f"report only - these catch `{RUN_LOST}`, which `{WHERE_A_LOST_RUN_IS_CAUGHT}` "
-            "alone answers:\n"
+            f"these catch `{RUN_LOST}`, which `{WHERE_A_LOST_RUN_IS_CAUGHT}` alone answers:\n"
             + "\n".join(where(module, line) for module, line in caught)
-            + "\nLet it by: it is no failure, and nothing is written after it."
+            + "\nLet it by: it is no failure, and nothing is written after it.",
+            file=sys.stderr
         )
 
     if kept:
         print(
-            "report only - these catch everything and do not raise it again:\n"
+            "these catch everything and do not raise it again:\n"
             + "\n".join(f"{where(module, line)} in {function or 'the module'}"
                         for module, line, function in kept)
             + "\nCatch `Exception`, end in a bare `raise`, or say in `HANDED_ON` in "
-              "scripts/guard_layering.py who raises it instead."
+              "scripts/guard_layering.py who raises it instead.",
+            file=sys.stderr
         )
 
     if stale:
         print(
-            "report only - these may keep what they catch, and catch everything no more:\n"
+            "these may keep what they catch, and catch everything no more:\n"
             + "\n".join(f"  {function}" for function in stale)
-            + "\nTake them out of `HANDED_ON` in scripts/guard_layering.py."
+            + "\nTake them out of `HANDED_ON` in scripts/guard_layering.py.",
+            file=sys.stderr
         )
 
     if holding:
         print(
-            "report only - these catch the database's refusal of a lost run as a failure, "
-            "inside a block that holds a connection:\n"
+            "these catch the database's refusal of a lost run as a failure, inside a block "
+            "that holds a connection:\n"
             + "\n".join(where(module, line) for module, line in holding)
             + "\nCatch it round the block, where it is already `RunLost`, or name the "
-              "failure that is meant."
+              "failure that is meant.",
+            file=sys.stderr
         )
+
+    if caught or kept or stale or holding:
+        sys.exit(1)
 
 
 def the_defaults_that_do_nothing(sources: Mapping[str, str]) -> list[tuple[str, int, str]]:
@@ -3897,10 +3900,10 @@ def main() -> None:
     two third parties alone, the walk reaches no unfenced store, only the walk
     admits, only the write tier writes, every root imports what its process
     installs, only a root reads the environment and every environment variable
-    is declared by one settings class alone, by a name it can work out - then
-    says, without refusing anything, each variable the configuration names and
-    no settings class declares, each place that could take a lost run for a
-    failure and each default that lets a caller forget what it should hand over
+    is declared by one settings class alone, by a name it can work out, and
+    nothing takes a lost run for a failure - then says, without refusing
+    anything, each variable the configuration names and no settings class
+    declares and each default that lets a caller forget what it should hand over
     - then checks every root asks for the clock first, and runs every contract.
 
     Those are checked before import-linter rather than after, because
@@ -3933,8 +3936,8 @@ def main() -> None:
     _every_root_imports_what_its_process_installs(whole)
     _only_a_root_reads_the_environment()
     _every_variable_is_declared_once()
-    _every_configured_variable_is_declared()
     _nothing_takes_a_lost_run_for_a_failure()
+    _every_configured_variable_is_declared()
     _nothing_needed_can_be_left_out()
     _every_root_reads_the_clock_first()
     # This repository's contracts by path: left to find its own, import-linter
