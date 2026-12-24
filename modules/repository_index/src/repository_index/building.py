@@ -26,6 +26,7 @@ from core.embedding import Embedder, Fits, collection_for
 from core.vector_store import VectorIndex
 from postgres import UnitOfWork
 from pydantic import Field
+from target_repository import TargetRepository
 
 from repository_index.indexing import Candidate, candidates_for, points_of
 from repository_index.recipe import built_with
@@ -120,7 +121,7 @@ class IndexSettings(DeclaredSettings):
 def index_repository(sha: str,
                      *,
                      settings: IndexSettings,
-                     service_source_paths: str,
+                     repository: TargetRepository,
                      work: UnitOfWork,
                      store: VectorIndex,
                      embed: Embedder,
@@ -128,10 +129,10 @@ def index_repository(sha: str,
                      code: CodeHostReads,
                      paths: list[str] | None = None) -> None:
     """Brings the index up to `sha`, for the whole repository or named paths,
-    and records it under the repository the code host reads and the recipe
-    `settings` build with over the directories `service_source_paths` names as
-    the service's. `store` is that recipe's collection; `embed` and
-    `fits` are the one model it names, its vectors and the window it reads.
+    and records it under the name of `repository` and the recipe `settings`
+    build with over the directories it names as the service's. `store` is that
+    recipe's collection; `embed` and `fits` are the one model it names, its
+    vectors and the window it reads.
 
     Raises whatever the code host raised. A repository that could not be
     fetched leaves the mark where it was, so the next pass finds the same work
@@ -141,10 +142,10 @@ def index_repository(sha: str,
     source = code.source_at(sha)
 
     for path in paths if paths is not None else _every_path_in(source, store):
-        _bring_one_file_up_to_date(path, source, settings, service_source_paths, store,
+        _bring_one_file_up_to_date(path, source, settings, repository.source_paths, store,
                                    embed, fits)
 
-    record_indexed(work, code.repository, sha, settings.recipe(service_source_paths))
+    record_indexed(work, repository.name, sha, settings.recipe(repository.source_paths))
 
 
 def _every_path_in(source: Mapping[str, str], store: VectorIndex) -> list[str]:

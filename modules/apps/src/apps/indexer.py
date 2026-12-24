@@ -22,10 +22,14 @@ from core.vector_store import VectorStoreUnavailable, VectorStoreUnreachable
 from postgres import DatabaseSettings, Pool, StoreUnavailable, open_pool
 from repository_index import IndexSettings, catch_up, index_repository
 from repository_index.records import get
-from target_repository import RepositorySettings
+from target_repository import PYTEST_COLLECTS, RepositorySettings, SuiteNaming
 from telemetry import start_telemetry
 
-from apps.adapters.code_host import CodeHostReadSettings, the_code_host_read
+from apps.adapters.code_host import (
+    CodeHostReadSettings,
+    the_code_host_read,
+    the_repository_named_in,
+)
 from apps.adapters.embedding import the_embedder_for, the_fit_check_for
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
 from apps.adapters.vector_index import VectorStoreSettings, the_index_of
@@ -74,7 +78,6 @@ def main(argv: list[str] | None = None) -> None:
 
     index_settings = IndexSettings()
     repository_settings = RepositorySettings()
-    service_source_paths = repository_settings.service_source_paths
 
     # Started before anything is decided, so that a process which decides to do
     # nothing says so in this run's logs as well as on the console.
@@ -94,8 +97,12 @@ def main(argv: list[str] | None = None) -> None:
         # The code host's reading side, built here and nowhere else in this
         # process - under the read credential alone, since building an index
         # changes a repository in no way.
-        code = the_code_host_read(CodeHostReadSettings())
-        repository = code.repository
+        code_host = CodeHostReadSettings()
+        code = the_code_host_read(code_host)
+        repository = repository_settings.the_repository(
+            name=the_repository_named_in(code_host),
+            suite_naming=SuiteNaming(PYTEST_COLLECTS)
+        )
         database = DatabaseSettings()
         model = index_settings.repository_index_embedding_model
         pause = index_settings.repository_index_interval_seconds
@@ -108,7 +115,7 @@ def main(argv: list[str] | None = None) -> None:
         # recipe, so it searches this one.
         with (
             the_index_of(VectorStoreSettings(),
-                         collection=index_settings.collection(service_source_paths)) as store,
+                         collection=index_settings.collection(repository.source_paths)) as store,
             the_pool_to_start_with(lambda: open_pool(database, holding=None),
                                    once=once, pause=pause) as pool
         ):
@@ -129,21 +136,22 @@ def main(argv: list[str] | None = None) -> None:
                 Never says to look again at once: a pass that caught up has left
                 nothing behind it.
                 """
-                built_with = index_settings.recipe(service_source_paths)
+                built_with = index_settings.recipe(repository.source_paths)
 
                 with pool.connection() as work:
                     catch_up(
-                        deployed_branch=repository_settings.deployed_branch,
+                        deployed_branch=repository.deployed_branch,
                         # A lambda rather than a `partial`: mypy checks the call a
                         # lambda makes, and says nothing of a `partial` that leaves
                         # an argument out.
-                        recorded=lambda: get(work, repository=repository, built_with=built_with),
+                        recorded=lambda: get(work, repository=repository.name,
+                                             built_with=built_with),
                         head_of=code.head_of,
                         changed_between=code.paths_changed_between,
                         index=lambda sha, paths: index_repository(
                             sha,
                             settings=index_settings,
-                            service_source_paths=service_source_paths,
+                            repository=repository,
                             work=work,
                             store=store,
                             embed=embed,
@@ -155,7 +163,8 @@ def main(argv: list[str] | None = None) -> None:
 
                 return False
 
-            logger.info("index catch-up started", extra={"repository": repository, "once": once})
+            logger.info("index catch-up started",
+                        extra={"repository": repository.name, "once": once})
 
             if once:
                 catch_up_once()

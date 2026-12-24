@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from typing import Final, Protocol
 
 from push_source import PushSource
-from target_repository import CodeSearch, RepositorySettings
+from target_repository import CodeSearch, TargetRepository
 
 logger = logging.getLogger(__name__)
 
@@ -38,9 +38,9 @@ BRANCH_REF_PREFIX: Final = "refs/heads/"
 
 @dataclass(frozen=True)
 class WatchedRepository:
-    """What this endpoint watches: the repository, `owner/name`, as the push
-    source's settings name it, and the target repository's settings - the branch
-    that is deployed, and whether this deployment keeps an index for a push to
+    """What this endpoint watches: the repository - its name, as its host's
+    pushes name it, and the branch that is deployed - and the ways this
+    deployment searches code, which say whether it keeps an index for a push to
     be news to.
 
     Neither is this endpoint's to declare, so both are handed over as their
@@ -57,8 +57,8 @@ class WatchedRepository:
     for.
     """
 
-    repository: str
-    target: RepositorySettings
+    repository: TargetRepository
+    code_search: CodeSearch
 
 
 class Watermark(Protocol):
@@ -95,7 +95,7 @@ def receive_push(body: bytes,
     """
     push = source.parse_delivery(body, headers)
 
-    if push is None or watched.target.code_search is CodeSearch.GREP:
+    if push is None or watched.code_search is CodeSearch.GREP:
         return None
 
     if not _is_the_deployed_branch(push.ref, watched):
@@ -104,7 +104,7 @@ def receive_push(body: bytes,
     if not _is_the_indexed_repository(push.repository, watched):
         return None
 
-    record_pushed(watched.repository, push.after)
+    record_pushed(watched.repository.name, push.after)
 
     logger.info("push recorded", extra={"repository": push.repository, "sha": push.after})
 
@@ -118,7 +118,7 @@ def _is_the_deployed_branch(ref: str, watched: WatchedRepository) -> bool:
     recorded it would have the index chase a commit running nowhere while
     reporting itself current.
     """
-    return ref == f"{BRANCH_REF_PREFIX}{watched.target.deployed_branch}"
+    return ref == f"{BRANCH_REF_PREFIX}{watched.repository.deployed_branch}"
 
 
 def _is_the_indexed_repository(repository: str, watched: WatchedRepository) -> bool:
@@ -128,7 +128,7 @@ def _is_the_indexed_repository(repository: str, watched: WatchedRepository) -> b
     recorded nowhere, so it is said: it would otherwise look exactly like one
     that works.
     """
-    if repository != watched.repository:
+    if repository != watched.repository.name:
         logger.warning("push for another repository", extra={"repository": repository})
         return False
 

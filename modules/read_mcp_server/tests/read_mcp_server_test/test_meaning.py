@@ -21,7 +21,6 @@ from typing import Any
 from unittest.mock import create_autospec
 
 import pytest
-from argus_testkit import as_handed
 from argus_testkit.assertions import Assertion, all_of, an_error_was_raised
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting
@@ -41,7 +40,7 @@ from read_mcp_server.meaning import (
     the_index_notice,
 )
 from repository_index import Chunk, Found
-from target_repository import RepositorySettings
+from target_repository import PYTEST_COLLECTS, SuiteNaming, TargetRepository
 
 THE_COMMIT_DEPLOYED = "77296acf1d2b4e5a6c7d8e9f0a1b2c3d4e5f6a7b"
 AN_EARLIER_COMMIT = "3f1b9d2c8a7e6f5d4c3b2a1908f7e6d5c4b3a291"
@@ -89,7 +88,7 @@ def test_a_description_comes_back_as_the_passages_nearest_it() -> None:
             lambda: search_repository_by_meaning(
                 "divides by a count that can be zero",
                 ref=THE_COMMIT_DEPLOYED,
-                settings=some_settings(),
+                repository=a_repository(),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
                 head_of=a_head_nobody_asks_for(),
@@ -125,7 +124,7 @@ def test_a_passage_of_a_definition_is_located_by_its_name_as_well_as_its_lines()
             lambda: search_repository_by_meaning(
                 DONT_CARE_DESCRIPTION,
                 ref=THE_COMMIT_DEPLOYED,
-                settings=some_settings(),
+                repository=a_repository(),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
                 head_of=a_head_nobody_asks_for(),
@@ -157,7 +156,7 @@ def test_the_nearest_passage_is_answered_first() -> None:
             lambda: search_repository_by_meaning(
                 DONT_CARE_DESCRIPTION,
                 ref=THE_COMMIT_DEPLOYED,
-                settings=some_settings(),
+                repository=a_repository(),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
                 head_of=a_head_nobody_asks_for(),
@@ -181,7 +180,7 @@ def test_what_is_searched_for_is_the_description_that_was_asked_about() -> None:
             lambda: search_repository_by_meaning(
                 "divides by a count that can be zero",
                 ref=THE_COMMIT_DEPLOYED,
-                settings=some_settings(),
+                repository=a_repository(),
                 embed=embed,
                 find=index,
                 head_of=a_head_nobody_asks_for(),
@@ -211,7 +210,7 @@ def test_nothing_further_off_than_near_enough_is_asked_for() -> None:
             lambda: search_repository_by_meaning(
                 DONT_CARE_DESCRIPTION,
                 ref=THE_COMMIT_DEPLOYED,
-                settings=some_settings(),
+                repository=a_repository(),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
                 head_of=a_head_nobody_asks_for(),
@@ -232,7 +231,7 @@ def test_nothing_near_enough_is_an_answer_rather_than_a_failure() -> None:
             lambda: search_repository_by_meaning(
                 DONT_CARE_DESCRIPTION,
                 ref=THE_COMMIT_DEPLOYED,
-                settings=some_settings(),
+                repository=a_repository(),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=an_index_holding(),
                 head_of=a_head_nobody_asks_for(),
@@ -264,7 +263,7 @@ def test_a_store_that_could_not_be_asked_is_not_answered_as_nothing_found(
                 lambda: search_repository_by_meaning(
                     DONT_CARE_DESCRIPTION,
                     ref=THE_COMMIT_DEPLOYED,
-                    settings=some_settings(),
+                    repository=a_repository(),
                     embed=an_embedder_answering(SOME_VECTOR),
                     find=index,
                     head_of=a_head_nobody_asks_for(),
@@ -289,7 +288,7 @@ def test_a_query_the_store_refused_is_not_said_as_a_store_out_of_reach() -> None
                 lambda: search_repository_by_meaning(
                     DONT_CARE_DESCRIPTION,
                     ref=THE_COMMIT_DEPLOYED,
-                    settings=some_settings(),
+                    repository=a_repository(),
                     embed=an_embedder_answering(SOME_VECTOR),
                     find=index,
                     head_of=a_head_nobody_asks_for(),
@@ -319,7 +318,7 @@ def test_only_the_service_s_own_source_is_asked_for() -> None:
             lambda: search_repository_by_meaning(
                 DONT_CARE_DESCRIPTION,
                 ref=THE_COMMIT_DEPLOYED,
-                settings=some_settings(source_paths=the_service_lives_in),
+                repository=a_repository(source_paths=the_service_lives_in),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
                 head_of=a_head_nobody_asks_for(),
@@ -345,7 +344,7 @@ def test_an_index_behind_the_commit_asked_about_says_so_before_it_answers() -> N
             lambda: search_repository_by_meaning(
                 DONT_CARE_DESCRIPTION,
                 ref=THE_COMMIT_DEPLOYED,
-                settings=some_settings(),
+                repository=a_repository(),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
                 head_of=a_head_nobody_asks_for(),
@@ -377,7 +376,7 @@ def test_an_index_describing_the_commit_asked_about_adds_nothing_to_its_answer()
             lambda: search_repository_by_meaning(
                 DONT_CARE_DESCRIPTION,
                 ref=THE_COMMIT_DEPLOYED,
-                settings=some_settings(),
+                repository=a_repository(),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
                 head_of=a_head_nobody_asks_for(),
@@ -404,7 +403,7 @@ def test_a_branch_at_the_commit_indexed_adds_nothing_to_its_answer() -> None:
             lambda: search_repository_by_meaning(
                 DONT_CARE_DESCRIPTION,
                 ref=THE_BRANCH_DEPLOYED,
-                settings=some_settings(),
+                repository=a_repository(),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
                 head_of=a_branch_at(THE_COMMIT_DEPLOYED),
@@ -428,7 +427,7 @@ def test_a_branch_ahead_of_the_index_names_the_commit_it_is_at() -> None:
             lambda: search_repository_by_meaning(
                 DONT_CARE_DESCRIPTION,
                 ref=THE_BRANCH_DEPLOYED,
-                settings=some_settings(),
+                repository=a_repository(),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
                 head_of=a_branch_at(THE_COMMIT_DEPLOYED),
@@ -450,7 +449,7 @@ def test_a_commit_asked_about_is_not_looked_up_as_a_branch() -> None:
             lambda: search_repository_by_meaning(
                 DONT_CARE_DESCRIPTION,
                 ref=THE_COMMIT_DEPLOYED,
-                settings=some_settings(),
+                repository=a_repository(),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=an_index_holding(),
                 head_of=head_of,
@@ -476,7 +475,7 @@ def test_a_branch_that_could_not_be_looked_up_still_answers_and_says_so() -> Non
             lambda: search_repository_by_meaning(
                 DONT_CARE_DESCRIPTION,
                 ref=THE_BRANCH_DEPLOYED,
-                settings=some_settings(),
+                repository=a_repository(),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
                 head_of=a_branch_nobody_can_look_up(),
@@ -502,7 +501,7 @@ def test_an_index_that_was_never_built_says_so_rather_than_finding_nothing() -> 
             lambda: search_repository_by_meaning(
                 DONT_CARE_DESCRIPTION,
                 ref=THE_COMMIT_DEPLOYED,
-                settings=some_settings(),
+                repository=a_repository(),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=an_index_holding(),
                 head_of=a_head_nobody_asks_for(),
@@ -639,7 +638,7 @@ def test_an_index_behind_the_commit_asked_about_is_logged_as_a_warning(
             lambda: search_repository_by_meaning(
                 DONT_CARE_DESCRIPTION,
                 ref=THE_COMMIT_DEPLOYED,
-                settings=some_settings(),
+                repository=a_repository(),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
                 head_of=a_head_nobody_asks_for(),
@@ -926,8 +925,11 @@ def an_embedder_answering(vector: list[float]) -> Any:
     return create_autospec(Embedder, instance=True, return_value=[vector])
 
 
-def some_settings(source_paths: str = "") -> RepositorySettings:
-    """The repository's settings, which this tool shares with substring
+def a_repository(source_paths: str = "") -> TargetRepository:
+    """The repository searched, which this tool shares with substring
     search - so a file one channel will not answer from is a file the other
     will not either."""
-    return as_handed(RepositorySettings)(service_source_paths=source_paths)
+    return TargetRepository(name="dont-care/repository",
+                            deployed_branch="dont-care-branch",
+                            source_paths=source_paths,
+                            suite_naming=SuiteNaming(PYTEST_COLLECTS))

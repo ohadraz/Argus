@@ -13,7 +13,6 @@ from typing import Any
 from unittest.mock import create_autospec
 
 import pytest
-from argus_testkit import as_handed
 from argus_testkit.assertions import Assertion, all_of, an_error_was_raised, the_answer_was
 from argus_testkit.scenario import Scenario, attempting
 from code_host import CodeHostReads, RepositoryUnreadable
@@ -24,8 +23,9 @@ from read_mcp_server.repository import (
     read_code_outside_the_patch,
     search_repository,
 )
-from target_repository import PYTEST_COLLECTS, RepositorySettings, SuiteNaming
+from target_repository import PYTEST_COLLECTS, SuiteNaming, TargetRepository
 
+PYTEST_S_NAMING = SuiteNaming(PYTEST_COLLECTS)
 DONT_CARE_REF = "main"
 
 
@@ -36,7 +36,7 @@ def test_the_files_of_a_repository_are_listed_from_the_ref_asked_about() -> None
 
     Scenario() \
         .when(
-            lambda: list_repository_files(some_ref, some_settings(), code=code)
+            lambda: list_repository_files(some_ref, a_repository(), code=code)
         ) \
         .then(
             all_of(
@@ -67,7 +67,7 @@ def test_only_the_service_s_own_source_is_listed() -> None:
     Scenario() \
         .when(
             lambda: list_repository_files(
-                DONT_CARE_REF, some_settings(source_paths="src/io_shop"), code=code
+                DONT_CARE_REF, a_repository(source_paths="src/io_shop"), code=code
             )
         ) \
         .then(_the_files_listed_are(["src/io_shop/spend_summary.py"]))
@@ -83,7 +83,7 @@ def test_a_deployment_that_scopes_nothing_sees_the_whole_repository() -> None:
     Scenario() \
         .when(
             lambda: list_repository_files(
-                DONT_CARE_REF, some_settings(source_paths=""), code=code
+                DONT_CARE_REF, a_repository(source_paths=""), code=code
             )
         ) \
         .then(_the_files_listed_are(
@@ -100,7 +100,7 @@ def test_a_listing_the_code_host_refused_is_refused_rather_than_empty() -> None:
     Scenario() \
         .when(
             attempting(
-                lambda: list_repository_files(DONT_CARE_REF, some_settings(), code=code)
+                lambda: list_repository_files(DONT_CARE_REF, a_repository(), code=code)
             )
         ) \
         .then(an_error_was_raised(RepositoryUnreadable))
@@ -120,7 +120,7 @@ def test_the_source_is_searched_for_what_the_investigation_named() -> None:
 
     Scenario() \
         .when(
-            lambda: search_repository(the_flag, DONT_CARE_REF, some_settings(), code=code)
+            lambda: search_repository(the_flag, DONT_CARE_REF, a_repository(), code=code)
         ) \
         .then(
             all_of(
@@ -141,7 +141,7 @@ def test_a_hit_says_where_in_the_file_it_is() -> None:
 
     Scenario() \
         .when(
-            lambda: search_repository("the flag is here", DONT_CARE_REF, some_settings(),
+            lambda: search_repository("the flag is here", DONT_CARE_REF, a_repository(),
                                       code=code)
         ) \
         .then(_a_hit_reads("src/io_shop/spend_summary.py:3: the flag is here"))
@@ -157,7 +157,7 @@ def test_a_search_that_matches_nothing_is_an_answer_and_not_a_failure() -> None:
     Scenario() \
         .when(
             lambda: search_repository("a string that is not there", DONT_CARE_REF,
-                                      some_settings(), code=code)
+                                      a_repository(), code=code)
         ) \
         .then(_exactly_these_files_matched([]))
 
@@ -174,7 +174,7 @@ def test_a_repository_that_could_not_be_fetched_is_refused_rather_than_empty() -
     Scenario() \
         .when(
             attempting(
-                lambda: search_repository("dont care", DONT_CARE_REF, some_settings(),
+                lambda: search_repository("dont care", DONT_CARE_REF, a_repository(),
                                           code=code)
             )
         ) \
@@ -196,7 +196,7 @@ def test_a_search_answers_only_from_the_service_s_own_source() -> None:
             lambda: search_repository(
                 "the flag",
                 DONT_CARE_REF,
-                some_settings(source_paths="src/io_shop"),
+                a_repository(source_paths="src/io_shop"),
                 code=code
             )
         ) \
@@ -209,7 +209,7 @@ def test_the_code_outside_a_patch_is_read_off_the_services_own_source_at_the_ref
     # the reason a search does not answer from it.
     some_ref = "main"
     some_patch = {"src/io_shop/purchase_ledger.py": "def record(account): ...\n"}
-    some_naming = SuiteNaming(PYTEST_COLLECTS)
+    some_naming = SuiteNaming(("check_*.py",))
     some_service_source = {"src/io_shop/spend_summary.py": "def average(account): ...\n"}
     some_answer = CodeOutsideThePatch(
         uses=[CodeUse(name="month", path="src/io_shop/spend_summary.py", line=1,
@@ -226,9 +226,8 @@ def test_the_code_outside_a_patch_is_read_off_the_services_own_source_at_the_ref
             lambda: read_code_outside_the_patch(
                 some_patch,
                 some_ref,
-                some_settings(source_paths="src/io_shop"),
+                a_repository(source_paths="src/io_shop", suite_naming=some_naming),
                 code=code,
-                suite_naming=some_naming,
                 analyse=analyse
             )
         ) \
@@ -246,16 +245,14 @@ def test_the_code_outside_a_patch_that_could_not_be_read_is_refused_rather_than_
     # No uses because none exist and no uses because nothing was read are
     # opposite facts, and the silent one tells Code-Fix nothing outside its
     # patch depends on what it changed.
-    dont_care_naming = SuiteNaming(PYTEST_COLLECTS)
     code = create_autospec(CodeHostReads, instance=True)
     code.source_at.side_effect = RepositoryUnreadable("no route to host")
 
     Scenario() \
         .when(
             attempting(
-                lambda: read_code_outside_the_patch({}, DONT_CARE_REF, some_settings(),
-                                                    code=code,
-                                                    suite_naming=dont_care_naming)
+                lambda: read_code_outside_the_patch({}, DONT_CARE_REF, a_repository(),
+                                                    code=code)
             )
         ) \
         .then(an_error_was_raised(RepositoryUnreadable))
@@ -348,14 +345,18 @@ def _the_files_listed_are(paths: list[str]) -> Assertion[Any]:
     return assertion
 
 
-def some_settings(source_paths: str = "") -> RepositorySettings:
-    """The settings this tier scopes source under.
+def a_repository(source_paths: str = "",
+                 suite_naming: SuiteNaming = PYTEST_S_NAMING) -> TargetRepository:
+    """The repository this tier reads, and the scope it reads it under.
 
     `source_paths` says which directories hold the service itself. Empty is the
     whole repository, which is right whenever the repository is nothing but the
     service.
     """
-    return as_handed(RepositorySettings)(service_source_paths=source_paths)
+    return TargetRepository(name="dont-care/repository",
+                            deployed_branch="dont-care-branch",
+                            source_paths=source_paths,
+                            suite_naming=suite_naming)
 
 
 def a_code_host_listing(*paths: str) -> Any:

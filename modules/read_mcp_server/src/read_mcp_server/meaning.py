@@ -37,7 +37,7 @@ from core.vector_store import (
 )
 from postgres import Connections
 from repository_index import Found, Freshness, nearest, records
-from target_repository import RepositorySettings
+from target_repository import TargetRepository
 
 logger = logging.getLogger(__name__)
 
@@ -215,7 +215,7 @@ def the_commit_indexed_for(repository: str,
 def search_repository_by_meaning(description: str,
                                  ref: str,
                                  *,
-                                 settings: RepositorySettings,
+                                 repository: TargetRepository,
                                  embed: Embedder,
                                  find: NearestPassages,
                                  head_of: HeadOf,
@@ -243,7 +243,7 @@ def search_repository_by_meaning(description: str,
     passages = [
         _located(found)
         for found in _the_nearest_to(description, embed, find,
-                                     source_paths=settings.service_source_paths)
+                                     source_paths=repository.source_paths)
     ]
     notice = the_index_notice(ref=ref, head_of=head_of, indexed_sha=indexed_sha)
 

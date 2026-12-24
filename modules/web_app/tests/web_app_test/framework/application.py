@@ -13,9 +13,8 @@ from __future__ import annotations
 
 from typing import Final
 
-from argus_testkit import as_handed
 from postgres import DatabaseSettings
-from target_repository import RepositorySettings
+from target_repository import PYTEST_COLLECTS, CodeSearch, SuiteNaming, TargetRepository
 from web_app.app import an_app
 from web_app.pushes import WatchedRepository
 
@@ -30,7 +29,13 @@ SOME_REPOSITORY: Final = "some-owner/some-repository"
 
 app = an_app(
     database=DatabaseSettings(),
-    watched=WatchedRepository(repository=SOME_REPOSITORY, target=as_handed(RepositorySettings)()),
+    watched=WatchedRepository(
+        repository=TargetRepository(name=SOME_REPOSITORY,
+                                    deployed_branch="dont-care-branch",
+                                    source_paths="",
+                                    suite_naming=SuiteNaming(PYTEST_COLLECTS)),
+        code_search=CodeSearch.BOTH
+    ),
     alert_sources={SOME_SENDER: AlertsAsArgusWritesThem()},
     the_unnamed_senders_name=SOME_SENDER,
     push_sources={},

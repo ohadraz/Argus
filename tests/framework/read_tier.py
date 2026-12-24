@@ -36,7 +36,7 @@ from read_mcp_client import offered
 from read_mcp_server import build_server
 from repository_index import IndexSettings
 from service_register import ServiceRegister
-from target_repository import PYTEST_COLLECTS, CodeSearch, RepositorySettings, SuiteNaming
+from target_repository import PYTEST_COLLECTS, CodeSearch, SuiteNaming, TargetRepository
 
 SEARCHING_BY_GREP_ALONE = CodeSearch.GREP
 
@@ -86,8 +86,11 @@ def _a_read_tier(mode: CodeSearch) -> MCPServer:
         create_autospec(DeploymentPlatformReads, instance=True),
         create_autospec(CodeHostReads, instance=True),
         create_autospec(ServiceRegister, instance=True),
-        as_handed(RepositorySettings)(service_source_paths=DONT_CARE_SCOPE, code_search=mode),
-        SuiteNaming(PYTEST_COLLECTS),
+        TargetRepository(name="dont-care/repository",
+                         deployed_branch="dont-care-branch",
+                         source_paths=DONT_CARE_SCOPE,
+                         suite_naming=SuiteNaming(PYTEST_COLLECTS)),
+        mode,
         as_handed(IndexSettings)(repository_index_collection=DONT_CARE_COLLECTION,
                                  repository_index_embedding_model=DONT_CARE_EMBEDDING_MODEL,
                                  repository_index_max_lines=DONT_CARE_MAX_LINES,

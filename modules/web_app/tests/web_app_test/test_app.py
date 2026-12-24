@@ -31,7 +31,7 @@ from jinja2 import UndefinedError
 from postgres import Connections, DatabaseSettings, connect_from_env
 from postgres.driver import driver_of
 from push_source import PushSource
-from target_repository import CodeSearch, RepositorySettings
+from target_repository import PYTEST_COLLECTS, CodeSearch, SuiteNaming, TargetRepository
 from web_app.app import a_moment_of, an_app, templates
 from web_app.pushes import WatchedRepository
 
@@ -42,9 +42,11 @@ SOME_OTHER_SENDER = "some-other-sender"
 
 DONT_CARE_DATABASE = as_handed(DatabaseSettings)(database_host="dont-care")
 DONT_CARE_WATCHED = WatchedRepository(
-    repository="dont-care/repository",
-    target=as_handed(RepositorySettings)(deployed_branch="dont-care-branch",
-                                         code_search=CodeSearch.BOTH)
+    repository=TargetRepository(name="dont-care/repository",
+                                deployed_branch="dont-care-branch",
+                                source_paths="",
+                                suite_naming=SuiteNaming(PYTEST_COLLECTS)),
+    code_search=CodeSearch.BOTH
 )
 
 # What `SHOW transaction_isolation` and `SHOW transaction_read_only` answer

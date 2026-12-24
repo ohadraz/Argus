@@ -23,7 +23,7 @@ from core import TelemetrySettings, the_clock
 from fastapi import FastAPI
 from postgres import DatabaseSettings, require_schema_at
 from push_source.github import GitHubPushes, GitHubPushSettings
-from target_repository import RepositorySettings
+from target_repository import PYTEST_COLLECTS, RepositorySettings, SuiteNaming
 from telemetry import start_telemetry
 from web_app import WatchedRepository, an_app
 
@@ -72,8 +72,11 @@ def the_app_for(target: RepositorySettings,
 
     return an_app(
         database=database,
-        watched=WatchedRepository(repository=the_repository_named_in(repository),
-                                  target=target),
+        watched=WatchedRepository(
+            repository=target.the_repository(name=the_repository_named_in(repository),
+                                             suite_naming=SuiteNaming(PYTEST_COLLECTS)),
+            code_search=target.code_search
+        ),
         alert_sources={GRAFANA_ALERTS: GrafanaAlerts()},
         the_unnamed_senders_name=GRAFANA_ALERTS,
         push_sources={GITHUB_PUSHES: GitHubPushes(pushes.github_webhook_secret)},

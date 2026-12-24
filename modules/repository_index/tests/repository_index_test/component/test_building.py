@@ -35,6 +35,7 @@ from repository_index.building import index_repository
 from repository_index.chunking import Chunk
 from repository_index.records import get
 from repository_index.store import chunks_held_for, ids_held_for
+from target_repository import PYTEST_COLLECTS, SuiteNaming, TargetRepository
 from vector_store_qdrant.indexing import QdrantIndex
 
 from repository_index_test.framework.builders import (
@@ -270,7 +271,10 @@ def _indexed(store: QdrantIndex,
     index_repository(
         sha,
         settings=some_build_settings(),
-        service_source_paths=SOME_DIRECTORY,
+        repository=TargetRepository(name=SOME_REPOSITORY,
+                                    deployed_branch="dont-care-branch",
+                                    source_paths=SOME_DIRECTORY,
+                                    suite_naming=SuiteNaming(PYTEST_COLLECTS)),
         work=records,
         store=store,
         embed=embed or _an_embedder(),
@@ -300,10 +304,9 @@ def _indexed_then_held(store: QdrantIndex,
 
 
 def _a_code_host_whose_source_is(files: dict[str, str], *, unreadable: bool) -> Any:
-    """The code host's reads port, for `SOME_REPOSITORY`, answering the whole
-    source with `files` - or refusing to."""
+    """The code host's reads port, answering the whole source with `files` - or
+    refusing to."""
     code = create_autospec(CodeHostReads, instance=True)
-    code.repository = SOME_REPOSITORY
 
     if unreadable:
         code.source_at.side_effect = RepositoryUnreadable("no route to host")

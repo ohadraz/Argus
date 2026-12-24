@@ -29,7 +29,11 @@ from service_register.target_service import TargetServiceRegister, TargetService
 from target_repository import PYTEST_COLLECTS, RepositorySettings, SuiteNaming
 from telemetry import start_telemetry
 
-from apps.adapters.code_host import CodeHostReadSettings, the_code_host_read
+from apps.adapters.code_host import (
+    CodeHostReadSettings,
+    the_code_host_read,
+    the_repository_named_in,
+)
 from apps.adapters.embedding import the_embedder_for
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
 from apps.adapters.vector_search import VectorStoreSettings, a_search_opened_on_first_use
@@ -72,7 +76,7 @@ def main() -> None:
     """
 
     the_clock()
-    repository = RepositorySettings()
+    repository_settings = RepositorySettings()
     database = DatabaseSettings()
 
     with (
@@ -82,6 +86,11 @@ def main() -> None:
                                   pause=BETWEEN_ASKS) as pool
     ):
         index = IndexSettings()
+        code_host = CodeHostReadSettings()
+        repository = repository_settings.the_repository(
+            name=the_repository_named_in(code_host),
+            suite_naming=SuiteNaming(PYTEST_COLLECTS)
+        )
 
         build_server(
             ReadMcpEndpoint(),
@@ -103,15 +112,14 @@ def main() -> None:
             # The code host's reading side, built here for the same reason -
             # holding the read credential alone, since its settings have nowhere
             # to put the one that pushes.
-            the_code_host_read(CodeHostReadSettings()),
+            the_code_host_read(code_host),
             # The service register's adapter, built here for the same reason and
             # handed on as its port - holding no credential, since a register of
             # what calls what has none to give.
             TargetServiceRegister(TargetServiceRegisterSettings()),
-            # The repository the tier reads, and which ways of searching it.
+            # The repository the tier reads, and which ways its code is searched.
             repository,
-            # What its test files are named by.
-            SuiteNaming(PYTEST_COLLECTS),
+            repository_settings.code_search,
             index,
             # The store's reading side, handed on as the port, which can only
             # search. It opens on first use, so a tier that never searches by
@@ -120,7 +128,7 @@ def main() -> None:
             # with, which the catch-up loop works out from the same settings.
             a_search_opened_on_first_use(
                 VectorStoreSettings(),
-                collection=index.collection(repository.service_source_paths)
+                collection=index.collection(repository.source_paths)
             ),
             # The model a question is embedded with, handed on as the port - the
             # one the index was built with. It loads on first use, so a tier that

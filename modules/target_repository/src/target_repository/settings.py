@@ -4,6 +4,8 @@ from core import DeclaredSettings
 from pydantic import Field
 
 from target_repository.code_search import CodeSearch
+from target_repository.repository import TargetRepository
+from target_repository.suite_naming import SuiteNaming
 
 
 class RepositorySettings(DeclaredSettings):
@@ -53,3 +55,12 @@ class RepositorySettings(DeclaredSettings):
         """Whether this deployment keeps an index and offers a search by
         meaning - `meaning` or `both`."""
         return self.code_search is not CodeSearch.GREP
+
+    def the_repository(self, *, name: str, suite_naming: SuiteNaming) -> TargetRepository:
+        """The repository these settings describe. `name` is its host's adapter's
+        to declare and `suite_naming` the root's to choose, so both are handed
+        over."""
+        return TargetRepository(name=name,
+                                deployed_branch=self.deployed_branch,
+                                source_paths=self.service_source_paths,
+                                suite_naming=suite_naming)

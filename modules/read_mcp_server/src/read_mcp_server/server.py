@@ -43,7 +43,7 @@ from postgres import Connections
 from pydantic import Field
 from repository_index import IndexSettings
 from service_register import RegistryUnavailable, ServiceRegister
-from target_repository import RepositorySettings, SuiteNaming
+from target_repository import CodeSearch, TargetRepository
 
 from read_mcp_server import (
     alert_rules,
@@ -89,8 +89,8 @@ def build_server(endpoint: ReadMcpEndpoint,
                  platform: DeploymentPlatformReads,
                  code: CodeHostReads,
                  register: ServiceRegister,
-                 repository_settings: RepositorySettings,
-                 suite_naming: SuiteNaming,
+                 target: TargetRepository,
+                 code_search: CodeSearch,
                  index_settings: IndexSettings,
                  passages: VectorSearch,
                  embed: Embedder,
@@ -122,22 +122,21 @@ def build_server(endpoint: ReadMcpEndpoint,
 
     _register_telemetry(mcp, retrieval_settings, logs, metrics, flags,
                         platform, code, rules)
-    _register_repository(mcp, repository_settings, platform, code)
-    _register_rollouts_and_code(mcp, platform, code, repository_settings, suite_naming,
-                                rules, classify, register)
+    _register_repository(mcp, target, platform, code)
+    _register_rollouts_and_code(mcp, platform, code, target, rules, classify, register)
 
     # Everything below this line exists only where the deployment keeps an
     # index. Not a tool that answers "no" when asked: a tool that is offered
     # will be called, and one backed by an index nobody builds answers nothing
     # for every description - which a model reads as a fact about the code.
     # Skipping the registration also skips the store client and the model.
-    if not repository_settings.searches_by_meaning:
+    if code_search is CodeSearch.GREP:
         logger.info("search by meaning not offered",
-                    extra={"code_search": repository_settings.code_search})
+                    extra={"code_search": code_search})
 
         return mcp
 
-    _register_meaning(mcp, index_settings, repository_settings, passages, embed, code,
+    _register_meaning(mcp, index_settings, target, passages, embed, code,
                       connections)
 
     return mcp
@@ -287,7 +286,7 @@ def _register_telemetry(mcp: TracedMCPServer,
 
 
 def _register_repository(mcp: TracedMCPServer,
-                         repository_settings: RepositorySettings,
+                         target: TargetRepository,
                          platform: DeploymentPlatformReads,
                          code: CodeHostReads) -> None:
     """Registers the tools that read the service's source: searched, listed,
@@ -304,7 +303,7 @@ def _register_repository(mcp: TracedMCPServer,
         "no matches" and "could not look" must not arrive looking alike. What a
         model is told of it is `descriptions.SEARCH_REPOSITORY`. The behavior
         lives in `repository.search_repository`; this is registration only."""
-        return repository.search_repository(query, ref, repository_settings, code=code)
+        return repository.search_repository(query, ref, target, code=code)
 
     @mcp.tool(description=descriptions.LIST_REPOSITORY_FILES)
     def list_repository_files(
@@ -319,7 +318,7 @@ def _register_repository(mcp: TracedMCPServer,
         is told of it is `descriptions.LIST_REPOSITORY_FILES`. The behavior
         lives in `repository.list_repository_files`; this is registration
         only."""
-        return repository.list_repository_files(ref, repository_settings, code=code)
+        return repository.list_repository_files(ref, target, code=code)
 
     @mcp.tool(description=descriptions.READ_REPOSITORY_FILE)
     def read_repository_file(
@@ -367,8 +366,7 @@ def _register_repository(mcp: TracedMCPServer,
 def _register_rollouts_and_code(mcp: TracedMCPServer,
                                 platform: DeploymentPlatformReads,
                                 code: CodeHostReads,
-                                repository_settings: RepositorySettings,
-                                suite_naming: SuiteNaming,
+                                target: TargetRepository,
                                 rules: AlertingPlatform,
                                 classify: SeriesClassifier,
                                 register: ServiceRegister) -> None:
@@ -415,8 +413,7 @@ def _register_rollouts_and_code(mcp: TracedMCPServer,
         read raises rather than answering that nothing uses what changed. The
         behavior lives in `repository.read_code_outside_the_patch`; this is
         registration only."""
-        return repository.read_code_outside_the_patch(files, ref, repository_settings,
-                                                      code=code, suite_naming=suite_naming)
+        return repository.read_code_outside_the_patch(files, ref, target, code=code)
 
     @mcp.tool()
     def get_alert_rule(rule: str) -> AlertRuleStanding:
@@ -525,7 +522,7 @@ def _register_rollouts_and_code(mcp: TracedMCPServer,
 
 def _register_meaning(mcp: TracedMCPServer,
                       index_settings: IndexSettings,
-                      repository_settings: RepositorySettings,
+                      target: TargetRepository,
                       passages: VectorSearch,
                       embed: Embedder,
                       code: CodeHostReads,
@@ -538,7 +535,7 @@ def _register_meaning(mcp: TracedMCPServer,
     # no store. Both arrive as ports: the store's can only search.
     find_passages = meaning.passages_in(passages)
     indexed_sha = meaning.the_commit_indexed_for(
-        code.repository, index_settings.recipe(repository_settings.service_source_paths),
+        target.name, index_settings.recipe(target.source_paths),
         connections
     )
     head_of = code.head_of
@@ -581,7 +578,7 @@ def _register_meaning(mcp: TracedMCPServer,
         return meaning.search_repository_by_meaning(
             description,
             ref,
-            settings=repository_settings,
+            repository=target,
             embed=embed,
             find=find_passages,
             head_of=head_of,

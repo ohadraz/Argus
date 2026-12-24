@@ -28,7 +28,7 @@ from typing import Final
 
 from code_host import CodeHostReads
 from fix_contract import CodeOutsideThePatch
-from target_repository import RepositorySettings, SuiteNaming, belongs_to_the_service
+from target_repository import SuiteNaming, TargetRepository, belongs_to_the_service
 
 from read_mcp_server.outside_the_patch import code_outside_the_patch
 
@@ -41,7 +41,7 @@ MOST_HITS_WORTH_ANSWERING: Final = 100
 
 
 def list_repository_files(ref: str,
-                          settings: RepositorySettings,
+                          repository: TargetRepository,
                           *,
                           code: CodeHostReads) -> list[str]:
     """Every file of the service in the repository at `ref`, as paths from its
@@ -51,12 +51,12 @@ def list_repository_files(ref: str,
     full - the host truncating its own answer included: a listing missing files
     reads as a repository without them.
     """
-    return [path for path in code.files_at(ref) if _is_the_service_s_own(path, settings)]
+    return [path for path in code.files_at(ref) if _is_the_service_s_own(path, repository)]
 
 
 def search_repository(query: str,
                       ref: str,
-                      settings: RepositorySettings,
+                      repository: TargetRepository,
                       *,
                       code: CodeHostReads) -> list[str]:
     """Every line in the repository at `ref` containing `query`.
@@ -91,7 +91,7 @@ def search_repository(query: str,
     hits: list[str] = []
 
     for path, source in held.items():
-        if not _is_the_service_s_own(path, settings):
+        if not _is_the_service_s_own(path, repository):
             continue
 
         for number, line in enumerate(source.splitlines(), start=1):
@@ -115,10 +115,9 @@ def search_repository(query: str,
 def read_code_outside_the_patch(
     patch: dict[str, str],
     ref: str,
-    settings: RepositorySettings,
+    repository: TargetRepository,
     *,
     code: CodeHostReads,
-    suite_naming: SuiteNaming,
     analyse: Callable[[dict[str, str], dict[str, str], SuiteNaming], CodeOutsideThePatch] = (
         code_outside_the_patch
     )
@@ -138,19 +137,19 @@ def read_code_outside_the_patch(
 
     return analyse(
         {path: source for path, source in held.items()
-         if _is_the_service_s_own(path, settings)},
+         if _is_the_service_s_own(path, repository)},
         patch,
-        suite_naming
+        repository.suite_naming
     )
 
 
-def _is_the_service_s_own(path: str, settings: RepositorySettings) -> bool:
+def _is_the_service_s_own(path: str, repository: TargetRepository) -> bool:
     """Whether this path is part of the service, as the deployment says.
 
     The rule itself is `target_repository`'s, because the index asks it too and
     the two must agree: a file this channel will not match against and a file the index
     will not embed have to be the same file, or what a model can find depends on
-    which tool it reached for. What stays here is only the reading of the
-    deployment's settings for the repository.
+    which tool it reached for. What stays here is only which directories are
+    asked about.
     """
-    return belongs_to_the_service(path, settings.service_source_paths)
+    return belongs_to_the_service(path, repository.source_paths)
