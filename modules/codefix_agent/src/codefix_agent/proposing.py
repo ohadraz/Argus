@@ -69,9 +69,7 @@ from fix_contract import (
 from investigation_contract import Hypothesis
 from mitigation_contract import WhatArgusDid
 from pydantic import ValidationError
-from read_mcp_client import ReadTier
 from target_repository import RepositorySettings
-from write_mcp_client import WriteTier
 
 from codefix_agent.as_it_ran import the_files_as_they_ran, the_uses_as_they_ran
 from codefix_agent.budget import FixSettings, a_budget_for
@@ -277,57 +275,6 @@ _SAY_ONLY_YOUR_OWN: Final = (
     "of what code outside them does or does not do, beyond what the "
     "investigation's evidence names."
 )
-
-
-def fixes_over(read: ReadTier,
-               write: WriteTier,
-               settings: FixSettings,
-               conversations: Conversations,
-               recorder: Recorder,
-               *,
-               repository: RepositorySettings,
-               model: str,
-               judge: ExplanationJudgeFor) -> CodeFix:
-    """Code-Fix, over each tier it needs.
-
-    Two tiers rather than one, because the two halves of proposing a fix are
-    two tiers by design: the repository is *read* from the process that cannot
-    write, and the branch and the proposal come from the one that can (§13).
-    That split is the whole guarantee, and this is the one place both ends of it
-    are held at once - typed apart, so a read bound to the write tier or a write
-    to the read tier is a type error rather than a refusal mid-fix.
-
-    `conversations` is how the model is reached, built over whichever provider
-    the process chose, and `model` the one it asks, named in that provider's
-    catalogue. `repository` is the branch a fix is read from and proposed onto,
-    and the ways its code is searched. `recorder` is where what Code-Fix asked
-    and wrote is kept, and `judge` builds the explanation judge. Nothing here
-    has a default: a binding that dropped the judge would send every fix out
-    unjudged, one that dropped the recorder would leave nothing to examine a fix
-    from, and nothing would notice.
-
-    Built where a process starts, so the walk is handed something it can call
-    with an incident rather than the means to build one.
-    """
-    return CodeFix(
-        settings=settings,
-        repository=repository,
-        model=model,
-        conversations=conversations,
-        read_tier_tools=read.offered,
-        search=read.search_repository,
-        search_by_meaning=read.search_repository_by_meaning,
-        index_notice=read.get_repository_index_freshness,
-        list_files=read.list_repository_files,
-        contains=read.branch_contains_revision,
-        read_file=read.read_repository_file,
-        code_outside=read.get_code_outside_the_patch,
-        branch_head=read.get_branch_head,
-        write_branch=write.commit_to_new_branch,
-        open_pull_request=write.open_pull_request,
-        recorder=recorder,
-        judge=judge
-    )
 
 
 @dataclass(frozen=True, kw_only=True)

@@ -30,7 +30,6 @@ from incident_events import (
     RecoveryChecked,
     RetrievalUnanswered,
 )
-from mcp_transport import McpToolError
 from mitigation import Verdict
 from mitigation.tools import Arrival, MitigationSettings, Sleeper, an_action_in_force_at_once
 from mitigation.watching import Settled, what_watching_the_service_settled
@@ -133,6 +132,16 @@ _THE_RULES_DEADLINE_IN_SECONDS = (_THE_EVALUATION_AFTER_THAT - ACTION_TIME).tota
 # for a responder - so whether the rule stopped firing is the verdict, and the
 # metrics are read only to date the recovery.
 SOME_RULE = "some-rule"
+
+
+class _AReadThatFailed(Exception):
+    """A read of the service, its rule or its rollout that could not be answered.
+
+    Declared here, straight on `Exception`: what the watching is handed promises
+    that a read which failed raises, and nothing of the class. Nothing that ships
+    can name this one, so a handler narrowed to any class fails every case that
+    raises it.
+    """
 
 
 class _WatchedWith(TypedDict):
@@ -578,7 +587,7 @@ def _judged_by_the_rule_after_it_went_unanswered(publish: _Publish) -> Settled:
 
     return _a_flag_reverted(publish, _metrics_reading(a_recovered_window()),
                             read_the_rule=_a_rule_reading_in_turn(
-                                McpToolError(DONT_CARE_RULE_FAILURE), stopped))
+                                _AReadThatFailed(DONT_CARE_RULE_FAILURE), stopped))
 
 
 def _judged_by_the_rule_with_its_metrics_unanswered(publish: _Publish) -> Settled:
@@ -1316,7 +1325,7 @@ def test_a_read_failing_after_the_deadline_it_was_asked_before_is_not_the_last_l
         .given(
             the_reads := _ReadsThatTakeAnHour(ACTION_TIME),
             the_first_read_fails_slowly := the_reads.reading_the_service(
-                McpToolError(dont_care_failure),
+                _AReadThatFailed(dont_care_failure),
                 a_recovered_window()
             )
         ) \
@@ -1349,7 +1358,7 @@ def test_a_look_failing_at_the_deadline_is_taken_again_and_the_one_that_lands_de
         .given(
             the_reads := _the_service_read_in_turn(
                 a_still_failing_window(),
-                McpToolError(DONT_CARE_READ_FAILURE),
+                _AReadThatFailed(DONT_CARE_READ_FAILURE),
                 a_recovered_window()
             )
         ) \
@@ -1384,7 +1393,7 @@ def test_a_service_unread_from_its_deadline_as_long_as_a_read_may_wait_is_not_re
             lambda: what_watching_the_service_settled(
                 _the_service_read_in_turn(
                     a_still_failing_window(),
-                    McpToolError(DONT_CARE_READ_FAILURE)
+                    _AReadThatFailed(DONT_CARE_READ_FAILURE)
                 ),
                 an_action_in_force_at_once,
                 **_watched_with(settings=_some_mitigation_settings()),
@@ -1760,7 +1769,7 @@ def _a_platform_that_takes_two_passes_to_apply_it() -> Callable[[], Arrival]:
 def _a_platform_unreadable_once_then_applying_it() -> Callable[[], Arrival]:
     """A read of the rollout that fails once - the read tier timing out on the
     platform - and answers arrived from then on."""
-    failures = iter([McpToolError(DONT_CARE_ARRIVAL_FAILURE)])
+    failures = iter([_AReadThatFailed(DONT_CARE_ARRIVAL_FAILURE)])
 
     def arrival() -> Arrival:
         failure = next(failures, None)
@@ -1776,7 +1785,7 @@ def _a_platform_unreadable_once_then_applying_it() -> Callable[[], Arrival]:
 def _a_platform_nobody_can_read() -> Callable[[], Arrival]:
     """A read of the rollout that fails every time it is asked."""
     def arrival() -> Arrival:
-        raise McpToolError(DONT_CARE_ARRIVAL_FAILURE)
+        raise _AReadThatFailed(DONT_CARE_ARRIVAL_FAILURE)
 
     return arrival
 
@@ -2478,11 +2487,9 @@ def _a_read_that_fails_once_then_answers(
 ) -> _ReadTheService:
     """A metrics read that raises the first time and answers after.
 
-    The real failure this stands for is a read tier whose tool executed and
-    timed out - `McpToolError`, not a refused connection, which is the one the
-    transport already retries. Raised as that type rather than a bare
-    `Exception` so the test fails if the loop is narrowed to catch something
-    else and this stops being the shape that reaches it.
+    The real failure this stands for is a read that was asked and timed out.
+    Raised as a class of this suite's own (`_AReadThatFailed`) so the test fails
+    if the loop is narrowed to catch any class it could name.
     """
     answered = False
 
@@ -2493,9 +2500,7 @@ def _a_read_that_fails_once_then_answers(
             return window
 
         answered = True
-        raise McpToolError(
-            "MCP tool call [get_metrics_summary] failed: timed out"
-        )
+        raise _AReadThatFailed(DONT_CARE_READ_FAILURE)
 
     return read
 
@@ -2547,7 +2552,7 @@ def _a_read_that_never_answers() -> _ReadTheService:
     with not one reading in it.
     """
     def read() -> list[MetricBucket]:
-        raise McpToolError("MCP tool call [get_metrics_summary] failed: timed out")
+        raise _AReadThatFailed(DONT_CARE_READ_FAILURE)
 
     return read
 
@@ -3027,7 +3032,7 @@ def test_a_rule_unreadable_at_first_is_judged_once_it_can_be_read() -> None:
     Scenario() \
         .given(
             the_rule_answers_late := _a_rule_reading_in_turn(
-                McpToolError(DONT_CARE_RULE_FAILURE),
+                _AReadThatFailed(DONT_CARE_RULE_FAILURE),
                 _a_rule_standing(is_normal=True, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE)
             )
         ) \
@@ -3059,7 +3064,7 @@ def test_a_rule_read_firing_and_unreadable_at_its_deadline_is_read_again() -> No
         .given(
             the_rule_stops_after_a_failed_read := _a_rule_reading_in_turn(
                 _a_rule_standing(is_normal=False, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE),
-                McpToolError(DONT_CARE_RULE_FAILURE),
+                _AReadThatFailed(DONT_CARE_RULE_FAILURE),
                 _a_rule_standing(is_normal=True, evaluated_at=_THE_EVALUATION_AFTER_THAT)
             )
         ) \
@@ -3091,7 +3096,7 @@ def test_a_rule_read_firing_and_unreadable_past_its_deadline_reaches_no_verdict(
         .given(
             the_rule_goes_quiet_firing := _a_rule_reading_in_turn(
                 _a_rule_standing(is_normal=False, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE),
-                McpToolError(DONT_CARE_RULE_FAILURE)
+                _AReadThatFailed(DONT_CARE_RULE_FAILURE)
             )
         ) \
         .when(
@@ -3120,7 +3125,7 @@ def test_a_rule_unreadable_at_its_deadline_and_never_read_since_the_change_escal
                 _a_rule_standing(
                     is_normal=False, evaluated_at=_AN_EVALUATION_OVER_THE_ACTIONS_MINUTE
                 ),
-                McpToolError(DONT_CARE_RULE_FAILURE)
+                _AReadThatFailed(DONT_CARE_RULE_FAILURE)
             )
         ) \
         .when(
@@ -3171,7 +3176,7 @@ def test_a_rule_read_failing_after_the_deadline_it_was_asked_before_is_not_the_l
         .given(
             the_reads := _ReadsThatTakeAnHour(ACTION_TIME),
             the_rule_fails_slowly := the_reads.reading_the_rule(
-                McpToolError(DONT_CARE_RULE_FAILURE),
+                _AReadThatFailed(DONT_CARE_RULE_FAILURE),
                 _a_rule_standing(is_normal=True, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE)
             )
         ) \
@@ -3300,7 +3305,7 @@ def _a_rule_reading(standing: AlertRuleStanding) -> _ReadTheRule:
 
 def _a_rule_nobody_can_read() -> _ReadTheRule:
     read = create_autospec(_ReadTheRule, instance=True)
-    read.side_effect = McpToolError(DONT_CARE_RULE_FAILURE)
+    read.side_effect = _AReadThatFailed(DONT_CARE_RULE_FAILURE)
 
     return cast(_ReadTheRule, read)
 
@@ -3367,7 +3372,7 @@ def test_a_read_that_could_not_be_answered_is_logged_as_a_warning(
         ) \
         .then(
             one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
-                                  "metrics could not be read", failure=McpToolError)
+                                  "metrics could not be read", failure=_AReadThatFailed)
         )
 
 
@@ -3408,7 +3413,7 @@ def test_a_service_unread_from_its_deadline_is_logged_as_a_warning(
     Scenario() \
         .given(
             reads := _the_service_read_in_turn(a_still_failing_window(),
-                                               McpToolError(DONT_CARE_READ_FAILURE))
+                                               _AReadThatFailed(DONT_CARE_READ_FAILURE))
         ) \
         .when(
             lambda: what_watching_the_service_settled(
@@ -3443,7 +3448,7 @@ def test_a_rule_that_could_not_be_read_is_logged_as_a_warning(
         ) \
         .then(
             one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
-                                  "alert rule could not be read", failure=McpToolError)
+                                  "alert rule could not be read", failure=_AReadThatFailed)
         )
 
 
@@ -3528,7 +3533,7 @@ def test_an_arrival_that_could_not_be_read_is_logged_as_a_warning(
         ) \
         .then(
             one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
-                                  "arrival could not be read", failure=McpToolError)
+                                  "arrival could not be read", failure=_AReadThatFailed)
         )
 
 

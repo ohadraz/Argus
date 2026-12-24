@@ -2,7 +2,7 @@
 
 `python -m apps.worker`. `process` opens what the process holds and starts the
 loop; `assembling` builds what a walk is supplied with, naming every vendor the
-worker reads.
+worker reads; `tiers` binds Code-Fix over the read tier and the write tier.
 """
 
 from __future__ import annotations

@@ -131,13 +131,14 @@ that could authorize one.
 ### Requirement: Each write tool is asked through a typed call of a client package
 The system SHALL expose every write tool through a typed method of `WriteTier`,
 the class `write_mcp` in the `write_mcp_client` package builds over one
-session to the write server, installed into the agents that call it, rather than
-requiring callers to name tools as strings and pass untyped payloads. A question
-asked of every kind of change that leaves something to put back SHALL be one
-method, handed the kind's row of `THE_CHANGE_KINDS`, which SHALL be the one
-place the client and the incident's receipts read the kind's tools from, so that
-a mistyped argument, and a plan or a record of another kind, is a static type
-error.
+session to the write server, rather than requiring callers to name tools as
+strings and pass untyped payloads. The package SHALL be installed into the
+process whose root binds its methods to the agents' ports, and into no agent. A
+question asked of every kind of change that leaves something to put back SHALL
+be one method, handed the kind's row of `THE_CHANGE_KINDS`, which SHALL be the
+one place the client and the incident's receipts read the kind's tools from, so
+that a mistyped argument, and a plan or a record of another kind, is a static
+type error.
 
 #### Scenario: A write tool is called through the typed client
 - **GIVEN** the write server is running

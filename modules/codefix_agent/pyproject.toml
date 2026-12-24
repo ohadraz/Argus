@@ -17,8 +17,6 @@ dependencies = [
     # What Argus did about an incident is said in the words its own account
     # uses, so the fix and the write-up say one action one way.
     "argus-narration",
-    "argus-read_mcp_client",
-    "argus-write_mcp_client",
 ]
 
 
@@ -37,8 +35,6 @@ argus-investigation_contract = { workspace = true }
 argus-target_repository = { workspace = true }
 argus-mitigation_contract = { workspace = true }
 argus-narration = { workspace = true }
-argus-read_mcp_client = { workspace = true }
-argus-write_mcp_client = { workspace = true }
 argus-argus_testkit = { workspace = true }
 
 

@@ -32,7 +32,7 @@ from agent_runtime import (
     conversations_through,
 )
 from anomaly import AnomalySettings, AnomalyThresholds
-from codefix_agent import FixSettings, explanation_judge_over, fixes_over
+from codefix_agent import FixSettings, explanation_judge_over
 from core import DeclaredSettings, Holding
 from core.embedding import collection_for
 from core.replay import Recorder, Replay
@@ -110,6 +110,7 @@ from apps.adapters.model_provider import (
     the_model_provider_at,
 )
 from apps.adapters.oncall import OnCallSettings, the_oncall_platform_read
+from apps.worker.tiers import fixes_over
 
 _logger = logging.getLogger(__name__)
 
@@ -607,9 +608,9 @@ def _the_fix(read: ReadTier,
              vendors: Vendors,
              models: Models) -> FixPorts:
     """Code-Fix over both tiers, and the claim its answer is kept in."""
-    # Both tiers, because proposing a fix is the one act that spans them: the
-    # repository is read from the process that cannot write, and the branch and
-    # the draft pull request come from the one that can (§13).
+    # Both tiers, because proposing a fix spans them: the repository is read
+    # from the process that cannot write, and the branch and the draft pull
+    # request come from the one that can (§13).
     #
     # Code-Fix's explanation is judged through the agents' provider, so its
     # judge's answers sit in the incident's own series, in order, at the judges'

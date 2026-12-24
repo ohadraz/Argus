@@ -73,7 +73,6 @@ from codefix_agent.proposing import (
     FixNotProposed,
     FixStopped,
     PullRequestOpener,
-    fixes_over,
 )
 from codefix_agent.receipts import (
     BRANCH_ARGUMENT,
@@ -127,9 +126,7 @@ from fix_contract import (
 from investigation_contract import Evidence, FailureMode, Hypothesis
 from mitigation_contract import REVERT_FEATURE_FLAG, ActionIdentity, Verdict, WhatArgusDid
 from narration import what_was_done
-from read_mcp_client import ReadTier
 from target_repository import CodeSearch, RepositorySettings
-from write_mcp_client import WriteTier
 
 # The chat platform's name, as its adapter gives it - what a reader is
 # told a report came from, and what its references are filed under.
@@ -4225,9 +4222,9 @@ def test_the_conversation_a_real_fix_has_is_recorded_against_its_incident() -> N
     # turn - so an incident that cannot say what its fix cost cannot be costed
     # at all.
     #
-    # Built here rather than bound by `fixes_over`, for the reason the
-    # investigation's is: a recorded conversation needs the incident, and the
-    # incident is not known until the fix is asked for.
+    # Handed what builds a conversation rather than one already built, for the
+    # reason the investigation is: a recorded conversation needs the incident,
+    # and the incident is not known until the fix is asked for.
     some_incident_id = "an-incident-being-fixed"
     conversations = _a_conversation_factory_returning(a_model_that(
         submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own()
@@ -5703,59 +5700,6 @@ def _a_claim_standing_as_asked() -> Mock:
     claim: Mock = create_autospec(ClaimFix, instance=True, side_effect=lambda fix: fix)
 
     return claim
-
-
-# ---- what it is bound over ----
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(("seam", "tool"), [
-    pytest.param("search", "search_repository", id="by-name"),
-    pytest.param("search_by_meaning", "search_repository_by_meaning", id="by-meaning")
-])
-def test_each_search_is_bound_to_its_own_tool(seam: str, tool: str) -> None:
-    # The two searches have one shape, so either tool satisfies either seam and
-    # the type checker cannot tell a swap. Swapped, a deployment searching by
-    # name alone asks for the index on every search and is refused every time.
-    some_query = "monthly_spend"
-    some_ref = "main"
-
-    Scenario() \
-        .given(
-            read := create_autospec(ReadTier, instance=True)
-        ) \
-        .when(
-            lambda: getattr(fixes_over(read,
-                                       create_autospec(WriteTier, instance=True),
-                                       some_settings(),
-                                       create_autospec(Conversations, instance=True),
-                                       create_autospec(Recorder, instance=True),
-                                       repository=some_repository(),
-                                       model=SOME_MODEL,
-                                       judge=create_autospec(ExplanationJudgeFor,
-                                                             instance=True)), seam)(
-                some_query, some_ref
-            )
-        ) \
-        .then(
-            _only_the_tier_s_tool_was_asked(read, tool)
-        )
-
-
-def _only_the_tier_s_tool_was_asked(read: Any, tool: str) -> Assertion[object]:
-    searches = ("search_repository", "search_repository_by_meaning")
-
-    def assertion(dont_care_found: object) -> bool:
-        asked = [name for name in searches if getattr(read, name).called]
-
-        if asked != [tool]:
-            raise AssertionError(
-                f"Expected the read tier to be asked [{tool}] alone, and it was asked {asked}."
-            )
-
-        return True
-
-    return assertion
 
 
 # ---- what it logs ----

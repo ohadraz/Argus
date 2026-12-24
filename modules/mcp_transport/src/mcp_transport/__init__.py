@@ -2,9 +2,9 @@
 the traced server, and the wire a refusal travels on.
 
 A package of its own so the kernel installs no MCP SDK, no HTTP client and no
-ASGI server; the two tiers' clients, both servers, the Mitigator and the walk
-take it - and where each tier is reached (`ReadMcpEndpoint`, `WriteMcpEndpoint`),
-which the server binds and the client dials.
+ASGI server; the two tiers' clients and both servers take it, and so do the
+processes' roots, for where each tier is reached (`ReadMcpEndpoint`,
+`WriteMcpEndpoint`), which the server binds and the client dials.
 """
 
 from mcp_transport.endpoints import ReadMcpEndpoint, WriteMcpEndpoint

@@ -18,8 +18,8 @@ from fix_contract import CodeOutsideThePatch
 # `Protocol` rather than a `Callable` alias throughout, for the reason the
 # investigator's retrieval channels are: a test stands each of these in with
 # `create_autospec`, which needs something introspectable. Each is the read
-# tier's own method's shape, so `fixes_over` binds `read.search_repository` and
-# its siblings directly.
+# tier's own method's shape, so the worker's root binds the tier's methods to
+# them as they stand.
 
 
 class SourceSearcher(Protocol):

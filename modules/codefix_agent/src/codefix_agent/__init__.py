@@ -9,8 +9,9 @@ its own over the write tier, and opens a draft pull request. That is as far as
 it goes, by construction rather than by restraint: merging is a deploy, and the
 tool for it exists nowhere on either server (§13).
 
-`CodeFix` is built once, by the worker's root, over both tiers (`fixes_over`) and
-from everything else it needs: how its model is reached, its settings, the
+`CodeFix` is built once, by the worker's root, which binds each of its reads and
+its two writes to the tier that serves it - this package installs neither tier's
+client - and hands it everything else it needs: how its model is reached, its settings, the
 service's repository, its explanation's judge and where its receipts go. None of
 them is defaulted, so one the root leaves out is a type error at the root's own
 line. What it is asked with is the incident's.
@@ -27,7 +28,8 @@ door for it too: the model adapter gives an argument back out of the model's
 tag form only under a name the offered tool declares, so a recorded answer is
 read the way the agent is handed it only with the offer it was answering.
 `explanation_judge_over` and `explanation_judge_policy` are doors for the
-worker's root, which binds the explanation judge over the agents' provider.
+worker's root, which binds the explanation judge over the agents' provider, and
+`ExplanationJudgeFor` is what it binds: the root names it where it takes one.
 
 What the model is offered is a door as well: `tools_for`, the read tier's tools it
 holds under each way of searching (`READ_TIER_HELD`), and the names of those tools
@@ -39,7 +41,11 @@ rather than by copies of them.
 from __future__ import annotations
 
 from codefix_agent.budget import FixSettings
-from codefix_agent.judging import explanation_judge_over, explanation_judge_policy
+from codefix_agent.judging import (
+    ExplanationJudgeFor,
+    explanation_judge_over,
+    explanation_judge_policy,
+)
 from codefix_agent.prompting import (
     FILES_FIELD,
     SUBMIT_FIX,
@@ -52,7 +58,6 @@ from codefix_agent.proposing import (
     FixNotAnswered,
     FixNotProposed,
     FixStopped,
-    fixes_over,
 )
 from codefix_agent.tools import (
     DESCRIPTION_ARGUMENT,
@@ -78,6 +83,7 @@ __all__ = [
     "SEARCH_TOOL",
     "SUBMIT_FIX",
     "CodeFix",
+    "ExplanationJudgeFor",
     "FixDeclined",
     "FixNotAnswered",
     "FixNotProposed",
@@ -87,6 +93,5 @@ __all__ = [
     "changes_only_configuration",
     "explanation_judge_over",
     "explanation_judge_policy",
-    "fixes_over",
     "tools_for"
 ]
