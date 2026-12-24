@@ -68,8 +68,8 @@ def undo_unaccounted_change(planned: Planned[UndoDescriptor],
     tier tells Argus's change from a person's by that action's mark.
 
     Made, it is put back as any change is. Not made, only the suspension made
-    for it is lifted, where that still stands. Where somebody changed the
-    subject since, what the refusal says of Argus's is out there is put back on
+    for it is lifted, where that still stands. Where the subject was changed
+    since, what the refusal says of Argus's is out there is put back on
     a put-back's own terms, which leave a person's value alone, and with nothing
     said it is left as found. Where nobody can say, what is known to have been
     left is put back - what this answer carried before what the row keeps, since

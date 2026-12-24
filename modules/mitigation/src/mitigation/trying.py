@@ -959,8 +959,8 @@ def _undone(performed: Performed,
             )
         case Undone.LEFT_STANDING:
             # Not a refutation, though the wait found against the change.
-            # Somebody made the subject theirs while the reconciliation Argus
-            # suspended still stands, and resuming it would overwrite them -
+            # The subject was changed since, while the reconciliation Argus
+            # suspended still stands, and resuming it would overwrite that -
             # so a refutation would close the attempt with Argus's suspension
             # in place and nobody asked about it. A person decides it.
             logger.warning("change left standing", extra={
@@ -1011,7 +1011,7 @@ def _undone(performed: Performed,
             )
         case Undone.NO_UNDO_WAS_OWED:
             # Reached by nothing today: this is what an *unwind* reports, for a
-            # discard or for a change it asked after and found was never made.
+            # discard or for a change it asked after and did not find.
             # A discard records no descriptor, so the branch above returns
             # before one gets here, and a change judged here was made. Answered
             # rather than excluded because the alternative is a narrowing

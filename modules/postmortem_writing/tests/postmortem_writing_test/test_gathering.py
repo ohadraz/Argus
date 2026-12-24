@@ -161,6 +161,11 @@ A_ROLLBACK_THAT_SUSPENDED_SYNC = DeploymentRollbackUndo(
 A_ROLLBACK_THAT_FOUND_SYNC_OFF = A_ROLLBACK_THAT_SUSPENDED_SYNC.model_copy(
     update={"was_reconciling_itself": False})
 
+# How a flag's change is said that the provider did not show when Argus asked
+# after it: what was found, and nothing of whether it was ever made.
+NOT_THERE_WHEN_ASKED_AFTER = ("the change was not there when Argus asked after it, so nothing "
+                              "was put back")
+
 # How a refuted change the walk never put back reached its record's last step:
 # completed while still owed back, the ordinary stop; or completed from made,
 # where the write saying it was owed back failed, or the one saying it was made
@@ -2382,9 +2387,9 @@ def test_an_action_that_did_not_help_is_said_to_be_put_back() -> None:
 
 @pytest.mark.unit
 def test_an_action_that_did_not_help_and_was_changed_since_is_said_to_be_left_as_found() -> None:
-    # Refuted too, and not put back: somebody changed the flag after Argus set
-    # it, so it was left as they set it. Said as put back, a reader would take
-    # the flag for Argus's again.
+    # Refuted too, and not put back: the flag was changed after Argus set it, so
+    # it was left as it was found. Said as put back, a reader would take the flag
+    # for Argus's again. And by whom is not said, which the row does not keep.
     Scenario() \
         .given(
             an_incident := _an_incident_that_attempted(
@@ -2405,6 +2410,10 @@ def test_an_action_that_did_not_help_and_was_changed_since_is_said_to_be_left_as
             _mentions_none_among(
                 lambda evidence: [action.standing for action in evidence.actions],
                 "put back"
+            ),
+            _mentions_none_among(
+                lambda evidence: [action.standing for action in evidence.actions],
+                "from outside"
             )
         ))
 
@@ -2412,18 +2421,20 @@ def test_an_action_that_did_not_help_and_was_changed_since_is_said_to_be_left_as
 @pytest.mark.unit
 @pytest.mark.parametrize(("outcome", "undone", "standing"), [
     pytest.param(Verdict.REFUTED, Undone.LEFT_AS_FOUND,
-                 "left as found when it did not help: it had been changed from outside "
-                 "since Argus set it", id="left-as-found"),
+                 "left as found when it did not help: it had been changed since Argus set it",
+                 id="left-as-found"),
     pytest.param(Verdict.REFUTED, Undone.LEFT_STANDING,
-                 "left as somebody set it since Argus changed it, and the automated sync "
-                 "Argus suspended is still suspended: resuming it would overwrite them",
+                 "left as it was found, changed since Argus set it, and the automated sync "
+                 "Argus suspended is still suspended: resuming it would overwrite what was found",
                  id="left-standing"),
     pytest.param(Verdict.CONFIRMED, None, "still in place", id="still-in-place")
 ])
 def test_what_became_of_an_action_is_said_in_these_words(
         outcome: Verdict, undone: Undone | None, standing: str) -> None:
     # The whole sentence, because the write-up reads it and Code-Fix is told it
-    # in the same words: what each half says is what a responder acts on.
+    # in the same words: what each half says is what a responder acts on. Neither
+    # left as found nor left standing says by whom it had been changed: a rollback
+    # whose sync the platform's own time limit stopped is left so too.
     Scenario() \
         .given(
             an_incident := _an_incident_that_attempted(
@@ -2443,11 +2454,11 @@ def test_what_became_of_an_action_is_said_in_these_words(
 @pytest.mark.unit
 @pytest.mark.parametrize("outcome", [Verdict.ESCALATED, Verdict.REFUTED, Verdict.CONFIRMED],
                          ids=["escalated-by-the-walk", "refuted", "unwound-after-confirming"])
-def test_an_action_left_standing_says_it_was_left_as_set_with_argus_s_suspension_in_place(
+def test_an_action_left_standing_says_it_was_left_as_found_with_argus_s_suspension_in_place(
         outcome: Verdict) -> None:
-    # Somebody made the subject theirs since, so it was left as they set it -
-    # and the reconciliation Argus suspended is still suspended, because
-    # resuming it would overwrite them. Said as put back, a reader would take
+    # The subject was changed since, so it was left as it was found - and the
+    # reconciliation Argus suspended is still suspended, because resuming it
+    # would overwrite what was found. Said as put back, a reader would take
     # the subject for Argus's again; said as still in place, they would go
     # looking for Argus's change to undo, and miss that sync is still off.
     Scenario() \
@@ -2465,7 +2476,11 @@ def test_an_action_left_standing_says_it_was_left_as_set_with_argus_s_suspension
         .then(all_of(
             _mentions_among(
                 lambda evidence: [action.standing for action in evidence.actions],
-                "left as somebody set it"
+                "left as it was found"
+            ),
+            _mentions_none_among(
+                lambda evidence: [action.standing for action in evidence.actions],
+                "somebody"
             ),
             _mentions_among(
                 lambda evidence: [action.standing for action in evidence.actions],
@@ -2543,7 +2558,7 @@ def test_an_action_with_no_verdict_on_file_is_not_said_to_be_still_in_place(
 @pytest.mark.parametrize(("undone", "now"), [
     pytest.param(Undone.RESTORED, "put back", id="put-back"),
     pytest.param(Undone.LEFT_AS_FOUND,
-                 "left as found: it had been changed from outside since Argus set it",
+                 "left as found: it had been changed since Argus set it",
                  id="left-as-found")
 ])
 @pytest.mark.parametrize("outcome", [None, Verdict.CONFIRMED], ids=["never-judged", "confirmed"])
@@ -2552,7 +2567,8 @@ def test_a_change_the_cleanup_settled_is_said_as_the_cleanup_left_it(
     # The run failed, the cleanup after it settled the change, and a person
     # then reported the incident resolved. Told by the verdict alone, the row
     # says the change is still in place, or may be, and a responder is sent to
-    # undo what is gone.
+    # undo what is gone. Nor does a change left as found say by whom it had been
+    # changed: a sync the platform's own time limit stopped is left so too.
     Scenario() \
         .given(
             an_incident := _an_incident_that_attempted(
@@ -2571,7 +2587,8 @@ def test_a_change_the_cleanup_settled_is_said_as_the_cleanup_left_it(
 @pytest.mark.parametrize(("undone", "whatever_it_was"), [
     pytest.param(Undone.RESTORED, "whatever it changed was put back", id="put-back"),
     pytest.param(Undone.LEFT_AS_FOUND,
-                 "left as found: it had been changed from outside since", id="left-as-found")
+                 "left as found: it had been changed since Argus planned its change",
+                 id="left-as-found")
 ])
 @pytest.mark.parametrize("progress", [ActionProgress.CLAIMED, ActionProgress.UNKNOWN],
                          ids=["claimed", "unknown"])
@@ -2579,7 +2596,9 @@ def test_a_change_nobody_can_account_for_that_the_cleanup_settled_says_both(
         progress: ActionProgress, undone: Undone, whatever_it_was: str) -> None:
     # The cleanup may have found the change, or only the sync stopped for it,
     # and the row does not keep which. So whether it was made stays in doubt,
-    # and how it was left does not.
+    # and how it was left does not. Left as found is not said to be anybody
+    # else's doing: a suspension an earlier cleanup lifted, and never recorded,
+    # is found made and undone since, and nothing says by whom.
     Scenario() \
         .given(
             an_incident := _an_incident_that_attempted(_an_action_planned(
@@ -2596,20 +2615,45 @@ def test_a_change_nobody_can_account_for_that_the_cleanup_settled_says_both(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("progress", [ActionProgress.CLAIMED, ActionProgress.UNKNOWN],
+                         ids=["claimed", "unknown"])
+def test_a_change_nobody_can_account_for_left_standing_is_not_said_to_have_been_made(
+        progress: ActionProgress) -> None:
+    # The put-back may have found the suspension alone, which leaves the change
+    # itself as much in doubt as it was: "since Argus set it" would say it was
+    # made.
+    Scenario() \
+        .given(
+            an_incident := _an_incident_that_attempted(_an_action_planned(
+                ROLL_BACK_DEPLOYMENT, A_ROLLBACK_THAT_SUSPENDED_SYNC,
+                progress=progress, undone=Undone.LEFT_STANDING, reconciliation_put_back=False))
+        ) \
+        .when(
+            lambda: [action.standing
+                     for action in gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).actions]
+        ) \
+        .then(
+            the_answer_was(["not known whether it was made; left as it was found, changed since "
+                            "Argus planned its change, and the automated sync Argus suspended is "
+                            "still suspended: resuming it would overwrite what was found"])
+        )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(("action_type", "left_behind", "undone", "standing"), [
     pytest.param(ROLL_BACK_DEPLOYMENT, A_ROLLBACK_THAT_SUSPENDED_SYNC, Undone.RESTORED,
                  "not made; what it changed on the way was put back",
                  id="a-suspension-put-back"),
     pytest.param(ROLL_BACK_DEPLOYMENT, A_ROLLBACK_THAT_SUSPENDED_SYNC, Undone.LEFT_AS_FOUND,
                  "not made; what it changed on the way was left as found: it had been "
-                 "changed from outside since Argus set it", id="a-suspension-left-as-found"),
+                 "changed since Argus set it", id="a-suspension-left-as-found"),
     pytest.param(REVERT_FEATURE_FLAG, FlagUndo(flag=SOME_FLAG, was_enabled=True), Undone.RESTORED,
                  "made at the provider but never seen in effect; put back",
                  id="a-flag-never-seen-set-put-back"),
     pytest.param(REVERT_FEATURE_FLAG, FlagUndo(flag=SOME_FLAG, was_enabled=True),
                  Undone.LEFT_AS_FOUND,
                  "made at the provider but never seen in effect; left as found: it had been "
-                 "changed from outside since Argus set it",
+                 "changed since Argus set it",
                  id="a-flag-never-seen-set-left-as-found")
 ])
 def test_what_an_action_never_performed_left_is_said_as_the_cleanup_left_it(
@@ -2665,8 +2709,9 @@ def test_an_action_never_performed_is_said_as_not_done_and_as_changing_nothing()
 ], ids=["claimed", "unknown", "refused-and-what-it-left-not-known"])
 def test_a_change_the_platform_was_asked_after_and_did_not_hold_is_said_as_never_made(
         progress: ActionProgress) -> None:
-    # The attempt could not say whether it was made, and the platform could: it
-    # was asked before anything was put back, and the change was not there.
+    # The attempt could not say whether it was made, and the platform could:
+    # what Argus writes there carries the claim's mark, which a put-back leaves
+    # on it, so a change made and put back is not answered as one not there.
     # Read off the attempt alone, the document says nobody knows, and that
     # there is something to put back.
     Scenario() \
@@ -2707,6 +2752,81 @@ def test_a_candidate_whose_change_the_platform_did_not_hold_was_never_tried(
         ) \
         .then(
             the_answer_was([ActionProgress.NOT_PERFORMED])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("progress", [
+    ActionProgress.CLAIMED, ActionProgress.UNKNOWN, ActionProgress.NOT_PERFORMED
+], ids=["claimed", "unknown", "refused-and-what-it-left-not-known"])
+def test_a_flag_change_that_was_not_there_when_asked_after_is_not_said_as_never_made(
+        progress: ActionProgress) -> None:
+    # A flag Argus switched and an earlier cleanup put back, whose record was
+    # lost, is answered as one never switched is: the provider's history ends
+    # where the plan found the flag, both times. So whether it was made stays in
+    # doubt, and only that there is nothing to put back does not.
+    Scenario() \
+        .given(
+            an_incident := _an_incident_that_attempted(_an_action_planned(
+                REVERT_FEATURE_FLAG, FlagUndo(flag=SOME_FLAG, was_enabled=True),
+                progress=progress, undone=Undone.NO_UNDO_WAS_OWED))
+        ) \
+        .when(
+            lambda: [(action.action, action.standing, action.progress,
+                      action.has_a_way_back, action.left_behind_known)
+                     for action in gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).actions]
+        ) \
+        .then(
+            the_answer_was([(f"Reverting {SOME_FLAG}", NOT_THERE_WHEN_ASKED_AFTER,
+                             ActionProgress.UNKNOWN, False, True)])
+        )
+
+
+@pytest.mark.unit
+def test_a_flag_change_announced_and_then_not_there_is_not_said_to_have_changed_nothing(
+) -> None:
+    # The worker said the flag was reverted and could not write it on the row.
+    # "Nothing was changed" beside its own announcement is one line saying both.
+    dont_care_minute = "2026-09-02T11:52:00Z"
+    an_attempt = _an_action_planned(
+        REVERT_FEATURE_FLAG, FlagUndo(flag=SOME_FLAG, was_enabled=True),
+        progress=ActionProgress.CLAIMED, undone=Undone.NO_UNDO_WAS_OWED)
+
+    Scenario() \
+        .given(
+            an_incident := _an_incident_that_attempted(
+                an_attempt, followed_by=[_announced(an_attempt, at=dont_care_minute)])
+        ) \
+        .when(
+            lambda: [(action.action, action.standing)
+                     for action in gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).actions]
+        ) \
+        .then(
+            the_answer_was([(f"Reverted the feature flag {SOME_FLAG}",
+                             NOT_THERE_WHEN_ASKED_AFTER)])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("progress", [
+    ActionProgress.CLAIMED, ActionProgress.UNKNOWN, ActionProgress.NOT_PERFORMED
+], ids=["claimed", "unknown", "refused-and-what-it-left-not-known"])
+def test_a_candidate_whose_flag_change_was_not_there_is_not_said_as_never_tried(
+        progress: ActionProgress) -> None:
+    # The candidate says how far its action got as the action does, so it stays
+    # in doubt with it.
+    Scenario() \
+        .given(
+            an_incident := _an_incident_that_attempted(_an_action_planned(
+                REVERT_FEATURE_FLAG, FlagUndo(flag=SOME_FLAG, was_enabled=True),
+                progress=progress, undone=Undone.NO_UNDO_WAS_OWED))
+        ) \
+        .when(
+            lambda: [candidate.progress for candidate in
+                     gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).candidates]
+        ) \
+        .then(
+            the_answer_was([ActionProgress.UNKNOWN])
         )
 
 
@@ -3999,7 +4119,7 @@ def test_a_change_that_cannot_have_stopped_the_sync_sends_nobody_to_look(
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("undone", "reconciliation_put_back", "left_off", "may_be_off"), [
-    pytest.param(Undone.NO_UNDO_WAS_OWED, True, None, None, id="found-never-made"),
+    pytest.param(Undone.NO_UNDO_WAS_OWED, True, None, None, id="not-there-when-asked-after"),
     pytest.param(Undone.RESTORED, True, None, None, id="restored"),
     pytest.param(Undone.LEFT_AS_FOUND, True, None, None, id="left-as-found"),
     pytest.param(Undone.NOT_ESTABLISHED, True, None, None,

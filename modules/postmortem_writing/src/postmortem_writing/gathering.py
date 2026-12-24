@@ -123,8 +123,8 @@ _RESOLVED: Final = str(IncidentStatus.RESOLVED).upper()
 # What a person can mean that bears on the incident whatever else came of it:
 # it ends, or they take it over.
 _AN_ENDING: Final = (Meaning.RESOLVE, Meaning.WITHDRAW)
-# What an undo says where nothing of Argus's stands after it: put back, somebody
-# else's since, or found never to have been there.
+# What an undo says where nothing of Argus's stands after it: put back, changed
+# since, or not there when Argus asked after it.
 _NOTHING_OF_ARGUS_S_STANDS: Final = (Undone.RESTORED, Undone.LEFT_AS_FOUND,
                                      Undone.NO_UNDO_WAS_OWED)
 
@@ -763,19 +763,27 @@ def _where_each_is_said(announced: list[ActionTaken],
 
 def _as_it_was_found(taken_action: TakenAction) -> TakenAction:
     """The row as it reads once the estate has answered for it: a change nobody
-    could account for, asked after when its incident was unwound and found not
-    to be there, was not made and left nothing. Every other row as it is.
+    could account for, asked after when its incident was unwound and not found.
+    Every other row as it is.
 
-    The row keeps how far its attempt got, which is as much as that attempt
-    could say, and what the asking found beside it. Read by the first alone, the
-    document says nobody knows whether it was made, and that it can be put back.
+    What that says of whether it was made is its kind's
+    (`_would_show_it_was_undone`). A change to a deployment was never made, and
+    left nothing: the row keeps how far its attempt got, which is as much as
+    that attempt could say, and read by it alone the document says nobody knows,
+    and that there is something to put back. A flag's change may have been made
+    and put back by a cleanup that stopped before writing so, and stays in doubt
+    - a refusal nobody could account for with it, whose row says not performed.
 
     Only a kind with a way back. A discard owes no undo either, and what it may
     have removed is still in doubt."""
     if (taken_action.undone is not Undone.NO_UNDO_WAS_OWED
             or not taken_action.has_a_way_back
+            or taken_action.planned is None
             or not taken_action.nobody_can_account_for_it()):
         return taken_action
+
+    if not _would_show_it_was_undone(taken_action.planned.descriptor):
+        return taken_action.model_copy(update={"progress": ActionProgress.UNKNOWN})
 
     return taken_action.model_copy(update={
         "progress": ActionProgress.NOT_PERFORMED,
@@ -784,11 +792,34 @@ def _as_it_was_found(taken_action: TakenAction) -> TakenAction:
     })
 
 
+def _would_show_it_was_undone(change: UndoDescriptor) -> bool:
+    """Whether the estate, asked after `change` once it was made and put back,
+    says so rather than answering as it does for one never made.
+
+    A deployment's change does: what Argus writes to the platform carries the
+    claim's mark, which putting it back leaves there, and a rollback is an entry
+    in the platform's history besides. A flag's does not. Its
+    provider keeps who changed it and to what, and Argus's own changes ending
+    where the plan found the flag are answered as no change at all."""
+    match change:
+        case (DeploymentRollbackUndo() | ReplicaUndo() | AutoscalerUndo()
+              | AcceleratorPinUndo()):
+            return True
+        case FlagUndo():
+            return False
+        case _:
+            assert_never(change)
+
+
 def _whether_it_left_a_way_back(taken_action: TakenAction) -> bool:
     """Whether there is anything of the action's to put back - what its kind
     leaves, for an action performed, and what it left on the way, for one that
     never was: a rollback the platform refused has nothing to put back, unless
-    it suspended reconciliation first."""
+    it suspended reconciliation first. Nothing either for one the cleanup asked
+    after and did not find, whether or not it was ever made."""
+    if taken_action.undone is Undone.NO_UNDO_WAS_OWED:
+        return False
+
     if taken_action.its_change_was_made() is False:
         return taken_action.undo_descriptor is not None
 
@@ -813,7 +844,7 @@ def _whose_sync_it_left_stopped(taken_action: TakenAction) -> str | None:
     found it.
 
     A change put back puts reconciliation back with it, and so does one left as
-    found - somebody else's since, with nothing of Argus's standing - one that
+    found - changed since, with nothing of Argus's standing - one that
     owed no undo has nothing of Argus's standing either, and an application
     nobody had reconciling was not stopped by Argus: none of them owes anybody
     anything. Read off what putting it back did, never off the verdict: a
@@ -1082,11 +1113,12 @@ def what_became_of(taken_action: TakenAction) -> str:
 
     A change is put back by Mitigation itself, having found it did not help, or
     by the cleanup after a run that failed - whose incident a person may still
-    report resolved, and so have written up. One that cleanup asked after and
-    did not find changed nothing (`_as_it_was_found`), and one it settled is
-    said as it left it, whatever its verdict (`_as_the_cleanup_left_it`). A
-    change with no way back - a discard of cached figures - owes nothing, and
-    calling it still in place would send somebody looking for something to undo.
+    report resolved, and so have written up. One that cleanup settled is said as
+    it left it, whatever its verdict (`_as_the_cleanup_left_it`), and one it
+    asked after and did not find is said to have changed nothing only where that
+    is what not finding it means (`_as_it_was_found`). A change with no way back
+    - a discard of cached figures - owes nothing, and calling it still in place
+    would send somebody looking for something to undo.
 
     A change made with no verdict on file may already be back: a refuted change
     is put back before its verdict is written, so a worker that died in between
@@ -1135,21 +1167,27 @@ def what_became_of(taken_action: TakenAction) -> str:
         # to say it once.
         return whether_it_can_be_put_back(has_a_way_back=False, left_behind_known=True)
 
-    # Refuted, and left as somebody else had since set it: not put back, and a
-    # reader told it was would take the subject for Argus's again.
+    # Refuted, and left as it was found: not put back, and a reader told it was
+    # would take the subject for Argus's again. Changed since, and not said by
+    # whom, which the row does not keep: a rollback whose sync the platform's own
+    # timeout stopped is left as found too.
     if taken_action.outcome is Verdict.REFUTED and taken_action.undone is Undone.LEFT_AS_FOUND:
-        return ("left as found when it did not help: it had been changed from "
-                "outside since Argus set it")
+        return "left as found when it did not help: it had been changed since Argus set it"
 
-    # Left as somebody else had since set it, and the reconciliation Argus
-    # suspended with it, whatever the verdict - the walk's own undo or a
-    # withdrawal's may have found it so. Said as put back, a reader would take
-    # the subject for Argus's again; said as still in place, they would go
-    # looking for Argus's change to undo, and miss that sync is still off.
+    # Left as it was found, and the reconciliation Argus suspended with it,
+    # whatever the verdict - the walk's own undo or a withdrawal's may have
+    # found it so. Said as put back, a reader would take the subject for Argus's
+    # again; said as still in place, they would go looking for Argus's change to
+    # undo, and miss that sync is still off. Not by whom, as above - and not
+    # that it was made, where nobody can say it was.
     if taken_action.undone is Undone.LEFT_STANDING:
-        return ("left as somebody set it since Argus changed it, and the automated "
-                "sync Argus suspended is still suspended: resuming it would "
-                "overwrite them")
+        in_doubt = taken_action.nobody_can_account_for_it()
+
+        return (f"{'not known whether it was made; ' if in_doubt else ''}"
+                f"left as it was found, changed since Argus "
+                f"{'planned its change' if in_doubt else 'set it'}, and the automated "
+                f"sync Argus suspended is still suspended: resuming it would "
+                f"overwrite what was found")
 
     if _whether_it_was_put_back(taken_action):
         return "put back when it did not help"
@@ -1174,8 +1212,8 @@ def what_became_of(taken_action: TakenAction) -> str:
 
 
 def _as_the_cleanup_left_it(taken_action: TakenAction) -> str | None:
-    """How a change stands that the cleanup after its run put back, or left as
-    somebody else had since set it - `None` for every other row.
+    """How a change stands that the cleanup after its run put back, left as it
+    found it, or did not find - `None` for every other row.
 
     Told from Mitigation's own put-back by the verdict: Mitigation puts back
     only a change it refuted, and nothing else settles one either way. Read by
@@ -1185,7 +1223,14 @@ def _as_the_cleanup_left_it(taken_action: TakenAction) -> str | None:
     Said after whether the change was made, where the row does not say it was.
     For one nobody can account for, the cleanup may have found the change or
     only the sync stopped for it, and the row does not keep which - so what was
-    put back is whatever it changed."""
+    put back is whatever it changed.
+
+    One left as found is said as changed since and never by whom, which the row
+    does not keep and the estate cannot always say: a suspension an earlier
+    cleanup lifted, and stopped before writing so, is found made and undone
+    since, and was Argus's own doing. One not found is said as that and no
+    more, being a flag's: a deployment's has been read as never made by now
+    (`_as_it_was_found`)."""
     if taken_action.outcome is Verdict.REFUTED:
         return None
 
@@ -1193,8 +1238,12 @@ def _as_the_cleanup_left_it(taken_action: TakenAction) -> str | None:
         case Undone.RESTORED:
             now, whatever_it_was = "put back", "whatever it changed was put back"
         case Undone.LEFT_AS_FOUND:
-            now = "left as found: it had been changed from outside since Argus set it"
-            whatever_it_was = "left as found: it had been changed from outside since"
+            now = "left as found: it had been changed since Argus set it"
+            whatever_it_was = "left as found: it had been changed since Argus planned its change"
+        case Undone.NO_UNDO_WAS_OWED if (taken_action.has_a_way_back
+                                         and taken_action.nobody_can_account_for_it()):
+            return ("the change was not there when Argus asked after it, so nothing "
+                    "was put back")
         case _:
             return None
 

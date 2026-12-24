@@ -118,7 +118,7 @@ class ActionRecord(BaseModel):
     tried_before: list[Verdict] = []
     # Whether the walk put the change back itself, having found it did not
     # help - the fact `standing` says in words. Not one left as found or left
-    # standing, which somebody had changed since, nor one with nothing to put
+    # standing, which had been changed since, nor one with nothing to put
     # back.
     put_back: bool = False
 

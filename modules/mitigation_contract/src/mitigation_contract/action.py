@@ -1167,8 +1167,8 @@ class Outcome(BaseModel):
     # What putting a refuted change back did, and the undo's own words for it -
     # "was put back ON", "was left as found: it has been changed from outside
     # since Argus set it". Carried apart from `detail` because the row and the
-    # line both keep it: a refutation put back and one left as somebody else
-    # set it are different states of the estate. `None` where no undo was
+    # line both keep it: a refutation put back and one left as found are
+    # different states of the estate. `None` where no undo was
     # attempted.
     undone: Undone | None = None
     undone_detail: str | None = None

@@ -138,7 +138,7 @@ class TakenAction(BaseModel):
     left_behind_known: bool = False
     # What putting the change back did - the walk's own undo after a
     # refutation, or the cleanup after the incident: restored; left as found,
-    # because somebody changed it since; not established, where what it holds
+    # because it was changed since; not established, where what it holds
     # could not be read; or no undo owed. `None` where nothing attempted an
     # undo. The cleanup puts back `None` and not established - a change that
     # may still be out there - passes over the rest, and keeps here what it did.

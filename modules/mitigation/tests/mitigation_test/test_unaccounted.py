@@ -263,8 +263,9 @@ def test_a_change_not_made_with_nothing_standing_owes_nothing_back(
     *,
     sync_is_back: bool | None
 ) -> None:
-    # Not left as found, which says somebody else changed it, and not put back,
-    # which says something was: nothing of Argus's was ever there.
+    # Not left as found, which says it was changed since, and not put back, which
+    # says something was. Nor said never to have been made: a flag Argus switched
+    # and put back is answered the same way.
     Scenario() \
         .given(
             way_back := the_way_back()
@@ -314,7 +315,7 @@ def test_a_change_somebody_overtook_is_put_back_on_what_the_refusal_says_landed(
         .then(all_of(
             _it_came_to(Undone.LEFT_STANDING),
             _it_was_asked_once_for(put_back, SCALE_OUTS, what_landed),
-            _it_mentions("left as they set it")
+            _it_mentions("left as it was found")
         ))
 
 

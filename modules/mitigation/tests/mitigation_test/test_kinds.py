@@ -10,11 +10,10 @@ window in which a human's deliberate change would be overwritten.
 
 For a change to a deployment the condition is the write tier's to settle, where
 it reads the platform inside the same held change that would write: the restore
-answers either that it put the change back, or what it found instead - somebody
-else's change - and whether the reconciliation Argus suspended still stands. A
-change left as somebody set it with Argus's suspension still in place is left
-standing, which a person has to decide about; one left as somebody set it with
-nothing of Argus's still in place is left as found.
+answers either that it put the change back, or what it found instead and whether the
+reconciliation Argus suspended still stands. A change left as it was found with
+Argus's suspension still in place is left standing, which a person has to decide
+about; one with nothing of Argus's still in place is left as found.
 
 Waiting differs by kind too. Two kinds change a Deployment and have a count to
 wait on, and the two counts are different; the rest are in force once they are
@@ -2139,10 +2138,11 @@ def test_a_change_somebody_made_their_own_while_argus_s_suspension_stands_is_lef
     kind: UndoableKind[Any], a_descriptor: _ADescriptorFoundSyncing,
     its: ChangeKind[Any, Any], an_answer: _AnAnswerLeavingIt
 ) -> None:
-    # Neither put back nor simply left: the subject is theirs now, and the
-    # reconciliation Argus suspended is still suspended - resuming it would
-    # have the platform re-apply git over them. Something of Argus's is still
-    # in place, so a person has to decide it, and the sentence says why.
+    # Neither put back nor simply left: the subject is no longer Argus's, and
+    # the reconciliation Argus suspended is still suspended - resuming it would
+    # have the platform re-apply git over what is there. Something of Argus's is
+    # still in place, so a person has to decide it, and the sentence says why -
+    # in the tier's own words for what it found, and none of Argus's for whose.
     Scenario() \
         .given(
             putting_back := the_way_back(
@@ -2154,10 +2154,34 @@ def test_a_change_somebody_made_their_own_while_argus_s_suspension_stands_is_lef
         ) \
         .then(all_of(
             _it_reports(Undone.LEFT_STANDING),
-            _it_says_what_is_still_changed(SOME_FINDING),
-            _it_says_what_is_still_changed("left as they set it"),
-            _it_says_what_is_still_changed("suspended still stands"),
+            _it_says_exactly(_left_standing_on(SOME_FINDING)),
             _its_reconciliation_was_put_back(expected=False)
+        ))
+
+
+@pytest.mark.unit
+def test_a_rollback_whose_sync_was_stopped_is_left_standing_and_said_to_be_nobody_s() -> None:
+    # The platform stops a sync past its own time limit in the words it has for
+    # one a person stopped, so the tier says it may have been either. Told in the
+    # thread as somebody's change, a reader goes looking for who made it.
+    the_sync_was_stopped = (f"the sync of [{SOME_APPLICATION}] that Argus's rollback asked for was "
+                            f"terminated, by somebody or by the platform's own sync timeout "
+                            f"where one is set")
+
+    Scenario() \
+        .given(
+            putting_back := the_way_back(
+                put_back=a_call_answering(
+                    ROLLBACKS, _a_deployment_left(the_sync_was_stopped, still_suspended=True))
+            )
+        ) \
+        .when(
+            lambda: RollBackDeploymentKind().undo(
+                a_rollback_descriptor_for(SOME_APPLICATION), putting_back)
+        ) \
+        .then(all_of(
+            _it_reports(Undone.LEFT_STANDING),
+            _it_says_exactly(_left_standing_on(the_sync_was_stopped))
         ))
 
 
@@ -2630,6 +2654,12 @@ def a_card_pin_descriptor_for(application: str,
         pinned_to=THE_CARD_IT_WAS_HELD_TO,
         was_reconciling_itself=was_reconciling_itself
     )
+
+
+def _left_standing_on(found: str) -> str:
+    """How a change left standing is said, the tier having `found` that."""
+    return (f"was left as it was found ({found}) - and the reconciliation Argus suspended still "
+            f"stands, because resuming it would overwrite what was found")
 
 
 def _a_deployment_left(found: str, *, still_suspended: bool) -> DeploymentRestored:

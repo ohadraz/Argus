@@ -1123,10 +1123,14 @@ def _left_as_somebody_set_it(subject: str,
                              found: str,
                              *,
                              reconciliation_still_suspended: bool) -> UndoAttempt:
-    """A change to a deployment the write tier found somebody else's since, and
-    so wrote nothing to - said in the tier's own words for what it found, and
+    """A change to a deployment the write tier found no longer Argus's, and so
+    wrote nothing to - said in the tier's own words for what it found, and
     carrying whether reconciliation is back as every put-back of these kinds does:
     left standing, it is not; left as found, it is (`UndoAttempt`).
+
+    By whom is the tier's to say and nothing is added to it here: a sync past the
+    platform's own timeout is stopped in the words of one a person stopped, and
+    the tier says it may be either.
 
     Two answers, decided on what the tier read rather than on what Argus found
     before it acted. Where the reconciliation Argus suspended still stands,
@@ -1144,9 +1148,9 @@ def _left_as_somebody_set_it(subject: str,
             subject=subject,
             outcome=Undone.LEFT_STANDING,
             detail=(
-                f"was somebody else's since ({found}), so it was left as they set it "
-                f"- and the reconciliation Argus suspended still stands, because "
-                f"resuming it would overwrite them"
+                f"was left as it was found ({found}) - and the reconciliation Argus "
+                f"suspended still stands, because resuming it would overwrite what was "
+                f"found"
             ),
             reconciliation_put_back=False
         )

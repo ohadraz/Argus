@@ -225,14 +225,16 @@ CREATE TABLE IF NOT EXISTS action (
     left_behind_known BOOLEAN NOT NULL DEFAULT false,
     -- What putting the change back did (`Undone`) - the walk's own undo after
     -- a refutation, or the cleanup after the incident: `restored`;
-    -- `left-as-found` where somebody changed the subject since Argus set it;
-    -- `left-standing` where they did and the reconciliation Argus suspended
-    -- still stands, since resuming it would overwrite them;
+    -- `left-as-found` where the subject was changed since Argus set it - or,
+    -- for a change nobody can account for, since Argus planned it, and by whom
+    -- is not always known; `left-standing` where it was and the reconciliation
+    -- Argus suspended still stands, since resuming it would overwrite what was
+    -- found;
     -- `not-established` where what it holds could not be read; `no-undo-was-owed`
-    -- for a change nothing puts back, and for one asked after and found never
-    -- to have been made. NULL where nothing attempted an undo. The
-    -- cleanup puts back NULL and `not-established`, passes over the rest, and
-    -- writes here what it did.
+    -- for a change nothing puts back, and for one asked after and not there -
+    -- a flag's may have been made and put back before it was asked after. NULL
+    -- where nothing attempted an undo. The cleanup puts back NULL and
+    -- `not-established`, passes over the rest, and writes here what it did.
     undone TEXT,
     -- Whether that putting back left the reconciliation Argus suspended as
     -- Argus found it, true also where reconciliation was off and left off.
