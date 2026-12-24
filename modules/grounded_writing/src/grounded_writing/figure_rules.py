@@ -3,8 +3,8 @@
 A figure the prose states is written in by code from the name the model gives
 it (`figures_written`). Prose writing one itself - in digits, in a run of number words,
 or in one word that measures something - is either repeating it or inventing
-it, and a reader cannot tell which (`checking` says why at length). A name that
-names no figure the incident gave is refused too: written in, it would be a
+it, and a reader cannot tell which (the postmortem's checks say why at length).
+A name that names no figure the incident gave is refused too: written in, it would be a
 blank where a figure goes.
 
 Over sentences rather than an answer, so the postmortem's checks and the
@@ -23,8 +23,8 @@ from typing import Final
 
 from narration import the_revision_named
 
-from postmortem_writing.figures import AROUND_A_WORD, Figure, is_a_figure
-from postmortem_writing.figures_written import names_in
+from grounded_writing.figures import AROUND_A_WORD, Figure, is_a_figure
+from grounded_writing.figures_written import names_in
 
 # A number said in a word: a count, a ten, a power of ten, or the fraction a
 # decimal is read out in.

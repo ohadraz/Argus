@@ -10,8 +10,9 @@ words - under the standing brief in `briefing`, which travels in the policy its
 client is built with.
 
 The executive synopsis is written from the stored document elsewhere
-(`executive_synopsis`), with the figure engine and the judge exported here for
-it.
+(`executive_synopsis`). What the two writers share - how a figure is named and
+written in, the rules on one, and the judge that reads an answer against its
+record - is `grounded_writing`'s.
 
 `PostmortemWriter` is built once, by the worker's root, from everything it needs:
 the record and the sources it reads, the wait for people to have been told, how
@@ -23,9 +24,9 @@ Offered here are the write-up itself (`PostmortemWriter`, and `write_postmortem`
 over evidence in hand), the port and the sources it reads through, its settings
 and policies, and the words a finished document says its assumptions and its
 review in. Beside them, for whoever measures or records them, the calls it makes
-of a model: the names a submitted answer is read by, the grounding judge's
-(`flags_on`, under `JUDGE_BRIEF`) and the one that orders the causal chain
-(`put_in_order`, asking `ordering_asked`).
+of a model: the names a submitted answer is read by, the policy its judge
+stands under (`judge_policy`, over `JUDGE_BRIEF`) and the call that orders the
+causal chain (`put_in_order`, asking `ordering_asked`).
 """
 
 from __future__ import annotations
@@ -44,7 +45,6 @@ from postmortem_writing.assumptions import (
     NOTHING_READ_ASSUMPTION,
     ONSET_UNKNOWN_ASSUMPTION,
     REVENUE_UNAVAILABLE_ASSUMPTION,
-    SHARED_PAGE_ASSUMPTION_LABEL,
 )
 from postmortem_writing.briefing import STANDING_BRIEF, postmortem_policy
 from postmortem_writing.conversation import WRITE_UP_TOOLS
@@ -56,23 +56,10 @@ from postmortem_writing.evidence import (
     RefusalRecord,
     ResolutionRecord,
 )
-from postmortem_writing.figure_rules import figure_faults
-from postmortem_writing.figures import Figure
-from postmortem_writing.figures_written import names_in, written_in
 from postmortem_writing.gathering import what_became_of
-from postmortem_writing.grounding import (
-    DID_NOT_ANSWER,
-    JUDGE_BRIEF,
-    Flagging,
-    Grounding,
-    GroundingFor,
-    faults_of,
-    flags_on,
-    judge_policy,
-)
 from postmortem_writing.history import IncidentHistory
+from postmortem_writing.judging import JUDGE_BRIEF, judge_policy
 from postmortem_writing.ordering import ORDER_CHAIN, ordering_asked, put_in_order
-from postmortem_writing.pull_requests import the_pull_request_named
 from postmortem_writing.reviewing import (
     ANALYSIS_COMPLETE,
     IMPACT_ASSESSED,
@@ -94,7 +81,6 @@ from postmortem_writing.writing_up import PostmortemWriter
 
 __all__ = [
     "ANALYSIS_COMPLETE",
-    "DID_NOT_ANSWER",
     "IMPACT_ASSESSED",
     "ITEMS_OWNED_AND_DATED",
     "JUDGE_BRIEF",
@@ -109,7 +95,6 @@ __all__ = [
     "NOTHING_READ_ASSUMPTION",
     "ONSET_UNKNOWN_ASSUMPTION",
     "REVENUE_UNAVAILABLE_ASSUMPTION",
-    "SHARED_PAGE_ASSUMPTION_LABEL",
     "STANDING_BRIEF",
     "SUBMIT_TOOL_NAME",
     "WENT_WELL_FIELD",
@@ -120,10 +105,6 @@ __all__ = [
     "EngagedResponder",
     "Engagement",
     "EngagementAnswer",
-    "Figure",
-    "Flagging",
-    "Grounding",
-    "GroundingFor",
     "IncidentEvidence",
     "IncidentHistory",
     "NotPaged",
@@ -133,17 +114,11 @@ __all__ = [
     "ResolutionRecord",
     "Sources",
     "SubmittedStep",
-    "faults_of",
-    "figure_faults",
-    "flags_on",
     "judge_policy",
-    "names_in",
     "ordering_asked",
     "postmortem_policy",
     "put_in_order",
     "said_off_the_page",
-    "the_pull_request_named",
     "what_became_of",
-    "write_postmortem",
-    "written_in"
+    "write_postmortem"
 ]

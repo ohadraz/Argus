@@ -34,7 +34,7 @@ from argus_testkit import (
 )
 from executive_synopsis.synopsis_conversation import OVERVIEW_SCOPE, Overview, the_overview
 from executive_synopsis.synopsis_prompting import OVERVIEW_FIELD, Paging
-from postmortem_writing import Grounding, GroundingFor
+from grounded_writing import Grounding, GroundingFor
 
 from executive_synopsis_test.framework.assertions import built_with
 from executive_synopsis_test.framework.builders import (

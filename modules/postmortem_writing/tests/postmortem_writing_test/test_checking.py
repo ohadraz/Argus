@@ -42,6 +42,7 @@ import pytest
 from agent_runtime import ToolCall, Turn
 from argus_testkit import Assertion, Scenario, all_of
 from fix_contract import CodeUse
+from grounded_writing import Figure
 from postmortem_contract import ActionItemType, Lessons
 from postmortem_writing.answer import (
     ACTION_ITEMS_FIELD,
@@ -70,7 +71,7 @@ from postmortem_writing.answer import (
 )
 from postmortem_writing.checking import Given, faults_in, faults_in_the_turn
 from postmortem_writing.estimate import ErrorRates
-from postmortem_writing.figures import Figure, figures_of
+from postmortem_writing.figures import figures_of
 
 from postmortem_writing_test.framework.builders import (
     a_lead,

@@ -20,12 +20,12 @@ from executive_synopsis.synopsis_prompting import Paging
 from executive_synopsis.synopsis_writing import Overviewing, write_executive_synopsis
 from fix_contract import OpenedPullRequest
 from postmortem_contract import (
+    SHARED_PAGE_ASSUMPTION_LABEL,
     ExecutiveSynopsisDocument,
     PostmortemDocument,
     PricedResponse,
     TitleCost,
 )
-from postmortem_writing import SHARED_PAGE_ASSUMPTION_LABEL
 
 from executive_synopsis_test.framework.builders import (
     AskedInstead,

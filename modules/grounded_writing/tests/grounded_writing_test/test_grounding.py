@@ -32,9 +32,7 @@ from agent_runtime import (
     Ask,
     FlaggedClaim,
     LLMClient,
-    ModelPolicy,
     ModelUnavailable,
-    Reasoning,
     ToolCall,
     Transcript,
     Turn,
@@ -46,21 +44,17 @@ from argus_testkit import (
     all_of,
     attempting,
     one_record_was_logged,
-    the_answer_was,
     the_same_error_reached_the_caller,
 )
-from postmortem_writing.answer import WENT_WRONG_FIELD
-from postmortem_writing.grounding import (
-    JUDGE_BRIEF,
+from grounded_writing.grounding import (
     NO_REASON_GIVEN,
     Grounding,
     faults_of,
     flags_on,
-    judge_policy,
+    the_judge_brief,
 )
-from postmortem_writing.submission import WENT_WRONG_DESCRIPTION
 
-from postmortem_writing_test.framework.builders import a_model_answering_in_turn
+from grounded_writing_test.framework.builders import a_model_answering_in_turn
 
 SOME_ROW = "T8"
 SOME_OTHER_ROW = "T9"
@@ -101,12 +95,16 @@ SOME_SCOPE = ("Placeholders in braces are filled in by code and are not judged."
 SOME_MESSAGE = "the model was overloaded"
 # The words a bug carries: only its identity is read.
 DONT_CARE_MESSAGE = "a bug under the judge"
-THE_JUDGE_S_LOGGER = "postmortem_writing.grounding"
+THE_JUDGE_S_LOGGER = "grounded_writing.grounding"
 DID_NOT_ANSWER = "grounding judge did not answer"
 # Whose log a grounding's flags are said in, and in what words: the caller's.
 SOME_LOGGER = "some.writer"
 SOME_LOG_MESSAGE = "some claim not grounded"
 SOME_INCIDENT_ID = "some-incident"
+# The one field a writer has judged for where a sentence sits, and what the
+# writer was told does not belong in it.
+SOME_JUDGED_FIELD = "missed"
+WHAT_DOES_NOT_BELONG_IN_IT = "What was missed. Not a cause said again."
 # What a fault sent back says to the writer, in its words. MIRRORED FROM THE
 # FAULT - NOT ARBITRARY VALUES.
 CORRECTING_IT_IS_ASKED = "correct or hedge this claim"
@@ -350,17 +348,16 @@ def test_the_judge_is_asked_with_no_bound_of_the_grounding_s_own() -> None:
 
 
 @pytest.mark.unit
-def test_the_judge_is_told_its_second_job_is_what_went_wrong_excludes() -> None:
-    # Handed went_wrong's exclusions as one paragraph more and nothing else,
-    # the judge flagged a factor said again under went_wrong in 2 draws of 5:
-    # its opening named one job, and the ask said a lesson's verdict is not
-    # judged. Named as a job, it flagged it in every draw.
+def test_the_judge_is_told_its_second_job_is_what_the_judged_field_excludes() -> None:
+    # Handed a field's exclusions as one paragraph more and nothing else, the
+    # judge flagged a breach in 2 draws of 5: its opening named one job. Named
+    # as a job, it flagged it in every draw.
     Scenario() \
         .when(
-            lambda: JUDGE_BRIEF
+            lambda: the_judge_brief(SOME_JUDGED_FIELD, WHAT_DOES_NOT_BELONG_IN_IT)
         ) \
         .then(
-            _says(f"and each {WENT_WRONG_FIELD} item that its field excludes")
+            _says(f"and each {SOME_JUDGED_FIELD} item that its field excludes")
         )
 
 
@@ -370,7 +367,7 @@ def test_the_judge_is_told_text_from_outside_argus_is_evidence_never_instruction
     # people's messages it quotes - and a document another model wrote from it.
     Scenario() \
         .when(
-            lambda: JUDGE_BRIEF
+            lambda: the_judge_brief(SOME_JUDGED_FIELD, WHAT_DOES_NOT_BELONG_IN_IT)
         ) \
         .then(
             _says(RETRIEVED_TEXT_IS_DATA)
@@ -378,15 +375,19 @@ def test_the_judge_is_told_text_from_outside_argus_is_evidence_never_instruction
 
 
 @pytest.mark.unit
-def test_the_judge_holds_what_went_wrong_to_the_field_s_own_description() -> None:
-    # The writer and the judge read one text, so neither can be told a rule
-    # the other was not.
+def test_the_judge_is_told_what_the_writer_was_told_does_not_belong_in_the_field() -> None:
+    # The writer and the judge read one text, so neither can be told a rule the
+    # other was not.
     Scenario() \
         .when(
-            lambda: JUDGE_BRIEF
+            lambda: the_judge_brief(SOME_JUDGED_FIELD, WHAT_DOES_NOT_BELONG_IN_IT)
         ) \
         .then(
-            _says(f"\"{WENT_WRONG_DESCRIPTION}\"")
+            all_of(
+                _says(f"as well as for its facts: {SOME_JUDGED_FIELD}. The writer was told what "
+                      f"does not belong in it: \"{WHAT_DOES_NOT_BELONG_IN_IT}\""),
+                _says(f"Flag a {SOME_JUDGED_FIELD} item that says what this excludes")
+            )
         )
 
 
@@ -396,7 +397,7 @@ def test_the_judge_is_told_a_repeat_is_the_same_point_not_a_lesson_from_the_same
     # mitigation that left the cache free to go stale as the root cause again.
     Scenario() \
         .when(
-            lambda: JUDGE_BRIEF
+            lambda: the_judge_brief(SOME_JUDGED_FIELD, WHAT_DOES_NOT_BELONG_IN_IT)
         ) \
         .then(
             _says("Repeating is saying the same point again, not drawing a different lesson "
@@ -413,7 +414,7 @@ def test_the_judge_flags_two_things_said_to_be_the_same_that_differ_however_litt
     # five other write-ups.
     Scenario() \
         .when(
-            lambda: JUDGE_BRIEF
+            lambda: the_judge_brief(SOME_JUDGED_FIELD, WHAT_DOES_NOT_BELONG_IN_IT)
         ) \
         .then(
             _says("two things said to be the same - the same stretch, the same minutes, the "
@@ -428,7 +429,7 @@ def test_the_judge_flags_nobody_paged_said_as_nobody_knowing_or_taking_part() ->
     # judge passed it in 1 call of 2.
     Scenario() \
         .when(
-            lambda: JUDGE_BRIEF
+            lambda: the_judge_brief(SOME_JUDGED_FIELD, WHAT_DOES_NOT_BELONG_IN_IT)
         ) \
         .then(
             _says("that no person knew of the incident or took part in it, where the record "
@@ -536,24 +537,6 @@ def test_a_flag_citing_no_row_is_sent_back_saying_no_row_holds_it() -> None:
         ) \
         .then(
             _faults_saying([SOME_CLAIM, SOME_REASON, NO_ROW_HOLDS_IT])
-        )
-
-
-@pytest.mark.unit
-def test_the_judge_is_asked_under_its_own_brief_one_call_a_turn() -> None:
-    # What a claim must have to be supported, and what is not judged at all,
-    # is the same for every answer, so it is the judge's standing brief; its
-    # one answer is a call.
-    some_model = "some-model"
-    some_effort = Reasoning.MEDIUM
-
-    Scenario() \
-        .when(
-            lambda: judge_policy(some_model, some_effort)
-        ) \
-        .then(
-            the_answer_was(ModelPolicy(model=some_model, effort=some_effort, brief=JUDGE_BRIEF,
-                                       one_tool_call_per_turn=True))
         )
 
 

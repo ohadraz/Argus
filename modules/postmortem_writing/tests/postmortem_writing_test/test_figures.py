@@ -24,6 +24,7 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import to_iso
 from evidence_contract import Unit
+from grounded_writing import Figure, FigureKind, kind_of
 from mitigation_contract import Verdict
 from narration import said_as_a_day
 from postmortem_contract import CitedEvidence, FirstTold
@@ -50,6 +51,7 @@ from postmortem_writing.figures import (
     HELD_FIGURE,
     LOG_READING_ENDED_FIGURE,
     LOGS_REACH_UNTIL_FIGURE,
+    MEASURED_FIGURE_KINDS,
     METRICS_RESUMED_AT_FIGURE,
     METRICS_STOPPED_AT_FIGURE,
     RULE_EVALUATED_EVERY_FIGURE,
@@ -59,11 +61,8 @@ from postmortem_writing.figures import (
     SERIES_AT_WORST_FIGURE,
     SERIES_BEFORE_FIGURE,
     SERIES_WHILE_BROKEN_FIGURE,
-    Figure,
-    FigureKind,
     an_instant_of,
     figures_of,
-    kind_of,
     named,
     the_alerts_figures,
     the_evidence_figures,
@@ -134,10 +133,6 @@ SOME_LOAD_BEFORE = "1200/min"
 SOME_LOAD_AT_ITS_HIGHEST = "5400/min"
 SOME_CPU_BEFORE = "25.0%"
 SOME_CPU_AT_ITS_HIGHEST = "100.0%"
-
-# A figure Argus measured is the kind it is by its name alone, whatever figures
-# are shown beside it.
-NO_FIGURES: Mapping[str, Figure] = {}
 
 
 @pytest.mark.unit
@@ -1581,7 +1576,8 @@ def test_the_stamp_a_line_of_evidence_opens_with_is_an_instant() -> None:
                 DONT_CARE_DAY)
         ) \
         .when(
-            lambda: kind_of(an_instant_of(SOME_LINE_S_LABEL), a_line_s_figures)
+            lambda: kind_of(an_instant_of(SOME_LINE_S_LABEL), a_line_s_figures,
+                            MEASURED_FIGURE_KINDS)
         ) \
         .then(
             the_answer_was(FigureKind.INSTANT)
@@ -1636,7 +1632,7 @@ def test_each_span_of_how_late_the_page_came_is_a_span(name: str) -> None:
     # be refused and asked for again.
     Scenario() \
         .when(
-            lambda: kind_of(name, NO_FIGURES)
+            lambda: MEASURED_FIGURE_KINDS.get(name)
         ) \
         .then(
             the_answer_was(FigureKind.SPAN)

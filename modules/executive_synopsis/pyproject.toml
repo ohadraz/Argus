@@ -4,12 +4,11 @@ version = "0.1.0"
 requires-python = ">=3.14"
 
 dependencies = [
-    # The writer's figure engine and its judge, which the synopsis is checked
-    # by too - so its figures are written, and its claims judged, as the
-    # write-up's are.
     "argus-agent_runtime",
+    # The figure engine and the judge, which the write-up is held by too: the
+    # figures of both are written, and their claims judged, in one way.
+    "argus-grounded_writing",
     "argus-postmortem_contract",
-    "argus-postmortem_writing",
     # The bands the response is priced at, and the pricing.
     "argus-incident_cost",
     # The figures, the resolution and the document the judge reads, worded as
@@ -37,10 +36,10 @@ argus-agent_runtime = { workspace = true }
 argus-conversation_contract = { workspace = true }
 argus-core = { workspace = true }
 argus-fix_contract = { workspace = true }
+argus-grounded_writing = { workspace = true }
 argus-incident_events = { workspace = true }
 argus-postmortem_contract = { workspace = true }
 argus-postmortem_rendering = { workspace = true }
-argus-postmortem_writing = { workspace = true }
 argus-argus_testkit = { workspace = true }
 argus-incident_cost = { workspace = true }
 

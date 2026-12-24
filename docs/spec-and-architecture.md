@@ -1810,6 +1810,7 @@ argus/
 │   ├── communication/               # the relay over the event log, its delivery policy and destination adapters
 │   ├── message_intent/              # what people write in an incident's thread: one reading each, and the offer to resolve
 │   ├── postmortem_writing/
+│   ├── grounded_writing/            # how a writer's prose is held to its record: figures written in by name, the rules on them, and the grounding judge
 │   ├── read_mcp_server/             # argus-read-mcp: log, metrics, flag-eval and code-search tools
 │   ├── read_mcp_client/             # typed client for argus-read-mcp, bound to the agents' ports by the worker's root
 │   ├── write_mcp_server/            # argus-write-mcp: flag toggle, git revert/PR

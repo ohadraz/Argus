@@ -19,7 +19,7 @@ from postmortem_writing.answer import (
     SubmittedPostmortem,
     SubmittedStep,
 )
-from postmortem_writing.pull_requests import the_pull_request_named, with_the_pull_request_named
+from postmortem_writing.pull_requests import with_the_pull_request_named
 
 DONT_CARE_REPOSITORY_ADDRESS = "https://github.invalid/acme/shop"
 DONT_CARE_BRANCH = "argus/fix-abc"
@@ -121,33 +121,6 @@ def test_every_sentence_the_answer_publishes_names_the_record_s_pull_request() -
         )
 
 
-@pytest.mark.unit
-def test_prose_naming_another_pull_request_names_the_record_s() -> None:
-    # The executive overview is prose of its own, outside any answer, and was
-    # once replayed naming the recording run's draft.
-    Scenario() \
-        .when(
-            lambda: the_pull_request_named(_a_draft_fix_awaiting_review(SOME_OTHER_RUNS_NUMBER),
-                                           SOME_PULL_REQUEST)
-        ) \
-        .then(
-            the_answer_was(_a_draft_fix_awaiting_review(SOME_PULL_REQUEST.number))
-        )
-
-
-@pytest.mark.unit
-def test_prose_naming_a_pull_request_where_the_record_holds_none_is_left_as_written() -> None:
-    a_sentence_naming_one = _a_draft_fix_awaiting_review(SOME_OTHER_RUNS_NUMBER)
-
-    Scenario() \
-        .when(
-            lambda: the_pull_request_named(a_sentence_naming_one, None)
-        ) \
-        .then(
-            the_answer_was(a_sentence_naming_one)
-        )
-
-
 def _argus_s_name_for(number: int) -> str:
     """Pull request `number` by the name Argus gives it."""
     return f"PR #{number}"
@@ -156,11 +129,6 @@ def _argus_s_name_for(number: int) -> str:
 def _the_fix_waiting_on(pull_request: str) -> str:
     """A sentence naming `pull_request`, as an answer would write it."""
     return f"the fix ({pull_request}) is waiting on a person"
-
-
-def _a_draft_fix_awaiting_review(number: int) -> str:
-    """An overview's sentence naming pull request `number` as Argus names one."""
-    return f"A draft fix, {_argus_s_name_for(number)}, awaits review."
 
 
 def _an_answer_naming_everywhere(pull_request: str) -> SubmittedPostmortem:

@@ -11,9 +11,9 @@ and code writes the figure in (`figures_written`), in digits, exactly as the
 incident gave it.
 
 Here is the table that writing reads from: every figure the incident gives, by
-its name, as the model is shown it and as the document writes it in - and the
-alert's words and the evidence's with each figure's name after it, as the
-model reads them.
+its name, as the model is shown it and as the document writes it in - with what
+each measured one measures, and the alert's words and the evidence's with each
+figure's name after it, as the model reads them.
 
 The figure written in is the run's own. A recorded answer names `{duration}`,
 and the run replaying it writes in the duration it measured, so a page never
@@ -26,11 +26,19 @@ import re
 from collections.abc import Iterator, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from enum import StrEnum
 from typing import Final
 
 from core import parse_iso, to_iso
 from evidence_contract import HUNK_HEADER, PATCH_LINE_INDENT, Quantile, Unit
+from grounded_writing import (
+    AROUND_A_WORD,
+    Figure,
+    FigureKind,
+    as_a_reader_says,
+    is_a_figure,
+    is_an_instant,
+    said_with_its_day,
+)
 from narration import (
     A_DAY_SAID,
     level_given_in,
@@ -44,7 +52,6 @@ from narration import (
     the_detection_lesson_said,
 )
 from postmortem_contract import CitedEvidence, DetectionLesson, DetectionPart, FirstTold
-from pydantic import BaseModel
 
 from postmortem_writing.detection_lesson import no_start_from_the_line, the_detection_lesson
 from postmortem_writing.estimate import QUANTILES, LatencyLevels
@@ -129,48 +136,12 @@ A_MINUTE: Final = timedelta(minutes=1)
 # thing about them that holds still from run to run.
 _ALERT_FIGURE_PREFIX: Final = "A"
 
-# A figure written in digits: a number, with whatever marks a number wears - a
-# sign, a currency, a percentage, a unit, the rest of a date or an instant. Any
-# other word with a digit in it is a name: a label (`T2`, `AI-3`), a revision,
-# a pod. Refusing those refused the evidence's own words, and a revision refused
-# as a figure was swapped for a label nobody outside the prompt can read.
-#
-# A time wears the marks a log or a clock writes it with: a trailing `Z` for
-# UTC, a clock's `23h16`, a span's `5m`.
-_A_FIGURE: Final = re.compile(
-    r"[~≈]?[-+−]?[$€£¥₪]?"
-    r"\d[\d,.:/-]*"
-    r"(?:T[\d:.]+Z?)?"
-    r"(?:-?(?:%|[kKMB]|bn|ms|s|secs?|m|mins?|minutes?|h\d{2}|h|hrs?|hours?"
-    r"|d|days?|weeks?|x|[KMGT]i?B|am|pm|Z))?"
-)
-
-# What joins two figures into one word: a range (`21:35–21:39`, the form log
-# groups are printed in) or an interval (`…Z/…Z`, as an instant pair is written).
-_BETWEEN_FIGURES: Final = re.compile(r"[–—/]")
-
-# What a word is trimmed of before it is judged: the punctuation prose wraps a
-# word in, which is not part of the number it is.
-AROUND_A_WORD: Final = "()[],;:.!?\"'"
-
-
-class FigureKind(StrEnum):
-    """What a figure is a measure of, which decides what it can be worked with.
-
-    Said as the fault about a working says it.
-    """
-
-    INSTANT = "an instant"
-    SPAN = "a span"
-    SHARE = "a share"
-    LEVEL = "a level"
-
-
-# Each figure Argus measured's kind, by its name. A figure the alert or the
-# evidence states has none, unless it is an instant (`kind_of`) or a row Argus
-# measured gave it one: what any other of its numbers measures is its writer's
-# to know, so none is worked with.
-_KINDS: Final = {
+# Each figure Argus measured's kind, by its name, handed to the engine that
+# writes figures in (`grounded_writing`) beside the figures. A figure the alert
+# or the evidence states has none here, unless it is an instant or a row Argus
+# measured gave it one (`grounded_writing.kind_of`): what any other of its numbers
+# measures is its writer's to know, so none is worked with.
+MEASURED_FIGURE_KINDS: Final[Mapping[str, FigureKind]] = {
     ALERT_RAISED_FIGURE: FigureKind.INSTANT,
     BEGAN_FIGURE: FigureKind.INSTANT,
     BACK_TO_NORMAL_FIGURE: FigureKind.INSTANT,
@@ -201,9 +172,6 @@ _KINDS: Final = {
     **{latency_figure(quantile, level): FigureKind.LEVEL
        for quantile in QUANTILES for level in _LATENCY_LEVELS}
 }
-
-# An instant as a wire format writes one, which the alert's sender may.
-_AN_INSTANT: Final = re.compile(r"\d{4}-\d{2}-\d{2}T[\d:.]+Z?")
 
 # A time of day as the kernel says one, to the minute or to the second.
 _A_TIME_OF_DAY: Final = re.compile(r"(\d{2}):(\d{2})(?::(\d{2}))?")
@@ -243,45 +211,6 @@ _A_TIME_WITHOUT_ITS_DAY: Final = re.compile(
 # whose end is on the next day.
 _A_SPAN_OF_THE_CLOCK: Final = re.compile(
     rf"(\d{{2}}):(\d{{2}})(?::(\d{{2}}))?{SPAN_DASH}(\d{{2}}):(\d{{2}})(?::(\d{{2}}))?")
-
-
-def is_a_figure(word: str) -> bool:
-    """Whether a word is a figure written in digits - or a range or interval of
-    them, every part of which is one.
-
-    Matched whole first, so that a rate (`5/s`, `120/min`) is the one figure it
-    is rather than a number and a unit split apart. Then split, so that a range
-    whose first half ends in a `Z` or a time is still read part by part, and so
-    that `HTTP/2` and `AI-3/AI-4` stay the names they are: neither is a figure
-    whole, and not every part of either is one.
-    """
-    parts = [part for part in _BETWEEN_FIGURES.split(word) if part]
-
-    return (bool(_A_FIGURE.fullmatch(word))
-            or (bool(parts) and all(_A_FIGURE.fullmatch(part) for part in parts)))
-
-
-class Figure(BaseModel):
-    """One figure the incident gives: as the model is shown it, and as the
-    document writes it in.
-
-    Two forms, because they are read for different things. The model reads an
-    instant to the second in the form every other instant it is handed takes,
-    and compares them; a reader reads a sentence.
-
-    `a_set_of_minutes` where it is the minutes a log group was logged in after
-    Argus first acted: known by what it is, since a set of one minute is
-    written as a moment is, and a sentence placing a moment at it says less
-    than it does.
-
-    `kind` where a row Argus measured states it, whose name says nothing of
-    what it measures: `R1.3` is a level only because R1 is a row of them.
-    """
-
-    given: str
-    written: str
-    a_set_of_minutes: bool = False
-    kind: FigureKind | None = None
 
 
 def figures_of(evidence: IncidentEvidence, measured: Measurements) -> dict[str, Figure]:
@@ -675,7 +604,7 @@ def _a_set_on_its_day(figure: str, on: date, day: date) -> Figure:
         said = as_a_reader_says(first, day).removesuffix(" UTC")
         if ended:
             said += SPAN_DASH + (said_as_a_time(last) if last.date() == first.date()
-                                 else _with_its_day(last).removesuffix(" UTC"))
+                                 else said_with_its_day(last).removesuffix(" UTC"))
         written.append(said)
         before = last
 
@@ -744,7 +673,7 @@ def _the_day_it_opens_on(text: str) -> date | None:
     """The day of the instant the text opens with, `None` where it opens with
     none."""
     opening = text.split(maxsplit=1)
-    if not opening or not _AN_INSTANT.fullmatch(opening[0]):
+    if not opening or not is_an_instant(opening[0]):
         return None
 
     return parse_iso(opening[0]).astimezone(UTC).date()
@@ -786,28 +715,11 @@ def figure_named(name: str, figures: Mapping[str, Figure]) -> str:
 def the_day_shown(figures: Mapping[str, Figure]) -> date | None:
     """The day the incident began, as the model was shown the instant it is
     dated from - the alert's, where nothing began - or `None` where it was
-    shown neither, as an overview is not. The same instant `the_day_it_began`
-    dates from, since `figures_of` names the beginning by it."""
+    shown neither. The same instant `the_day_it_began` dates from, since
+    `figures_of` names the beginning by it."""
     began = figures.get(BEGAN_FIGURE, figures.get(ALERT_RAISED_FIGURE))
 
     return _the_day_of(parse_iso(began.given)) if began is not None else None
-
-
-def kind_of(name: str, figures: Mapping[str, Figure]) -> FigureKind | None:
-    """A figure's kind: by its name where Argus measured it, as its row gave it
-    where a row Argus measured states it, and otherwise an instant where it was
-    shown as one - a line of the narration's time is an instant whoever wrote
-    it - or none, where what it measures is its writer's to know."""
-    if name in _KINDS:
-        return _KINDS[name]
-
-    if name in figures and figures[name].kind is not None:
-        return figures[name].kind
-
-    if name in figures and _AN_INSTANT.fullmatch(figures[name].given):
-        return FigureKind.INSTANT
-
-    return None
 
 
 def _the_words_and_days_of(text: str) -> Iterator[tuple[str, str | None, str | None]]:
@@ -860,7 +772,7 @@ def _the_days_apart(line: str) -> Iterator[tuple[str, bool]]:
 
 
 def _as_the_alert_gave_it(figure: str, day: date) -> Figure:
-    if _AN_INSTANT.fullmatch(figure):
+    if is_an_instant(figure):
         return Figure(given=figure, written=as_a_reader_says(parse_iso(figure), day))
 
     return Figure(given=figure, written=figure)
@@ -894,8 +806,9 @@ def _on_its_day(figure: str, on: date | None, day: date) -> Figure:
         first = as_a_reader_says(began, day).removesuffix(" UTC")
 
         if ended < began:
-            return Figure(given=figure,
-                          written=f"{first}{SPAN_DASH}{_with_its_day(ended + timedelta(days=1))}")
+            the_day_after = said_with_its_day(ended + timedelta(days=1))
+
+            return Figure(given=figure, written=f"{first}{SPAN_DASH}{the_day_after}")
 
         return Figure(given=figure, written=f"{first}{SPAN_DASH}{said_as_a_time(ended)} UTC")
 
@@ -911,34 +824,6 @@ def _at(on: date, clock: re.Match[str], hours: int) -> datetime:
 
 def _an_instant(at: datetime, day: date) -> Figure:
     return Figure(given=to_iso(at), written=as_a_reader_says(at, day))
-
-
-def as_a_reader_says(at: datetime, day: date | None) -> str:
-    """An instant as the page says one: to the minute, and to the second only
-    where it has one - a minute said "20:45:00" claims a precision nothing
-    measured.
-
-    The day only where it is not the `day` the incident began: the page dates
-    the incident once, in its head, and "Oct 20, 2026, 22:45 UTC" said in every
-    sentence buries the time a reader is after. Never the year, which the head
-    says too. In full where there is no day it began to leave unsaid.
-    """
-    at = at.astimezone(UTC)
-
-    if day is None:
-        return f"{said_as_a_day(at)}, {at:%Y}, {said_as_a_time(at)} UTC"
-
-    if at.date() != day:
-        return _with_its_day(at)
-
-    return f"{said_as_a_time(at)} UTC"
-
-
-def _with_its_day(at: datetime) -> str:
-    """An instant with its day and without its year."""
-    at = at.astimezone(UTC)
-
-    return f"{said_as_a_day(at)}, {said_as_a_time(at)} UTC"
 
 
 def _a_span(hours: float) -> Figure:

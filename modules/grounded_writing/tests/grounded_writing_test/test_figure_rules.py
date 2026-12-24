@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario
-from postmortem_writing.figure_rules import figure_faults
-from postmortem_writing.figures import Figure
+from grounded_writing.figure_rules import figure_faults
+from grounded_writing.figures import Figure
 
 SOME_FIGURE_NAME = "duration"
 SOME_FIGURE_SAID = "7 min 12 s"
@@ -34,6 +34,19 @@ def test_a_figure_in_digits_is_refused_by_its_rule() -> None:
         ) \
         .then(
             _refused_by_quoting("numbers_in_digits", f"[{some_number}]")
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("written", ["33.8%", "$1,200,000", "21:45", "120/min"],
+                         ids=["a-share", "money", "a-time", "a-rate"])
+def test_a_figure_in_digits_is_quoted_as_the_reader_would_see_it(written: str) -> None:
+    Scenario() \
+        .when(
+            lambda: figure_faults([f"It reached ({written}), at worst."], DONT_CARE_FIGURES)
+        ) \
+        .then(
+            _refused_by_quoting("numbers_in_digits", f"[{written}]")
         )
 
 
@@ -66,6 +79,34 @@ def test_a_figure_said_in_one_word_is_refused_by_its_rule() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("said", [
+    "twenty minutes", "half an hour", "an hour and a half", "twice", "two thirds"
+], ids=["a-number-of-a-unit", "a-half-of-one", "a-unit-and-a-half", "a-multiple", "a-fraction"])
+def test_a_figure_said_in_a_word_or_two_is_refused_whole(said: str) -> None:
+    Scenario() \
+        .when(
+            lambda: figure_faults([f"It was {said} of the usual."], DONT_CARE_FIGURES)
+        ) \
+        .then(
+            _refused_by_quoting("figures_said_in_a_word", f"[{said}]")
+        )
+
+
+@pytest.mark.unit
+def test_a_figure_spelled_out_with_what_it_measures_is_refused_once() -> None:
+    some_figure_spelled_out = "twenty-four"
+
+    Scenario() \
+        .when(
+            lambda: figure_faults([f"It ran for {some_figure_spelled_out} hours."],
+                                  DONT_CARE_FIGURES)
+        ) \
+        .then(
+            _refused_by_quoting("figures_spelled_out", f"[{some_figure_spelled_out}]")
+        )
+
+
+@pytest.mark.unit
 def test_a_name_no_figure_has_is_refused_by_its_rule() -> None:
     some_name_no_figure_has = "{customer_loss}"
 
@@ -94,8 +135,10 @@ def test_two_rules_breaking_are_two_entries() -> None:
     f"Checkout failed for {{{SOME_FIGURE_NAME}}}.",
     "Most requests failed for several minutes.",
     "The fault is on line 47 of the pricing module.",
-    f"Deploy {SOME_REVISION[:7]} set it off."
-], ids=["a-figure-named", "a-size-without-a-number", "a-line-of-source", "a-revision-read"])
+    f"Deploy {SOME_REVISION[:7]} set it off.",
+    "Between one and two replicas called a third-party service."
+], ids=["a-figure-named", "a-size-without-a-number", "a-line-of-source", "a-revision-read",
+        "counts-of-things-and-an-ordinal"])
 def test_what_names_or_describes_rather_than_measures_is_not_refused(sentence: str) -> None:
     Scenario() \
         .when(

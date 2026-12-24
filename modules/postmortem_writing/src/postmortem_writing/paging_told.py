@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from datetime import timedelta
 from typing import Final
 
+from grounded_writing import Figure
 from narration import shorter_than_the_rules_wait, the_detection_lesson_said
 from postmortem_contract import DetectionLesson, FirstTold
 
@@ -25,7 +26,6 @@ from postmortem_writing.figures import (
     FIRST_TOLD_FIGURE,
     RULE_LOOKS_BACK_FIGURE,
     RULE_WAITS_FIGURE,
-    Figure,
     figure_named,
     figures_of,
     the_post_beside_nobody_paged,

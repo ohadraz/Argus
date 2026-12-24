@@ -211,6 +211,7 @@ root_packages = [
     "executive_synopsis",
     "fix_contract",
     "flag_provider",
+    "grounded_writing",
     "http_applying",
     "incident_cost",
     "incident_events",
@@ -598,14 +599,23 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "the write-up never knows its synopsis"
+name = "grounded_writing holds prose to its record and knows no writer"
 type = "forbidden"
-# The synopsis is written from the stored postmortem, through the writer's
-# figure engine and its judge, so `executive_synopsis` imports the writer. The
-# other way round would be a cycle between the two, and a write-up that changed
-# with the summary written of it.
-source_modules = ["postmortem_writing"]
-forbidden_modules = ["executive_synopsis"]
+source_modules = ["grounded_writing"]
+forbidden_modules = ["*"]
+# The postmortem's writer and the synopsis's are both held by this, so whatever
+# it imports each of them installs. The agent runtime, since the judge is a
+# model asked; the kernel, for how a timestamp is read; the fix's contract, for
+# the pull request prose may name; and the narration, for how an instant, a span
+# and a level are said - and nothing else: a writer here, or the postmortem's own
+# contract, would be one writer's fields in the other's hands.
+ignore_imports = [
+    "grounded_writing.** -> agent_runtime",
+    "grounded_writing.** -> core",
+    "grounded_writing.** -> fix_contract",
+    "grounded_writing.** -> narration",
+]
+unmatched_ignore_imports_alerting = "warn"
 
 [[tool.importlinter.contracts]]
 name = "the walk renders nothing: the synopsis, the rendering and the narration are not its to import"
@@ -898,14 +908,16 @@ modules = [
 [[tool.importlinter.contracts]]
 name = "an agent knows the kernel and its own sources, never another agent"
 type = "independence"
-# The five delegates of the multi-agent system, and the Intent Reader, which no walk
-# delegates to but which is a part of Argus all the same. What they share is the
+# The five delegates of the multi-agent system, the Intent Reader, which no walk
+# delegates to but which is a part of Argus all the same, and the synopsis's writer,
+# which reads the stored postmortem and never whoever wrote it. What they share is the
 # kernel, the agent runtime, the incident record, the events they say
 # (`incident_events`), the contracts - what the evidence is, what was concluded
 # from it, what an action is, what people said, what a fix is
 # (`evidence_contract`, `investigation_contract`, `mitigation_contract`,
-# `conversation_contract`, `fix_contract`) - and how a window of minutes is read
-# (`anomaly`), and anything two of them both need belongs there - which is the rule `CLAUDE.md`
+# `conversation_contract`, `fix_contract`) - how a window of minutes is read
+# (`anomaly`), and how prose is held to its record (`grounded_writing`), and
+# anything two of them both need belongs there - which is the rule `CLAUDE.md`
 # has stated all along and nothing enforced, so the first agent-to-agent edge
 # arrived and no build failed. A human found it in review.
 #
@@ -918,6 +930,7 @@ type = "independence"
 modules = [
     "codefix_agent",
     "communication",
+    "executive_synopsis",
     "investigation_agent",
     "message_intent",
     "mitigation",

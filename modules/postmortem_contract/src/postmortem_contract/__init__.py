@@ -12,6 +12,7 @@ synopsis reads. A caller names this package and nothing under it.
 """
 
 from postmortem_contract.document import (
+    SHARED_PAGE_ASSUMPTION_LABEL,
     Postmortem,
     PostmortemDocument,
     PostmortemLead,
@@ -68,6 +69,7 @@ from postmortem_contract.written_up import WrittenUpIncident
 
 __all__ = [
     "NOT_JUDGED",
+    "SHARED_PAGE_ASSUMPTION_LABEL",
     "ActionItem",
     "ActionItemStatus",
     "ActionItemType",

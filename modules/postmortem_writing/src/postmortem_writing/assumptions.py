@@ -19,7 +19,9 @@ sits beside.
 The wording is here too, as a constant per disclosure. The document and anything
 reading it back have to agree on the phrasing, and two spellings would leave a
 disclosed assumption looking undisclosed - so the sentence and the code that
-decides to say it are kept in one file rather than one apiece.
+decides to say it are kept in one file rather than one apiece. All but the label
+a shared response is said under (`SHARED_PAGE_ASSUMPTION_LABEL`): the synopsis
+finds the line by it, so it is the document's contract's.
 """
 
 from __future__ import annotations
@@ -33,6 +35,7 @@ from incident_cost import (
     weeks_back_for,
 )
 from narration import said_as_money
+from postmortem_contract import SHARED_PAGE_ASSUMPTION_LABEL
 
 from postmortem_writing.answer import SubmittedPostmortem
 from postmortem_writing.estimate import Unmeasured
@@ -78,12 +81,6 @@ NOT_PAGED_ASSUMPTION = (
     "No engineer minutes: no on-call incident was linked to this one, so nobody "
     "was paged to respond"
 )
-# How a response shared with other incidents announces itself. One on-call
-# incident can be about several of Argus's, and its minutes are then reported
-# in full on each - not split, because nothing says how the people on it divided
-# their attention - so a reader adding the documents up counts them twice
-# unless each says so.
-SHARED_PAGE_ASSUMPTION_LABEL = "Shared page"
 
 
 def assumptions_of(answer: SubmittedPostmortem, measured: Measurements) -> list[str]:

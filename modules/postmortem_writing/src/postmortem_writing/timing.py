@@ -34,10 +34,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from grounded_writing import Figure
 from postmortem_contract import TimelineEntry
 
 from postmortem_writing.answer import SubmittedPostmortem
-from postmortem_writing.figures import Figure, an_instant_of
+from postmortem_writing.figures import an_instant_of
 from postmortem_writing.figures_written import a_span_from_the_alert
 from postmortem_writing.sections import said_as_a_clause
 

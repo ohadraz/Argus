@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
+from typing import Final
 
 from conversation_contract import Weighing
 from core import UuidStr
@@ -47,6 +48,14 @@ from postmortem_contract.sections import (
     TimelineMarker,
     Trigger,
 )
+
+# How a response shared with other incidents announces itself among a document's
+# assumptions: the writer opens the line with it, and the synopsis finds the line
+# by it. One on-call incident can be about several of Argus's, and its minutes are
+# then reported in full on each - not split, because nothing says how the people
+# on it divided their attention - so a reader adding the documents up counts them
+# twice unless each says so.
+SHARED_PAGE_ASSUMPTION_LABEL: Final = "Shared page"
 
 
 class PostmortemLead(BaseModel):

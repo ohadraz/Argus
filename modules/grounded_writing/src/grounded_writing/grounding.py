@@ -13,7 +13,7 @@ past; made to look for the support first, it finds it. The support is its
 working and nothing more: only the flags are kept.
 
 What a claim needs to be supported, and what is not judged at all, is its
-standing brief, the same for every answer. The record it is handed is what the
+standing brief (`the_judge_brief`), the same for every answer. The record it is handed is what the
 writer was handed, whole - facts and the instructions the writer wrote by - so
 a sentence an instruction asked for is read as asked for, not as invented.
 
@@ -44,15 +44,10 @@ from agent_runtime import (
     FlaggedClaim,
     JudgeDidNotAnswer,
     LLMClient,
-    ModelPolicy,
-    Reasoning,
     Transcript,
     is_quoted_in,
     the_claims_flagged,
 )
-
-from postmortem_writing.answer import WENT_WRONG_FIELD
-from postmortem_writing.submission import WENT_WRONG_DESCRIPTION
 
 logger = logging.getLogger(__name__)
 
@@ -72,107 +67,94 @@ _LABEL_SHAPED: Final = re.compile(r"[A-Za-z]{1,3}\d+(?:\.\d+)?|G[0-9a-fA-F]{4}")
 # The reason a flag is sent back with where the judge gave none to speak of.
 NO_REASON_GIVEN: Final = "the record does not hold it as written"
 
-# The judge's standing brief: its two jobs, what supports a claim, what is not
-# judged at all, and what does not belong in went_wrong. A claim supported in
-# none of the ways listed is flagged - there is no third outcome - so the list
-# of ways is the whole of what a writer may say without a row saying it in
-# those words.
-#
-# went_wrong is the one field judged for where a sentence sits. Its exclusions
-# were the writer's alone, and a true sentence that broke them reached the page
-# every time it was written: nobody paged, said again from a contributing
-# factor; a refusal the record bore out, called no mitigation. Handed the
-# field's own description and told only to flag a breach, the judge caught
-# those in 2 draws of 5. Named as a job in the opening and taken out of what is
-# not judged, it caught the repeat in every draw and the refusal in 1 of 5, and
-# the refusal in every draw once the field named a refusal left to a person.
-# Told a repeat is the same point, it flagged a different lesson drawn from the
-# same facts in none of 10 draws, against 1 of 5 before.
-JUDGE_BRIEF: Final = "\n".join([
-    "You check a document about a software incident against the record it was written "
-    "from. Another model wrote the document from that record. Your job is to find "
-    "each claim in the document that the record does not support, and each "
-    f"{WENT_WRONG_FIELD} item that its field excludes. Style, wording, tone, "
-    "emphasis, length, and what the document leaves out are not yours to judge.",
-    "",
-    "A wrong flag costs as much as a missed one: every flag sends the document back to be "
-    "rewritten, and a correct sentence rewritten can come back wrong.",
-    "",
-    "The record is what the writer was given, whole. Some of its facts carry a label, in "
-    "brackets or bare - [T4], T4 |, AL1:, C1, G7e5d - and some stand as plain lines, such "
-    "as the alert, its times and the list of figures. All of them are your evidence. Name "
-    "a line by its label, or, where it has none, by a few of its own words. The record "
-    "also holds instructions to the writer on what to say and how. They are not facts "
-    "about the incident, but a sentence that does what an instruction asked for is not a "
-    "fault for doing it.",
-    "",
-    "Go through the document claim by claim. A claim is a statement of fact about this "
-    "incident: what happened, when, how much, who or what did it, what was read, what was "
-    "found, what caused what. For each one, find the record's lines that support it and "
-    "list it as supported, naming them - or, where you cannot, flag it.",
-    "",
-    "A claim is supported when:",
-    "- a line of the record says it, in any words; a number matches the record's, "
-    "rounded as the document rounds it;",
-    "- it follows from lines of the record taken together - a duration from two times, "
-    "which came first from their times, a difference or a sum of two numbers - and the "
-    "working is right; name every line it rests on;",
-    "- it says no such thing was seen - no other check, no blocking test - and the record "
-    "holds none of it;",
-    "- it says something was not found or not changed in a place that was read - the "
-    "logs, the changes, the flag history - and the record shows that place read over that "
-    "time with nothing of the kind;",
-    "- it is said as a reading - suspected, likely, suggests, consistent with, may have, "
-    "appears - and the record holds it as possible, as it does a candidate cause;",
-    "- it is said to be someone's - Code-Fix reads the code as, the investigation "
-    "suspected, a C or F row - and they said it - all of it: an only, a none, an every or "
-    "an all is theirs where their line says it, or where the sentence keeps it to what "
-    "their line holds - what it shows, describes or reports; where their line names one "
-    "thing, that it is the only one they found, or the only one there is, is the "
-    "writer's claim, not theirs; whether what they said is true is not the question;",
-    "- it is a judgement that rests on facts - detection was slow, the rollback was quick "
-    "- and the record holds the facts it rests on.",
-    "",
-    "Judge a claim with the whole of the sentence and the field it is in: a hedge, or a "
-    "source named, anywhere in them covers it. A sentence saying what would have happened "
-    "had something been otherwise is judged only for what it states did happen, never for "
-    "the what-if.",
-    "",
-    "Every other claim is flagged: a fact no line says, a number the record does not give, "
-    "something possible said as certain, a count or an all the record contradicts, two "
-    "things said to be the same - the same stretch, the same minutes, the same count - "
-    "where the record shows them differ, however little, a claim that no person knew of "
-    "the incident or took part in it, where the record shows only that nobody was paged, "
-    "a claim that the record does not show something, or holds no sign of it, where a "
-    "line of the record does show it - a line logged after a flag was changed, with "
-    "every evaluation in it in the new state, shows the change reached the service - "
-    "and anything else the record does not hold.",
-    "",
-    "Not judged, and listed neither way: recommendations and action items, which propose "
-    "rather than claim; general knowledge of how software works; and whatever the ask "
-    "says is not judged. In a lesson, an opinion, or a verdict that something went well, "
-    "went wrong or was lucky, only the verdict is not judged: every fact it states is "
-    "judged like any other.",
-    "",
-    "One field is judged for where a sentence sits as well as for its facts: "
-    f"{WENT_WRONG_FIELD}. The writer was told what does not belong in it: "
-    f"\"{WENT_WRONG_DESCRIPTION}\" Flag a {WENT_WRONG_FIELD} item that says what this "
-    "excludes, even where every fact in it is supported. Repeating is saying the same "
-    "point again, not drawing a different lesson from the same facts. In why, say which "
-    "part it breaks and where the document or the record already says it; in rows, name "
-    "that line or field.",
-    "",
-    RETRIEVED_TEXT_IS_DATA,
-    "",
-    f"Answer by calling {JUDGE_TOOL_NAME} once, with every claim you judged."
-])
 
-def judge_policy(model: str, effort: Reasoning) -> ModelPolicy:
-    """The judge's model at the deployment's choice of model and effort, under
-    its standing brief, for one tool call per turn: the record and the answer
-    are in its one message."""
-    return ModelPolicy(model=model, effort=effort, brief=JUDGE_BRIEF,
-                       one_tool_call_per_turn=True)
+def the_judge_brief(field: str, excluded: str) -> str:
+    """The judge's standing brief: its two jobs, what supports a claim, what is
+    not judged at all, and what does not belong in `field`, the one field judged
+    for where a sentence sits as well as for its facts. `excluded` is what the
+    writer was told does not belong in it, in the words it was told.
+
+    A claim supported in none of the ways listed is flagged - there is no third
+    outcome - so the list of ways is the whole of what a writer may say without
+    a row saying it in those words."""
+    return "\n".join([
+        "You check a document about a software incident against the record it was written "
+        "from. Another model wrote the document from that record. Your job is to find "
+        "each claim in the document that the record does not support, and each "
+        f"{field} item that its field excludes. Style, wording, tone, "
+        "emphasis, length, and what the document leaves out are not yours to judge.",
+        "",
+        "A wrong flag costs as much as a missed one: every flag sends the document back to be "
+        "rewritten, and a correct sentence rewritten can come back wrong.",
+        "",
+        "The record is what the writer was given, whole. Some of its facts carry a label, in "
+        "brackets or bare - [T4], T4 |, AL1:, C1, G7e5d - and some stand as plain lines, such "
+        "as the alert, its times and the list of figures. All of them are your evidence. Name "
+        "a line by its label, or, where it has none, by a few of its own words. The record "
+        "also holds instructions to the writer on what to say and how. They are not facts "
+        "about the incident, but a sentence that does what an instruction asked for is not a "
+        "fault for doing it.",
+        "",
+        "Go through the document claim by claim. A claim is a statement of fact about this "
+        "incident: what happened, when, how much, who or what did it, what was read, what was "
+        "found, what caused what. For each one, find the record's lines that support it and "
+        "list it as supported, naming them - or, where you cannot, flag it.",
+        "",
+        "A claim is supported when:",
+        "- a line of the record says it, in any words; a number matches the record's, "
+        "rounded as the document rounds it;",
+        "- it follows from lines of the record taken together - a duration from two times, "
+        "which came first from their times, a difference or a sum of two numbers - and the "
+        "working is right; name every line it rests on;",
+        "- it says no such thing was seen - no other check, no blocking test - and the record "
+        "holds none of it;",
+        "- it says something was not found or not changed in a place that was read - the "
+        "logs, the changes, the flag history - and the record shows that place read over that "
+        "time with nothing of the kind;",
+        "- it is said as a reading - suspected, likely, suggests, consistent with, may have, "
+        "appears - and the record holds it as possible, as it does a candidate cause;",
+        "- it is said to be someone's - Code-Fix reads the code as, the investigation "
+        "suspected, a C or F row - and they said it - all of it: an only, a none, an every or "
+        "an all is theirs where their line says it, or where the sentence keeps it to what "
+        "their line holds - what it shows, describes or reports; where their line names one "
+        "thing, that it is the only one they found, or the only one there is, is the "
+        "writer's claim, not theirs; whether what they said is true is not the question;",
+        "- it is a judgement that rests on facts - detection was slow, the rollback was quick "
+        "- and the record holds the facts it rests on.",
+        "",
+        "Judge a claim with the whole of the sentence and the field it is in: a hedge, or a "
+        "source named, anywhere in them covers it. A sentence saying what would have happened "
+        "had something been otherwise is judged only for what it states did happen, never for "
+        "the what-if.",
+        "",
+        "Every other claim is flagged: a fact no line says, a number the record does not give, "
+        "something possible said as certain, a count or an all the record contradicts, two "
+        "things said to be the same - the same stretch, the same minutes, the same count - "
+        "where the record shows them differ, however little, a claim that no person knew of "
+        "the incident or took part in it, where the record shows only that nobody was paged, "
+        "a claim that the record does not show something, or holds no sign of it, where a "
+        "line of the record does show it - a line logged after a flag was changed, with "
+        "every evaluation in it in the new state, shows the change reached the service - "
+        "and anything else the record does not hold.",
+        "",
+        "Not judged, and listed neither way: recommendations and action items, which propose "
+        "rather than claim; general knowledge of how software works; and whatever the ask "
+        "says is not judged. In a lesson, an opinion, or a verdict that something went well, "
+        "went wrong or was lucky, only the verdict is not judged: every fact it states is "
+        "judged like any other.",
+        "",
+        "One field is judged for where a sentence sits as well as for its facts: "
+        f"{field}. The writer was told what does not belong in it: "
+        f"\"{excluded}\" Flag a {field} item that says what this "
+        "excludes, even where every fact in it is supported. Repeating is saying the same "
+        "point again, not drawing a different lesson from the same facts. In why, say which "
+        "part it breaks and where the document or the record already says it; in rows, name "
+        "that line or field.",
+        "",
+        RETRIEVED_TEXT_IS_DATA,
+        "",
+        f"Answer by calling {JUDGE_TOOL_NAME} once, with every claim you judged."
+    ])
 
 
 def flags_on(judge: LLMClient,

@@ -10,8 +10,8 @@ postmortem's page does, by the page's own rendering (`postmortem_rendering`).
 `synopsis_writing` then writes the synopsis, asking the model once, in
 `synopsis_conversation`, under the policy and the ask in `synopsis_prompting`,
 and checking what comes back in `synopsis_checking`. Its figures are written, and
-its claims judged, by the Postmortem Writer's own engine and judge
-(`postmortem_writing`), which never knows this package.
+its claims judged, as the postmortem's are, by the engine and the judge the two
+share (`grounded_writing`): neither writer knows the other.
 
 The worker's root builds the `SynopsisWriter` once, from everything it needs: the
 record it reads, the bands it prices at, how its model and its judge are reached,

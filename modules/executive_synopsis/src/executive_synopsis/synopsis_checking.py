@@ -1,7 +1,7 @@
 """What is wrong with the executive synopsis's overview, said in words the
 model can act on.
 
-The postmortem's figure rules, run by the same code (`figure_rules`), and three
+The postmortem's figure rules, run by the same code (`figure_faults`), and three
 of the synopsis's own: an overview with nothing in it; one leaving out a figure
 the record holds and a reader of it is owed - how long it lasted, what it cost
 the business, what it cost the people who responded; and one speaking as "we".
@@ -18,7 +18,7 @@ import re
 from collections.abc import Mapping
 from typing import Final
 
-from postmortem_writing import Figure, figure_faults, names_in
+from grounded_writing import Figure, figure_faults, names_in
 
 from executive_synopsis.synopsis_prompting import required_figures
 

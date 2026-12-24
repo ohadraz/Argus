@@ -36,6 +36,7 @@ from incident_cost import (
     WORKING_YEAR_ASSUMPTION_LABEL,
     RateTable,
 )
+from postmortem_contract import SHARED_PAGE_ASSUMPTION_LABEL
 from postmortem_writing import (
     ENGAGEMENT_UNAVAILABLE_ASSUMPTION,
     EXCLUDED_CURRENCY_ASSUMPTION_LABEL,
@@ -43,7 +44,6 @@ from postmortem_writing import (
     NOTHING_READ_ASSUMPTION,
     ONSET_UNKNOWN_ASSUMPTION,
     REVENUE_UNAVAILABLE_ASSUMPTION,
-    SHARED_PAGE_ASSUMPTION_LABEL,
     EngagedResponder,
 )
 from postmortem_writing.answer import SubmittedPostmortem

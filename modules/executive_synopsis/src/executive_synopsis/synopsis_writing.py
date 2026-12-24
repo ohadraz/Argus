@@ -17,8 +17,13 @@ from collections.abc import Mapping, Sequence
 from typing import Protocol
 
 from agent_runtime import LLMClient
-from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument, PricedResponse
-from postmortem_writing import SHARED_PAGE_ASSUMPTION_LABEL, the_pull_request_named
+from grounded_writing import the_pull_request_named
+from postmortem_contract import (
+    SHARED_PAGE_ASSUMPTION_LABEL,
+    ExecutiveSynopsisDocument,
+    PostmortemDocument,
+    PricedResponse,
+)
 
 from executive_synopsis.synopsis_conversation import Overview, the_overview
 from executive_synopsis.synopsis_prompting import Paging, paging_of

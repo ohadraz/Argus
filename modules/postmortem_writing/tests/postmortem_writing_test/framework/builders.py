@@ -44,6 +44,7 @@ from evidence_contract import (
     WorseWhen,
 )
 from fix_contract import OpenedPullRequest
+from grounded_writing import Flagging
 from incident_cost import (
     MoneySources,
     PayBand,
@@ -94,7 +95,6 @@ from postmortem_writing.estimate import (
     RuleSeriesLevels,
     RuleSeriesSpan,
 )
-from postmortem_writing.grounding import Flagging
 from postmortem_writing.measuring import Measurements
 from postmortem_writing.sources import (
     AlertRule,

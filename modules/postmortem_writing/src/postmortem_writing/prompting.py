@@ -27,6 +27,7 @@ from collections.abc import Sequence
 from agent_runtime import Ask, Transcript, Turn, fenced, sent_back
 from conversation_contract import ThreadMessage, labelled
 from core import to_iso
+from grounded_writing import Figure
 
 from postmortem_writing.answer import (
     ADDRESSED_BY_FIELD,
@@ -42,7 +43,6 @@ from postmortem_writing.figures import (
     ALERT_RAISED_FIGURE,
     ARGUS_STOPPED_FIGURE,
     HELD_FIGURE,
-    Figure,
     figure_named,
     figures_of,
     the_day_it_began,

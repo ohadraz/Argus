@@ -36,6 +36,7 @@ from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from conversation_contract import Standing, Weighing
 from core import to_iso
 from evidence_contract import ChangeEvent, ChangeKind
+from grounded_writing import Figure, names_in
 from investigation_contract import ChannelReading
 from mitigation_contract import ActionProgress, Verdict
 from postmortem_writing import DeploymentChangesRecord
@@ -53,12 +54,11 @@ from postmortem_writing.figures import (
     ARGUS_STOPPED_FIGURE,
     HELD_FIGURE,
     LOGS_REACH_UNTIL_FIGURE,
-    Figure,
     figures_of,
     named,
     the_finding_named,
 )
-from postmortem_writing.figures_written import names_in, with_figures_written
+from postmortem_writing.figures_written import with_figures_written
 from postmortem_writing.harm_told import the_harm_told
 from postmortem_writing.log_groups import grouped
 from postmortem_writing.outage_told import the_outage_told

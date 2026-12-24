@@ -8,6 +8,7 @@ from collections.abc import Mapping, Sequence
 from typing import Final
 
 from evidence_contract import SeriesQuery, Unit
+from grounded_writing import Figure
 from investigation_contract import ChannelReading
 from narration import NOT_TOLD_APART
 
@@ -27,7 +28,6 @@ from postmortem_writing.figures import (
     SERIES_AT_WORST_FIGURE,
     SERIES_BEFORE_FIGURE,
     SERIES_WHILE_BROKEN_FIGURE,
-    Figure,
     figure_named,
     figures_of,
     latency_figure,

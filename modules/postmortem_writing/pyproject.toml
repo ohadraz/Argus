@@ -12,6 +12,8 @@ dependencies = [
     "argus-conversation_contract",
     "argus-evidence_contract",
     "argus-fix_contract",
+    # How a figure is named and written in, and the judge: the synopsis's too.
+    "argus-grounded_writing",
     "argus-investigation_contract",
     "argus-mitigation_contract",
     "argus-incident_events",
@@ -37,6 +39,7 @@ argus-core = { workspace = true }
 argus-conversation_contract = { workspace = true }
 argus-evidence_contract = { workspace = true }
 argus-fix_contract = { workspace = true }
+argus-grounded_writing = { workspace = true }
 argus-investigation_contract = { workspace = true }
 argus-mitigation_contract = { workspace = true }
 argus-incident_events = { workspace = true }

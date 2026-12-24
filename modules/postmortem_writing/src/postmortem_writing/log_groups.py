@@ -24,15 +24,14 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Final, NamedTuple
 
+from grounded_writing import AROUND_A_WORD, is_a_figure
 from narration import said_as_a_day
 from postmortem_contract import CitedEvidence
 
 from postmortem_writing.figures import (
     AFTER_ARGUS_FIRST_ACTED,
-    AROUND_A_WORD,
     BETWEEN_THE_MINUTES_OF_A_SET,
     SPAN_DASH,
-    is_a_figure,
 )
 from postmortem_writing.stamps import stamped, the_minute_inside
 

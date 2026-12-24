@@ -53,6 +53,17 @@ from typing import Final
 from agent_runtime import Turn, the_calls
 from conversation_contract import ThreadMessage, labelled
 from fix_contract import CodeUse
+from grounded_writing import (
+    A_FIGURE_NAME,
+    AROUND_A_WORD,
+    Figure,
+    figures_nobody_gave,
+    figures_said_in_a_word,
+    figures_spelled_out,
+    numbers_in_digits,
+    units_against_their_figures,
+    workings_that_make_no_sense,
+)
 from narration import A_REVISION, the_revision_named
 from postmortem_contract import TimelineEntry
 from pydantic import BaseModel
@@ -81,17 +92,10 @@ from postmortem_writing.answer import (
     WHY_IT_DID_NOT_HELP_FIELD,
     SubmittedPostmortem,
 )
-from postmortem_writing.figure_rules import (
-    figures_nobody_gave,
-    figures_said_in_a_word,
-    figures_spelled_out,
-    numbers_in_digits,
-)
-from postmortem_writing.figures import AROUND_A_WORD, BETWEEN_THE_MINUTES_OF_A_SET, Figure
-from postmortem_writing.figures_written import (
-    A_FIGURE_NAME,
-    units_against_their_figures,
-    workings_that_make_no_sense,
+from postmortem_writing.figures import (
+    BETWEEN_THE_MINUTES_OF_A_SET,
+    MEASURED_FIGURE_KINDS,
+    the_day_shown,
 )
 from postmortem_writing.labels import (
     AS_IT_RAN_PREFIX,
@@ -981,7 +985,8 @@ def _workings_that_make_no_sense(answer: SubmittedPostmortem, given: Given) -> l
     return [
         f"your answer asks for [{written}], but {why}; or name one figure"
         for prose in answer.sentences()
-        for written, why in workings_that_make_no_sense(prose, given.figures)
+        for written, why in workings_that_make_no_sense(prose, given.figures,
+                                                        kinds=MEASURED_FIGURE_KINDS)
     ]
 
 
@@ -997,7 +1002,9 @@ def _units_against_their_figures(answer: SubmittedPostmortem, given: Given) -> l
         f"your answer writes [{written}], but the document writes that figure in "
         f"with its own unit, {unit}: write the name alone"
         for prose in answer.sentences()
-        for written, unit in units_against_their_figures(prose, given.figures)
+        for written, unit in units_against_their_figures(prose, given.figures,
+                                                         kinds=MEASURED_FIGURE_KINDS,
+                                                         day=the_day_shown(given.figures))
     ]
 
 

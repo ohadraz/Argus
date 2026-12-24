@@ -34,14 +34,9 @@ import pytest
 from agent_runtime import JUDGE_CLAIMS, FlaggedClaim, build_llm_client, is_quoted_in
 from argus_testkit.assertions import Assertion, at_least
 from argus_testkit.scenario import Scenario
+from grounded_writing import DID_NOT_ANSWER, flags_on
 from llm_anthropic import AnthropicSettings, to_tool
-from postmortem_writing import (
-    DID_NOT_ANSWER,
-    JUDGE_BRIEF,
-    PostmortemSettings,
-    flags_on,
-    judge_policy,
-)
+from postmortem_writing import JUDGE_BRIEF, PostmortemSettings, judge_policy
 
 from tests.framework.models import the_configured_models
 from tests.framework.pooling import Outcome, Setup, the_samples_taken
@@ -79,8 +74,10 @@ MUST_FLAG = Fraction(9, 10)  # UNMEASURED
 
 ASKS = Path(__file__).resolve().parent / "grounding_asks"
 
-# Where the judge's code says it did not answer.
-THE_JUDGES_LOG = logging.getLogger("postmortem_writing.grounding")
+# Where the judge's code is heard saying it did not answer: the root logger, which
+# hears every module's. `_Hearing` tells the judge's record by its thread and its
+# words, so whichever module says it is heard, and one moved is not missed.
+THE_JUDGES_LOG = logging.getLogger()
 
 
 @dataclass(frozen=True)

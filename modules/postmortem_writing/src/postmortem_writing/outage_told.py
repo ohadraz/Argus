@@ -12,6 +12,7 @@ from typing import Final
 from anomaly import the_end_of_the_onset
 from core import parse_iso
 from evidence_contract import ChangeEvent
+from grounded_writing import Figure
 from narration import what_narrowed_reads_leave_out
 from postmortem_contract import ImpactExtent
 
@@ -28,7 +29,6 @@ from postmortem_writing.figures import (
     LOGS_REACH_UNTIL_FIGURE,
     METRICS_RESUMED_AT_FIGURE,
     METRICS_STOPPED_AT_FIGURE,
-    Figure,
     figure_named,
     figures_of,
 )

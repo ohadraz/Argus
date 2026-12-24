@@ -31,6 +31,7 @@ from agent_runtime import (
 from conversation_contract import ThreadMessage
 from evidence_contract import ChangeKind
 from fix_contract import OpenedPullRequest
+from grounded_writing import Figure, Flagging, Grounding, GroundingFor, faults_of, names_in
 from narration import A_REVISION, the_short_forms
 from postmortem_contract import CitedChange, TimelineEntry
 
@@ -64,15 +65,13 @@ from postmortem_writing.citations import (
 )
 from postmortem_writing.evidence import IncidentEvidence
 from postmortem_writing.evidence_told import the_headings_of
-from postmortem_writing.figures import Figure, the_day_said_off_the_page
+from postmortem_writing.figures import the_day_said_off_the_page
 from postmortem_writing.figures_written import (
-    names_in,
+    a_sentence_written_in,
     with_figures_written,
     with_figures_written_with_every_day,
-    written_in,
     written_in_with_every_day,
 )
-from postmortem_writing.grounding import Flagging, Grounding, GroundingFor, faults_of
 from postmortem_writing.labels import (
     ACTION_PREFIX,
     AS_IT_RAN_PREFIX,
@@ -296,7 +295,7 @@ def _as_the_page_says(doubts: list[FlaggedClaim],
     return [doubt.model_copy(update={"quote": (
                 written_in_with_every_day(doubt.quote, figures, off_the_page)
                 if off_the_page is not None and in_the_summary.intersection(doubt.fields)
-                else written_in(doubt.quote, figures))})
+                else a_sentence_written_in(doubt.quote, figures))})
             for doubt in doubts]
 
 

@@ -40,7 +40,7 @@ The packages those processes are built from, by role:
 - **The tool tiers** - `read_mcp_server`/`read_mcp_client`, `write_mcp_server`/`write_mcp_client`, sharing `mcp_transport`.
 - **Ports, each named for its role with adapters named for the vendor** - `deployment_platform` (Argo CD), `flag_provider` (Unleash), `code_host` (GitHub), `chat_platform` (Slack), `oncall_source` (PagerDuty), `alert_source` and `alerting_platform` (Grafana), `push_source` (GitHub), `metrics_source` (Prometheus), `revenue_source` (Stripe), `exchange_rate_source` (Frankfurter), `pay_band_source` (BambooHR), `cache_store` (Redis), `log_source`, `service_register`, and the model, vector-store and embedding adapters `llm_anthropic`, `vector_store_qdrant`, `embedding_fastembed`.
 - **Records and memory** - `postgres` (connections and the Alembic schema), `incident_record`, `incident_memory`, `repository_index`.
-- **Saying and costing** - `narration`, `postmortem_rendering`, `incident_cost`.
+- **Saying and costing** - `narration`, `grounded_writing`, `postmortem_rendering`, `incident_cost`.
 - **The kernel and shared plumbing** - `core` (the primitives every module needs, the vector-store and embedding ports, the base settings are declared on), `background_loop`, `http_applying`, `telemetry`.
 - **Contracts, each what one context's readers share** - `evidence_contract`, `investigation_contract`, `mitigation_contract`, `fix_contract`, `conversation_contract`, `postmortem_contract`, `incident_events`, and `target_repository`, the service's repository.
 
