@@ -2680,14 +2680,13 @@ def _those_that_died(started: list[_Started]) -> list[str]:
     return [f"{name} (exit code {code})" for name, code in ended if code]
 
 
-def _say_who_died(session: nox.Session, started: list[_Started]) -> None:
-    """Names the services that ended of a fault while the stack was up, or says that
-    none did.
+def _who_died(session: nox.Session, started: list[_Started]) -> list[str]:
+    """The services that ended of a fault while the stack was up, said as they are
+    found, or said to be none.
 
-    Nothing else would: no service of a stack is started again, and one that ends
-    after the last case that needed it leaves every case passing. Said and not yet
-    refused, until a replay has gone by in which it named none. The case that
-    failed of it, if one did, is what fails the run.
+    Nothing else would say it: no service of a stack is started again, and one that
+    ends after the last case that needed it leaves every case passing. Answered
+    rather than refused here, since the stack is still to be taken down.
     """
     died = _those_that_died(started)
 
@@ -2697,6 +2696,8 @@ def _say_who_died(session: nox.Session, started: list[_Started]) -> None:
         )
     else:
         session.log(f"No process of the stack died: {len(started)} looked at.")
+
+    return died
 
 
 # Given after `--` to `e2e` or `e2e_replay`, holds each case's world open once
@@ -2792,6 +2793,7 @@ def _run_against_the_stack(
     if not github_stands_in:
         _refuse_a_target_service_the_model_cannot_see()
     started: list[_Started] = []
+    died: list[str] = []
     # Set on the session's own environment rather than passed to each call:
     # every child here inherits it - the services that do the waiting and the
     # pytest process that times them - which is the only way the two cannot
@@ -2908,7 +2910,7 @@ def _run_against_the_stack(
         raise
     finally:
         # First, while a service that has ended can only have ended by itself.
-        _say_who_died(session, started)
+        died = _who_died(session, started)
         # Before the services stop, because the cleanup talks to the repository
         # over the network and not to anything in this stack - but after the
         # work, so a demo is cleaned up only once it is over.
@@ -2924,6 +2926,11 @@ def _run_against_the_stack(
         for _, process in reversed(started):
             _stop_service(process)
         _the_stack_was_torn_down(session)
+
+    # Last, so that it skips no cleanup, and reached only where nothing else failed:
+    # a case that failed of a process that died says more than that it died.
+    if died:
+        session.error(f"Died while the stack was up: {', '.join(died)}.")
 
 
 def _an_interrupt(signum: int, frame: FrameType | None) -> None:
