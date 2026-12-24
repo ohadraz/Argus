@@ -43,8 +43,8 @@ class IncidentConversation(Protocol):
                    understood: MessageUnderstood,
                    /,
                    *,
-                   person_name: str | None = None,
-                   offer: Offered | None = None) -> None:
+                   person_name: str | None,
+                   offer: Offered | None) -> None:
         """Keeps what the message was understood to mean - a question as
         awaiting its answer - with what its writer is called and the ending they
         were offered, where they were, and publishes both lines after it.
@@ -117,8 +117,8 @@ class _OnAConnection:
                    understood: MessageUnderstood,
                    /,
                    *,
-                   person_name: str | None = None,
-                   offer: Offered | None = None) -> None:
+                   person_name: str | None,
+                   offer: Offered | None) -> None:
         conversation.understood(self._conn, understood.message, understood.meaning)
 
         if person_name is not None:
@@ -181,8 +181,8 @@ class _OverConnections:
                    understood: MessageUnderstood,
                    /,
                    *,
-                   person_name: str | None = None,
-                   offer: Offered | None = None) -> None:
+                   person_name: str | None,
+                   offer: Offered | None) -> None:
         with unit_of_work(self._connections) as work:
             incident_conversation_on(work).understood(
                 understood, person_name=person_name, offer=offer

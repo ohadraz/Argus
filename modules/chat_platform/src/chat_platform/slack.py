@@ -162,14 +162,15 @@ class Slack:
     def post(self,
              channel: str,
              line: Line,
-             thread: str | None = None,
-             offer: Offer | None = None) -> Posted:
+             thread: str | None,
+             offer: Offer | None) -> Posted:
         """Posts `line`, as a reply where `thread` names one, with `offer`'s
         button under it where one is given."""
         said = as_slack_says_it(line)
 
-        return post_message(channel, said, thread,
-                            _the_button_for(offer, said) if offer is not None else None,
+        return post_message(channel, said,
+                            thread_ts=thread,
+                            blocks=_the_button_for(offer, said) if offer is not None else None,
                             slack=self._client)
 
     def rewrite(self, channel: str, message: str, line: Line) -> Posted:

@@ -84,7 +84,8 @@ class Destination(Protocol):
     simply never reads it.
 
     `link` is a page that holds more than the line does, where there is one.
-    The relay never has one; a destination that files write-ups adds it.
+    The relay never has one, and says `None`; a destination that files write-ups
+    adds it.
 
     A Protocol rather than a `Callable` alias so a test can build one against
     the contract itself.
@@ -95,7 +96,7 @@ class Destination(Protocol):
                  line: NarrationLine,
                  offers: OfferFacts,
                  register: Register,
-                 link: Link | None = None, /) -> Outcome: ...
+                 link: Link | None, /) -> Outcome: ...
 
 
 def relay_once(backlog: Backlog,
@@ -158,7 +159,8 @@ def relay_once(backlog: Backlog,
             outcome = say(recorded.event.incident_id,
                           a_narration_line(recorded.event),
                           the_offers_in(recorded.event),
-                          register)
+                          register,
+                          None)
 
             if outcome is Outcome.NOT_NOW:
                 logger.warning("relay paused")

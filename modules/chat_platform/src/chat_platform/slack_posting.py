@@ -185,8 +185,8 @@ def a_line_with_a_button(said: str,
 
 def post_message(channel: str,
                  text: str,
-                 thread_ts: str | None = None,
-                 blocks: list[dict[str, Any]] | None = None,
+                 thread_ts: str | None,
+                 blocks: list[dict[str, Any]] | None,
                  *,
                  slack: WebClient) -> Posted:
     """Posts one message, answering with what came of it.
@@ -196,11 +196,11 @@ def post_message(channel: str,
     reply into. No id says the message did not arrive, and the rest of the
     answer says whether that is worth anything on a later pass.
 
-    `thread_ts` absent posts to the channel itself, which is a different act
+    A `thread_ts` of `None` posts to the channel itself, which is a different act
     rather than a lesser one: a channel message reaches the channel, and a
     reply reaches the people following that thread.
 
-    `blocks` absent is a message that is only its text, which is every message
+    `blocks` of `None` is a message that is only its text, which is every message
     but one that asks for a press.
 
     Posted with no previews of what it links. Slack previews every link a

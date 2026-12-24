@@ -200,7 +200,8 @@ def test_a_message_is_posted_without_previews_of_what_it_links() -> None:
     slack = _a_client()
 
     Scenario() \
-        .when(lambda: post_message(SOME_CHANNEL, DONT_CARE_TEXT, slack=slack)) \
+        .when(lambda: post_message(SOME_CHANNEL, DONT_CARE_TEXT,
+                                   thread_ts=None, blocks=None, slack=slack)) \
         .then(_it_was_posted_without_previews(slack))
 
 

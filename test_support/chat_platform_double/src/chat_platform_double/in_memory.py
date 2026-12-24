@@ -133,8 +133,8 @@ class InMemoryChat:
     def post(self,
              channel: str,
              line: Line,
-             thread: str | None = None,
-             offer: Offer | None = None) -> Posted:
+             thread: str | None,
+             offer: Offer | None) -> Posted:
         refused = self._refused()
 
         if refused is not None:

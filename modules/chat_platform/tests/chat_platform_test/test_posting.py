@@ -17,9 +17,10 @@ from typing import Any
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, as_handed
-from chat_platform import Line, Posted
+from chat_platform import Line, Offer, Posted
 from chat_platform.slack import Slack, SlackSettings
 from core import utc_now
+from core.models import a_chat_message
 from slack_sdk import WebClient
 
 from chat_platform_test.framework.slack import messages_posted_to
@@ -38,7 +39,8 @@ def test_a_message_arrives_with_the_channel_and_text_it_was_given(slack: str) ->
             a_platform_pointed_at_the_double := _slack_at(slack)
         ) \
         .when(
-            lambda: a_platform_pointed_at_the_double.post(some_channel, some_line)
+            lambda: a_platform_pointed_at_the_double.post(some_channel, some_line,
+                                                          thread=None, offer=None)
         ) \
         .then(
             all_of(
@@ -46,6 +48,53 @@ def test_a_message_arrives_with_the_channel_and_text_it_was_given(slack: str) ->
                 _that_message_went_to(slack, some_channel),
                 _that_message_said(slack, f"{some_line.who}: {some_line.text}")
             )
+        )
+
+
+@pytest.mark.integration
+def test_a_reply_arrives_in_the_thread_it_was_given(slack: str) -> None:
+    # Lost on the way, the thread costs nothing anybody is told of: the message
+    # lands all the same, in front of everyone in the channel.
+    dont_care_channel = "C-war-room"
+    some_thread = "1760000300.000400"
+
+    Scenario() \
+        .given(
+            a_platform_pointed_at_the_double := _slack_at(slack)
+        ) \
+        .when(
+            lambda: a_platform_pointed_at_the_double.post(dont_care_channel, DONT_CARE_LINE,
+                                                          thread=some_thread, offer=None)
+        ) \
+        .then(
+            _that_message_replied_to(slack, some_thread)
+        )
+
+
+@pytest.mark.integration
+def test_an_offer_arrives_as_a_button_naming_the_message_it_is_about(slack: str) -> None:
+    # Lost on the way, the line still asks the person to confirm what they said,
+    # and there is nothing to press.
+    dont_care_channel = "C-war-room"
+    some_message = "1760000300.000400"
+    some_label = "Yes, stand down"
+
+    Scenario() \
+        .given(
+            a_platform_pointed_at_the_double := _slack_at(slack)
+        ) \
+        .when(
+            lambda: a_platform_pointed_at_the_double.post(
+                dont_care_channel, DONT_CARE_LINE, thread=None,
+                offer=Offer(
+                    about=a_chat_message(a_platform_pointed_at_the_double.name, dont_care_channel,
+                                         some_message),
+                    label=some_label
+                )
+            )
+        ) \
+        .then(
+            _that_message_offered_one_button(slack, label=some_label, about=some_message)
         )
 
 
@@ -61,7 +110,8 @@ def test_a_delivered_message_answers_with_the_id_slack_gave_it(slack: str) -> No
             a_platform_pointed_at_the_double := _slack_at(slack)
         ) \
         .when(
-            lambda: a_platform_pointed_at_the_double.post(dont_care_channel, DONT_CARE_LINE)
+            lambda: a_platform_pointed_at_the_double.post(dont_care_channel, DONT_CARE_LINE,
+                                                          thread=None, offer=None)
         ) \
         .then(
             _it_is_the_id_of_the_message_slack_holds(slack)
@@ -99,6 +149,32 @@ def _that_message_went_to(base_url: str, channel: str) -> Assertion[Any]:
         addressed = [message["channel"] for message in messages_posted_to(base_url)]
         if addressed != [channel]:
             raise AssertionError(f"Expected it addressed to [{channel}], got {addressed}.")
+
+        return True
+
+    return assertion
+
+
+def _that_message_replied_to(base_url: str, thread: str) -> Assertion[Any]:
+    def assertion(_result: Any) -> bool:
+        replied_to = [message["thread_ts"] for message in messages_posted_to(base_url)]
+        if replied_to != [thread]:
+            raise AssertionError(f"Expected one reply in thread [{thread}], got {replied_to}.")
+
+        return True
+
+    return assertion
+
+
+def _that_message_offered_one_button(base_url: str, label: str, about: str) -> Assertion[Any]:
+    def assertion(_result: Any) -> bool:
+        offered = [(element["text"]["text"], element["value"])
+                   for message in messages_posted_to(base_url)
+                   for block in message.get("blocks") or []
+                   for element in block.get("elements", [])]
+        if offered != [(label, about)]:
+            raise AssertionError(
+                f"Expected one button, [{label}] about message [{about}], got {offered}.")
 
         return True
 

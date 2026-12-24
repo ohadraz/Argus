@@ -56,7 +56,8 @@ def test_a_refusal_is_survived_and_nothing_is_delivered(slack: str) -> None:
         ) \
         .when(
             attempting(
-                lambda: a_platform_pointed_at_the_double.post("C-renamed-yesterday", DONT_CARE_LINE)
+                lambda: a_platform_pointed_at_the_double.post("C-renamed-yesterday", DONT_CARE_LINE,
+                                                              thread=None, offer=None)
             )
         ) \
         .then(
@@ -79,7 +80,8 @@ def test_a_throttled_call_is_survived_rather_than_retried(slack: str) -> None:
         ) \
         .when(
             attempting(
-                lambda: a_platform_pointed_at_the_double.post("C-war-room", DONT_CARE_LINE)
+                lambda: a_platform_pointed_at_the_double.post("C-war-room", DONT_CARE_LINE,
+                                                              thread=None, offer=None)
             )
         ) \
         .then(
@@ -99,7 +101,8 @@ def test_a_workspace_that_cannot_be_reached_is_survived(slack: str) -> None:
         ) \
         .when(
             attempting(
-                lambda: a_platform_aimed_at_nothing.post("C-war-room", DONT_CARE_LINE)
+                lambda: a_platform_aimed_at_nothing.post("C-war-room", DONT_CARE_LINE,
+                                                         thread=None, offer=None)
             )
         ) \
         .then(
@@ -120,7 +123,8 @@ def test_a_refusal_is_not_worth_another_go(slack: str) -> None:
             a_platform_pointed_at_the_double := _slack_at(slack)
         ) \
         .when(
-            lambda: a_platform_pointed_at_the_double.post("C-renamed-yesterday", DONT_CARE_LINE)
+            lambda: a_platform_pointed_at_the_double.post("C-renamed-yesterday", DONT_CARE_LINE,
+                                                          thread=None, offer=None)
         ) \
         .then(
             all_of(_it_was_refused_for(some_refusal), _it_is_worth_another_go(expected=False))
@@ -139,7 +143,8 @@ def test_a_throttle_is_worth_another_go(slack: str) -> None:
             a_platform_pointed_at_the_double := _slack_at(slack)
         ) \
         .when(
-            lambda: a_platform_pointed_at_the_double.post("C-war-room", DONT_CARE_LINE)
+            lambda: a_platform_pointed_at_the_double.post("C-war-room", DONT_CARE_LINE,
+                                                          thread=None, offer=None)
         ) \
         .then(
             _it_is_worth_another_go(expected=True)
@@ -155,7 +160,8 @@ def test_a_workspace_that_cannot_be_reached_is_worth_another_go() -> None:
             a_platform_aimed_at_nothing := _slack_nothing_reaches()
         ) \
         .when(
-            lambda: a_platform_aimed_at_nothing.post("C-war-room", DONT_CARE_LINE)
+            lambda: a_platform_aimed_at_nothing.post("C-war-room", DONT_CARE_LINE,
+                                                     thread=None, offer=None)
         ) \
         .then(
             _it_is_worth_another_go(expected=True)
@@ -177,7 +183,8 @@ def test_a_refusal_is_logged_as_a_warning_naming_the_channel(
             a_platform_pointed_at_the_double := _slack_at(slack)
         ) \
         .when(
-            lambda: a_platform_pointed_at_the_double.post(some_channel, DONT_CARE_LINE)
+            lambda: a_platform_pointed_at_the_double.post(some_channel, DONT_CARE_LINE,
+                                                          thread=None, offer=None)
         ) \
         .then(
             one_record_was_logged(caplog, "chat_platform.slack_posting", logging.WARNING,
@@ -198,7 +205,8 @@ def test_a_workspace_that_cannot_be_reached_is_logged_as_a_warning(
             a_platform_aimed_at_nothing := _slack_nothing_reaches()
         ) \
         .when(
-            lambda: a_platform_aimed_at_nothing.post(some_channel, DONT_CARE_LINE)
+            lambda: a_platform_aimed_at_nothing.post(some_channel, DONT_CARE_LINE,
+                                                     thread=None, offer=None)
         ) \
         .then(
             one_record_was_logged(caplog, "chat_platform.slack_posting", logging.WARNING,

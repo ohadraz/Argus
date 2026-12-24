@@ -55,7 +55,7 @@ def test_a_message_understood_is_kept_with_what_its_writer_is_called() -> None:
 
     Scenario() \
         .when(lambda: conversation.understood(an_understanding_in(incident_id),
-                                              person_name=SOME_NAME)) \
+                                              person_name=SOME_NAME, offer=None)) \
         .then(_the_message_is_kept_as(SOME_MEANING, SOME_NAME, None))
 
 
@@ -135,7 +135,8 @@ def test_a_question_answered_twice_is_told_its_answer_once_and_awaits_no_more() 
     Scenario() \
         .given(
             calling(lambda: conversation.understood(
-            an_understanding_in(incident_id, Meaning.QUESTION))),
+                an_understanding_in(incident_id, Meaning.QUESTION),
+                person_name=None, offer=None)),
             calling(lambda: conversation.answered(SOME_MESSAGE, _the_answer_in(incident_id)))
         ) \
         .when(lambda: conversation.answered(SOME_MESSAGE, _the_answer_in(incident_id))) \
@@ -154,7 +155,8 @@ def test_a_question_answered_with_nothing_is_told_nothing_and_awaits_no_more() -
 
     Scenario() \
         .given(calling(lambda: conversation.understood(
-            an_understanding_in(incident_id, Meaning.QUESTION)))) \
+            an_understanding_in(incident_id, Meaning.QUESTION),
+            person_name=None, offer=None))) \
         .when(lambda: conversation.answered(SOME_MESSAGE, None)) \
         .then(all_of(
             _the_answers_told_are(incident_id, []),
@@ -173,7 +175,8 @@ def test_an_answer_that_could_not_be_told_leaves_the_question_awaiting_it() -> N
 
     Scenario() \
         .given(calling(lambda: conversation.understood(
-            an_understanding_in(incident_id, Meaning.QUESTION)))) \
+            an_understanding_in(incident_id, Meaning.QUESTION),
+            person_name=None, offer=None))) \
         .when(attempting(lambda: conversation.answered(SOME_MESSAGE,
                                                        an_answer_the_account_refuses))) \
         .then(these_await_an_answer([(incident_id, SOME_MESSAGE.value)]))

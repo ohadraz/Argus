@@ -81,11 +81,12 @@ _ID_SEPARATOR: Final = ","
 logger = logging.getLogger(__name__)
 
 
-def a_destination_per_register(conversation: Destination,
+def a_destination_per_register(*,
+                               conversation: Destination,
                                archive: Destination,
                                briefing: Destination,
-                               argus_at: str = "",
-                               filed_in: str = "") -> Destination:
+                               argus_at: str,
+                               filed_in: str) -> Destination:
     """Three destinations made into one, chosen by how a line is to be said.
 
     The relay has one destination and no opinion about channels; the policy
@@ -100,6 +101,7 @@ def a_destination_per_register(conversation: Destination,
 
     `briefing` is the people a synopsis is for, and is never the war room or
     the archive: what it says is pay, and the responders it prices read both.
+    All are given by name, since nothing else tells one destination from another.
 
     `argus_at` is where Argus answers, as somebody outside it reaches it. A
     process that never serves a request cannot learn that from one, and the
@@ -118,7 +120,7 @@ def a_destination_per_register(conversation: Destination,
             line: NarrationLine,
             offers: OfferFacts,
             register: Register,
-            link: Link | None = None) -> Outcome:
+            link: Link | None) -> Outcome:
         if register is Register.BRIEFED:
             return briefing(incident_id, line, offers, register, link)
 
@@ -193,7 +195,7 @@ def a_chat_destination(connections: Connections,
             line: NarrationLine,
             offers: OfferFacts,
             register: Register,
-            link: Link | None = None) -> Outcome:
+            link: Link | None) -> Outcome:
         thread = _the_thread_of(connections, incident_id, channel)
         # An announcement goes to the channel even where a thread exists: how
         # an incident ended is addressed to everyone, including the people who
@@ -209,7 +211,7 @@ def a_chat_destination(connections: Connections,
         offer = (Offer(about=about, label=_CONFIRMING[ending])
                  if about is not None and ending is not None else None)
 
-        posted = chat.post(channel, said, replying_to, offer)
+        posted = chat.post(channel, said, thread=replying_to, offer=offer)
 
         if posted.message is None:
             # The platform's own answer, read for the only thing the relay can
@@ -260,7 +262,7 @@ def a_chat_destination(connections: Connections,
 def a_briefing(connections: Connections,
                sent_to: str,
                chat: ChatPlatformWrites,
-               argus_at: str = "") -> Destination:
+               argus_at: str) -> Destination:
     """A destination: the executive synopsis, sent to each id in `sent_to` - a
     member's as a direct message, a channel's as a post in it. The platform
     takes either as where to post, so one list holds both.
@@ -285,7 +287,7 @@ def a_briefing(connections: Connections,
             line: NarrationLine,
             offers: OfferFacts,
             register: Register,
-            link: Link | None = None) -> Outcome:
+            link: Link | None) -> Outcome:
         # `offers` goes unread: a synopsis is sent where no thread is, and it
         # holds no button.
         waiting = [recipient for recipient in recipients
@@ -369,7 +371,7 @@ def _sent_to(recipient: str,
              chat: ChatPlatformWrites) -> Outcome:
     """The synopsis posted to one id, and what became of it - remembered where
     it landed, written down where it never will."""
-    posted = chat.post(recipient, said, None, None)
+    posted = chat.post(recipient, said, thread=None, offer=None)
 
     if posted.message is None:
         if posted.worth_another_go:

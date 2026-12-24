@@ -30,6 +30,7 @@ from argus_testkit import (
     calling,
     one_record_was_logged,
 )
+from chat_platform import Link
 from chat_platform.slack import Slack, SlackSettings
 from chat_platform.slack_deliveries import ACTION_ID, CONFIRM_ACTION, VALUE
 from chat_platform.slack_posting import (
@@ -126,6 +127,10 @@ RATE_LIMITED = "rate_limited"
 # of where this run happens to be serving.
 ARGUS_AT = "http://argus.example"
 
+# What a line with no page of its own is handed over with, as the relay hands
+# over every line.
+NO_LINK = None
+
 # The message a person wrote in the war room's thread, as Slack named it - what
 # an offer is about, and what its button has to carry back.
 SOME_PERSONS_MESSAGE = "1788999999.000001"
@@ -183,6 +188,8 @@ DONT_CARE_OTHER_PERSON_NAME = "another person"
 DONT_CARE_OTHER_SAID = "stop, I've got this"
 DONT_CARE_TOKEN = "xoxb-dont-care"
 DONT_CARE_SIGNING_SECRET = ""
+DONT_CARE_ARGUS_AT = ""
+DONT_CARE_FILED_IN = ""
 
 # Where an offer of one kind is remembered, as the incident's references name it.
 type OfferPlace = Callable[[str, str, str], Reference]
@@ -203,7 +210,7 @@ def test_an_announced_line_is_posted_to_the_channel(
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_the_incident_ending(an_incident_id)),
-                                        Register.ANNOUNCED)) \
+                                        Register.ANNOUNCED, NO_LINK)) \
             .then(all_of(
                 _it_landed(),
                 _slack_holds_one_message(slack),
@@ -227,7 +234,7 @@ def test_the_first_message_becomes_the_conversation_the_incident_is_told_in(
             .given(
                 calling(lambda: a_destination(an_incident_id,
                                               *_told(_the_onset_of(an_incident_id)),
-                                              Register.ANNOUNCED))
+                                              Register.ANNOUNCED, NO_LINK))
             ) \
             .when(lambda: _the_thread_in(conn, an_incident_id, A_WAR_ROOM)) \
             .then(_it_is_the_thread_slack_opened(slack))
@@ -247,11 +254,11 @@ def test_a_followed_line_is_a_reply_in_the_incident_s_own_thread(
             .given(
                 calling(lambda: a_destination(an_incident_id,
                                               *_told(_the_onset_of(an_incident_id)),
-                                              Register.ANNOUNCED))
+                                              Register.ANNOUNCED, NO_LINK))
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_the_action_on(an_incident_id)),
-                                        Register.FOLLOWED)) \
+                                        Register.FOLLOWED, NO_LINK)) \
             .then(all_of(
                 _it_landed(),
                 _the_last_message_replied_to_the_first(slack)
@@ -275,7 +282,7 @@ def test_a_followed_line_with_no_thread_yet_goes_to_the_channel(
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_the_action_on(an_incident_id)),
-                                        Register.FOLLOWED)) \
+                                        Register.FOLLOWED, NO_LINK)) \
             .then(all_of(
                 _it_landed(),
                 _that_message_was_not_a_reply(slack),
@@ -300,7 +307,7 @@ def test_a_line_names_who_did_it_and_marks_the_word_the_dashboard_marks(
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_the_action_on(an_incident_id)),
-                                        Register.FOLLOWED)) \
+                                        Register.FOLLOWED, NO_LINK)) \
             .then(all_of(
                 _that_message_names(slack, "Mitigator"),
                 _that_message_marks(slack, SOME_FLAG)
@@ -325,7 +332,7 @@ def test_what_code_fix_said_of_the_code_reaches_the_thread_with_its_line(
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_no_fix_found_on(an_incident_id,
                                                                 some_explanation)),
-                                        Register.FOLLOWED)) \
+                                        Register.FOLLOWED, NO_LINK)) \
             .then(
                 _that_message_says(slack, some_explanation)
             )
@@ -353,7 +360,7 @@ def test_an_answer_written_in_markdown_is_said_in_slack_s_own_markup(
                                             incident_id=an_incident_id,
                                             message=DONT_CARE_MESSAGE,
                                             answer=f"**{some_heading}**{some_rest}")),
-                                        Register.FOLLOWED)) \
+                                        Register.FOLLOWED, NO_LINK)) \
             .then(
                 _that_message_says(slack, f"the thread: *{some_heading}*{some_rest}")
             )
@@ -375,7 +382,7 @@ def test_a_name_the_walk_quoted_is_said_as_code(
             .when(lambda: a_destination(an_incident_id,
                                         *_told(
                                             _a_postmortem_quoting_names_on(an_incident_id)),
-                                        Register.ANNOUNCED)) \
+                                        Register.ANNOUNCED, NO_LINK)) \
             .then(
                 _that_message_marks(slack, _the_setting_moving(lambda name: f"`{name}`"))
             )
@@ -401,7 +408,7 @@ def test_a_revision_the_incident_read_is_said_short_and_opens_its_commit(
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_a_postmortem_naming_on(an_incident_id,
                                                                        some_revision)),
-                                        Register.ANNOUNCED)) \
+                                        Register.ANNOUNCED, NO_LINK)) \
             .then(
                 _that_message_marks(slack,
                                     f"<{_the_commit_address(some_revision)}|"
@@ -424,7 +431,7 @@ def test_a_proposed_fix_is_said_by_its_name_and_opens_the_pull_request(
                 a_destination := _a_destination_pointed_at(slack)
             ) \
             .when(lambda: a_destination(an_incident_id, *_told(a_proposal),
-                                        Register.ANNOUNCED)) \
+                                        Register.ANNOUNCED, NO_LINK)) \
             .then(
                 _that_message_marks(slack,
                                     f"<{A_PULL_REQUEST.url}|PR #{A_PULL_REQUEST.number}>")
@@ -451,7 +458,7 @@ def test_the_escalation_a_proposed_fix_left_says_it_by_its_name_too(
                                             to_status=IncidentStatus.ESCALATED,
                                             detail=f"a draft pull request is open at "
                                                    f"{A_PULL_REQUEST.url}")),
-                                        Register.ANNOUNCED)) \
+                                        Register.ANNOUNCED, NO_LINK)) \
             .then(
                 _that_message_says(slack,
                                    f"open at <{A_PULL_REQUEST.url}|PR #{A_PULL_REQUEST.number}>")
@@ -484,7 +491,7 @@ def test_a_candidate_formed_is_said_by_its_number_with_what_it_is(
                                                                       some_summary,
                                                                       rank=its_rank,
                                                                       number=its_number)),
-                                        Register.FOLLOWED)) \
+                                        Register.FOLLOWED, NO_LINK)) \
             .then(
                 _that_message_says(slack, f"Formed candidate cause #{its_number}: {some_summary}")
             )
@@ -505,7 +512,7 @@ def test_a_flag_moved_says_from_what_to_what(
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_the_action_on(an_incident_id)),
-                                        Register.FOLLOWED)) \
+                                        Register.FOLLOWED, NO_LINK)) \
             .then(
                 _that_message_says(slack, "moved from ON to OFF")
             )
@@ -527,11 +534,11 @@ def test_an_offer_is_a_reply_whose_button_answers_the_person_s_own_message(
             .given(
                 calling(lambda: a_destination(an_incident_id,
                                               *_told(_the_onset_of(an_incident_id)),
-                                              Register.ANNOUNCED))
+                                              Register.ANNOUNCED, NO_LINK))
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_the_offer_on(an_incident_id)),
-                                        Register.FOLLOWED)) \
+                                        Register.FOLLOWED, NO_LINK)) \
             .then(all_of(
                 _it_landed(),
                 _the_last_message_replied_to_the_first(slack),
@@ -558,7 +565,7 @@ def test_an_offer_is_remembered_so_that_it_can_be_retired(
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_the_offer_on(an_incident_id)),
-                                        Register.FOLLOWED)) \
+                                        Register.FOLLOWED, NO_LINK)) \
             .then(_the_offers_remembered_are_the_ones_slack_holds(conn, an_incident_id, slack))
 
 
@@ -578,7 +585,7 @@ def test_a_line_that_offers_nothing_is_not_remembered_as_an_offer(
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_the_action_on(an_incident_id)),
-                                        Register.FOLLOWED)) \
+                                        Register.FOLLOWED, NO_LINK)) \
             .then(_no_offer_is_remembered(conn, an_incident_id))
 
 
@@ -598,7 +605,7 @@ def test_an_offer_slack_refused_leaves_no_offer_to_retire(
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_the_offer_on(an_incident_id)),
-                                        Register.FOLLOWED)) \
+                                        Register.FOLLOWED, NO_LINK)) \
             .then(all_of(
                 _it_will_never_land(),
                 _no_offer_is_remembered(conn, an_incident_id)
@@ -621,10 +628,10 @@ def test_an_incident_past_resolving_takes_the_button_off_its_offer(
             .given(
                 calling(lambda: a_destination(an_incident_id,
                                               *_told(_the_onset_of(an_incident_id)),
-                                              Register.ANNOUNCED)),
+                                              Register.ANNOUNCED, NO_LINK)),
                 calling(lambda: a_destination(an_incident_id,
                                               *_told(_the_offer_on(an_incident_id)),
-                                              Register.FOLLOWED))
+                                              Register.FOLLOWED, NO_LINK))
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_resolved_by(
@@ -633,7 +640,7 @@ def test_an_incident_past_resolving_takes_the_button_off_its_offer(
                                             ReportChannel.ON_CALL_PLATFORM,
                                             THE_ON_CALL_PLATFORM
                                         )),
-                                        Register.ANNOUNCED)) \
+                                        Register.ANNOUNCED, NO_LINK)) \
             .then(all_of(
                 _it_landed(),
                 _the_offer_now_says(slack, SOME_PERSON_NAME, "PagerDuty")
@@ -655,15 +662,15 @@ def test_a_move_that_still_takes_a_resolution_leaves_the_offer_standing(
             .given(
                 calling(lambda: a_destination(an_incident_id,
                                               *_told(_the_onset_of(an_incident_id)),
-                                              Register.ANNOUNCED)),
+                                              Register.ANNOUNCED, NO_LINK)),
                 calling(lambda: a_destination(an_incident_id,
                                               *_told(_the_offer_on(an_incident_id)),
-                                              Register.FOLLOWED))
+                                              Register.FOLLOWED, NO_LINK))
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_a_move_of(an_incident_id,
                                                           to=IncidentStatus.MITIGATED)),
-                                        Register.ANNOUNCED)) \
+                                        Register.ANNOUNCED, NO_LINK)) \
             .then(_the_offer_still_asks(slack))
 
 
@@ -682,14 +689,14 @@ def test_an_offer_not_confirmed_in_time_loses_its_button(
             .given(
                 calling(lambda: a_destination(an_incident_id,
                                               *_told(_the_onset_of(an_incident_id)),
-                                              Register.ANNOUNCED)),
+                                              Register.ANNOUNCED, NO_LINK)),
                 calling(lambda: a_destination(an_incident_id,
                                               *_told(_the_offer_on(an_incident_id)),
-                                              Register.FOLLOWED))
+                                              Register.FOLLOWED, NO_LINK))
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_the_offer_expiring_on(an_incident_id)),
-                                        Register.FOLLOWED)) \
+                                        Register.FOLLOWED, NO_LINK)) \
             .then(all_of(
                 _it_landed(),
                 _the_offer_now_says(slack, "not confirmed in time")
@@ -716,7 +723,7 @@ def test_an_offer_s_button_says_what_pressing_it_does(
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(an_offer_on(an_incident_id)),
-                                        Register.FOLLOWED)) \
+                                        Register.FOLLOWED, NO_LINK)) \
             .then(_the_last_message_s_button_says(slack, label))
 
 
@@ -737,7 +744,7 @@ def test_an_offer_to_withdraw_is_remembered_as_one(
             .when(lambda: a_destination(an_incident_id,
                                         *_told(
                                             _the_withdrawal_offer_on(an_incident_id)),
-                                        Register.FOLLOWED)) \
+                                        Register.FOLLOWED, NO_LINK)) \
             .then(all_of(
                 _the_offers_remembered_are_the_ones_slack_holds(conn, an_incident_id, slack,
                                                                 a_chat_withdrawal_offer),
@@ -763,19 +770,19 @@ def test_a_mitigated_incident_takes_the_button_off_an_offer_to_withdraw_only(
             .given(
                 calling(lambda: a_destination(an_incident_id,
                                               *_told(_the_onset_of(an_incident_id)),
-                                              Register.ANNOUNCED)),
+                                              Register.ANNOUNCED, NO_LINK)),
                 calling(lambda: a_destination(an_incident_id,
                                               *_told(_the_offer_on(an_incident_id)),
-                                              Register.FOLLOWED)),
+                                              Register.FOLLOWED, NO_LINK)),
                 calling(lambda: a_destination(an_incident_id,
                                               *_told(
                                                   _the_withdrawal_offer_on(an_incident_id)),
-                                              Register.FOLLOWED))
+                                              Register.FOLLOWED, NO_LINK))
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_a_move_of(an_incident_id,
                                                           to=IncidentStatus.MITIGATED)),
-                                        Register.ANNOUNCED)) \
+                                        Register.ANNOUNCED, NO_LINK)) \
             .then(all_of(
                 _the_offer_still_asks(slack, at=the_resolution_offer_at),
                 _the_offer_now_says(slack, "MITIGATED", at=the_withdrawal_offer_at)
@@ -805,17 +812,17 @@ def test_an_ending_past_resolving_or_an_expiry_takes_the_button_off_every_offer(
             .given(
                 calling(lambda: a_destination(an_incident_id,
                                               *_told(_the_onset_of(an_incident_id)),
-                                              Register.ANNOUNCED)),
+                                              Register.ANNOUNCED, NO_LINK)),
                 calling(lambda: a_destination(an_incident_id,
                                               *_told(_the_offer_on(an_incident_id)),
-                                              Register.FOLLOWED)),
+                                              Register.FOLLOWED, NO_LINK)),
                 calling(lambda: a_destination(an_incident_id,
                                               *_told(
                                                   _the_withdrawal_offer_on(an_incident_id)),
-                                              Register.FOLLOWED))
+                                              Register.FOLLOWED, NO_LINK))
             ) \
             .when(lambda: a_destination(an_incident_id, *_told(an_ending),
-                                        Register.FOLLOWED)) \
+                                        Register.FOLLOWED, NO_LINK)) \
             .then(all_of(
                 _the_offer_now_says(slack, at=the_resolution_offer_at),
                 _the_offer_now_says(slack, at=the_withdrawal_offer_at)
@@ -841,7 +848,7 @@ def test_an_offer_slack_would_not_take_the_button_off_is_written_down(
                 calling(lambda: _an_offer_slack_no_longer_holds(conn, an_incident_id))
             ) \
             .when(lambda: a_destination(an_incident_id, *_told(an_ending),
-                                        Register.ANNOUNCED)) \
+                                        Register.ANNOUNCED, NO_LINK)) \
             .then(all_of(
                 _it_landed(),
                 _that_failure_says(conn, an_incident_id,
@@ -869,7 +876,7 @@ def test_a_message_refused_for_good_is_reported_as_never_landing(
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_the_onset_of(an_incident_id)),
-                                        Register.ANNOUNCED)) \
+                                        Register.ANNOUNCED, NO_LINK)) \
             .then(all_of(
                 _it_will_never_land(),
                 _slack_holds_nothing(slack),
@@ -896,7 +903,7 @@ def test_a_line_refused_for_good_is_written_down_on_the_incident(
                 calling(lambda: _slack_will_refuse(slack))
             ) \
             .when(lambda: a_destination(an_incident_id, *_told(an_onset),
-                                        Register.ANNOUNCED)) \
+                                        Register.ANNOUNCED, NO_LINK)) \
             .then(
                 _that_failure_says(conn, an_incident_id,
                                    refusal=CHANNEL_NOT_FOUND,
@@ -911,8 +918,10 @@ def test_a_filed_line_goes_to_the_archive_and_everything_else_to_the_war_room(
     # Two channels, one destination. Which one a line lands in is decided by
     # its register and nothing else - so a team that keeps its write-ups
     # somewhere of their own gets them there, and the conversation about the
-    # incident is not interrupted by the record of it.
+    # incident is not interrupted by the record of it. No name for the archive,
+    # which the war room would be told in a message of its own.
     dont_care_briefed_to = ""
+    no_name_for_the_archive = ""
 
     with connect_from_env() as conn:
         an_incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
@@ -921,18 +930,21 @@ def test_a_filed_line_goes_to_the_archive_and_everything_else_to_the_war_room(
         Scenario() \
             .given(
                 a_destination := a_destination_per_register(
-                    _a_destination_pointed_at(slack),
-                    _a_destination_pointed_at(slack, channel=AN_ARCHIVE),
-                    _a_briefing_pointed_at(slack, sent_to=dont_care_briefed_to)
+                    conversation=_a_destination_pointed_at(slack),
+                    archive=_a_destination_pointed_at(slack, channel=AN_ARCHIVE),
+                    briefing=_a_briefing_pointed_at(slack, sent_to=dont_care_briefed_to,
+                                                    argus_at=DONT_CARE_ARGUS_AT),
+                    argus_at=DONT_CARE_ARGUS_AT,
+                    filed_in=no_name_for_the_archive
                 )
             ) \
             .when(lambda: [
                 a_destination(an_incident_id,
                               *_told(_the_incident_ending(an_incident_id)),
-                              Register.ANNOUNCED),
+                              Register.ANNOUNCED, NO_LINK),
                 a_destination(an_incident_id,
                               *_told(_the_write_up_of(an_incident_id)),
-                              Register.FILED)
+                              Register.FILED, NO_LINK)
             ]) \
             .then(all_of(
                 _the_messages_in(slack, A_WAR_ROOM, count=1),
@@ -954,20 +966,23 @@ def test_an_offer_said_through_the_registers_keeps_its_button(
         an_incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         conn.commit()
         a_destination = a_destination_per_register(
-            _a_destination_pointed_at(slack),
-            _a_destination_pointed_at(slack, channel=AN_ARCHIVE),
-            _a_briefing_pointed_at(slack, sent_to=dont_care_briefed_to)
+            conversation=_a_destination_pointed_at(slack),
+            archive=_a_destination_pointed_at(slack, channel=AN_ARCHIVE),
+            briefing=_a_briefing_pointed_at(slack, sent_to=dont_care_briefed_to,
+                                            argus_at=DONT_CARE_ARGUS_AT),
+            argus_at=DONT_CARE_ARGUS_AT,
+            filed_in=DONT_CARE_FILED_IN
         )
 
         Scenario() \
             .given(
                 calling(lambda: a_destination(an_incident_id,
                                               *_told(_the_onset_of(an_incident_id)),
-                                              Register.ANNOUNCED))
+                                              Register.ANNOUNCED, NO_LINK))
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_the_offer_on(an_incident_id)),
-                                        Register.FOLLOWED)) \
+                                        Register.FOLLOWED, NO_LINK)) \
             .then(_the_last_message_carries_one_button(slack,
                                                        action_id=CONFIRM_ACTION,
                                                        value=SOME_PERSONS_MESSAGE))
@@ -990,22 +1005,53 @@ def test_a_write_up_filed_elsewhere_is_pointed_at_from_the_war_room(
         Scenario() \
             .given(
                 a_destination := a_destination_per_register(
-                    _a_destination_pointed_at(slack),
-                    _a_destination_pointed_at(slack, channel=AN_ARCHIVE),
-                    _a_briefing_pointed_at(slack, sent_to=dont_care_briefed_to),
+                    conversation=_a_destination_pointed_at(slack),
+                    archive=_a_destination_pointed_at(slack, channel=AN_ARCHIVE),
+                    briefing=_a_briefing_pointed_at(slack, sent_to=dont_care_briefed_to,
+                                                    argus_at=DONT_CARE_ARGUS_AT),
                     argus_at=ARGUS_AT,
                     filed_in=AN_ARCHIVE
                 )
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_the_write_up_of(an_incident_id)),
-                                        Register.FILED)) \
+                                        Register.FILED, NO_LINK)) \
             .then(all_of(
                 _the_only_message_in(slack, AN_ARCHIVE, mentions=WROTE_THE_POSTMORTEM),
                 _the_only_message_in(slack, AN_ARCHIVE, mentions=its_page),
                 _the_only_message_in(slack, A_WAR_ROOM, mentions=AN_ARCHIVE),
                 _the_only_message_in(slack, A_WAR_ROOM, mentions=its_page)
             ))
+
+
+@pytest.mark.component
+def test_a_page_handed_over_with_a_line_is_said_with_it(
+        slack: str, a_clean_database: None) -> None:
+    # The one destination the relay has adds a write-up's page itself and hands
+    # any other on. One dropped on the way is a line that reads whole and leads
+    # nowhere, with nothing to say a page was ever there.
+    dont_care_briefed_to = ""
+    some_page = Link(url=f"{ARGUS_AT}/some-page", label="some label")
+
+    with connect_from_env() as conn:
+        an_incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
+        conn.commit()
+
+        Scenario() \
+            .given(
+                a_destination := a_destination_per_register(
+                    conversation=_a_destination_pointed_at(slack),
+                    archive=_a_destination_pointed_at(slack, channel=AN_ARCHIVE),
+                    briefing=_a_briefing_pointed_at(slack, sent_to=dont_care_briefed_to,
+                                                    argus_at=DONT_CARE_ARGUS_AT),
+                    argus_at=DONT_CARE_ARGUS_AT,
+                    filed_in=DONT_CARE_FILED_IN
+                )
+            ) \
+            .when(lambda: a_destination(an_incident_id,
+                                        *_told(_the_onset_of(an_incident_id)),
+                                        Register.ANNOUNCED, some_page)) \
+            .then(_the_only_message_in(slack, A_WAR_ROOM, mentions=some_page.url))
 
 
 @pytest.mark.component
@@ -1024,7 +1070,7 @@ def test_a_line_refused_for_good_is_logged_as_an_error(
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_the_onset_of(an_incident_id)),
-                                        Register.ANNOUNCED)) \
+                                        Register.ANNOUNCED, NO_LINK)) \
             .then(
                 one_record_was_logged(caplog, LOGGED_BY,
                                       logging.ERROR, "line will never be said",
@@ -1055,7 +1101,7 @@ def test_an_offer_that_keeps_its_button_is_logged_as_a_warning(
                                             ReportChannel.CHAT_PLATFORM,
                                             THE_CHAT_PLATFORM
                                         )),
-                                        Register.ANNOUNCED)) \
+                                        Register.ANNOUNCED, NO_LINK)) \
             .then(
                 one_record_was_logged(caplog, LOGGED_BY,
                                       logging.WARNING, "offer keeps its button",
@@ -1078,14 +1124,17 @@ def test_a_synopsis_is_sent_to_each_id_configured_and_nowhere_else(
         Scenario() \
             .given(
                 a_destination := a_destination_per_register(
-                    _a_destination_pointed_at(slack),
-                    _a_destination_pointed_at(slack, channel=AN_ARCHIVE),
-                    _a_briefing_pointed_at(slack, sent_to=f"{A_MEMBER},{A_BOARD_CHANNEL}")
+                    conversation=_a_destination_pointed_at(slack),
+                    archive=_a_destination_pointed_at(slack, channel=AN_ARCHIVE),
+                    briefing=_a_briefing_pointed_at(slack, sent_to=f"{A_MEMBER},{A_BOARD_CHANNEL}",
+                                                    argus_at=DONT_CARE_ARGUS_AT),
+                    argus_at=DONT_CARE_ARGUS_AT,
+                    filed_in=DONT_CARE_FILED_IN
                 )
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_the_synopsis_written_for(an_incident_id)),
-                                        Register.BRIEFED)) \
+                                        Register.BRIEFED, NO_LINK)) \
             .then(all_of(
                 _it_landed(),
                 _the_messages_in(slack, A_MEMBER, count=1),
@@ -1114,7 +1163,7 @@ def test_a_synopsis_is_its_overview_and_a_link_to_the_whole_of_it(
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_the_synopsis_written_for(an_incident_id)),
-                                        Register.BRIEFED)) \
+                                        Register.BRIEFED, NO_LINK)) \
             .then(all_of(
                 _that_message_opens_with(slack, f"Postmortem Writer: {some_overview}"),
                 _that_message_says_once(slack, some_overview),
@@ -1134,11 +1183,12 @@ def test_ids_written_with_a_space_after_each_comma_are_each_sent_it(
         Scenario() \
             .given(
                 a_destination := _a_briefing_pointed_at(slack,
-                                                        sent_to=f"{A_MEMBER}, {A_BOARD_CHANNEL}")
+                                                        sent_to=f"{A_MEMBER}, {A_BOARD_CHANNEL}",
+                                                        argus_at=DONT_CARE_ARGUS_AT)
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_the_synopsis_written_for(an_incident_id)),
-                                        Register.BRIEFED)) \
+                                        Register.BRIEFED, NO_LINK)) \
             .then(all_of(
                 _the_messages_in(slack, A_MEMBER, count=1),
                 _the_messages_in(slack, A_BOARD_CHANNEL, count=1)
@@ -1157,11 +1207,12 @@ def test_nothing_is_sent_where_no_id_is_configured(
 
         Scenario() \
             .given(
-                a_destination := _a_briefing_pointed_at(slack, sent_to=no_ids)
+                a_destination := _a_briefing_pointed_at(slack, sent_to=no_ids,
+                                                        argus_at=DONT_CARE_ARGUS_AT)
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_the_synopsis_written_for(an_incident_id)),
-                                        Register.BRIEFED)) \
+                                        Register.BRIEFED, NO_LINK)) \
             .then(all_of(
                 _it_landed(),
                 _slack_holds_nothing(slack)
@@ -1180,12 +1231,13 @@ def test_an_id_slack_refuses_is_written_down_and_the_others_are_still_sent_it(
         Scenario() \
             .given(
                 a_destination := _a_briefing_pointed_at(slack,
-                                                        sent_to=f"{A_CHANNEL_GONE},{A_MEMBER}"),
+                                                        sent_to=f"{A_CHANNEL_GONE},{A_MEMBER}",
+                                                        argus_at=DONT_CARE_ARGUS_AT),
                 calling(lambda: _slack_will_refuse(slack))
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_the_synopsis_written_for(an_incident_id)),
-                                        Register.BRIEFED)) \
+                                        Register.BRIEFED, NO_LINK)) \
             .then(all_of(
                 _it_landed(),
                 _the_messages_in(slack, A_MEMBER, count=1),
@@ -1205,12 +1257,13 @@ def test_a_synopsis_every_id_refuses_never_lands(
 
         Scenario() \
             .given(
-                a_destination := _a_briefing_pointed_at(slack, sent_to=A_CHANNEL_GONE),
+                a_destination := _a_briefing_pointed_at(slack, sent_to=A_CHANNEL_GONE,
+                                                        argus_at=DONT_CARE_ARGUS_AT),
                 calling(lambda: _slack_will_refuse(slack))
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_the_synopsis_written_for(an_incident_id)),
-                                        Register.BRIEFED)) \
+                                        Register.BRIEFED, NO_LINK)) \
             .then(
                 _it_will_never_land()
             )
@@ -1229,11 +1282,14 @@ def test_an_id_slack_asks_to_wait_is_sent_it_on_the_next_pass_and_nobody_twice(
         Scenario() \
             .given(
                 a_destination := _a_briefing_pointed_at(slack,
-                                                        sent_to=f"{A_MEMBER},{A_BOARD_CHANNEL}"),
+                                                        sent_to=f"{A_MEMBER},{A_BOARD_CHANNEL}",
+                                                        argus_at=DONT_CARE_ARGUS_AT),
                 calling(lambda: _slack_will_throttle(slack))
             ) \
-            .when(lambda: [a_destination(an_incident_id, a_line, its_offers, Register.BRIEFED),
-                           a_destination(an_incident_id, a_line, its_offers, Register.BRIEFED)]) \
+            .when(lambda: [a_destination(an_incident_id, a_line, its_offers, Register.BRIEFED,
+                                         NO_LINK),
+                           a_destination(an_incident_id, a_line, its_offers, Register.BRIEFED,
+                                         NO_LINK)]) \
             .then(all_of(
                 _the_outcomes_were([Outcome.NOT_NOW, Outcome.SAID]),
                 _the_messages_in(slack, A_MEMBER, count=1),
@@ -1251,13 +1307,14 @@ def test_a_synopsis_nobody_can_read_never_lands_and_is_written_down(
 
         Scenario() \
             .given(
-                a_destination := _a_briefing_pointed_at(slack, sent_to=A_MEMBER),
+                a_destination := _a_briefing_pointed_at(slack, sent_to=A_MEMBER,
+                                                        argus_at=DONT_CARE_ARGUS_AT),
                 calling(lambda: _its_synopsis_rewritten(conn, an_incident_id,
                                                         "cost_by_title = '{}'"))
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_the_synopsis_written_for(an_incident_id)),
-                                        Register.BRIEFED)) \
+                                        Register.BRIEFED, NO_LINK)) \
             .then(all_of(
                 _it_will_never_land(),
                 _slack_holds_nothing(slack),
@@ -1281,13 +1338,14 @@ def test_a_synopsis_a_newer_release_wrote_is_waited_for(
 
         Scenario() \
             .given(
-                a_destination := _a_briefing_pointed_at(slack, sent_to=A_MEMBER),
+                a_destination := _a_briefing_pointed_at(slack, sent_to=A_MEMBER,
+                                                        argus_at=DONT_CARE_ARGUS_AT),
                 calling(lambda: _its_synopsis_rewritten(
                     conn, an_incident_id,
                     f"shape = {SHIPPED.current(EXECUTIVE_SYNOPSIS) + 1}"))
             ) \
             .when(lambda: [a_destination(an_incident_id, a_line, its_offers,
-                                         Register.BRIEFED)]) \
+                                         Register.BRIEFED, NO_LINK)]) \
             .then(all_of(
                 _the_outcomes_were([Outcome.NOT_NOW]),
                 _slack_holds_nothing(slack),
@@ -1316,7 +1374,7 @@ def _a_destination_pointed_at(base_url: str, channel: str = A_WAR_ROOM) -> Desti
     return a_chat_destination(connect_from_env, channel=channel, chat=_slack_at(base_url))
 
 
-def _a_briefing_pointed_at(base_url: str, sent_to: str, argus_at: str = "") -> Destination:
+def _a_briefing_pointed_at(base_url: str, sent_to: str, argus_at: str) -> Destination:
     return a_briefing(connect_from_env, sent_to=sent_to, chat=_slack_at(base_url),
                       argus_at=argus_at)
 

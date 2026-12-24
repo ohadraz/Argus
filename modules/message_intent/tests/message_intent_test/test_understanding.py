@@ -539,8 +539,8 @@ class _TheRecord:
                    understood: MessageUnderstood,
                    /,
                    *,
-                   person_name: str | None = None,
-                   offer: Offered | None = None) -> None:
+                   person_name: str | None,
+                   offer: Offered | None) -> None:
         self._happened.append(_Understood(understood, person_name, offer))
 
     def answered(self, question: Reference, answer: QuestionAnswered | None) -> None:

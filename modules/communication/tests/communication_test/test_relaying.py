@@ -61,6 +61,8 @@ A_ROW_NOBODY_CAN_READ = Unreadable(why=SOME_REASON, newer=False)
 A_ROW_A_NEWER_RELEASE_WROTE = Unreadable(why=SOME_REASON, newer=True)
 # Where the row each of those stands in for sits: second in the log.
 ITS_PLACE = 2
+# The relay knows of no page that holds more than a line does, and says so.
+NO_LINK = None
 
 
 @pytest.mark.unit
@@ -273,11 +275,11 @@ def test_each_line_is_handed_what_its_event_offers() -> None:
         .when(lambda: relay_once(the_log, the_place, a_destination)) \
         .then(_it_was_told(a_destination, [
             call(AN_INCIDENT, a_narration_line(onset), the_offers_in(onset),
-                 Register.FOLLOWED),
+                 Register.FOLLOWED, NO_LINK),
             call(AN_INCIDENT, a_narration_line(action), the_offers_in(action),
-                 Register.FOLLOWED),
+                 Register.FOLLOWED, NO_LINK),
             call(AN_INCIDENT, a_narration_line(ending), the_offers_in(ending),
-                 Register.ANNOUNCED)
+                 Register.ANNOUNCED, NO_LINK)
         ]))
 
 

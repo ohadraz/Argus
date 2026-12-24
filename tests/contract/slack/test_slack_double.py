@@ -87,7 +87,8 @@ def test_a_message_the_workspace_accepts_comes_back_with_an_id() -> None:
     # conversations that could not exist.
     Scenario() \
         .given(the_war_room := SlackSettings().slack_war_room_channel) \
-        .when(lambda: _at_the_workspace().post(the_war_room, _said(A_CONTRACT_CHECK))) \
+        .when(lambda: _at_the_workspace().post(the_war_room, _said(A_CONTRACT_CHECK),
+                                               thread=None, offer=None)) \
         .then(all_of(_it_landed(), _it_reads_as(_the_double_asked_the_same_way())))
 
 
@@ -100,7 +101,8 @@ def test_a_channel_the_workspace_cannot_find_is_refused_by_name() -> None:
     # dead channel as something worth retrying for ever.
     Scenario() \
         .given(NO_SUCH_CHANNEL) \
-        .when(lambda: _at_the_workspace().post(NO_SUCH_CHANNEL, _said(A_CONTRACT_CHECK))) \
+        .when(lambda: _at_the_workspace().post(NO_SUCH_CHANNEL, _said(A_CONTRACT_CHECK),
+                                               thread=None, offer=None)) \
         .then(all_of(
             _it_was_refused_for(CHANNEL_NOT_FOUND),
             _it_is_not_worth_another_go(),
@@ -118,7 +120,7 @@ def test_an_offer_and_its_button_are_accepted_by_the_workspace() -> None:
     Scenario() \
         .given(the_war_room := SlackSettings().slack_war_room_channel) \
         .when(lambda: _at_the_workspace().post(the_war_room, _said(A_CONTRACT_CHECK),
-                                               offer=_an_offer())) \
+                                               thread=None, offer=_an_offer())) \
         .then(all_of(_it_landed(), _it_reads_as(_the_double_given_the_button_too())))
 
 
@@ -133,7 +135,7 @@ def test_an_offer_can_be_rewritten_with_its_button_taken_away() -> None:
     Scenario() \
         .given(
             the_offer := _at_the_workspace().post(the_war_room, _said(A_CONTRACT_CHECK),
-                                                  offer=_an_offer())
+                                                  thread=None, offer=_an_offer())
         ) \
         .when(lambda: _at_the_workspace().rewrite(the_war_room, str(the_offer.message),
                                                   _said(A_CONTRACT_CHECK_REWRITTEN))) \
@@ -210,11 +212,12 @@ def _an_offer() -> Offer:
 
 def _the_double_asked_the_same_way() -> Posted:
     """The same call, at the stand-in."""
-    return _at_the_double().post("C-war-room", _said(A_CONTRACT_CHECK))
+    return _at_the_double().post("C-war-room", _said(A_CONTRACT_CHECK), thread=None, offer=None)
 
 
 def _the_double_given_the_button_too() -> Posted:
-    return _at_the_double().post("C-war-room", _said(A_CONTRACT_CHECK), offer=_an_offer())
+    return _at_the_double().post("C-war-room", _said(A_CONTRACT_CHECK),
+                                 thread=None, offer=_an_offer())
 
 
 def _the_double_rewriting_the_same_way() -> Posted:
@@ -243,7 +246,7 @@ def _the_double_refusing_the_same_way() -> Posted:
         timeout=10.0
     ).raise_for_status()
 
-    return _at_the_double().post(NO_SUCH_CHANNEL, _said(A_CONTRACT_CHECK))
+    return _at_the_double().post(NO_SUCH_CHANNEL, _said(A_CONTRACT_CHECK), thread=None, offer=None)
 
 
 def _the_double_naming_somebody() -> str | None:

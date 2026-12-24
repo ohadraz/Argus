@@ -84,8 +84,8 @@ class ConversationRecord(Protocol):
                    understood: MessageUnderstood,
                    /,
                    *,
-                   person_name: str | None = None,
-                   offer: Offered | None = None) -> None:
+                   person_name: str | None,
+                   offer: Offered | None) -> None:
         """Keeps what the message was understood to mean - a question as
         awaiting its answer - with what the chat platform calls its writer and
         the ending they were offered, where they were, and publishes both: all
@@ -131,20 +131,22 @@ def understand(written: ThreadMessage,
 
     if meaning is Meaning.QUESTION:
         # Answered apart, once the walk is free to go on (`answer_awaiting`).
-        record.understood(understood)
+        record.understood(understood, person_name=None, offer=None)
 
         return
 
     if meaning is Meaning.INFORMATION:
         # A lead is reported in the postmortem, which owes its writer the line.
-        record.understood(understood, person_name=person_named(written.person_id))
+        record.understood(understood,
+                          person_name=person_named(written.person_id),
+                          offer=None)
 
         return
 
     offered = _the_offer_for(meaning)
 
     if offered is None or not _still_accepts(status_of(written.incident_id), meaning):
-        record.understood(understood)
+        record.understood(understood, person_name=None, offer=None)
 
         return
 
@@ -275,7 +277,9 @@ def _kept_unclassified(written: ThreadMessage, record: ConversationRecord) -> No
     record.understood(MessageUnderstood(incident_id=written.incident_id,
                                         message=written.message,
                                         meaning=Meaning.OTHER,
-                                        unclassified=True))
+                                        unclassified=True),
+                      person_name=None,
+                      offer=None)
 
 
 def _the_offer_for(meaning: Meaning

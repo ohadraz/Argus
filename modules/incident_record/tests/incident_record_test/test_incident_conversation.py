@@ -49,7 +49,8 @@ def test_a_message_understood_is_not_one_to_understand_again() -> None:
     conversation = incident_conversation_over(connect_from_env)
 
     Scenario() \
-        .given(calling(lambda: conversation.understood(an_understanding_in(incident_id)))) \
+        .given(calling(lambda: conversation.understood(an_understanding_in(incident_id),
+                                                        person_name=None, offer=None))) \
         .when(lambda: conversation.not_understood(SOME_NOW, EVERY_MESSAGE)) \
         .then(the_answer_was([]))
 
@@ -75,7 +76,8 @@ def test_a_question_understood_awaits_its_answer() -> None:
 
     Scenario() \
         .given(calling(lambda: conversation.understood(
-            an_understanding_in(incident_id, Meaning.QUESTION)))) \
+            an_understanding_in(incident_id, Meaning.QUESTION),
+            person_name=None, offer=None))) \
         .when(lambda: conversation.awaiting_an_answer(SOME_NOW, EVERY_MESSAGE)) \
         .then(the_messages_are([(incident_id, SOME_MESSAGE.value)]))
 
@@ -86,7 +88,8 @@ def test_a_message_understood_as_anything_but_a_question_awaits_no_answer() -> N
     conversation = incident_conversation_over(connect_from_env)
 
     Scenario() \
-        .given(calling(lambda: conversation.understood(an_understanding_in(incident_id)))) \
+        .given(calling(lambda: conversation.understood(an_understanding_in(incident_id),
+                                                        person_name=None, offer=None))) \
         .when(lambda: conversation.awaiting_an_answer(SOME_NOW, EVERY_MESSAGE)) \
         .then(the_answer_was([]))
 
@@ -98,7 +101,8 @@ def test_a_question_that_could_not_be_answered_says_so_and_is_not_one_to_answer_
 
     Scenario() \
         .given(calling(lambda: conversation.understood(
-            an_understanding_in(incident_id, Meaning.QUESTION)))) \
+            an_understanding_in(incident_id, Meaning.QUESTION),
+            person_name=None, offer=None))) \
         .when(lambda: conversation.not_answered_yet(SOME_MESSAGE, counted=True, now=SOME_NOW,
                                                     retry_at=SOME_NOW + SOME_WHILE)) \
         .then(all_of(

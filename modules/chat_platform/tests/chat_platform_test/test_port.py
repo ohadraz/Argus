@@ -355,7 +355,9 @@ def test_a_rewrite_of_a_message_posted_earlier_lands_as_that_message(stand_up: _
                                                                      slack: str) -> None:
     Scenario() \
         .given(platform := stand_up(_a_platform(), slack),
-               message := _the_message_of(platform.answers.post(SOME_CHANNEL, SOME_LINE))) \
+               message := _the_message_of(platform.answers.post(SOME_CHANNEL, SOME_LINE,
+                                                                 thread=None, offer=None)
+               )) \
         .when(lambda: platform.answers.rewrite(SOME_CHANNEL, message, SOME_OTHER_LINE)) \
         .then(the_answer_was(Posted(message=message)))
 
@@ -384,14 +386,16 @@ def test_a_refused_post_lands_nothing_and_says_whether_to_try_again(stand_up: _S
     # not how it is resolved.
     Scenario() \
         .given(platform := stand_up(ChatState(name=THE_NAME, refusals=(refusal,)), slack)) \
-        .when(lambda: platform.answers.post(SOME_CHANNEL, SOME_LINE)) \
+        .when(lambda: platform.answers.post(SOME_CHANNEL, SOME_LINE,
+                                            thread=None, offer=None)) \
         .then(_it_did_not_land(worth_another_go=refusal.worth_another_go))
 
 
 # Each write, asked of a platform: a post to the channel, and a rewrite of a
 # message - which, where nothing is reached, needs no message posted before it.
 EVERY_WRITE = pytest.mark.parametrize("write", [
-    pytest.param(lambda answers: answers.post(SOME_CHANNEL, SOME_LINE), id="a-post"),
+    pytest.param(lambda answers: answers.post(SOME_CHANNEL, SOME_LINE, thread=None, offer=None),
+                 id="a-post"),
     pytest.param(lambda answers: answers.rewrite(SOME_CHANNEL, SOME_REPLY, SOME_LINE),
                  id="a-rewrite")
 ])

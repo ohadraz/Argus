@@ -83,12 +83,12 @@ def main() -> None:
                 events_since(connections),
                 place_for(connections, CHAT_RELAY),
                 a_destination_per_register(
-                    a_chat_destination(connections, channel=war_room, chat=chat),
-                    a_chat_destination(connections, channel=archive, chat=chat),
-                    a_briefing(connections,
-                               sent_to=slack.executive_synopsis_slack_to,
-                               chat=chat,
-                               argus_at=argus_at),
+                    conversation=a_chat_destination(connections, channel=war_room, chat=chat),
+                    archive=a_chat_destination(connections, channel=archive, chat=chat),
+                    briefing=a_briefing(connections,
+                                        sent_to=slack.executive_synopsis_slack_to,
+                                        chat=chat,
+                                        argus_at=argus_at),
                     argus_at=argus_at,
                     # Named only where it is somewhere else. Where the two are
                     # the same channel the write-up is simply the next message,

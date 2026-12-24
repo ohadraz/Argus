@@ -205,8 +205,8 @@ class ChatPlatformWrites(Protocol):
     def post(self,
              channel: str,
              line: Line,
-             thread: str | None = None,
-             offer: Offer | None = None) -> Posted:
+             thread: str | None,
+             offer: Offer | None) -> Posted:
         """Posts `line` to `channel` - as a reply in `thread` where one is
         named - carrying `offer`'s button where one is given."""
         ...

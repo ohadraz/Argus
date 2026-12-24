@@ -55,7 +55,7 @@ class ADestination:
                  line: NarrationLine,
                  offers: OfferFacts,
                  register: Register,
-                 link: Link | None = None, /) -> Outcome:
+                 link: Link | None, /) -> Outcome:
         if (self._gives_up_after is not None
                 and len(self.told) >= self._gives_up_after):
             return self._gives_up_with
