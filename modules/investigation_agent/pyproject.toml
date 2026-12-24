@@ -17,10 +17,6 @@ dependencies = [
     # How an action already tried is said, in the words every other line that
     # names a tried action uses.
     "argus-narration",
-    # The read tier, and only it: the agent offers what that tier declares. The
-    # flag history it also reads is the write tier's, and is bound to its seam
-    # by whoever holds that tier - never by this package.
-    "argus-read_mcp_client",
 ]
 
 
@@ -40,7 +36,6 @@ argus-investigation_contract = { workspace = true }
 argus-mitigation_contract = { workspace = true }
 argus-incident_events = { workspace = true }
 argus-narration = { workspace = true }
-argus-read_mcp_client = { workspace = true }
 argus-argus_testkit = { workspace = true }
 
 

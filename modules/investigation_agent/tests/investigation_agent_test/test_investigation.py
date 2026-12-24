@@ -14,7 +14,7 @@ message what the judgement found, and acts on the judgement's endings.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Mapping
 from datetime import timedelta
 from typing import Any
 from unittest.mock import Mock, call, create_autospec
@@ -76,6 +76,7 @@ from investigation_agent.investigation import BRIEF
 from investigation_agent.opening import OpeningMessage
 from investigation_agent.tools import DEPENDENCIES_TOOL, DEPLOYMENT_DIFF_TOOL
 from investigation_agent.tools.deployments import REVISION_ARG
+from investigation_agent.tools.offer import READ_TIER_HELD
 from investigation_contract import (
     EstablishedOnset,
     Evidence,
@@ -1782,9 +1783,11 @@ def test_the_model_is_offered_what_the_read_tier_serves_on_every_turn() -> None:
 
 
 @pytest.mark.unit
-def test_the_read_tier_is_asked_what_it_serves_once_however_many_turns() -> None:
+def test_the_read_tier_is_asked_once_for_the_tools_held_however_many_turns() -> None:
     # What a tier serves does not change mid-investigation, and asking before
     # every turn would be a request across the boundary per turn, for nothing.
+    # Asked for exactly those it holds, because the tier serves Code-Fix's reads
+    # as well, and whatever it is asked for is what the model is offered.
     investigation = an_investigation(a_model_that_says(
         a_turn_calling(LOGS_TOOL, {WINDOW_START_ARG: "2026-08-20T10:30:00Z"}),
         a_turn_answering(an_explanation())
@@ -1793,7 +1796,7 @@ def test_the_read_tier_is_asked_what_it_serves_once_however_many_turns() -> None
     Scenario() \
         .given(calling(investigation.metrics_showed(a_window_that_starts_calm()))) \
         .when(lambda: investigation.investigate()) \
-        .then(_the_read_tier_was_asked_once(investigation.read_tier_tools))
+        .then(_the_read_tier_was_asked_once_for(investigation.read_tier_tools, READ_TIER_HELD))
 
 
 @pytest.mark.unit
@@ -2937,12 +2940,19 @@ def _the_model_was_offered_on_turn(model: Mock,
     return assertion
 
 
-def _the_read_tier_was_asked_once(read_tier_tools: Mock) -> Assertion[Findings]:
+def _the_read_tier_was_asked_once_for(read_tier_tools: Mock,
+                                      held: Mapping[str, Collection[str]]
+                                      ) -> Assertion[Findings]:
+    """That it was asked one time, for exactly the tools `held` names - in its
+    order, which is the order the model meets them in - each with the arguments it
+    fills in."""
     def assertion(dont_care_findings: Findings) -> bool:
-        if read_tier_tools.call_count != 1:
+        asked_for = [list(asked.args[0].items()) for asked in read_tier_tools.call_args_list]
+
+        if asked_for != [list(held.items())]:
             raise AssertionError(
-                f"Expected the read tier asked once what it serves, and it was asked "
-                f"{read_tier_tools.call_count} times."
+                f"Expected the read tier asked once, for {list(held.items())}, and it was "
+                f"asked {len(asked_for)} time(s), for {asked_for}."
             )
 
         return True

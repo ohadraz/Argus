@@ -113,6 +113,7 @@ from investigation_agent.tools import (
     ANSWER_TOOL,
     HYPOTHESES_ARG,
     METRICS_TOOL,
+    READ_TIER_HELD,
     Dispatcher,
     ReadTierTools,
     investigator_tools,
@@ -293,10 +294,10 @@ class Investigator:
     be: the read tier serves the same windows, and both read them from the one
     declaration (`evidence_contract.EvidenceWindows`).
 
-    `read_tier_tools` is the three reads the read tier serves, as it declares
-    them. Asked once an investigation, where the model is first asked anything,
-    and never by one that ends before then: nothing is offered to a model that
-    is never asked.
+    `read_tier_tools` is how the read tier is asked for the three of its reads the
+    Investigator holds (`READ_TIER_HELD`), as it declares them. Asked once an
+    investigation, where the model is first asked anything, and never by one that
+    ends before then: nothing is offered to a model that is never asked.
 
     `sleep` is the wait between reads of the metrics while the minute the alert
     fired in has not been reported yet - real time in production, nothing at all
@@ -476,7 +477,7 @@ class Investigator:
             fetch_rollout=self.fetch_rollout
         )
         spend = self.budget_for(self.settings)
-        tools = investigator_tools(self.read_tier_tools())
+        tools = investigator_tools(self.read_tier_tools(READ_TIER_HELD))
         # Every lead the model has been shown, in the order it was shown them -
         # which is the order they were written, and what their labels count by.
         shown = leads()

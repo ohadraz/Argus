@@ -9,6 +9,7 @@ in should be standing in that.
 
 from __future__ import annotations
 
+from collections.abc import Collection, Mapping
 from typing import Protocol
 
 from agent_runtime import ToolDefinition
@@ -103,11 +104,12 @@ class CodeOutsideReader(Protocol):
 
 
 class ReadTierTools(Protocol):
-    """The repository tools Code-Fix holds, as the read tier declares them.
+    """The tools `holds` names, as the read tier declares them, in the order it
+    names them - each less the arguments `holds` says its caller fills in.
 
     Asked once, before the conversation starts, like the two above: what a tier
     serves does not change mid-fix, and the tool list is the start of every
     request's cached prefix.
     """
 
-    def __call__(self) -> list[ToolDefinition]: ...
+    def __call__(self, holds: Mapping[str, Collection[str]], /) -> list[ToolDefinition]: ...

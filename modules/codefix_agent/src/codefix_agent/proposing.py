@@ -28,7 +28,6 @@ import logging
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from functools import partial
 from typing import Final, NamedTuple, NoReturn, Protocol
 
 from agent_runtime import (
@@ -315,9 +314,7 @@ def fixes_over(read: ReadTier,
         repository=repository,
         model=model,
         conversations=conversations,
-        # The repository tools this deployment's way of finding source holds,
-        # as the read tier declares them.
-        read_tier_tools=partial(read.offered, READ_TIER_HELD[repository.code_search]),
+        read_tier_tools=read.offered,
         search=read.search_repository,
         search_by_meaning=read.search_repository_by_meaning,
         index_notice=read.get_repository_index_freshness,
@@ -371,8 +368,10 @@ class CodeFix:
     are recorded through its conversation and never charged to Code-Fix's token
     bound.
 
-    `read_tier_tools` is the repository tools the model is offered, as the read
-    tier declares them - asked once, before the conversation starts.
+    `read_tier_tools` is how the read tier is asked for the repository tools the
+    model is offered, as it declares them - once, before the conversation starts,
+    with those Code-Fix holds for the ways `repository` says its code is searched
+    (`READ_TIER_HELD`).
 
     `branch_head` is asked once, before anything else is read, where the
     deployed branch is, and everything after is read at that commit: the
@@ -699,7 +698,7 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
     bounds bound, and the old one guessed "turns" because that was the only
     answer there was.
     """
-    tools = tools_for(read_tier_tools())
+    tools = tools_for(read_tier_tools(READ_TIER_HELD[repository.code_search]))
     # Every lead the model has been shown, in the order it was shown them.
     shown = leads()
     opening = the_opening_message(

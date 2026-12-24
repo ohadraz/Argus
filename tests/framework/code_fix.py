@@ -8,7 +8,7 @@ part of what they ask.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Mapping
 from typing import Any
 from unittest.mock import create_autospec
 
@@ -54,7 +54,7 @@ def a_code_fix_through(write: WriteTier) -> CodeFix:
 # would be answered to the model as a failed tool call - and the test would fail
 # on the queue running dry, a step later and for a reason that reads like the
 # double's.
-def _nothing_served() -> list[ToolDefinition]:
+def _nothing_served(_holds: Mapping[str, Collection[str]], /) -> list[ToolDefinition]:
     return []
 
 

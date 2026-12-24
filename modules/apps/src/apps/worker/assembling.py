@@ -54,12 +54,7 @@ from incident_record import (
     still_held_via,
     waiting_for_people_via,
 )
-from investigation_agent import (
-    InvestigationSettings,
-    Investigator,
-    changes_from,
-    read_tier_tools_over,
-)
+from investigation_agent import InvestigationSettings, Investigator, changes_from
 from mitigation import (
     Attempts,
     MitigationSettings,
@@ -483,9 +478,10 @@ def _the_investigation(read: ReadTier,
         # filed in one place.
         publisher=publisher,
         recorder=recorder,
-        # The three channels below that are the read tier's, offered to the model
-        # as that tier declares them.
-        read_tier_tools=read_tier_tools_over(read),
+        # What the read tier serves, as that tier declares it. Which three of its
+        # tools the model is offered is the agent's to say, and it asks with its
+        # own list.
+        read_tier_tools=read.offered,
         # The six channels, each over the tier that answers it. The change
         # channel takes both, because a deploy and a flag flip are recorded by
         # two systems and the Investigator reads one history - the flags off the

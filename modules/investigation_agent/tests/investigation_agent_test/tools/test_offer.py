@@ -12,6 +12,8 @@ to a model is the server's to declare.
 
 from __future__ import annotations
 
+from collections.abc import Collection, Mapping
+
 import pytest
 from agent_runtime import ToolDefinition
 from argus_testkit import Assertion, Scenario, all_of
@@ -44,14 +46,16 @@ def test_the_investigator_holds_three_reads_of_the_read_tier_and_fills_in_the_se
     # Argus is allowed to act on production, and the thing that keeps
     # investigation from doing so is which tools it holds - so a write tool
     # appearing in this list is the failure that matters most in this package.
-    # The service is the incident's, never the model's to name.
+    # The service is the incident's, never the model's to name. The order is
+    # held too: it is the order the model reads them in, and what every
+    # recording holds.
     Scenario() \
         .when(lambda: READ_TIER_HELD) \
-        .then(_the_holding_is({
-            DEPENDENCIES_TOOL: {"service"},
-            DEPLOYMENT_DIFF_TOOL: {"service"},
-            ROLLOUT_TOOL: {"service"}
-        }))
+        .then(_the_holding_is([
+            (DEPENDENCIES_TOOL, {"service"}),
+            (DEPLOYMENT_DIFF_TOOL, {"service"}),
+            (ROLLOUT_TOOL, {"service"})
+        ]))
 
 
 @pytest.mark.unit
@@ -69,11 +73,15 @@ def test_the_investigator_offers_its_own_tools_around_what_the_read_tier_serves(
         ))
 
 
-def _the_holding_is(expected: dict[str, set[str]]) -> Assertion[object]:
-    """Exactly the tools held, each with the arguments its caller fills in."""
-    def assertion(held: object) -> bool:
-        if held != expected:
-            raise AssertionError(f"Expected the read tier held as {expected}, got {held}.")
+def _the_holding_is(expected: list[tuple[str, set[str]]]
+                    ) -> Assertion[Mapping[str, Collection[str]]]:
+    """Exactly the tools held, in the order offered, each with the arguments
+    its caller fills in."""
+    def assertion(held: Mapping[str, Collection[str]]) -> bool:
+        actual = [(name, set(bound)) for name, bound in held.items()]
+
+        if actual != expected:
+            raise AssertionError(f"Expected the read tier held as {expected}, got {actual}.")
 
         return True
 
@@ -90,4 +98,3 @@ def _the_tools_offered_are(names: list[str]) -> Assertion[list[ToolDefinition]]:
         return True
 
     return assertion
-

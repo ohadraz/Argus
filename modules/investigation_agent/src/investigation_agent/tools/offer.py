@@ -15,11 +15,9 @@ own three on a tier that serves more.
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
-from functools import partial
 from typing import Final, Protocol
 
 from agent_runtime import ToolDefinition
-from read_mcp_client import ReadTier
 
 from investigation_agent.tools.answer import answer_tool
 from investigation_agent.tools.changes import changes_tool
@@ -43,23 +41,16 @@ READ_TIER_HELD: Final[Mapping[str, Collection[str]]] = {
 
 
 class ReadTierTools(Protocol):
-    """The read tier's tools the Investigator holds, as the tier declares them.
+    """The tools `holds` names, as the read tier declares them, in the order it
+    names them - each less the arguments `holds` says its caller fills in.
 
-    Asked once an investigation reaches its model, never before every turn:
-    what a tier serves does not change mid-investigation.
+    The Investigator asks with `READ_TIER_HELD`, so which of a tier's tools it
+    offers is said here and by nobody who binds it. Asked once an investigation
+    reaches its model, never before every turn: what a tier serves does not change
+    mid-investigation.
     """
 
-    def __call__(self) -> list[ToolDefinition]: ...
-
-
-def read_tier_tools_over(read: ReadTier) -> ReadTierTools:
-    """The read tier's tools held here, as that tier declares them.
-
-    Bound where a process starts, as every channel is, so the loop is handed
-    the offer rather than the means to ask for one. The read tier and only the
-    read tier: it is the one this package names.
-    """
-    return partial(read.offered, READ_TIER_HELD)
+    def __call__(self, holds: Mapping[str, Collection[str]], /) -> list[ToolDefinition]: ...
 
 
 def investigator_tools(read_tier: Sequence[ToolDefinition]) -> list[ToolDefinition]:

@@ -18,7 +18,7 @@ that named its own thresholds would be testing an algorithm nobody runs.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import TypedDict, Unpack
 from unittest.mock import create_autospec
@@ -237,10 +237,13 @@ def pods_that_never_moved(dont_care_service: str) -> list[PodPlacement]:
     ]
 
 
-def what_the_read_tier_offers_the_investigator() -> list[ToolDefinition]:
-    """The read tier's three reads the Investigator holds, as the tier declares
-    them - what a real investigation offers its model beside its own."""
-    return what_the_read_tier_offers(READ_TIER_HELD)
+def what_the_read_tier_offers_the_investigator(
+    holds: Mapping[str, Collection[str]] = READ_TIER_HELD, /
+) -> list[ToolDefinition]:
+    """The reads `holds` names, as the read tier declares them - the three the
+    Investigator holds unless said, which is what a real investigation offers its
+    model beside its own."""
+    return what_the_read_tier_offers(holds)
 
 
 def the_configured_thresholds() -> AnomalyThresholds:

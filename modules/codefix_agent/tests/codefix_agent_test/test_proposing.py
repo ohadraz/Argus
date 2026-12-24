@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, Final, TypedDict, Unpack
@@ -2346,9 +2346,14 @@ def test_the_model_is_offered_what_the_read_tier_serves_on_every_turn() -> None:
 
 
 @pytest.mark.unit
-def test_the_read_tier_is_asked_what_it_serves_once_however_many_turns() -> None:
+@pytest.mark.parametrize("retrieval", list(CodeSearch))
+def test_the_read_tier_is_asked_once_for_the_tools_held_however_many_turns(
+    retrieval: CodeSearch
+) -> None:
     # What a tier serves does not change mid-fix, and asking before every turn
-    # would be a request across the boundary per turn, for nothing.
+    # would be a request across the boundary per turn, for nothing. Asked for
+    # exactly those held for the way this deployment finds source: a search it
+    # does not serve is refused, and the fix with it.
     repository = a_repository()
     model = a_model_that(
         asks_to_list_files(),
@@ -2359,13 +2364,14 @@ def test_the_read_tier_is_asked_what_it_serves_once_however_many_turns() -> None
     Scenario() \
         .when(
             lambda: _a_code_fix(
+                **a_configuration(retrieval=retrieval),
                 conversations=model.conversations,
                 **repository.ports()
             ).propose_fix(
                 DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
             )
         ) \
-        .then(_the_read_tier_was_asked_once(repository))
+        .then(_the_read_tier_was_asked_once_for(repository, READ_TIER_HELD[retrieval]))
 
 
 @pytest.mark.unit
@@ -5096,12 +5102,19 @@ def _every_turn_was_offered(model: _Model, tool: str) -> Assertion[Any]:
     return assertion
 
 
-def _the_read_tier_was_asked_once(repository: _Repository) -> Assertion[Any]:
+def _the_read_tier_was_asked_once_for(repository: _Repository,
+                                      held: Mapping[str, Collection[str]]) -> Assertion[Any]:
+    """That it was asked one time, for exactly the tools `held` names - in its
+    order, which is the order the model meets them in - each with the arguments it
+    fills in."""
     def assertion(_: Any) -> bool:
-        if repository.read_tier_tools.call_count != 1:
+        asked_for = [list(asked.args[0].items())
+                     for asked in repository.read_tier_tools.call_args_list]
+
+        if asked_for != [list(held.items())]:
             raise AssertionError(
-                f"Expected the read tier asked once what it serves, and it was asked "
-                f"{repository.read_tier_tools.call_count} times."
+                f"Expected the read tier asked once, for {list(held.items())}, and it was "
+                f"asked {len(asked_for)} time(s), for {asked_for}."
             )
 
         return True

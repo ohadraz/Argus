@@ -10,10 +10,11 @@ None of the retrieval channels is defaulted, and each is a `Protocol`. Every
 one but the change channel is a single tool's call, which the read tier's own
 method satisfies, so a composition root binds `read.<tool>` to it. The change
 channel is a door, `changes_from`, because it merges the two histories a change
-is recorded in - the read tier's deploys and the write tier's flags - and
-`read_tier_tools_over` is the other, offering the tools this package holds of
-the read tier. Where a server is reached is a fact about a deployment, and nothing under
-this door has any business reading it. `InvestigationSettings` is a door
+is recorded in - the read tier's deploys and the write tier's flags. Which of the
+read tier's tools the model is offered is this package's to say, so a root binds
+`read.offered` and the Investigator asks it with its own list. Where a server is
+reached is a fact about a deployment, and nothing under this door has any
+business reading it. `InvestigationSettings` is a door
 for the same caller: how far an investigation may go and how hard its model
 thinks are a deployment's to say, and the composition root is what says it -
 handing over beside them the windows it reads (`evidence_contract.EvidenceWindows`) and the model
@@ -58,7 +59,6 @@ from investigation_agent.tools import (
     READ_TIER_HELD,
     ROLLOUT_TOOL,
     investigator_tools,
-    read_tier_tools_over,
 )
 from investigation_agent.tools.deployments import REVISION_ARG
 from investigation_agent.tools.weighing import weigh_lead_tool
@@ -85,6 +85,5 @@ __all__ = [
     "a_budget_for",
     "changes_from",
     "investigator_tools",
-    "read_tier_tools_over",
     "weigh_lead_tool"
 ]

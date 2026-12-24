@@ -27,7 +27,6 @@ from investigation_agent.tools.offer import (
     READ_TIER_HELD,
     ReadTierTools,
     investigator_tools,
-    read_tier_tools_over,
 )
 from investigation_agent.tools.rollouts import ROLLOUT_TOOL
 
@@ -43,6 +42,5 @@ __all__ = [
     "ROLLOUT_TOOL",
     "Dispatcher",
     "ReadTierTools",
-    "investigator_tools",
-    "read_tier_tools_over"
+    "investigator_tools"
 ]
