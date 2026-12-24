@@ -18,8 +18,9 @@ from flag_provider.unleash import Unleash, UnleashSettings
 from mcp_transport import WriteMcpEndpoint
 from postgres import DatabaseSettings
 from telemetry import start_telemetry
-from telemetry.langfuse import LangfuseSettings, to_langfuse
 from write_mcp_server import OpensHolds, build_server, holds_in_the_database
+
+from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
 
 # What this process is called in its telemetry, and the directory its runs are
 # written under.
@@ -41,7 +42,7 @@ def main(holds: OpensHolds = holds_in_the_database) -> None:
 
     with (
         start_telemetry(TelemetrySettings(), _SERVICE,
-                        also=to_langfuse(LangfuseSettings())),
+                        also=to_the_trace_backend(TraceBackendSettings())),
         holds(DatabaseSettings()) as hold_for_a_change
     ):
         build_server(

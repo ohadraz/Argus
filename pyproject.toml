@@ -695,14 +695,21 @@ ignore_imports = [
 unmatched_ignore_imports_alerting = "warn"
 
 [[tool.importlinter.contracts]]
-name = "a process's root, in apps, is the only importer of an adapter, of telemetry, and of a root"
+name = "apps is the only importer of an adapter, of telemetry, and of a root"
 type = "protected"
-# Ports and Adapters holds only if exactly one place per process chooses the
-# adapters. That place is the process's root - `apps.<process>`, which starts
-# it - and nothing else may name what a root chooses: each vendor's adapter,
-# the telemetry SDK a process installs, and the roots themselves. So every
-# library is handed its vendors as ports, and swapping a vendor is an edit to
-# the roots of the processes that use it and to nothing else.
+# Ports and Adapters holds only if the adapters are chosen where processes are
+# assembled and nowhere else. That is `apps`: a vendor several processes reach is
+# chosen in `apps.adapters`, once for all of them, and one that a single root
+# builds in that root (`apps.<process>`). Nothing else may name what is chosen
+# there: each vendor's adapter, the telemetry SDK a process installs, and the
+# roots themselves. So every library is handed its vendors as ports, and swapping
+# a vendor is an edit to its adapter and to what chooses it - one place, or the
+# root of each tier for a platform read under one credential and changed under
+# another.
+#
+# Which of the two a vendor belongs in, this does not say: it lets a root import
+# any adapter. `scripts/guard_layering.py` reports a root that names a vendor it
+# does not build alone.
 #
 # One list of what is chosen, rather than an allowance per process per
 # adapter: a process that comes to build an adapter needs no line here, and a
@@ -758,14 +765,23 @@ ignore_imports = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "only the deliverer's and the index's roots build the vector store's writing side"
+name = "the vector store's writing side is chosen in one module"
 type = "protected"
-# The contract above lets any root name any adapter, and the read tier's root
-# builds the store's reading side - so without this, `apps.read_mcp` could
-# build the side that writes, and the read tier would hold a store it can
-# change (§13). The two roots that fill a store, and nobody else. The walk's
-# contract forbids the worker's root the same, for the fence's reason.
+# The contract above lets anything in `apps` name any adapter, and the read tier
+# reaches the store's reading side - so without this and the one below,
+# `apps.read_mcp` could take the side that writes, and the read tier would hold a
+# store it can change (§13). The adapter's writing half is imported where it is
+# chosen and nowhere else; who may import that module is the next contract's.
 protected_modules = ["vector_store_qdrant.indexing"]
+allowed_importers = ["apps.adapters.vector_index"]
+
+[[tool.importlinter.contracts]]
+name = "only the deliverer's and the index's roots are given the vector store's writing side"
+type = "protected"
+# The two roots that fill a store, and nobody else - no other root, and no other
+# module of `apps.adapters`, which would hand it on to whoever imports that one.
+# The walk's contract forbids the worker's root the same, for the fence's reason.
+protected_modules = ["apps.adapters.vector_index"]
 allowed_importers = ["apps.deliverer", "apps.indexer"]
 
 [[tool.importlinter.contracts]]
@@ -829,8 +845,8 @@ type = "independence"
 # that reached another - the web process's importing the worker's assembling -
 # would run the other process's packages where they are not installed, and the
 # script's check of each root against its extra reads direct imports alone. So
-# no chain at all from one root to another; what two roots share belongs in a
-# library either can import.
+# no chain at all from one root to another; what two roots share is a library's,
+# or, where it is the choice of a vendor, `apps.adapters`'s, which reaches no root.
 modules = [
     "apps.deliverer",
     "apps.indexer",

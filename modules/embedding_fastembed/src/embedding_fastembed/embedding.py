@@ -9,8 +9,8 @@ before a suite can run.
 
 Which model it is, is the caller's to say. The adapter holds no opinion about
 which corpus wants which weights, and a benchmark blaming the model needs each
-caller free to name a different one. Only a process's root builds one, and
-hands it on as the port.
+caller free to name a different one. It is built in `apps` alone, once for every
+process that embeds, and handed on as the port.
 """
 
 from __future__ import annotations

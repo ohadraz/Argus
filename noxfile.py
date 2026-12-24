@@ -770,9 +770,9 @@ def guard_layering(session: nox.Session) -> None:
     memory holds records rather than reading the incident record, the
     postmortem's rendering
     works from values it is handed, the page serves HTML without installing an
-    agent, a process's root (`apps`) is the only importer of an adapter, of
-    telemetry and of a root, only two roots build the vector store's writing
-    side, no root reaches another, the walk writes to no store the fence cannot
+    agent, `apps` is the only importer of an adapter, of telemetry and of a
+    root, the vector store's writing side is chosen in one module and given to
+    two roots alone, no root reaches another, the walk writes to no store the fence cannot
     reach, and no agent knows another agent.
 
     It also holds the suites to the last of those, which the contracts cannot:

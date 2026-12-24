@@ -1,10 +1,11 @@
 """Building the `LLMClient` a caller is handed, over the provider it was given.
 
 The provider is the port next door (`ModelProvider`), and which vendor stands
-behind it is the composition root's choice: this module wraps whatever client a
-provider builds and names no vendor, no SDK and no setting. That is what lets
-`from agent_runtime import LLMClient` cost a unit test nothing - nothing here
-imports a vendor's SDK, so a caller that injects a double never loads one.
+behind it is chosen where processes are assembled (`apps`): this module wraps
+whatever client a provider builds and names no vendor, no SDK and no setting.
+That is what lets `from agent_runtime import LLMClient` cost a unit test nothing -
+nothing here imports a vendor's SDK, so a caller that injects a double never loads
+one.
 
 Building, not selecting. Nothing here chooses between providers; the caller
 already has.

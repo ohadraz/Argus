@@ -37,8 +37,8 @@ class AdapterSettings(DeclaredSettings):
     No setting of Argus's own names a vendor; each adapter declares its own
     settings on this base - the address it reaches, the credential it holds, the
     names in its vendor's catalogue - and a process's root reads them, once,
-    beside every other module's. So swapping a vendor is an adapter and its
-    roots edited, and never a setting of Argus's own.
+    beside every other module's. So swapping a vendor is its adapter and the
+    place in `apps` that chooses it edited, and never a setting of Argus's own.
 
     A field is read from the variable named for it, as every declared setting's
     is - a deployment configures `SLACK_BOT_TOKEN` whichever class declares it -

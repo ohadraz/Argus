@@ -1,5 +1,5 @@
-"""The Anthropic adapter for `agent_runtime`'s `ModelProvider` port, built by a
-process's root and by nothing else.
+"""The Anthropic adapter for `agent_runtime`'s `ModelProvider` port, built in
+`apps` and by nothing else.
 
 The wire vocabulary is exported beside the provider so that nothing has to
 restate it: the suites that build an answer the SDK would give, and the files

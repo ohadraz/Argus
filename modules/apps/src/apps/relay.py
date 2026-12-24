@@ -2,7 +2,7 @@
 
 `python -m apps.relay`. What is said, where and how loudly is
 `communication`'s; this decides what it is said through - the pool, the chat
-platform's adapter, the channels - and starts the loop.
+platform and the places in it Argus posts to - and starts the loop.
 """
 
 from __future__ import annotations
@@ -10,7 +10,6 @@ from __future__ import annotations
 import logging
 from typing import Final
 
-from chat_platform.slack import SlackSettings, slack_from
 from communication import (
     a_briefing,
     a_chat_destination,
@@ -22,7 +21,13 @@ from incident_record import CHAT_RELAY, events_since, place_for
 from narration import ArgusAddressSettings
 from postgres import Connections, DatabaseSettings, open_pool
 from telemetry import start_telemetry
-from telemetry.langfuse import LangfuseSettings, to_langfuse
+
+from apps.adapters.chat import (
+    ChatSettings,
+    the_chat_platform_posted_to,
+    where_argus_posts,
+)
+from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
 
 logger = logging.getLogger(__name__)
 
@@ -49,18 +54,19 @@ def main() -> None:
 
     the_clock()
     argus_at = ArgusAddressSettings().argus_base_url
-    slack = SlackSettings()
+    chat_settings = ChatSettings()
+    posts = where_argus_posts(chat_settings)
 
     with start_telemetry(TelemetrySettings(), _SERVICE,
-                         also=to_langfuse(LangfuseSettings())):
-        if not slack.slack_war_room_channel:
+                         also=to_the_trace_backend(TraceBackendSettings())):
+        if not posts.war_room:
             logger.warning("no war-room channel configured")
             return
 
-        # The chat platform's adapter, built here and nowhere else in this
-        # process: one client for the whole relay, built where the process
-        # starts, and everything below it holds only the port.
-        chat = slack_from(slack)
+        # The chat platform, built here and nowhere else in this process: one
+        # client for the whole relay, built where the process starts, and
+        # everything below it holds only the port.
+        chat = the_chat_platform_posted_to(chat_settings)
 
         if chat is None:
             logger.warning("no chat platform configured")
@@ -69,33 +75,22 @@ def main() -> None:
         with open_pool(DatabaseSettings(), holding=None) as pool:
             connections: Connections = pool.connection
 
-            logger.info("relay started", extra={"channel": slack.slack_war_room_channel})
-
-            # Where write-ups go, which is the war room unless a team said
-            # otherwise. Falling back rather than going silent: a postmortem
-            # nobody was told about is the one thing worse than one in the
-            # wrong channel, and leaving the setting empty is not a decision
-            # to say nothing.
-            war_room = slack.slack_war_room_channel
-            archive = slack.slack_postmortem_channel or war_room
+            logger.info("relay started", extra={"channel": posts.war_room})
 
             watch_forever(
                 events_since(connections),
                 place_for(connections, CHAT_RELAY),
                 a_destination_per_register(
-                    conversation=a_chat_destination(connections, channel=war_room, chat=chat),
-                    archive=a_chat_destination(connections, channel=archive, chat=chat),
+                    conversation=a_chat_destination(connections, channel=posts.war_room, chat=chat),
+                    archive=a_chat_destination(connections, channel=posts.archive, chat=chat),
                     briefing=a_briefing(connections,
-                                        sent_to=slack.executive_synopsis_slack_to,
+                                        sent_to=posts.briefed,
                                         chat=chat,
                                         argus_at=argus_at),
                     argus_at=argus_at,
-                    # Named only where it is somewhere else. Where the two are
-                    # the same channel the write-up is simply the next message,
-                    # and a line saying where to find it would point at itself.
-                    filed_in=archive if archive != war_room else ""
+                    filed_in=posts.filed_in
                 ),
-                pause=slack.slack_relay_poll_seconds
+                pause=posts.pause
             )
 
 

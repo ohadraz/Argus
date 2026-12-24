@@ -120,9 +120,11 @@ refusal is still the driver's own error and an ordinary one.
 
 And it says, without refusing anything yet, what a caller can forget to hand
 over with nothing said: a parameter or a field that defaults to a function which
-does nothing, and a parameter that a port gives any default. An option may
-default only where something real takes its place when it is left out, and
-`LEFT_TO_THE_PORT` says what that is. Said and not refused until none is left.
+does nothing, a parameter that a port gives any default, and a `functools.partial`
+made in a process's root or where its adapters are chosen, whose missing argument
+mypy says nothing of. An option may default only where something real takes its
+place when it is left out, and `LEFT_TO_THE_PORT` says what that is. Said and not
+refused until none is left.
 
 And it holds the kernel to the two third parties it is written in - pydantic
 and its settings - both in what it imports and in what its configuration
@@ -329,6 +331,10 @@ LEFT_TO_THE_PORT: Mapping[str, str] = {
     "agent_runtime.client.LLMClient.converse.max_tokens": "the provider's own policy",
     "agent_runtime.client.LLMClient.converse.within": "the provider's own bound"
 }
+
+# What binds some of a call's arguments and leaves the rest unchecked: mypy says
+# nothing of one it was never given.
+PARTIAL = "functools.partial"
 
 # Every module besides a package's `__init__` that another package may name, and
 # why. A door is that module alone, and `.*` any one module directly under it;
@@ -4104,6 +4110,55 @@ def the_stale_port_defaults(sources: Mapping[str, str],
     return sorted(set(allowed) - defaulted)
 
 
+def the_partials_made_in_a_root(sources: Mapping[str, str]) -> list[tuple[str, int, str]]:
+    """Every place a module of `apps` uses `functools.partial`, as the module, the
+    line and how it is spelled there.
+
+    mypy says nothing of an argument missing inside a `partial`, and does check the
+    call a lambda makes. A root is where every collaborator is handed over, so a port
+    forgotten in a `partial` there is a `TypeError` in the middle of an incident, when
+    the call is at last made. Used is called, given another name or passed on to be
+    called - whatever name it, or `functools`, was imported under - and not named to
+    say what something is, in an annotation.
+
+    A `partial` inside a library is not this rule's business: what one binds there is
+    the library's own, and no process is put together by it.
+
+    What it does not see: one taken from a module that hands `functools`' on as its
+    own. Empty where no module of `apps` uses one.
+    """
+    found: set[tuple[str, int, str]] = set()
+
+    for module, tree in _the_modules_of(sources).items():
+        if not _is_within(module, {APPS}):
+            continue
+
+        imported = _where_each_name_is_from(tree)
+        saying_what_it_is = _the_type_positions_in(tree)
+        offered_by, _, itself = PARTIAL.rpartition(".")
+
+        if _takes_everything_from(offered_by, tree):
+            imported[itself] = PARTIAL
+
+        for node in ast.walk(tree):
+            if (isinstance(node, ast.Name | ast.Attribute)
+                    and id(node) not in saying_what_it_is
+                    and (spelled := _the_dotted_name_of(node)) is not None):
+                head, dot, rest = spelled.partition(".")
+
+                if f"{imported.get(head, head)}{dot}{rest}" == PARTIAL:
+                    found.add((module, node.lineno, spelled))
+
+    return sorted(found)
+
+
+def _takes_everything_from(module: str, tree: ast.AST) -> bool:
+    """Whether a module imports every name `module` offers, by a star."""
+    return any(isinstance(node, ast.ImportFrom) and node.module == module
+               and any(alias.name == "*" for alias in node.names)
+               for node in ast.walk(tree))
+
+
 def _the_modules_of(sources: Mapping[str, str]) -> dict[str, ast.Module]:
     """Each module's syntax tree, but one that does not parse."""
     return {module: tree for module, tree in _the_trees_of(sources).items()
@@ -4213,9 +4268,9 @@ def _is_a_protocol(declared: ast.ClassDef) -> bool:
 
 
 def _nothing_needed_can_be_left_out() -> None:
-    """Says each default that lets a caller forget what it should hand over: one
-    that does nothing, one a port gives, and an allowance for a port's that
-    nothing needs any more.
+    """Says what lets a caller forget what it should hand over: a default that does
+    nothing, one a port gives, an allowance for a port's that nothing needs any
+    more, and a `partial` made in a root.
 
     Reported and never refused, until every one it finds is gone: what it says is
     what is still owed.
@@ -4230,6 +4285,7 @@ def _nothing_needed_can_be_left_out() -> None:
     idle = the_defaults_that_do_nothing(sources)
     given = the_defaults_a_port_gives(sources)
     stale = the_stale_port_defaults(sources)
+    unchecked = the_partials_made_in_a_root(sources)
 
     if idle:
         print(f"report only - these {len(idle)} default to a function that does nothing:\n"
@@ -4246,6 +4302,12 @@ def _nothing_needed_can_be_left_out() -> None:
         print("report only - these may be given a default by a port, and are given none:\n"
               + "\n".join(f"  {parameter}" for parameter in stale)
               + "\nTake them out of `LEFT_TO_THE_PORT` in scripts/guard_layering.py.")
+
+    if unchecked:
+        print(f"report only - these {len(unchecked)} make a `partial` in a root:\n"
+              f"{where(unchecked)}\n"
+              "Write a lambda: mypy checks the call it makes, and says nothing of an argument "
+              "a `partial` leaves out.")
 
 
 def the_roots_reading_the_clock_late(sources: Mapping[str, str]) -> list[str]:
@@ -4305,10 +4367,10 @@ def main() -> None:
     installs, only a root reads the environment and every environment variable
     is declared by one settings class alone, by a name it can work out, and nothing
     takes a lost run for a failure - then says, without refusing anything, each
-    variable the configuration names and no settings class declares, each default
-    that lets a caller forget what it should hand over and each adapter chosen in
-    more places than one, or chosen wrongly in that one - then checks every root
-    asks for the clock first, and runs every contract.
+    variable the configuration names and no settings class declares, each default or
+    `partial` that lets a caller forget what it should hand over and each adapter
+    chosen in more places than one, or chosen wrongly in that one - then checks
+    every root asks for the clock first, and runs every contract.
 
     Those are checked before import-linter rather than after, because
     import-linter exits the process with its own status and anything after it

@@ -26,9 +26,9 @@ from orchestrator import (
 from postgres import DatabaseSettings
 from read_mcp_client import read_mcp
 from telemetry import start_telemetry
-from telemetry.langfuse import LangfuseSettings, to_langfuse
 from write_mcp_client import write_mcp
 
+from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
 from apps.worker.assembling import (
     Configuration,
     Vendors,
@@ -89,7 +89,7 @@ def main() -> None:
         # First in and last out, so that closing it - which flushes what is
         # still batched - comes after everything that could have reported.
         start_telemetry(TelemetrySettings(), _SERVICE,
-                        also=to_langfuse(LangfuseSettings())),
+                        also=to_the_trace_backend(TraceBackendSettings())),
         the_models_for(vendors.model_settings) as models,
         # Before anything is claimed: each refuses a database with no schema.
         the_pools_for(database, holding) as pools,

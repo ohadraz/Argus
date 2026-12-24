@@ -13,17 +13,17 @@ import logging
 from argparse import ArgumentParser
 from typing import Final
 
-from code_host.github import GitHubReads, GitHubReadSettings
 from core import TelemetrySettings, the_clock
-from embedding_fastembed import a_fit_check, an_embedder
 from postgres import DatabaseSettings, open_pool
 from repository_index import IndexSettings, catch_up, catch_up_forever, index_repository
 from repository_index.records import get
 from target_repository import RepositorySettings
 from telemetry import start_telemetry
-from telemetry.langfuse import LangfuseSettings, to_langfuse
-from vector_store_qdrant import QdrantSettings
-from vector_store_qdrant.indexing import the_index_at
+
+from apps.adapters.code_host import CodeHostReadSettings, the_code_host_read
+from apps.adapters.embedding import the_embedder_for, the_fit_check_for
+from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
+from apps.adapters.vector_index import VectorStoreSettings, the_index_of
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +42,7 @@ def main(argv: list[str] | None = None) -> None:
     pass, and a suite's answer depends on which won.
 
     Everything this process needs is built here and nowhere else - the one
-    place that knows a pool exists, that Qdrant has an address, or that the
+    place that knows a pool exists, that the store has an address, or that the
     embedder loads a model. A `main` rather than module-level code, so that
     importing this module starts nothing.
 
@@ -68,7 +68,7 @@ def main(argv: list[str] | None = None) -> None:
     # Started before anything is decided, so that a process which decides to do
     # nothing says so in this run's logs as well as on the console.
     with start_telemetry(TelemetrySettings(), _SERVICE,
-                         also=to_langfuse(LangfuseSettings())):
+                         also=to_the_trace_backend(TraceBackendSettings())):
         # Before a pool, a store or a model. A deployment searching by grep
         # alone has no reader for any of this, and an index built for nobody
         # costs a repository download and an ONNX runtime to sit unread.
@@ -80,29 +80,28 @@ def main(argv: list[str] | None = None) -> None:
 
             return
 
-        # The code host's adapter, built here and nowhere else in this process
-        # and handed on as its reads port - the read credential alone, since
-        # building an index changes a repository in no way.
-        code = GitHubReads(GitHubReadSettings())
+        # The code host's reading side, built here and nowhere else in this
+        # process - under the read credential alone, since building an index
+        # changes a repository in no way.
+        code = the_code_host_read(CodeHostReadSettings())
         repository = code.repository
 
-        # The store's adapter likewise, handed on as the port: a pass writes
-        # through a `VectorIndex`, and the vendor is this line's alone. The
-        # collection is this recipe's (`repository_index.recipe`), and so is
+        # The store's writing side likewise: a pass writes through a
+        # `VectorIndex`. The collection is this recipe's (`repository_index.recipe`), and so is
         # the mark a pass reads and writes. The model it embeds with is the one
         # the read server embeds a question with, which is what makes the two
         # comparable - and the read server names the collection by the same
         # recipe, so it searches this one.
         with (
-            the_index_at(QdrantSettings().qdrant_url,
-                         index_settings.collection(service_source_paths)) as store,
+            the_index_of(VectorStoreSettings(),
+                         collection=index_settings.collection(service_source_paths)) as store,
             open_pool(DatabaseSettings(), holding=None) as pool
         ):
             # The vectors and the window a passage is cut to fit, from the one
             # setting and so the one model - the adapter caches it by name, so
             # the two cannot come from two models.
-            embed = an_embedder(index_settings.repository_index_embedding_model)
-            fits = a_fit_check(index_settings.repository_index_embedding_model)
+            embed = the_embedder_for(index_settings.repository_index_embedding_model)
+            fits = the_fit_check_for(index_settings.repository_index_embedding_model)
 
             def pass_over() -> str | None:
                 """One pass, with a connection of its own.

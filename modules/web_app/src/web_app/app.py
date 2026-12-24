@@ -100,8 +100,8 @@ def an_app(*,
            chat_platforms: Mapping[str, ChatPlatformReads]) -> FastAPI:
     """The application, hearing from the senders and platforms it is handed.
 
-    Each arrives already built, typed as its port - the vendor behind it is the
-    process's root's to choose (`apps.web`), and nothing here names one.
+    Each arrives already built, typed as its port - the vendor behind it is
+    chosen where the process is assembled (`apps`), and nothing here names one.
     `alert_sources` are the senders of alerts this deployment hears, each at a
     route of its own, `/webhooks/alerts/<name>`, by the name it is keyed under;
     `the_unnamed_senders_name` names the one of them heard at

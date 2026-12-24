@@ -19,18 +19,18 @@ from typing import Final
 
 import uvicorn
 from alert_source.grafana import GrafanaAlerts
-from chat_platform.slack import SlackSettings, slack_from
-from code_host.github import GitHubRepositorySettings
 from core import TelemetrySettings, the_clock
 from fastapi import FastAPI
-from oncall_source.pagerduty_adapter import pagerduty_from
-from oncall_source.pagerduty_settings import PagerDutyDeliverySettings
 from postgres import DatabaseSettings
 from push_source.github import GitHubPushes, GitHubPushSettings
 from target_repository import RepositorySettings
 from telemetry import start_telemetry
-from telemetry.langfuse import LangfuseSettings, to_langfuse
 from web_app import WatchedRepository, an_app
+
+from apps.adapters.chat import HEARD_AT, ChatSettings, the_chat_platform_read
+from apps.adapters.code_host import CodeHostRepositorySettings, the_repository_named_in
+from apps.adapters.oncall import OnCallDeliverySettings, the_oncall_platform_heard
+from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
 
 # What this process is called in its telemetry, and the directory its runs are
 # written under.
@@ -42,26 +42,24 @@ _SERVICE: Final = "argus-web"
 # had routes of their own posts there.
 GRAFANA_ALERTS: Final = "grafana"
 
-# The names the sender of pushes and the chat platform are heard under:
-# `/webhooks/<name>/push`, and `/webhooks/<name>/events` and
-# `/webhooks/<name>/interactions`. Each is in an address somebody configured
-# with the vendor, so renaming one leaves that vendor's deliveries unheard
-# until its side is edited too.
+# The name the sender of pushes is heard under: `/webhooks/<name>/push`. It is in
+# an address somebody configured with the vendor, so renaming it leaves the
+# vendor's deliveries unheard until its side is edited too. The chat platform's is
+# said beside the choice of it (`apps.adapters.chat.HEARD_AT`).
 GITHUB_PUSHES: Final = "github"
-SLACK_CHAT: Final = "slack"
 
 
 def the_app_for(target: RepositorySettings,
                 *,
                 database: DatabaseSettings,
-                repository: GitHubRepositorySettings,
+                repository: CodeHostRepositorySettings,
                 pushes: GitHubPushSettings,
-                oncall: PagerDutyDeliverySettings,
-                chat: SlackSettings) -> FastAPI:
+                oncall: OnCallDeliverySettings,
+                chat: ChatSettings) -> FastAPI:
     """The application, hearing from what this deployment is configured for.
 
-    Each sender's and platform's adapter is built here and nowhere else, from
-    its own settings, and handed to the application as its port. The push
+    Each sender and platform is built here and nowhere else in this process,
+    from its own settings, and handed to the application as its port. The push
     source holds the secret the deployment was given for it, and nothing that
     reads a repository; which repository a push must be news of is the code
     host's to name, and read from its settings without a credential. Where the
@@ -69,17 +67,17 @@ def the_app_for(target: RepositorySettings,
     on-call platform that one is `None`. Building any of them reaches nothing:
     each asks its vendor only when a delivery arrives.
     """
-    chat_platform = slack_from(chat)
+    chat_platform = the_chat_platform_read(chat)
 
     return an_app(
         database=database,
-        watched=WatchedRepository(repository=repository.github_repository,
+        watched=WatchedRepository(repository=the_repository_named_in(repository),
                                   target=target),
         alert_sources={GRAFANA_ALERTS: GrafanaAlerts()},
         the_unnamed_senders_name=GRAFANA_ALERTS,
         push_sources={GITHUB_PUSHES: GitHubPushes(pushes.github_webhook_secret)},
-        oncall_platform=pagerduty_from(oncall, webhook_secret=oncall.pagerduty_webhook_secret),
-        chat_platforms={SLACK_CHAT: chat_platform} if chat_platform is not None else {}
+        oncall_platform=the_oncall_platform_heard(oncall),
+        chat_platforms={HEARD_AT: chat_platform} if chat_platform is not None else {}
     )
 
 
@@ -103,13 +101,13 @@ def main(argv: list[str] | None = None) -> None:
     target = RepositorySettings()
 
     with start_telemetry(TelemetrySettings(), _SERVICE,
-                         also=to_langfuse(LangfuseSettings())):
+                         also=to_the_trace_backend(TraceBackendSettings())):
         app = the_app_for(target,
                           database=DatabaseSettings(),
-                          repository=GitHubRepositorySettings(),
+                          repository=CodeHostRepositorySettings(),
                           pushes=GitHubPushSettings(),
-                          oncall=PagerDutyDeliverySettings(),
-                          chat=SlackSettings())
+                          oncall=OnCallDeliverySettings(),
+                          chat=ChatSettings())
         uvicorn.run(app, host=listening.host, port=listening.port, log_config=None)
 
 

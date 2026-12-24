@@ -13,10 +13,8 @@ from datetime import datetime
 from typing import Final
 
 from alerting_platform.grafana import Grafana, GrafanaSettings
-from code_host.github import GitHubReads, GitHubReadSettings
 from core import TelemetrySettings, the_clock
 from deployment_platform.argocd import ArgoCdReads, ArgoCdReadSettings
-from embedding_fastembed import an_embedder
 from evidence_contract import EvidenceWindows, MetricBucket, RuleSeries
 from flag_provider.unleash import UnleashFrontend, UnleashFrontendSettings
 from log_source.target_service import TargetServiceLogSettings, target_service_logs
@@ -30,8 +28,11 @@ from repository_index import IndexSettings
 from service_register.target_service import TargetServiceRegister, TargetServiceRegisterSettings
 from target_repository import RepositorySettings
 from telemetry import start_telemetry
-from telemetry.langfuse import LangfuseSettings, to_langfuse
-from vector_store_qdrant import QdrantSettings, SearchOpenedOnFirstUse
+
+from apps.adapters.code_host import CodeHostReadSettings, the_code_host_read
+from apps.adapters.embedding import the_embedder_for
+from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
+from apps.adapters.vector_search import VectorStoreSettings, a_search_opened_on_first_use
 
 # What this process is called in its telemetry, and the directory its runs are
 # written under.
@@ -73,7 +74,7 @@ def main() -> None:
 
     with (
         start_telemetry(TelemetrySettings(), _SERVICE,
-                        also=to_langfuse(LangfuseSettings())),
+                        also=to_the_trace_backend(TraceBackendSettings())),
         open_pool(DatabaseSettings(), holding=None) as pool
     ):
         index = IndexSettings()
@@ -95,10 +96,10 @@ def main() -> None:
             # read credential alone, since its settings have nowhere to put the
             # one that rolls back.
             ArgoCdReads(ArgoCdReadSettings()),
-            # The code host's adapter, built here for the same reason and handed
-            # on as its reads port - holding the read credential alone, since
-            # its settings have nowhere to put the one that pushes.
-            GitHubReads(GitHubReadSettings()),
+            # The code host's reading side, built here for the same reason -
+            # holding the read credential alone, since its settings have nowhere
+            # to put the one that pushes.
+            the_code_host_read(CodeHostReadSettings()),
             # The service register's adapter, built here for the same reason and
             # handed on as its port - holding no credential, since a register of
             # what calls what has none to give.
@@ -111,12 +112,14 @@ def main() -> None:
             # meaning - or offers no such tool - reaches no store.
             # The collection is the one named for the recipe the index is built
             # with, which the catch-up loop works out from the same settings.
-            SearchOpenedOnFirstUse(QdrantSettings().qdrant_url,
-                                   index.collection(repository.service_source_paths)),
+            a_search_opened_on_first_use(
+                VectorStoreSettings(),
+                collection=index.collection(repository.service_source_paths)
+            ),
             # The model a question is embedded with, handed on as the port - the
             # one the index was built with. It loads on first use, so a tier that
             # never searches by meaning loads no model.
-            an_embedder(index.repository_index_embedding_model),
+            the_embedder_for(index.repository_index_embedding_model),
             # The alerting platform's adapter, built here for the same reason and
             # handed on as its port, and the metrics adapter's account of what a
             # rule's series measures beside it - the one adapter that may read a

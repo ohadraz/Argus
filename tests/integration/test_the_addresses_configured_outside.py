@@ -2,7 +2,7 @@
 
 The Slack app, the repository's webhook, the PagerDuty subscription and
 Grafana's contact point each post to an address a person typed into that
-vendor's console. The name in one is the web process's root's to give (`apps.web`),
+vendor's console. The name in one is given in `apps.web`, or where its adapter is chosen,
 and one misspelt there leaves a live deployment deaf with nothing logged: the
 vendor's console alone shows the refusals. So each is written out here, as it is
 typed there, rather than built from the root's own names.

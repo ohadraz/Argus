@@ -15,13 +15,14 @@ dependencies = [
 # One extra per process, named as `apps.<process>` is, so that installing one
 # process installs what that process runs and nothing more: `argus-apps[web]`
 # serves a page without LangGraph or an agent. `scripts/guard_layering.py`
-# holds each root to the workspace packages its own extra names.
+# holds each root to the workspace packages its own extra names. `apps.adapters`
+# is no process and has none: what a module there imports, the extra of every
+# process that reaches it names.
 [project.optional-dependencies]
 worker = [
     # The model provider's adapter (`llm_anthropic`) and the embedder recall
-    # searches with (`embedding_fastembed`) are built here. The clients a
-    # conversation runs on are built from the provider here too
-    # (`agent_runtime`).
+    # searches with (`embedding_fastembed`) run in this process. The clients a
+    # conversation runs on are built from the provider here (`agent_runtime`).
     "argus-agent_runtime",
     "argus-llm_anthropic",
     "argus-embedding_fastembed",
@@ -112,7 +113,8 @@ relay = [
     "argus-incident_record",
 ]
 intent_reader = [
-    # The model provider's adapter is built here, and the client on it.
+    # The model provider's adapter runs in this process, and the client is
+    # built on it here.
     "argus-agent_runtime",
     "argus-llm_anthropic",
     "argus-message_intent",

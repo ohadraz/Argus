@@ -3,7 +3,7 @@
 One module, and one job: build the `Sources` record a postmortem is written
 against, from the ports each provider is reached through. Which vendor answers
 each - the payment provider, the rate provider, the HR source, the on-call
-platform - is the worker's root's to choose (`apps.worker`), and each arrives
+platform - is chosen where processes are assembled (`apps`), and each arrives
 here already built; this module names none of them.
 
 Each source answers `None` where it could not be read, never zero. A provider

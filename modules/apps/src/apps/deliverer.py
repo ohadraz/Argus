@@ -12,15 +12,15 @@ from typing import Final
 
 from core import TelemetrySettings, new_id, the_clock
 from core.embedding import collection_for
-from embedding_fastembed import an_embedder
 from incident_memory import IncidentMemorySettings
 from incident_memory.delivering import deliver_forever, deliver_on
 from incident_memory.keeping import kept_in
 from postgres import DatabaseSettings, open_pool
 from telemetry import start_telemetry
-from telemetry.langfuse import LangfuseSettings, to_langfuse
-from vector_store_qdrant import QdrantSettings
-from vector_store_qdrant.indexing import the_index_at
+
+from apps.adapters.embedding import the_embedder_for
+from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
+from apps.adapters.vector_index import VectorStoreSettings, the_index_of
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +54,7 @@ def main() -> None:
     delivery = IncidentMemorySettings()
 
     with start_telemetry(TelemetrySettings(), _SERVICE,
-                         also=to_langfuse(LangfuseSettings())):
+                         also=to_the_trace_backend(TraceBackendSettings())):
         if not delivery.incident_memory_enabled:
             logger.info("incident memory disabled")
 
@@ -62,16 +62,16 @@ def main() -> None:
 
         with (
             open_pool(DatabaseSettings(), holding=None) as pool,
-            # The adapter is built here and nowhere else in this process, and
-            # handed on as the port: what `keeping` writes through is a
-            # `VectorIndex`, and the vendor is this line's alone.
+            # The store's writing side, opened here and nowhere else in this
+            # process: what `keeping` writes through is a `VectorIndex`.
             # The collection the model builds, so the vectors kept there are
             # only ever this model's (`core.embedding.collection_for`).
-            the_index_at(QdrantSettings().qdrant_url,
-                         collection_for(delivery.incident_memory_collection,
-                                        delivery.incident_memory_embedding_model)) as store
+            the_index_of(VectorStoreSettings(),
+                         collection=collection_for(
+                             delivery.incident_memory_collection,
+                             delivery.incident_memory_embedding_model)) as store
         ):
-            keep = kept_in(store, an_embedder(delivery.incident_memory_embedding_model))
+            keep = kept_in(store, the_embedder_for(delivery.incident_memory_embedding_model))
             deliverer = new_id()
 
             def pass_over() -> int:

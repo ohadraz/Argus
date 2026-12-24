@@ -5,9 +5,10 @@ ones, for a process that has a database, a model and two tiers - and is the
 one place in the worker that builds what a walk reaches a vendor through: the
 model provider, the on-call platform, the payment provider, the rate provider,
 the HR source and the store long-term memory is searched in. Every one of them
-is built here and handed to the agents and the postmortem's sources as its port.
+is built here and handed to the agents and the postmortem's sources as its port;
+the vendor of each that another process reaches too is chosen in `apps.adapters`.
 The backends telemetry sends to are the process's, not the walk's, and are
-named where it starts (`apps.worker.process`).
+handed over where it starts (`apps.worker.process`).
 
 Part of the worker's root rather than of the Orchestrator, because choosing
 what a process runs against is the root's: a library that built its own
@@ -36,7 +37,6 @@ from core import DeclaredSettings, Holding
 from core.embedding import collection_for
 from core.replay import Recorder, Replay
 from core.vector_store import VectorSearch
-from embedding_fastembed import an_embedder
 from evidence_contract import EvidenceWindows
 from exchange_rate_source.frankfurter import FrankfurterSettings, rates_published_for
 from executive_synopsis import SynopsisWriter, synopsis_policy
@@ -60,7 +60,6 @@ from investigation_agent import (
     changes_from,
     read_tier_tools_over,
 )
-from llm_anthropic import AnthropicSettings, a_provider_at, context_window_of
 from mitigation import (
     Attempts,
     MitigationSettings,
@@ -74,8 +73,6 @@ from mitigation import (
 )
 from mitigation.autonomy import admit
 from narration import ArgusAddressSettings
-from oncall_source.pagerduty_adapter import pagerduty_from
-from oncall_source.pagerduty_settings import PagerDutySettings
 from orchestrator import (
     ClosingPorts,
     Collaborators,
@@ -112,6 +109,14 @@ from revenue_source.stripe_settings import StripeSettings
 from target_repository import RepositorySettings
 from write_mcp_client import WriteTier
 
+from apps.adapters.embedding import the_embedder_for
+from apps.adapters.model_provider import (
+    ModelSettings,
+    the_context_window_of,
+    the_model_provider_at,
+)
+from apps.adapters.oncall import OnCallSettings, the_oncall_platform_read
+
 _logger = logging.getLogger(__name__)
 
 
@@ -142,8 +147,8 @@ class Vendors:
     (`the_store_for`).
     """
 
-    model_settings: AnthropicSettings
-    oncall: PagerDutySettings
+    model_settings: ModelSettings
+    oncall: OnCallSettings
     revenue: StripeSettings
     rates: FrankfurterSettings
     pay_bands: BambooHrSettings
@@ -153,8 +158,8 @@ class Vendors:
         """Each vendor's settings, as this process's environment says them - or,
         read through another class (`reading`), as that class reads them: a
         test's reads what the case hands it alone."""
-        return cls(model_settings=reading(AnthropicSettings)(),
-                   oncall=reading(PagerDutySettings)(),
+        return cls(model_settings=reading(ModelSettings)(),
+                   oncall=reading(OnCallSettings)(),
                    revenue=reading(StripeSettings)(),
                    rates=reading(FrankfurterSettings)(),
                    pay_bands=reading(BambooHrSettings)())
@@ -203,7 +208,7 @@ class Configuration:
 
 def bounds_within_their_windows(investigation: InvestigationSettings,
                                 fixes: FixSettings,
-                                models: AnthropicSettings) -> None:
+                                models: ModelSettings) -> None:
     """Refuses to start where an agent's token bound and its room for an answer
     reach past its model's context window.
 
@@ -220,7 +225,7 @@ def bounds_within_their_windows(investigation: InvestigationSettings,
         ("Code-Fix", models.codefix_model, fixes.codefix_max_tokens,
          fixes.codefix_max_output_tokens)
     ):
-        window = context_window_of(model)
+        window = the_context_window_of(model)
 
         if bound + room > window:
             raise ValueError(
@@ -291,12 +296,12 @@ def the_store_for(settings: IncidentMemorySettings) -> Generator[VectorSearch | 
     Read here rather than by the factory below, so that whether there is a
     store to speak of is settled once, by the process, before a graph exists.
 
-    Opened through the reading side of the store's adapter, which is the only
-    side a walk may know, and yielded as the port, which can only search: the
-    walk searches what is there and files the rest. The adapter is imported
-    here, where it is built, and only once memory is on - a worker with memory
-    off loads no store's client. So are its settings, which name where the
-    store is: importing them imports the client.
+    Opened through the store's reading side, which is the only side a walk may
+    know, and yielded as the port, which can only search: the walk searches what
+    is there and files the rest. Where that side is chosen
+    (`apps.adapters.vector_search`) is imported here, and only once memory is on -
+    a worker with memory off loads no store's client. So are the store's settings,
+    which come from there: importing them imports the client.
     """
     if not settings.incident_memory_enabled:
         _logger.info("incident memory disabled")
@@ -305,13 +310,14 @@ def the_store_for(settings: IncidentMemorySettings) -> Generator[VectorSearch | 
 
         return
 
-    from vector_store_qdrant import QdrantSettings, the_search_at
+    from apps.adapters.vector_search import VectorStoreSettings, the_search_of
 
     # The collection the model recall embeds its question with builds, so a
     # question is only ever compared with that model's vectors.
-    with the_search_at(QdrantSettings().qdrant_url,
-                       collection_for(settings.incident_memory_collection,
-                                      settings.incident_memory_embedding_model)) as store:
+    with the_search_of(VectorStoreSettings(),
+                       collection=collection_for(
+                           settings.incident_memory_collection,
+                           settings.incident_memory_embedding_model)) as store:
         yield store
 
 
@@ -331,16 +337,14 @@ class Models:
 
 
 @contextmanager
-def the_models_for(settings: AnthropicSettings) -> Generator[Models]:
+def the_models_for(settings: ModelSettings) -> Generator[Models]:
     """This process's providers, reached where `settings` say, for as long as
     it runs - each SDK client its provider holds closed when they are let go.
 
-    The one place the worker names a model vendor. Opened here and handed to
-    every agent as the port, so that which provider answers is decided once,
-    where the process is assembled, rather than by a default inside each agent.
-    Its adapter is imported at the top, as every adapter a root builds is:
-    nothing imports a root, so the SDK it loads is loaded for this process
-    alone.
+    Opened here and handed to every agent as the port, so that which provider
+    answers is decided once, where the process is assembled, rather than by a
+    default inside each agent. Which vendor that is, is chosen in
+    `apps.adapters.model_provider`.
 
     The grounding judge's address is settled here, where the process starts,
     so that what a binding was given - the address each provider reaches, above
@@ -348,8 +352,8 @@ def the_models_for(settings: AnthropicSettings) -> Generator[Models]:
     agents' stand-in and at nothing for the grounding judge refuses to start
     rather than judging out of the writer's recordings.
     """
-    with (a_provider_at(settings) as agents,
-          a_provider_at(settings.for_the_grounding_judge()) as grounding_judge):
+    with (the_model_provider_at(settings) as agents,
+          the_model_provider_at(settings.for_the_grounding_judge()) as grounding_judge):
         yield Models(agents=agents, grounding_judge=grounding_judge)
 
 
@@ -743,8 +747,8 @@ def the_sources_for(settings: Configuration,
     never learns a credential's name cannot leak it into a postmortem, and one
     holding every vendor's would be able to read every credential Argus has in
     order to ask about money. Which is why this takes all of them, and is meant
-    to: it is the narrowing itself, and the one place each provider's vendor is
-    named. Binding a provider to its settings reaches nothing; each asks only
+    to: it is the narrowing itself, and the one place each provider is handed its
+    vendor's settings. Binding a provider to its settings reaches nothing; each asks only
     when a postmortem does.
     """
     return the_real_sources(
@@ -756,9 +760,8 @@ def the_sources_for(settings: Configuration,
         metrics_window_minutes=settings.windows.metrics_window_minutes,
         metrics_reporting_lag_minutes=settings.mitigation.metrics_reporting_lag_minutes,
         # The worker reads the platform and never hears from it, so it holds
-        # no webhook secret - an empty one refuses every delivery, and none
-        # ever reaches this process to refuse.
-        oncall=pagerduty_from(vendors.oncall, webhook_secret=""),
+        # no webhook secret.
+        oncall=the_oncall_platform_read(vendors.oncall),
         charges=lambda started_at, ended_at: charges_between(started_at, ended_at,
                                                              settings=vendors.revenue),
         published=lambda base: rates_published_for(base, settings=vendors.rates),
@@ -791,7 +794,7 @@ def _recalling(settings: IncidentMemorySettings,
 
     recall = recalling_from(
         store,
-        an_embedder(settings.incident_memory_embedding_model),
+        the_embedder_for(settings.incident_memory_embedding_model),
         limit=settings.incident_memory_recall_limit,
         floor=settings.incident_memory_similarity_floor,
         attempts=settings.incident_memory_recall_attempts,

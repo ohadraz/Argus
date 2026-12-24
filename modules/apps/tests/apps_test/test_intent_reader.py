@@ -1,7 +1,8 @@
-"""Who answers the Intent Reader's model calls, as its root chooses.
+"""What the Intent Reader's root asks its model provider under, for each of the
+process's two calls.
 
-The one place that process names a model vendor. What a message means is
-`message_intent`'s, and tested there.
+Which vendor that is, is chosen in `apps.adapters.model_provider`. What a message
+means is `message_intent`'s, and tested there.
 """
 
 from __future__ import annotations
@@ -10,11 +11,11 @@ from typing import cast
 from unittest.mock import MagicMock, call, create_autospec
 
 import pytest
-from agent_runtime import LLMClient, ModelPolicy, Reasoning
+from agent_runtime import LLMClient, ModelPolicy, ModelProvider, Reasoning
+from apps.adapters.model_provider import ModelSettings
 from apps.intent_reader import the_models_for
 from argus_testkit import Assertion, Scenario, as_handed
 from core.replay import Recorder, Replay
-from llm_anthropic import AnthropicProvider, AnthropicSettings
 from message_intent import IntentSettings, ModelFor, answering_policy
 
 # Which model and effort each of the Intent Reader's two calls asks - none of
@@ -28,18 +29,21 @@ SOME_ANSWERING_EFFORT = Reasoning.HIGHER
 
 @pytest.mark.unit
 def test_each_call_is_answered_by_the_process_s_provider_under_its_own_policy() -> None:
-    # The one place this process chooses who answers. Seen by building a client
-    # with each binding, because that is the only place it can be: a client built
-    # over another provider or under the wrong model answers in the same shape.
+    # Seen by building a client with each binding, because that is the only place it
+    # can be: a client built over another provider or under the wrong model answers
+    # in the same shape. Which models are asked is the settings' to say, since a
+    # provider names none.
     Scenario() \
         .given(
-            the_provider := _a_provider_asking(SOME_CLASSIFYING_MODEL, SOME_ANSWERING_MODEL),
+            the_provider := _a_provider_keeping_what_it_is_asked(),
+            the_provider_s_settings := _settings_naming(classifying=SOME_CLASSIFYING_MODEL,
+                                                        answering=SOME_ANSWERING_MODEL),
             the_process_settings := _settings_asking_with(SOME_CLASSIFYING_EFFORT,
                                                           SOME_ANSWERING_EFFORT)
         ) \
         .when(
             lambda: _a_client_built_with_each(
-                the_models_for(the_process_settings, the_provider)
+                the_models_for(the_process_settings, the_provider_s_settings, the_provider)
             )
         ) \
         .then(
@@ -51,15 +55,17 @@ def test_each_call_is_answered_by_the_process_s_provider_under_its_own_policy() 
         )
 
 
-def _a_provider_asking(classifying: str, answering: str) -> AnthropicProvider:
-    """A provider set to classify with one model and answer with another, keeping
-    what each client it is asked for is asked under."""
-    stood_in = create_autospec(AnthropicProvider, instance=True)
-    stood_in.settings = as_handed(AnthropicSettings)(classifying_model=classifying,
-                                                     answering_model=answering)
-    provider: AnthropicProvider = stood_in
+def _a_provider_keeping_what_it_is_asked() -> ModelProvider:
+    """A provider that keeps what each client it is asked for is asked under."""
+    provider: ModelProvider = create_autospec(ModelProvider, instance=True)
 
     return provider
+
+
+def _settings_naming(*, classifying: str, answering: str) -> ModelSettings:
+    """The provider's settings, naming one model to classify with and another to
+    answer with."""
+    return as_handed(ModelSettings)(classifying_model=classifying, answering_model=answering)
 
 
 def _settings_asking_with(classifying: Reasoning, answering: Reasoning) -> IntentSettings:
@@ -77,7 +83,7 @@ def _a_client_built_with_each(models: tuple[ModelFor, ModelFor]) -> list[LLMClie
     return [a_client_for(receipts) for a_client_for in models]
 
 
-def _it_was_asked_for_a_client_under(provider: AnthropicProvider,
+def _it_was_asked_for_a_client_under(provider: ModelProvider,
                                      policies: list[ModelPolicy]) -> Assertion[list[LLMClient]]:
     """That `provider` was asked for one client under each of `policies`, in order,
     and for no other."""

@@ -1,7 +1,7 @@
 """The layering guard's own rules that import-linter cannot hold, asked of
 graphs and sources built here.
 
-Twenty-four rules. No package that walks an incident may reach a store the fence cannot
+Twenty-five rules. No package that walks an incident may reach a store the fence cannot
 reach - a vector store, a chat platform's SDK - except recall's one read. No
 module but a vendor's adapter may import that vendor's SDK. No module but the
 database's own, the incident record's and the two repositories that write
@@ -42,7 +42,9 @@ every failure inside a block that holds a connection - reported, not yet
 refused - since each is a walk going on for a run another claim holds. No
 parameter may default to a function that does nothing, nor be given a default by
 a port unless it is listed with what takes its place - reported, not yet
-refused - since each is something a caller forgets with nothing said. No
+refused - since each is something a caller forgets with nothing said. Nor may a
+root, or what chooses its adapters, make a `functools.partial` - reported, not yet
+refused - since mypy says nothing of an argument missing inside one. No
 process's root may import a workspace package its process does not install,
 which is an extra of `apps` - something import-linter cannot read at all. And
 five that keep a vendor one adapter and one line that chooses it, reported, not
@@ -88,6 +90,7 @@ from scripts.guard_layering import (
     the_module_named_by,
     the_modules_reached_past_their_doors,
     the_packages_without_an_entry,
+    the_partials_made_in_a_root,
     the_port_types_shaped_like_their_vendor,
     the_ports_answered_by_several_vendors,
     the_processes_reaching_past_their_extra,
@@ -3629,6 +3632,85 @@ def test_an_allowance_for_a_default_no_port_gives_is_stale(source: tuple[str, ..
         .given(sources := {THE_PORTS: _a_module_reading(*source)}) \
         .when(lambda: the_stale_port_defaults(sources, {A_PORT_S_BOUND})) \
         .then(_these_allowances_are_stale(stale))
+
+
+# A root and a module where adapters are chosen, and a library neither of them is.
+A_ROOT = "apps.worker.assembling"
+A_LIBRARY = "orchestrator.walk.graph"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("source", "reported"), [
+    pytest.param(("from functools import partial",
+                  "investigate = partial(investigating, tier)"),
+                 (2, "partial"), id="by-its-name"),
+    pytest.param(("from functools import partial as bound",
+                  "investigate = bound(investigating, tier)"),
+                 (2, "bound"), id="under-another-name"),
+    pytest.param(("import functools",
+                  "investigate = functools.partial(investigating, tier)"),
+                 (2, "functools.partial"), id="through-its-module"),
+    pytest.param(("import functools as tools",
+                  "investigate = tools.partial(investigating, tier)"),
+                 (2, "tools.partial"), id="through-its-module-under-another-name"),
+    pytest.param(("from functools import *",
+                  "investigate = partial(investigating, tier)"),
+                 (2, "partial"), id="by-a-star"),
+    pytest.param(("def assembled(tier):",
+                  "    from functools import partial",
+                  "    return partial(investigating, tier)"),
+                 (3, "partial"), id="imported-where-it-is-used"),
+    pytest.param(("from functools import partial",
+                  "bound = partial"),
+                 (2, "partial"), id="given-another-name-by-assignment"),
+    pytest.param(("from functools import partial",
+                  "each = map(partial, steps)"),
+                 (2, "partial"), id="passed-on-to-be-called")
+])
+def test_a_partial_made_in_a_root_is_reported(source: tuple[str, ...],
+                                              reported: tuple[int, str]) -> None:
+    # A port forgotten inside one is a call that fails in the middle of an
+    # incident, and mypy, which would refuse the same call in a lambda, passes it.
+    Scenario() \
+        .given(sources := {A_ROOT: _a_module_reading(*source)}) \
+        .when(lambda: the_partials_made_in_a_root(sources)) \
+        .then(the_answer_was([(A_ROOT, *reported)]))
+
+
+@pytest.mark.unit
+def test_a_partial_made_where_adapters_are_chosen_is_reported() -> None:
+    # No root, and what it makes is handed to one.
+    Scenario() \
+        .given(sources := {THE_CHAT_S_CHOICE: _a_module_reading(
+            "from functools import partial",
+            "chosen = partial(slack_from, settings)")}) \
+        .when(lambda: the_partials_made_in_a_root(sources)) \
+        .then(the_answer_was([(THE_CHAT_S_CHOICE, 2, "partial")]))
+
+
+@pytest.mark.unit
+def test_a_partial_made_in_a_library_passes() -> None:
+    Scenario() \
+        .given(sources := {A_LIBRARY: _a_module_reading("from functools import partial",
+                                                        "step = partial(investigating, tier)")}) \
+        .when(lambda: the_partials_made_in_a_root(sources)) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("source", [
+    pytest.param(("from functools import cache",
+                  "investigate = cache(investigating)"), id="another-of-functools"),
+    pytest.param(("from reports import partial",
+                  "report = partial(incident)"), id="another-s-of-the-same-name"),
+    pytest.param(("from functools import partial",
+                  "def run(step: partial[None]) -> None: step()"), id="named-as-a-type")
+])
+def test_a_root_that_makes_no_partial_passes(source: tuple[str, ...]) -> None:
+    Scenario() \
+        .given(sources := {A_ROOT: _a_module_reading(*source)}) \
+        .when(lambda: the_partials_made_in_a_root(sources)) \
+        .then(the_answer_was([]))
 
 
 def _a_graph_with(*imports: tuple[str, str]) -> ImportGraph:
