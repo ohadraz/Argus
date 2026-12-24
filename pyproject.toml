@@ -271,7 +271,7 @@ type = "forbidden"
 source_modules = ["background_loop"]
 forbidden_modules = ["*"]
 # Every process that loops installs this, so whatever it imported all of them
-# would. The database least of all: which failures pass by themselves is its
+# would. The database least of all: which failures are transient is its
 # caller's to say, and a loop that knew of a connection could hold one round
 # its passes, where a lost run is still the driver's error and is counted as a
 # fault.

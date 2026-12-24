@@ -31,24 +31,6 @@ def dont_care_sleep(seconds: float) -> None:
     return None
 
 
-class _TheLoopWasEnded(Exception):
-    """Raised from a loop's sleep, which is the only way out of it."""
-
-
-def a_sleep_that_ends_the_loop(keep: Callable[[float], None]) -> Callable[[float], None]:
-    """A wait that never returns, for a loop that never does either.
-
-    How long it was asked to wait goes to `keep` first. The loop's caller is
-    handed the exception, so a test drives the loop through `attempting`.
-    """
-    def sleep(seconds: float) -> None:
-        keep(seconds)
-
-        raise _TheLoopWasEnded
-
-    return sleep
-
-
 def a_factory_that_must_not_be_called(kept: Kept[bool]) -> Any:
     """A factory that records having been reached, then refuses.
 

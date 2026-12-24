@@ -1,36 +1,24 @@
-"""The deliverer's hold on the delivery and the records it parks, and the loop
-that runs its passes.
+"""The deliverer's hold on the delivery and the records it parks.
 
-The integration cases are about what a pass asks of the database: that one
-whose statement the database refused still gives the delivery back, and that a
-record it parked is not marked delivered, so a deliverer started since finds it
-waiting.
-
-The loop never returns, and so is driven through its sleep. Its one decision is
-a unit case: a pass that failed is said and slept off, because the records it
-did not deliver are still waiting and the next pass is the retry.
+What a pass asks of the database: that one whose statement the database refused
+still gives the delivery back, and that a record it parked is not marked
+delivered, so a deliverer started since finds it waiting. What becomes of a pass
+that failed is its process's to say (`apps.deliverer`).
 """
 
 from __future__ import annotations
-
-import logging
-from typing import Any
-from unittest.mock import create_autospec
 
 import psycopg
 import pytest
 from argus_testkit import (
     Assertion,
     Scenario,
-    a_sleep_that_ends_the_loop,
     all_of,
     an_error_was_raised,
     attempting,
     calling,
-    dont_care_sleep,
-    one_record_was_logged,
 )
-from incident_memory.delivering import Pass, deliver_forever, deliver_on, holding_the_delivery
+from incident_memory.delivering import deliver_on, holding_the_delivery
 from incident_memory.filing import file_a_memory, get_undelivered
 from postgres import connect_from_env
 from vector_store_qdrant.indexing import QdrantIndex
@@ -42,8 +30,6 @@ from incident_memory_test.framework.builders import (
     a_remembered_incident,
 )
 from incident_memory_test.framework.database import an_incident_on_record, filed_unreadable
-
-DONT_CARE_INTERVAL_SECONDS = 2.0
 
 ENOUGH_ROOM_FOR_THEM_ALL = 10
 
@@ -96,30 +82,6 @@ def test_a_parked_record_is_not_marked_delivered(
         .then(these_are_waiting([(SOME_INCIDENT, CANNOT_BE_READ)]))
 
 
-@pytest.mark.unit
-def test_a_pass_that_failed_is_logged_as_a_warning_and_slept_off(
-    caplog: pytest.LogCaptureFixture
-) -> None:
-    # A warning rather than an error: nobody has to act. The records are still
-    # waiting when the loop next wakes, and nothing a walk waits on is behind
-    # them.
-    Scenario() \
-        .when(
-            attempting(
-                lambda: deliver_forever(
-                    DONT_CARE_INTERVAL_SECONDS,
-                    _a_pass_that_fails_with(ConnectionError("connection refused")),
-                    sleep=a_sleep_that_ends_the_loop(dont_care_sleep)
-                )
-            )
-        ) \
-        .then(
-            one_record_was_logged(caplog, "incident_memory.delivering", logging.WARNING,
-                                  "delivery pass failed",
-                                  failure=ConnectionError)
-        )
-
-
 def _a_pass_failing_in_the_database(conn: psycopg.Connection) -> None:
     """A pass holding the delivery whose statement the database refused."""
     with holding_the_delivery(conn):
@@ -140,7 +102,3 @@ def _the_delivery_is_free() -> Assertion[object]:
         return True
 
     return assertion
-
-
-def _a_pass_that_fails_with(error: Exception) -> Any:
-    return create_autospec(Pass, instance=True, side_effect=error)

@@ -113,7 +113,8 @@ is a `BaseException`, so that a handler of failures lets it by; what is left,
 and refused, is a handler written for it anywhere but in the worker, which
 alone answers it; one that catches everything and does not raise it again; and
 one that catches every failure inside a block holding a connection, where the
-refusal is still the driver's own error and an ordinary one.
+refusal is still the driver's own error and an ordinary one. For the same reason
+a process's loop (`background_loop.pass_forever`) is refused inside such a block.
 
 And it refuses what a caller can forget to hand over with nothing said: a
 parameter or a field that defaults to a function which does nothing, a
@@ -297,9 +298,7 @@ HANDED_ON: Mapping[str, str] = {
     "background_loop.running.side_by_side.until_it_stops": "hands it to the thread that waits, "
                                                            "which raises it",
     "llm_anthropic.bounding.within_the_time.run": "hands it to the thread that waits, which "
-                                                  "raises it",
-    "message_intent.watching.side_by_side.until_it_stops": "hands it to the thread that waits, "
-                                                          "which raises it"
+                                                  "raises it"
 }
 
 # What a block takes a connection by, or works on one it was handed by - a
@@ -308,6 +307,11 @@ HANDED_ON: Mapping[str, str] = {
 HOLDS_A_CONNECTION = frozenset({"at_one_moment", "atomic", "connect", "connect_from_env",
                                 "connection", "connections", "cursor", "pipeline",
                                 "transaction", "unit_of_work"})
+
+# What repeats a pass for as long as a process lives. Called inside such a block,
+# every pass fails as the driver says it: an outage is counted as a fault, and a
+# run taken back is tried again.
+REPEATS_A_PASS = "pass_forever"
 
 # What catches the driver's refusal of a write whose run was taken back, inside
 # such a block: every failure, or a class of the driver's it arrives as. The
@@ -3919,6 +3923,40 @@ def the_failures_caught_holding_a_connection(
     )
 
 
+def the_loops_inside_a_connection(sources: Mapping[str, str]) -> list[tuple[str, int]]:
+    """Every place that repeats a pass inside a block that holds a connection, as
+    the module and the line.
+
+    Written in the block, a function's body or a lambda's among it: one defined
+    there is called there. What is called from the block, and repeats a pass
+    itself, it does not see.
+    """
+    return sorted(
+        (module, line)
+        for module, tree in _the_trees_of(sources).items()
+        for line in _the_loops_beneath(tree, _where_each_name_is_from(tree), holding=False)
+    )
+
+
+def _the_loops_beneath(node: ast.AST, imported: Mapping[str, str], *,
+                       holding: bool) -> Iterator[int]:
+    """The lines in `node` that repeat a pass where a connection is held, which
+    it is from the start where `holding`."""
+    for child in ast.iter_child_nodes(node):
+        held = holding
+
+        if isinstance(child, ast.With | ast.AsyncWith):
+            held = holding or any(_takes_a_connection(item.context_expr) for item in child.items)
+        elif holding and isinstance(child, ast.Call):
+            called = _the_name_referred_to(child.func)
+
+            if called is not None and (imported.get(called, called).rpartition(".")[2]
+                                       == REPEATS_A_PASS):
+                yield child.lineno
+
+        yield from _the_loops_beneath(child, imported, holding=held)
+
+
 def _the_catches_in(sources: Mapping[str, str]) -> Iterator[tuple[str, _Catch]]:
     """Every `except` and every `suppress` in these modules, with its module."""
     for module, tree in _the_trees_of(sources).items():
@@ -4011,9 +4049,9 @@ def _where_each_name_is_from(tree: ast.AST) -> dict[str, str]:
 
 def _nothing_takes_a_lost_run_for_a_failure() -> None:
     """Refuses each place that could: a second catch of `RunLost`, a catch of
-    everything that keeps it, one of every failure where a connection is held,
-    and an allowance nothing needs any more. Every one of them is said before
-    the build fails.
+    everything that keeps it, one of every failure where a connection is held, a
+    loop that repeats a pass there, and an allowance nothing needs any more. Every
+    one of them is said before the build fails.
     """
     modules = _the_shipped_modules()
     sources = {module: path.read_text(encoding="utf-8") for module, path in modules.items()}
@@ -4025,6 +4063,7 @@ def _nothing_takes_a_lost_run_for_a_failure() -> None:
     kept = what_catches_everything_and_keeps_it(sources)
     stale = the_stale_hand_overs(sources)
     holding = the_failures_caught_holding_a_connection(sources)
+    repeated = the_loops_inside_a_connection(sources)
 
     if caught:
         print(
@@ -4062,7 +4101,16 @@ def _nothing_takes_a_lost_run_for_a_failure() -> None:
             file=sys.stderr
         )
 
-    if caught or kept or stale or holding:
+    if repeated:
+        print(
+            "these repeat a pass inside a block that holds a connection, where an outage and a "
+            "lost run are both the driver's error:\n"
+            + "\n".join(where(module, line) for module, line in repeated)
+            + "\nLet the pass take its own connection, and repeat it outside the block.",
+            file=sys.stderr
+        )
+
+    if caught or kept or stale or holding or repeated:
         sys.exit(1)
 
 

@@ -57,7 +57,8 @@ from postgres import Connections, connect_from_env
 from slack_sdk import WebClient
 
 from communication_test.framework.assertions import (
-    it_said,
+    it_said_nothing,
+    it_said_something,
     the_gaps_written_down_are,
     the_lines_said_were,
 )
@@ -110,7 +111,7 @@ def test_a_relay_over_the_real_log_says_what_was_published_and_then_stops(
             ) \
             .when(lambda: a_relay.say_what_is_new()) \
             .then(all_of(
-                it_said(0),
+                it_said_nothing(),
                 the_lines_said_were(a_destination, ["onset-detected",
                                                     "action-taken",
                                                     "status-changed"])
@@ -144,7 +145,7 @@ def test_an_incident_whose_alert_cannot_be_read_is_still_told_and_so_is_the_next
             ) \
             .when(lambda: a_relay.say_what_is_new()) \
             .then(all_of(
-                it_said(2),
+                it_said_something(),
                 _slack_was_told_of(slack, ["escalated", another_alert.alert_name]),
                 _the_relay_has_got_to(conn, the_next_opened)
             ))
@@ -172,7 +173,7 @@ def test_a_line_before_one_a_newer_release_wrote_is_said_and_the_relay_waits_aft
             ) \
             .when(lambda: a_relay.say_what_is_new()) \
             .then(all_of(
-                it_said(1),
+                it_said_something(),
                 _slack_was_told_of(slack, [some_alert.alert_name]),
                 _the_relay_has_got_to(conn, opened),
                 one_record_was_logged(
@@ -204,7 +205,7 @@ def test_a_line_whose_place_cannot_be_moved_is_posted_once_however_often_it_is_t
             ) \
             .when(lambda: a_relay.say_what_is_new()) \
             .then(all_of(
-                it_said(1),
+                it_said_something(),
                 _each_was_posted_once(slack, [A_WAR_ROOM]),
                 _the_relay_has_got_to(conn, opened)
             ))
@@ -232,7 +233,7 @@ def test_a_first_line_whose_thread_could_not_be_kept_is_posted_once_and_its_thre
             ) \
             .when(lambda: a_relay.say_what_is_new()) \
             .then(all_of(
-                it_said(1),
+                it_said_something(),
                 _each_was_posted_once(slack, [A_WAR_ROOM]),
                 _the_thread_kept_is_the_message_posted(conn, incident_id, slack),
                 _the_relay_has_got_to(conn, opened)
@@ -263,7 +264,7 @@ def test_a_write_up_and_the_pointer_to_it_both_land_and_each_once(
             ) \
             .when(lambda: a_relay.say_what_is_new()) \
             .then(all_of(
-                it_said(1),
+                it_said_something(),
                 _each_was_posted_once(slack, [AN_ARCHIVE, A_WAR_ROOM]),
                 _the_relay_has_got_to(conn, written)
             ))
@@ -294,7 +295,7 @@ def test_a_pointer_told_to_wait_lands_on_a_later_look(
             ) \
             .when(lambda: a_relay.say_what_is_new()) \
             .then(all_of(
-                it_said(1),
+                it_said_something(),
                 _each_was_posted_once(slack, [AN_ARCHIVE, A_WAR_ROOM]),
                 the_gaps_written_down_are(conn, incident_id, []),
                 _the_relay_has_got_to(conn, written)
@@ -328,7 +329,7 @@ def test_a_button_told_to_wait_goes_on_a_later_look_and_one_refused_is_written_d
             ) \
             .when(lambda: a_relay.say_what_is_new()) \
             .then(all_of(
-                it_said(1),
+                it_said_something(),
                 _the_offer_then_the_ending_are_held_with_no_button(slack),
                 the_gaps_written_down_are(conn, incident_id, [(A_WAR_ROOM, MESSAGE_NOT_FOUND)]),
                 _the_relay_has_got_to(conn, resolved)
@@ -361,7 +362,7 @@ def test_a_synopsis_that_stopped_part_way_is_sent_to_nobody_twice(
             ) \
             .when(lambda: a_relay.say_what_is_new()) \
             .then(all_of(
-                it_said(1),
+                it_said_something(),
                 _each_was_posted_once(slack, [A_MEMBER, ANOTHER_MEMBER]),
                 _the_relay_has_got_to(conn, written)
             ))

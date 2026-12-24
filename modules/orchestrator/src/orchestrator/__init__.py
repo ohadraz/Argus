@@ -1,7 +1,7 @@
 """The Orchestrator: an incident walked from its alert to its end (spec §7.1).
 
-Offered here is what the worker's root starts and what it supplies. The loop that
-takes runs (`work_forever`, by its `RunSettings`), the walk each run is given
+Offered here is what the worker's root starts and what it supplies. What takes a
+run (`Worker`, by its `RunSettings`), the walk each run is given
 (`run_incident`, over `graph_for`), and the way back for an incident a person
 withdrew (`unwind_incident`, with the changes it reads and the answers it
 records). What a walk is supplied with is `Collaborators`: five records, one for
@@ -31,7 +31,7 @@ from orchestrator.walk.collaborators import (
     WalkPorts,
 )
 from orchestrator.walk.ports import RecallSimilar
-from orchestrator.worker import RunSettings, work_forever
+from orchestrator.worker import RunSettings, Worker
 
 __all__ = [
     "ClosingPorts",
@@ -44,12 +44,12 @@ __all__ = [
     "Records",
     "RunSettings",
     "WalkPorts",
+    "Worker",
     "graph_for",
     "run_incident",
     "taken_actions_from",
     "the_real_sources",
     "undone_recorded_through",
     "unwind_incident",
-    "waiting_to_have_told",
-    "work_forever"
+    "waiting_to_have_told"
 ]

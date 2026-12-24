@@ -103,7 +103,7 @@ class QdrantIndex:
         keyword index is still answered, by a scan, so nothing would ever say
         the collection needed it.
         """
-        with _failures_translated():
+        with _rate_limits_and_unreadable_answers_translated():
             if not self._writing_to.collection_exists(self._collection):
                 self._writing_to.create_collection(
                     collection_name=self._collection,
@@ -138,7 +138,7 @@ class QdrantIndex:
         if not vectors:
             return
 
-        with _failures_translated():
+        with _rate_limits_and_unreadable_answers_translated():
             self._writing_to.upsert(
                 collection_name=self._collection,
                 points=[
@@ -155,7 +155,7 @@ class QdrantIndex:
         if not ids:
             return
 
-        with _failures_translated():
+        with _rate_limits_and_unreadable_answers_translated():
             if not self._writing_to.collection_exists(self._collection):
                 return
 
@@ -167,7 +167,7 @@ class QdrantIndex:
     def held(self, where: Sequence[Condition], /, *, with_payload: bool) -> list[Held]:
         """See `VectorIndex.held`. Read a page at a time, and nothing from a
         collection never made ready."""
-        with _failures_translated():
+        with _rate_limits_and_unreadable_answers_translated():
             if not self._writing_to.collection_exists(self._collection):
                 return []
 
@@ -195,16 +195,17 @@ def _matches_by_prefix(indexed: PayloadIndexInfo) -> bool:
 
 
 @contextmanager
-def _failures_translated() -> Iterator[None]:
-    """The vendor's failure said as the port's, telling apart two that a search
-    says as one or not at all.
+def _rate_limits_and_unreadable_answers_translated() -> Iterator[None]:
+    """The vendor's failure said as the port's, as a search says it but for two.
 
     A rate limit is the store unavailable for now. The client raises a class of
-    its own for one that says how long to wait, and its ordinary refusal for one
-    that does not. And an answer that could not be read is `VectorStoreUnreadable`:
-    where the answer is JSON of another shape, the client wraps the `ValueError`
-    in the class it says an unreached store with, and where it is no JSON at all,
-    raises that error bare.
+    its own for one that says how long to wait, which a search lets through, and
+    its ordinary refusal for one that does not, which a search says as a refusal.
+
+    An answer that could not be read is `VectorStoreUnreadable`. Where it is JSON
+    of another shape, the client wraps the `ValueError` in the class it says an
+    unreached store with, and a search says the store was unreached. Where it is no
+    JSON at all, the client raises that error bare, and a search lets it through.
 
     Here and not in the search's own translation, because what a search says of a
     failure reaches a model.

@@ -1,6 +1,6 @@
 """The process that walks incidents.
 
-It does one thing in a loop: take a run, walk it, settle it. Everything that
+It does one thing over and over: take a run, walk it, settle it. Everything that
 makes an investigation slow - the model, the retrieval, the wait for a service
 to recover - happens here, in a process nobody is holding a connection open to.
 
@@ -10,7 +10,7 @@ a run whose worker stopped is simply the oldest thing nobody holds a lease on.
 
 The process itself - its pools, its sessions to both tiers, its store, the
 walk's collaborators - is built by its root, `apps.worker`, which hands
-`work_forever` the walk and the unwind it runs.
+`Worker` the walk and the unwind it runs, and repeats it.
 """
 
 from __future__ import annotations
@@ -18,9 +18,9 @@ from __future__ import annotations
 import logging
 import socket
 import threading
-import time
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import timedelta
 from os import getpid
 from typing import Final
@@ -43,7 +43,7 @@ from incident_record import (
 from mitigation import VERIFICATION_TIMEOUT_SECONDS
 from opentelemetry import baggage, context
 from opentelemetry.trace import Tracer
-from postgres import Connections, StoreUnavailable, UnitOfWork, atomic, fence
+from postgres import Connections, UnitOfWork, atomic, fence
 from pydantic import BaseModel, ConfigDict, Field
 
 from orchestrator.later_tries import A_LATER_TRY_MAY_PASS
@@ -78,8 +78,8 @@ class RunSettings(DeclaredSettings):
     """How a worker takes runs: how long a claim holds, how long it waits on an
     empty queue, and how a run a later try may finish is tried again.
 
-    Read by the worker's root and handed to `work_forever`, which is the only
-    reader.
+    Read by the worker's root and handed to `Worker`, but for the wait on an
+    empty queue, which is the root's own to spend.
     """
 
     # How long a claim holds a run before another worker may take it back. A
@@ -604,57 +604,43 @@ def _put_back_what_it_changed(unwind: Unwind,
         logger.exception("changes could not be put back after a failed run")
 
 
-def work_forever(connections: Connections,
-                 walk: Walk,
-                 unwind: Unwind,
-                 ended_by_a_person: EndedByAPerson,
-                 holding: Holding,
-                 settings: RunSettings,
-                 *,
-                 sleep: Callable[[float], None] = time.sleep) -> None:
-    """Takes runs for as long as the process lives.
+@dataclass(frozen=True, kw_only=True)
+class Worker:
+    """What takes runs, over what its process holds and the walk its root built.
 
-    Looks again immediately after taking work and waits only when it found
-    none: the interval is the delay a queued incident pays before anything
-    starts on it, and paying it between two waiting runs would add it to an
-    incident that was already in line.
-
-    Holds one connection for the queue and nothing else. What a walk needs, the
-    walk was given when it was built - this loop's own connection is only ever
-    the claim, the lease and the settling.
-
-    A claim or a settling the database failed - a deadlock, a restart under
-    the worker - is logged and slept off, and the next look is on a new
-    connection. A worker that died of one would leave every incident after
-    it queued until something restarted it, and in the e2e stack nothing
-    does; a run it had claimed is taken back when its lease runs out, as
-    from any worker that stopped answering for one. A warning, because nobody has to
-    act. Only the database failing to answer for now
-    (`StoreUnavailable`, which a deadlock and a lost connection both
-    are): anything else is a fault, and ends the process where somebody will
-    see it.
-
-    `settings` is how the loop paces itself, read by the process's root.
-    `sleep` is how its wait is spent, injected so that a test can end a loop
-    that never returns.
+    Built once and asked for one run at a time (`take_a_run`), for its process
+    to repeat. What a walk needs, the walk was given when it was built.
     """
-    lease = timedelta(seconds=settings.run_lease_seconds)
-    idle_wait = settings.run_poll_interval_seconds
-    trying_again = TryingAgain.of(settings)
-    me = this_worker()
 
-    while True:
-        try:
-            with connections() as work:
-                while True:
-                    if not take_one_run(work, me, lease, walk, unwind, ended_by_a_person,
-                                        connections, holding=holding,
-                                        trying_again=trying_again):
-                        sleep(idle_wait)
-        except StoreUnavailable:
-            logger.warning("taking a run failed", exc_info=True)
+    connections: Connections
+    walk: Walk
+    unwind: Unwind
+    ended_by_a_person: EndedByAPerson
+    holding: Holding
+    settings: RunSettings
 
-        sleep(idle_wait)
+    def take_a_run(self) -> bool:
+        """Takes one run if there is one, works it, and says whether it found
+        any - which is whether to look again at once, since a wait between two
+        waiting runs would be added to an incident that was already in line.
+
+        The connection it claims and settles on is taken here and let go
+        of here, never handed in. The database's failure is said in the store's
+        words only as it leaves the block that holds the connection
+        (`postgres.store`), and so is a run taken back: whoever repeats this one
+        inside such a block would meet the driver's error for both, sleep off
+        neither, and try a lost run again.
+
+        A claim or a settling the database failed is raised. A run it had claimed
+        is taken back when its lease runs out, as from any worker that stopped
+        answering for one.
+        """
+        with self.connections() as work:
+            return take_one_run(work, this_worker(),
+                                timedelta(seconds=self.settings.run_lease_seconds),
+                                self.walk, self.unwind, self.ended_by_a_person,
+                                self.connections, holding=self.holding,
+                                trying_again=TryingAgain.of(self.settings))
 
 
 def this_worker() -> str:

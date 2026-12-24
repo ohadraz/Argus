@@ -52,7 +52,11 @@ from investigation_contract import RetrievalChannel
 from narration import NarrationLine, a_narration_line
 from postgres import StoreUnavailable
 
-from communication_test.framework.assertions import it_said, the_lines_said_were
+from communication_test.framework.assertions import (
+    it_said_nothing,
+    it_said_something,
+    the_lines_said_were,
+)
 from communication_test.framework.builders import (
     ADestination,
     a_destination_that_cannot_say_more_now,
@@ -92,7 +96,7 @@ def test_everything_since_the_place_is_said_in_order() -> None:
         ) \
         .when(lambda: a_relay.say_what_is_new()) \
         .then(all_of(
-            it_said(3),
+            it_said_something(),
             the_lines_said_were(a_destination, ["onset-detected",
                                                 "action-taken",
                                                 "status-changed"]),
@@ -117,7 +121,7 @@ def test_a_line_already_behind_the_place_is_not_said_again() -> None:
         ) \
         .when(lambda: a_relay.say_what_is_new()) \
         .then(all_of(
-            it_said(1),
+            it_said_something(),
             the_lines_said_were(a_destination, ["status-changed"])
         ))
 
@@ -156,7 +160,7 @@ def test_a_line_that_could_not_be_said_now_stops_the_batch_where_it_is() -> None
         ) \
         .when(lambda: a_relay.say_what_is_new()) \
         .then(all_of(
-            it_said(1),
+            it_said_something(),
             the_lines_said_were(a_destination, ["onset-detected"]),
             _the_place_is_now(the_place, 1)
         ))
@@ -179,7 +183,7 @@ def test_a_line_that_will_never_be_said_is_passed_over_rather_than_waited_on() -
         ) \
         .when(lambda: a_relay.say_what_is_new()) \
         .then(all_of(
-            it_said(1),
+            it_said_something(),
             the_lines_said_were(a_destination, ["onset-detected"]),
             _the_place_is_now(the_place, 3)
         ))
@@ -201,7 +205,7 @@ def test_a_look_with_nothing_new_says_nothing_and_stays_where_it_is() -> None:
         ) \
         .when(lambda: a_relay.say_what_is_new()) \
         .then(all_of(
-            it_said(0),
+            it_said_nothing(),
             the_lines_said_were(a_destination, []),
             _the_place_is_now(the_place, the_end_of_the_log)
         ))
@@ -223,7 +227,7 @@ def test_a_line_nobody_needs_to_hear_is_not_said() -> None:
         ) \
         .when(lambda: a_relay.say_what_is_new()) \
         .then(all_of(
-            it_said(3),
+            it_said_something(),
             the_lines_said_were(a_destination, ["onset-detected",
                                                 "action-taken",
                                                 "status-changed"])
@@ -341,8 +345,10 @@ def test_a_relay_held_where_it_is_is_logged_as_a_warning(
     caplog: pytest.LogCaptureFixture
 ) -> None:
     # Nothing is lost, but nothing more is said either until Slack answers, so
-    # an account that went quiet mid-incident has this line to explain it.
-    a_destination = a_destination_that_cannot_say_more_now(1)
+    # an account that went quiet mid-incident has this line to explain it. And it
+    # is no look that said something: the next would be made at once, and every one
+    # after it, at a platform that has just asked to be left alone.
+    a_destination = a_destination_that_cannot_say_more_now(0)
 
     Scenario() \
         .given(
@@ -352,10 +358,11 @@ def test_a_relay_held_where_it_is_is_logged_as_a_warning(
                 backlog=_a_log_holding(three_steps_of(AN_INCIDENT)))
         ) \
         .when(lambda: a_relay.say_what_is_new()) \
-        .then(
+        .then(all_of(
+            it_said_nothing(),
             one_record_was_logged(caplog, "communication.relaying", logging.WARNING,
                                   "relay paused")
-        )
+        ))
 
 
 @pytest.mark.unit
@@ -377,7 +384,7 @@ def test_an_event_nobody_can_read_is_passed_over_and_the_lines_behind_it_said(
         ) \
         .when(lambda: a_relay.say_what_is_new()) \
         .then(all_of(
-            it_said(3),
+            it_said_something(),
             the_lines_said_were(a_destination, ["onset-detected",
                                                 "action-taken",
                                                 "status-changed"]),
@@ -408,7 +415,7 @@ def test_an_event_a_newer_release_wrote_stops_the_batch_where_it_is(
         ) \
         .when(lambda: a_relay.say_what_is_new()) \
         .then(all_of(
-            it_said(1),
+            it_said_something(),
             the_lines_said_were(a_destination, ["onset-detected"]),
             _the_place_is_now(the_place, ITS_PLACE - 1),
             one_record_was_logged(caplog, "communication.relaying", logging.ERROR,
@@ -436,7 +443,7 @@ def test_two_lines_with_the_same_words_are_both_posted() -> None:
         ) \
         .when(lambda: a_relay.say_what_is_new()) \
         .then(all_of(
-            it_said(2),
+            it_said_something(),
             _the_chat_was_posted_to(a_chat, times=2)
         ))
 
@@ -459,7 +466,7 @@ def test_a_post_told_to_wait_is_made_again_on_the_next_look() -> None:
         ) \
         .when(lambda: a_relay.say_what_is_new()) \
         .then(all_of(
-            it_said(1),
+            it_said_something(),
             _the_chat_was_posted_to(a_chat, times=2),
             _the_place_is_now(the_place, 1)
         ))
@@ -484,7 +491,7 @@ def test_a_line_posted_and_not_kept_is_finished_on_the_next_look_and_posted_once
         ) \
         .when(lambda: a_relay.say_what_is_new()) \
         .then(all_of(
-            it_said(1),
+            it_said_something(),
             _the_chat_was_posted_to(a_chat, times=1),
             _it_was_told(a_record, [call(SOME_MESSAGE), call(SOME_MESSAGE)]),
             _the_place_is_now(the_place, 1)

@@ -1,4 +1,4 @@
-"""How a process that is asked for nothing goes on working.
+"""How a process that is asked for nothing goes on working (spec §19).
 
 Such a process makes one pass after another: a look for what is new, a run
 taken from the queue, a batch delivered. What a pass does is its context's, and

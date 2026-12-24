@@ -79,10 +79,10 @@ def every_reader_caught_up() -> None:
     a line the relay has read but not yet said is an `incident_reference`
     insert, and a message the intent reader has read but not yet understood is
     an event, that lands after the tables are emptied, against an incident that
-    no longer exists. That is a foreign key violation. `watch_forever` is
-    designed to fail the relay on one - so it does not merely lose a message, it
-    takes the relay down for the rest of the run, and every later incident waits
-    for messages nobody is left to post - and the intent reader keeps its place
+    no longer exists. That is a foreign key violation, which no wait mends. The
+    relay tries the line a few times more and then ends - so it does not merely
+    lose a message, it is down for the rest of the run, and every later incident
+    waits for messages nobody is left to post - and the intent reader keeps its place
     in front of one and tries it again on every look, so every later incident
     waits behind a message that can never be understood.
     """

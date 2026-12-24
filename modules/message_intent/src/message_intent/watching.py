@@ -1,6 +1,6 @@
 """The process that understands what people wrote in incidents' threads.
 
-It does two things, each in a loop of its own: ask the incident record for the
+It does two things, each repeated apart from the other: ask the incident record for the
 messages nobody has understood yet, understand each, oldest first, and ask
 again; and ask it for the questions understood and not yet answered, and answer
 each. Apart, because the walk waits on a message only until it is understood,
@@ -20,19 +20,18 @@ walks incidents for minutes at a time and a message is not a walk, and the web
 answers the chat platform within three seconds, which a model does not.
 
 The process - its pool, the model provider, the chat platform - is built by its
-root, `apps.intent_reader`, and handed to `watch` as ports.
+root, `apps.intent_reader`, which hands them to `IntentReader` as ports and
+repeats its two looks.
 """
 
 from __future__ import annotations
 
 import logging
-import queue
-import threading
-import time
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
-from typing import Final, NoReturn, Protocol
+from typing import Final, Protocol
 
 from agent_runtime import LLMClient
 from conversation_contract import FailedSoFar, ThreadMessage
@@ -47,7 +46,7 @@ from incident_record import (
     incident_reads_over,
 )
 from narration import build_narration
-from postgres import Connections, StoreUnavailable
+from postgres import Connections
 
 from message_intent.answering import answer
 from message_intent.classifying import classify
@@ -91,8 +90,6 @@ type PutOff = Callable[[Reference, datetime], int | None]
 type GiveUp = Callable[[ThreadMessage], None]
 # Whether a failure counts against what it was met in.
 type Counts = Callable[[BaseException], bool]
-# One look, saying how many messages it did what it was for.
-type Look = Callable[[], int]
 # A client for one incident's calls, recording into that incident's replay log.
 type ModelFor = Callable[[Replay], LLMClient]
 
@@ -228,60 +225,6 @@ def _kept_failing(owed: ThreadMessage,
     return True
 
 
-def look_forever(look: Look,
-                 pause: float,
-                 *,
-                 sleep: Callable[[float], None] = time.sleep) -> NoReturn:
-    """Looks for as long as the process lives: again at once after a look that
-    did anything, and after `pause` seconds after one that did nothing.
-
-    A look the database failed - a deadlock, a restart under the reader - is
-    logged and slept off like one that did nothing: what it did not do is still
-    on the record, so a later look finds it. A reader that died of one would
-    leave every message after it ununderstood until something restarted it,
-    and in the e2e stack nothing does. A warning, because nobody has to act.
-    Only the database failing to answer for now (`StoreUnavailable`):
-    anything else is a fault, and ends the process where somebody will see
-    it.
-
-    `sleep` is how the pause is spent, injected so that a test can end a loop
-    that never returns.
-    """
-    while True:
-        try:
-            did = look()
-        except StoreUnavailable:
-            logger.warning("looking failed", exc_info=True)
-            did = 0
-
-        if not did:
-            sleep(pause)
-
-
-def side_by_side(*running: Callable[[], NoReturn]) -> NoReturn:
-    """Runs each of `running` on a thread of its own, and raises what the first
-    to stop raised.
-
-    None of them returns, so one that stops has failed, and the process goes
-    down with it rather than living on doing half its work - a process that
-    understands and no longer answers says nothing about the questions it
-    leaves unanswered. The threads are daemons, so the ones still running do
-    not hold the process up as it exits.
-    """
-    stopped: queue.Queue[BaseException] = queue.Queue()
-
-    def until_it_stops(run: Callable[[], NoReturn]) -> None:
-        try:
-            run()
-        except BaseException as failure:
-            stopped.put(failure)
-
-    for run in running:
-        threading.Thread(target=until_it_stops, args=(run,), daemon=True).start()
-
-    raise stopped.get()
-
-
 def _giving_up_understanding(connections: Connections) -> GiveUp:
     """What giving up on a message is, wired to the record."""
     return partial(give_up_understanding,
@@ -359,32 +302,44 @@ def status_from(reads: IncidentReads) -> Callable[[str], IncidentStatus | None]:
     return status_of
 
 
-def watch(connections: Connections,
-          classifying_for: ModelFor,
-          answering_for: ModelFor,
-          person_named: Callable[[str], str | None],
-          *,
-          pause: float) -> NoReturn:
-    """Understands what people write in incidents' threads, and answers what
-    they ask, for as long as the process lives, over the connections, the
-    models and the chat platform its root holds.
+@dataclass(frozen=True, kw_only=True)
+class IntentReader:
+    """What understands what people write in incidents' threads and answers what
+    they ask, over the connections, the models and the chat platform its root
+    holds.
 
     `classifying_for` and `answering_for` are each a client per incident over
     the process's provider, under the model and effort of the call it makes -
     reading what a message meant, and answering a question; `person_named` is
     the chat platform's answer to what a person is called.
-    """
-    record = incident_conversation_over(connections)
-    understanding = partial(watch_once, record.not_understood,
-                            record.understanding_put_off,
-                            _understanding(connections, classifying_for, person_named),
-                            record.not_understood_yet,
-                            _giving_up_understanding(connections))
-    answering = partial(answer_once, record.awaiting_an_answer,
-                        record.answer_put_off,
-                        _answering(connections, answering_for),
-                        record.not_answered_yet,
-                        _giving_up_answering(connections))
 
-    side_by_side(partial(look_forever, understanding, pause),
-                 partial(look_forever, answering, pause))
+    Two looks and not one, for its process to repeat apart: an answer is a whole
+    model call, which the next message has no reason to wait behind. Each says
+    whether it was done with anything, which is whether to look again at once.
+    """
+
+    connections: Connections
+    classifying_for: ModelFor
+    answering_for: ModelFor
+    person_named: Callable[[str], str | None]
+
+    def understand(self) -> bool:
+        """One look at the messages nobody has understood yet."""
+        record = incident_conversation_over(self.connections)
+
+        return watch_once(record.not_understood,
+                          record.understanding_put_off,
+                          _understanding(self.connections, self.classifying_for,
+                                         self.person_named),
+                          record.not_understood_yet,
+                          _giving_up_understanding(self.connections)) > 0
+
+    def answer(self) -> bool:
+        """One look at the questions understood and not yet answered."""
+        record = incident_conversation_over(self.connections)
+
+        return answer_once(record.awaiting_an_answer,
+                           record.answer_put_off,
+                           _answering(self.connections, self.answering_for),
+                           record.not_answered_yet,
+                           _giving_up_answering(self.connections)) > 0

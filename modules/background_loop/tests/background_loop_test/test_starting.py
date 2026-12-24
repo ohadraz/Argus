@@ -1,8 +1,8 @@
 """Waiting, as a process starts, for what it cannot start without.
 
-Asked again for as long as it fails of something that passes, so that an outage
-does not end a process that is only started again so many times. Anything else
-is raised at once.
+Asked again for as long as its failures are transient, so that an outage does
+not end a process that is only started again so many times. Anything else is
+raised at once.
 """
 
 from __future__ import annotations
@@ -12,18 +12,18 @@ from unittest.mock import Mock
 
 import pytest
 from argus_testkit import (
-    Assertion,
     Kept,
     Scenario,
     all_of,
     an_error_was_raised,
     attempting,
     nothing_was_collected,
-    one_record_was_logged,
     the_answer_was,
     these_were_collected,
 )
 from background_loop import once_it_answers
+
+from background_loop_test.framework.assertions import Line, it_said
 
 # Where the wait says what it met.
 THE_WAIT = "background_loop.starting"
@@ -51,17 +51,21 @@ def test_it_is_asked_again_after_a_wait_until_it_answers() -> None:
 
 
 @pytest.mark.unit
-def test_what_is_waited_for_is_said_as_a_warning(caplog: pytest.LogCaptureFixture) -> None:
+def test_what_is_waited_for_is_said_as_a_warning_each_time(
+        caplog: pytest.LogCaptureFixture) -> None:
     # The one sign of a password that is wrong, which a database's pool cannot
-    # tell from a database that is down: the process waits, and says so.
+    # tell from a database that is down: the process waits, and says so. Said
+    # once, it would be hours back on the log of a process still waiting.
+    twice_out_of_reach = [_OutOfReach(), _OutOfReach()]
     dont_care_wait = Kept[float]()
 
     Scenario() \
-        .given(ask := Mock(side_effect=[_OutOfReach(), SOME_ANSWER])) \
+        .given(ask := Mock(side_effect=[*twice_out_of_reach, SOME_ANSWER])) \
         .when(lambda: once_it_answers(ask, called=SOME_QUESTION, pause=DONT_CARE_PAUSE,
                                       transient=(_OutOfReach,), sleep=dont_care_wait.take)) \
-        .then(one_record_was_logged(caplog, THE_WAIT, logging.WARNING, "not answered yet",
-                                    {"called": SOME_QUESTION}, failure=_OutOfReach))
+        .then(it_said(caplog, THE_WAIT,
+                      [Line(logging.WARNING, "not answered yet", SOME_QUESTION, _OutOfReach)]
+                      * len(twice_out_of_reach)))
 
 
 @pytest.mark.unit
@@ -78,25 +82,13 @@ def test_any_other_failure_is_raised_at_once(caplog: pytest.LogCaptureFixture) -
         .then(all_of(
             an_error_was_raised(_NotToBeWaitedFor),
             nothing_was_collected(waited),
-            _nothing_was_said(caplog)
+            it_said(caplog, THE_WAIT, [])
         ))
 
 
 class _OutOfReach(Exception):
-    """A failure the caller names as one that passes by itself."""
+    """A failure the caller names as transient."""
 
 
 class _NotToBeWaitedFor(Exception):
     """A failure nobody named."""
-
-
-def _nothing_was_said(caplog: pytest.LogCaptureFixture) -> Assertion[object]:
-    def assertion(_: object) -> bool:
-        said = [record.getMessage() for record in caplog.records if record.name == THE_WAIT]
-
-        if said:
-            raise AssertionError(f"Expected nothing to be said of the wait, got {said}.")
-
-        return True
-
-    return assertion

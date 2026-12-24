@@ -47,9 +47,11 @@ from argus_testkit import (
     as_handed,
     attempting,
     calling,
+    nothing_was_collected,
     one_record_was_logged,
     the_answer_was,
     the_error_mentioned,
+    these_were_collected,
 )
 from codefix_agent import CodeFix, explanation_judge_policy
 from core import DeclaredSettings, Fence, Holding
@@ -62,15 +64,26 @@ from llm_anthropic import AnthropicProvider, context_window_of
 from mitigation import Attempts, Mitigator
 from narration import ArgusAddressSettings
 from orchestrator import Collaborators
-from postgres import Connections, DatabaseSettings, open_checkpoint_pool, open_pool
+from postgres import (
+    Connections,
+    DatabaseSettings,
+    SchemaNotApplied,
+    open_checkpoint_pool,
+    open_pool,
+)
 from postmortem_writing import PostmortemWriter, judge_policy, postmortem_policy
 from read_mcp_client import ReadTier
 from write_mcp_client import WriteTier
+
+from apps_test.framework.passes import THE_DATABASE_OUT_OF_REACH
 
 # One window of one service, which nothing here reads.
 SOME_SERVICE = "io-shop"
 SOME_WINDOW_START = "2026-08-29T20:00:00Z"
 SOME_WINDOW_END = "2026-08-29T22:15:00Z"
+
+# How long a start waits between asks, where no case waits.
+DONT_CARE_PAUSE = 2.5
 
 # Any incident, where all a case asks of it is that it is the one asked about.
 SOME_INCIDENT_ID = "6f1c2a8e-4b1d-4c6e-9a51-0d2f3b7e8c11"
@@ -490,7 +503,7 @@ def test_every_connection_this_process_opens_is_fenced_by_what_it_is_holding() -
         ) \
         .when(
             lambda: _what_is_held_inside(the_pools_for(
-                some_database, holding,
+                some_database, holding, pause=DONT_CARE_PAUSE,
                 opens_the_record=opens_the_record, opens_the_checkpoints=opens_the_checkpoints
             ))
         ) \
@@ -498,6 +511,57 @@ def test_every_connection_this_process_opens_is_fenced_by_what_it_is_holding() -
             the_answer_was(Pools(record=sentinel.record, checkpoints=sentinel.checkpoints)),
             _it_was_opened_once_over(opens_the_record, some_database, holding),
             _it_was_opened_once_over(opens_the_checkpoints, some_database, holding)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("out_of_reach_for", ["the-record", "the-checkpoints"])
+def test_a_database_out_of_reach_as_the_worker_starts_is_waited_for(out_of_reach_for: str) -> None:
+    # Ended instead, the process would be started again only so many times, and an
+    # outage would leave it down once the database was back.
+    some_pause = 2.5
+    waited = Kept[float]()
+    opens_the_record = _an_opener_like(open_pool, answering=sentinel.record)
+    opens_the_checkpoints = _an_opener_like(open_checkpoint_pool, answering=sentinel.checkpoints)
+    late = opens_the_record if out_of_reach_for == "the-record" else opens_the_checkpoints
+
+    Scenario() \
+        .given(calling(lambda: _it_opens_after_failing_with(THE_DATABASE_OUT_OF_REACH, late))) \
+        .when(
+            lambda: _what_is_held_inside(the_pools_for(
+                as_handed(DatabaseSettings)(), Holding(), pause=some_pause,
+                opens_the_record=opens_the_record, opens_the_checkpoints=opens_the_checkpoints,
+                sleep=waited.take
+            ))
+        ) \
+        .then(all_of(
+            the_answer_was(Pools(record=sentinel.record, checkpoints=sentinel.checkpoints)),
+            these_were_collected(waited, [some_pause])
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("not_prepared_for", ["the-record", "the-checkpoints"])
+def test_a_database_with_no_schema_ends_the_worker_as_it_starts(not_prepared_for: str) -> None:
+    # It holds none a minute later, and a worker that waited would look like one
+    # sitting out an outage.
+    waited = Kept[float]()
+    opens_the_record = _an_opener_like(open_pool, answering=sentinel.record)
+    opens_the_checkpoints = _an_opener_like(open_checkpoint_pool, answering=sentinel.checkpoints)
+    refused = opens_the_record if not_prepared_for == "the-record" else opens_the_checkpoints
+
+    Scenario() \
+        .given(calling(lambda: _it_opens_after_failing_with(SchemaNotApplied(), refused))) \
+        .when(attempting(
+            lambda: _what_is_held_inside(the_pools_for(
+                as_handed(DatabaseSettings)(), Holding(), pause=DONT_CARE_PAUSE,
+                opens_the_record=opens_the_record, opens_the_checkpoints=opens_the_checkpoints,
+                sleep=waited.take
+            ))
+        )) \
+        .then(all_of(
+            an_error_was_raised(SchemaNotApplied),
+            nothing_was_collected(waited)
         ))
 
 
@@ -733,6 +797,11 @@ def _an_opener_like(opener: Callable[..., object], *, answering: object) -> Any:
     opening.return_value = nullcontext(answering)
 
     return opening
+
+
+def _it_opens_after_failing_with(failure: Exception, opener: Any) -> None:
+    """Has `opener` fail with `failure` once, and then open what it opened."""
+    opener.side_effect = [failure, opener.return_value]
 
 
 def _it_was_opened_once_over(opener: Any, database: DatabaseSettings,

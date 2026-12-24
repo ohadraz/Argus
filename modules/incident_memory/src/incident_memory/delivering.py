@@ -17,17 +17,16 @@ it held waits for its next interval. Not a lock on the rows: that would make a
 walk refiling a record wait on the store.
 
 The process itself - its pool, the store's adapter, the embedder - is built by
-its root, `apps.deliverer`, and handed in: what `keeping` writes through is the
-port, and nothing here names the vendor.
+its root, `apps.deliverer`, which repeats the pass: what `keeping` writes through
+is the port, and nothing here names the vendor.
 """
 
 from __future__ import annotations
 
 import logging
-import time
-from collections.abc import Callable, Generator
+from collections.abc import Generator
 from contextlib import contextmanager
-from typing import Final, Protocol
+from typing import Final
 
 from core.telemetry import ARGUS_INCIDENT_ID
 from postgres import UnitOfWork
@@ -48,16 +47,6 @@ logger = logging.getLogger(__name__)
 # behind by a thousand incidents catches up a batch at a time, and a pass that
 # fails part of the way through loses at most this much work.
 A_BATCH: Final = 100
-
-# How the wait between passes is spent. Injected so that a loop which never
-# returns can still be driven by a test, through a sleep that ends it.
-Sleeper = Callable[[float], None]
-
-
-class Pass(Protocol):
-    """One delivery pass, with everything it needs already bound to it."""
-
-    def __call__(self) -> int: ...
 
 
 @contextmanager
@@ -137,24 +126,3 @@ def deliver_on(work: UnitOfWork,
         logger.info("records delivered", extra={"records": delivered})
 
     return delivered
-
-
-def deliver_forever(interval_seconds: float,
-                    pass_over: Pass,
-                    *,
-                    sleep: Sleeper = time.sleep) -> None:
-    """Delivers for as long as the process lives, waking on its own schedule.
-
-    A pass that raised is logged and slept off rather than ending the process.
-    What it did not deliver is still waiting, so the next wake-up is the retry
-    - where a crash loop would have the process restart faster than the store
-    recovers. A warning rather than an error for the same reason: nobody has to
-    act, and nothing a walk waits on is behind it.
-    """
-    while True:
-        try:
-            pass_over()
-        except Exception:
-            logger.warning("delivery pass failed", exc_info=True)
-
-        sleep(interval_seconds)

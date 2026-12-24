@@ -86,6 +86,7 @@ from scripts.guard_layering import (
     the_failures_caught_holding_a_connection,
     the_kernel_s_dependencies_past_its_own,
     the_kernel_s_imports_past_its_third_parties,
+    the_loops_inside_a_connection,
     the_lost_runs_caught_outside_the_worker,
     the_module_named_by,
     the_modules_reached_past_their_doors,
@@ -3486,6 +3487,58 @@ def test_a_failure_caught_where_no_refusal_is_the_driver_s_passes(
     Scenario() \
         .given(sources := {A_STEP: _a_module_reading(*catching)}) \
         .when(lambda: the_failures_caught_holding_a_connection(sources)) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("holding", [
+    pytest.param("connections()", id="a-pool-s-connection"),
+    pytest.param("pool.connection()", id="the-pool-s-own"),
+    pytest.param("unit_of_work(connections)", id="a-transaction"),
+    pytest.param("connect_from_env()", id="one-of-its-own")
+])
+@pytest.mark.parametrize(("imported", "repeating"), [
+    pytest.param("from background_loop import pass_forever",
+                 "pass_forever(lambda: take(work), pause=1.0)", id="there"),
+    pytest.param("import background_loop",
+                 "background_loop.pass_forever(lambda: take(work), pause=1.0)",
+                 id="by-its-package"),
+    pytest.param("from background_loop import pass_forever as repeat",
+                 "repeat(lambda: take(work), pause=1.0)", id="under-another-name"),
+    pytest.param("from background_loop import pass_forever, side_by_side",
+                 "side_by_side(lambda: pass_forever(lambda: take(work), pause=1.0))",
+                 id="in-a-lambda-handed-on")
+])
+def test_a_pass_repeated_where_a_connection_is_held_is_reported(holding: str, imported: str,
+                                                                repeating: str) -> None:
+    # Every pass would fail as the driver says it: an outage would be counted as a
+    # fault, and a run taken back tried again.
+    Scenario() \
+        .given(sources := {A_ROOT: _a_module_reading(imported,
+                                                     f"with {holding} as work:",
+                                                     f"    {repeating}")}) \
+        .when(lambda: the_loops_inside_a_connection(sources)) \
+        .then(the_answer_was([(A_ROOT, 3)]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("repeating", [
+    pytest.param(("def take_a_run() -> bool:",
+                  "    with connections() as work:",
+                  "        return take(work)",
+                  "pass_forever(take_a_run, pause=1.0)"), id="over-a-pass-that-takes-its-own"),
+    pytest.param(("with open_pool(settings, holding=None) as pool:",
+                  "    pass_forever(relay.say_what_is_new, pause=1.0)"), id="where-a-pool-is-held"),
+    pytest.param(("with connections() as work:",
+                  "    read(work)",
+                  "pass_forever(relay.say_what_is_new, pause=1.0)"), id="after-the-block")
+])
+def test_a_pass_repeated_where_no_connection_is_held_is_not_reported(
+        repeating: tuple[str, ...]) -> None:
+    Scenario() \
+        .given(sources := {A_ROOT: _a_module_reading(
+            "from background_loop import pass_forever", *repeating)}) \
+        .when(lambda: the_loops_inside_a_connection(sources)) \
         .then(the_answer_was([]))
 
 

@@ -1,13 +1,13 @@
 """One pass after another, for as long as the process lives.
 
-Two kinds of failure end a pass. One passes by itself - a database restarting,
-a store out of reach - and is nobody's fault here: it is slept off for as long
-as it lasts, since the work the pass did not do is still there for the next.
-Anything else is a fault, and may still be of one moment, so it is tried a few
-times more and then ends the process, where somebody will see it.
+Two kinds of failure end a pass. A transient one - a database restarting, a
+store out of reach - is nobody's fault here: it is slept off for as long as it
+lasts, since the work the pass did not do is still there for the next. Anything
+else is a fault, and may still be of one moment, so it is tried a few times more
+and then ends the process, where somebody will see it.
 
-Which failures are of the first kind is the caller's to say, because only it
-knows what its pass reaches.
+Which failures are transient is the caller's to say, because only it knows what
+its pass reaches.
 
 The loop holds nothing for a pass and knows of no connection, so a pass takes
 its own. Handed one that was held round the loop, a pass would fail as the
@@ -24,7 +24,7 @@ from typing import Final, NoReturn
 
 logger = logging.getLogger(__name__)
 
-# How many passes in a row may fail of something nobody named as passing before
+# How many passes in a row may fail of something nobody named as transient before
 # the process ends. In passes and not in time: a pass that walks an incident
 # takes minutes and one that finds nothing takes none, and each is one try.
 TRIES: Final = 5

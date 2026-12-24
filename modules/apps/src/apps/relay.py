@@ -8,8 +8,11 @@ platform and the places in it Argus posts to - and starts the loop.
 from __future__ import annotations
 
 import logging
-from typing import Final
+import time
+from collections.abc import Callable
+from typing import Final, NoReturn
 
+from background_loop import once_it_answers, pass_forever
 from chat_platform import ChatPlatformWrites
 from communication import (
     Destination,
@@ -17,12 +20,11 @@ from communication import (
     a_briefing,
     a_chat_destination,
     a_destination_per_register,
-    watch_forever,
 )
 from core import TelemetrySettings, the_clock
 from incident_record import CHAT_RELAY, events_since, place_for
 from narration import ArgusAddressSettings
-from postgres import Connections, DatabaseSettings, open_pool
+from postgres import Connections, DatabaseSettings, Pool, StoreUnavailable, open_pool
 from telemetry import start_telemetry
 
 from apps.adapters.chat import (
@@ -41,7 +43,8 @@ _SERVICE: Final = "argus-relay"
 
 
 def main() -> None:
-    """The process itself: a pool, a relay over it, then watch until killed.
+    """The process itself: a pool, a relay over it, then say what is new until
+    killed.
 
     Where everything this process needs is built, and the only place that knows
     a pool exists. A `main` rather than bare module-level code, so that
@@ -54,6 +57,8 @@ def main() -> None:
 
     Telemetry is started before that is decided, so the warning saying so is in
     this run's logs as well as on the console.
+
+    A database out of reach is waited for, as it is once the relay is running.
     """
 
     the_clock()
@@ -76,7 +81,10 @@ def main() -> None:
             logger.warning("no chat platform configured")
             return
 
-        with open_pool(DatabaseSettings(), holding=None) as pool:
+        database = DatabaseSettings()
+
+        with the_pool_once_it_opens(lambda: open_pool(database, holding=None),
+                                    pause=posts.pause) as pool:
             connections: Connections = pool.connection
 
             logger.info("relay started", extra={"channel": posts.war_room})
@@ -89,7 +97,29 @@ def main() -> None:
                                                                      argus_at)
             )
 
-            watch_forever(relay, pause=posts.pause)
+            keep_relaying(relay.say_what_is_new, pause=posts.pause)
+
+
+def the_pool_once_it_opens(opens: Callable[[], Pool],
+                           *,
+                           pause: float,
+                           sleep: Callable[[float], None] = time.sleep) -> Pool:
+    """The process's pool, asked of `opens` again every `pause` seconds while the
+    database is out of reach. Nothing else is waited for: a database with no
+    schema ends the process as it starts."""
+    return once_it_answers(opens, called="opening the database", pause=pause,
+                           transient=(StoreUnavailable,), sleep=sleep)
+
+
+def keep_relaying(pass_once: Callable[[], bool],
+                  *,
+                  pause: float,
+                  sleep: Callable[[float], None] = time.sleep) -> NoReturn:
+    """Says what is new for as long as the process lives. The database out of
+    reach is waited out, and nothing else is: the chat platform's failures are
+    answers, which `Relay` keeps a line's place over."""
+    pass_forever(pass_once, called="relaying", pause=pause, transient=(StoreUnavailable,),
+                 sleep=sleep)
 
 
 def _where_each_line_goes(connections: Connections,

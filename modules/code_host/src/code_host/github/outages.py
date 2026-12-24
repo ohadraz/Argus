@@ -1,14 +1,14 @@
 """Whether a read GitHub did not answer failed of GitHub being out of reach.
 
 A read that failed leaves its caller with the same thing either way: it does not
-know what the code says. What differs is whether that passes. A loop that asks
+know what the code says. What differs is whether that is transient. A loop that asks
 again every few minutes sleeps an outage off for as long as it lasts, and has to
 hear of a credential GitHub refuses, or of an answer nothing here can read,
 since neither gets better by waiting.
 
 Another question than the one `retries` asks, and so another rule. That one is
 whether a write made again *at once* may fare better, and a rate limit is where
-the two part: it passes, and GitHub asks that nothing be sent until it has -
+the two part: it is transient, and GitHub asks that nothing be sent until it is over -
 "Continuing to make requests while you are rate limited may result in the
 banning of your integration" (docs.github.com, "Best practices for using the
 REST API").

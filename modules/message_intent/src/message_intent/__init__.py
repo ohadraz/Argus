@@ -12,7 +12,7 @@ answer.
 It never posts. What it decides reaches the thread as an event, through the
 relay, like everything else Argus says.
 
-Offered here is the loop its process runs (`watch`) and what that is built from:
+Offered here is what its process repeats (`IntentReader`) and what that is built from:
 the settings, the policy a question is answered under, and how a client is got
 for one incident (`ModelFor`). Beside them the two calls it makes, `classify` and
 `answer`, each with what it asks the model and what it may be answered with, for
@@ -34,7 +34,7 @@ from message_intent.classifying import classify
 from message_intent.prompting import SUBMIT_MEANING, opening_ask
 from message_intent.settings import IntentSettings
 from message_intent.understanding import COULD_NOT_ANSWER
-from message_intent.watching import ModelFor, watch
+from message_intent.watching import IntentReader, ModelFor
 
 __all__ = [
     "ANSWERING_BRIEF",
@@ -42,12 +42,12 @@ __all__ = [
     "SUBMIT_ANSWER",
     "SUBMIT_MEANING",
     "THE_RECORD_IS_SILENT",
+    "IntentReader",
     "IntentSettings",
     "ModelFor",
     "answer",
     "answering_policy",
     "classify",
     "opening_ask",
-    "the_question_asked",
-    "watch"
+    "the_question_asked"
 ]

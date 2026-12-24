@@ -25,25 +25,21 @@ one word. Catching up is also the truer verb for a single pass: most passes
 find the two commits equal and answer `None`, where a name promising work
 every call would describe the rare pass rather than the ordinary one.
 
-The process that runs the loop - its pool, the code host, the store, the
-embedder - is built by its root, `apps.indexer`, and every pass is handed what
-it reads as a port.
+The process that repeats the pass, on a schedule and never because it was told
+to, is built by its root, `apps.indexer` - its pool, the code host, the store,
+the embedder - and every pass is handed what it reads as a port. How many may
+fail in a row before that process ends is its loop's to count (spec §19), and is
+nothing about the index.
 """
 
 from __future__ import annotations
 
 import logging
-import time
-from collections.abc import Callable
 from typing import Protocol
 
 from repository_index.records import RepositoryIndex
 
 logger = logging.getLogger(__name__)
-
-# How the wait between passes is spent. Injected so that a loop which never
-# returns can still be driven by a test, through a sleep that ends it.
-Sleeper = Callable[[float], None]
 
 
 class IndexRecord(Protocol):
@@ -73,12 +69,6 @@ class ChangedPaths(Protocol):
     """
 
     def __call__(self, base: str, head: str, /) -> list[str] | None: ...
-
-
-class Pass(Protocol):
-    """One catch-up pass, with everything it needs already bound to it."""
-
-    def __call__(self) -> str | None: ...
 
 
 class Indexer(Protocol):
@@ -120,33 +110,6 @@ def catch_up(*,
     logger.info("index brought up to date", extra={"from_sha": indexed, "to_sha": deployed})
 
     return deployed
-
-
-def catch_up_forever(interval_seconds: float,
-                     pass_over: Pass,
-                     *,
-                     sleep: Sleeper = time.sleep) -> None:
-    """Catches up for as long as the process lives, waking on its own schedule.
-
-    A timer rather than a notification, and that is the property worth
-    keeping: a reconciler only ever woken by an edge is edge-triggered wearing
-    a reconciler's name, and converges only for the deliveries that arrived.
-    The webhook shortens the wait and is never load-bearing.
-
-    A pass that raised is logged and slept off rather than ending the process.
-    The work it did not do is still described by the difference between the
-    two commits, so the next wake-up finds it - where a crash loop would have
-    the container restart faster than the provider recovers. A warning rather
-    than an error for the same reason: nobody has to act, because the next pass
-    is the retry.
-    """
-    while True:
-        try:
-            pass_over()
-        except Exception:
-            logger.warning("catch-up pass failed", exc_info=True)
-
-        sleep(interval_seconds)
 
 
 def _where_the_repository_is(on_record: RepositoryIndex | None,

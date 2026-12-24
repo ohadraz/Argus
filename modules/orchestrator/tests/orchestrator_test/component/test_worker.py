@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 import logging
-import threading
 import time
-from collections.abc import Callable, Generator
-from contextlib import contextmanager, nullcontext
+from collections.abc import Callable
+from contextlib import nullcontext
 from datetime import timedelta
 from typing import Any, TypedDict, Unpack
 
@@ -13,16 +12,13 @@ import pytest
 from agent_runtime import ModelUnavailable
 from argus_testkit import (
     Assertion,
-    Kept,
     Scenario,
-    a_sleep_that_ends_the_loop,
     all_of,
+    an_error_was_raised,
     as_handed,
     attempting,
     calling,
-    dont_care_sleep,
     one_record_was_logged,
-    these_were_collected,
 )
 from core import Fence, Holding, RunLost, utc_now
 from core.models import Alert, IncidentStatus
@@ -84,6 +80,9 @@ THE_WORKERS_CONNECTIONS = "argus-worker"
 # Refused because a worker wrote without saying which run it writes for.
 NO_RUN_HELD = "AR002"
 
+# Refused because the run it was written for was taken back.
+A_RUN_LOST = "AR001"
+
 # A lease already over by the time it is written: the state a worker that was
 # killed mid-walk leaves behind, arranged rather than waited for.
 A_LEASE_ALREADY_OVER = timedelta(seconds=-1)
@@ -107,10 +106,6 @@ SOME_TRYING_AGAIN = worker.TryingAgain(attempts=3, first_wait=timedelta(minutes=
 # Long enough for everything between a run being requeued and its wait being
 # read, and far shorter than any wait it is told apart from.
 A_MOMENT_THE_TEST_TAKES = timedelta(seconds=30)
-
-# How long a loop that never waits is let go on before its test ends it: far
-# longer than one that waits takes to get there.
-LONG_ENOUGH_TO_HAVE_WAITED = timedelta(seconds=30)
 
 # What the walks here fail with, which no case reads.
 DONT_CARE_WHAT_WENT_WRONG = "a bug in a node nobody has written yet"
@@ -184,120 +179,59 @@ def test_a_worker_with_nothing_to_take_says_so_rather_than_walking(a_clean_datab
 
 
 @pytest.mark.component
-def test_the_worker_takes_the_next_run_at_once_and_waits_only_when_there_is_none(
+def test_a_claim_the_database_failed_is_out_of_reach_and_the_next_is_made_on_a_new_connection(
     a_clean_database: None
 ) -> None:
-    # A wait between two runs already queued would be added to an incident that
-    # was in line, and no wait at all would ask the database without end while
-    # nothing is.
-    some_settings = as_handed(worker.RunSettings)(
-        run_lease_seconds=A_GENEROUS_LEASE.total_seconds(),
-        run_poll_interval_seconds=2.5,
-        run_attempts=3,
-        run_first_retry_wait_seconds=60
-    )
-    happened = Kept[str | float]()
-
-    with connect_from_env() as conn:
-        first, second = _a_queued_incident(conn), _a_queued_incident(conn)
-
-    with _connections_closed_on_a_loop_that_never_waits() as connections:
-        Scenario() \
-            .given(
-                first, second
-            ) \
-            .when(
-                attempting(
-                    lambda: worker.work_forever(
-                        connections,
-                        walk=happened.take,
-                        unwind=_an_unwind_that_must_not_be_called(),
-                        ended_by_a_person=ended_by_a_person_via(connect_from_env),
-                        holding=Holding(),
-                        settings=some_settings,
-                        sleep=a_sleep_that_ends_the_loop(happened.take)
-                    )
-                )
-            ) \
-            .then(
-                these_were_collected(
-                    happened, [first, second, some_settings.run_poll_interval_seconds]
-                )
-            )
-
-
-@pytest.mark.component
-def test_a_claim_the_database_failed_is_slept_off_and_the_next_taken_on_a_new_connection(
-    a_clean_database: None
-) -> None:
-    # A database that refused the claim - a deadlock with whoever was emptying
-    # the tables, a restart under the worker - has usually stopped refusing by
-    # the next look. A worker that died of it would leave every incident after
-    # it in the queue until something restarted it, and in the e2e stack
-    # nothing does.
-    some_settings = as_handed(worker.RunSettings)(
-        run_lease_seconds=A_GENEROUS_LEASE.total_seconds(),
-        run_poll_interval_seconds=2.5,
-        run_attempts=3,
-        run_first_retry_wait_seconds=60
-    )
-    happened = Kept[str | float]()
+    # Whoever repeats this sleeps off the store out of reach and nothing of the
+    # driver's, so a pass made on a connection held round it - where the driver's
+    # error is still the driver's - would end the worker of an outage. And one held
+    # from pass to pass would be the one that is gone.
+    walked: list[str] = []
 
     with connect_from_env() as conn:
         queued = _a_queued_incident(conn)
 
     Scenario() \
         .given(
-            queued
+            a_worker := worker.Worker(
+                connections=_connections_the_first_of_them_gone(),
+                walk=walked.append,
+                unwind=_an_unwind_that_must_not_be_called(),
+                ended_by_a_person=ended_by_a_person_via(connect_from_env),
+                holding=Holding(),
+                settings=DONT_CARE_RUN_SETTINGS
+            )
         ) \
         .when(
-            attempting(
-                lambda: worker.work_forever(
-                    _connections_the_first_of_them_gone(),
-                    walk=happened.take,
-                    unwind=_an_unwind_that_must_not_be_called(),
-                    ended_by_a_person=ended_by_a_person_via(connect_from_env),
-                    holding=Holding(),
-                    settings=some_settings,
-                    sleep=_a_sleep_that_ends_the_loop_the_second_time(happened.take)
-                )
-            )
+            lambda: [attempting(a_worker.take_a_run)(), a_worker.take_a_run(),
+                     a_worker.take_a_run()]
         ) \
-        .then(
-            these_were_collected(
-                happened,
-                [some_settings.run_poll_interval_seconds, queued,
-                 some_settings.run_poll_interval_seconds]
-            )
-        )
+        .then(all_of(
+            _the_store_was_out_of_reach_and_then_it_answered([True, False]),
+            _the_incident_walked_was(walked, queued)
+        ))
 
 
 @pytest.mark.component
-def test_a_claim_the_database_failed_is_logged_as_a_warning(
-    a_clean_database: None, caplog: pytest.LogCaptureFixture
+def test_a_claim_refused_for_a_lost_run_is_a_lost_run_and_no_failure(
+    a_clean_database: None
 ) -> None:
-    # A warning rather than an error: nobody has to act. A run claimed before
-    # the failure is taken back when its lease runs out, like any other a
-    # worker stopped answering for.
+    # The refusal is the driver's error, an ordinary failure, until it leaves the
+    # block its connection is held in. A pass handed a connection held outside it
+    # would raise that, and be tried again as a fault.
     Scenario() \
-        .when(
-            attempting(
-                lambda: worker.work_forever(
-                    _connections_the_first_of_them_gone(),
-                    walk=_a_walk_that_must_not_be_called(),
-                    unwind=_an_unwind_that_must_not_be_called(),
-                    ended_by_a_person=ended_by_a_person_via(connect_from_env),
-                    holding=Holding(),
-                    settings=DONT_CARE_RUN_SETTINGS,
-                    sleep=a_sleep_that_ends_the_loop(dont_care_sleep)
-                )
+        .given(
+            a_worker := worker.Worker(
+                connections=_connections_that_claim_for_a_lost_run(),
+                walk=_a_walk_that_must_not_be_called(),
+                unwind=_an_unwind_that_must_not_be_called(),
+                ended_by_a_person=ended_by_a_person_via(connect_from_env),
+                holding=Holding(),
+                settings=DONT_CARE_RUN_SETTINGS
             )
         ) \
-        .then(
-            one_record_was_logged(caplog, THE_WORKER, logging.WARNING,
-                                  "taking a run failed",
-                                  failure=StoreUnavailable)
-        )
+        .when(attempting(a_worker.take_a_run, even=RunLost)) \
+        .then(an_error_was_raised(RunLost))
 
 
 @pytest.mark.component
@@ -3160,46 +3094,44 @@ def _connections_the_first_of_them_gone() -> Connections:
     return translating(connect)
 
 
-def _a_sleep_that_ends_the_loop_the_second_time(keep: Callable[[float], None]
-                                                ) -> Callable[[float], None]:
-    """A wait that returns the first time, and ends the loop the second - each
-    one kept, as `a_sleep_that_ends_the_loop` keeps its one."""
-    ending = a_sleep_that_ends_the_loop(keep)
-    slept: list[float] = []
+def _connections_that_claim_for_a_lost_run() -> Connections:
+    """Connections to the database as a process's pool hands them out, on each of
+    which a claim is refused as a lost run's write is: a temporary table of the
+    queue's name stands before it there, refusing every change, and goes with the
+    connection."""
+    def connect() -> psycopg.Connection:
+        conn = connect_from_env()
+        conn.execute("CREATE TEMPORARY TABLE incident_run (LIKE public.incident_run)")
+        conn.execute(
+            "CREATE FUNCTION pg_temp.refused_for_a_lost_run() RETURNS trigger LANGUAGE plpgsql "
+            "AS $$ BEGIN RAISE EXCEPTION 'the run was taken back' "
+            f"USING ERRCODE = '{A_RUN_LOST}'; END $$"
+        )
+        conn.execute(
+            "CREATE TRIGGER refused BEFORE UPDATE ON pg_temp.incident_run "
+            "FOR EACH STATEMENT EXECUTE FUNCTION pg_temp.refused_for_a_lost_run()"
+        )
+        conn.commit()
 
-    def sleep(seconds: float) -> None:
-        if slept:
-            ending(seconds)
+        return conn
 
-        slept.append(seconds)
-        keep(seconds)
-
-    return sleep
+    return translating(connect)
 
 
-@contextmanager
-def _connections_closed_on_a_loop_that_never_waits() -> Generator[Connections]:
-    """Connections, the first of them - the loop's own - closed if the block is
-    still going long after it should have ended.
+def _the_store_was_out_of_reach_and_then_it_answered(expected: list[bool]
+                                                     ) -> Assertion[list[Any]]:
+    def assertion(passes: list[Any]) -> bool:
+        first, *then = passes
 
-    A worker that never waits asks an empty queue without end, and only losing
-    its connection stops it: the test then fails instead of hanging.
-    """
-    opened: list[psycopg.Connection] = []
+        if not isinstance(first, StoreUnavailable) or then != expected:
+            raise AssertionError(
+                f"Expected a [{StoreUnavailable.__name__}] and then {expected}, got "
+                f"[{type(first).__name__}: {first}] and then {then}."
+            )
 
-    def connections() -> psycopg.Connection:
-        opened.append(connect_from_env())
+        return True
 
-        return opened[-1]
-
-    too_long = threading.Timer(LONG_ENOUGH_TO_HAVE_WAITED.total_seconds(),
-                               lambda: opened[0].close())
-    too_long.start()
-
-    try:
-        yield connections
-    finally:
-        too_long.cancel()
+    return assertion
 
 
 def _connections_only_before_the_walk() -> Connections:

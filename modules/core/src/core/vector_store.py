@@ -138,9 +138,10 @@ class VectorStoreUnreadable(Exception):
     answer comes back however long anyone waits.
 
     Said by the writing side alone, whose processes ask again for as long as a
-    store is out of reach and would otherwise do so without end. A search says
-    `VectorStoreUnreachable` of it, being asked once and having no use for the
-    difference."""
+    store is out of reach and would otherwise do so without end. A search, being
+    asked once, has no use for the difference: it says `VectorStoreUnreachable`
+    where the answer had the wrong shape, and where it was in no form the client
+    reads at all, lets the client's own error through."""
 
 
 class VectorSearch(Protocol):
@@ -182,7 +183,7 @@ class VectorIndex(VectorSearch, Protocol):
     when the store failed for itself or put the request off over a rate limit,
     `VectorStoreUnreachable` when it was not reached, `VectorQueryRefused` when
     it refused what was asked, and `VectorStoreUnreadable` when what it answered
-    could not be read. The first two pass by themselves.
+    could not be read. The first two are transient.
     """
 
     def ensure(self, *, width: int, indexed_field: str, matched_by_prefix: bool) -> None:

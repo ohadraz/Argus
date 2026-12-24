@@ -15,7 +15,6 @@ from argus_testkit.collecting import Kept
 from argus_testkit.compose_projects import refuse_the_e2e_stacks_project
 from argus_testkit.doubles import (
     a_factory_that_must_not_be_called,
-    a_sleep_that_ends_the_loop,
     dont_care_sleep,
     raising,
     returning,
@@ -34,7 +33,6 @@ __all__ = [
     "Scenario",
     "a_factory_that_must_not_be_called",
     "a_free_port",
-    "a_sleep_that_ends_the_loop",
     "all_of",
     "an_error_was_raised",
     "as_handed",

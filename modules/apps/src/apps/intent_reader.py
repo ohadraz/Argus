@@ -3,18 +3,21 @@ thread (spec §7.5a).
 
 `python -m apps.intent_reader`. What a message means and what it calls for is
 `message_intent`'s; this hands it who answers its model calls and the chat
-platform it asks about people, and starts the loop.
+platform it asks about people, and starts its two loops.
 """
 
 from __future__ import annotations
 
 import logging
-from typing import Final
+import time
+from collections.abc import Callable
+from typing import Final, NoReturn
 
 from agent_runtime import ModelPolicy, ModelProvider, build_llm_client
+from background_loop import once_it_answers, pass_forever, side_by_side
 from core import TelemetrySettings, the_clock
-from message_intent import IntentSettings, ModelFor, answering_policy, watch
-from postgres import Connections, DatabaseSettings, open_pool
+from message_intent import IntentReader, IntentSettings, ModelFor, answering_policy
+from postgres import DatabaseSettings, Pool, StoreUnavailable, open_pool
 from telemetry import start_telemetry
 
 from apps.adapters.chat import ChatSettings, the_chat_platform_read
@@ -57,8 +60,8 @@ def the_models_for(settings: IntentSettings,
 
 
 def main() -> None:
-    """The process itself: a pool, two models, a chat platform, then watch
-    until killed.
+    """The process itself: a pool, two models, a chat platform, then understand
+    and answer until killed.
 
     The two models share one provider, opened here and closed here, so every
     message's clients talk through the one SDK client it holds.
@@ -66,6 +69,8 @@ def main() -> None:
     An intent reader with no chat platform is not started at all: nothing would
     ever be written for it to understand, and a process idling on a record it
     can never act on is a process somebody has to wonder about.
+
+    A database out of reach is waited for, as it is once the reader is running.
     """
 
     the_clock()
@@ -81,15 +86,48 @@ def main() -> None:
 
         models = ModelSettings()
 
-        with (open_pool(DatabaseSettings(), holding=None) as pool,
-              the_model_provider_at(models) as provider):
-            connections: Connections = pool.connection
+        database = DatabaseSettings()
 
+        with (the_pool_once_it_opens(lambda: open_pool(database, holding=None),
+                                     pause=settings.intent_poll_seconds) as pool,
+              the_model_provider_at(models) as provider):
             logger.info("intent reader started")
 
             classifying_for, answering_for = the_models_for(settings, models, provider)
-            watch(connections, classifying_for, answering_for, platform.person_named,
-                  pause=settings.intent_poll_seconds)
+            reader = IntentReader(connections=pool.connection,
+                                  classifying_for=classifying_for,
+                                  answering_for=answering_for,
+                                  person_named=platform.person_named)
+
+            side_by_side(
+                lambda: keep_looking(reader.understand, called="understanding",
+                                     pause=settings.intent_poll_seconds),
+                lambda: keep_looking(reader.answer, called="answering",
+                                     pause=settings.intent_poll_seconds)
+            )
+
+
+def the_pool_once_it_opens(opens: Callable[[], Pool],
+                           *,
+                           pause: float,
+                           sleep: Callable[[float], None] = time.sleep) -> Pool:
+    """The process's pool, asked of `opens` again every `pause` seconds while the
+    database is out of reach. Nothing else is waited for: a database with no
+    schema ends the process as it starts."""
+    return once_it_answers(opens, called="opening the database", pause=pause,
+                           transient=(StoreUnavailable,), sleep=sleep)
+
+
+def keep_looking(pass_once: Callable[[], bool],
+                 *,
+                 called: str,
+                 pause: float,
+                 sleep: Callable[[float], None] = time.sleep) -> NoReturn:
+    """Repeats one of the reader's two looks, said as `called`, for as long as the
+    process lives. The database out of reach is waited out, and nothing else
+    is: a model's failure stays with the message it was met in."""
+    pass_forever(pass_once, called=called, pause=pause, transient=(StoreUnavailable,),
+                 sleep=sleep)
 
 
 if __name__ == "__main__":

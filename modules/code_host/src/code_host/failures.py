@@ -30,8 +30,8 @@ class RepositoryUnavailable(RepositoryUnreadable):
 
     Raised by every read, and a kind of `RepositoryUnreadable`, so a caller that
     only needs to know that it does not know catches the one. What this adds is
-    for a loop: an outage passes by itself, where a credential the host refuses
-    is refused on every pass until somebody mends it.
+    for a loop: an outage is transient, where a credential the host refuses is
+    refused on every pass until somebody mends it.
     """
 
 

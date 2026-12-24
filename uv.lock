@@ -327,11 +327,13 @@ dependencies = [
 
 [package.optional-dependencies]
 deliverer = [
+    { name = "argus-background-loop" },
     { name = "argus-embedding-fastembed" },
     { name = "argus-incident-memory" },
     { name = "argus-vector-store-qdrant" },
 ]
 indexer = [
+    { name = "argus-background-loop" },
     { name = "argus-code-host" },
     { name = "argus-embedding-fastembed" },
     { name = "argus-repository-index" },
@@ -340,6 +342,7 @@ indexer = [
 ]
 intent-reader = [
     { name = "argus-agent-runtime" },
+    { name = "argus-background-loop" },
     { name = "argus-chat-platform" },
     { name = "argus-llm-anthropic" },
     { name = "argus-message-intent" },
@@ -361,6 +364,7 @@ read-mcp = [
     { name = "argus-vector-store-qdrant" },
 ]
 relay = [
+    { name = "argus-background-loop" },
     { name = "argus-chat-platform" },
     { name = "argus-communication" },
     { name = "argus-incident-record" },
@@ -382,6 +386,7 @@ web = [
 worker = [
     { name = "argus-agent-runtime" },
     { name = "argus-anomaly" },
+    { name = "argus-background-loop" },
     { name = "argus-codefix-agent" },
     { name = "argus-embedding-fastembed" },
     { name = "argus-evidence-contract" },
@@ -429,6 +434,11 @@ requires-dist = [
     { name = "argus-alert-source", marker = "extra == 'web'", editable = "modules/alert_source" },
     { name = "argus-alerting-platform", marker = "extra == 'read-mcp'", editable = "modules/alerting_platform" },
     { name = "argus-anomaly", marker = "extra == 'worker'", editable = "modules/anomaly" },
+    { name = "argus-background-loop", marker = "extra == 'deliverer'", editable = "modules/background_loop" },
+    { name = "argus-background-loop", marker = "extra == 'indexer'", editable = "modules/background_loop" },
+    { name = "argus-background-loop", marker = "extra == 'intent-reader'", editable = "modules/background_loop" },
+    { name = "argus-background-loop", marker = "extra == 'relay'", editable = "modules/background_loop" },
+    { name = "argus-background-loop", marker = "extra == 'worker'", editable = "modules/background_loop" },
     { name = "argus-cache-store", marker = "extra == 'write-mcp'", editable = "modules/cache_store" },
     { name = "argus-chat-platform", marker = "extra == 'intent-reader'", editable = "modules/chat_platform" },
     { name = "argus-chat-platform", marker = "extra == 'relay'", editable = "modules/chat_platform" },

@@ -24,13 +24,8 @@ on (`message_intent.retrying` says when). What cannot be written - that a
 message is put off, that it failed, that it is given up on - is raised, and ends
 the look: nothing here can mend it, and what was put off waits its time.
 
-Each look is taken for as long as the process lives: again at once after one
-that did anything, and after a pause after one that did nothing - or one the
-database failed, which is said.
-
-The two looks run side by side, each on a thread of its own, and the first to
-stop takes the process down with it - a process understanding and no longer
-answering would leave questions unanswered and say nothing of it.
+How often a look is taken, and what one that failed does to the process, is
+`background_loop`'s, and tested there.
 
 The record is stood in for: it is `incident_record`'s and tested there.
 """
@@ -38,27 +33,22 @@ The record is stood in for: it is `incident_record`'s and tested there.
 from __future__ import annotations
 
 import logging
-import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import NoReturn, Protocol
+from typing import Protocol
 from unittest.mock import Mock, create_autospec
 
 import pytest
 from agent_runtime import ModelUnavailable, RequestRejected
 from argus_testkit import (
     Assertion,
-    Kept,
     Scenario,
-    a_sleep_that_ends_the_loop,
     all_of,
     an_error_was_raised,
     attempting,
-    dont_care_sleep,
     one_record_was_logged,
     the_answer_was,
-    these_were_collected,
 )
 from conversation_contract import FailedSoFar, ThreadMessage
 from core import new_id
@@ -70,12 +60,10 @@ from message_intent.watching import (
     KeepFailure,
     PutOff,
     answer_once,
-    look_forever,
-    side_by_side,
     status_from,
     watch_once,
 )
-from postgres import StoreError, StoreUnavailable
+from postgres import StoreError
 
 # The chat platform's name, as its adapter gives it - what a reader is
 # told a report came from, and what its references are filed under.
@@ -93,10 +81,7 @@ FAILED_ONCE = FailedSoFar(counted=1, since=SOME_NOW)
 # failed.
 NONE_COUNTED = 0
 
-# One look taken, beside the pauses in what a loop did.
-LOOKED = "looked"
-
-# Where the reader's loops say what they met.
+# Where the reader's looks say what they met.
 THE_READER = "message_intent.watching"
 
 
@@ -130,17 +115,6 @@ class _Kept:
     counted: bool
     now: datetime
     retry_at: datetime
-
-
-@pytest.fixture
-def released() -> Iterator[threading.Event]:
-    """What lets a loop that never stops of its own accord stop once the test
-    is done, so no thread outlives the test that started it."""
-    release = threading.Event()
-
-    yield release
-
-    release.set()
 
 
 @pytest.mark.unit
@@ -466,68 +440,6 @@ def test_a_look_asks_for_what_is_due_when_it_looks_and_no_more_than_a_batch(
 
 
 @pytest.mark.unit
-def test_the_loop_looks_again_at_once_after_doing_something_and_pauses_after_nothing() -> None:
-    # A pause after every look would add itself to each batch of a backlog, and
-    # no pause at all would ask the database without end while nobody writes.
-    some_pause = 2.5
-    happened = Kept[str | float]()
-
-    Scenario() \
-        .when(attempting(lambda: look_forever(_looks_doing([3, 0], happened), some_pause,
-                                              sleep=a_sleep_that_ends_the_loop(happened.take)))) \
-        .then(these_were_collected(happened, [LOOKED, LOOKED, some_pause]))
-
-
-@pytest.mark.unit
-def test_a_look_the_database_failed_is_slept_off() -> None:
-    # A database that failed a look - a deadlock with whoever was emptying the
-    # tables, a restart under the reader - has usually stopped failing by the
-    # next. A reader that died of it would leave every message after it
-    # ununderstood until something restarted it, and in the e2e stack nothing
-    # does.
-    some_pause = 2.5
-    happened = Kept[str | float]()
-
-    Scenario() \
-        .when(attempting(lambda: look_forever(_a_look_the_database_failed, some_pause,
-                                              sleep=a_sleep_that_ends_the_loop(happened.take)))) \
-        .then(these_were_collected(happened, [some_pause]))
-
-
-@pytest.mark.unit
-def test_a_look_the_database_failed_is_logged_as_a_warning(
-    caplog: pytest.LogCaptureFixture
-) -> None:
-    # A warning rather than an error: nobody has to act. What the look did not
-    # do is still on the record for the next.
-    dont_care_pause = 2.5
-
-    Scenario() \
-        .when(attempting(lambda: look_forever(_a_look_the_database_failed, dont_care_pause,
-                                              sleep=a_sleep_that_ends_the_loop(dont_care_sleep)))) \
-        .then(one_record_was_logged(caplog, THE_READER, logging.WARNING, "looking failed",
-                                    failure=StoreUnavailable))
-
-
-@pytest.mark.unit
-def test_side_by_side_raises_what_the_first_to_stop_raised(released: threading.Event) -> None:
-    # None of them returns, so one that stops has failed - and the process goes
-    # down with it rather than understanding without answering, or the other
-    # way about.
-    def stops_at_once() -> NoReturn:
-        raise ConnectionError("the database could not be reached")
-
-    def goes_on_until_the_test_is_done() -> NoReturn:
-        released.wait()
-
-        raise _TheTestIsDone
-
-    Scenario() \
-        .when(attempting(lambda: side_by_side(goes_on_until_the_test_is_done, stops_at_once))) \
-        .then(an_error_was_raised(ConnectionError))
-
-
-@pytest.mark.unit
 @pytest.mark.parametrize(("standing", "expected"), [
     (IncidentStanding(id=SOME_INCIDENT, status=IncidentStatus.INVESTIGATING,
                       created_at=SOME_TIME, ended_at=None), IncidentStatus.INVESTIGATING),
@@ -548,29 +460,6 @@ def test_where_an_incident_stands_is_asked_without_reading_its_alert(
             the_answer_was(expected),
             _it_was_asked_about(reads, SOME_INCIDENT)
         ))
-
-
-class _TheTestIsDone(Exception):
-    """What a loop raises once its test lets it go - read by nobody, since the
-    test has its answer by then."""
-
-
-def _looks_doing(counts: list[int], happened: Kept[str | float]) -> Callable[[], int]:
-    """Looks that did each of `counts` in turn, and fail once there are no more,
-    so a loop that never pauses ends too."""
-    left = iter(counts)
-
-    def look() -> int:
-        did = next(left)
-        happened.take(LOOKED)
-
-        return did
-
-    return look
-
-
-def _a_look_the_database_failed() -> int:
-    raise StoreUnavailable("the database could not be reached", sqlstate=None)
 
 
 def _a_person_writing(words: str) -> ThreadMessage:

@@ -211,12 +211,13 @@ class Relay:
         self._in_hand = LineInHand(chat)
         self._say = saying_through(self._in_hand)
 
-    def say_what_is_new(self, batch: int = _A_BATCH) -> int:
+    def say_what_is_new(self, batch: int = _A_BATCH) -> bool:
         """One look at the log: says what is new, and moves on behind itself.
 
         One look rather than a loop, so that what schedules it - a process, a test,
-        a single call in a walkthrough - is somebody else's decision. Returns how
-        many lines it said, which is what a caller logs and what a test asks.
+        a single call in a walkthrough - is somebody else's decision. Answers
+        whether it said anything, which is whether to look again at once: a wait
+        between two looks at a backlog would be added to every line in it.
 
         Each line is said before the place moves past it. A relay killed
         between the two leaves that line to be said again, which is the direction
@@ -247,7 +248,7 @@ class Relay:
         silently missed is the failure this exists to prevent. Rolled back to an
         older release, the relay waits there until a person moves its place.
         """
-        said = 0
+        said = False
 
         for recorded in self._backlog(self._place.where(), batch):
             if isinstance(recorded, UnreadableEvent):
@@ -277,7 +278,7 @@ class Relay:
                     break
 
                 if outcome is Outcome.SAID:
-                    said += 1
+                    said = True
 
             self._place.move_to(recorded.seq)
 

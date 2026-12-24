@@ -2,13 +2,16 @@
 
 How a run is taken, walked and settled is `orchestrator.worker`'s; this opens
 what the process holds - its pools, a session to each tier, the store - and
-hands the loop the walk and the unwind built over them.
+hands the `Worker` it repeats the walk and the unwind built over them.
 """
 
 from __future__ import annotations
 
-from typing import Final
+import time
+from collections.abc import Callable
+from typing import Final, NoReturn
 
+from background_loop import pass_forever
 from core import Holding, TelemetrySettings, the_clock
 from incident_record import calls_into, ended_by_a_person_via
 from langgraph.checkpoint.postgres import PostgresSaver
@@ -16,14 +19,14 @@ from mcp_transport import ReadMcpEndpoint, WriteMcpEndpoint
 from mitigation import undo_change
 from orchestrator import (
     RunSettings,
+    Worker,
     graph_for,
     run_incident,
     taken_actions_from,
     undone_recorded_through,
     unwind_incident,
-    work_forever,
 )
-from postgres import DatabaseSettings
+from postgres import DatabaseSettings, StoreUnavailable
 from read_mcp_client import read_mcp
 from telemetry import start_telemetry
 from write_mcp_client import write_mcp
@@ -82,6 +85,7 @@ def main() -> None:
     settings = Configuration.read()
     vendors = Vendors.read()
     bounds_within_their_windows(settings.investigation, settings.fixes, vendors.model_settings)
+    runs = RunSettings()
     database = DatabaseSettings()
     holding = Holding()
 
@@ -91,8 +95,9 @@ def main() -> None:
         start_telemetry(TelemetrySettings(), _SERVICE,
                         also=to_the_trace_backend(TraceBackendSettings())),
         the_models_for(vendors.model_settings) as models,
-        # Before anything is claimed: each refuses a database with no schema.
-        the_pools_for(database, holding) as pools,
+        # Before anything is claimed: each refuses a database with no schema, and
+        # waits for one that is out of reach.
+        the_pools_for(database, holding, pause=runs.run_poll_interval_seconds) as pools,
         read_mcp(ReadMcpEndpoint()) as read,
         # Only the write tier is told what is held: it makes changes, and a
         # change is made only for the claim that holds its run.
@@ -117,8 +122,8 @@ def main() -> None:
 
         # Each a lambda rather than a `partial`: mypy checks the call a lambda
         # makes, and says nothing of a `partial` that leaves an argument out.
-        work_forever(
-            connections,
+        worker = Worker(
+            connections=connections,
             walk=lambda incident_id: run_incident(
                 incident_id,
                 connections=connections,
@@ -142,5 +147,18 @@ def main() -> None:
             ),
             ended_by_a_person=ended_by_a_person_via(connections),
             holding=holding,
-            settings=RunSettings()
+            settings=runs
         )
+
+        keep_taking_runs(worker.take_a_run, pause=runs.run_poll_interval_seconds)
+
+
+def keep_taking_runs(pass_once: Callable[[], bool],
+                     *,
+                     pause: float,
+                     sleep: Callable[[float], None] = time.sleep) -> NoReturn:
+    """Takes runs for as long as the process lives. The database out of reach is
+    waited out, and nothing else is: whatever a walk fails with is its run's,
+    and is settled with it."""
+    pass_forever(pass_once, called="taking runs", pause=pause, transient=(StoreUnavailable,),
+                 sleep=sleep)

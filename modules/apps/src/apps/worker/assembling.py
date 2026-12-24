@@ -18,7 +18,8 @@ adapters is a library nobody can install without its vendors.
 from __future__ import annotations
 
 import logging
-from collections.abc import Generator
+import time
+from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from datetime import timedelta
@@ -32,6 +33,7 @@ from agent_runtime import (
     conversations_through,
 )
 from anomaly import AnomalySettings, AnomalyThresholds
+from background_loop import once_it_answers
 from codefix_agent import FixSettings, explanation_judge_over
 from core import DeclaredSettings, Holding
 from core.embedding import collection_for
@@ -87,6 +89,7 @@ from postgres import (
     Connections,
     DatabaseSettings,
     Pool,
+    StoreUnavailable,
     open_checkpoint_pool,
     open_pool,
 )
@@ -253,9 +256,10 @@ class OpensAPool[P](Protocol):
 def the_pools_for(database: DatabaseSettings,
                   holding: Holding,
                   *,
+                  pause: float,
                   opens_the_record: OpensAPool[Pool] = open_pool,
-                  opens_the_checkpoints: OpensAPool[CheckpointPool] = open_checkpoint_pool
-                  ) -> Generator[Pools]:
+                  opens_the_checkpoints: OpensAPool[CheckpointPool] = open_checkpoint_pool,
+                  sleep: Callable[[float], None] = time.sleep) -> Generator[Pools]:
     """This process's pools onto `database`, both fenced by what it is
     `holding`, for as long as it runs - each closed when they are let go.
 
@@ -269,11 +273,18 @@ def the_pools_for(database: DatabaseSettings,
     a worker that took a run and then found no table to record it in would have
     marked an incident as being worked on by a process that is about to die.
 
+    Each waits for a database out of reach, asking again every `pause` seconds,
+    so that an outage does not end the process before it has begun.
+
     The openers are parameters so that a case can say what each was handed
     without a database.
     """
-    with (opens_the_record(database, holding=holding) as record,
-          opens_the_checkpoints(database, holding=holding) as checkpoints):
+    with (once_it_answers(lambda: opens_the_record(database, holding=holding),
+                          called="opening the database", pause=pause,
+                          transient=(StoreUnavailable,), sleep=sleep) as record,
+          once_it_answers(lambda: opens_the_checkpoints(database, holding=holding),
+                          called="opening the checkpoints' database", pause=pause,
+                          transient=(StoreUnavailable,), sleep=sleep) as checkpoints):
         yield Pools(record=record, checkpoints=checkpoints)
 
 

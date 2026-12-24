@@ -2,12 +2,12 @@
 
 GitHub answered 500 to one pull request in a live run, during an incident of
 its own, and a fix Code-Fix had written was reported as one that could not be
-proposed. A server's passing fault is no refusal, so a write that never reached
+proposed. A server's transient fault is no refusal, so a write that never reached
 GitHub, or that GitHub answered with a 5xx, is made again - as many times and
 as far apart as configured. What the repository refused, a 4xx, is made once:
 asked again, a refusal is refused again. A write put off over a rate limit is
-made once too, though the limit passes: GitHub asks that nothing be sent until it
-has, and these tries are made within a second or so.
+made once too, though the limit is transient: GitHub asks that nothing be sent
+until it is over, and these tries are made within a second or so.
 
 A failure can come back for a write the server carried out. Made again, a pull
 request or a branch is then refused as one that exists - so before each try the
