@@ -36,7 +36,7 @@ from postmortem_writing.answer import (
     STOPS_THE_HARM_FIELD,
 )
 from postmortem_writing.briefing import STANDING_BRIEF
-from postmortem_writing.prompting import submit_postmortem_for
+from postmortem_writing.submission import submit_postmortem_for
 
 # What switches HEAD's optional fields on; their schemas are HEAD's constants.
 A_STAND_IN_LEAD = ThreadMessage(incident_id="00000000-0000-0000-0000-000000000000",

@@ -52,7 +52,7 @@ from agent_runtime import (
 )
 
 from postmortem_writing.answer import WENT_WRONG_FIELD
-from postmortem_writing.prompting import WENT_WRONG_DESCRIPTION
+from postmortem_writing.submission import WENT_WRONG_DESCRIPTION
 
 logger = logging.getLogger(__name__)
 

@@ -1003,7 +1003,7 @@ def _units_against_their_figures(answer: SubmittedPostmortem, given: Given) -> l
 
 # An error rate a log line names: up to three words before "error rate".
 _A_LOGGED_RATE: Final = re.compile(r"(?:[a-z]+[ -]){1,3}error[ -]rate")
-# The figures of the service's error rate over all its requests (`prompting`).
+# The figures of the service's error rate over all its requests (`harm_told`).
 _THE_SERVICE_S_RATE: Final = re.compile(r"\{errors_[a-z_]+\}")
 
 

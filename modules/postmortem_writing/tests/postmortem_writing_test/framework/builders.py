@@ -31,10 +31,12 @@ from agent_runtime import (
 from anomaly import AnomalyThresholds
 from argus_testkit import Kept
 from conversation_contract import Meaning, ThreadMessage, Weighing
+from core import to_iso
 from core.models import Alert, IncidentStatus, RecordedReference, a_chat_message
 from evidence_contract import (
     AlertRuleStanding,
     ChangeEvent,
+    ChangeKind,
     MetricBucket,
     RuleReading,
     SeriesQuery,
@@ -376,6 +378,22 @@ def a_timeline_entry(text: str,
     out, unless a test says what event it was said from and what it found."""
     return TimelineEntry(at=at, who=who, text=text, outside_the_walk=outside_the_walk,
                          kind=kind, rules_out=rules_out)
+
+
+# When a change that could have caused the onset was made.
+A_MINUTE_BEFORE_THE_ONSET = to_iso(ONSET - timedelta(minutes=1))
+
+
+def a_change(reference: str = "dont care",
+             summary: str = "dont care",
+             actor: str | None = "dont care",
+             occurred_at: str = A_MINUTE_BEFORE_THE_ONSET) -> ChangeEvent:
+    """A flag toggled a minute before the onset, as the investigation read it."""
+    return ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
+                       occurred_at=occurred_at,
+                       reference=reference,
+                       summary=summary,
+                       actor=actor)
 
 
 def a_candidate(summary: str,
@@ -1038,10 +1056,10 @@ def a_model_answering(root_cause: str = "dont care",
                       assumptions: list[str] | None = None) -> LLMClient:
     """A model that answers, once, by calling the tool it was offered.
 
-    It asserts nothing about the prompt - that is `test_prompting`'s subject -
-    but it does insist on being given a tool to call, because an agent that
-    asked for a document in prose would pass against a double that happily
-    answered in either shape.
+    It asserts nothing about the prompt - that is `test_prompting`'s subject,
+    and the suites' of the brief's sections - but it does insist on being given
+    a tool to call, because an agent that asked for a document in prose would
+    pass against a double that happily answered in either shape.
     """
     return a_model_answering_in_turn(
         an_answer(root_cause, cause_in_plain_words, assumptions))

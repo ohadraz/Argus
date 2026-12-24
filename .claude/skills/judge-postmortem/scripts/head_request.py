@@ -21,7 +21,7 @@ from pathlib import Path
 from llm_anthropic import to_tool
 from postmortem_contract import LogsInTheGap
 from postmortem_writing.briefing import STANDING_BRIEF
-from postmortem_writing.prompting import SUBMIT_POSTMORTEM, submit_postmortem_for
+from postmortem_writing.submission import SUBMIT_POSTMORTEM, submit_postmortem_for
 
 
 def dumped(value: object) -> str:

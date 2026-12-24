@@ -2,13 +2,13 @@
 cites it by.
 
 One list for the ask and the document alike: the model is shown these rows
-(`prompting`), and the page lists the same rows under the same labels
+(`evidence_told`), and the page lists the same rows under the same labels
 (`writing`), so a label a sentence cites names the row a reader finds. Counted
 twice, they would be two chances to disagree about which row `P2` is.
 
 What each row says and the order the kinds come in are here; the headings a
 kind is shown beneath, and what the writer is told beneath its rows, are the
-ask's own (`prompting`).
+ask's own (`evidence_told`).
 """
 
 from __future__ import annotations
@@ -137,7 +137,7 @@ def the_evidence_by_kind(evidence: IncidentEvidence,
     The narration, the changes, the logs and the candidates are listed whether
     or not they hold anything: a heading over nothing tells the model there is
     something it has failed to see, and what is said beneath an empty one is
-    the ask's (`prompting`).
+    the ask's (`evidence_told`).
 
     What each deployment it looked into changed and what Code-Fix read in the
     source are listed only where there is any: most incidents look into none,

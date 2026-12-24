@@ -778,6 +778,11 @@ def named(name: str, figure: Figure) -> str:
     return f"{figure.given} {{{name}}}"
 
 
+def figure_named(name: str, figures: Mapping[str, Figure]) -> str:
+    """The figure of that name as the model is shown it, with its name after it."""
+    return named(name, figures[name])
+
+
 def the_day_shown(figures: Mapping[str, Figure]) -> date | None:
     """The day the incident began, as the model was shown the instant it is
     dated from - the alert's, where nothing began - or `None` where it was

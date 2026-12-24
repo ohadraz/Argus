@@ -58,7 +58,7 @@ from postmortem_writing.grounding import (
     flags_on,
     judge_policy,
 )
-from postmortem_writing.prompting import WENT_WRONG_DESCRIPTION
+from postmortem_writing.submission import WENT_WRONG_DESCRIPTION
 
 from postmortem_writing_test.framework.builders import a_model_answering_in_turn
 

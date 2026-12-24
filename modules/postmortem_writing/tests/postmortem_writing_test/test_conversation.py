@@ -118,6 +118,7 @@ from postmortem_writing_test.framework.builders import (
     an_evidence_bundle,
     asked_as_usual,
 )
+from postmortem_writing_test.framework.telling import what_was_said
 
 # The figure this file's incident was measured at. The prose may not restate
 # it in digits, which is what the cases below hold it to.
@@ -2062,7 +2063,7 @@ def _found_a_fault() -> Assertion[Reading]:
 
 def _the_last_correction_named(asks: Kept[Transcript], expected: str) -> Assertion[Reading]:
     def assertion(dont_care_reading: Reading) -> bool:
-        said = _what_was_said_to_the_model(asks.taken[-1])
+        said = what_was_said(asks.taken[-1])
 
         if expected not in said:
             raise AssertionError(
@@ -2075,7 +2076,7 @@ def _the_last_correction_named(asks: Kept[Transcript], expected: str) -> Asserti
 
 def _the_correction_named(asks: Kept[Transcript], expected: str) -> Assertion[Reading]:
     def assertion(dont_care_reading: Reading) -> bool:
-        said = _what_was_said_to_the_model(asks.taken[1])
+        said = what_was_said(asks.taken[1])
 
         if expected not in said:
             raise AssertionError(
@@ -2093,7 +2094,7 @@ def _the_correction_on_ask_named(asks: Kept[Transcript],
     only what that ask added, since its transcript still carries every
     correction before it."""
     def assertion(dont_care_reading: Reading) -> bool:
-        said = _what_was_said_to_the_model(asks.taken[ask - 1][-1:])
+        said = what_was_said(asks.taken[ask - 1][-1:])
 
         if expected not in said:
             raise AssertionError(
@@ -2174,24 +2175,6 @@ def _the_correction_was_a_fresh_ask(asks: Kept[Transcript]) -> Assertion[Reading
         return True
 
     return assertion
-
-
-def _what_was_said_to_the_model(transcript: Transcript) -> str:
-    """Everything Argus put in front of the model, in whichever shape.
-
-    A fault can arrive as prose in an ask or as the result of the tool call it
-    rejects. Which one it is is the code's business; this file asserts that
-    choice separately, and here only cares that the model was told.
-    """
-    said: list[str] = []
-
-    for entry in transcript:
-        if isinstance(entry, Ask):
-            said.append(entry.text)
-        elif isinstance(entry, ToolResults):
-            said.extend(result.content for result in entry.results)
-
-    return "\n".join(said)
 
 
 @pytest.mark.unit
