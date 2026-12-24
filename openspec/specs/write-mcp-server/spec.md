@@ -128,18 +128,28 @@ that could authorize one.
 - **THEN** it reports the service restarted and the instant the new process
   began, so the caller can confirm the restart landed rather than assume it
 
-### Requirement: Each write tool is a typed method on a client package
-The system SHALL expose every write tool as a typed method of `WriteTier`, the
-class `write_mcp` in the `write_mcp_client` package builds over one
+### Requirement: Each write tool is asked through a typed call of a client package
+The system SHALL expose every write tool through a typed method of `WriteTier`,
+the class `write_mcp` in the `write_mcp_client` package builds over one
 session to the write server, installed into the agents that call it, rather than
-requiring callers to name tools as strings and pass untyped payloads, so that a
-mistyped tool name or argument is a static type error.
+requiring callers to name tools as strings and pass untyped payloads. A question
+asked of every kind of change that leaves something to put back SHALL be one
+method, handed the kind's row of `THE_CHANGE_KINDS`, which SHALL be the one
+place the client and the incident's receipts read the kind's tools from, so that
+a mistyped argument, and a plan or a record of another kind, is a static type
+error.
 
 #### Scenario: A write tool is called through the typed client
 - **GIVEN** the write server is running
-- **WHEN** an agent calls `plan_flag` and then `set_feature_flag` on the
-  `WriteTier` built by `write_mcp`
+- **WHEN** an agent calls `plan` and then `make`, each with the flag's row, on
+  the `WriteTier` built by `write_mcp`
 - **THEN** the call succeeds and the flag is set to the state asked for
+
+#### Scenario: A write is answered with another kind's record
+- **GIVEN** a change asked for through one kind's row
+- **WHEN** the tier answers with a record that puts another kind of change back
+- **THEN** the client refuses the answer, naming the tool and the record it
+  answered with, rather than handing on a record of a change nobody made
 
 ### Requirement: Every state-changing mitigation carries an undo descriptor
 The write tier SHALL return, with every mitigation that changed persistent

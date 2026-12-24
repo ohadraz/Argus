@@ -13,7 +13,7 @@ from core import Holding, TelemetrySettings, the_clock
 from incident_record import calls_into, ended_by_a_person_via
 from langgraph.checkpoint.postgres import PostgresSaver
 from mcp_transport import ReadMcpEndpoint, WriteMcpEndpoint
-from mitigation import an_undo_over
+from mitigation import undo_change
 from orchestrator import (
     RunSettings,
     graph_for,
@@ -109,12 +109,6 @@ def main() -> None:
 
         # What the unwind is handed, built once for the process as the graph is
         # and not for each incident it puts back.
-        #
-        # The same binding the walk uses. A withdrawal puts back every change an
-        # incident made, which is every kind of change it could have made - so an
-        # undo assembled here from a subset of the walk's collaborators would fail
-        # on whichever kind this copy had not heard about.
-        undo = an_undo_over(write)
         taken_actions_of = taken_actions_from(connections)
         record_undone = undone_recorded_through(connections)
         # Where each put-back's receipts go, through the fenced pool as the walk's
@@ -134,7 +128,11 @@ def main() -> None:
             ),
             unwind=lambda incident_id: unwind_incident(
                 incident_id,
-                undo=undo,
+                # The tier whole, as the walk's own undo has it: a withdrawal puts
+                # back every kind of change an incident could have made.
+                undo=lambda descriptor, /, *, replay: undo_change(
+                    descriptor, putting_back=write, replay=replay
+                ),
                 taken_actions_of=taken_actions_of,
                 record_undone=record_undone,
                 # The holding the write client reads, so each put-back is marked

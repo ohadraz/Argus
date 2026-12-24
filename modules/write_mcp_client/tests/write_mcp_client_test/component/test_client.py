@@ -16,6 +16,11 @@ from core import Fence, Holding, RunLost, parse_iso
 from evidence_contract import FlagChange
 from mcp_transport import WriteMcpEndpoint
 from mitigation_contract import (
+    ACCELERATOR_PINS,
+    AUTOSCALER_PINS,
+    FLAG_CHANGES,
+    ROLLBACKS,
+    SCALE_OUTS,
     AcceleratorPinRestored,
     AcceleratorPinUndo,
     AutoscalerUndo,
@@ -28,6 +33,9 @@ from mitigation_contract import (
     FlagUndo,
     Made,
     NotMade,
+    OnAFlag,
+    OnAnApplication,
+    OnAnApplicationsCard,
     Planned,
     ReplicaUndo,
     RestartedService,
@@ -71,6 +79,12 @@ SOME_ACTION_ID = "6f1c1d2e-0000-4000-8000-0000000000a1"
 THE_ACTION_ANNOTATION = "argus/action"
 # The node label a card is selected by, spelled out for the same reason.
 THE_CARD_LABEL = "nvidia.com/gpu.product"
+
+# What a change to the platform is asked for with: the application, and for a
+# pin to a card the card beside it.
+THE_APPLICATION = OnAnApplication(application=SOME_APPLICATION)
+THE_APPLICATION_ON_SOME_CARD = OnAnApplicationsCard(application=SOME_APPLICATION,
+                                                    accelerator=SOME_CARD)
 
 # Somebody who deployed after Argus rolled back.
 SOME_PERSON_DEPLOYING = "alice"
@@ -120,13 +134,13 @@ THE_ACCELERATOR_PIN_PLANNED = AcceleratorPinUndo(
 # Every plan the platform answers, what it is asked with, whether the case needs
 # an autoscaler staged beside the Deployment, and the change it plans.
 EVERY_PLATFORM_PLAN = [
-    pytest.param(lambda tier: tier.plan_rollback(SOME_APPLICATION),
+    pytest.param(lambda tier: tier.plan(ROLLBACKS, THE_APPLICATION),
                  False, THE_ROLLBACK_PLANNED, id="rollback"),
-    pytest.param(lambda tier: tier.plan_scale_out(SOME_APPLICATION),
+    pytest.param(lambda tier: tier.plan(SCALE_OUTS, THE_APPLICATION),
                  False, THE_SCALE_OUT_PLANNED, id="scale-out"),
-    pytest.param(lambda tier: tier.plan_autoscaler_pin(SOME_APPLICATION),
+    pytest.param(lambda tier: tier.plan(AUTOSCALER_PINS, THE_APPLICATION),
                  True, THE_AUTOSCALER_PIN_PLANNED, id="autoscaler-pin"),
-    pytest.param(lambda tier: tier.plan_accelerator_pin(SOME_APPLICATION, SOME_CARD),
+    pytest.param(lambda tier: tier.plan(ACCELERATOR_PINS, THE_APPLICATION_ON_SOME_CARD),
                  False, THE_ACCELERATOR_PIN_PLANNED, id="accelerator-pin")
 ]
 
@@ -145,17 +159,17 @@ THE_FLAG_SET_AND_ASKED_AGAIN = FlagUndo(flag=SOME_FLAG, was_enabled=True,
 # whether the case needs an autoscaler staged beside the Deployment, and the
 # change it plans.
 EVERY_PLATFORM_WRITE_ASKED_AGAIN = [
-    pytest.param(lambda tier: tier.plan_rollback(SOME_APPLICATION),
-                 lambda planned, tier: tier.roll_back_deployment(planned),
+    pytest.param(lambda tier: tier.plan(ROLLBACKS, THE_APPLICATION),
+                 lambda planned, tier: tier.make(ROLLBACKS, planned),
                  False, THE_ROLLBACK_PLANNED, id="rollback"),
-    pytest.param(lambda tier: tier.plan_scale_out(SOME_APPLICATION),
-                 lambda planned, tier: tier.scale_out(planned),
+    pytest.param(lambda tier: tier.plan(SCALE_OUTS, THE_APPLICATION),
+                 lambda planned, tier: tier.make(SCALE_OUTS, planned),
                  False, THE_SCALE_OUT_PLANNED, id="scale-out"),
-    pytest.param(lambda tier: tier.plan_autoscaler_pin(SOME_APPLICATION),
-                 lambda planned, tier: tier.pin_autoscaler(planned),
+    pytest.param(lambda tier: tier.plan(AUTOSCALER_PINS, THE_APPLICATION),
+                 lambda planned, tier: tier.make(AUTOSCALER_PINS, planned),
                  True, THE_AUTOSCALER_PIN_PLANNED, id="autoscaler-pin"),
-    pytest.param(lambda tier: tier.plan_accelerator_pin(SOME_APPLICATION, SOME_CARD),
-                 lambda planned, tier: tier.pin_to_accelerator(planned),
+    pytest.param(lambda tier: tier.plan(ACCELERATOR_PINS, THE_APPLICATION_ON_SOME_CARD),
+                 lambda planned, tier: tier.make(ACCELERATOR_PINS, planned),
                  False, THE_ACCELERATOR_PIN_PLANNED, id="accelerator-pin")
 ]
 
@@ -205,8 +219,8 @@ def test_a_flag_s_plan_survives_the_wire_and_changes_nothing(
             calling(_the_provider_holds(running_write_mcp, enabled=True))
         ) \
         .when(
-            _asking_the_server_as(the_server_s_endpoint, None, lambda tier: tier.plan_flag(
-                SOME_FLAG, enabled=False))
+            _asking_the_server_as(the_server_s_endpoint, None, lambda tier: tier.plan(
+                FLAG_CHANGES, OnAFlag(flag=SOME_FLAG, enabled=False)))
         ) \
         .then(all_of(
             _the_plan_is(FlagUndo(flag=SOME_FLAG, was_enabled=True), THE_PROVIDER_S_TIME),
@@ -486,8 +500,8 @@ def test_restoring_a_configuration_reaches_the_platform_through_the_real_write_s
     # the platform refuses another.
     Scenario() \
         .when(
-            _asking_the_server(the_server_s_endpoint, lambda tier: tier.restore_deployment(
-                _rolled_back_and_landed(running_write_mcp_over_a_platform, tier)))
+            _asking_the_server(the_server_s_endpoint, lambda tier: tier.put_back(
+                ROLLBACKS, _rolled_back_and_landed(running_write_mcp_over_a_platform, tier)))
         ) \
         .then(all_of(
             both_halves_were_put_back(),
@@ -515,8 +529,8 @@ def test_a_rollback_somebody_deployed_over_is_left_as_they_set_it_through_the_re
 
     Scenario() \
         .when(
-            _asking_the_server(the_server_s_endpoint, lambda tier: tier.restore_deployment(
-                _rolled_back_and_then_deployed_over(platform, tier)
+            _asking_the_server(the_server_s_endpoint, lambda tier: tier.put_back(
+                ROLLBACKS, _rolled_back_and_then_deployed_over(platform, tier)
             ))
         ) \
         .then(all_of(
@@ -584,8 +598,8 @@ def test_scaling_out_from_its_plan_reaches_the_platform_through_the_real_write_s
     # automated sync is put straight back by the next sync.
     Scenario() \
         .when(
-            _asking_the_server(the_server_s_endpoint, lambda tier: tier.scale_out(
-                tier.plan_scale_out(SOME_APPLICATION)))
+            _asking_the_server(the_server_s_endpoint, lambda tier: tier.make(
+                SCALE_OUTS, tier.plan(SCALE_OUTS, THE_APPLICATION)))
         ) \
         .then(all_of(
             _the_platform_runs(running_write_mcp_over_a_platform,
@@ -610,8 +624,8 @@ def test_pinning_an_autoscaler_from_its_plan_reaches_the_platform_through_the_re
             calling(_an_autoscaler_staged_on(platform, staged=True))
         ) \
         .when(
-            _asking_the_server(the_server_s_endpoint, lambda tier: tier.pin_autoscaler(
-                tier.plan_autoscaler_pin(SOME_APPLICATION)))
+            _asking_the_server(the_server_s_endpoint, lambda tier: tier.make(
+                AUTOSCALER_PINS, tier.plan(AUTOSCALER_PINS, THE_APPLICATION)))
         ) \
         .then(all_of(
             _the_autoscaler_s_floor_is(platform, THE_AUTOSCALER_PIN_PLANNED.min_replicas_asked_for),
@@ -652,8 +666,8 @@ def test_restoring_a_pin_reaches_the_platform_through_the_real_write_server(
     # and a restore that read it as "nothing recorded" would leave the pin on.
     Scenario() \
         .when(
-            _asking_the_server(the_server_s_endpoint, lambda tier: tier.restore_accelerator_pin(
-                _pinning_to(SOME_CARD, tier)))
+            _asking_the_server(the_server_s_endpoint, lambda tier: tier.put_back(
+                ACCELERATOR_PINS, _pinning_to(SOME_CARD, tier)))
         ) \
         .then(all_of(
             _both_halves_of_the_pin_were_put_back(),
@@ -840,7 +854,7 @@ def test_a_change_made_while_no_run_is_held_is_refused_and_changes_nothing(
 def _setting(flag: str, *, enabled: bool, tier: WriteTier) -> UndoDescriptor:
     """`flag` planned and then set to `enabled` from its plan, as the walk
     makes a change: two calls over one session."""
-    return tier.set_feature_flag(tier.plan_flag(flag, enabled=enabled), enabled=enabled)
+    return tier.make(FLAG_CHANGES, tier.plan(FLAG_CHANGES, OnAFlag(flag=flag, enabled=enabled)))
 
 
 def _undoing(undo_descriptor: UndoDescriptor,
@@ -856,16 +870,16 @@ def _planned_and_then_toggled_by_somebody(provider: HeldByUnleash,
     """The flag planned to go off, then switched off and back on by somebody
     after the plan's read - the provider's history says so, its state does not
     - then set from the plan."""
-    planned = tier.plan_flag(SOME_FLAG, enabled=False)
+    planned = tier.plan(FLAG_CHANGES, OnAFlag(flag=SOME_FLAG, enabled=False))
     _somebody_switched_it_off_and_back_on(provider)()
 
-    return tier.set_feature_flag(planned, enabled=False)
+    return tier.make(FLAG_CHANGES, planned)
 
 
 def _rolling_back(tier: WriteTier) -> DeploymentRollbackUndo:
     """`SOME_APPLICATION` planned and then rolled back from its plan, as the
     walk makes a change: two calls over one session."""
-    return tier.roll_back_deployment(tier.plan_rollback(SOME_APPLICATION))
+    return tier.make(ROLLBACKS, tier.plan(ROLLBACKS, THE_APPLICATION))
 
 
 def _rolled_back_and_landed(platform: HeldByArgoCd,
@@ -880,7 +894,9 @@ def _rolled_back_and_landed(platform: HeldByArgoCd,
 
 def _pinning_to(card: str, tier: WriteTier) -> AcceleratorPinUndo:
     """`SOME_APPLICATION` planned and then pinned to `card` from its plan."""
-    return tier.pin_to_accelerator(tier.plan_accelerator_pin(SOME_APPLICATION, card))
+    return tier.make(ACCELERATOR_PINS, tier.plan(
+        ACCELERATOR_PINS, OnAnApplicationsCard(application=SOME_APPLICATION, accelerator=card)
+    ))
 
 
 def _planned_and_then_deployed_over_after_a_suspension(
@@ -890,7 +906,7 @@ def _planned_and_then_deployed_over_after_a_suspension(
     an earlier asking whose answer was lost left it, and a deployment of
     somebody else's recorded after the plan; then the rollback asked again from
     the plan."""
-    planned = tier.plan_rollback(SOME_APPLICATION)
+    planned = tier.plan(ROLLBACKS, THE_APPLICATION)
     platform.application(SOME_APPLICATION).patch({
         "metadata": {"annotations": {THE_ACTION_ANNOTATION: SOME_ACTION_ID}},
         "spec": {"syncPolicy": {"automated": {"enabled": False}}}
@@ -898,7 +914,7 @@ def _planned_and_then_deployed_over_after_a_suspension(
     platform.somebody_deployed(SOME_APPLICATION, A_REVISION_SOMEBODY_DEPLOYED,
                                at=AFTER_THE_PLATFORM_S_PLAN, by=SOME_PERSON_DEPLOYING)
 
-    return tier.roll_back_deployment(planned)
+    return tier.make(ROLLBACKS, planned)
 
 
 def _an_autoscaler_staged_on(platform: HeldByArgoCd,
@@ -1125,12 +1141,12 @@ def _set_and_asked_again(provider: HeldByUnleash,
     assert recorded.written_at is not None
 
     asked = not recorded.was_enabled
-    planned = tier.plan_flag(recorded.flag, enabled=asked)
+    planned = tier.plan(FLAG_CHANGES, OnAFlag(flag=recorded.flag, enabled=asked))
     provider.set_the_clock(recorded.written_at)
-    tier.set_feature_flag(planned, enabled=asked)
+    tier.make(FLAG_CHANGES, planned)
     provider.set_the_clock(recorded.written_at + timedelta(minutes=1))
 
-    return tier.set_feature_flag(planned, enabled=asked)
+    return tier.make(FLAG_CHANGES, planned)
 
 
 def _answered_as_exactly(expected: UndoDescriptor) -> Assertion[UndoDescriptor]:
@@ -1680,8 +1696,8 @@ def test_a_rollback_still_argus_s_is_said_so_through_the_real_write_server(
             written_by_then := _what_was_written_to(platform)
         ) \
         .when(
-            _asking_the_server(the_server_s_endpoint, lambda tier: tier.rollback_still_argus_s(
-                the_rollback_made))
+            _asking_the_server(the_server_s_endpoint, lambda tier: tier.still_argus_s(
+                ROLLBACKS, the_rollback_made))
         ) \
         .then(all_of(
             _it_was_found(still_argus_s=True),
@@ -1707,8 +1723,8 @@ def test_a_rollback_somebody_deployed_over_is_said_so_through_the_real_write_ser
             written_by_then := _what_was_written_to(platform)
         ) \
         .when(
-            _asking_the_server(the_server_s_endpoint, lambda tier: tier.rollback_still_argus_s(
-                the_rollback_made))
+            _asking_the_server(the_server_s_endpoint, lambda tier: tier.still_argus_s(
+                ROLLBACKS, the_rollback_made))
         ) \
         .then(all_of(
             _it_was_found(still_argus_s=False, mentioning=A_REVISION_SOMEBODY_DEPLOYED),
@@ -1730,13 +1746,13 @@ def test_a_scale_out_still_argus_s_is_said_so_through_the_real_write_server(
         .given(
             the_scale_out_made := _asking_the_server(
                 the_server_s_endpoint,
-                lambda tier: tier.scale_out(tier.plan_scale_out(SOME_APPLICATION))
+                lambda tier: tier.make(SCALE_OUTS, tier.plan(SCALE_OUTS, THE_APPLICATION))
             )(),
             written_by_then := _what_was_written_to(platform)
         ) \
         .when(
-            _asking_the_server(the_server_s_endpoint, lambda tier: tier.scale_out_still_argus_s(
-                the_scale_out_made))
+            _asking_the_server(the_server_s_endpoint, lambda tier: tier.still_argus_s(
+                SCALE_OUTS, the_scale_out_made))
         ) \
         .then(all_of(
             _it_was_found(still_argus_s=True),
@@ -1764,7 +1780,7 @@ def test_an_autoscaler_pin_still_argus_s_is_said_so_through_the_real_write_serve
         .when(
             _asking_the_server(
                 the_server_s_endpoint,
-                lambda tier: tier.autoscaler_pin_still_argus_s(the_pin_made)
+                lambda tier: tier.still_argus_s(AUTOSCALER_PINS, the_pin_made)
             )
         ) \
         .then(all_of(
@@ -1791,7 +1807,7 @@ def test_a_pin_to_a_card_still_argus_s_is_said_so_through_the_real_write_server(
         .when(
             _asking_the_server(
                 the_server_s_endpoint,
-                lambda tier: tier.accelerator_pin_still_argus_s(the_pin_made)
+                lambda tier: tier.still_argus_s(ACCELERATOR_PINS, the_pin_made)
             )
         ) \
         .then(all_of(
@@ -1806,7 +1822,7 @@ def _an_autoscaler_pinned_on(platform: HeldByArgoCd,
     the walk makes a change: two calls over one session."""
     _an_autoscaler_staged_on(platform, staged=True)()
 
-    return tier.pin_autoscaler(tier.plan_autoscaler_pin(SOME_APPLICATION))
+    return tier.make(AUTOSCALER_PINS, tier.plan(AUTOSCALER_PINS, THE_APPLICATION))
 
 
 def _it_was_found(*, still_argus_s: bool | None,
@@ -1881,7 +1897,7 @@ def test_a_flag_change_argus_made_from_its_plan_is_found_made_through_the_real_w
         .when(
             _asking_the_server(
                 the_server_s_endpoint,
-                lambda tier: tier.whether_flag_was_made(the_plan)
+                lambda tier: tier.was_made(FLAG_CHANGES, the_plan)
             )
         ) \
         .then(all_of(
@@ -1911,7 +1927,7 @@ def test_a_flag_change_nothing_landed_of_is_found_not_made_through_the_real_writ
         .when(
             _asking_the_server(
                 the_server_s_endpoint,
-                lambda tier: tier.whether_flag_was_made(the_plan)
+                lambda tier: tier.was_made(FLAG_CHANGES, the_plan)
             )
         ) \
         .then(all_of(
@@ -1938,7 +1954,7 @@ def test_a_flag_somebody_changed_since_its_plan_arrives_as_changed_since_through
         .when(attempting(
             _asking_the_server(
                 the_server_s_endpoint,
-                lambda tier: tier.whether_flag_was_made(the_plan)
+                lambda tier: tier.was_made(FLAG_CHANGES, the_plan)
             )
         )) \
         .then(all_of(
@@ -1969,7 +1985,7 @@ def test_a_rollback_argus_made_from_its_plan_is_found_made_through_the_real_writ
         .when(
             _asking_the_server(
                 the_server_s_endpoint,
-                lambda tier: tier.whether_rollback_was_made(the_plan)
+                lambda tier: tier.was_made(ROLLBACKS, the_plan)
             )
         ) \
         .then(all_of(
@@ -1994,15 +2010,15 @@ def test_a_scale_out_argus_made_from_its_plan_is_found_made_through_the_real_wri
     Scenario() \
         .given(
             the_plan := _asking_the_server(the_server_s_endpoint, lambda tier: _planned_and_made(
-                tier.plan_scale_out(SOME_APPLICATION),
-                lambda planned: tier.scale_out(planned)
+                tier.plan(SCALE_OUTS, THE_APPLICATION),
+                lambda planned: tier.make(SCALE_OUTS, planned)
             ))(),
             written_by_then := _what_was_written_to(platform)
         ) \
         .when(
             _asking_the_server(
                 the_server_s_endpoint,
-                lambda tier: tier.whether_scale_out_was_made(the_plan)
+                lambda tier: tier.was_made(SCALE_OUTS, the_plan)
             )
         ) \
         .then(all_of(
@@ -2023,14 +2039,14 @@ def test_an_autoscaler_pin_argus_made_from_its_plan_is_found_made_through_the_re
         .given(
             the_plan := _asking_the_server(the_server_s_endpoint, lambda tier: _planned_and_made(
                 _an_autoscaler_planned_on(platform, tier),
-                lambda planned: tier.pin_autoscaler(planned)
+                lambda planned: tier.make(AUTOSCALER_PINS, planned)
             ))(),
             written_by_then := _what_was_written_to(platform)
         ) \
         .when(
             _asking_the_server(
                 the_server_s_endpoint,
-                lambda tier: tier.whether_autoscaler_pin_was_made(the_plan)
+                lambda tier: tier.was_made(AUTOSCALER_PINS, the_plan)
             )
         ) \
         .then(all_of(
@@ -2050,15 +2066,15 @@ def test_a_pin_to_a_card_argus_made_from_its_plan_is_found_made_through_the_real
     Scenario() \
         .given(
             the_plan := _asking_the_server(the_server_s_endpoint, lambda tier: _planned_and_made(
-                tier.plan_accelerator_pin(SOME_APPLICATION, SOME_CARD),
-                lambda planned: tier.pin_to_accelerator(planned)
+                tier.plan(ACCELERATOR_PINS, THE_APPLICATION_ON_SOME_CARD),
+                lambda planned: tier.make(ACCELERATOR_PINS, planned)
             ))(),
             written_by_then := _what_was_written_to(platform)
         ) \
         .when(
             _asking_the_server(
                 the_server_s_endpoint,
-                lambda tier: tier.whether_accelerator_pin_was_made(the_plan)
+                lambda tier: tier.was_made(ACCELERATOR_PINS, the_plan)
             )
         ) \
         .then(all_of(
@@ -2071,17 +2087,17 @@ def test_a_pin_to_a_card_argus_made_from_its_plan_is_found_made_through_the_real
 # Every platform kind's plan, made through the server holding no run, and the
 # read of whether a claim's change on that plan was made.
 EVERY_PLATFORM_KIND_PLANNED_AND_ASKED_AFTER = [
-    pytest.param(lambda platform, tier: tier.plan_rollback(SOME_APPLICATION),
-                 lambda planned, tier: tier.whether_rollback_was_made(planned),
+    pytest.param(lambda platform, tier: tier.plan(ROLLBACKS, THE_APPLICATION),
+                 lambda planned, tier: tier.was_made(ROLLBACKS, planned),
                  id="rollback"),
-    pytest.param(lambda platform, tier: tier.plan_scale_out(SOME_APPLICATION),
-                 lambda planned, tier: tier.whether_scale_out_was_made(planned),
+    pytest.param(lambda platform, tier: tier.plan(SCALE_OUTS, THE_APPLICATION),
+                 lambda planned, tier: tier.was_made(SCALE_OUTS, planned),
                  id="scale-out"),
     pytest.param(lambda platform, tier: _an_autoscaler_planned_on(platform, tier),
-                 lambda planned, tier: tier.whether_autoscaler_pin_was_made(planned),
+                 lambda planned, tier: tier.was_made(AUTOSCALER_PINS, planned),
                  id="autoscaler-pin"),
-    pytest.param(lambda platform, tier: tier.plan_accelerator_pin(SOME_APPLICATION, SOME_CARD),
-                 lambda planned, tier: tier.whether_accelerator_pin_was_made(planned),
+    pytest.param(lambda platform, tier: tier.plan(ACCELERATOR_PINS, THE_APPLICATION_ON_SOME_CARD),
+                 lambda planned, tier: tier.was_made(ACCELERATOR_PINS, planned),
                  id="accelerator-pin")
 ]
 
@@ -2129,7 +2145,7 @@ def _a_flag_planned_off(provider: HeldByUnleash,
     nothing written."""
     _the_provider_holds(provider, enabled=True)()
 
-    return tier.plan_flag(SOME_FLAG, enabled=False)
+    return tier.plan(FLAG_CHANGES, OnAFlag(flag=SOME_FLAG, enabled=False))
 
 
 def _a_flag_switched_off_by_argus(provider: HeldByUnleash,
@@ -2140,7 +2156,7 @@ def _a_flag_switched_off_by_argus(provider: HeldByUnleash,
     change. The plan, as the claim carries it."""
     planned = _a_flag_planned_off(provider, tier)
     provider.set_the_clock(recorded_at)
-    tier.set_feature_flag(planned, enabled=False)
+    tier.make(FLAG_CHANGES, planned)
 
     return planned
 
@@ -2149,8 +2165,8 @@ def _planned_and_rolled_back(platform: HeldByArgoCd,
                              tier: WriteTier) -> Planned[DeploymentRollbackUndo]:
     """`SOME_APPLICATION`'s rollback planned and made from its plan, and its sync
     finished; the plan, as the claim carries it."""
-    planned = _planned_and_made(tier.plan_rollback(SOME_APPLICATION),
-                                lambda planned: tier.roll_back_deployment(planned))
+    planned = _planned_and_made(tier.plan(ROLLBACKS, THE_APPLICATION),
+                                lambda planned: tier.make(ROLLBACKS, planned))
     platform.finished()
 
     return planned
@@ -2170,7 +2186,7 @@ def _an_autoscaler_planned_on(platform: HeldByArgoCd,
     """An autoscaler staged beside the Deployment, and its pin planned."""
     _an_autoscaler_staged_on(platform, staged=True)()
 
-    return tier.plan_autoscaler_pin(SOME_APPLICATION)
+    return tier.plan(AUTOSCALER_PINS, THE_APPLICATION)
 
 
 def _it_was_made_as(planned: UndoDescriptor) -> Assertion[Made[Any] | NotMade[Any]]:

@@ -26,7 +26,16 @@ from core.models import Alert
 from incident_record import Run
 from incident_record.repository import incidents, runs
 from mcp_transport import WriteMcpEndpoint
-from mitigation_contract import ChangeRefusalKind, ChangeRefused, FlagUndo, Made, NotMade, Planned
+from mitigation_contract import (
+    FLAG_CHANGES,
+    ChangeRefusalKind,
+    ChangeRefused,
+    FlagUndo,
+    Made,
+    NotMade,
+    OnAFlag,
+    Planned,
+)
 from postgres import connect_from_env
 from write_mcp_client import WriteTier, write_mcp
 
@@ -88,13 +97,15 @@ def test_argus_recognises_the_change_it_made_and_no_other(
     # change to the demo flag - and only the demo flag is then set.
     Scenario() \
         .given(
-            the_fallback_s_plan := write_tier.plan_flag(THE_FALLBACK_FLAG, enabled=False),
+            the_fallback_s_plan := write_tier.plan(
+                FLAG_CHANGES, OnAFlag(flag=THE_FALLBACK_FLAG, enabled=False)
+            ),
             the_demo_flag_s_plan := _planned_and_set_by_argus(THE_DEMO_FLAG, enabled=True,
                                                               tier=write_tier)
         ) \
         .when(
             _answered_or_refused(
-                lambda: write_tier.whether_flag_was_made(the_demo_flag_s_plan)
+                lambda: write_tier.was_made(FLAG_CHANGES, the_demo_flag_s_plan)
             )
         ) \
         .then(all_of(
@@ -121,8 +132,8 @@ def _planned_and_set_by_argus(flag: str,
     """A change made through Argus's own write path from its plan, so the
     provider attributes it exactly as it would during an incident - and the
     plan, as the claim carries it."""
-    planned = tier.plan_flag(flag, enabled=enabled)
-    tier.set_feature_flag(planned, enabled=enabled)
+    planned = tier.plan(FLAG_CHANGES, OnAFlag(flag=flag, enabled=enabled))
+    tier.make(FLAG_CHANGES, planned)
 
     return planned
 
@@ -156,7 +167,7 @@ def _it_was_found_made() -> Assertion[Any]:
 def _a_plan_argus_did_not_act_on_finds_nothing_landed(planned: Planned[FlagUndo],
                                                       tier: WriteTier) -> Assertion[Any]:
     def assertion(dont_care_answered: Any) -> bool:
-        answered = tier.whether_flag_was_made(planned)
+        answered = tier.was_made(FLAG_CHANGES, planned)
 
         # A flag has no suspension before its change, so nothing of the
         # claim's is out there to carry.

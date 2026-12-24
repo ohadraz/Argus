@@ -4,9 +4,9 @@ Five modules carry the Mitigator behind one public name. `strategies.py` says wh
 action answers which cause, `actions.py` chooses one without touching anything,
 `trying.py` performs one and acts on what the service did (`Mitigator`),
 `watching.py` waits to see what the service did, and `kinds.py` holds what
-differs between kinds of action - the write, the words, the wait and the way
-back. The split follows §13's gate: the Orchestrator has to be able to reach the
-choice without reaching the write.
+differs between kinds of action - what each asks for, the words, the wait and
+the way back. The split follows §13's gate: the Orchestrator has to be able to
+reach the choice without reaching the write.
 
 Which kinds Argus may take unasked is the Mitigator's policy, kept apart from the
 rest of it. It lives in `mitigation.autonomy`, the policy the gate applies, and
@@ -35,9 +35,8 @@ reads what it answers. Of the ports an attempt is built with, those a caller
 outside names are offered here: `TakeAction`, `WhetherItWasMade`, `StillArgusS`,
 `WatchWhatWasPerformed` and `SettleTheRefutation`.
 
-`accelerators.py` and `binding.py` are what those five work with - which card
-a pin holds a deployment to, and where those capabilities are bound to the tier
-they run over. How Argus tells its own changes from everybody else's is not
+`accelerators.py` is what those five work with: which card a pin holds a
+deployment to. How Argus tells its own changes from everybody else's is not
 here: each change says, as the adapter that read it was able to tell.
 
 `tools.py` is behind the same door rather than a module of its own to import.
@@ -47,11 +46,10 @@ how those reach the provider is not, and stays inside.
 
 Every read it makes is a `Protocol` the read or write tier's own method
 satisfies, so a composition root binds `read.get_alert_rule` or
-`write.get_recent_flag_changes` to it directly. The two bundles are the
-exception, and their builders are doors for that reason: a caller hands over the
-write tier it holds and gets back every write that performs a mitigation
-(`performing_writes_over`) or a way to put one back (`an_undo_over`), without
-assembling either member by member.
+`write.get_recent_flag_changes` to it directly. What performs a mitigation
+(`PerformingWrites`) and what puts one back (`PuttingBack`) are two ports the
+write tier's client satisfies as it stands, so a root hands the client over for
+both, and nothing here imports it.
 """
 
 from __future__ import annotations
@@ -71,8 +69,7 @@ from mitigation.actions import (
 from mitigation.attempt_ledger import AttemptLedger
 from mitigation.attempt_steps import AttemptAnswer, AttemptFor, Course, HandedOver, Reached
 from mitigation.attempting import Attempts
-from mitigation.binding import an_undo_over
-from mitigation.kinds import Performed, arrival_of, performed_as_recorded
+from mitigation.kinds import Performed, arrival_of, performed_as_recorded, undo_change
 from mitigation.ports import (
     Resuming,
     SettleTheRefutation,
@@ -98,10 +95,9 @@ from mitigation.tools import (
     FlagChangesSince,
     MitigationSettings,
     PerformingWrites,
-    ServiceRestarter,
+    PuttingBack,
     fetch_recent_deployments,
     fetch_recent_flag_changes,
-    performing_writes_over,
 )
 from mitigation.trying import (
     ChangeMade,
@@ -135,6 +131,7 @@ __all__ = [
     "PerformingWrites",
     "PinToAcceleratorStrategy",
     "PutBackOwed",
+    "PuttingBack",
     "Reached",
     "Reasons",
     "RestartDependencyStrategy",
@@ -142,7 +139,6 @@ __all__ = [
     "Resuming",
     "RevertFeatureFlag",
     "ScaleOutStrategy",
-    "ServiceRestarter",
     "SettleTheRefutation",
     "StillArgusS",
     "StillWanted",
@@ -154,13 +150,12 @@ __all__ = [
     "Verdict",
     "WatchWhatWasPerformed",
     "WhetherItWasMade",
-    "an_undo_over",
     "arrival_of",
     "fetch_recent_deployments",
     "fetch_recent_flag_changes",
     "performed_as_recorded",
-    "performing_writes_over",
     "propose_action",
+    "undo_change",
     "why_no_mitigation_answers",
     "why_nothing_was_proposed"
 ]

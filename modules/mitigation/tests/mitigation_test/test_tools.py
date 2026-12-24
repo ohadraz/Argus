@@ -1,11 +1,7 @@
-"""What Mitigation asks of the write tier, and the windows it reads its history over.
+"""The windows Mitigation reads its histories over, and what it may be set to.
 
-Whose a flag change was, the flag and deploy histories' windows, and the two
-bundles - the writes and the reads beside them, and what puts a change back.
-Which tier a seam is bound over is the type checker's to hold: the two tiers are
-two classes, and a write bound to the read tier is not there to bind. What a
-bundle can still get wrong is which of the tier's tools a member asks, and that
-is what these say.
+The two histories a round reads - the flags' and the deployments' - are each
+asked for over a window of their own, worked out here, and each leaves a receipt.
 
 What a deployment may set Mitigation's settings to is here too, since they are
 declared in the module under test. Each bound is asked from both sides: a value
@@ -17,10 +13,8 @@ was given.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import Any
-from unittest.mock import MagicMock, Mock, create_autospec
+from unittest.mock import MagicMock, create_autospec
 
 import pytest
 from argus_testkit import (
@@ -41,130 +35,27 @@ from argus_testkit import (
 from core import to_iso
 from core.replay import CallType, Replay, ReplayEntry
 from evidence_contract import ChangeEvent, FlagChange, FlagHistory
-from mcp_transport import McpClient
 from mitigation.tools import (
     DeploymentsBetween,
     FlagChangesSince,
     MitigationSettings,
-    PerformingWrites,
-    PuttingBack,
     fetch_recent_deployments,
     fetch_recent_flag_changes,
-    performing_writes_over,
-    putting_back_over,
 )
-from mitigation_contract import (
-    AcceleratorPinUndo,
-    AutoscalerUndo,
-    DeploymentRef,
-    DeploymentRollbackUndo,
-    FlagUndo,
-    Planned,
-    ReplicaUndo,
-)
-from pydantic import BaseModel, ValidationError
-from write_mcp_client import WriteTier
+from pydantic import ValidationError
 
 from mitigation_test.framework.builders import a_deployment, receipts_nobody_reads
 
 SOME_FLAG = "kukibuki"
 THE_MOMENT_IT_WAS_CLAIMED = datetime(2026, 9, 4, 22, 15, tzinfo=UTC)
-SOME_MOMENT = to_iso(THE_MOMENT_IT_WAS_CLAIMED)
-# When the write tier read the state a plan was worked out from: before the
-# claim, which is the whole of what this moment says.
-SOME_MOMENT_THE_PLAN_WAS_READ = THE_MOMENT_IT_WAS_CLAIMED - timedelta(seconds=2)
 
-OTHERS_CHANGED_FLAG_TOOL = "was_flag_changed_by_others_since"
-SET_FLAG_TOOL = "set_feature_flag"
-ROLL_BACK_TOOL = "roll_back_deployment"
-RESTORE_CONFIGURATION_TOOL = "restore_deployment"
-PIN_TO_ACCELERATOR_TOOL = "pin_to_accelerator"
-RESTORE_ACCELERATOR_PIN_TOOL = "restore_accelerator_pin"
-PLAN_FLAG_TOOL = "plan_flag"
-PLAN_ROLLBACK_TOOL = "plan_rollback"
-PLAN_SCALE_OUT_TOOL = "plan_scale_out"
-PLAN_AUTOSCALER_PIN_TOOL = "plan_autoscaler_pin"
-PLAN_ACCELERATOR_PIN_TOOL = "plan_accelerator_pin"
-FLAG_STILL_ARGUS_S_TOOL = "flag_still_argus_s"
-ROLLBACK_STILL_ARGUS_S_TOOL = "rollback_still_argus_s"
-SCALE_OUT_STILL_ARGUS_S_TOOL = "scale_out_still_argus_s"
-AUTOSCALER_PIN_STILL_ARGUS_S_TOOL = "autoscaler_pin_still_argus_s"
-ACCELERATOR_PIN_STILL_ARGUS_S_TOOL = "accelerator_pin_still_argus_s"
-WHETHER_FLAG_WAS_MADE_TOOL = "whether_flag_was_made"
-WHETHER_ROLLBACK_WAS_MADE_TOOL = "whether_rollback_was_made"
-WHETHER_SCALE_OUT_WAS_MADE_TOOL = "whether_scale_out_was_made"
-WHETHER_AUTOSCALER_PIN_WAS_MADE_TOOL = "whether_autoscaler_pin_was_made"
-WHETHER_ACCELERATOR_PIN_WAS_MADE_TOOL = "whether_accelerator_pin_was_made"
 # The tiers' names for the two histories a round reads its window from - the
 # write tier's flag history and the read tier's deploy history.
 FLAG_HISTORY_TOOL = "get_recent_flag_changes"
 DEPLOY_HISTORY_TOOL = "get_change_events"
 
 SOME_INCIDENT_ID = "3f9b2c71-8e4d-4a06-b5c2-d17e9a0f6b38"
-
-
 SOME_APPLICATION = "io-shop"
-A_ROLLBACK_TO_PUT_BACK = DeploymentRollbackUndo(
-    application=SOME_APPLICATION,
-    was_on=DeploymentRef(id="2", revision="0d8e826225f0de73958a8a8dd3d867b2ae249e72"),
-    rolled_back_to=DeploymentRef(id="1", revision="544cef36a8eaf45c5b030c3d5c21473d8176cef3"),
-    was_reconciling_itself=True
-)
-A_ROLLBACK_PLAN = Planned(descriptor=A_ROLLBACK_TO_PUT_BACK, since=SOME_MOMENT_THE_PLAN_WAS_READ)
-
-SOME_CARD = "Tesla-V100-SXM2-16GB"
-A_PIN_TO_PUT_BACK = AcceleratorPinUndo(
-    application=SOME_APPLICATION,
-    was_pinned_to=None,
-    pinned_to=SOME_CARD,
-    was_reconciling_itself=True
-)
-A_PIN_PLAN = Planned(descriptor=A_PIN_TO_PUT_BACK, since=SOME_MOMENT_THE_PLAN_WAS_READ)
-
-A_FLAG_CHANGE = FlagUndo(flag=SOME_FLAG, was_enabled=False)
-A_FLAG_PLAN = Planned(descriptor=A_FLAG_CHANGE, since=SOME_MOMENT_THE_PLAN_WAS_READ)
-
-
-@pytest.mark.unit
-def test_whether_anybody_else_changed_a_flag_is_asked_of_the_write_tier() -> None:
-    # The provider serves its event log to admin credentials alone, so the
-    # question about it is the write tier's, and it is the one tool asked:
-    # whose each change was is the provider's adapter's to say, never this
-    # side's to work out from the history.
-    Scenario() \
-        .given(
-            write := _a_session_that_answers_with(None)
-        ) \
-        .when(
-            _asking(write, lambda tier: putting_back_over(tier).changed_from_outside(
-                SOME_FLAG, THE_MOMENT_IT_WAS_CLAIMED
-            ))
-        ) \
-        .then(
-            _the_write_tier_was_asked_for(OTHERS_CHANGED_FLAG_TOOL)
-        )
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("answer", [True, False, None],
-                         ids=["yes", "no", "nobody can say"])
-def test_what_the_write_tier_answers_about_a_flag_is_the_answer(*, answer: bool | None) -> None:
-    # The provider's adapter decides each, from who the provider says made each
-    # change; this side carries the answer and adds nothing - least of all a
-    # `False` where the tier said nobody can say. A read that failed is not
-    # answered here: it raises, and the flag's kind says what that comes to.
-    Scenario() \
-        .given(
-            write := _a_session_that_answers_with(answer)
-        ) \
-        .when(
-            lambda: putting_back_over(WriteTier(write)).changed_from_outside(
-                SOME_FLAG, THE_MOMENT_IT_WAS_CLAIMED
-            )
-        ) \
-        .then(
-            _it_answers(expected=answer)
-        )
 
 
 @pytest.mark.unit
@@ -607,210 +498,6 @@ def _one_receipt(receipts: Kept[ReplayEntry], *, tool: str,
     return assertion
 
 
-@pytest.mark.unit
-def test_the_one_write_argus_makes_goes_over_the_write_tier() -> None:
-    # The tier split is enforced by absence: no read server has this tool at
-    # all (spec §12.1, §13), and the read tier's class has no method for it.
-    # Written from the plan the claim carries, and nothing planned again: the
-    # plan was asked for before the claim.
-    Scenario() \
-        .given(
-            write := _a_session_that_remembers_what_it_was_asked()
-        ) \
-        .when(
-            _asking(write,
-                    lambda tier: performing_writes_over(tier).set_state(A_FLAG_PLAN, enabled=True))
-        ) \
-        .then(
-            _the_write_tier_was_asked_for(SET_FLAG_TOOL)
-        )
-
-
-@pytest.mark.unit
-def test_putting_a_flag_back_plans_it_and_writes_the_plan_over_the_write_tier() -> None:
-    # A put-back has no claim to have carried a plan, and the tier writes a flag
-    # only from one - so the way back holds the plan and the write apart, both
-    # over the tier that holds the admin credential the plan's read needs, and
-    # the flag's kind asks the one and then the other.
-    Scenario() \
-        .given(
-            write := _a_session_that_remembers_what_it_was_asked()
-        ) \
-        .when(
-            _asking(write, lambda tier: _the_flag_planned_and_written_back(
-                putting_back_over(tier)))
-        ) \
-        .then(
-            _the_write_tier_was_asked_for(PLAN_FLAG_TOOL, SET_FLAG_TOOL)
-        )
-
-
-def _the_flag_planned_and_written_back(way_back: PuttingBack) -> object:
-    """A flag put back as its kind puts it back: planned, and the plan written."""
-    return way_back.set_state(way_back.plan_flag(SOME_FLAG, enabled=False), enabled=False)
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(("plan", "tool"), [
-    pytest.param(lambda writes: writes.plan_flag(SOME_FLAG, enabled=True), PLAN_FLAG_TOOL,
-                 id="flag"),
-    pytest.param(lambda writes: writes.plan_rollback(SOME_APPLICATION), PLAN_ROLLBACK_TOOL,
-                 id="rollback"),
-    pytest.param(lambda writes: writes.plan_scale_out(SOME_APPLICATION), PLAN_SCALE_OUT_TOOL,
-                 id="scale-out"),
-    pytest.param(lambda writes: writes.plan_autoscaler_pin(SOME_APPLICATION),
-                 PLAN_AUTOSCALER_PIN_TOOL, id="autoscaler-pin"),
-    pytest.param(lambda writes: writes.plan_accelerator_pin(SOME_APPLICATION, SOME_CARD),
-                 PLAN_ACCELERATOR_PIN_TOOL, id="card-pin")
-])
-def test_each_plan_is_asked_of_the_write_tier(
-    plan: Callable[[PerformingWrites], object], tool: str
-) -> None:
-    # A plan is a read, and still the write tier's: it is what that tier's
-    # write compares the estate with, read through the same port the compare
-    # reads through - and a flag's plan needs the admin credential only that
-    # tier holds. Asked of the bundle a walk performs through, so a planner
-    # bound to the wrong tool fails here rather than at the moment a walk is
-    # about to claim an action.
-    Scenario() \
-        .given(
-            write := _a_session_that_remembers_what_it_was_asked()
-        ) \
-        .when(
-            _asking(write, lambda tier: plan(performing_writes_over(tier)))
-        ) \
-        .then(
-            _the_write_tier_was_asked_for(tool)
-        )
-
-
-@pytest.mark.unit
-def test_returning_a_deployment_to_an_earlier_revision_goes_over_the_write_tier() -> None:
-    # The third write, and one no read server has either. Asked of the bundle a
-    # walk performs through, so a roller bound to the wrong tool fails here
-    # rather than at the moment the walk had already decided to roll production
-    # back - with the incident it was mitigating still happening.
-    Scenario() \
-        .given(
-            write := _a_session_that_answers_with(A_ROLLBACK_TO_PUT_BACK)
-        ) \
-        .when(
-            _asking(write, lambda tier: performing_writes_over(tier).roll_back(A_ROLLBACK_PLAN))
-        ) \
-        .then(
-            _the_write_tier_was_asked_for(ROLL_BACK_TOOL)
-        )
-
-
-@pytest.mark.unit
-def test_putting_a_rolled_back_deployment_back_goes_over_the_write_tier() -> None:
-    # Undoing a rollback is its own tool rather than the same call reversed,
-    # which is what separates it from a flag: a flag's undo is `set_state` with
-    # the state the descriptor recorded, and a rollback's undo has two pieces of
-    # prior state and a platform that refuses one order of them.
-    Scenario() \
-        .given(
-            write := _a_session_that_remembers_what_it_was_asked()
-        ) \
-        .when(
-            _asking(write, lambda tier: putting_back_over(tier).restore_deployment(
-                A_ROLLBACK_TO_PUT_BACK
-            ))
-        ) \
-        .then(
-            _the_write_tier_was_asked_for(RESTORE_CONFIGURATION_TOOL)
-        )
-
-
-@pytest.mark.unit
-def test_holding_a_deployment_to_a_card_goes_over_the_write_tier() -> None:
-    # Asked of the bundle a walk performs its actions through, so a pin bound to
-    # the wrong tool fails here rather than at the moment a walk has decided to
-    # move production's pods.
-    Scenario() \
-        .given(
-            write := _a_session_that_answers_with(A_PIN_TO_PUT_BACK)
-        ) \
-        .when(
-            _asking(write, lambda tier: performing_writes_over(tier).pin_to_accelerator(
-                A_PIN_PLAN
-            ))
-        ) \
-        .then(
-            _the_write_tier_was_asked_for(PIN_TO_ACCELERATOR_TOOL)
-        )
-
-
-@pytest.mark.unit
-def test_the_way_back_lets_a_deployment_off_its_card_over_the_write_tier() -> None:
-    # Asked of the bundle an undo puts changes back through, as the pin above is
-    # asked of the one a walk performs through - so a restorer bound to the
-    # wrong tool fails here rather than at the moment a refuted pin or a
-    # withdrawn incident is putting production's pods back.
-    Scenario() \
-        .given(
-            write := _a_session_that_remembers_what_it_was_asked()
-        ) \
-        .when(
-            _asking(write, lambda tier: putting_back_over(tier).restore_accelerator_pin(
-                A_PIN_TO_PUT_BACK
-            ))
-        ) \
-        .then(
-            _the_write_tier_was_asked_for(RESTORE_ACCELERATOR_PIN_TOOL)
-        )
-
-
-def _a_session_that_remembers_what_it_was_asked() -> Mock:
-    """A session that answers nothing and records the question.
-
-    Specced against `McpClient`, the session a `WriteTier` is asked over, so
-    what a bundle's member asks is read off the one call the tier made.
-    """
-    client: Mock = create_autospec(McpClient, instance=True)
-
-    return client
-
-
-def _a_session_that_answers_with(answer: object) -> Mock:
-    """A session that records the question and gives a usable answer.
-
-    The rollback's typed client checks what came back is a record of a
-    deployment being rolled back, and refuses anything else - so a session
-    answering with a bare mock is refused before the tier it was asked over can
-    be read off it. Which is the client doing its job, and not what this test
-    is about.
-    """
-    client: Mock = create_autospec(McpClient, instance=True)
-    client.call.return_value = answer
-
-    return client
-
-
-def _asking(write: Mock, ask: Callable[[WriteTier], object]) -> Callable[[], list[str]]:
-    """Runs one seam over the write tier `write` is the session of, and reports
-    which tools that session was asked for, in the order it was asked."""
-    def step() -> list[str]:
-        ask(WriteTier(write))
-
-        return [asked.args[0] for asked in write.call.call_args_list]
-
-    return step
-
-
-def _the_write_tier_was_asked_for(*tools: str) -> Assertion[list[str]]:
-    def assertion(asked: list[str]) -> bool:
-        if asked != list(tools):
-            raise AssertionError(
-                f"Expected the write tier to be asked for {list(tools)}, "
-                f"got {asked}."
-            )
-
-        return True
-
-    return assertion
-
-
 def _it_asked_from(fetch: MagicMock, moment: str) -> Assertion[object]:
     def assertion(_answer: object) -> bool:
         if fetch.call_args.kwargs != {"since": moment}:
@@ -856,19 +543,6 @@ def _a_provider_reporting(*changes: FlagChange) -> MagicMock:
     fetch.return_value = list(changes)
 
     return fetch
-
-
-def _it_answers(*, expected: bool | None) -> Assertion[bool | None]:
-    """`is` rather than `==`: `None` and `False` are the whole distinction here."""
-    def assertion(answer: object) -> bool:
-        if answer is not expected:
-            raise AssertionError(
-                f"Expected the answer [{expected}], got [{answer}]."
-            )
-
-        return True
-
-    return assertion
 
 
 def _it_returned_only(*expected: FlagChange) -> Assertion[list[FlagChange]]:
@@ -960,128 +634,6 @@ def _it_returned_the_deployments(
         return True
 
     return assertion
-
-
-SOME_COUNT_IT_WAS_RUNNING = 3
-SOME_COUNT_ASKED_FOR = SOME_COUNT_IT_WAS_RUNNING * 2
-SOME_FLOOR_IT_HAD = 2
-SOME_FLOOR_ASKED_FOR = 8
-
-# One change of each undoable kind, as a row records it once it was made.
-A_FLAG_ARGUS_SET = FlagUndo(flag=SOME_FLAG, was_enabled=False,
-                            written_at=SOME_MOMENT_THE_PLAN_WAS_READ)
-A_SCALE_OUT_ARGUS_MADE = ReplicaUndo(application=SOME_APPLICATION,
-                                     was_replicas=SOME_COUNT_IT_WAS_RUNNING,
-                                     replicas_asked_for=SOME_COUNT_ASKED_FOR,
-                                     was_reconciling_itself=True)
-A_PIN_ARGUS_MADE = AutoscalerUndo(application=SOME_APPLICATION,
-                                  was_min_replicas=SOME_FLOOR_IT_HAD,
-                                  min_replicas_asked_for=SOME_FLOOR_ASKED_FOR,
-                                  was_reconciling_itself=True)
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(("ask", "handed", "tool"), [
-    pytest.param(lambda writes: writes.flag_still_argus_s(A_FLAG_PLAN, A_FLAG_ARGUS_SET),
-                 {"planned": A_FLAG_PLAN, "descriptor": A_FLAG_ARGUS_SET},
-                 FLAG_STILL_ARGUS_S_TOOL, id="flag"),
-    pytest.param(lambda writes: writes.rollback_still_argus_s(A_ROLLBACK_TO_PUT_BACK),
-                 {"descriptor": A_ROLLBACK_TO_PUT_BACK}, ROLLBACK_STILL_ARGUS_S_TOOL,
-                 id="rollback"),
-    pytest.param(lambda writes: writes.scale_out_still_argus_s(A_SCALE_OUT_ARGUS_MADE),
-                 {"descriptor": A_SCALE_OUT_ARGUS_MADE}, SCALE_OUT_STILL_ARGUS_S_TOOL,
-                 id="scale-out"),
-    pytest.param(lambda writes: writes.autoscaler_pin_still_argus_s(A_PIN_ARGUS_MADE),
-                 {"descriptor": A_PIN_ARGUS_MADE}, AUTOSCALER_PIN_STILL_ARGUS_S_TOOL,
-                 id="autoscaler-pin"),
-    pytest.param(lambda writes: writes.accelerator_pin_still_argus_s(A_PIN_TO_PUT_BACK),
-                 {"descriptor": A_PIN_TO_PUT_BACK}, ACCELERATOR_PIN_STILL_ARGUS_S_TOOL,
-                 id="card-pin")
-])
-def test_whether_each_change_is_still_argus_s_is_asked_of_the_write_tier(
-    ask: Callable[[PerformingWrites], object], handed: dict[str, BaseModel], tool: str
-) -> None:
-    # A read, and the write tier's, beside the plans: it is the write's own
-    # "made" rule asked without the write, read through the port the write
-    # compares through - and a flag's history needs the admin credential only
-    # that tier holds. Asked of the bundle a walk performs through, so a check
-    # bound to the wrong tool fails here rather than at the moment a resumed
-    # walk is deciding whether to watch a change it did not make. A flag's is
-    # handed the claim's plan beside the change, since its history is read from
-    # the plan's own read, as the write reads it.
-    Scenario() \
-        .given(
-            write := _a_session_that_remembers_what_it_was_asked()
-        ) \
-        .when(
-            _asking(write, lambda tier: ask(performing_writes_over(tier)))
-        ) \
-        .then(all_of(
-            _the_write_tier_was_asked_for(tool),
-            _the_write_tier_was_handed(write, handed)
-        ))
-
-
-def _the_write_tier_was_handed(write: Mock,
-                               handed: dict[str, BaseModel]) -> Assertion[list[str]]:
-    """The one question the write tier was asked named each of `handed` under
-    its keyword - the change as the row records it, or the plan the claim
-    carries, or both - in the JSON form a tool's arguments travel in."""
-    def assertion(dont_care_asked: list[str]) -> bool:
-        expected = {keyword: value.model_dump(mode="json") for keyword, value in handed.items()}
-        asked = [{keyword: question.kwargs.get(keyword) for keyword in handed}
-                 for question in write.call.call_args_list]
-
-        if asked != [expected]:
-            raise AssertionError(
-                f"Expected the write tier to be handed {expected} once, got {asked}."
-            )
-
-        return True
-
-    return assertion
-
-
-# The plans a claim carries for the two kinds the plans above leave out.
-A_SCALE_OUT_PLAN = Planned(descriptor=A_SCALE_OUT_ARGUS_MADE, since=SOME_MOMENT_THE_PLAN_WAS_READ)
-AN_AUTOSCALER_PIN_PLAN = Planned(descriptor=A_PIN_ARGUS_MADE,
-                                 since=SOME_MOMENT_THE_PLAN_WAS_READ)
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(("ask", "planned", "tool"), [
-    pytest.param(lambda writes: writes.whether_flag_was_made(A_FLAG_PLAN), A_FLAG_PLAN,
-                 WHETHER_FLAG_WAS_MADE_TOOL, id="flag"),
-    pytest.param(lambda writes: writes.whether_rollback_was_made(A_ROLLBACK_PLAN),
-                 A_ROLLBACK_PLAN, WHETHER_ROLLBACK_WAS_MADE_TOOL, id="rollback"),
-    pytest.param(lambda writes: writes.whether_scale_out_was_made(A_SCALE_OUT_PLAN),
-                 A_SCALE_OUT_PLAN, WHETHER_SCALE_OUT_WAS_MADE_TOOL, id="scale-out"),
-    pytest.param(lambda writes: writes.whether_autoscaler_pin_was_made(AN_AUTOSCALER_PIN_PLAN),
-                 AN_AUTOSCALER_PIN_PLAN, WHETHER_AUTOSCALER_PIN_WAS_MADE_TOOL,
-                 id="autoscaler-pin"),
-    pytest.param(lambda writes: writes.whether_accelerator_pin_was_made(A_PIN_PLAN),
-                 A_PIN_PLAN, WHETHER_ACCELERATOR_PIN_WAS_MADE_TOOL, id="card-pin")
-])
-def test_whether_each_claim_s_change_was_made_is_asked_of_the_write_tier(
-    ask: Callable[[PerformingWrites], object], planned: Planned[Any], tool: str
-) -> None:
-    # The write's own rule on the claim's plan, asked without the write: a read,
-    # and the write tier's for the plans' reason - what it compares is what the
-    # write compares, through the same port. Asked of the bundle a walk performs
-    # through, with the plan the claim carries, so a read bound to the wrong
-    # tool, or handed anything but the plan, fails here rather than at the
-    # moment a resumed walk is deciding whether to act again.
-    Scenario() \
-        .given(
-            write := _a_session_that_remembers_what_it_was_asked()
-        ) \
-        .when(
-            _asking(write, lambda tier: ask(performing_writes_over(tier)))
-        ) \
-        .then(all_of(
-            _the_write_tier_was_asked_for(tool),
-            _the_write_tier_was_handed(write, {"planned": planned})
-        ))
 
 
 # Each bound as `MitigationSettings` declares it, mirrored rather than read off

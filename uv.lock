@@ -1505,7 +1505,6 @@ dependencies = [
     { name = "argus-investigation-contract" },
     { name = "argus-mcp-transport" },
     { name = "argus-mitigation-contract" },
-    { name = "argus-write-mcp-client" },
 ]
 
 [package.dev-dependencies]
@@ -1522,7 +1521,6 @@ requires-dist = [
     { name = "argus-investigation-contract", editable = "modules/investigation_contract" },
     { name = "argus-mcp-transport", editable = "modules/mcp_transport" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
-    { name = "argus-write-mcp-client", editable = "modules/write_mcp_client" },
 ]
 
 [package.metadata.requires-dev]

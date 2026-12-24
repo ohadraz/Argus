@@ -3,8 +3,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from functools import partial
+from typing import Any
 from unittest.mock import MagicMock, create_autospec
 
+import pytest
 from core import to_iso_minute
 from core.replay import Recorder, Replay
 from evidence_contract import ChangeEvent, ChangeKind, FlagChange, MetricBucket
@@ -12,47 +14,19 @@ from investigation_contract import FailureMode, Hypothesis
 from mitigation import Action, RevertFeatureFlag, StillWanted, UndoAttempt
 from mitigation.autonomy import Admitted, admit
 from mitigation.kinds import undo_change
-from mitigation.tools import (
-    AcceleratorPinner,
-    AcceleratorPinPlanner,
-    AcceleratorPinRestorer,
-    AcceleratorPinStillArgusS,
-    AutoscalerPinner,
-    AutoscalerPinPlanner,
-    AutoscalerPinStillArgusS,
-    AutoscalingRestorer,
-    CacheEntryDiscarder,
-    CapacityRestorer,
-    ChangedFromOutside,
-    DeploymentRestorer,
-    DeploymentRoller,
-    DeploymentScaler,
-    FlagPlanner,
-    FlagStillArgusS,
-    MetricsFetcher,
-    PerformingWrites,
-    PlannedFlagSetter,
-    PuttingBack,
-    RollbackPlanner,
-    RollbackStillArgusS,
-    ScaleOutPlanner,
-    ScaleOutStillArgusS,
-    ServiceRestarter,
-    WhetherAFlagWasMade,
-    WhetherAnAcceleratorPinWasMade,
-    WhetherAnAutoscalerPinWasMade,
-    WhetherARollbackWasMade,
-    WhetherAScaleOutWasMade,
-)
+from mitigation.tools import MetricsFetcher, PerformingWrites, PuttingBack
 from mitigation.trying import UndoChange
 from mitigation_contract import (
+    FLAG_CHANGES,
     CacheEntriesDiscarded,
     FlagUndo,
+    OnAFlag,
     Planned,
     Refusal,
     RestartService,
     Undone,
 )
+from mitigation_contract import ChangeKind as KindsRow
 
 DONT_CARE_FLAG = "dont-care-flag"
 DONT_CARE_INCIDENT_ID = "3f0c6a8e-6f1e-4a9a-8c3d-2b7f9d1e5a44"
@@ -89,6 +63,10 @@ CALM_P99_MS = 350
 # and a climb that has to be argued about is a different test from this one.
 CALM_MEMORY_BYTES = 440 * 1024**2
 LEAKING_MEMORY_BYTES = CALM_MEMORY_BYTES * 3
+
+# What the write tier says of a flag asked about from a moment on: somebody but
+# Argus changed it, nobody did, or - `None` - nobody can say.
+type WhetherOthersChangedIt = Callable[[str, datetime], bool | None]
 
 
 def an_undo_descriptor_for(flag: str,
@@ -458,7 +436,7 @@ def nobody_wanted_it_before_it_was_taken() -> StillWanted:
     return still_wanted
 
 
-def nobody_changed_it() -> ChangedFromOutside:
+def nobody_changed_it() -> WhetherOthersChangedIt:
     """The provider's record shows nothing after Argus's own write."""
     def changed_from_outside(_flag: str, _since: datetime) -> bool | None:
         return False
@@ -466,7 +444,7 @@ def nobody_changed_it() -> ChangedFromOutside:
     return changed_from_outside
 
 
-def somebody_changed_it() -> ChangedFromOutside:
+def somebody_changed_it() -> WhetherOthersChangedIt:
     """Somebody other than Argus is recorded as having changed the flag since.
 
     What the flag currently reads is deliberately not part of this: it may well
@@ -479,7 +457,7 @@ def somebody_changed_it() -> ChangedFromOutside:
     return changed_from_outside
 
 
-def nobody_can_say() -> ChangedFromOutside:
+def nobody_can_say() -> WhetherOthersChangedIt:
     """The provider could not be asked, so neither answer is available."""
     def changed_from_outside(_flag: str, _since: datetime) -> bool | None:
         return None
@@ -487,209 +465,103 @@ def nobody_can_say() -> ChangedFromOutside:
     return changed_from_outside
 
 
-def a_restorer_nobody_calls() -> MagicMock:
-    """The way back from a rollback, wired but not exercised.
+def the_writes(**calls: Callable[..., Any]) -> MagicMock:
+    """The write tier as what performs a mitigation, each call named answered by
+    the stand-in handed over for it.
 
-    Required for the same reason the roller is: an agent that could be built
-    without a way to undo an action it may take is an agent that finds out at
-    the worst moment - when a refuted change is waiting to be put back.
+    The port itself autospecced, so a call it does not have cannot be named and
+    one asked with the wrong number of things fails. What is not named here is a
+    spy nobody wired. The calls every kind shares are told apart by the kind's row
+    they are asked with, so a stand-in for one is built for a row
+    (`a_call_answering`), and refuses to be asked through any other: a case that
+    quietly performed the wrong kind of action fails on that call.
     """
-    restore: MagicMock = create_autospec(DeploymentRestorer, instance=True)
-
-    return restore
+    return _asked_through(create_autospec(PerformingWrites, instance=True), calls)
 
 
-def a_capacity_restorer_nobody_calls() -> MagicMock:
-    """The way back from a scale-out, wired but not exercised.
+def the_way_back(**calls: Callable[..., Any]) -> MagicMock:
+    """The write tier as what puts a change back: `the_writes`, for the other
+    moment.
 
-    Required for the reason the deployment restorer is: an undo that could be
-    built without a way back from every kind of change Argus makes is one that
-    finds out at the worst moment, with a refuted change waiting to be put back.
+    Two calls answer though nobody named them, each a question rather than a
+    write. `was_flag_changed_by_others_since`: a spy's answer is a truthy mock,
+    which reads as somebody having changed the flag. Unnamed, it answers that
+    nobody did - the one answer under which a flag's undo goes on to write, so a
+    case about that write need not name the question it is not about. And `plan`,
+    whose plan the write is handed: unnamed, it plans the flag it is asked about
+    (`a_flag_planner`), so a case about the write reads the flag it wrote off the
+    plan it was handed.
     """
-    restore: MagicMock = create_autospec(CapacityRestorer, instance=True)
+    answered_though_nobody_named_them: dict[str, Callable[..., Any]] = {
+        "plan": a_flag_planner(),
+        "was_flag_changed_by_others_since": nobody_changed_it()
+    }
 
-    return restore
-
-
-def an_autoscaling_restorer_nobody_calls() -> MagicMock:
-    """The way back from a pin, wired but not exercised.
-
-    Required for the reason the capacity restorer is: an undo that could be built
-    without a way back from every kind of change Argus makes is one that finds out
-    at the worst moment, with a refuted change waiting to be put back.
-    """
-    restore: MagicMock = create_autospec(AutoscalingRestorer, instance=True)
-
-    return restore
+    return _asked_through(create_autospec(PuttingBack, instance=True),
+                          answered_though_nobody_named_them | calls)
 
 
-def an_accelerator_pin_restorer_nobody_calls() -> MagicMock:
-    """The way back from a pin to a card, wired but not exercised.
+def _asked_through(tier: MagicMock, calls: dict[str, Callable[..., Any]]) -> MagicMock:
+    for name, answered_by in calls.items():
+        if not hasattr(tier, name):
+            raise AssertionError(f"Expected one of the tier's calls, got [{name}].")
 
-    Required for the reason the autoscaling restorer is: an undo that could be
-    built without a way back from every kind of change Argus makes is one that
-    finds out at the worst moment, with a refuted change waiting to be put back.
-    """
-    restore: MagicMock = create_autospec(AcceleratorPinRestorer, instance=True)
+        setattr(tier, name, answered_by)
 
-    return restore
+    return tier
 
 
-def the_writes(set_state: PlannedFlagSetter | None = None,
-               restart: ServiceRestarter | None = None,
-               roll_back: DeploymentRoller | None = None,
-               scale_out: DeploymentScaler | None = None,
-               pin: AutoscalerPinner | None = None,
-               discard: CacheEntryDiscarder | None = None,
-               pin_to_accelerator: AcceleratorPinner | None = None,
-               plan_flag: FlagPlanner | None = None,
-               plan_rollback: RollbackPlanner | None = None,
-               plan_scale_out: ScaleOutPlanner | None = None,
-               plan_autoscaler_pin: AutoscalerPinPlanner | None = None,
-               plan_accelerator_pin: AcceleratorPinPlanner | None = None,
-               flag_still_argus_s: FlagStillArgusS | None = None,
-               rollback_still_argus_s: RollbackStillArgusS | None = None,
-               scale_out_still_argus_s: ScaleOutStillArgusS | None = None,
-               autoscaler_pin_still_argus_s: AutoscalerPinStillArgusS | None = None,
-               accelerator_pin_still_argus_s: AcceleratorPinStillArgusS | None = None,
-               whether_flag_was_made: WhetherAFlagWasMade | None = None,
-               whether_rollback_was_made: WhetherARollbackWasMade | None = None,
-               whether_scale_out_was_made: WhetherAScaleOutWasMade | None = None,
-               whether_autoscaler_pin_was_made: WhetherAnAutoscalerPinWasMade | None = None,
-               whether_accelerator_pin_was_made: WhetherAnAcceleratorPinWasMade | None = None
-               ) -> PerformingWrites:
-    """The writes that perform a mitigation, and the plans each undoable one is
-    written from, with stand-ins for the unnamed ones.
+def a_call_answering(its: KindsRow[Any, Any], answer: object) -> MagicMock:
+    """One of the write tier's calls over a kind's row, answering `answer` for the
+    kind whose row is `its`."""
+    def answering(asked_through: KindsRow[Any, Any], dont_care_handed: object, /) -> object:
+        _refuse_another_kind_s(asked_through, its)
 
-    Every member is required of the real bundle, because an agent that could be
-    built without a way to do one of the things it may do is one that finds out at
-    the worst moment. A case about one kind of action still has to supply the other
-    four, and naming them at every call site said nothing about the case - so what
-    is not named here is a spy nobody calls, and a case that quietly performed the
-    wrong kind of action fails on a call to a mock it never wired.
+        return answer
 
-    The planners are here rather than in a bundle of their own because a plan is
-    asked of the tier that writes from it: it is what that write compares the
-    estate with, read through the same port the compare reads through. The
-    reads of whether a claim's change was made, and of whether a change made is
-    still Argus's, are here for the same reason: each is its write's own "made"
-    rule, asked without the write.
-    """
-    return PerformingWrites(
-        set_state=set_state if set_state is not None else create_autospec(
-            PlannedFlagSetter, instance=True
-        ),
-        restart=restart if restart is not None else create_autospec(
-            ServiceRestarter, instance=True
-        ),
-        roll_back=roll_back if roll_back is not None else create_autospec(
-            DeploymentRoller, instance=True
-        ),
-        scale_out=scale_out if scale_out is not None else create_autospec(
-            DeploymentScaler, instance=True
-        ),
-        pin=pin if pin is not None else create_autospec(
-            AutoscalerPinner, instance=True
-        ),
-        discard=discard if discard is not None else create_autospec(
-            CacheEntryDiscarder, instance=True
-        ),
-        pin_to_accelerator=pin_to_accelerator if pin_to_accelerator is not None
-        else create_autospec(AcceleratorPinner, instance=True),
-        plan_flag=plan_flag if plan_flag is not None else create_autospec(
-            FlagPlanner, instance=True
-        ),
-        plan_rollback=plan_rollback if plan_rollback is not None else create_autospec(
-            RollbackPlanner, instance=True
-        ),
-        plan_scale_out=plan_scale_out if plan_scale_out is not None else create_autospec(
-            ScaleOutPlanner, instance=True
-        ),
-        plan_autoscaler_pin=plan_autoscaler_pin if plan_autoscaler_pin is not None
-        else create_autospec(AutoscalerPinPlanner, instance=True),
-        plan_accelerator_pin=plan_accelerator_pin if plan_accelerator_pin is not None
-        else create_autospec(AcceleratorPinPlanner, instance=True),
-        flag_still_argus_s=flag_still_argus_s if flag_still_argus_s is not None
-        else create_autospec(FlagStillArgusS, instance=True),
-        rollback_still_argus_s=rollback_still_argus_s if rollback_still_argus_s is not None
-        else create_autospec(RollbackStillArgusS, instance=True),
-        scale_out_still_argus_s=scale_out_still_argus_s if scale_out_still_argus_s is not None
-        else create_autospec(ScaleOutStillArgusS, instance=True),
-        autoscaler_pin_still_argus_s=autoscaler_pin_still_argus_s
-        if autoscaler_pin_still_argus_s is not None
-        else create_autospec(AutoscalerPinStillArgusS, instance=True),
-        accelerator_pin_still_argus_s=accelerator_pin_still_argus_s
-        if accelerator_pin_still_argus_s is not None
-        else create_autospec(AcceleratorPinStillArgusS, instance=True),
-        whether_flag_was_made=whether_flag_was_made if whether_flag_was_made is not None
-        else create_autospec(WhetherAFlagWasMade, instance=True),
-        whether_rollback_was_made=whether_rollback_was_made
-        if whether_rollback_was_made is not None
-        else create_autospec(WhetherARollbackWasMade, instance=True),
-        whether_scale_out_was_made=whether_scale_out_was_made
-        if whether_scale_out_was_made is not None
-        else create_autospec(WhetherAScaleOutWasMade, instance=True),
-        whether_autoscaler_pin_was_made=whether_autoscaler_pin_was_made
-        if whether_autoscaler_pin_was_made is not None
-        else create_autospec(WhetherAnAutoscalerPinWasMade, instance=True),
-        whether_accelerator_pin_was_made=whether_accelerator_pin_was_made
-        if whether_accelerator_pin_was_made is not None
-        else create_autospec(WhetherAnAcceleratorPinWasMade, instance=True)
-    )
+    return _a_call_over_a_row(answering)
 
 
-def the_way_back(set_state: PlannedFlagSetter | None = None,
-                 restore_deployment: DeploymentRestorer | None = None,
-                 restore_capacity: CapacityRestorer | None = None,
-                 restore_autoscaling: AutoscalingRestorer | None = None,
-                 restore_accelerator_pin: AcceleratorPinRestorer | None = None,
-                 changed_from_outside: ChangedFromOutside | None = None,
-                 plan_flag: FlagPlanner | None = None) -> PuttingBack:
-    """What puts a change back, with stand-ins for the unnamed parts.
+def a_call_raising(its: KindsRow[Any, Any], failure: BaseException) -> MagicMock:
+    """One of the write tier's calls over a kind's row, raising `failure` for the
+    kind whose row is `its`."""
+    def raising(asked_through: KindsRow[Any, Any], dont_care_handed: object, /) -> object:
+        _refuse_another_kind_s(asked_through, its)
 
-    `the_writes`, for the other moment: every member is required of the real
-    bundle, and a case about one kind of change still has to supply the rest -
-    so what is not named here is a spy nobody calls, and a case that quietly put
-    back the wrong kind of change fails on a call to a mock it never wired.
+        raise failure
 
-    Two exceptions, each a question rather than a write that has to answer
-    something. `changed_from_outside`: a spy's answer is a truthy mock, which
-    reads as somebody having changed the flag. Unnamed, it answers that nobody
-    did - the one answer under which a flag's undo goes on to write, so a case
-    about that write need not name the question it is not about. And
-    `plan_flag`, whose plan the write is handed: unnamed, it plans the flag it
-    is asked about (`a_flag_planner`), so a case about the write reads the flag
-    it wrote off the plan it was handed.
-    """
-    return PuttingBack(
-        plan_flag=plan_flag if plan_flag is not None else a_flag_planner(),
-        set_state=set_state if set_state is not None else create_autospec(
-            PlannedFlagSetter, instance=True
-        ),
-        restore_deployment=restore_deployment if restore_deployment is not None
-        else a_restorer_nobody_calls(),
-        restore_capacity=restore_capacity if restore_capacity is not None
-        else a_capacity_restorer_nobody_calls(),
-        restore_autoscaling=restore_autoscaling if restore_autoscaling is not None
-        else an_autoscaling_restorer_nobody_calls(),
-        restore_accelerator_pin=restore_accelerator_pin
-        if restore_accelerator_pin is not None
-        else an_accelerator_pin_restorer_nobody_calls(),
-        changed_from_outside=changed_from_outside if changed_from_outside is not None
-        else nobody_changed_it()
-    )
+    return _a_call_over_a_row(raising)
+
+
+def _a_call_over_a_row(asked: Callable[..., object]) -> MagicMock:
+    """A stand-in for any of the calls handed a kind's row and one thing beside
+    it: they are asked alike, so one of them is the spec for all."""
+    call: MagicMock = create_autospec(PuttingBack, instance=True).make
+    call.side_effect = asked
+
+    return call
+
+
+def _refuse_another_kind_s(asked_through: KindsRow[Any, Any],
+                           its: KindsRow[Any, Any]) -> None:
+    """Fails the case itself rather than raising to whoever asked: an undo reads
+    whatever a call of the tier's raises as a put-back that failed."""
+    if asked_through is not its:
+        pytest.fail(
+            f"Expected the tier asked through the row of [{its.make.name}], got the row of "
+            f"[{asked_through.make.name}]."
+        )
 
 
 def a_flag_planner() -> MagicMock:
     """The write tier planning whichever flag it is asked to put in a state: the
     flag held in the other state, read at `PLANNED_AT`."""
-    def planning(flag: str, /, *, enabled: bool) -> Planned[FlagUndo]:
-        return a_plan_of(FlagUndo(flag=flag, was_enabled=not enabled))
+    def planning(its: KindsRow[Any, Any], asked: OnAFlag, /) -> Planned[FlagUndo]:
+        _refuse_another_kind_s(its, FLAG_CHANGES)
 
-    planner: MagicMock = create_autospec(FlagPlanner, instance=True)
-    planner.side_effect = planning
+        return a_plan_of(FlagUndo(flag=asked.flag, was_enabled=not asked.enabled))
 
-    return planner
+    return _a_call_over_a_row(planning)
 
 
 def a_discard_removing(entries: int) -> MagicMock:
@@ -700,7 +572,7 @@ def a_discard_removing(entries: int) -> MagicMock:
     number of keys asked for would make every discard look complete, including
     the one that removed nothing.
     """
-    discarding: MagicMock = create_autospec(CacheEntryDiscarder, instance=True)
+    discarding: MagicMock = create_autospec(PerformingWrites, instance=True).discard_cache_entries
     discarding.return_value = CacheEntriesDiscarded(discarded=entries)
 
     return discarding
@@ -744,8 +616,8 @@ def an_undo_that_put_it_back(subject: str = DONT_CARE_FLAG) -> MagicMock:
 
 
 def an_undo_putting_flags_back(
-    set_state: PlannedFlagSetter,
-    changed_from_outside: ChangedFromOutside
+    set_state: MagicMock,
+    changed_from_outside: WhetherOthersChangedIt
 ) -> UndoChange:
     """The undo a flag's case needs: the real one, over the setter under test.
 
@@ -754,11 +626,11 @@ def an_undo_putting_flags_back(
     back and one somebody changed is left as found. A stand-in would assert only
     that something was called.
 
-    The restorers are spies: no flag case reaches a deployment.
+    The deployment platform's put-back is a spy: no flag case reaches one.
     """
     return partial(
         undo_change,
         putting_back=the_way_back(
-            set_state=set_state, changed_from_outside=changed_from_outside
+            make=set_state, was_flag_changed_by_others_since=changed_from_outside
         )
     )

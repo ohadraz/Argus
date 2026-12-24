@@ -82,7 +82,11 @@ from mitigation_contract.change_refusal import (
     with_what_it_left,
 )
 from mitigation_contract.changes import (
+    ACCELERATOR_PINS,
+    AUTOSCALER_PINS,
     FLAG_CHANGES,
+    ROLLBACKS,
+    SCALE_OUTS,
     THE_CHANGE_KINDS,
     ChangeKind,
     ChangeTool,
@@ -131,6 +135,7 @@ from mitigation_contract.undo_descriptor import (
     DeploymentRef,
     DeploymentRollbackUndo,
     FlagUndo,
+    PlatformUndo,
     ReplicaUndo,
     UndoDescriptor,
     parse_undo_descriptor,
@@ -140,6 +145,8 @@ from mitigation_contract.undone import (
 )
 
 __all__ = [
+    "ACCELERATOR_PINS",
+    "AUTOSCALER_PINS",
     "CACHE",
     "DEPLOYMENT_PLATFORM",
     "DISCARD_CACHE_ENTRIES",
@@ -149,8 +156,10 @@ __all__ = [
     "PIN_TO_ACCELERATOR",
     "RESTART_SERVICE",
     "REVERT_FEATURE_FLAG",
+    "ROLLBACKS",
     "ROLL_BACK_DEPLOYMENT",
     "SCALE_OUT",
+    "SCALE_OUTS",
     "THE_CHANGE_KINDS",
     "AcceleratorPinRestored",
     "AcceleratorPinUndo",
@@ -195,6 +204,7 @@ __all__ = [
     "Planned",
     "Platform",
     "PlatformChangeKind",
+    "PlatformUndo",
     "PutBack",
     "ReadTool",
     "Refusal",

@@ -60,11 +60,10 @@ from mitigation import (
     MitigationSettings,
     Mitigator,
     Resuming,
-    an_undo_over,
     arrival_of,
     fetch_recent_deployments,
     fetch_recent_flag_changes,
-    performing_writes_over,
+    undo_change,
 )
 from mitigation.autonomy import admit
 from narration import ArgusAddressSettings
@@ -551,14 +550,17 @@ def _the_mitigation(connections: Connections,
         arrivals=lambda action, /, *, replay: arrival_of(
             action, rollouts=read.get_rollout_progress, replay=replay
         ),
-        # Every write that performs a mitigation, the plans they are written
-        # from and the reads a resumed walk asks, over the one tier they all use:
-        # the plan and the write it is handed back to are one collaboration, and
-        # the tier that compares is the tier that is asked.
-        writes=performing_writes_over(write),
-        # The agent's own binding rather than one assembled here, because the
-        # worker wants the same one for a withdrawal.
-        undo=an_undo_over(write),
+        # The tier itself, which every write that performs a mitigation, the plans
+        # they are written from and the reads a resumed walk asks are all calls
+        # of: the plan and the write it is handed back to are one collaboration,
+        # and the tier that compares is the tier that is asked.
+        writes=write,
+        # Over the whole tier too, as the worker's undo for a withdrawal is: every
+        # kind of change is put back through it, on paths a green suite does not
+        # exercise. A lambda, whose call mypy checks whole.
+        undo=lambda descriptor, /, *, replay: undo_change(
+            descriptor, putting_back=write, replay=replay
+        ),
         publisher=publisher
     )
 

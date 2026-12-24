@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Final, Protocol
@@ -18,26 +17,21 @@ from evidence_contract import (
     RolloutProgress,
 )
 from mitigation_contract import (
-    AcceleratorPinRestored,
-    AcceleratorPinUndo,
     Action,
-    AutoscalerUndo,
-    AutoscalingRestored,
     CacheEntriesDiscarded,
-    CapacityRestored,
     ChangeFound,
-    DeploymentRestored,
-    DeploymentRollbackUndo,
+    ChangeKind,
     FlagUndo,
     Made,
     NotMade,
     Planned,
-    ReplicaUndo,
+    PlatformChangeKind,
+    PlatformUndo,
+    PutBack,
     RestartedService,
     UndoDescriptor,
 )
-from pydantic import Field
-from write_mcp_client import WriteTier
+from pydantic import BaseModel, Field
 
 # The tiers' names for the two histories a round reads its window from: the
 # write tier's flag history and the read tier's deploy history. Here beside the
@@ -136,12 +130,14 @@ class DeploymentsBetween(Protocol):
                  window_start: str,
                  window_end: str,
                  excluding_argus_s_own: bool) -> list[ChangeEvent]: ...
+
+
 # The service's own account of itself, and the ways to change what it does.
 # `Protocol` rather than a `Callable` alias throughout, because a test stands
-# each in with `create_autospec`. A composition root binds each to the tier's
-# own method for it - `ReadTier.get_alert_rule` satisfies `RuleReader`,
-# `WriteTier.plan_rollback` satisfies `RollbackPlanner` - so nothing sits
-# between the two to re-spell the call.
+# each in with `create_autospec`. A composition root binds each read to the
+# tier's own method for it - `ReadTier.get_alert_rule` satisfies `RuleReader` -
+# and hands over the write tier itself, which is a `PerformingWrites` and a
+# `PuttingBack` as it stands, so nothing sits between the two to re-spell a call.
 
 
 class MetricsFetcher(Protocol):
@@ -174,400 +170,166 @@ class RuleReader(Protocol):
     def __call__(self, rule: str, /) -> AlertRuleStanding: ...
 
 
-class FlagPlanner(Protocol):
-    """Working out a flag change before it is claimed: the state the provider
-    holds the flag in, and the provider's own time for that read.
+class PlansAndMakes(Protocol):
+    """A change planned, and made from its plan: what performing an action asks,
+    and what putting a flag back asks alike.
 
-    The flag and the state asked for, and nothing else - which state the flag
-    is in is the tier's to read, through the admin credential only it holds. A
-    read: it changes nothing, and refuses as spent a flag already as asked.
+    Each call takes the kind's row first, `its`, and the row carries the types:
+    what the plan is asked for with, and the record the plan, the write and the
+    way back all hold. So a plan of one kind handed to another's write, or a pin
+    to a card asked for with no card, is a type error.
     """
 
-    def __call__(self, flag: str, /, *, enabled: bool) -> Planned[FlagUndo]: ...
-
-
-class PlannedFlagSetter(Protocol):
-    """The first of the writes: setting the planned flag to a state.
-
-    Handed the plan the claim carries rather than the flag's name, because the
-    write compares the provider's history since the plan's read with it before
-    it changes anything, and a write handed the name alone would have nothing to
-    compare with. Refuses where somebody else has changed the flag since.
-    """
-
-    def __call__(self, planned: Planned[FlagUndo], /, *, enabled: bool) -> UndoDescriptor: ...
-
-
-class RollbackPlanner(Protocol):
-    """Working out a rollback before it is claimed: the entry the deployment is
-    on, the one it would go back to, and whether the platform reconciles it
-    itself, dated by the platform's clock.
-
-    The application, and nothing else, for the reason `DeploymentRoller` once
-    took nothing else: which entry to return to is the platform's history to
-    resolve, and nothing above this port holds it.
-    """
-
-    def __call__(self, application: str, /) -> Planned[DeploymentRollbackUndo]: ...
-
-
-class ScaleOutPlanner(Protocol):
-    """Working out a scale-out before it is claimed: the count running, the count
-    it would be given, and whether the platform reconciles it itself.
-
-    No count goes with it: what to scale to is the tier's to resolve from what
-    is running, and a figure named here would be this layer asserting a fact
-    about live state it cannot read. Refuses as spent a deployment already as
-    large as Argus may make it.
-    """
-
-    def __call__(self, application: str, /) -> Planned[ReplicaUndo]: ...
-
-
-class AutoscalerPinPlanner(Protocol):
-    """Working out an autoscaler pin before it is claimed: the floor it has, the
-    floor it would be raised to, and whether the platform reconciles it itself.
-
-    The application alone, for `ScaleOutPlanner`'s reason: the floor is worked
-    out from the autoscaler's own ceiling, which only the tier reads.
-    """
-
-    def __call__(self, application: str, /) -> Planned[AutoscalerUndo]: ...
-
-
-class AcceleratorPinPlanner(Protocol):
-    """Working out a pin to a card before it is claimed: the card the pods are
-    held to now, the card they would be held to, and whether the platform
-    reconciles the application itself.
-
-    The application and the card. Which card is worked out from where the
-    replicas started before the onset, a reading the tier never saw - so the
-    tier is told it here, once, and the write holds the pods to the card the
-    claim recorded.
-    """
-
-    def __call__(self, application: str, accelerator: str, /) -> Planned[AcceleratorPinUndo]: ...
-
-
-class ServiceRestarter(Protocol):
-    """The tier's other write: bringing a service back under a new process.
-
-    It answers with what came up rather than with nothing, because a restart
-    that was accepted and never happened is indistinguishable from the symptoms
-    alone. No undo descriptor, and no room for one - there is nothing a restart
-    leaves behind for anybody to put back.
-    """
-
-    def __call__(self, service: str, /) -> RestartedService: ...
-
-
-class DeploymentRoller(Protocol):
-    """The tier's third write: returning a deployment to a revision it already
-    ran.
-
-    The plan, and nothing else. Which entry to return to was the platform's to
-    resolve when the rollback was planned - nothing above this port holds a
-    deployment history to choose from, and a commit Argus found in a diff is not
-    necessarily a revision this application ever ran - and the write returns to
-    the entry the claim recorded rather than working it out again from a
-    history that may have moved since.
-
-    It answers with the descriptor recording what it changed, and the
-    descriptor records *two* things: the platform refuses a rollback while it
-    is reconciling the application itself, so suspending that is part of
-    performing this rather than a separate concern - and an undo that restored
-    only the revision would leave the deployment silently receiving nothing
-    anybody ships to it.
-    """
-
-    def __call__(self,
-                 planned: Planned[DeploymentRollbackUndo], /) -> DeploymentRollbackUndo: ...
-
-
-class DeploymentScaler(Protocol):
-    """The tier's fourth write: giving a deployment more replicas than it has.
-
-    The plan, and nothing else. How many was the tier's to resolve when it
-    planned - it read what was running and doubled it - and the write bounds the
-    result by a ceiling of its own, because a target count is meaningless without
-    the count it replaces and nothing above the port can read that.
-
-    It answers with the descriptor recording what it changed, and the descriptor
-    records *two* things for the reason a rollback's does: a platform reconciling
-    the application itself puts a live replica count straight back, so suspending
-    that is part of performing this rather than a separate concern. The count it
-    records is the one the write found, which an autoscaler may have moved since
-    the plan.
-    """
-
-    def __call__(self, planned: Planned[ReplicaUndo], /) -> ReplicaUndo: ...
-
-
-class CapacityRestorer(Protocol):
-    """Putting a scaled-out deployment back to the size Argus found it at.
-
-    Both of the things the scale-out changed, and it answers with which of them
-    it managed rather than with nothing - for the reason the deployment restorer
-    below does: a restore that half-succeeded is not a restore, and the caller has
-    to be able to say which half is still changed.
-    """
-
-    def __call__(self, descriptor: ReplicaUndo, /) -> CapacityRestored: ...
-
-
-class AutoscalerPinner(Protocol):
-    """Stopping a deployment's autoscaler moving its replica count about.
-
-    The plan, and nothing else. How high the floor goes was the tier's to
-    resolve when it planned - it read the autoscaler's own ceiling and raised the
-    floor to meet it, bounded by a ceiling of its own - because a floor is
-    meaningless without the ceiling it is raised to, and because that ceiling is
-    a bound somebody declared for the deployment rather than a figure an agent
-    may assert.
-
-    It answers with the descriptor recording what it changed, and the descriptor
-    records *two* things for the reason a scale-out's does: a platform reconciling
-    the application itself re-applies the autoscaler the repository declares, floor
-    included, so suspending that is part of performing this rather than a separate
-    concern.
-    """
-
-    def __call__(self, planned: Planned[AutoscalerUndo], /) -> AutoscalerUndo: ...
-
-
-class CacheEntryDiscarder(Protocol):
-    """Throwing away the copies a check found disagreeing with their records.
-
-    The keys and nothing else. They are addresses rather than descriptions, and
-    they come from the evidence that named them: a key's format belongs to
-    whoever wrote the store, so nothing above this composes one, and a parameter
-    that could match a key it was not given - a pattern, a prefix, a service -
-    would be a blast radius its caller could not state.
-
-    It answers with how many of those keys existed and are now gone, which makes
-    this the one write in the bundle whose own answer is evidence rather than an
-    acknowledgement. Everything else here reports that a request was accepted and
-    leaves whether it helped to be watched for; a store saying how many copies it
-    removed has stated the thing the incident was about.
-
-    So the figure is the store's and never the caller's. Fewer than were named is
-    not a failure - something else may already have discarded them, and an entry
-    absent is what the incident needed - but it has to be reported honestly,
-    because that figure is what an attempt is confirmed from and what the account
-    of the incident reads out.
-    """
-
-    def __call__(self, keys: Sequence[str], /) -> CacheEntriesDiscarded: ...
-
-
-class AutoscalingRestorer(Protocol):
-    """Letting a pinned autoscaler move again, as Argus found it.
-
-    Both of the things the pin changed, and it answers with which of them it
-    managed rather than with nothing - for the reason the capacity restorer above
-    does: a restore that half-succeeded is not a restore, and the caller has to be
-    able to say which half is still changed.
-    """
-
-    def __call__(self, descriptor: AutoscalerUndo, /) -> AutoscalingRestored: ...
-
-
-class AcceleratorPinner(Protocol):
-    """Holding a deployment's pods to one accelerator card.
-
-    The plan, which carries the card: the tier was told it when the pin was
-    planned, and holds the pods to the card the claim recorded rather than one
-    it is told a second time.
-
-    It answers with the descriptor recording what it changed, and the descriptor
-    records *two* things for the reason the autoscaler pin's does: a platform
-    reconciling the application re-applies the declared pod template, selector
-    included, so suspending that is part of performing this.
-    """
-
-    def __call__(self, planned: Planned[AcceleratorPinUndo], /) -> AcceleratorPinUndo: ...
-
-
-class AcceleratorPinRestorer(Protocol):
-    """Letting a deployment's pods off the card Argus held them to, as Argus
-    found them.
-
-    Both of the things the pin changed, answered with which it managed, for the
-    reason every restorer here answers that way.
-    """
-
-    def __call__(self, descriptor: AcceleratorPinUndo, /) -> AcceleratorPinRestored: ...
-
-
-class DeploymentRestorer(Protocol):
-    """Putting a rolled-back deployment back the way Argus found it.
-
-    Both of the things the rollback changed, and it answers with which of them
-    it managed rather than with nothing. A restore that half-succeeded is not
-    a restore, and the caller has to be able to say which half is still
-    changed - "the revision is back and reconciliation is still suspended" is
-    a sentence somebody can act on, where "it did not work" is not.
-    """
-
-    def __call__(self,
-                 descriptor: DeploymentRollbackUndo, /) -> DeploymentRestored: ...
-
-
-class FlagStillArgusS(Protocol):
-    """Whether a flag change Argus made is still as Argus left it - the write's
-    own rule, read and not acted on, over the provider's history since the
-    claim's plan.
-
-    Handed the plan beside the change, because the history is read from the
-    plan's own read, as the write reads it. A read: it changes nothing.
-    """
-
-    def __call__(self, planned: Planned[FlagUndo], descriptor: FlagUndo, /) -> ChangeFound: ...
-
-
-class RollbackStillArgusS(Protocol):
-    """Whether a rollback Argus made is still as Argus left it - the restore's
-    own check, asked on its own. A read."""
-
-    def __call__(self, descriptor: DeploymentRollbackUndo, /) -> ChangeFound: ...
-
-
-class ScaleOutStillArgusS(Protocol):
-    """Whether a scale-out Argus made is still as Argus left it, under the claim
-    the call is made for. A read."""
-
-    def __call__(self, descriptor: ReplicaUndo, /) -> ChangeFound: ...
-
-
-class AutoscalerPinStillArgusS(Protocol):
-    """Whether an autoscaler pin Argus made is still as Argus left it, under the
-    claim the call is made for. A read."""
-
-    def __call__(self, descriptor: AutoscalerUndo, /) -> ChangeFound: ...
-
-
-class AcceleratorPinStillArgusS(Protocol):
-    """Whether a pin to a card Argus made is still as Argus left it, under the
-    claim the call is made for. A read."""
-
-    def __call__(self, descriptor: AcceleratorPinUndo, /) -> ChangeFound: ...
-
-
-class WhetherAFlagWasMade(Protocol):
-    """Whether the flag change a claim planned was made - the write's own rule
-    on the claim's plan, with the write left out: made, or not made, carrying
-    what of the claim's is out there all the same. Refuses where the write
-    would. A read."""
-
-    def __call__(self, planned: Planned[FlagUndo], /) -> Made[FlagUndo] | NotMade[FlagUndo]: ...
-
-
-class WhetherARollbackWasMade(Protocol):
-    """Whether the rollback a claim planned was made, as `WhetherAFlagWasMade`
-    asks it of a flag."""
-
-    def __call__(self, planned: Planned[DeploymentRollbackUndo], /
-                 ) -> Made[DeploymentRollbackUndo] | NotMade[DeploymentRollbackUndo]: ...
-
-
-class WhetherAScaleOutWasMade(Protocol):
-    """Whether the scale-out a claim planned was made, as `WhetherAFlagWasMade`
-    asks it of a flag."""
-
-    def __call__(self, planned: Planned[ReplicaUndo], /
-                 ) -> Made[ReplicaUndo] | NotMade[ReplicaUndo]: ...
-
-
-class WhetherAnAutoscalerPinWasMade(Protocol):
-    """Whether the autoscaler pin a claim planned was made, as
-    `WhetherAFlagWasMade` asks it of a flag."""
-
-    def __call__(self, planned: Planned[AutoscalerUndo], /
-                 ) -> Made[AutoscalerUndo] | NotMade[AutoscalerUndo]: ...
-
-
-class WhetherAnAcceleratorPinWasMade(Protocol):
-    """Whether the pin to a card a claim planned was made, as
-    `WhetherAFlagWasMade` asks it of a flag."""
-
-    def __call__(self, planned: Planned[AcceleratorPinUndo], /
-                 ) -> Made[AcceleratorPinUndo] | NotMade[AcceleratorPinUndo]: ...
-
-
-@dataclass(frozen=True)
-class PerformingWrites:
-    """The writes that perform a mitigation - one per kind of action there is.
-
-    A bundle because the alternative grows by one parameter per action kind at
-    every caller, and because in production these are assembled from one tier
-    and then taken apart again at the call site: each member is one of the
-    write tier's methods, so passing them separately is a value disassembled for
-    the journey and reassembled by the callee's `match`.
-
-    Named for the role and not for the tier. A tier-shaped name would invite
-    `changed_from_outside` in, which is a *read*, and the restorers with it - and
-    those belong to putting a change back rather than to making one, which is a
-    different moment with a different caller. What performs an action and what
-    undoes one are two collaborations, and `PuttingBack` holds the second.
-
-    The planners are here, though each is a read, because a plan is asked of the
+    def plan[Asked: BaseModel, Record: UndoDescriptor](
+        self, its: ChangeKind[Asked, Record], asked: Asked, /
+    ) -> Planned[Record]:
+        """Works a change out before it is claimed, and changes nothing.
+
+        `asked` is all the caller holds of it. The rest - the revision to return
+        to, the count or the floor to ask for, the state a flag is in - is the
+        tier's to read, through credentials only it has, so naming it here would
+        be this layer asserting a fact about live state it cannot see. Refused as
+        spent where there is nothing left of the change to make.
+        """
+        ...
+
+    def make[Asked: BaseModel, Record: UndoDescriptor](
+        self, its: ChangeKind[Asked, Record], planned: Planned[Record], /
+    ) -> Record:
+        """Makes the change its plan worked out, and answers with the record that
+        puts it back.
+
+        Handed the plan the claim carries, because the write compares the estate
+        with it before it changes anything, and refuses where somebody else has
+        changed the thing since. The record is the write's own, and can differ
+        from the plan's where an autoscaler moved a count between the two. A
+        change to the deployment platform records *two* things, since a platform
+        reconciling the application itself would put it straight back: the kind's
+        own prior state, and that the reconciliation was suspended for it.
+        """
+        ...
+
+
+class PerformingWrites(PlansAndMakes, Protocol):
+    """What performing a mitigation asks of the write tier, and what a walk
+    resumed after its worker died asks about one an earlier worker performed.
+
+    Named for the role and not for the tier. A tier-shaped name would invite in
+    whether somebody else changed a flag, and the put-backs with it - and those
+    belong to putting a change back rather than to making one, which is a
+    different moment with a different caller. `PuttingBack` holds the second, and
+    the tier is both.
+
+    The plans are here, though each is a read, because a plan is asked of the
     tier that writes from it: it is what that write compares the estate with,
-    read through the same port the compare reads through - and a flag's plan
-    needs the admin credential only the write tier holds. The reads of whether
-    a claim's change was made, and of whether a change made is still Argus's,
-    are here for the same reason: each is its write's own "made" rule, asked
-    without the write.
+    read through the same port the compare reads through. The two reads of a
+    change already claimed are here for the same reason: each is its write's own
+    "made" rule, asked without the write.
     """
 
-    set_state: PlannedFlagSetter
-    restart: ServiceRestarter
-    roll_back: DeploymentRoller
-    scale_out: DeploymentScaler
-    pin: AutoscalerPinner
-    discard: CacheEntryDiscarder
-    pin_to_accelerator: AcceleratorPinner
-    plan_flag: FlagPlanner
-    plan_rollback: RollbackPlanner
-    plan_scale_out: ScaleOutPlanner
-    plan_autoscaler_pin: AutoscalerPinPlanner
-    plan_accelerator_pin: AcceleratorPinPlanner
-    flag_still_argus_s: FlagStillArgusS
-    rollback_still_argus_s: RollbackStillArgusS
-    scale_out_still_argus_s: ScaleOutStillArgusS
-    autoscaler_pin_still_argus_s: AutoscalerPinStillArgusS
-    accelerator_pin_still_argus_s: AcceleratorPinStillArgusS
-    whether_flag_was_made: WhetherAFlagWasMade
-    whether_rollback_was_made: WhetherARollbackWasMade
-    whether_scale_out_was_made: WhetherAScaleOutWasMade
-    whether_autoscaler_pin_was_made: WhetherAnAutoscalerPinWasMade
-    whether_accelerator_pin_was_made: WhetherAnAcceleratorPinWasMade
+    def was_made[Asked: BaseModel, Record: UndoDescriptor](
+        self, its: ChangeKind[Asked, Record], planned: Planned[Record], /
+    ) -> Made[Record] | NotMade[Record]:
+        """Whether the change a claim planned was made: made, or not made,
+        carrying what of the claim's is out there all the same. Refuses where the
+        write would. A read."""
+        ...
+
+    def still_argus_s[Asked: BaseModel, Record: PlatformUndo, Answer: PutBack](
+        self, its: PlatformChangeKind[Asked, Record, Answer], record: Record, /
+    ) -> ChangeFound:
+        """Whether a change Argus made to the deployment platform is still as
+        Argus left it - the put-back's own check, asked on its own, under the
+        claim the call is made for. A read.
+
+        Of the platform's four alone. A flag's is asked with its plan beside the
+        record (`flag_still_argus_s`), so a flag handed here is a type error.
+        """
+        ...
+
+    def flag_still_argus_s(self, planned: Planned[FlagUndo], descriptor: FlagUndo, /
+                           ) -> ChangeFound:
+        """Whether a flag change Argus made is still as Argus left it, over the
+        provider's history since the claim's plan.
+
+        Handed the plan beside the change, because the history is read from the
+        plan's own read, as the write reads it. A read.
+        """
+        ...
+
+    def restart_service(self, service: str, /) -> RestartedService:
+        """Brings a service back under a new process.
+
+        It answers with what came up rather than with nothing, because a restart
+        that was accepted and never happened is indistinguishable from the
+        symptoms alone. No undo descriptor, and no room for one - there is
+        nothing a restart leaves behind for anybody to put back.
+        """
+        ...
+
+    def discard_cache_entries(self, keys: Sequence[str], /) -> CacheEntriesDiscarded:
+        """Throws away the copies a check found disagreeing with their records.
+
+        The keys and nothing else. They are addresses rather than descriptions,
+        and they come from the evidence that named them: a key's format belongs
+        to whoever wrote the store, so nothing above this composes one, and a
+        parameter that could match a key it was not given - a pattern, a prefix,
+        a service - would be a blast radius its caller could not state.
+
+        It answers with how many of those keys existed and are now gone, which
+        makes this the one write here whose own answer is evidence rather than an
+        acknowledgement: a store saying how many copies it removed has stated the
+        thing the incident was about. So the figure is the store's and never the
+        caller's. Fewer than were named is not a failure - something else may
+        already have discarded them, and an entry absent is what the incident
+        needed - but it has to be reported honestly, because that figure is what
+        an attempt is confirmed from and what the account of the incident reads
+        out.
+        """
+        ...
 
 
-@dataclass(frozen=True)
-class PuttingBack:
-    """The collaborations that put a change back - one restorer per kind that
-    leaves one, and the check that guards a flag's.
+class PuttingBack(PlansAndMakes, Protocol):
+    """What putting a change back asks of the write tier.
 
     Apart from `PerformingWrites` because they happen at a different moment and
     for a different caller: a refuted action puts its own change back after the
     wait, and a withdrawal puts back every change an incident made, long after
     the writes that made them.
 
-    Each member is bound over the tier that serves it, and is one of its calls:
-    a flag is put back by planning it and writing the plan, as an action sets
-    one, and the flag's kind composes the two - so each is one call out of the
-    process, with a receipt of its own. All of them are the write tier, because
-    the restorers are writes and the provider serves its audit log - which
-    `changed_from_outside` reads - to write credentials alone.
+    A change to the deployment platform has a put-back of its own: two pieces of
+    prior state and a platform that refuses one order of them, so the tier
+    performs it as one operation. A flag is put back by being planned and set, as
+    an action sets one, once nobody else is known to have changed it - three
+    calls, which the flag's kind composes, each with a receipt of its own. All of
+    it is the write tier's, because the provider serves its audit log to write
+    credentials alone.
     """
 
-    plan_flag: FlagPlanner
-    set_state: PlannedFlagSetter
-    restore_deployment: DeploymentRestorer
-    restore_capacity: CapacityRestorer
-    restore_autoscaling: AutoscalingRestorer
-    restore_accelerator_pin: AcceleratorPinRestorer
-    changed_from_outside: ChangedFromOutside
+    def put_back[Asked: BaseModel, Record: PlatformUndo, Answer: PutBack](
+        self, its: PlatformChangeKind[Asked, Record, Answer], record: Record, /
+    ) -> Answer:
+        """Puts a deployment back the way Argus found it: both of the things the
+        change changed.
+
+        It answers with which of them it managed rather than with nothing. A
+        restore that half-succeeded is not a restore, and the caller has to be
+        able to say which half is still changed - "the revision is back and
+        reconciliation is still suspended" is a sentence somebody can act on,
+        where "it did not work" is not.
+        """
+        ...
+
+    def was_flag_changed_by_others_since(self, flag: str, since: datetime, /) -> bool | None:
+        """Whether somebody other than Argus changed a flag since a given moment,
+        or `None` where the tier says nobody can say.
+
+        What an undo consults before it writes: a change made after Argus's own is
+        somebody's deliberate decision, and putting the flag back would replace it
+        with a state nobody chose. A read that failed raises; the flag's kind
+        decides what that comes to.
+        """
+        ...
 
 
 # The longest Mitigation stands by with nothing measured: a change still
@@ -579,12 +341,6 @@ VERIFICATION_TIMEOUT_SECONDS: Final = 180.0
 
 Clock = Callable[[], datetime]
 Sleeper = Callable[[float], None]
-# Whether somebody other than Argus changed a flag since a given moment, or
-# `None` where the tier says nobody can say. What an undo consults before it
-# writes: a change made after Argus's own is somebody's deliberate decision, and
-# putting the flag back would replace it with a state nobody chose. A read that
-# failed raises; the flag's kind decides what that comes to.
-ChangedFromOutside = Callable[[str, datetime], bool | None]
 
 
 class MitigationSettings(DeclaredSettings):
@@ -667,63 +423,6 @@ class RolloutReader(Protocol):
     """
 
     def __call__(self, service: str, /) -> RolloutProgress: ...
-
-
-def performing_writes_over(write: WriteTier) -> PerformingWrites:
-    """Every write that performs a mitigation, and the reads beside them, over
-    the write tier.
-
-    Here rather than at the one caller that assembles it, because the bundle and
-    the tier are the same fact said twice: a caller building three of these
-    over one tier and the fourth over another would be a caller nothing stopped.
-    Each member is the tier's own method; a read tier has none of them.
-    """
-    return PerformingWrites(
-        set_state=write.set_feature_flag,
-        restart=write.restart_service,
-        roll_back=write.roll_back_deployment,
-        scale_out=write.scale_out,
-        pin=write.pin_autoscaler,
-        discard=write.discard_cache_entries,
-        pin_to_accelerator=write.pin_to_accelerator,
-        plan_flag=write.plan_flag,
-        plan_rollback=write.plan_rollback,
-        plan_scale_out=write.plan_scale_out,
-        plan_autoscaler_pin=write.plan_autoscaler_pin,
-        plan_accelerator_pin=write.plan_accelerator_pin,
-        flag_still_argus_s=write.flag_still_argus_s,
-        rollback_still_argus_s=write.rollback_still_argus_s,
-        scale_out_still_argus_s=write.scale_out_still_argus_s,
-        autoscaler_pin_still_argus_s=write.autoscaler_pin_still_argus_s,
-        accelerator_pin_still_argus_s=write.accelerator_pin_still_argus_s,
-        whether_flag_was_made=write.whether_flag_was_made,
-        whether_rollback_was_made=write.whether_rollback_was_made,
-        whether_scale_out_was_made=write.whether_scale_out_was_made,
-        whether_autoscaler_pin_was_made=write.whether_autoscaler_pin_was_made,
-        whether_accelerator_pin_was_made=write.whether_accelerator_pin_was_made
-    )
-
-
-def putting_back_over(write: WriteTier) -> PuttingBack:
-    """Everything that puts a change back, over the write tier.
-
-    Here rather than at the one caller that binds it, for the reason
-    `performing_writes_over` is: the bundle and the tier are the same fact said
-    twice. A rollback's, a scale-out's and both pins' undo is a tool of its own
-    rather than the same call reversed - two pieces of prior state and a
-    platform that refuses one order of them, so the tier performs it as its own
-    operation and answers with which halves it managed. A flag's is a plan and
-    the write of it, as an action's is, which the flag's kind composes.
-    """
-    return PuttingBack(
-        plan_flag=write.plan_flag,
-        set_state=write.set_feature_flag,
-        restore_deployment=write.restore_deployment,
-        restore_capacity=write.restore_replica_count,
-        restore_autoscaling=write.restore_autoscaler_floor,
-        restore_accelerator_pin=write.restore_accelerator_pin,
-        changed_from_outside=write.was_flag_changed_by_others_since
-    )
 
 
 def fetch_recent_flag_changes(

@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from types import TracebackType
-from typing import Any, Final, Self
+from typing import Any, Final, Self, cast
 
 from core import Holding, to_iso
 from evidence_contract import FlagChange
@@ -17,35 +17,28 @@ from mcp_transport import (
     WriteMcpEndpoint,
 )
 from mitigation_contract import (
-    AcceleratorPinRestored,
-    AcceleratorPinUndo,
-    AutoscalerUndo,
-    AutoscalingRestored,
+    FLAG_CHANGES,
     CacheEntriesDiscarded,
-    CapacityRestored,
     ChangeFound,
+    ChangeKind,
     ChangeRefused,
-    DeploymentRestored,
-    DeploymentRollbackUndo,
     FlagUndo,
     Made,
     NotMade,
     OutcomeUnknown,
     Planned,
-    ReplicaUndo,
+    PlatformChangeKind,
+    PlatformUndo,
+    PutBack,
     RestartedService,
     UndoDescriptor,
     parse_undo_descriptor,
     with_what_it_left,
 )
-from pydantic import TypeAdapter
+from pydantic import BaseModel, TypeAdapter
 
-# One tool answers with a list this module has to build; the other answers with
-# a descriptor `mitigation_contract` already knows how to read, and
-# `parse_undo_descriptor` is passed as it stands. A union decides which member a
-# stored object is, and that decision has one door - reading it a second way
-# here would be a second place for it to be decided differently.
-_FLAG_CHANGES: Final = TypeAdapter(list[FlagChange])
+# The provider's history, answered as a list this module has to build.
+_FLAG_HISTORY: Final = TypeAdapter(list[FlagChange])
 
 # Whether anybody else changed a flag, answered as a yes, a no, or
 # nobody-can-say - validated rather than cast, so `None` crosses as itself and
@@ -56,44 +49,10 @@ _OPENED_PULL_REQUEST: Final = TypeAdapter(OpenedPullRequest)
 
 _RESTARTED_SERVICE: Final = TypeAdapter(RestartedService)
 
-_DEPLOYMENT_RESTORED: Final = TypeAdapter(DeploymentRestored)
-
-_CAPACITY_RESTORED: Final = TypeAdapter(CapacityRestored)
 _CACHE_ENTRIES_DISCARDED: Final = TypeAdapter(CacheEntriesDiscarded)
 
-_AUTOSCALING_RESTORED: Final = TypeAdapter(AutoscalingRestored)
-
-_ACCELERATOR_PIN_RESTORED: Final = TypeAdapter(AcceleratorPinRestored)
-
-# Each plan, read as the plan of the kind its action makes. The kind is the
-# tool's, not the answer's to choose, so a plan of any other kind is refused
-# here rather than read through the union: there is nothing to decide.
-_PLANNED_FLAG: Final = TypeAdapter(Planned[FlagUndo])
-_PLANNED_ROLLBACK: Final = TypeAdapter(Planned[DeploymentRollbackUndo])
-_PLANNED_SCALE_OUT: Final = TypeAdapter(Planned[ReplicaUndo])
-_PLANNED_AUTOSCALER_PIN: Final = TypeAdapter(Planned[AutoscalerUndo])
-_PLANNED_ACCELERATOR_PIN: Final = TypeAdapter(Planned[AcceleratorPinUndo])
-
-# What a resumed walk's two reads answer: a claim's change found made or not
-# made - what of the claim's is out there all the same carried on the second -
-# read as the kind the tool asks after; and a performed change found still
-# Argus's, changed since, or nobody's to say. The two answers share no field
-# and `NotMade` refuses extra ones, so neither is read as the other.
-_MADE_FLAG: Final[TypeAdapter[Made[FlagUndo] | NotMade[FlagUndo]]] = TypeAdapter(
-    Made[FlagUndo] | NotMade[FlagUndo]
-)
-_MADE_ROLLBACK: Final[
-    TypeAdapter[Made[DeploymentRollbackUndo] | NotMade[DeploymentRollbackUndo]]
-] = TypeAdapter(Made[DeploymentRollbackUndo] | NotMade[DeploymentRollbackUndo])
-_MADE_SCALE_OUT: Final[TypeAdapter[Made[ReplicaUndo] | NotMade[ReplicaUndo]]] = TypeAdapter(
-    Made[ReplicaUndo] | NotMade[ReplicaUndo]
-)
-_MADE_AUTOSCALER_PIN: Final[
-    TypeAdapter[Made[AutoscalerUndo] | NotMade[AutoscalerUndo]]
-] = TypeAdapter(Made[AutoscalerUndo] | NotMade[AutoscalerUndo])
-_MADE_ACCELERATOR_PIN: Final[
-    TypeAdapter[Made[AcceleratorPinUndo] | NotMade[AcceleratorPinUndo]]
-] = TypeAdapter(Made[AcceleratorPinUndo] | NotMade[AcceleratorPinUndo])
+# What a performed change was found to be: still Argus's, changed since, or
+# nobody's to say. The same answer whichever kind made it.
 _CHANGE_FOUND: Final = TypeAdapter(ChangeFound)
 
 # The branch a fix was written to, which the server answers with as a bare
@@ -104,6 +63,11 @@ _A_BRANCH: Final = TypeAdapter(str)
 
 # Where the server's tools are served, under the address the endpoint names.
 _MCP_PATH: Final = "/mcp"
+
+# The names the tier asks the two reads of a claimed change and the put-back by.
+# What a plan and a write are asked with is the kind's row's to say.
+_PLANNED: Final = "planned"
+_DESCRIPTOR: Final = "descriptor"
 
 
 def write_mcp(endpoint: WriteMcpEndpoint,
@@ -133,8 +97,49 @@ def write_mcp(endpoint: WriteMcpEndpoint,
                                    holding=holding))
 
 
+def _a_plan_of[Record: UndoDescriptor](record: type[Record]) -> TypeAdapter[Planned[Record]]:
+    """How a plan of `record` is read.
+
+    As the plan of the kind that was asked: the kind is the tool's and not the
+    answer's to choose, so a plan of any other is refused here rather than read
+    through the union.
+
+    Built from the row as the call is made, which mypy cannot follow - so this
+    and `_whether_it_was_made_of` are the two places its word is given for it.
+    """
+    return cast(TypeAdapter[Planned[Record]], TypeAdapter(Planned.__class_getitem__(record)))
+
+
+def _whether_it_was_made_of[Record: UndoDescriptor](
+    record: type[Record]
+) -> TypeAdapter[Made[Record] | NotMade[Record]]:
+    """How the answer to whether a claim's change was made is read, for `record`,
+    as `_a_plan_of` reads a plan.
+
+    Made, or not made with what of the claim's is out there all the same carried
+    on it. The two share no field and `NotMade` refuses extra ones, so neither is
+    read as the other.
+    """
+    return cast(
+        TypeAdapter[Made[Record] | NotMade[Record]],
+        TypeAdapter(Made.__class_getitem__(record) | NotMade.__class_getitem__(record))
+    )
+
+
+def _on_the_wire(asked: Mapping[str, object]) -> dict[str, object]:
+    """What a tool is asked with, as the call carries it: a plan or a record goes
+    whole, as JSON, and anything else as it is.
+
+    Whole, because each is one record, and a caller assembling it from fields
+    could assemble one nobody planned, or one of a change that never happened.
+    """
+    return {name: said.model_dump(mode="json") if isinstance(said, BaseModel) else said
+            for name, said in asked.items()}
+
+
 class WriteTier:
-    """`argus-write-mcp`, one method per tool it serves.
+    """`argus-write-mcp`: one method per question asked of every kind of change,
+    and one per tool that belongs to no kind.
 
     A type of its own rather than the session it is asked over, for the reason
     the read tier's is: held as a bare client, the two tiers were
@@ -143,10 +148,22 @@ class WriteTier:
     class has none of these methods and this one has none of its, so binding
     either to the wrong tier is a type error.
 
+    Five questions are the same for every kind that leaves something to put back,
+    so each is one method, handed the kind's row first (`its`): which tool to ask,
+    by which argument names, and what record its answer holds are the row's to
+    say (`mitigation_contract.ChangeKind`). Its types are the call's, so another
+    kind's plan, another kind's record, or a pin to a card asked for with no card
+    is a type error and not a refusal met in an incident. No method here spells a
+    kind's tool. A flag is asked two of the five otherwise: whether its change is
+    still Argus's is asked with the plan beside the record (`flag_still_argus_s`),
+    and it is put back by a change of its own, planned and made as the first was.
+
+    The Mitigator's two ports, what performs a change and what puts one back, are
+    met by this class as it stands, so a root hands the tier over and nothing is
+    bound call by call.
+
     Holding one authorizes nothing: what makes the write tier the write tier is
     the credential that server holds and the tools it has (spec §12.1, §13).
-    Each method is the tool's own calling shape, so a bound method is what a
-    seam is bound to - `write.plan_rollback` where the Mitigator plans one.
     """
 
     def __init__(self, session: McpClient) -> None:
@@ -183,54 +200,130 @@ class WriteTier:
         except LostAfterSending as lost:
             raise OutcomeUnknown(str(lost)) from lost
 
-    def plan_flag(self, flag: str, *, enabled: bool) -> Planned[FlagUndo]:
-        """Plans setting a feature flag on or off: the state the provider holds it
-        in, and the provider's own time for that read.
+    def plan[Asked: BaseModel, Record: UndoDescriptor](
+        self, its: ChangeKind[Asked, Record], asked: Asked, /
+    ) -> Planned[Record]:
+        """Plans a change of this kind: the state it would change, what it would
+        change it to, and when the provider or the platform says that was read.
 
-        A read, asked before the action is claimed, and it changes nothing. What it
-        answers is what the claim records and what `set_feature_flag` is handed
-        back: the write compares the flag's history since `since` with it, and
-        never works it out again.
+        A read, asked before the action is claimed, and it changes nothing. What
+        it answers is what the claim records and what `make` is handed back: the
+        write compares the estate with it, and never works it out again.
 
-        Refused as an exhausted action where the flag is already as asked - an
-        action spent, not a mitigation that happened.
+        `asked` holds only what the tier cannot work out. Which revision to go
+        back to, how many replicas, how high a floor: nothing on this side of the
+        port holds a deployment's history or can read what it is running, so none
+        of them is a parameter, and the plan is how the tier says which.
+
+        Refused as an exhausted action where there is nothing left of it to do - a
+        flag already as asked, a deployment already as large as Argus may make it.
         """
         return self._call(
-            "plan_flag",
-            _PLANNED_FLAG.validate_python,
+            its.plan.name,
+            _a_plan_of(its.record).validate_python,
             asking=Asking.READ,
-            flag=flag,
-            enabled=enabled
+            **_on_the_wire(its.to_plan(asked))
         )
 
-    def set_feature_flag(self, planned: Planned[FlagUndo], *, enabled: bool) -> UndoDescriptor:
-        """Sets the planned feature flag on or off, returning the undo descriptor
-        for the change.
+    def make[Asked: BaseModel, Record: UndoDescriptor](
+        self, its: ChangeKind[Asked, Record], planned: Planned[Record], /
+    ) -> Record:
+        """Makes the change its plan worked out, and returns the record that puts
+        it back.
 
-        A generic mitigation of spec §7.3: Mitigation's response to a flag-toggle
-        cause. It is taken unasked because its kind is in the declared set (§13),
-        not because it can be reversed. The descriptor it returns records the state
-        that existed before, and is what puts the flag back if the mitigation turns
-        out to be refuted.
+        A generic mitigation of spec §7.3, taken unasked because its kind is in the
+        declared set (§13), not because it can be reversed.
 
-        `enabled` is the state to leave the flag in, so undoing a change is a plan
-        and this same call with it reversed. Mitigation needs both directions: a
-        flag that was switched off can cause an incident exactly as one switched on
-        can, and is undone by switching it back on.
-
-        The plan goes over the wire whole, for the reason a descriptor does: it is
-        one record, and a caller assembling it from fields could assemble one nobody
-        planned. Refuses where somebody else changed the flag since
-        the plan, and raises rather than returning quietly when the flag did not
-        actually reach that state. A verdict formed against a service nothing was
+        The plan is what the tier compares the estate with before it writes:
+        refused where somebody else changed the thing since, carrying what this
+        action's earlier asking left. Raises rather than returning quietly where
+        the change did not land. A verdict formed against a service nothing was
         done to would describe an experiment that never ran.
+
+        The record is the point of the return value. A change to the deployment
+        platform records *two* things: the state that was there, and whether the
+        platform was reconciling the application itself, which has to be suspended
+        because a reconciling platform puts the change straight back. Both are what
+        a withdrawal puts back, and only the tier that did the work ever knew
+        either.
+
+        Read through `parse_undo_descriptor` rather than as the kind's own record,
+        because a union decides which member a stored object is and that decision
+        has one door. So a record of another kind is read for what it is, and
+        refused here: a change recorded as one nobody made is one nobody could put
+        back.
         """
-        return self._call(
-            "set_feature_flag",
+        made = self._call(
+            its.make.name,
             parse_undo_descriptor,
             asking=Asking.CHANGE,
-            planned=planned.model_dump(mode="json"),
-            enabled=enabled
+            **_on_the_wire(its.to_make(planned))
+        )
+
+        if not isinstance(made, its.record):
+            raise ValueError(
+                f"[{its.make.name}] answered with a [{made.kind}] descriptor, which is "
+                f"no record of the change it makes"
+            )
+
+        return made
+
+    def was_made[Asked: BaseModel, Record: UndoDescriptor](
+        self, its: ChangeKind[Asked, Record], planned: Planned[Record], /
+    ) -> Made[Record] | NotMade[Record]:
+        """Whether the change a claim planned was made: made, with what puts it
+        back and when the estate says it was - `None` where nothing says - or not
+        made, carrying what of the claim's is out there all the same.
+
+        The first question a walk resumed after its worker died asks of a claim -
+        the write's own rule on the claim's plan, with the write left out. So it
+        refuses where `make` would: where somebody else changed the thing since
+        the plan, carrying what of the claim's landed, and a plain refusal where
+        nobody can say.
+        """
+        return self._call(
+            its.was_made.name,
+            _whether_it_was_made_of(its.record).validate_python,
+            asking=Asking.READ,
+            **_on_the_wire({_PLANNED: planned})
+        )
+
+    def still_argus_s[Asked: BaseModel, Record: PlatformUndo, Answer: PutBack](
+        self, its: PlatformChangeKind[Asked, Record, Answer], record: Record, /
+    ) -> ChangeFound:
+        """Whether a change Argus made to the deployment platform is still as Argus
+        left it, under the claim the call is made for - or somebody changed it
+        since, saying what was found, or nobody can say, saying why.
+
+        What a walk resumed after its worker died asks before it watches a change
+        an earlier worker made: the put-back's own check, asked on its own. A read.
+        Of the platform's four alone: a flag's is asked with its plan beside the
+        record (`flag_still_argus_s`), so its row handed here is a type error.
+        """
+        return self._call(
+            its.still_argus_s.name,
+            _CHANGE_FOUND.validate_python,
+            asking=Asking.READ,
+            **_on_the_wire({_DESCRIPTOR: record})
+        )
+
+    def put_back[Asked: BaseModel, Record: PlatformUndo, Answer: PutBack](
+        self, its: PlatformChangeKind[Asked, Record, Answer], record: Record, /
+    ) -> Answer:
+        """Puts back both of the things a change to the deployment platform
+        changed.
+
+        What a withdrawal does to such a change, and what a refuted one does to
+        itself. Answers with which halves were managed rather than raising, because
+        a restore can half-succeed and the half that fails is the quiet one - a
+        deployment whose own half is back while reconciliation is still suspended
+        looks right and receives nothing.
+        """
+        return self._call(
+            its.put_back.name,
+            TypeAdapter(its.answer).validate_python,
+            asking=Asking.CHANGE,
+            **_on_the_wire({_DESCRIPTOR: record})
         )
 
     def discard_cache_entries(self, keys: Sequence[str]) -> CacheEntriesDiscarded:
@@ -299,313 +392,6 @@ class WriteTier:
             service=service
         )
 
-    def plan_rollback(self, application: str) -> Planned[DeploymentRollbackUndo]:
-        """Plans returning a deployment to the revision it ran before: the entry it
-        is on, the entry it would go back to, and whether the platform reconciles
-        it itself, dated by the platform's own clock.
-
-        A read, asked before the action is claimed, and it changes nothing. Which
-        revision is not a parameter, because nothing on this side of the port holds
-        a deployment history to choose from - the tier works it out, and the plan
-        is how it says which.
-        """
-        return self._call(
-            "plan_rollback",
-            _PLANNED_ROLLBACK.validate_python,
-            asking=Asking.READ,
-            application=application
-        )
-
-    def roll_back_deployment(self,
-                             planned: Planned[DeploymentRollbackUndo]) -> DeploymentRollbackUndo:
-        """Returns a deployment to the entry its plan named.
-
-        A generic mitigation of spec §7.3: Mitigation's response to a bad
-        deployment and to a config-induced failure alike, since a revision carries
-        the code and the configuration it shipped with. Taken unasked because its
-        kind is in the declared set (§13), and admissible there for one specific
-        reason - the revision it applies was reviewed and ran before, so this
-        replays somebody's change rather than authoring one. Nothing is written to
-        the repository.
-
-        The plan goes over the wire whole, and is what the tier compares the
-        platform with before it writes: refused where somebody else moved
-        the deployment since, carrying what this action's earlier asking left.
-
-        The descriptor is the point of the return value, and it records *two*
-        things: the entry that was running, and whether the platform was
-        reconciling the application itself - which a rollback has to suspend,
-        because a real server refuses one while it is on. Both are what a
-        withdrawal puts back, and only the tier that did the work ever knew
-        either.
-
-        Parsed through `parse_undo_descriptor` rather than a local adapter, for
-        the reason `set_feature_flag` is: the union decides which member a stored
-        object is, and that decision has one door.
-        """
-        descriptor = self._call(
-            "roll_back_deployment",
-            parse_undo_descriptor,
-            asking=Asking.CHANGE,
-            planned=planned.model_dump(mode="json")
-        )
-
-        if not isinstance(descriptor, DeploymentRollbackUndo):
-            raise ValueError(
-                f"rolling [{planned.descriptor.application}] back answered with a "
-                f"[{descriptor.kind}] descriptor, which is not a record of a "
-                f"deployment being rolled back"
-            )
-
-        return descriptor
-
-    def restore_deployment(self, descriptor: DeploymentRollbackUndo) -> DeploymentRestored:
-        """Puts back both of the things a rollback changed.
-
-        What a withdrawal does to a rollback, and what a refuted one does to
-        itself. The descriptor goes back over the wire whole rather than as its
-        parts, because it is one record of one change and a caller assembling it
-        from fields could assemble one that never happened.
-
-        Answers with which halves were managed rather than raising, for the reason
-        the tier reports it that way: a restore can half-succeed, and the half that
-        fails is the quiet one - a deployment whose revision is back while
-        reconciliation is still suspended looks right and receives nothing.
-        """
-        return self._call(
-            "restore_deployment",
-            _DEPLOYMENT_RESTORED.validate_python,
-            asking=Asking.CHANGE,
-            descriptor=descriptor.model_dump(mode="json")
-        )
-
-    def plan_scale_out(self, application: str) -> Planned[ReplicaUndo]:
-        """Plans giving a deployment more replicas than it is running: the count it
-        runs, the count it would be given, and whether the platform reconciles it
-        itself, dated by the platform's own clock.
-
-        A read, asked before the action is claimed, and it changes nothing. How many
-        is not a parameter, for the reason `scale_out` gives.
-        """
-        return self._call(
-            "plan_scale_out",
-            _PLANNED_SCALE_OUT.validate_python,
-            asking=Asking.READ,
-            application=application
-        )
-
-    def scale_out(self, planned: Planned[ReplicaUndo]) -> ReplicaUndo:
-        """Gives a deployment the replicas its plan asked for.
-
-        A generic mitigation of spec §7.3: Mitigation's response to demand
-        saturation, and the only one that adds capacity rather than restoring state.
-        Taken unasked because its kind is in the declared set (§13) - what admits an
-        action is membership, never whether the change can be put back, though this
-        one can be.
-
-        How many is not a parameter, for a stronger version of the reason a rollback
-        names no revision: a target count is meaningless without the count it
-        replaces, and nothing on this side of the port can read what the deployment
-        is running. The tier's plan read it and doubled it, and the write bounds the
-        result by a ceiling of its own. The plan goes over the wire whole, and is
-        compared with the platform before anything is written, as a rollback's is.
-
-        The descriptor records *two* things, as a rollback's does: the count that was
-        running, and whether the platform was reconciling the application itself -
-        which a scale-out has to suspend, because a reconciling platform puts a live
-        count straight back. Both are what a withdrawal puts back, and only the tier
-        that did the work ever knew either.
-
-        Parsed through `parse_undo_descriptor` rather than a local adapter, for the
-        reason the two above are: the union decides which member a stored object is,
-        and that decision has one door.
-        """
-        descriptor = self._call(
-            "scale_out",
-            parse_undo_descriptor,
-            asking=Asking.CHANGE,
-            planned=planned.model_dump(mode="json")
-        )
-
-        if not isinstance(descriptor, ReplicaUndo):
-            raise ValueError(
-                f"scaling [{planned.descriptor.application}] out answered with a "
-                f"[{descriptor.kind}] descriptor, which is not a record of a "
-                f"deployment being resized"
-            )
-
-        return descriptor
-
-    def restore_replica_count(self, descriptor: ReplicaUndo) -> CapacityRestored:
-        """Puts back both of the things a scale-out changed.
-
-        What a withdrawal does to a scale-out, and what a refuted one does to
-        itself. The descriptor goes back over the wire whole rather than as its
-        parts, for the reason a rollback's does: it is one record of one change, and
-        a caller assembling it from fields could assemble one that never happened.
-
-        Answers with which halves were managed rather than raising, because a restore
-        can half-succeed and the half that fails is the quiet one - a deployment back
-        at its declared size while reconciliation is still suspended looks right and
-        receives nothing.
-        """
-        return self._call(
-            "restore_replica_count",
-            _CAPACITY_RESTORED.validate_python,
-            asking=Asking.CHANGE,
-            descriptor=descriptor.model_dump(mode="json")
-        )
-
-    def plan_autoscaler_pin(self, application: str) -> Planned[AutoscalerUndo]:
-        """Plans stopping a deployment's autoscaler moving the replica count about:
-        the floor it has, the floor it would be raised to, and whether the platform
-        reconciles it itself, dated by the platform's own clock.
-
-        A read, asked before the action is claimed, and it changes nothing. No
-        count, for the reason `pin_autoscaler` gives.
-        """
-        return self._call(
-            "plan_autoscaler_pin",
-            _PLANNED_AUTOSCALER_PIN.validate_python,
-            asking=Asking.READ,
-            application=application
-        )
-
-    def pin_autoscaler(self, planned: Planned[AutoscalerUndo]) -> AutoscalerUndo:
-        """Stops a deployment's autoscaler moving the replica count about, as its
-        plan said.
-
-        A generic mitigation of spec §7.3: Mitigation's response to an autoscaling
-        pathology, and the first that stops something rather than adding or restoring
-        something. What admits it is membership of the declared set (§13), which is
-        unchanged by the kind of change it makes.
-
-        No count, for a stronger version of the reason a scale-out carries none. There
-        a target is meaningless without the count it replaces; here the count is not
-        Argus's to choose even in principle, because the ceiling is a bound a human
-        declared and the floor is raised to meet it. What is being chosen is that the
-        count should stop moving.
-
-        The descriptor records *two* things, as a scale-out's does: the floor the
-        autoscaler had, and whether the platform was reconciling the application itself
-        - which a pin has to suspend, because a reconciling platform re-applies the
-        autoscaler's manifest, floor included. Both are what a withdrawal puts back,
-        and only the tier that did the work ever knew either.
-
-        Parsed through `parse_undo_descriptor` rather than a local adapter, for the
-        reason every descriptor here is: the union decides which member a stored object
-        is, and that decision has one door.
-        """
-        descriptor = self._call(
-            "pin_autoscaler",
-            parse_undo_descriptor,
-            asking=Asking.CHANGE,
-            planned=planned.model_dump(mode="json")
-        )
-
-        if not isinstance(descriptor, AutoscalerUndo):
-            raise ValueError(
-                f"pinning [{planned.descriptor.application}]'s autoscaler answered with a "
-                f"[{descriptor.kind}] descriptor, which is not a record of an "
-                f"autoscaler being held still"
-            )
-
-        return descriptor
-
-    def restore_autoscaler_floor(self, descriptor: AutoscalerUndo) -> AutoscalingRestored:
-        """Puts back both of the things a pin changed.
-
-        What a withdrawal does to a pin, and what a refuted one does to itself. The
-        descriptor goes back over the wire whole rather than as its parts, for the
-        reason a scale-out's does: it is one record of one change, and a caller
-        assembling it from fields could assemble one that never happened.
-
-        Answers with which halves were managed rather than raising, because a restore
-        can half-succeed and the half that fails is the quiet one - an autoscaler back
-        at its declared floor while reconciliation is still suspended looks right and
-        receives nothing.
-        """
-        return self._call(
-            "restore_autoscaler_floor",
-            _AUTOSCALING_RESTORED.validate_python,
-            asking=Asking.CHANGE,
-            descriptor=descriptor.model_dump(mode="json")
-        )
-
-    def plan_accelerator_pin(self,
-                             application: str,
-                             accelerator: str) -> Planned[AcceleratorPinUndo]:
-        """Plans holding a deployment's pods to one accelerator card: the card they
-        are held to now, the card they would be held to, and whether the platform
-        reconciles the application itself, dated by the platform's own clock.
-
-        A read, asked before the action is claimed, and it changes nothing. The
-        caller names the card as well as the application, because the card is the
-        one thing the tier cannot work out: which card is good comes from where the
-        replicas started before the onset, which the caller recorded and the write
-        tier never saw.
-        """
-        return self._call(
-            "plan_accelerator_pin",
-            _PLANNED_ACCELERATOR_PIN.validate_python,
-            asking=Asking.READ,
-            application=application,
-            accelerator=accelerator
-        )
-
-    def pin_to_accelerator(self, planned: Planned[AcceleratorPinUndo]) -> AcceleratorPinUndo:
-        """Holds a deployment's pods to the card its plan named.
-
-        A generic mitigation of spec §7.3: Mitigation's response to accelerator
-        heterogeneity, and a drain - the pods move off a class of hardware and
-        nothing deployed changes. What admits it is membership of the declared set
-        (§13). The plan goes over the wire whole, and is compared with the platform
-        before anything is written, as a rollback's is.
-
-        The descriptor records *two* things, as a scale-out's does: the card the
-        deployment was held to before, `None` included, and whether the platform
-        was reconciling the application itself - which a pin has to suspend, because
-        a reconciling platform re-applies the pod template, selector and all.
-
-        Parsed through `parse_undo_descriptor` rather than a local adapter, for the
-        reason every descriptor here is: the union decides which member a stored
-        object is, and that decision has one door.
-        """
-        descriptor = self._call(
-            "pin_to_accelerator",
-            parse_undo_descriptor,
-            asking=Asking.CHANGE,
-            planned=planned.model_dump(mode="json")
-        )
-
-        if not isinstance(descriptor, AcceleratorPinUndo):
-            raise ValueError(
-                f"pinning [{planned.descriptor.application}] to "
-                f"[{planned.descriptor.pinned_to}] answered with a "
-                f"[{descriptor.kind}] descriptor, which is not a record of a "
-                f"deployment being held to a card"
-            )
-
-        return descriptor
-
-    def restore_accelerator_pin(self, descriptor: AcceleratorPinUndo) -> AcceleratorPinRestored:
-        """Puts back both of the things a pin to a card changed.
-
-        What a withdrawal does to a pin, and what a refuted one does to itself. The
-        descriptor goes back over the wire whole, for the reason every other one
-        does: it is one record of one change, and a caller assembling it from fields
-        could assemble one that never happened.
-
-        Answers with which halves were managed rather than raising, because a
-        restore can half-succeed and the half that fails is the quiet one.
-        """
-        return self._call(
-            "restore_accelerator_pin",
-            _ACCELERATOR_PIN_RESTORED.validate_python,
-            asking=Asking.CHANGE,
-            descriptor=descriptor.model_dump(mode="json")
-        )
-
     def get_recent_flag_changes(self, since: str) -> list[FlagChange]:
         """Reads the flag toggles the provider recorded since `since`, oldest first.
 
@@ -624,28 +410,9 @@ class WriteTier:
         """
         return self._call(
             "get_recent_flag_changes",
-            _FLAG_CHANGES.validate_python,
+            _FLAG_HISTORY.validate_python,
             asking=Asking.READ,
             since=since
-        )
-
-    def whether_flag_was_made(self,
-                              planned: Planned[FlagUndo]) -> Made[FlagUndo] | NotMade[FlagUndo]:
-        """Whether the flag change a claim planned was made: made, with what puts it
-        back and when the provider recorded it; not made, leaving nothing behind,
-        where nothing landed.
-
-        The first question a walk resumed after its worker died asks of a claim -
-        the write's own rule on the claim's plan, with the write left out. So it
-        refuses where `set_feature_flag` would: where somebody else
-        changed the flag since the plan, carrying what of the claim's landed, and a
-        plain refusal where nobody can say.
-        """
-        return self._call(
-            "whether_flag_was_made",
-            _MADE_FLAG.validate_python,
-            asking=Asking.READ,
-            planned=planned.model_dump(mode="json")
         )
 
     def flag_still_argus_s(self, planned: Planned[FlagUndo], descriptor: FlagUndo) -> ChangeFound:
@@ -656,113 +423,15 @@ class WriteTier:
         What a walk resumed after its worker died asks before it watches a change
         an earlier worker made. A read; the plan and the descriptor go over the wire
         whole, as the claim stored them - the history is read from the plan's.
+
+        The plan is why this is no `still_argus_s`: the other four kinds are asked
+        after by the record alone.
         """
         return self._call(
-            "flag_still_argus_s",
+            FLAG_CHANGES.still_argus_s.name,
             _CHANGE_FOUND.validate_python,
             asking=Asking.READ,
-            planned=planned.model_dump(mode="json"),
-            descriptor=descriptor.model_dump(mode="json")
-        )
-
-    def whether_rollback_was_made(
-        self, planned: Planned[DeploymentRollbackUndo]
-    ) -> Made[DeploymentRollbackUndo] | NotMade[DeploymentRollbackUndo]:
-        """Whether the rollback a claim planned was made: made, with when the
-        platform says it was - `None` for a rollback taken and not yet started -
-        or not made where nothing landed, carrying the plan where the claim's
-        suspension of the sync stands. Refuses where `roll_back_deployment` would,
-        somebody's change since among it, since the read is the write's own compare."""
-        return self._call(
-            "whether_rollback_was_made",
-            _MADE_ROLLBACK.validate_python,
-            asking=Asking.READ,
-            planned=planned.model_dump(mode="json")
-        )
-
-    def rollback_still_argus_s(self, descriptor: DeploymentRollbackUndo) -> ChangeFound:
-        """Whether a rollback Argus made is still as Argus left it - the restore's
-        own check, asked on its own - or somebody's change since, or nobody can
-        say."""
-        return self._call(
-            "rollback_still_argus_s",
-            _CHANGE_FOUND.validate_python,
-            asking=Asking.READ,
-            descriptor=descriptor.model_dump(mode="json")
-        )
-
-    def whether_scale_out_was_made(self,
-                                   planned: Planned[ReplicaUndo]
-                                   ) -> Made[ReplicaUndo] | NotMade[ReplicaUndo]:
-        """Whether the scale-out a claim planned was made under the claim the call
-        is made for: made, with when its mark says it was written, or not made
-        where nothing landed, carrying the plan where the claim's suspension of the
-        sync stands. Refuses where `scale_out` would."""
-        return self._call(
-            "whether_scale_out_was_made",
-            _MADE_SCALE_OUT.validate_python,
-            asking=Asking.READ,
-            planned=planned.model_dump(mode="json")
-        )
-
-    def scale_out_still_argus_s(self, descriptor: ReplicaUndo) -> ChangeFound:
-        """Whether a scale-out Argus made is still as Argus left it under the claim
-        the call is made for, or somebody's change since, or nobody can say."""
-        return self._call(
-            "scale_out_still_argus_s",
-            _CHANGE_FOUND.validate_python,
-            asking=Asking.READ,
-            descriptor=descriptor.model_dump(mode="json")
-        )
-
-    def whether_autoscaler_pin_was_made(self,
-                                        planned: Planned[AutoscalerUndo]
-                                        ) -> Made[AutoscalerUndo] | NotMade[AutoscalerUndo]:
-        """Whether the autoscaler pin a claim planned was made under the claim the
-        call is made for: made, with when its mark says it was written, or not made
-        where nothing landed, carrying the plan where the claim's suspension of the
-        sync stands. Refuses where `pin_autoscaler` would."""
-        return self._call(
-            "whether_autoscaler_pin_was_made",
-            _MADE_AUTOSCALER_PIN.validate_python,
-            asking=Asking.READ,
-            planned=planned.model_dump(mode="json")
-        )
-
-    def autoscaler_pin_still_argus_s(self, descriptor: AutoscalerUndo) -> ChangeFound:
-        """Whether an autoscaler pin Argus made is still as Argus left it under the
-        claim the call is made for, or somebody's change since, or nobody can
-        say."""
-        return self._call(
-            "autoscaler_pin_still_argus_s",
-            _CHANGE_FOUND.validate_python,
-            asking=Asking.READ,
-            descriptor=descriptor.model_dump(mode="json")
-        )
-
-    def whether_accelerator_pin_was_made(
-        self, planned: Planned[AcceleratorPinUndo]
-    ) -> Made[AcceleratorPinUndo] | NotMade[AcceleratorPinUndo]:
-        """Whether the pin to a card a claim planned was made under the claim the
-        call is made for: made, with when its mark says it was written, or not made
-        where nothing landed, carrying the plan where the claim's suspension of the
-        sync stands. Refuses where `pin_to_accelerator` would."""
-        return self._call(
-            "whether_accelerator_pin_was_made",
-            _MADE_ACCELERATOR_PIN.validate_python,
-            asking=Asking.READ,
-            planned=planned.model_dump(mode="json")
-        )
-
-    def accelerator_pin_still_argus_s(self, descriptor: AcceleratorPinUndo) -> ChangeFound:
-        """Whether a pin to a card Argus made is still as Argus left it under the
-        claim the call is made for, or somebody's change since, or nobody can
-        say."""
-        return self._call(
-            "accelerator_pin_still_argus_s",
-            _CHANGE_FOUND.validate_python,
-            asking=Asking.READ,
-            descriptor=descriptor.model_dump(mode="json")
+            **_on_the_wire({_PLANNED: planned, _DESCRIPTOR: descriptor})
         )
 
     def was_flag_changed_by_others_since(self, flag: str, since: datetime) -> bool | None:

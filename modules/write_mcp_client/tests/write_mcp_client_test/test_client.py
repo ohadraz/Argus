@@ -1,14 +1,32 @@
+"""The write tier's client, over a session standing in for the tier.
+
+How each call is asked, and what its caller is told of each way it can fail. The
+five calls every kind of change shares take the kind's row, which the server and
+the incident's receipts read as well - so which tool each asks, and by which
+argument names, is written out here and never read off that row: a name crossed
+in it would be wrong in all three alike. A further kind fails by name until its
+tools are written here.
+"""
+
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Any
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Any, Final
 from unittest.mock import create_autospec
 
 import pytest
 from argus_testkit import as_handed
-from argus_testkit.assertions import Assertion, the_same_error_reached_the_caller
+from argus_testkit.assertions import (
+    Assertion,
+    all_of,
+    an_error_was_raised,
+    the_answer_was,
+    the_error_mentioned,
+    the_same_error_reached_the_caller,
+)
 from argus_testkit.scenario import Scenario, attempting
-from core import Holding, RunLost
+from core import Holding, RunLost, to_iso
 from mcp_transport import (
     Asking,
     LostAfterSending,
@@ -18,19 +36,39 @@ from mcp_transport import (
     WriteMcpEndpoint,
 )
 from mitigation_contract import (
+    ACCELERATOR_PINS,
+    AUTOSCALER_PINS,
+    FLAG_CHANGES,
+    ROLLBACKS,
+    SCALE_OUTS,
+    THE_CHANGE_KINDS,
     AcceleratorPinUndo,
+    ActionKind,
     AutoscalerUndo,
+    ChangeKind,
     ChangeRefusal,
     ChangeRefused,
     DeploymentRef,
     DeploymentRollbackUndo,
     FlagUndo,
+    Made,
+    OnAFlag,
+    OnAnApplication,
+    OnAnApplicationsCard,
     OutcomeUnknown,
+    PinAutoscaler,
+    PinToAccelerator,
     Planned,
+    PlatformChangeKind,
     ReplicaUndo,
+    RevertFeatureFlag,
+    RollBackDeployment,
+    ScaleOut,
+    UndoDescriptor,
     a_change_made_since,
     with_what_it_left,
 )
+from pydantic import BaseModel
 from write_mcp_client import WriteTier, write_mcp
 
 from write_mcp_client_test.a_running_deployment_platform import (
@@ -51,6 +89,12 @@ SINCE = "2026-08-20T11:00:00Z"
 
 SOME_CARD = "Tesla-V100-SXM2-16GB"
 SOME_FLAG = "monthly-spend-feature"
+
+# What a change to the platform is asked for with: the application, and for a
+# pin to a card the card beside it.
+THE_APPLICATION = OnAnApplication(application=SOME_APPLICATION)
+THE_APPLICATION_ON_SOME_CARD = OnAnApplicationsCard(application=SOME_APPLICATION,
+                                                    accelerator=SOME_CARD)
 
 
 # The rollback the platform's history plans: from the entry running back to the
@@ -129,28 +173,28 @@ EVERY_WRITE_NOT_TO_BE_ASKED_TWICE = [
 # Every other write: each finds its own mark at its target, or what it wrote,
 # and answers a second asking as made.
 EVERY_WRITE_ASKED_AGAIN_AS_MADE = [
-    pytest.param(lambda tier: tier.set_feature_flag(
-        DONT_CARE_PLANNED_FLAG, enabled=not DONT_CARE_PLANNED_FLAG.descriptor.was_enabled),
+    pytest.param(lambda tier: tier.make(FLAG_CHANGES, DONT_CARE_PLANNED_FLAG),
                  id="flag"),
-    pytest.param(lambda tier: tier.roll_back_deployment(
-        Planned(descriptor=THE_ROLLBACK_PLANNED, since=THE_PLATFORM_S_TIME)),
+    pytest.param(lambda tier: tier.make(
+        ROLLBACKS, Planned(descriptor=THE_ROLLBACK_PLANNED, since=THE_PLATFORM_S_TIME)),
                  id="rollback"),
-    pytest.param(lambda tier: tier.restore_deployment(THE_ROLLBACK_PLANNED),
+    pytest.param(lambda tier: tier.put_back(ROLLBACKS, THE_ROLLBACK_PLANNED),
                  id="rollback-put-back"),
-    pytest.param(lambda tier: tier.scale_out(
-        Planned(descriptor=THE_SCALE_OUT_PLANNED, since=THE_PLATFORM_S_TIME)),
+    pytest.param(lambda tier: tier.make(
+        SCALE_OUTS, Planned(descriptor=THE_SCALE_OUT_PLANNED, since=THE_PLATFORM_S_TIME)),
                  id="scale-out"),
-    pytest.param(lambda tier: tier.restore_replica_count(THE_SCALE_OUT_PLANNED),
+    pytest.param(lambda tier: tier.put_back(SCALE_OUTS, THE_SCALE_OUT_PLANNED),
                  id="scale-out-put-back"),
-    pytest.param(lambda tier: tier.pin_autoscaler(
-        Planned(descriptor=THE_AUTOSCALER_PIN_PLANNED, since=THE_PLATFORM_S_TIME)),
+    pytest.param(lambda tier: tier.make(
+        AUTOSCALER_PINS, Planned(descriptor=THE_AUTOSCALER_PIN_PLANNED, since=THE_PLATFORM_S_TIME)),
                  id="autoscaler-pin"),
-    pytest.param(lambda tier: tier.restore_autoscaler_floor(THE_AUTOSCALER_PIN_PLANNED),
+    pytest.param(lambda tier: tier.put_back(AUTOSCALER_PINS, THE_AUTOSCALER_PIN_PLANNED),
                  id="autoscaler-pin-put-back"),
-    pytest.param(lambda tier: tier.pin_to_accelerator(
+    pytest.param(lambda tier: tier.make(
+        ACCELERATOR_PINS,
         Planned(descriptor=THE_ACCELERATOR_PIN_PLANNED, since=THE_PLATFORM_S_TIME)),
                  id="accelerator-pin"),
-    pytest.param(lambda tier: tier.restore_accelerator_pin(THE_ACCELERATOR_PIN_PLANNED),
+    pytest.param(lambda tier: tier.put_back(ACCELERATOR_PINS, THE_ACCELERATOR_PIN_PLANNED),
                  id="accelerator-pin-put-back"),
     pytest.param(lambda tier: tier.commit_to_new_branch(
         DONT_CARE_BRANCH, DONT_CARE_BASE, {DONT_CARE_TEXT: DONT_CARE_TEXT}, DONT_CARE_TEXT),
@@ -177,35 +221,36 @@ DONT_CARE_PLANNED_ACCELERATOR_PIN = Planned(descriptor=THE_ACCELERATOR_PIN_PLANN
 
 
 EVERY_READ_OF_THE_WRITE_TIER = [
-    pytest.param(lambda tier: tier.plan_flag(SOME_FLAG, enabled=False), id="plan-flag"),
-    pytest.param(lambda tier: tier.plan_rollback(SOME_APPLICATION),
+    pytest.param(lambda tier: tier.plan(
+        FLAG_CHANGES, OnAFlag(flag=SOME_FLAG, enabled=False)), id="plan-flag"),
+    pytest.param(lambda tier: tier.plan(ROLLBACKS, THE_APPLICATION),
                  id="plan-rollback"),
-    pytest.param(lambda tier: tier.plan_scale_out(SOME_APPLICATION),
+    pytest.param(lambda tier: tier.plan(SCALE_OUTS, THE_APPLICATION),
                  id="plan-scale-out"),
-    pytest.param(lambda tier: tier.plan_autoscaler_pin(SOME_APPLICATION),
+    pytest.param(lambda tier: tier.plan(AUTOSCALER_PINS, THE_APPLICATION),
                  id="plan-autoscaler-pin"),
-    pytest.param(lambda tier: tier.plan_accelerator_pin(SOME_APPLICATION, SOME_CARD),
+    pytest.param(lambda tier: tier.plan(ACCELERATOR_PINS, THE_APPLICATION_ON_SOME_CARD),
                  id="plan-accelerator-pin"),
-    pytest.param(lambda tier: tier.whether_flag_was_made(DONT_CARE_PLANNED_FLAG),
+    pytest.param(lambda tier: tier.was_made(FLAG_CHANGES, DONT_CARE_PLANNED_FLAG),
                  id="whether-flag-was-made"),
-    pytest.param(lambda tier: tier.whether_rollback_was_made(DONT_CARE_PLANNED_ROLLBACK),
+    pytest.param(lambda tier: tier.was_made(ROLLBACKS, DONT_CARE_PLANNED_ROLLBACK),
                  id="whether-rollback-was-made"),
-    pytest.param(lambda tier: tier.whether_scale_out_was_made(DONT_CARE_PLANNED_SCALE_OUT),
+    pytest.param(lambda tier: tier.was_made(SCALE_OUTS, DONT_CARE_PLANNED_SCALE_OUT),
                  id="whether-scale-out-was-made"),
-    pytest.param(lambda tier: tier.whether_autoscaler_pin_was_made(
-        DONT_CARE_PLANNED_AUTOSCALER_PIN), id="whether-autoscaler-pin-was-made"),
-    pytest.param(lambda tier: tier.whether_accelerator_pin_was_made(
-        DONT_CARE_PLANNED_ACCELERATOR_PIN), id="whether-accelerator-pin-was-made"),
+    pytest.param(lambda tier: tier.was_made(AUTOSCALER_PINS, DONT_CARE_PLANNED_AUTOSCALER_PIN),
+                 id="whether-autoscaler-pin-was-made"),
+    pytest.param(lambda tier: tier.was_made(ACCELERATOR_PINS, DONT_CARE_PLANNED_ACCELERATOR_PIN),
+                 id="whether-accelerator-pin-was-made"),
     pytest.param(lambda tier: tier.flag_still_argus_s(
         DONT_CARE_PLANNED_FLAG, DONT_CARE_PLANNED_FLAG.descriptor),
                  id="flag-still-argus-s"),
-    pytest.param(lambda tier: tier.rollback_still_argus_s(THE_ROLLBACK_PLANNED),
+    pytest.param(lambda tier: tier.still_argus_s(ROLLBACKS, THE_ROLLBACK_PLANNED),
                  id="rollback-still-argus-s"),
-    pytest.param(lambda tier: tier.scale_out_still_argus_s(THE_SCALE_OUT_PLANNED),
+    pytest.param(lambda tier: tier.still_argus_s(SCALE_OUTS, THE_SCALE_OUT_PLANNED),
                  id="scale-out-still-argus-s"),
-    pytest.param(lambda tier: tier.autoscaler_pin_still_argus_s(THE_AUTOSCALER_PIN_PLANNED),
+    pytest.param(lambda tier: tier.still_argus_s(AUTOSCALER_PINS, THE_AUTOSCALER_PIN_PLANNED),
                  id="autoscaler-pin-still-argus-s"),
-    pytest.param(lambda tier: tier.accelerator_pin_still_argus_s(THE_ACCELERATOR_PIN_PLANNED),
+    pytest.param(lambda tier: tier.still_argus_s(ACCELERATOR_PINS, THE_ACCELERATOR_PIN_PLANNED),
                  id="accelerator-pin-still-argus-s"),
     pytest.param(lambda tier: tier.get_recent_flag_changes(SINCE),
                  id="recent-flag-changes"),
@@ -220,6 +265,148 @@ EVERY_CALL_OF_THE_WRITE_TIER = [
     *EVERY_WRITE_NOT_TO_BE_ASKED_TWICE,
     *EVERY_WRITE_ASKED_AGAIN_AS_MADE,
     *EVERY_READ_OF_THE_WRITE_TIER
+]
+
+
+@dataclass(frozen=True, kw_only=True)
+class _Written:
+    """What one kind's row has the tier asked.
+
+    `tools` is by the question each answers, which is the client's name for the
+    call that asks it. `asked_with` is `asked` by the names the plan's tool has
+    for it, and `beside_the_plan` what the write is asked with besides the plan
+    itself, for the change `undo` puts back.
+    """
+
+    asked: BaseModel
+    asked_with: dict[str, object]
+    undo: UndoDescriptor
+    beside_the_plan: dict[str, object]
+    tools: dict[str, str]
+
+
+WRITTEN_HERE: Final[Mapping[type[ActionKind], _Written]] = {
+    RevertFeatureFlag: _Written(
+        asked=OnAFlag(flag=SOME_FLAG, enabled=False),
+        asked_with={"flag": SOME_FLAG, "enabled": False},
+        undo=FlagUndo(flag=SOME_FLAG, was_enabled=True),
+        beside_the_plan={"enabled": False},
+        tools={
+            "plan": "plan_flag",
+            "make": "set_feature_flag",
+            "was_made": "whether_flag_was_made"
+        }
+    ),
+    RollBackDeployment: _Written(
+        asked=THE_APPLICATION,
+        asked_with={"application": SOME_APPLICATION},
+        undo=THE_ROLLBACK_PLANNED,
+        beside_the_plan={},
+        tools={
+            "plan": "plan_rollback",
+            "make": "roll_back_deployment",
+            "was_made": "whether_rollback_was_made",
+            "still_argus_s": "rollback_still_argus_s",
+            "put_back": "restore_deployment"
+        }
+    ),
+    ScaleOut: _Written(
+        asked=THE_APPLICATION,
+        asked_with={"application": SOME_APPLICATION},
+        undo=THE_SCALE_OUT_PLANNED,
+        beside_the_plan={},
+        tools={
+            "plan": "plan_scale_out",
+            "make": "scale_out",
+            "was_made": "whether_scale_out_was_made",
+            "still_argus_s": "scale_out_still_argus_s",
+            "put_back": "restore_replica_count"
+        }
+    ),
+    PinAutoscaler: _Written(
+        asked=THE_APPLICATION,
+        asked_with={"application": SOME_APPLICATION},
+        undo=THE_AUTOSCALER_PIN_PLANNED,
+        beside_the_plan={},
+        tools={
+            "plan": "plan_autoscaler_pin",
+            "make": "pin_autoscaler",
+            "was_made": "whether_autoscaler_pin_was_made",
+            "still_argus_s": "autoscaler_pin_still_argus_s",
+            "put_back": "restore_autoscaler_floor"
+        }
+    ),
+    PinToAccelerator: _Written(
+        asked=THE_APPLICATION_ON_SOME_CARD,
+        asked_with={"application": SOME_APPLICATION, "accelerator": SOME_CARD},
+        undo=THE_ACCELERATOR_PIN_PLANNED,
+        beside_the_plan={},
+        tools={
+            "plan": "plan_accelerator_pin",
+            "make": "pin_to_accelerator",
+            "was_made": "whether_accelerator_pin_was_made",
+            "still_argus_s": "accelerator_pin_still_argus_s",
+            "put_back": "restore_accelerator_pin"
+        }
+    )
+}
+
+
+# Each question with what kind of call it is, over every kind it is asked of. A
+# flag is asked after with its plan beside its record, and put back by a change
+# of its own, so the last two are the platform's kinds' alone.
+EVERY_QUESTION_OF_A_KIND = [
+    pytest.param(its, question, asking, id=f"{question}-{its.action.__name__}")
+    for question, asking, of_the_platform_alone in (
+        ("plan", Asking.READ, False),
+        ("make", Asking.CHANGE, False),
+        ("was_made", Asking.READ, False),
+        ("still_argus_s", Asking.READ, True),
+        ("put_back", Asking.CHANGE, True)
+    )
+    for its in THE_CHANGE_KINDS
+    if isinstance(its, PlatformChangeKind) or not of_the_platform_alone
+]
+
+
+# What a fix is committed with and proposed as: no two alike, so one handed on as
+# another shows.
+SOME_FIX_BRANCH = "argus/guard-the-monthly-spend"
+SOME_COMMIT = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
+SOME_FILES = {"io_shop/spend.py": "MONTHLY_SPEND = 0\n"}
+SOME_MESSAGE = "Guard the monthly spend"
+SOME_BASE_BRANCH = "main"
+SOME_TITLE = "Guard the monthly spend against an empty month"
+SOME_BODY = "The spend is divided by a count that can be zero."
+
+# Each call that belongs to no kind and whose answer no case here reads: the tool
+# it asks and what it asks it with. Whether anybody changed a flag is asked in a
+# case of its own, beside what is answered.
+EVERY_CALL_OF_NO_KIND = [
+    pytest.param(lambda tier: tier.discard_cache_entries([DONT_CARE_CACHE_KEY]),
+                 "discard_cache_entries", Asking.CHANGE_ASKED_ONCE,
+                 {"keys": [DONT_CARE_CACHE_KEY]},
+                 id="discard"),
+    pytest.param(lambda tier: tier.restart_service(DONT_CARE_SERVICE),
+                 "restart_service", Asking.CHANGE_ASKED_ONCE,
+                 {"service": DONT_CARE_SERVICE},
+                 id="restart"),
+    pytest.param(lambda tier: tier.get_recent_flag_changes(SINCE),
+                 "get_recent_flag_changes", Asking.READ,
+                 {"since": SINCE},
+                 id="recent-flag-changes"),
+    pytest.param(lambda tier: tier.commit_to_new_branch(
+        SOME_FIX_BRANCH, SOME_COMMIT, SOME_FILES, SOME_MESSAGE),
+                 "commit_to_new_branch", Asking.CHANGE,
+                 {"branch": SOME_FIX_BRANCH, "base_commit": SOME_COMMIT,
+                  "files": SOME_FILES, "message": SOME_MESSAGE},
+                 id="branch"),
+    pytest.param(lambda tier: tier.open_pull_request(
+        SOME_FIX_BRANCH, SOME_BASE_BRANCH, SOME_TITLE, SOME_BODY),
+                 "open_pull_request", Asking.CHANGE,
+                 {"head_branch": SOME_FIX_BRANCH, "base_branch": SOME_BASE_BRANCH,
+                  "title": SOME_TITLE, "body": SOME_BODY},
+                 id="pull-request")
 ]
 
 
@@ -301,6 +488,124 @@ def test_a_read_of_the_write_tier_is_asked_as_a_read(
         .then(
             _it_was_asked(session, kind=Asking.READ)
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("its", "question", "asking"), EVERY_QUESTION_OF_A_KIND)
+def test_each_question_of_a_kind_is_asked_of_that_kind_s_tool(
+    its: ChangeKind[Any, Any], question: str, asking: Asking
+) -> None:
+    # Crossed, a question would be asked of another tool: a claim nobody made
+    # answered as still standing, or a put-back asked as a read, whose lost
+    # answer is then no change nobody can account for.
+    written = _written_for(its)
+
+    Scenario() \
+        .given(
+            session := _a_session_answering(written.undo)
+        ) \
+        .when(
+            lambda: getattr(WriteTier(session), question)(its, _handed(written, question))
+        ) \
+        .then(
+            _the_tier_was_asked(session, written.tools[question], asking,
+                                _its_arguments(written, question))
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("calling_it", "tool", "asking", "arguments"), EVERY_CALL_OF_NO_KIND)
+def test_each_call_of_no_kind_is_asked_of_the_tool_of_its_own_name(
+    calling_it: Callable[[WriteTier], object], tool: str, asking: Asking,
+    arguments: dict[str, object]
+) -> None:
+    # No row says these names, so nothing but this holds the client's spelling of
+    # them: a tool misspelt is one the tier does not serve, found out in an
+    # incident.
+    Scenario() \
+        .given(
+            session := _a_session_answering_anything()
+        ) \
+        .when(
+            lambda: calling_it(WriteTier(session))
+        ) \
+        .then(
+            _the_tier_was_asked(session, tool, asking, arguments)
+        )
+
+
+@pytest.mark.unit
+def test_whether_a_flag_is_still_argus_s_is_asked_with_the_plan_beside_the_record() -> None:
+    # The provider's history is read from the plan's own read, so the record
+    # alone would not say from when.
+    the_flag_changed = FlagUndo(flag=SOME_FLAG, was_enabled=True, written_at=THE_PROVIDER_S_TIME)
+
+    Scenario() \
+        .given(
+            session := _a_session_answering_anything()
+        ) \
+        .when(
+            lambda: WriteTier(session).flag_still_argus_s(DONT_CARE_PLANNED_FLAG,
+                                                          the_flag_changed)
+        ) \
+        .then(
+            _the_tier_was_asked(session, "flag_still_argus_s", Asking.READ, {
+                "planned": DONT_CARE_PLANNED_FLAG.model_dump(mode="json"),
+                "descriptor": the_flag_changed.model_dump(mode="json")
+            })
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("answer", [True, False, None],
+                         ids=["yes", "no", "nobody can say"])
+def test_what_the_tier_answers_about_who_changed_a_flag_is_the_answer(
+    *, answer: bool | None
+) -> None:
+    # The provider's adapter decides each, from who the provider says made each
+    # change; this side reads the answer and adds nothing - least of all a
+    # `False` where the tier said nobody can say. A read that failed is not
+    # answered here: it raises, and the flag's kind says what that comes to.
+    Scenario() \
+        .given(
+            session := _a_session_read_as_answering(answer)
+        ) \
+        .when(
+            lambda: WriteTier(session).was_flag_changed_by_others_since(SOME_FLAG,
+                                                                        THE_PROVIDER_S_TIME)
+        ) \
+        .then(all_of(
+            the_answer_was(answer),
+            _the_tier_was_asked(session, "was_flag_changed_by_others_since", Asking.READ,
+                                {"flag": SOME_FLAG, "since": to_iso(THE_PROVIDER_S_TIME)})
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("question", ["plan", "make", "was_made"])
+@pytest.mark.parametrize("its", THE_CHANGE_KINDS, ids=lambda its: its.action.__name__)
+def test_a_write_answered_with_another_kind_s_record_is_refused(
+    its: ChangeKind[Any, Any], question: str
+) -> None:
+    # A change planned or recorded as one nobody made is one nobody could put
+    # back, so it is refused as it arrives, naming what was answered.
+    written = _written_for(its)
+    another_kind_s = next(other.undo for action, other in WRITTEN_HERE.items()
+                          if action is not its.action)
+
+    Scenario() \
+        .given(
+            session := _a_session_read_as_answering(_answered(another_kind_s, question))
+        ) \
+        .when(
+            attempting(lambda: getattr(WriteTier(session), question)(
+                its, _handed(written, question)))
+        ) \
+        .then(all_of(
+            an_error_was_raised(ValueError),
+            *(the_error_mentioned(named)
+              for named in _what_the_refusal_names(written, another_kind_s, question))
+        ))
 
 
 @pytest.mark.unit
@@ -466,6 +771,90 @@ def _a_session_answering_anything() -> Any:
     return create_autospec(McpClient, instance=True)
 
 
+def _a_session_answering(answer: object) -> Any:
+    """A session whose every call is answered `answer`, already read."""
+    session = create_autospec(McpClient, instance=True)
+    session.call.return_value = answer
+
+    return session
+
+
+def _a_session_read_as_answering(answer: object) -> Any:
+    """A session whose every call is answered `answer` over the wire, read as
+    whoever asked says to read it."""
+    def answering(dont_care_tool: str, returns: Callable[[Any], object],
+                  **dont_care_arguments: object) -> object:
+        return returns(answer)
+
+    session = create_autospec(McpClient, instance=True)
+    session.call.side_effect = answering
+
+    return session
+
+
+def _written_for(its: ChangeKind[Any, Any]) -> _Written:
+    """What is written here for the kind of `its`, or a failure naming it: its
+    calls are believed only once the tools they are to ask are written."""
+    if its.action not in WRITTEN_HERE:
+        raise AssertionError(
+            f"Expected the tools [{its.action.__name__}] is asked through to be written "
+            f"here, and none are."
+        )
+
+    return WRITTEN_HERE[its.action]
+
+
+def _handed(written: _Written, question: str) -> Any:
+    """What `question` is asked with beside the row: what is asked for, the plan
+    of it, or the record of it made."""
+    match question:
+        case "plan":
+            return written.asked
+        case "make" | "was_made":
+            return Planned(descriptor=written.undo, since=THE_PLATFORM_S_TIME)
+        case _:
+            return written.undo
+
+
+def _answered(undo: UndoDescriptor, question: str) -> dict[str, object]:
+    """What the tier answers `question` with over the wire, where the change it
+    speaks of is the one `undo` puts back."""
+    match question:
+        case "plan":
+            return Planned(descriptor=undo, since=THE_PLATFORM_S_TIME).model_dump(mode="json")
+        case "was_made":
+            return Made(descriptor=undo, made_at=THE_PLATFORM_S_TIME).model_dump(mode="json")
+        case _:
+            return undo.model_dump(mode="json")
+
+
+def _what_the_refusal_names(written: _Written, answered: UndoDescriptor,
+                            question: str) -> list[str]:
+    """What refusing `answered` says. A write's is the client's own sentence: the
+    tool that answered so, and what it answered. A plan and a claim's change are
+    refused by the record they are read as, which names the kind it met."""
+    match question:
+        case "make":
+            return [f"[{written.tools['make']}]", f"[{answered.kind}]"]
+        case _:
+            return [f"'{answered.kind}'"]
+
+
+def _its_arguments(written: _Written, question: str) -> dict[str, object]:
+    """What the tier is to be asked `question` with, by the names its tool has: a
+    plan or a record whole, as JSON, and never as fields somebody picked."""
+    match question:
+        case "plan":
+            return written.asked_with
+        case "make":
+            return {"planned": _handed(written, question).model_dump(mode="json"),
+                    **written.beside_the_plan}
+        case "was_made":
+            return {"planned": _handed(written, question).model_dump(mode="json")}
+        case _:
+            return {"descriptor": written.undo.model_dump(mode="json")}
+
+
 def _a_session_raising(failure: BaseException) -> Any:
     """A session whose every call fails with `failure`, as the transport
     raises it."""
@@ -525,6 +914,24 @@ def _it_was_asked(session: Any, *, kind: Asking) -> Assertion[object]:
                 f"Expected [{session.call.call_args.args[0]}] asked as [{kind}], and it was "
                 f"asked as [{said}]."
             )
+
+        return True
+
+    return assertion
+
+
+def _the_tier_was_asked(session: Any, tool: str, asking: Asking,
+                        arguments: dict[str, object]) -> Assertion[object]:
+    """The one call made asked `tool` as `asking`, with `arguments` and nothing
+    beside them."""
+    def assertion(dont_care_result: object) -> bool:
+        wanted = [(tool, asking, arguments)]
+        asked = [(made.args[0], made.kwargs.get("asking"),
+                  {name: value for name, value in made.kwargs.items() if name != "asking"})
+                 for made in session.call.call_args_list]
+
+        if asked != wanted:
+            raise AssertionError(f"Expected the tier asked {wanted}, got {asked}.")
 
         return True
 

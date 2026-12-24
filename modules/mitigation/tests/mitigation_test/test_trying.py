@@ -39,44 +39,34 @@ from mitigation import (
     Verdict,
 )
 from mitigation.kinds import ActionKind, KindOf, Performed, UndoableKind, UndoingKindOf
-from mitigation.receipting import (
-    ALERT_RULE_TOOL,
-    METRICS_SUMMARY_TOOL,
-    PLAN_SCALE_OUT_TOOL,
-    SET_FEATURE_FLAG_TOOL,
-    WHETHER_SCALE_OUT_WAS_MADE_TOOL,
-)
+from mitigation.receipting import ALERT_RULE_TOOL, METRICS_SUMMARY_TOOL
 from mitigation.tools import (
     ArrivalFor,
-    AutoscalerPinner,
-    CacheEntryDiscarder,
     Clock,
-    DeploymentRoller,
-    DeploymentScaler,
-    FlagPlanner,
     HasArrived,
     MetricsFetcher,
     MitigationSettings,
     PerformingWrites,
-    PlannedFlagSetter,
-    RollbackPlanner,
     RuleReader,
-    ScaleOutPlanner,
-    ServiceRestarter,
     Sleeper,
-    WhetherAScaleOutWasMade,
     an_action_in_force_at_once,
 )
 from mitigation.trying import UndoChange, WatchTheService
 from mitigation.watching import Settled
 from mitigation_contract import (
+    AUTOSCALER_PINS,
     DEPLOYMENT_PLATFORM,
+    FLAG_CHANGES,
+    ROLLBACKS,
+    SCALE_OUTS,
+    ChangeKind,
     ChangeRefused,
     DeploymentRef,
     DeploymentRollbackUndo,
     DiscardCacheEntries,
     Made,
     NotMade,
+    OnAnApplication,
     OutcomeUnknown,
     PinAutoscaler,
     Planned,
@@ -97,6 +87,8 @@ from mitigation_test.framework.builders import (
     ACTION_TIME,
     DONT_CARE_FLAG,
     THE_ONSET,
+    a_call_answering,
+    a_call_raising,
     a_clock_frozen_at,
     a_discard_removing,
     a_plan_of,
@@ -384,7 +376,7 @@ def test_an_action_withdrawn_before_it_was_taken_is_never_taken() -> None:
             set_state := _a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=some_old_state)
         ) \
         .when(
-            lambda: _a_mitigator(writes=the_writes(set_state=set_state)).take(
+            lambda: _a_mitigator(writes=the_writes(make=set_state)).take(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=(not some_old_state))),
                 **_asked_with(waiting_on=_an_incident_waited_on(
                                   still_wanted=nobody_wanted_it_before_it_was_taken()
@@ -425,7 +417,7 @@ def test_the_change_is_told_as_made_before_the_service_is_first_looked_at() -> N
             lambda: _a_mitigator(
                 fetch_metrics=_each_look_kept_in(happened, DONT_CARE_METRICS),
                 writes=the_writes(
-                    set_state=_a_flag_setter_changing_from(
+                    make=_a_flag_setter_changing_from(
                         DONT_CARE_FLAG, was_enabled=some_old_state
                     )
                 ),
@@ -446,22 +438,22 @@ def test_the_change_is_told_as_made_before_the_service_is_first_looked_at() -> N
     "an_attempt_ending_before_the_write",
     [
         pytest.param(lambda: (an_action_setting(DONT_CARE_FLAG, enabled=True),
-                              the_writes(set_state=_a_flag_setter_changing_from(
+                              the_writes(make=_a_flag_setter_changing_from(
                                   DONT_CARE_FLAG, was_enabled=False)),
                               nobody_wanted_it_before_it_was_taken()),
                      id="stopped-before-the-write"),
         pytest.param(lambda: (_a_pin_of(SOME_APPLICATION),
-                              the_writes(pin=_a_pinner_with_no_room_left(
+                              the_writes(make=_a_pinner_with_no_room_left(
                                   THE_AUTOSCALER_HAS_NO_ROOM_LEFT)),
                               wanted_all_along()),
                      id="nowhere-left-to-go"),
         pytest.param(lambda: (_a_rollback_of(SOME_APPLICATION),
-                              the_writes(roll_back=_a_roller_that_cannot_reach_the_platform(
+                              the_writes(make=_a_roller_that_cannot_reach_the_platform(
                                   THE_PLATFORM_DID_NOT_ANSWER)),
                               wanted_all_along()),
                      id="platform-unreachable"),
         pytest.param(lambda: (an_action_setting(DONT_CARE_FLAG, enabled=True),
-                              the_writes(set_state=_a_flag_setter_that_cannot_write(
+                              the_writes(make=_a_flag_setter_that_cannot_write(
                                   DONT_CARE_REFUSAL)),
                               wanted_all_along()),
                      id="write-refused")
@@ -501,7 +493,7 @@ def test_an_action_refused_because_the_run_was_lost_is_raised_rather_than_escala
             set_state := _a_flag_setter_told_the_run_was_lost()
         ) \
         .when(attempting(
-            lambda: _a_mitigator(writes=the_writes(set_state=set_state)).take(
+            lambda: _a_mitigator(writes=the_writes(make=set_state)).take(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
                 **_asked_with()
             ),
@@ -517,14 +509,14 @@ def test_an_action_refused_because_the_run_was_lost_is_raised_rather_than_escala
     "an_action_lost_after_it_was_sent",
     [
         pytest.param(lambda: (an_action_restarting(SOME_APPLICATION), None,
-                              the_writes(restart=_a_restarter_whose_answer_was_lost())),
+                              the_writes(restart_service=_a_restarter_whose_answer_was_lost())),
                      id="restart"),
         pytest.param(lambda: (_a_discard_of(SOME_APPLICATION, (SOME_CACHE_KEY,)), None,
-                              the_writes(discard=_a_discard_whose_answer_was_lost())),
+                              the_writes(discard_cache_entries=_a_discard_whose_answer_was_lost())),
                      id="discard"),
         pytest.param(lambda: (_a_rollback_of(SOME_APPLICATION),
                               a_plan_of(_a_rollback_descriptor_for(SOME_APPLICATION)),
-                              the_writes(roll_back=_a_roller_whose_answer_was_lost())),
+                              the_writes(make=_a_roller_whose_answer_was_lost())),
                      id="rollback-on-its-plan")
     ]
 )
@@ -573,7 +565,7 @@ def test_a_withdrawn_action_is_left_where_it_is_carrying_its_undo() -> None:
             set_state := _a_flag_setter_changing_from(some_flag, was_enabled=some_old_state)
         ) \
         .when(
-            lambda: _a_mitigator(writes=the_writes(set_state=set_state),
+            lambda: _a_mitigator(writes=the_writes(make=set_state),
                                  watch_the_service=_a_watch_settling(Verdict.STOPPED)).take(
                 an_admission_of(an_action_setting(some_flag, enabled=(not some_old_state))),
                 **_asked_with(
@@ -604,7 +596,7 @@ def test_a_refuted_action_is_undone_in_whichever_direction_it_went(
         ) \
         .when(
             lambda: _a_mitigator(undo=an_undo_putting_flags_back(set_state, nobody_changed_it()),
-                                 writes=the_writes(set_state=set_state),
+                                 writes=the_writes(make=set_state),
                                  watch_the_service=_a_watch_settling(Verdict.REFUTED)).take(
                 an_admission_of(an_action_setting(some_flag, enabled=(not some_old_state))),
                 **_asked_with()
@@ -624,7 +616,7 @@ def test_a_confirmed_action_is_left_in_place() -> None:
                 DONT_CARE_FLAG, was_enabled=some_old_state)
         ) \
         .when(
-            lambda: _a_mitigator(writes=the_writes(set_state=set_state),
+            lambda: _a_mitigator(writes=the_writes(make=set_state),
                                  watch_the_service=_a_watch_settling(Verdict.CONFIRMED)).take(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=(not some_old_state))),
                 **_asked_with()
@@ -650,7 +642,7 @@ def test_an_undo_that_fails_escalates_carrying_both_facts() -> None:
         ) \
         .when(
             lambda: _a_mitigator(undo=an_undo_putting_flags_back(set_state, nobody_changed_it()),
-                                 writes=the_writes(set_state=set_state),
+                                 writes=the_writes(make=set_state),
                                  watch_the_service=_a_watch_settling(Verdict.REFUTED)).take(
                 an_admission_of(an_action_setting(some_flag, enabled=False)),
                 **_asked_with()
@@ -679,7 +671,7 @@ def test_a_flag_changed_from_outside_is_left_as_found() -> None:
         ) \
         .when(
             lambda: _a_mitigator(undo=an_undo_putting_flags_back(set_state, somebody_changed_it()),
-                                 writes=the_writes(set_state=set_state),
+                                 writes=the_writes(make=set_state),
                                  watch_the_service=_a_watch_settling(Verdict.REFUTED)).take(
                 an_admission_of(an_action_setting(some_flag, enabled=(not some_old_state))),
                 **_asked_with(plan=some_plan)
@@ -705,7 +697,7 @@ def test_a_flag_changed_from_outside_is_reported_rather_than_restored() -> None:
         ) \
         .when(
             lambda: _a_mitigator(undo=an_undo_putting_flags_back(set_state, somebody_changed_it()),
-                                 writes=the_writes(set_state=set_state),
+                                 writes=the_writes(make=set_state),
                                  watch_the_service=_a_watch_settling(Verdict.REFUTED)).take(
                 an_admission_of(an_action_setting(some_flag, enabled=(not some_old_state))),
                 **_asked_with()
@@ -768,7 +760,7 @@ def test_a_record_that_cannot_be_read_is_not_written_over() -> None:
         ) \
         .when(
             lambda: _a_mitigator(undo=an_undo_putting_flags_back(set_state, nobody_can_say()),
-                                 writes=the_writes(set_state=set_state),
+                                 writes=the_writes(make=set_state),
                                  watch_the_service=_a_watch_settling(Verdict.REFUTED)).take(
                 an_admission_of(an_action_setting(some_flag, enabled=(not some_old_state))),
                 **_asked_with()
@@ -791,7 +783,7 @@ def test_an_action_that_could_not_be_taken_escalates_without_a_verdict() -> None
             set_state := _a_flag_setter_that_cannot_write(dont_care_failure)
         ) \
         .when(
-            lambda: _a_mitigator(writes=the_writes(set_state=set_state)).take(
+            lambda: _a_mitigator(writes=the_writes(make=set_state)).take(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
                 **_asked_with()
             )
@@ -818,7 +810,7 @@ def test_a_refuted_action_is_put_back_by_the_undo_it_was_given() -> None:
         ) \
         .when(lambda: _a_mitigator(undo=undo,
                                    writes=the_writes(
-                                       set_state=_a_flag_setter_changing_from(
+                                       make=_a_flag_setter_changing_from(
                                            some_flag, was_enabled=some_old_state
                                        )
                                    ),
@@ -846,7 +838,7 @@ def test_a_confirmed_action_is_said_as_its_kind_said_it() -> None:
     some_finding = "some-thing came back"
     some_action = an_action_setting(DONT_CARE_FLAG, enabled=True)
     some_plan = a_plan_of(an_undo_descriptor_for(DONT_CARE_FLAG))
-    set_state: MagicMock = create_autospec(PlannedFlagSetter, instance=True)
+    set_state = a_call_answering(FLAG_CHANGES, an_undo_descriptor_for(DONT_CARE_FLAG))
 
     Scenario() \
         .given(
@@ -854,7 +846,7 @@ def test_a_confirmed_action_is_said_as_its_kind_said_it() -> None:
         ) \
         .when(
             lambda: _a_mitigator(
-                writes=the_writes(set_state=set_state),
+                writes=the_writes(make=set_state),
                 kinds=_every_action_is(the_kind),
                 watch_the_service=_a_watch_settling(Verdict.CONFIRMED, some_finding)
             ).take(
@@ -1103,8 +1095,8 @@ def test_a_refuted_restart_puts_nothing_back_and_says_so() -> None:
         ) \
         .when(
             lambda: _a_mitigator(writes=the_writes(
-                                     set_state=nothing_was_ever_written,
-                                     restart=_a_restarter_bringing_up(some_leaking_service)
+                                     make=nothing_was_ever_written,
+                                     restart_service=_a_restarter_bringing_up(some_leaking_service)
                                  ),
                                  watch_the_service=_a_watch_settling(Verdict.REFUTED)).take(
                 an_admission_of(an_action_restarting(some_leaking_service)),
@@ -1249,7 +1241,7 @@ def test_a_rollback_whose_platform_was_not_there_is_neither_escalated_nor_exhaus
             )
         ) \
         .when(
-            lambda: _a_mitigator(writes=the_writes(roll_back=the_platform_was_not_answering)).take(
+            lambda: _a_mitigator(writes=the_writes(make=the_platform_was_not_answering)).take(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
                 **_asked_with()
             )
@@ -1279,7 +1271,7 @@ def test_a_rollback_refused_by_a_platform_that_answered_still_escalates() -> Non
             the_platform_refused_it := _a_roller_that_cannot(THE_ROLLBACK_WAS_REFUSED)
         ) \
         .when(
-            lambda: _a_mitigator(writes=the_writes(roll_back=the_platform_refused_it)).take(
+            lambda: _a_mitigator(writes=the_writes(make=the_platform_refused_it)).take(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
                 **_asked_with()
             )
@@ -1304,7 +1296,7 @@ def test_a_rollback_refused_before_anything_changed_says_nothing_was_changed() -
             )
         ) \
         .when(
-            lambda: _a_mitigator(writes=the_writes(roll_back=the_platform_refused_it)).take(
+            lambda: _a_mitigator(writes=the_writes(make=the_platform_refused_it)).take(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
                 **_asked_with()
             )
@@ -1330,7 +1322,7 @@ def test_a_rollback_refused_after_the_suspension_carries_what_it_left() -> None:
             )
         ) \
         .when(
-            lambda: _a_mitigator(writes=the_writes(roll_back=the_platform_refused_it)).take(
+            lambda: _a_mitigator(writes=the_writes(make=the_platform_refused_it)).take(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
                 **_asked_with()
             )
@@ -1354,7 +1346,7 @@ def test_a_rollback_whose_answer_was_lost_carries_the_suspension_and_is_not_know
             )
         ) \
         .when(
-            lambda: _a_mitigator(writes=the_writes(roll_back=the_answer_was_lost)).take(
+            lambda: _a_mitigator(writes=the_writes(make=the_answer_was_lost)).take(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
                 **_asked_with()
             )
@@ -1371,13 +1363,12 @@ def test_a_write_that_failed_outside_the_tier_is_not_known_to_have_changed_nothi
     # Not a tool's answer at all - a failure between the agent and the tier -
     # so nobody said what the estate was left as.
     dont_care_failure = "the session dropped"
-    roll_back = create_autospec(DeploymentRoller, instance=True)
-    roll_back.side_effect = RuntimeError(dont_care_failure)
+    roll_back = a_call_raising(ROLLBACKS, RuntimeError(dont_care_failure))
 
     Scenario() \
         .given(roll_back) \
         .when(
-            lambda: _a_mitigator(writes=the_writes(roll_back=roll_back)).take(
+            lambda: _a_mitigator(writes=the_writes(make=roll_back)).take(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
                 **_asked_with()
             )
@@ -1403,7 +1394,7 @@ def test_a_pin_whose_platform_was_not_there_is_reported_the_same_way() -> None:
             )
         ) \
         .when(
-            lambda: _a_mitigator(writes=the_writes(pin=the_platform_was_not_answering)).take(
+            lambda: _a_mitigator(writes=the_writes(make=the_platform_was_not_answering)).take(
                 an_admission_of(_a_pin_of(SOME_APPLICATION)),
                 **_asked_with()
             )
@@ -1434,7 +1425,7 @@ def test_a_platform_lost_after_the_suspension_still_narrows_and_says_what_it_lef
             )
         ) \
         .when(
-            lambda: _a_mitigator(writes=the_writes(roll_back=the_platform_went_mid_rollback)).take(
+            lambda: _a_mitigator(writes=the_writes(make=the_platform_went_mid_rollback)).take(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
                 **_asked_with()
             )
@@ -1459,7 +1450,7 @@ def test_what_a_person_reads_of_a_lost_platform_is_the_refusal_s_words() -> None
             )
         ) \
         .when(
-            lambda: _a_mitigator(writes=the_writes(roll_back=the_platform_went_mid_rollback)).take(
+            lambda: _a_mitigator(writes=the_writes(make=the_platform_went_mid_rollback)).take(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
                 **_asked_with()
             )
@@ -1485,14 +1476,14 @@ def test_a_planned_action_is_written_from_the_plan_it_was_handed() -> None:
             roll_back := _a_roller_returning(SOME_APPLICATION)
         ) \
         .when(
-            lambda: _a_mitigator(writes=the_writes(roll_back=roll_back),
+            lambda: _a_mitigator(writes=the_writes(make=roll_back),
                                  watch_the_service=_a_watch_settling(Verdict.CONFIRMED)).take(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
                 **_asked_with(plan=some_plan)
             )
         ) \
         .then(
-            _the_write_was_handed(roll_back, some_plan)
+            _the_write_was_handed(roll_back, ROLLBACKS, some_plan)
         )
 
 
@@ -1513,7 +1504,7 @@ def test_a_change_made_since_the_plan_escalates_without_a_verdict() -> None:
         ) \
         .when(
             lambda: _a_mitigator(undo=undo,
-                                 writes=the_writes(scale_out=somebody_scaled_it),
+                                 writes=the_writes(make=somebody_scaled_it),
                                  watch_the_service=watch).take(
                 an_admission_of(_a_scale_out_of(SOME_APPLICATION)),
                 **_asked_with(change_made=_each_change_kept_in(happened))
@@ -1551,7 +1542,7 @@ def test_what_a_person_reads_of_a_change_made_since_is_the_refusal_s_words(
             )
         ) \
         .when(
-            lambda: _a_mitigator(writes=the_writes(scale_out=somebody_scaled_it)).take(
+            lambda: _a_mitigator(writes=the_writes(make=somebody_scaled_it)).take(
                 an_admission_of(_a_scale_out_of(SOME_APPLICATION)),
                 **_asked_with()
             )
@@ -1578,7 +1569,7 @@ def test_a_change_made_since_with_only_this_claims_suspension_standing_carries_i
             )
         ) \
         .when(
-            lambda: _a_mitigator(writes=the_writes(scale_out=somebody_scaled_it)).take(
+            lambda: _a_mitigator(writes=the_writes(make=somebody_scaled_it)).take(
                 an_admission_of(_a_scale_out_of(SOME_APPLICATION)),
                 **_asked_with(change_made=_each_change_kept_in(happened))
             )
@@ -1613,7 +1604,7 @@ def test_a_change_made_since_this_claims_own_change_landed_is_recorded_as_perfor
         ) \
         .when(
             lambda: _a_mitigator(undo=undo,
-                                 writes=the_writes(scale_out=somebody_moved_it_after),
+                                 writes=the_writes(make=somebody_moved_it_after),
                                  watch_the_service=watch).take(
                 an_admission_of(_a_scale_out_of(SOME_APPLICATION)),
                 **_asked_with(change_made=_each_change_kept_in(happened))
@@ -1643,14 +1634,15 @@ def test_an_undoable_action_is_planned_by_its_kind_through_the_write_tier() -> N
             planning := _a_scale_out_planner_answering(some_plan)
         ) \
         .when(
-            lambda: _a_mitigator(writes=the_writes(plan_scale_out=planning)).plan(
+            lambda: _a_mitigator(writes=the_writes(plan=planning)).plan(
                 _a_scale_out_of(SOME_APPLICATION),
                 replay=receipts_nobody_reads()
             )
         ) \
         .then(all_of(
             _the_plan_is(some_plan),
-            _the_write_was_handed(planning, SOME_APPLICATION)
+            _the_write_was_handed(planning, SCALE_OUTS,
+                                  OnAnApplication(application=SOME_APPLICATION))
         ))
 
 
@@ -1679,15 +1671,15 @@ def test_an_action_that_leaves_nothing_to_put_back_has_no_plan(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("an_action", "planner", "spec", "refusal", "intent"), [
-    pytest.param(lambda: _a_scale_out_of(SOME_APPLICATION), "plan_scale_out", ScaleOutPlanner,
+@pytest.mark.parametrize(("an_action", "its", "refusal", "intent"), [
+    pytest.param(lambda: _a_scale_out_of(SOME_APPLICATION), SCALE_OUTS,
                  THE_CEILING_REFUSED, f"scale [{SOME_APPLICATION}] out", id="at-the-ceiling"),
-    pytest.param(lambda: an_action_setting(DONT_CARE_FLAG, enabled=True), "plan_flag",
-                 FlagPlanner, THE_FLAG_IS_ALREADY_AS_ASKED, f"set flag [{DONT_CARE_FLAG}] ON",
+    pytest.param(lambda: an_action_setting(DONT_CARE_FLAG, enabled=True), FLAG_CHANGES,
+                 THE_FLAG_IS_ALREADY_AS_ASKED, f"set flag [{DONT_CARE_FLAG}] ON",
                  id="flag-already-as-asked")
 ])
 def test_a_plan_refused_as_spent_is_not_attempted_as_a_spent_write_was(
-    an_action: Callable[[], Action], planner: str, spec: type, refusal: str, intent: str
+    an_action: Callable[[], Action], its: ChangeKind[Any, Any], refusal: str, intent: str
 ) -> None:
     # The bounds that used to refuse the write now refuse the plan, before
     # anything is claimed or touched - and the walk has to read them exactly as
@@ -1695,12 +1687,12 @@ def test_a_plan_refused_as_spent_is_not_attempted_as_a_spent_write_was(
     # candidate, never to wake somebody, and never a refutation of anything.
     Scenario() \
         .given(
-            nothing_left_to_do := _a_collaborator_raising(
-                spec, ChangeRefused(an_exhausted_action(refusal))
+            nothing_left_to_do := a_call_raising(
+                its, ChangeRefused(an_exhausted_action(refusal))
             )
         ) \
         .when(
-            lambda: _a_mitigator(writes=the_writes(**{planner: nothing_left_to_do})).plan(
+            lambda: _a_mitigator(writes=the_writes(plan=nothing_left_to_do)).plan(
                 an_action(),
                 replay=receipts_nobody_reads()
             )
@@ -1724,8 +1716,8 @@ def test_a_plan_whose_platform_was_not_there_narrows_the_walk_as_a_write_s_did()
     # something else.
     Scenario() \
         .given(
-            the_platform_was_not_answering := _a_collaborator_raising(
-                RollbackPlanner,
+            the_platform_was_not_answering := a_call_raising(
+                ROLLBACKS,
                 ChangeRefused(
                     an_unreachable_platform(platform=DEPLOYMENT_PLATFORM,
                                             said=THE_PLATFORM_DID_NOT_ANSWER,
@@ -1735,7 +1727,7 @@ def test_a_plan_whose_platform_was_not_there_narrows_the_walk_as_a_write_s_did()
         ) \
         .when(
             lambda: _a_mitigator(
-                writes=the_writes(plan_rollback=the_platform_was_not_answering)
+                writes=the_writes(plan=the_platform_was_not_answering)
             ).plan(
                 _a_rollback_of(SOME_APPLICATION),
                 replay=receipts_nobody_reads()
@@ -1766,10 +1758,10 @@ def test_a_plan_that_failed_otherwise_escalates_knowing_it_left_nothing(
     # as Argus found it.
     Scenario() \
         .given(
-            the_plan_failed := _a_collaborator_raising(RollbackPlanner, failure)
+            the_plan_failed := a_call_raising(ROLLBACKS, failure)
         ) \
         .when(
-            lambda: _a_mitigator(writes=the_writes(plan_rollback=the_plan_failed)).plan(
+            lambda: _a_mitigator(writes=the_writes(plan=the_plan_failed)).plan(
                 _a_rollback_of(SOME_APPLICATION),
                 replay=receipts_nobody_reads()
             )
@@ -1819,7 +1811,7 @@ def _a_restarter_bringing_up(service: str) -> MagicMock:
     the question is what the service did next.
     """
     dont_care_start_time = 1_756_000_600.0
-    restart: MagicMock = create_autospec(ServiceRestarter, instance=True)
+    restart: MagicMock = create_autospec(PerformingWrites, instance=True).restart_service
     restart.return_value = RestartedService(
         service=service, process_start_time_seconds=dont_care_start_time
     )
@@ -1830,24 +1822,18 @@ def _a_restarter_bringing_up(service: str) -> MagicMock:
 def _a_flag_setter_changing_from(flag: str, *, was_enabled: bool) -> MagicMock:
     """Answers as the real write does - with the descriptor that would put the
     change back."""
-    set_state: MagicMock = create_autospec(PlannedFlagSetter, instance=True)
-    set_state.return_value = an_undo_descriptor_for(flag, was_enabled=was_enabled)
-
-    return set_state
+    return a_call_answering(FLAG_CHANGES, an_undo_descriptor_for(flag, was_enabled=was_enabled))
 
 
 def _a_flag_setter_that_cannot_write(failure: str) -> MagicMock:
     """The provider refuses the write, so the flag never moved."""
-    set_state: MagicMock = create_autospec(PlannedFlagSetter, instance=True)
-    set_state.side_effect = RuntimeError(failure)
-
-    return set_state
+    return a_call_raising(FLAG_CHANGES, RuntimeError(failure))
 
 
 def _a_restarter_whose_answer_was_lost() -> MagicMock:
     """The tier was asked to restart and never answered, and the transport
     would not ask a second time."""
-    restart: MagicMock = create_autospec(ServiceRestarter, instance=True)
+    restart: MagicMock = create_autospec(PerformingWrites, instance=True).restart_service
     restart.side_effect = OutcomeUnknown(DONT_CARE_WHAT_THE_TRANSPORT_SAID)
 
     return restart
@@ -1856,7 +1842,7 @@ def _a_restarter_whose_answer_was_lost() -> MagicMock:
 def _a_discard_whose_answer_was_lost() -> MagicMock:
     """The tier was asked to discard and never answered, and the transport
     would not ask a second time."""
-    discarding: MagicMock = create_autospec(CacheEntryDiscarder, instance=True)
+    discarding: MagicMock = create_autospec(PerformingWrites, instance=True).discard_cache_entries
     discarding.side_effect = OutcomeUnknown(DONT_CARE_WHAT_THE_TRANSPORT_SAID)
 
     return discarding
@@ -1865,23 +1851,17 @@ def _a_discard_whose_answer_was_lost() -> MagicMock:
 def _a_roller_whose_answer_was_lost() -> MagicMock:
     """The tier was asked to roll back and never answered, and the transport's
     second asking got no answer either."""
-    roll_back: MagicMock = create_autospec(DeploymentRoller, instance=True)
-    roll_back.side_effect = OutcomeUnknown(DONT_CARE_WHAT_THE_TRANSPORT_SAID)
-
-    return roll_back
+    return a_call_raising(ROLLBACKS, OutcomeUnknown(DONT_CARE_WHAT_THE_TRANSPORT_SAID))
 
 
 def _a_flag_setter_told_the_run_was_lost() -> MagicMock:
     """The write tier refuses the write: the run is a newer claim's."""
-    set_state: MagicMock = create_autospec(PlannedFlagSetter, instance=True)
-    set_state.side_effect = RunLost(A_NEWER_CLAIM_HOLDS_THE_RUN)
-
-    return set_state
+    return a_call_raising(FLAG_CHANGES, RunLost(A_NEWER_CLAIM_HOLDS_THE_RUN))
 
 
 def _a_flag_setter_that_cannot_put_it_back(flag: str, failure: str) -> MagicMock:
     """Setting the flag works; putting it back is what fails."""
-    set_state: MagicMock = create_autospec(PlannedFlagSetter, instance=True)
+    set_state = a_call_answering(FLAG_CHANGES, an_undo_descriptor_for(flag))
     set_state.side_effect = [an_undo_descriptor_for(flag), RuntimeError(failure)]
 
     return set_state
@@ -1928,7 +1908,7 @@ def test_a_refuted_discard_puts_nothing_back_and_says_no_undo_was_owed() -> None
         ) \
         .when(
             lambda: _a_mitigator(undo=nothing_was_put_back,
-                                 writes=the_writes(discard=a_discard_removing(dont_care_count)),
+                                 writes=the_writes(discard_cache_entries=a_discard_removing(dont_care_count)),
                                  watch_the_service=_a_watch_settling(Verdict.REFUTED)).take(
                 an_admission_of(_a_discard_of(SOME_APPLICATION, (SOME_CACHE_KEY,))),
                 **_asked_with(plan=None)
@@ -2004,9 +1984,9 @@ def _the_kind_performed(kind: MagicMock,
                 f"handed, got {performed}"
             )
 
-        performed[0].args[2].set_state(plan, enabled=True)
+        performed[0].args[2].make(FLAG_CHANGES, plan)
 
-        if over.call_args_list != [call(plan, enabled=True)]:
+        if over.call_args_list != [call(FLAG_CHANGES, plan)]:
             raise AssertionError(
                 f"Expected a write by the kind to reach the Mitigator's own, got "
                 f"{over.call_args_list}"
@@ -2099,10 +2079,10 @@ def _the_flag_was_set_to(set_state: MagicMock,
                          flag: str,
                          *, enabled: bool) -> Assertion[Outcome]:
     def assertion(_outcome: Outcome) -> bool:
-        (planned,) = set_state.call_args.args
-        written = set_state.call_args.kwargs["enabled"]
+        its, planned = set_state.call_args.args
+        written = FLAG_CHANGES.to_make(planned)["enabled"]
 
-        if (planned.descriptor.flag, written) != (flag, enabled):
+        if (its, planned.descriptor.flag, written) != (FLAG_CHANGES, flag, enabled):
             raise AssertionError(
                 f"Expected flag [{flag}] to be set to [{enabled}], "
                 f"got {set_state.call_args}."
@@ -2116,11 +2096,13 @@ def _the_flag_was_set_to(set_state: MagicMock,
 def _the_flag_was_written_from(set_state: MagicMock,
                                plan: Planned[Any],
                                *, enabled: bool) -> Assertion[Outcome]:
-    """The action's own write, last: handed the plan the claim carries and the
-    state asked for - where `_the_flag_was_set_to` is a put-back, handed a plan
-    of the flag worked out as it is put back, and the state it is put back to."""
+    """The action's own write, last: handed the plan the claim carries, which is of
+    the state asked for - where `_the_flag_was_set_to` is a put-back, handed a plan
+    of the flag worked out as it is put back, to the state it is put back to."""
     def assertion(_outcome: Outcome) -> bool:
-        if set_state.call_args != call(plan, enabled=enabled):
+        written = FLAG_CHANGES.to_make(plan)["enabled"]
+
+        if (set_state.call_args, written) != (call(FLAG_CHANGES, plan), enabled):
             raise AssertionError(
                 f"Expected the flag written from [{plan}] to [{enabled}], "
                 f"got {set_state.call_args}."
@@ -2314,10 +2296,7 @@ def _a_roller_returning(application: str) -> MagicMock:
     own reconciliation first: it refuses otherwise, and would re-apply the
     revision being rolled away from at the next pass.
     """
-    roll_back: MagicMock = create_autospec(DeploymentRoller, instance=True)
-    roll_back.return_value = _a_rollback_descriptor_for(application)
-
-    return roll_back
+    return a_call_answering(ROLLBACKS, _a_rollback_descriptor_for(application))
 
 
 def _a_roller_that_cannot_reach_the_platform(failure: str) -> MagicMock:
@@ -2329,12 +2308,9 @@ def _a_roller_that_cannot_reach_the_platform(failure: str) -> MagicMock:
     produce. In the words of the refusal the tier builds rather than words
     written out here, so this stays true if how those words are said changes.
     """
-    roll_back: MagicMock = create_autospec(DeploymentRoller, instance=True)
-    roll_back.side_effect = ChangeRefused(an_unreachable_platform(
+    return a_call_raising(ROLLBACKS, ChangeRefused(an_unreachable_platform(
         platform=DEPLOYMENT_PLATFORM, said=failure, undo_descriptor=None
-    ))
-
-    return roll_back
+    )))
 
 
 def _a_roller_that_cannot(failure: str) -> MagicMock:
@@ -2344,20 +2320,14 @@ def _a_roller_that_cannot(failure: str) -> MagicMock:
     raises this and an unreachable platform, and only the one that means every
     action through the platform is unavailable is refused as that.
     """
-    roll_back: MagicMock = create_autospec(DeploymentRoller, instance=True)
-    roll_back.side_effect = ChangeRefused(with_what_it_left(failure, None))
-
-    return roll_back
+    return a_call_raising(ROLLBACKS, ChangeRefused(with_what_it_left(failure, None)))
 
 
 def _a_pinner_that_cannot_reach_the_platform(failure: str) -> MagicMock:
     """The pin's version of `_a_roller_that_cannot_reach_the_platform`."""
-    pin: MagicMock = create_autospec(AutoscalerPinner, instance=True)
-    pin.side_effect = ChangeRefused(an_unreachable_platform(
+    return a_call_raising(AUTOSCALER_PINS, ChangeRefused(an_unreachable_platform(
         platform=DEPLOYMENT_PLATFORM, said=failure, undo_descriptor=None
-    ))
-
-    return pin
+    )))
 
 
 def _a_scale_out_of(application: str) -> ScaleOut:
@@ -2374,10 +2344,7 @@ def _a_resize_descriptor_for(application: str) -> ReplicaUndo:
 
 
 def _a_scale_out_planner_answering(plan: Planned[ReplicaUndo]) -> MagicMock:
-    planning: MagicMock = create_autospec(ScaleOutPlanner, instance=True)
-    planning.return_value = plan
-
-    return planning
+    return a_call_answering(SCALE_OUTS, plan)
 
 
 def _a_scaler_finding_it_changed_since(finding: str,
@@ -2390,26 +2357,14 @@ def _a_scaler_finding_it_changed_since(finding: str,
 
     In the words of the refusal the tier builds rather than words written out
     here, so this stays true if how those words are said changes."""
-    scale_out: MagicMock = create_autospec(DeploymentScaler, instance=True)
-    scale_out.side_effect = ChangeRefused(
+    return a_call_raising(SCALE_OUTS, ChangeRefused(
         a_change_made_since(finding, left_behind, performed=performed)
-    )
-
-    return scale_out
-
-
-def _a_collaborator_raising(spec: type, failure: BaseException) -> MagicMock:
-    """`spec`, raising `failure` however it is asked."""
-    collaborator: MagicMock = create_autospec(spec, instance=True)
-    collaborator.side_effect = failure
-
-    return collaborator
+    ))
 
 
 def _the_write_was_handed(write: MagicMock, *expected: object) -> Assertion[object]:
-    """`call_args_list` compared directly rather than `assert_called_once_with`:
-    an autospec of a `Protocol` keeps `self` in its signature, and the assertion
-    methods then fail on calls that print identically."""
+    """Asked once, for exactly this: the kind's row, and what the call takes beside
+    it."""
     def assertion(dont_care_answer: object) -> bool:
         if write.call_args_list != [call(*expected)]:
             raise AssertionError(
@@ -2514,10 +2469,7 @@ def _a_pinner_with_no_room_left(refusal: str) -> MagicMock:
     the refusal the tier builds rather than words written out here, so this stays
     true if how those words are said changes.
     """
-    pin: MagicMock = create_autospec(AutoscalerPinner, instance=True)
-    pin.side_effect = ChangeRefused(an_exhausted_action(refusal))
-
-    return pin
+    return a_call_raising(AUTOSCALER_PINS, ChangeRefused(an_exhausted_action(refusal)))
 
 
 def _a_roller_that_lost_the_platform_mid_action(failure: str) -> MagicMock:
@@ -2528,12 +2480,9 @@ def _a_roller_that_lost_the_platform_mid_action(failure: str) -> MagicMock:
     on the failure - so the caller is told both that the platform is gone and
     that an application is sitting un-reconciled.
     """
-    roll_back: MagicMock = create_autospec(DeploymentRoller, instance=True)
-    roll_back.side_effect = ChangeRefused(an_unreachable_platform(
+    return a_call_raising(ROLLBACKS, ChangeRefused(an_unreachable_platform(
         DEPLOYMENT_PLATFORM, failure, undo_descriptor=WHAT_THE_ROLLBACK_LEFT
-    ))
-
-    return roll_back
+    )))
 
 
 def _a_roller_refusing_saying_what_it_left(
@@ -2541,20 +2490,16 @@ def _a_roller_refusing_saying_what_it_left(
 ) -> MagicMock:
     """Answers as the tier does when the platform said no and the tier can say
     what it left: that refusal, as the tier's client raises it."""
-    roll_back: MagicMock = create_autospec(DeploymentRoller, instance=True)
-    roll_back.side_effect = ChangeRefused(a_refusal_saying_what_it_left(failure, left_behind))
-
-    return roll_back
+    return a_call_raising(
+        ROLLBACKS, ChangeRefused(a_refusal_saying_what_it_left(failure, left_behind))
+    )
 
 
 def _a_roller_failing_with_what_it_left(failure: str,
                                         left_behind: UndoDescriptor) -> MagicMock:
     """Answers as the tier does when a change request's answer was lost after an
     earlier change landed: what it knows it left, and not that it is all."""
-    roll_back: MagicMock = create_autospec(DeploymentRoller, instance=True)
-    roll_back.side_effect = ChangeRefused(with_what_it_left(failure, left_behind))
-
-    return roll_back
+    return a_call_raising(ROLLBACKS, ChangeRefused(with_what_it_left(failure, left_behind)))
 
 
 def _what_it_left_is_known(*, expected: bool) -> Assertion[Outcome]:
@@ -2714,7 +2659,7 @@ def test_the_service_is_re_read_for_the_rule_that_paged() -> None:
             lambda: _a_mitigator(
                 fetch_metrics=fetch_metrics,
                 writes=the_writes(
-                    set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
+                    make=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
                 read_rule=_a_rule_reader_answering(DONT_CARE_STANDING),
                 watch_the_service=_a_watch_reading_what_it_was_handed(Verdict.CONFIRMED)
@@ -2740,7 +2685,7 @@ def test_the_watch_reads_the_rule_that_paged_by_its_name() -> None:
         .when(
             lambda: _a_mitigator(
                 writes=the_writes(
-                    set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
+                    make=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
                 read_rule=read_rule,
                 watch_the_service=_a_watch_reading_what_it_was_handed(Verdict.CONFIRMED)
@@ -2766,7 +2711,7 @@ def test_an_action_on_an_alert_naming_no_rule_reads_no_rule() -> None:
         .when(
             lambda: _a_mitigator(
                 writes=the_writes(
-                    set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
+                    make=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
                 read_rule=dont_care_rules,
                 watch_the_service=watch
@@ -2810,7 +2755,7 @@ def test_the_watch_is_handed_what_the_action_was_taken_with() -> None:
                 sleep=some_sleep,
                 publisher=published.append,
                 writes=the_writes(
-                    set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
+                    make=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
                 watch_the_service=watch
             ).take(
@@ -2857,7 +2802,7 @@ def test_the_watch_waits_on_the_arrival_chosen_for_the_action() -> None:
             lambda: _a_mitigator(
                 arrivals=arrivals,
                 writes=the_writes(
-                    set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
+                    make=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
                 watch_the_service=watch
             ).take(
@@ -2941,7 +2886,7 @@ def test_an_action_withheld_because_nobody_wanted_it_is_logged(
             some_old_state := False
         ) \
         .when(
-            lambda: _a_mitigator(writes=the_writes(set_state=_a_flag_setter_changing_from(
+            lambda: _a_mitigator(writes=the_writes(make=_a_flag_setter_changing_from(
                                      DONT_CARE_FLAG, was_enabled=some_old_state
                                  ))).take(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=(not some_old_state))),
@@ -2968,7 +2913,7 @@ def test_a_platform_that_was_not_there_is_logged_as_a_warning(
         ) \
         .when(
             lambda: _a_mitigator(
-                writes=the_writes(roll_back=_a_roller_that_cannot_reach_the_platform(
+                writes=the_writes(make=_a_roller_that_cannot_reach_the_platform(
                     THE_PLATFORM_DID_NOT_ANSWER
                 ))
             ).take(
@@ -2996,7 +2941,7 @@ def test_an_action_that_could_not_be_taken_is_logged_as_a_warning(
             an_action := an_action_setting(DONT_CARE_FLAG, enabled=False)
         ) \
         .when(
-            lambda: _a_mitigator(writes=the_writes(set_state=_a_flag_setter_that_cannot_write(
+            lambda: _a_mitigator(writes=the_writes(make=_a_flag_setter_that_cannot_write(
                                      dont_care_failure
                                  ))).take(
                 an_admission_of(an_action),
@@ -3025,7 +2970,7 @@ def test_an_undo_that_failed_is_logged_as_an_error(caplog: pytest.LogCaptureFixt
         ) \
         .when(
             lambda: _a_mitigator(undo=an_undo_putting_flags_back(set_state, nobody_changed_it()),
-                                 writes=the_writes(set_state=set_state),
+                                 writes=the_writes(make=set_state),
                                  watch_the_service=_a_watch_settling(Verdict.REFUTED)).take(
                 an_admission_of(an_action),
                 **_asked_with()
@@ -3411,7 +3356,7 @@ def test_what_the_write_tier_found_of_a_claim_s_change_is_the_answer(
         ) \
         .when(
             lambda: _a_mitigator(
-                writes=the_writes(whether_scale_out_was_made=reading)
+                writes=the_writes(was_made=reading)
             ).whether_it_was_made(
                 _a_scale_out_of(SOME_APPLICATION),
                 the_plan,
@@ -3441,7 +3386,7 @@ def test_what_the_write_tier_found_of_a_claim_s_change_tells_nobody_it_was_made(
         ) \
         .when(
             lambda: _a_mitigator(
-                writes=the_writes(whether_scale_out_was_made=reading)
+                writes=the_writes(was_made=reading)
             ).whether_it_was_made(
                 _a_scale_out_of(SOME_APPLICATION),
                 the_plan,
@@ -3476,7 +3421,7 @@ def test_a_claim_s_change_made_since_is_answered_as_the_live_write_s_refusal_is(
     the_plan = a_plan_of(what_an_earlier_asking_left)
     happened: list[tuple[str, UndoDescriptor | None]] = []
     the_live_walk_s_answer = _a_mitigator(
-        writes=the_writes(scale_out=_a_scaler_finding_it_changed_since(
+        writes=the_writes(make=_a_scaler_finding_it_changed_since(
             SOMEBODY_SCALED_IT, left_behind=what_an_earlier_asking_left, performed=performed
         ))
     ).take(
@@ -3492,7 +3437,7 @@ def test_a_claim_s_change_made_since_is_answered_as_the_live_write_s_refusal_is(
         ) \
         .when(
             lambda: _a_mitigator(
-                writes=the_writes(whether_scale_out_was_made=reading)
+                writes=the_writes(was_made=reading)
             ).whether_it_was_made(
                 _a_scale_out_of(SOME_APPLICATION),
                 the_plan,
@@ -3530,7 +3475,7 @@ def test_a_read_that_could_not_say_whether_a_claim_s_change_was_made_says_nobody
         ) \
         .when(
             lambda: _a_mitigator(
-                writes=the_writes(whether_scale_out_was_made=reading)
+                writes=the_writes(was_made=reading)
             ).whether_it_was_made(
                 _a_scale_out_of(SOME_APPLICATION),
                 a_plan_of(_a_resize_descriptor_for(SOME_APPLICATION)),
@@ -3560,7 +3505,7 @@ def test_a_read_refused_saying_what_it_left_says_nobody_can_and_carries_it() -> 
         ) \
         .when(
             lambda: _a_mitigator(
-                writes=the_writes(whether_scale_out_was_made=reading)
+                writes=the_writes(was_made=reading)
             ).whether_it_was_made(
                 _a_scale_out_of(SOME_APPLICATION),
                 a_plan_of(what_the_suspension_left),
@@ -3585,7 +3530,7 @@ def test_a_read_refused_because_the_run_was_lost_is_raised_rather_than_said() ->
         ) \
         .when(attempting(
             lambda: _a_mitigator(
-                writes=the_writes(whether_scale_out_was_made=reading)
+                writes=the_writes(was_made=reading)
             ).whether_it_was_made(
                 _a_scale_out_of(SOME_APPLICATION),
                 a_plan_of(_a_resize_descriptor_for(SOME_APPLICATION)),
@@ -3619,7 +3564,7 @@ def test_asking_whether_a_claim_s_change_was_made_writes_nothing(
     # the second write it exists to rule out.
     Scenario() \
         .given(
-            writes := the_writes(whether_scale_out_was_made=a_read())
+            writes := the_writes(was_made=a_read())
         ) \
         .when(
             lambda: _a_mitigator(writes=writes).whether_it_was_made(
@@ -3636,16 +3581,13 @@ def test_asking_whether_a_claim_s_change_was_made_writes_nothing(
 
 def _a_made_read_answering(answer: Made[ReplicaUndo] | NotMade[ReplicaUndo]) -> MagicMock:
     """The write tier's read of whether a scale-out was made, answering `answer`."""
-    reading: MagicMock = create_autospec(WhetherAScaleOutWasMade, instance=True)
-    reading.return_value = answer
-
-    return reading
+    return a_call_answering(SCALE_OUTS, answer)
 
 
 def _a_made_read_raising(failure: BaseException) -> MagicMock:
     """The write tier's read of whether a scale-out was made, raising `failure`
     as the tier's client raises it."""
-    return _a_collaborator_raising(WhetherAScaleOutWasMade, failure)
+    return a_call_raising(SCALE_OUTS, failure)
 
 
 def _a_change_made_since_by_somebody(left_behind: UndoDescriptor,
@@ -3668,17 +3610,13 @@ def _it_answered(expected: object) -> Assertion[object]:
 
 
 def _nothing_was_written_by(writes: PerformingWrites) -> Assertion[object]:
-    """None of the writes in the bundle asked - every one a spy, so an asking
+    """None of the tier's writes asked - every one a spy, so an asking
     that wrote anything at all, of any kind, is caught here."""
     def assertion(dont_care_answer: object) -> bool:
         every_write: dict[str, object] = {
-            "set_state": writes.set_state,
-            "restart": writes.restart,
-            "roll_back": writes.roll_back,
-            "scale_out": writes.scale_out,
-            "pin": writes.pin,
-            "discard": writes.discard,
-            "pin_to_accelerator": writes.pin_to_accelerator
+            "make": writes.make,
+            "restart_service": writes.restart_service,
+            "discard_cache_entries": writes.discard_cache_entries
         }
         written = {
             name: cast(MagicMock, write).call_args_list
@@ -3709,7 +3647,7 @@ def test_an_action_taken_for_an_incident_leaves_a_receipt_for_its_write_and_its_
         .when(
             lambda: _a_mitigator(
                 writes=the_writes(
-                    set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
+                    make=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
                 watch_the_service=_a_watch_reading_what_it_was_handed(Verdict.CONFIRMED)
             ).take(
@@ -3718,7 +3656,7 @@ def test_an_action_taken_for_an_incident_leaves_a_receipt_for_its_write_and_its_
             )
         ) \
         .then(
-            _receipts_were_filed_for(receipts, [SET_FEATURE_FLAG_TOOL, METRICS_SUMMARY_TOOL])
+            _receipts_were_filed_for(receipts, [FLAG_CHANGES.make.name, METRICS_SUMMARY_TOOL])
         )
 
 
@@ -3730,7 +3668,7 @@ def test_the_rule_an_action_is_judged_by_leaves_a_receipt_for_each_read() -> Non
         .when(
             lambda: _a_mitigator(
                 writes=the_writes(
-                    set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
+                    make=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
                 read_rule=_a_rule_reader_answering(DONT_CARE_STANDING),
                 watch_the_service=_a_watch_reading_what_it_was_handed(Verdict.CONFIRMED)
@@ -3741,7 +3679,7 @@ def test_the_rule_an_action_is_judged_by_leaves_a_receipt_for_each_read() -> Non
             )
         ) \
         .then(
-            _receipts_were_filed_for(receipts, [SET_FEATURE_FLAG_TOOL, METRICS_SUMMARY_TOOL,
+            _receipts_were_filed_for(receipts, [FLAG_CHANGES.make.name, METRICS_SUMMARY_TOOL,
                                                 ALERT_RULE_TOOL])
         )
 
@@ -3761,7 +3699,7 @@ def test_a_refuted_change_is_put_back_under_the_incident_s_receipts() -> None:
             lambda: _a_mitigator(
                 undo=undo,
                 writes=the_writes(
-                    set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
+                    make=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
                 watch_the_service=_a_watch_settling(Verdict.REFUTED)
             ).take(
@@ -3810,7 +3748,7 @@ def test_the_change_s_arrival_is_waited_for_under_the_incident_s_receipts() -> N
         .when(
             lambda: _a_mitigator(
                 writes=the_writes(
-                    set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
+                    make=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
                 arrivals=arrivals,
                 watch_the_service=_a_watch_settling(Verdict.CONFIRMED)
@@ -3830,7 +3768,7 @@ def test_a_plan_worked_out_for_an_incident_leaves_a_receipt() -> None:
 
     Scenario() \
         .when(
-            lambda: _a_mitigator(writes=the_writes(plan_scale_out=_a_scale_out_planner_answering(
+            lambda: _a_mitigator(writes=the_writes(plan=_a_scale_out_planner_answering(
                                      a_plan_of(_a_resize_descriptor_for(SOME_APPLICATION))
                                  ))).plan(
                 _a_scale_out_of(SOME_APPLICATION),
@@ -3838,7 +3776,7 @@ def test_a_plan_worked_out_for_an_incident_leaves_a_receipt() -> None:
             )
         ) \
         .then(
-            _receipts_were_filed_for(receipts, [PLAN_SCALE_OUT_TOOL])
+            _receipts_were_filed_for(receipts, [SCALE_OUTS.plan.name])
         )
 
 
@@ -3850,7 +3788,7 @@ def test_whether_a_claim_s_change_was_made_asked_for_an_incident_leaves_a_receip
     Scenario() \
         .when(
             lambda: _a_mitigator(
-                writes=the_writes(whether_scale_out_was_made=_a_made_read_answering(
+                writes=the_writes(was_made=_a_made_read_answering(
                     NotMade(left_behind=None)
                 ))
             ).whether_it_was_made(
@@ -3861,7 +3799,7 @@ def test_whether_a_claim_s_change_was_made_asked_for_an_incident_leaves_a_receip
             )
         ) \
         .then(
-            _receipts_were_filed_for(receipts, [WHETHER_SCALE_OUT_WAS_MADE_TOOL])
+            _receipts_were_filed_for(receipts, [SCALE_OUTS.was_made.name])
         )
 
 

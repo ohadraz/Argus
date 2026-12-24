@@ -1,13 +1,16 @@
 """Each kind of action Argus takes, and each kind of change it puts back (spec
 §7.3, §13).
 
-One class per kind, holding everything that differs between kinds: the write
-that performs it and the words for that write, the words for it where nothing
-was done, what the wait has to see before the change is in force, and - for a
-kind that leaves something behind - how that change is put back and how the
-sentence ends when it was. The waiting and the judging are not here, because
-they do not differ: `watching` asks every kind the same question of the same
-numbers by the same rule.
+One class per kind, holding everything that differs between kinds: the words for
+the write that performs it, the words for it where nothing was done, what the
+wait has to see before the change is in force, and - for a kind that leaves
+something behind - its row (`mitigation_contract.ChangeKind`), what its plan is
+asked for with, and the words for putting it back. The calls themselves do not
+differ, so they are written once: every kind with a row plans, makes and asks
+after its change through that row, and the four that change the deployment
+platform are put back by one method. The waiting and the judging are not here
+either: `watching` asks every kind the same question of the same numbers by the
+same rule.
 
 Putting a change back is here rather than beside the walk for the reason it
 was once a module of its own. One change, one answer, and nothing about who
@@ -20,6 +23,7 @@ coordination lives with whoever holds the records.
 from __future__ import annotations
 
 import logging
+from abc import ABC, abstractmethod
 from functools import partial
 from typing import Any, NamedTuple, Protocol, assert_never
 
@@ -27,19 +31,35 @@ from core import said_in_its_words
 from core.replay import Replay, receipted
 from evidence_contract import flag_state_name
 from mitigation_contract import (
+    ACCELERATOR_PINS,
+    AUTOSCALER_PINS,
+    FLAG_CHANGES,
+    ROLLBACKS,
+    SCALE_OUTS,
+    AcceleratorPinRestored,
     AcceleratorPinUndo,
     AutoscalerUndo,
+    AutoscalingRestored,
+    CapacityRestored,
     ChangeFound,
+    ChangeKind,
     ChangeRefusalKind,
     ChangeRefused,
+    DeploymentRestored,
     DeploymentRollbackUndo,
     DiscardCacheEntries,
     FlagUndo,
     Made,
     NotMade,
+    OnAFlag,
+    OnAnApplication,
+    OnAnApplicationsCard,
     PinAutoscaler,
     PinToAccelerator,
     Planned,
+    PlatformChangeKind,
+    PlatformUndo,
+    PutBack,
     ReplicaUndo,
     RestartService,
     RevertFeatureFlag,
@@ -47,6 +67,7 @@ from mitigation_contract import (
     ScaleOut,
     UndoDescriptor,
 )
+from pydantic import BaseModel
 
 from mitigation.actions import Action, UndoAttempt, Undone
 from mitigation.receipting import (
@@ -124,9 +145,9 @@ class ActionKind[A, P](Protocol):
         """Does the one thing this action is, from its plan, and says what it
         did.
 
-        The only place the kinds part company. Each kind names its own write and
-        phrases its own account of it, because the two are one decision: the
-        words a verdict quotes have to describe the call that was actually made.
+        A kind phrases its own account of its own write, because the two are one
+        decision: the words a verdict quotes have to describe the call that was
+        actually made.
         """
         ...
 
@@ -190,7 +211,7 @@ class UndoableKind[U](Protocol):
         """
         ...
 
-    def whether_it_was_made(self, action: Any, planned: Planned[U], writes: PerformingWrites, /
+    def whether_it_was_made(self, planned: Planned[U], writes: PerformingWrites, /
                             ) -> Made[U] | NotMade[U]:
         """Asks the write tier whether the claim's change on `planned` was made -
         the write's own rule on the plan, with the write left out - for a walk
@@ -245,30 +266,160 @@ class UndoingKindOf(Protocol):
     def __call__(self, descriptor: UndoDescriptor, /) -> UndoableKind[Any]: ...
 
 
-class RevertFeatureFlagKind:
+class Restored(NamedTuple):
+    """A change put back, in the kind's words.
+
+    `detail` is what the outcome says became of it. `said_as` is the ending a
+    kind gives it where `put_back_as` would say what did not happen, and `None`
+    where that ending is true.
+    """
+
+    detail: str
+    said_as: str | None = None
+
+
+class _LeavesAChange[Act, Asked: BaseModel, Record: UndoDescriptor](ABC):
+    """A kind that leaves a change behind: planned, made and asked after through
+    its row.
+
+    Generic in the action, in what its plan is asked for with and in the record
+    that puts the change back, and the row ties the last two together: a kind
+    that handed its row another kind's request, or a plan of another kind's
+    record, is a type error. So no kind writes these calls for itself, and none
+    can ask for its own change through another's tool.
+
+    `UndoableKind` is what the rest of the package asks of a kind, and says what
+    each method owes; this is how five of them answer alike.
+    """
+
+    @property
+    @abstractmethod
+    def its(self) -> ChangeKind[Asked, Record]:
+        """The kind's row: what its plan is asked for with, what its change
+        records, and the tools each question is asked through."""
+
+    @abstractmethod
+    def asks(self, action: Act, /) -> Asked:
+        """What the change is asked for with, read off the action proposing it."""
+
+    @abstractmethod
+    def said(self, action: Act, descriptor: Record, /) -> str:
+        """The change made, in words. See `UndoableKind.said`."""
+
+    def plan(self, action: Act, writes: PerformingWrites, /) -> Planned[Record]:
+        return writes.plan(self.its, self.asks(action))
+
+    def perform(self, action: Act, planned: Planned[Record], writes: PerformingWrites, /
+                ) -> Performed:
+        made = writes.make(self.its, planned)
+
+        # Said off the write's answer and not the plan: the two can differ, and
+        # what was changed is what the write found.
+        return Performed(said=self.said(action, made), undo_descriptor=made)
+
+    def whether_it_was_made(self, planned: Planned[Record], writes: PerformingWrites, /
+                            ) -> Made[Record] | NotMade[Record]:
+        return writes.was_made(self.its, planned)
+
+
+class _PutBackByOneTool[Act, Asked: BaseModel, Record: PlatformUndo, Answer: PutBack](
+    _LeavesAChange[Act, Asked, Record]
+):
+    """A kind whose change is to the deployment platform, which one tool puts
+    back.
+
+    Every such change is two: the kind's own, and the platform's reconciliation
+    of the application, suspended so that the first could stand. The put-back is
+    of both and is the same for all four kinds, so it is written here once. What
+    a kind says is the three things that differ - how the sentence begins where
+    the put-back failed, how it ends where it worked, and what the kind's own
+    half is called where only the other came back.
+    """
+
+    @property
+    @abstractmethod
+    def its(self) -> PlatformChangeKind[Asked, Record, Answer]:
+        """The kind's row, which also names the tool that puts it back and what
+        that tool answers with."""
+
+    @property
+    @abstractmethod
+    def its_own_half(self) -> str:
+        """The half that is the kind's own, said as what remains as Argus left
+        it."""
+
+    @abstractmethod
+    def could_not(self, descriptor: Record, /) -> str:
+        """A put-back that failed, in words, up to the failure's own."""
+
+    @abstractmethod
+    def restored(self, descriptor: Record, answer: Answer, /) -> Restored:
+        """The change put back, both halves of it, in words."""
+
+    def still_argus_s(self, planned: Planned[Record] | None, descriptor: Record,
+                      writes: PerformingWrites, /) -> ChangeFound:
+        return writes.still_argus_s(self.its, descriptor)
+
+    def undo(self, descriptor: Record, putting_back: PuttingBack, /) -> UndoAttempt:
+        """Puts the kind's own change back, and restores the reconciliation that
+        had to be suspended for it.
+
+        Both, or it is not undone. The kind's half alone leaves a deployment that
+        looks correct and receives nothing, which is worse than the state Argus
+        found - so a half-restore is reported as not established, and escalates.
+
+        Only where it is still Argus's, as with a flag - asked of the platform
+        rather than of a change log, and by the write tier, which reads it inside
+        the same held change that would write. What Argus left is put back;
+        already as Argus found it is counted as put back, with nothing written;
+        anything else is somebody's change, and nothing is written. See
+        `_left_as_somebody_set_it` for what that is reported as.
+        """
+        application = descriptor.application
+
+        try:
+            answer = putting_back.put_back(self.its, descriptor)
+        except Exception as error:
+            logger.warning("restore failed", exc_info=True, extra={"subject": application})
+
+            return UndoAttempt(
+                subject=application,
+                outcome=Undone.NOT_ESTABLISHED,
+                detail=f"{self.could_not(descriptor)}: {said_in_its_words(error)}"
+            )
+
+        if answer.left_because is not None:
+            return _left_as_somebody_set_it(
+                application, answer.left_because,
+                reconciliation_still_suspended=answer.reconciliation_still_suspended
+            )
+
+        if answer.its_own_half_put_back and answer.reconciliation_put_back:
+            restored = self.restored(descriptor, answer)
+
+            return UndoAttempt(
+                subject=application,
+                outcome=Undone.RESTORED,
+                reconciliation_put_back=answer.reconciliation_put_back,
+                detail=restored.detail,
+                said_as=restored.said_as
+            )
+
+        return _only_partly_put_back(application, self.its_own_half,
+                                     its_own_half_put_back=answer.its_own_half_put_back,
+                                     reconciliation_put_back=answer.reconciliation_put_back)
+
+
+class RevertFeatureFlagKind(_LeavesAChange[RevertFeatureFlag, OnAFlag, FlagUndo]):
     """Setting a flag to a state, and setting it back."""
 
-    def plan(self, action: RevertFeatureFlag, writes: PerformingWrites, /) -> Planned[FlagUndo]:
-        return writes.plan_flag(action.flag, enabled=action.enabled)
+    its = FLAG_CHANGES
 
-    def perform(self,
-                action: RevertFeatureFlag,
-                planned: Planned[FlagUndo],
-                writes: PerformingWrites, /) -> Performed:
-        made = writes.set_state(planned, enabled=action.enabled)
-
-        # Said off the plan's flag rather than the write's answer, which the
-        # setter types as any change: a flag's sentence reads only the action.
-        return Performed(said=self.said(action, planned.descriptor), undo_descriptor=made)
+    def asks(self, action: RevertFeatureFlag, /) -> OnAFlag:
+        return OnAFlag(flag=action.flag, enabled=action.enabled)
 
     def said(self, action: RevertFeatureFlag, descriptor: FlagUndo, /) -> str:
         return f"set flag [{action.flag}] {flag_state_name(enabled=action.enabled)}"
-
-    def whether_it_was_made(self,
-                            action: RevertFeatureFlag,
-                            planned: Planned[FlagUndo],
-                            writes: PerformingWrites, /) -> Made[FlagUndo] | NotMade[FlagUndo]:
-        return writes.whether_flag_was_made(planned)
 
     def still_argus_s(self,
                       planned: Planned[FlagUndo] | None,
@@ -342,7 +493,7 @@ class RevertFeatureFlagKind:
         planned: Planned[FlagUndo] | Exception | None
 
         try:
-            planned = putting_back.plan_flag(flag, enabled=was_enabled)
+            planned = putting_back.plan(self.its, OnAFlag(flag=flag, enabled=was_enabled))
         except ChangeRefused as refused:
             # Spent is already back, which is as asked if nobody else did it.
             planned = None if refused.kind is ChangeRefusalKind.EXHAUSTED else refused
@@ -350,7 +501,7 @@ class RevertFeatureFlagKind:
             planned = failed
 
         try:
-            changed = putting_back.changed_from_outside(flag, written_at)
+            changed = putting_back.was_flag_changed_by_others_since(flag, written_at)
         except Exception:
             logger.warning("flag history could not be read", exc_info=True,
                            extra={"flag": flag})
@@ -385,7 +536,7 @@ class RevertFeatureFlagKind:
                 raise planned
 
             if planned is not None:
-                putting_back.set_state(planned, enabled=was_enabled)
+                putting_back.make(self.its, planned)
         except Exception as error:
             logger.warning("restore failed", exc_info=True, extra={"subject": flag})
 
@@ -416,7 +567,7 @@ class RestartServiceKind:
                 action: RestartService,
                 planned: None,
                 writes: PerformingWrites, /) -> Performed:
-        restarted = writes.restart(action.service)
+        restarted = writes.restart_service(action.service)
 
         return Performed(
             said=f"restarted [{restarted.service}]",
@@ -435,22 +586,30 @@ class RestartServiceKind:
         return an_action_in_force_at_once
 
 
-class RollBackDeploymentKind:
+class RollBackDeploymentKind(
+    _PutBackByOneTool[
+        RollBackDeployment, OnAnApplication, DeploymentRollbackUndo, DeploymentRestored
+    ]
+):
     """Returning a deployment to the revision it ran before, and putting it back
     on the one it was running."""
 
-    def plan(self,
-             action: RollBackDeployment,
-             writes: PerformingWrites, /) -> Planned[DeploymentRollbackUndo]:
-        return writes.plan_rollback(action.application)
+    its = ROLLBACKS
+    its_own_half = "the revision it was running"
 
-    def perform(self,
-                action: RollBackDeployment,
-                planned: Planned[DeploymentRollbackUndo],
-                writes: PerformingWrites, /) -> Performed:
-        rolled_back = writes.roll_back(planned)
+    def asks(self, action: RollBackDeployment, /) -> OnAnApplication:
+        return OnAnApplication(application=action.application)
 
-        return Performed(said=self.said(action, rolled_back), undo_descriptor=rolled_back)
+    def could_not(self, descriptor: DeploymentRollbackUndo, /) -> str:
+        return f"could not be put back on revision [{descriptor.was_on.revision}]"
+
+    def restored(self, descriptor: DeploymentRollbackUndo, answer: DeploymentRestored, /
+                 ) -> Restored:
+        # Still Argus's, for a rollback, is the newest history entry Argus's
+        # own, on the revision it rolled back to, with the running images that
+        # revision's.
+        return Restored(f"was put back on revision [{descriptor.was_on.revision}], and its "
+                        f"automated sync was restored")
 
     def said(self, action: RollBackDeployment, descriptor: DeploymentRollbackUndo, /) -> str:
         # The revision it came *from*, which is what the descriptor records and
@@ -460,19 +619,6 @@ class RollBackDeploymentKind:
         # "the one before", by construction.
         return (f"rolled [{action.application}] back off revision "
                 f"[{descriptor.was_on.revision}]")
-
-    def whether_it_was_made(self,
-                            action: RollBackDeployment,
-                            planned: Planned[DeploymentRollbackUndo],
-                            writes: PerformingWrites, /
-                            ) -> Made[DeploymentRollbackUndo] | NotMade[DeploymentRollbackUndo]:
-        return writes.whether_rollback_was_made(planned)
-
-    def still_argus_s(self,
-                      planned: Planned[DeploymentRollbackUndo] | None,
-                      descriptor: DeploymentRollbackUndo,
-                      writes: PerformingWrites, /) -> ChangeFound:
-        return writes.rollback_still_argus_s(descriptor)
 
     def intent(self, action: RollBackDeployment, /) -> str:
         return f"roll [{action.application}] back to its previous revision"
@@ -518,77 +664,41 @@ class RollBackDeploymentKind:
 
         return Arrival.STILL_ARRIVING
 
-    def undo(self,
-             descriptor: DeploymentRollbackUndo,
-             putting_back: PuttingBack, /) -> UndoAttempt:
-        """Puts a rolled-back deployment back on the revision it was running, and
-        restores the reconciliation the rollback had to suspend.
-
-        Both, or it is not undone. The revision alone leaves a deployment that
-        looks correct and receives nothing, which is worse than the state Argus
-        found - so a half-restore is reported as not established, and escalates.
-
-        Only where it is still Argus's, as with a flag - asked of the platform
-        rather than of a change log, and by the write tier, which reads it inside
-        the same held change that would write. Still Argus's is the newest history
-        entry Argus's own, on the revision it rolled back to, with the running
-        images that revision's; already back is counted as put back with nothing
-        written; anything else is somebody's change, and nothing is written. See
-        `_left_as_somebody_set_it` for what that is reported as.
-        """
-        application = descriptor.application
-
-        try:
-            restored = putting_back.restore_deployment(descriptor)
-        except Exception as error:
-            logger.warning("restore failed", exc_info=True, extra={"subject": application})
-
-            return UndoAttempt(
-                subject=application,
-                outcome=Undone.NOT_ESTABLISHED,
-                detail=(
-                    f"could not be put back on revision [{descriptor.was_on.revision}]: "
-                    f"{said_in_its_words(error)}"
-                )
-            )
-
-        if restored.left_because is not None:
-            return _left_as_somebody_set_it(application, restored.left_because,
-                                            reconciliation_still_suspended=restored.reconciliation_still_suspended)
-
-        if restored.revision_put_back and restored.reconciliation_put_back:
-            return UndoAttempt(
-                subject=application,
-                outcome=Undone.RESTORED,
-                reconciliation_put_back=restored.reconciliation_put_back,
-                detail=(
-                    f"was put back on revision [{descriptor.was_on.revision}], and its "
-                    f"automated sync was restored"
-                )
-            )
-
-        return _only_partly_put_back(application, "the revision it was running",
-                                     its_own_half_put_back=restored.revision_put_back,
-                                     reconciliation_put_back=restored.reconciliation_put_back)
-
     def put_back_as(self, descriptor: DeploymentRollbackUndo, /) -> str:
         return f"to revision [{descriptor.was_on.revision}]"
 
 
-class ScaleOutKind:
+class ScaleOutKind(_PutBackByOneTool[ScaleOut, OnAnApplication, ReplicaUndo, CapacityRestored]):
     """Giving a deployment more replicas than it has, and putting it back to the
     count it was running."""
 
-    def plan(self, action: ScaleOut, writes: PerformingWrites, /) -> Planned[ReplicaUndo]:
-        return writes.plan_scale_out(action.application)
+    its = SCALE_OUTS
+    its_own_half = "the number of replicas it was running"
 
-    def perform(self,
-                action: ScaleOut,
-                planned: Planned[ReplicaUndo],
-                writes: PerformingWrites, /) -> Performed:
-        scaled = writes.scale_out(planned)
+    def asks(self, action: ScaleOut, /) -> OnAnApplication:
+        return OnAnApplication(application=action.application)
 
-        return Performed(said=self.said(action, scaled), undo_descriptor=scaled)
+    def could_not(self, descriptor: ReplicaUndo, /) -> str:
+        return (f"could not be put back to [{descriptor.was_replicas}] "
+                f"{_replicas(descriptor.was_replicas)}")
+
+    def restored(self, descriptor: ReplicaUndo, answer: CapacityRestored, /) -> Restored:
+        """The count put back, or left to the autoscaler that sizes it.
+
+        A deployment an autoscaler sizes has no count of Argus's to put back: the
+        count is the controller's, so the tier writes none and resumes
+        reconciliation, and the change is restored with its count left to its
+        autoscaler rather than to a figure nobody wrote.
+        """
+        if answer.count_left_to_its_autoscaler:
+            return Restored("had its count left to its autoscaler, and its automated sync "
+                            "was restored",
+                            said_as="its count was left to its autoscaler and its automated "
+                                    "sync restored")
+
+        return Restored(f"was put back to [{descriptor.was_replicas}] "
+                        f"{_replicas(descriptor.was_replicas)}, and its automated sync was "
+                        f"restored")
 
     def said(self, action: ScaleOut, descriptor: ReplicaUndo, /) -> str:
         # The count it came *from*, which is what the descriptor records and
@@ -602,19 +712,6 @@ class ScaleOutKind:
         # longer running when Argus changed it.
         return (f"scaled [{action.application}] out from "
                 f"[{descriptor.was_replicas}] {_replicas(descriptor.was_replicas)}")
-
-    def whether_it_was_made(self,
-                            action: ScaleOut,
-                            planned: Planned[ReplicaUndo],
-                            writes: PerformingWrites, /
-                            ) -> Made[ReplicaUndo] | NotMade[ReplicaUndo]:
-        return writes.whether_scale_out_was_made(planned)
-
-    def still_argus_s(self,
-                      planned: Planned[ReplicaUndo] | None,
-                      descriptor: ReplicaUndo,
-                      writes: PerformingWrites, /) -> ChangeFound:
-        return writes.scale_out_still_argus_s(descriptor)
 
     def intent(self, action: ScaleOut, /) -> str:
         return f"scale [{action.application}] out"
@@ -650,96 +747,38 @@ class ScaleOutKind:
 
         return Arrival.WILL_NOT_ARRIVE if progress.has_failed else Arrival.STILL_ARRIVING
 
-    def undo(self, descriptor: ReplicaUndo, putting_back: PuttingBack, /) -> UndoAttempt:
-        """Puts a scaled-out deployment back to the count it was running, and
-        restores the reconciliation the scale-out had to suspend.
-
-        Both, or it is not undone, for the reason a rollback's undo needs both: the
-        count alone leaves a deployment that looks correct and receives nothing, which
-        is worse than the state Argus found - so a half-restore is reported as not
-        established, and escalates.
-
-        Only where the count is still Argus's, asked by the write tier as a
-        rollback's is: still at the figure Argus asked for is put back, already at
-        the figure Argus found is counted as put back with nothing written, and any
-        other figure is somebody's change, with nothing written - see
-        `_left_as_somebody_set_it`. A deployment an autoscaler sizes has no count of
-        Argus's to put back: the count is the controller's, so the tier writes none
-        and resumes reconciliation, and the change is restored with its count left to its
-        autoscaler rather than to a figure nobody wrote.
-        """
-        application = descriptor.application
-
-        try:
-            restored = putting_back.restore_capacity(descriptor)
-        except Exception as error:
-            logger.warning("restore failed", exc_info=True, extra={"subject": application})
-
-            return UndoAttempt(
-                subject=application,
-                outcome=Undone.NOT_ESTABLISHED,
-                detail=(
-                    f"could not be put back to [{descriptor.was_replicas}] "
-                    f"replica{'' if descriptor.was_replicas == 1 else 's'}: "
-                    f"{said_in_its_words(error)}"
-                )
-            )
-
-        if restored.left_because is not None:
-            return _left_as_somebody_set_it(application, restored.left_because,
-                                            reconciliation_still_suspended=restored.reconciliation_still_suspended)
-
-        if (restored.count_put_back and restored.reconciliation_put_back
-                and restored.count_left_to_its_autoscaler):
-            return UndoAttempt(
-                subject=application,
-                outcome=Undone.RESTORED,
-                reconciliation_put_back=restored.reconciliation_put_back,
-                detail=(
-                    "had its count left to its autoscaler, and its automated sync "
-                    "was restored"
-                ),
-                said_as=(
-                    "its count was left to its autoscaler and its automated sync "
-                    "restored"
-                )
-            )
-
-        if restored.count_put_back and restored.reconciliation_put_back:
-            return UndoAttempt(
-                subject=application,
-                outcome=Undone.RESTORED,
-                reconciliation_put_back=restored.reconciliation_put_back,
-                detail=(
-                    f"was put back to [{descriptor.was_replicas}] "
-                    f"replica{'' if descriptor.was_replicas == 1 else 's'}, and its "
-                    f"automated sync was restored"
-                )
-            )
-
-        return _only_partly_put_back(application, "the number of replicas it was running",
-                                     its_own_half_put_back=restored.count_put_back,
-                                     reconciliation_put_back=restored.reconciliation_put_back)
-
     def put_back_as(self, descriptor: ReplicaUndo, /) -> str:
         return (f"to [{descriptor.was_replicas}] "
                 f"{_replicas(descriptor.was_replicas)}")
 
 
-class PinAutoscalerKind:
+class PinAutoscalerKind(
+    _PutBackByOneTool[PinAutoscaler, OnAnApplication, AutoscalerUndo, AutoscalingRestored]
+):
     """Stopping a deployment's autoscaler scaling it down, and letting it move
     again."""
 
-    def plan(self, action: PinAutoscaler, writes: PerformingWrites, /) -> Planned[AutoscalerUndo]:
-        return writes.plan_autoscaler_pin(action.application)
+    its = AUTOSCALER_PINS
+    its_own_half = "the floor its autoscaler was holding"
 
-    def perform(self,
-                action: PinAutoscaler,
-                planned: Planned[AutoscalerUndo],
-                writes: PerformingWrites, /) -> Performed:
-        pinned = writes.pin(planned)
+    def asks(self, action: PinAutoscaler, /) -> OnAnApplication:
+        return OnAnApplication(application=action.application)
 
-        return Performed(said=self.said(action, pinned), undo_descriptor=pinned)
+    def could_not(self, descriptor: AutoscalerUndo, /) -> str:
+        return (f"could not have its autoscaler floor put back to "
+                f"[{descriptor.was_min_replicas}]")
+
+    def restored(self, descriptor: AutoscalerUndo, answer: AutoscalingRestored, /) -> Restored:
+        """The floor put back, which is the one put-back that starts something
+        moving again rather than putting a value back.
+
+        The count will begin oscillating within a cycle of it. That is the honest
+        ending and not a failure - the repository still declares the autoscaler
+        that flaps, so a withdrawal returns the shop to the incident, exactly as a
+        withdrawn scale-out returns it to saturation.
+        """
+        return Restored(f"had its autoscaler floor put back to "
+                        f"[{descriptor.was_min_replicas}], and its automated sync restored")
 
     def said(self, action: PinAutoscaler, descriptor: AutoscalerUndo, /) -> str:
         # The floor it came *from*, named as the floor it came from rather than
@@ -759,19 +798,6 @@ class PinAutoscalerKind:
                 f"[{descriptor.was_min_replicas}] {_replicas(descriptor.was_min_replicas)} "
                 f"to [{descriptor.min_replicas_asked_for}]")
 
-    def whether_it_was_made(self,
-                            action: PinAutoscaler,
-                            planned: Planned[AutoscalerUndo],
-                            writes: PerformingWrites, /
-                            ) -> Made[AutoscalerUndo] | NotMade[AutoscalerUndo]:
-        return writes.whether_autoscaler_pin_was_made(planned)
-
-    def still_argus_s(self,
-                      planned: Planned[AutoscalerUndo] | None,
-                      descriptor: AutoscalerUndo,
-                      writes: PerformingWrites, /) -> ChangeFound:
-        return writes.autoscaler_pin_still_argus_s(descriptor)
-
     def intent(self, action: PinAutoscaler, /) -> str:
         return f"stop [{action.application}]'s autoscaler scaling it down"
 
@@ -779,64 +805,6 @@ class PinAutoscalerKind:
         """Nothing to wait for: an autoscaler's floor is a field on its own object
         rather than a state anything converges on."""
         return an_action_in_force_at_once
-
-    def undo(self, descriptor: AutoscalerUndo, putting_back: PuttingBack, /) -> UndoAttempt:
-        """Lets a pinned autoscaler move again, and restores the reconciliation the
-        pin had to suspend.
-
-        Both, or it is not undone, for the reason a scale-out's undo needs both: the
-        floor alone leaves a deployment that looks correct and receives nothing, which
-        is worse than the state Argus found - so a half-restore is reported as not
-        established, and escalates.
-
-        Only where the floor is still Argus's, asked by the write tier as a
-        rollback's is: still at the floor Argus asked for is put back, already at
-        the floor Argus found is counted as put back with nothing written, and any
-        other floor - or an autoscaler no longer there - is somebody's change, with
-        nothing written. See `_left_as_somebody_set_it`.
-
-        Worth reading twice, because this is the one undo that starts something moving
-        again rather than putting a value back: the count will begin oscillating within
-        a cycle of this returning. That is the honest ending and not a failure - the
-        repository still declares the autoscaler that flaps, so a withdrawal returns
-        the shop to the incident, exactly as a withdrawn scale-out returns it to
-        saturation.
-        """
-        application = descriptor.application
-
-        try:
-            restored = putting_back.restore_autoscaling(descriptor)
-        except Exception as error:
-            logger.warning("restore failed", exc_info=True, extra={"subject": application})
-
-            return UndoAttempt(
-                subject=application,
-                outcome=Undone.NOT_ESTABLISHED,
-                detail=(
-                    f"could not have its autoscaler floor put back to "
-                    f"[{descriptor.was_min_replicas}]: {said_in_its_words(error)}"
-                )
-            )
-
-        if restored.left_because is not None:
-            return _left_as_somebody_set_it(application, restored.left_because,
-                                            reconciliation_still_suspended=restored.reconciliation_still_suspended)
-
-        if restored.floor_put_back and restored.reconciliation_put_back:
-            return UndoAttempt(
-                subject=application,
-                outcome=Undone.RESTORED,
-                reconciliation_put_back=restored.reconciliation_put_back,
-                detail=(
-                    f"had its autoscaler floor put back to "
-                    f"[{descriptor.was_min_replicas}], and its automated sync "
-                    f"restored"
-                )
-            )
-
-        return _only_partly_put_back(application, "the floor its autoscaler was holding",
-                                     its_own_half_put_back=restored.floor_put_back,
-                                     reconciliation_put_back=restored.reconciliation_put_back)
 
     def put_back_as(self, descriptor: AutoscalerUndo, /) -> str:
         return (
@@ -854,7 +822,7 @@ class DiscardCacheEntriesKind:
                 action: DiscardCacheEntries,
                 planned: None,
                 writes: PerformingWrites, /) -> Performed:
-        discarded = writes.discard(action.keys)
+        discarded = writes.discard_cache_entries(action.keys)
 
         return Performed(
             said=(
@@ -891,21 +859,35 @@ class DiscardCacheEntriesKind:
         return an_action_in_force_at_once
 
 
-class PinToAcceleratorKind:
+class PinToAcceleratorKind(
+    _PutBackByOneTool[
+        PinToAccelerator, OnAnApplicationsCard, AcceleratorPinUndo, AcceleratorPinRestored
+    ]
+):
     """Holding a deployment's pods to one card, and letting them off it."""
 
-    def plan(self,
-             action: PinToAccelerator,
-             writes: PerformingWrites, /) -> Planned[AcceleratorPinUndo]:
-        return writes.plan_accelerator_pin(action.application, action.accelerator)
+    its = ACCELERATOR_PINS
+    its_own_half = "the card its pods are held to"
 
-    def perform(self,
-                action: PinToAccelerator,
-                planned: Planned[AcceleratorPinUndo],
-                writes: PerformingWrites, /) -> Performed:
-        held = writes.pin_to_accelerator(planned)
+    def asks(self, action: PinToAccelerator, /) -> OnAnApplicationsCard:
+        return OnAnApplicationsCard(application=action.application,
+                                    accelerator=action.accelerator)
 
-        return Performed(said=self.said(action, held), undo_descriptor=held)
+    def could_not(self, descriptor: AcceleratorPinUndo, /) -> str:
+        return "could not have its pods let off their card"
+
+    def restored(self, descriptor: AcceleratorPinUndo, answer: AcceleratorPinRestored, /
+                 ) -> Restored:
+        """The pods let off the card Argus held them to - back onto the card
+        somebody else had chosen, or onto any card.
+
+        Letting go moves nothing by itself. The pods stay where the pin put them
+        until something reschedules them, so a withdrawal leaves the shop well
+        rather than returning it to the incident - unlike a withdrawn autoscaler
+        pin.
+        """
+        return Restored(f"had its pods let off [{descriptor.pinned_to}], and its automated "
+                        f"sync restored")
 
     def said(self, action: PinToAccelerator, descriptor: AcceleratorPinUndo, /) -> str:
         # Where the pods were held before, because that is what a withdrawal
@@ -915,19 +897,6 @@ class PinToAcceleratorKind:
                 f"where they had been held to "
                 f"{_the_card_in_words(descriptor.was_pinned_to)}")
 
-    def whether_it_was_made(self,
-                            action: PinToAccelerator,
-                            planned: Planned[AcceleratorPinUndo],
-                            writes: PerformingWrites, /
-                            ) -> Made[AcceleratorPinUndo] | NotMade[AcceleratorPinUndo]:
-        return writes.whether_accelerator_pin_was_made(planned)
-
-    def still_argus_s(self,
-                      planned: Planned[AcceleratorPinUndo] | None,
-                      descriptor: AcceleratorPinUndo,
-                      writes: PerformingWrites, /) -> ChangeFound:
-        return writes.accelerator_pin_still_argus_s(descriptor)
-
     def intent(self, action: PinToAccelerator, /) -> str:
         return f"hold [{action.application}]'s pods to [{action.accelerator}]"
 
@@ -936,54 +905,6 @@ class PinToAcceleratorKind:
         the selector, with no count of replicas to reach - the pods moving off the
         card is what the rule that paged is watched for."""
         return an_action_in_force_at_once
-
-    def undo(self, descriptor: AcceleratorPinUndo, putting_back: PuttingBack, /) -> UndoAttempt:
-        """Lets a deployment's pods off the card Argus held them to - back onto the
-        card somebody else had chosen, or onto any card - and restores the
-        reconciliation the pin had to suspend.
-
-        Both, or it is not undone, for the reason every undo under a GitOps
-        controller needs both. And only where the pin is still Argus's, asked by
-        the write tier as a rollback's is: still holding the card Argus chose is
-        put back, already back to what Argus found is counted as put back with
-        nothing written, and any other selector is somebody's change, with nothing
-        written. See `_left_as_somebody_set_it`.
-
-        Letting go moves nothing by itself. The pods stay where the pin put them
-        until something reschedules them, so a withdrawal leaves the shop well rather
-        than returning it to the incident - unlike a withdrawn autoscaler pin.
-        """
-        application = descriptor.application
-
-        try:
-            restored = putting_back.restore_accelerator_pin(descriptor)
-        except Exception as error:
-            logger.warning("restore failed", exc_info=True, extra={"subject": application})
-
-            return UndoAttempt(
-                subject=application,
-                outcome=Undone.NOT_ESTABLISHED,
-                detail=f"could not have its pods let off their card: {said_in_its_words(error)}"
-            )
-
-        if restored.left_because is not None:
-            return _left_as_somebody_set_it(application, restored.left_because,
-                                            reconciliation_still_suspended=restored.reconciliation_still_suspended)
-
-        if restored.pin_put_back and restored.reconciliation_put_back:
-            return UndoAttempt(
-                subject=application,
-                outcome=Undone.RESTORED,
-                reconciliation_put_back=restored.reconciliation_put_back,
-                detail=(
-                    f"had its pods let off [{descriptor.pinned_to}], and its "
-                    f"automated sync restored"
-                )
-            )
-
-        return _only_partly_put_back(application, "the card its pods are held to",
-                                     its_own_half_put_back=restored.pin_put_back,
-                                     reconciliation_put_back=restored.reconciliation_put_back)
 
     def put_back_as(self, descriptor: AcceleratorPinUndo, /) -> str:
         # Two endings, and a sentence saying "let go" for both would report
@@ -1095,7 +1016,7 @@ def undo_change(undo_descriptor: UndoDescriptor,
     incident asks for every change it made. Sequencing them here would put a
     coordinator inside the Mitigator, and a database behind it.
 
-    Conditional, and that is the whole of why this is not a bare `set_state`.
+    Conditional, and that is the whole of why this is not a bare write.
     Somebody who has changed the flag since Argus set it changed it
     deliberately, and a restore that overwrote them would replace a decision
     with a state nobody chose - while claiming to be tidying up after itself.
@@ -1109,10 +1030,9 @@ def undo_change(undo_descriptor: UndoDescriptor,
     flag nobody can read must not stop the others being put back.
 
     Which kind of change this is decides everything the kind then does, and the
-    tag is what decides it - see `kind_undoing`. One restorer per kind that has
-    one, on the `PuttingBack` every kind is handed: a further kind of change is
-    a member there and a kind here, rather than two parameters on whoever
-    performs an action.
+    tag is what decides it - see `kind_undoing`. Every kind is handed the same
+    `PuttingBack` and asks it through its own row, so a further kind of change is
+    a kind here and nothing more on whoever puts one back.
 
     `replay` is the receipts of the incident the change is put back for: every
     call the put-back makes keeps one there.

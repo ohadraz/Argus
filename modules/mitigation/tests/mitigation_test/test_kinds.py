@@ -70,51 +70,14 @@ from mitigation.kinds import (
     still_argus_s,
     undo_change,
 )
-from mitigation.receipting import (
-    FLAG_CHANGED_BY_OTHERS_TOOL,
-    PLAN_FLAG_TOOL,
-    RESTORE_ACCELERATOR_PIN_TOOL,
-    RESTORE_AUTOSCALER_FLOOR_TOOL,
-    RESTORE_DEPLOYMENT_TOOL,
-    RESTORE_REPLICA_COUNT_TOOL,
-    ROLLBACK_STILL_ARGUS_S_TOOL,
-    ROLLOUT_PROGRESS_TOOL,
-    SET_FEATURE_FLAG_TOOL,
-)
-from mitigation.tools import (
-    AcceleratorPinner,
-    AcceleratorPinPlanner,
-    AcceleratorPinRestorer,
-    AcceleratorPinStillArgusS,
-    Arrival,
-    AutoscalerPinner,
-    AutoscalerPinPlanner,
-    AutoscalerPinStillArgusS,
-    AutoscalingRestorer,
-    CacheEntryDiscarder,
-    CapacityRestorer,
-    ChangedFromOutside,
-    DeploymentRestorer,
-    DeploymentRoller,
-    DeploymentScaler,
-    FlagPlanner,
-    FlagStillArgusS,
-    PerformingWrites,
-    PlannedFlagSetter,
-    PuttingBack,
-    RollbackPlanner,
-    RollbackStillArgusS,
-    RolloutReader,
-    ScaleOutPlanner,
-    ScaleOutStillArgusS,
-    ServiceRestarter,
-    WhetherAFlagWasMade,
-    WhetherAnAcceleratorPinWasMade,
-    WhetherAnAutoscalerPinWasMade,
-    WhetherARollbackWasMade,
-    WhetherAScaleOutWasMade,
-)
+from mitigation.receipting import FLAG_CHANGED_BY_OTHERS_TOOL, ROLLOUT_PROGRESS_TOOL
+from mitigation.tools import Arrival, PerformingWrites, PuttingBack, RolloutReader
 from mitigation_contract import (
+    ACCELERATOR_PINS,
+    AUTOSCALER_PINS,
+    FLAG_CHANGES,
+    ROLLBACKS,
+    SCALE_OUTS,
     AcceleratorPinRestored,
     AcceleratorPinUndo,
     Action,
@@ -122,6 +85,7 @@ from mitigation_contract import (
     AutoscalingRestored,
     CapacityRestored,
     ChangeFound,
+    ChangeKind,
     ChangeRefused,
     DeploymentRef,
     DeploymentRestored,
@@ -130,6 +94,9 @@ from mitigation_contract import (
     FlagUndo,
     Made,
     NotMade,
+    OnAFlag,
+    OnAnApplication,
+    OnAnApplicationsCard,
     PinAutoscaler,
     PinToAccelerator,
     Planned,
@@ -145,14 +112,14 @@ from mitigation_contract import (
 
 from mitigation_test.framework.builders import (
     ACTION_TIME,
-    a_capacity_restorer_nobody_calls,
+    WhetherOthersChangedIt,
+    a_call_answering,
+    a_call_raising,
     a_discard_removing,
     a_flag_planner,
     a_plan_of,
-    a_restorer_nobody_calls,
     an_action_restarting,
     an_action_setting,
-    an_autoscaling_restorer_nobody_calls,
     an_undo_descriptor_for,
     nobody_can_say,
     receipts_nobody_reads,
@@ -238,55 +205,56 @@ EVERY_KIND_OF_CHANGE = [
                  id="card-pin")
 ]
 
-# Every kind of action that is planned, with a plan of it, the write that
-# performs it and what that write is.
+# Every kind of action that is planned, with a plan of it and the row its write
+# is asked through.
 EVERY_KIND_OF_PLANNED_WRITE = [
     pytest.param(RevertFeatureFlagKind(), lambda: an_action_setting(SOME_FLAG, enabled=True),
                  lambda: a_plan_of(a_planned_flag_change_for(SOME_FLAG, was_enabled=False)),
-                 "set_state", PlannedFlagSetter, id="flag"),
+                 FLAG_CHANGES, id="flag"),
     pytest.param(RollBackDeploymentKind(), lambda: RollBackDeployment(application=SOME_APPLICATION),
                  lambda: a_plan_of(a_rollback_descriptor_for(SOME_APPLICATION)),
-                 "roll_back", DeploymentRoller, id="rollback"),
+                 ROLLBACKS, id="rollback"),
     pytest.param(ScaleOutKind(), lambda: ScaleOut(application=SOME_APPLICATION),
                  lambda: a_plan_of(a_resize_descriptor_for(SOME_APPLICATION)),
-                 "scale_out", DeploymentScaler, id="scale-out"),
+                 SCALE_OUTS, id="scale-out"),
     pytest.param(PinAutoscalerKind(), lambda: PinAutoscaler(application=SOME_APPLICATION),
                  lambda: a_plan_of(a_pin_descriptor_for(SOME_APPLICATION)),
-                 "pin", AutoscalerPinner, id="autoscaler-pin"),
+                 AUTOSCALER_PINS, id="autoscaler-pin"),
     pytest.param(PinToAcceleratorKind(), lambda: a_pin_to(THE_CARD_IT_WAS_HELD_TO),
                  lambda: a_plan_of(a_card_pin_descriptor_for(SOME_APPLICATION)),
-                 "pin_to_accelerator", AcceleratorPinner, id="card-pin")
+                 ACCELERATOR_PINS, id="card-pin")
 ]
 
 # The two kinds of action with nothing to plan, with the write that performs
-# each and what that write is.
+# each.
 EVERY_KIND_OF_UNPLANNED_WRITE = [
     pytest.param(RestartServiceKind(), lambda: an_action_restarting(SOME_SERVICE),
-                 "restart", ServiceRestarter, id="restart"),
+                 "restart_service", id="restart"),
     pytest.param(DiscardCacheEntriesKind(), lambda: a_discard_of(SOME_CACHE_KEY),
-                 "discard", CacheEntryDiscarder, id="discard")
+                 "discard_cache_entries", id="discard")
 ]
 
-# Every kind of action that is planned, with the part of the write tier that
-# plans it, what that part is, and what it is asked: the address the action
-# names, and for a flag the state asked for and for a pin to a card the card -
-# the two things the tier could not work out for itself.
+# Every kind of action that is planned, with the row its plan is asked through
+# and what it is asked for with: the address the action names, and for a flag the
+# state asked for and for a pin to a card the card - the two things the tier could
+# not work out for itself.
 EVERY_KIND_OF_PLAN = [
     pytest.param(RevertFeatureFlagKind(),
                  lambda: an_action_setting(SOME_FLAG, enabled=THE_STATE_THE_FLAG_IS_ASKED_INTO),
-                 "plan_flag", FlagPlanner,
-                 call(SOME_FLAG, enabled=THE_STATE_THE_FLAG_IS_ASKED_INTO),
-                 id="flag"),
+                 FLAG_CHANGES,
+                 OnAFlag(flag=SOME_FLAG, enabled=THE_STATE_THE_FLAG_IS_ASKED_INTO), id="flag"),
     pytest.param(RollBackDeploymentKind(), lambda: RollBackDeployment(application=SOME_APPLICATION),
-                 "plan_rollback", RollbackPlanner, call(SOME_APPLICATION), id="rollback"),
+                 ROLLBACKS, OnAnApplication(application=SOME_APPLICATION), id="rollback"),
     pytest.param(ScaleOutKind(), lambda: ScaleOut(application=SOME_APPLICATION),
-                 "plan_scale_out", ScaleOutPlanner, call(SOME_APPLICATION), id="scale-out"),
+                 SCALE_OUTS, OnAnApplication(application=SOME_APPLICATION), id="scale-out"),
     pytest.param(PinAutoscalerKind(), lambda: PinAutoscaler(application=SOME_APPLICATION),
-                 "plan_autoscaler_pin", AutoscalerPinPlanner, call(SOME_APPLICATION),
+                 AUTOSCALER_PINS, OnAnApplication(application=SOME_APPLICATION),
                  id="autoscaler-pin"),
     pytest.param(PinToAcceleratorKind(), lambda: a_pin_to(THE_CARD_IT_WAS_HELD_TO),
-                 "plan_accelerator_pin", AcceleratorPinPlanner,
-                 call(SOME_APPLICATION, THE_CARD_IT_WAS_HELD_TO), id="card-pin")
+                 ACCELERATOR_PINS,
+                 OnAnApplicationsCard(application=SOME_APPLICATION,
+                                      accelerator=THE_CARD_IT_WAS_HELD_TO),
+                 id="card-pin")
 ]
 
 # Every kind of action, with what it says it would have done. The words are the
@@ -313,60 +281,57 @@ EVERY_INTENT = [
                  f"discard [{SOME_APPLICATION}]'s stale cached figures", id="discard")
 ]
 
-# Every kind of change, with the kind that puts it back, the part of the way back
-# it puts it back through, and what the answer is about. One case each, because
-# each kind's restore is its own.
+# Every kind of change, with the kind that puts it back, the call and the row it
+# puts it back through, and what the answer is about. One case each, because each
+# kind's restore is its own.
 EVERY_KIND_OF_RESTORE = [
     pytest.param(RollBackDeploymentKind(), lambda: a_rollback_descriptor_for(SOME_APPLICATION),
-                 "restore_deployment", DeploymentRestorer, SOME_APPLICATION, id="rollback"),
+                 "put_back", ROLLBACKS, SOME_APPLICATION, id="rollback"),
     pytest.param(ScaleOutKind(), lambda: a_resize_descriptor_for(SOME_APPLICATION),
-                 "restore_capacity", CapacityRestorer, SOME_APPLICATION, id="scale-out"),
+                 "put_back", SCALE_OUTS, SOME_APPLICATION, id="scale-out"),
     pytest.param(PinAutoscalerKind(), lambda: a_pin_descriptor_for(SOME_APPLICATION),
-                 "restore_autoscaling", AutoscalingRestorer, SOME_APPLICATION,
+                 "put_back", AUTOSCALER_PINS, SOME_APPLICATION,
                  id="autoscaler-pin"),
     pytest.param(PinToAcceleratorKind(), lambda: a_card_pin_descriptor_for(SOME_APPLICATION),
-                 "restore_accelerator_pin", AcceleratorPinRestorer, SOME_APPLICATION,
+                 "put_back", ACCELERATOR_PINS, SOME_APPLICATION,
                  id="card-pin"),
     pytest.param(RevertFeatureFlagKind(),
                  lambda: an_undo_descriptor_for(SOME_FLAG, was_enabled=True),
-                 "set_state", PlannedFlagSetter, SOME_FLAG, id="flag")
+                 "make", FLAG_CHANGES, SOME_FLAG, id="flag")
 ]
 
-# Every kind of change, with a part of the way back that puts the whole of it back.
+# Every kind of change, with the call that writes its put-back, and that call
+# putting the whole of it back.
 EVERY_WHOLE_RESTORE = [
     pytest.param(RollBackDeploymentKind(), lambda: a_rollback_descriptor_for(SOME_APPLICATION),
-                 "restore_deployment", lambda: _a_restorer_that_puts_back(), id="rollback"),
+                 "put_back", lambda: _a_restorer_that_puts_back(), id="rollback"),
     pytest.param(ScaleOutKind(), lambda: a_resize_descriptor_for(SOME_APPLICATION),
-                 "restore_capacity", lambda: _a_capacity_restorer_that_puts_back(),
+                 "put_back", lambda: _a_capacity_restorer_that_puts_back(),
                  id="scale-out"),
     pytest.param(PinAutoscalerKind(), lambda: a_pin_descriptor_for(SOME_APPLICATION),
-                 "restore_autoscaling", lambda: _an_autoscaling_restorer_that_puts_back(),
+                 "put_back", lambda: _an_autoscaling_restorer_that_puts_back(),
                  id="autoscaler-pin"),
     pytest.param(PinToAcceleratorKind(), lambda: a_card_pin_descriptor_for(SOME_APPLICATION),
-                 "restore_accelerator_pin",
+                 "put_back",
                  lambda: _an_accelerator_pin_restorer_that_puts_back(), id="card-pin"),
     pytest.param(RevertFeatureFlagKind(),
                  lambda: an_undo_descriptor_for(SOME_FLAG, was_enabled=True),
-                 "set_state", lambda: _a_flag_setter(), id="flag")
+                 "make", lambda: _a_flag_setter(), id="flag")
 ]
 
 # Every kind that restores two things, answering that only the first went back.
 EVERY_HALF_RESTORE = [
     pytest.param(RollBackDeploymentKind(), lambda: a_rollback_descriptor_for(SOME_APPLICATION),
-                 "restore_deployment",
                  lambda: _a_restorer_that_puts_back(revision=True, automated_sync=False),
                  id="rollback"),
     pytest.param(ScaleOutKind(), lambda: a_resize_descriptor_for(SOME_APPLICATION),
-                 "restore_capacity",
                  lambda: _a_capacity_restorer_that_puts_back(count=True, automated_sync=False),
                  id="scale-out"),
     pytest.param(PinAutoscalerKind(), lambda: a_pin_descriptor_for(SOME_APPLICATION),
-                 "restore_autoscaling",
                  lambda: _an_autoscaling_restorer_that_puts_back(floor=True,
                                                                  automated_sync=False),
                  id="autoscaler-pin"),
     pytest.param(PinToAcceleratorKind(), lambda: a_card_pin_descriptor_for(SOME_APPLICATION),
-                 "restore_accelerator_pin",
                  lambda: _an_accelerator_pin_restorer_that_puts_back(pin=True,
                                                                      automated_sync=False),
                  id="card-pin")
@@ -376,22 +341,18 @@ EVERY_HALF_RESTORE = [
 # whether each half went back - its own change first, the sync second.
 EVERY_TWO_HALVED_RESTORE = [
     pytest.param(RollBackDeploymentKind(), lambda: a_rollback_descriptor_for(SOME_APPLICATION),
-                 "restore_deployment",
                  lambda change, sync: _a_restorer_that_puts_back(revision=change,
                                                                  automated_sync=sync),
                  id="rollback"),
     pytest.param(ScaleOutKind(), lambda: a_resize_descriptor_for(SOME_APPLICATION),
-                 "restore_capacity",
                  lambda change, sync: _a_capacity_restorer_that_puts_back(count=change,
                                                                           automated_sync=sync),
                  id="scale-out"),
     pytest.param(PinAutoscalerKind(), lambda: a_pin_descriptor_for(SOME_APPLICATION),
-                 "restore_autoscaling",
                  lambda change, sync: _an_autoscaling_restorer_that_puts_back(
                      floor=change, automated_sync=sync),
                  id="autoscaler-pin"),
     pytest.param(PinToAcceleratorKind(), lambda: a_card_pin_descriptor_for(SOME_APPLICATION),
-                 "restore_accelerator_pin",
                  lambda change, sync: _an_accelerator_pin_restorer_that_puts_back(
                      pin=change, automated_sync=sync),
                  id="card-pin")
@@ -401,45 +362,45 @@ EVERY_TWO_HALVED_RESTORE = [
 EVERY_ANSWER_BUT_A_RESTORE = [
     pytest.param(RollBackDeploymentKind(), lambda: a_rollback_descriptor_for(SOME_APPLICATION),
                  lambda: the_way_back(
-                     restore_deployment=_a_restorer_that_puts_back(automated_sync=False)),
+                     put_back=_a_restorer_that_puts_back(automated_sync=False)),
                  id="rollback-partly"),
     pytest.param(RollBackDeploymentKind(), lambda: a_rollback_descriptor_for(SOME_APPLICATION),
                  lambda: the_way_back(
-                     restore_deployment=_a_collaborator_raising(DeploymentRestorer)),
+                     put_back=_a_call_not_answered(ROLLBACKS)),
                  id="rollback-refused"),
     pytest.param(ScaleOutKind(), lambda: a_resize_descriptor_for(SOME_APPLICATION),
                  lambda: the_way_back(
-                     restore_capacity=_a_capacity_restorer_that_puts_back(automated_sync=False)),
+                     put_back=_a_capacity_restorer_that_puts_back(automated_sync=False)),
                  id="scale-out-partly"),
     pytest.param(ScaleOutKind(), lambda: a_resize_descriptor_for(SOME_APPLICATION),
                  lambda: the_way_back(
-                     restore_capacity=_a_collaborator_raising(CapacityRestorer)),
+                     put_back=_a_call_not_answered(SCALE_OUTS)),
                  id="scale-out-refused"),
     pytest.param(PinAutoscalerKind(), lambda: a_pin_descriptor_for(SOME_APPLICATION),
                  lambda: the_way_back(
-                     restore_autoscaling=_an_autoscaling_restorer_that_puts_back(
+                     put_back=_an_autoscaling_restorer_that_puts_back(
                          automated_sync=False)),
                  id="autoscaler-pin-partly"),
     pytest.param(PinAutoscalerKind(), lambda: a_pin_descriptor_for(SOME_APPLICATION),
                  lambda: the_way_back(
-                     restore_autoscaling=_a_collaborator_raising(AutoscalingRestorer)),
+                     put_back=_a_call_not_answered(AUTOSCALER_PINS)),
                  id="autoscaler-pin-refused"),
     pytest.param(PinToAcceleratorKind(), lambda: a_card_pin_descriptor_for(SOME_APPLICATION),
                  lambda: the_way_back(
-                     restore_accelerator_pin=_an_accelerator_pin_restorer_that_puts_back(
+                     put_back=_an_accelerator_pin_restorer_that_puts_back(
                          automated_sync=False)),
                  id="card-pin-partly"),
     pytest.param(PinToAcceleratorKind(), lambda: a_card_pin_descriptor_for(SOME_APPLICATION),
                  lambda: the_way_back(
-                     restore_accelerator_pin=_a_collaborator_raising(AcceleratorPinRestorer)),
+                     put_back=_a_call_not_answered(ACCELERATOR_PINS)),
                  id="card-pin-refused"),
     pytest.param(RevertFeatureFlagKind(),
                  lambda: an_undo_descriptor_for(SOME_FLAG, was_enabled=True),
-                 lambda: the_way_back(changed_from_outside=somebody_changed_it()),
+                 lambda: the_way_back(was_flag_changed_by_others_since=somebody_changed_it()),
                  id="flag-left-as-found"),
     pytest.param(RevertFeatureFlagKind(),
                  lambda: an_undo_descriptor_for(SOME_FLAG, was_enabled=True),
-                 lambda: the_way_back(changed_from_outside=nobody_can_say()),
+                 lambda: the_way_back(was_flag_changed_by_others_since=nobody_can_say()),
                  id="flag-unaccounted-for"),
     pytest.param(RevertFeatureFlagKind(),
                  lambda: an_undated_flag_change_for(SOME_FLAG),
@@ -447,15 +408,15 @@ EVERY_ANSWER_BUT_A_RESTORE = [
                  id="flag-undated"),
     pytest.param(RevertFeatureFlagKind(),
                  lambda: an_undo_descriptor_for(SOME_FLAG, was_enabled=True),
-                 lambda: the_way_back(set_state=_a_collaborator_raising(PlannedFlagSetter)),
+                 lambda: the_way_back(make=_a_call_not_answered(FLAG_CHANGES)),
                  id="flag-refused"),
     pytest.param(RollBackDeploymentKind(), lambda: a_rollback_descriptor_for(SOME_APPLICATION),
-                 lambda: the_way_back(restore_deployment=_a_collaborator_answering(
-                     DeploymentRestorer, _a_deployment_left(SOME_FINDING, still_suspended=True))),
+                 lambda: the_way_back(put_back=a_call_answering(
+                     ROLLBACKS, _a_deployment_left(SOME_FINDING, still_suspended=True))),
                  id="rollback-left-standing"),
     pytest.param(PinToAcceleratorKind(), lambda: a_card_pin_descriptor_for(SOME_APPLICATION),
-                 lambda: the_way_back(restore_accelerator_pin=_a_collaborator_answering(
-                     AcceleratorPinRestorer,
+                 lambda: the_way_back(put_back=a_call_answering(
+                     ACCELERATOR_PINS,
                      _an_accelerator_pin_left(SOME_FINDING, still_suspended=False))),
                  id="card-pin-left-as-found")
 ]
@@ -477,32 +438,32 @@ class _AnAnswerLeavingIt(Protocol):
 
 
 # Every kind of change a write tier can find somebody else's since: the kind,
-# a descriptor of it Argus found syncing itself or not, the part of the way back
-# that answers, and that part's answer where it left the change as found -
-# saying what it found, and whether Argus's suspension still stands.
+# a descriptor of it Argus found syncing itself or not, the row it is put back
+# through, and that tool's answer where it left the change as found - saying what
+# it found, and whether Argus's suspension still stands.
 EVERY_CHANGE_SOMEBODY_COULD_MAKE_THEIR_OWN = [
     pytest.param(RollBackDeploymentKind(),
                  lambda syncing: a_rollback_descriptor_for(SOME_APPLICATION,
                                                            was_reconciling_itself=syncing),
-                 "restore_deployment", DeploymentRestorer,
+                 ROLLBACKS,
                  lambda found, suspended: _a_deployment_left(found, still_suspended=suspended),
                  id="rollback"),
     pytest.param(ScaleOutKind(),
                  lambda syncing: a_resize_descriptor_for(SOME_APPLICATION,
                                                          was_reconciling_itself=syncing),
-                 "restore_capacity", CapacityRestorer,
+                 SCALE_OUTS,
                  lambda found, suspended: _a_capacity_left(found, still_suspended=suspended),
                  id="scale-out"),
     pytest.param(PinAutoscalerKind(),
                  lambda syncing: a_pin_descriptor_for(SOME_APPLICATION,
                                                       was_reconciling_itself=syncing),
-                 "restore_autoscaling", AutoscalingRestorer,
+                 AUTOSCALER_PINS,
                  lambda found, suspended: _an_autoscaling_left(found, still_suspended=suspended),
                  id="autoscaler-pin"),
     pytest.param(PinToAcceleratorKind(),
                  lambda syncing: a_card_pin_descriptor_for(SOME_APPLICATION,
                                                            was_reconciling_itself=syncing),
-                 "restore_accelerator_pin", AcceleratorPinRestorer,
+                 ACCELERATOR_PINS,
                  lambda found, suspended: _an_accelerator_pin_left(found,
                                                                    still_suspended=suspended),
                  id="card-pin")
@@ -552,9 +513,9 @@ def test_each_kind_of_change_is_put_back_by_the_kind_that_made_it(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("kind", "an_action", "planner", "spec", "expected"), EVERY_KIND_OF_PLAN)
+@pytest.mark.parametrize(("kind", "an_action", "its", "expected"), EVERY_KIND_OF_PLAN)
 def test_each_kind_is_planned_by_the_write_tier_for_what_its_action_names(
-    kind: UndoableKind[Any], an_action: Callable[[], Action], planner: str, spec: type,
+    kind: UndoableKind[Any], an_action: Callable[[], Action], its: ChangeKind[Any, Any],
     expected: object
 ) -> None:
     # Through the write tier, which is where the write that is handed the plan
@@ -565,32 +526,31 @@ def test_each_kind_is_planned_by_the_write_tier_for_what_its_action_names(
     Scenario() \
         .given(
             the_plan_answered := a_plan_of(a_resize_descriptor_for(SOME_APPLICATION)),
-            planning := _a_collaborator_answering(spec, the_plan_answered)
+            planning := a_call_answering(its, the_plan_answered)
         ) \
         .when(
-            lambda: kind.plan(an_action(), the_writes(**{planner: planning}))
+            lambda: kind.plan(an_action(), the_writes(plan=planning))
         ) \
         .then(all_of(
-            _the_planner_was_asked(planning, expected),
+            _the_planner_was_asked(planning, its, expected),
             _it_is_the_plan(the_plan_answered)
         ))
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("kind", "an_action", "planner", "spec", "dont_care_asked"),
-                         EVERY_KIND_OF_PLAN)
+@pytest.mark.parametrize(("kind", "an_action", "its", "dont_care_asked"), EVERY_KIND_OF_PLAN)
 def test_a_plan_writes_nothing(
-    kind: UndoableKind[Any], an_action: Callable[[], Action], planner: str, spec: type,
-    dont_care_asked: tuple[object, ...]
+    kind: UndoableKind[Any], an_action: Callable[[], Action], its: ChangeKind[Any, Any],
+    dont_care_asked: object
 ) -> None:
     # A plan is made before the claim, and a change made before the claim is
     # one no row records - the withdrawal would never find it, and the write-up
     # would never say it happened.
     Scenario() \
         .given(
-            writes := the_writes(**{planner: _a_collaborator_answering(
-                spec, a_plan_of(a_resize_descriptor_for(SOME_APPLICATION))
-            )})
+            writes := the_writes(plan=a_call_answering(
+                its, a_plan_of(a_resize_descriptor_for(SOME_APPLICATION))
+            ))
         ) \
         .when(
             lambda: kind.plan(an_action(), writes)
@@ -601,11 +561,10 @@ def test_a_plan_writes_nothing(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("kind", "an_action", "planner", "spec", "dont_care_asked"),
-                         EVERY_KIND_OF_PLAN)
+@pytest.mark.parametrize(("kind", "an_action", "its", "dont_care_asked"), EVERY_KIND_OF_PLAN)
 def test_a_plan_refused_reaches_whoever_planned_it_as_the_tier_raised_it(
-    kind: UndoableKind[Any], an_action: Callable[[], Action], planner: str, spec: type,
-    dont_care_asked: tuple[object, ...]
+    kind: UndoableKind[Any], an_action: Callable[[], Action], its: ChangeKind[Any, Any],
+    dont_care_asked: object
 ) -> None:
     # A deployment already as large as Argus may make it, or a flag already as
     # asked, is refused at the plan as the write used to refuse it - and which
@@ -617,10 +576,10 @@ def test_a_plan_refused_reaches_whoever_planned_it_as_the_tier_raised_it(
 
     Scenario() \
         .given(
-            nothing_left_to_do := _a_collaborator_raising(spec, exhausted)
+            nothing_left_to_do := a_call_raising(its, exhausted)
         ) \
         .when(attempting(
-            lambda: kind.plan(an_action(), the_writes(**{planner: nothing_left_to_do}))
+            lambda: kind.plan(an_action(), the_writes(plan=nothing_left_to_do))
         )) \
         .then(
             the_same_error_reached_the_caller(exhausted)
@@ -640,19 +599,19 @@ def test_a_flag_revert_sets_the_flag_to_the_state_it_names_from_its_plan() -> No
     Scenario() \
         .given(
             the_plan := a_plan_of(a_planned_flag_change_for(SOME_FLAG, was_enabled=some_old_state)),
-            set_state := _a_planned_flag_setter_answering(
-                what_it_left := _as_written(the_plan.descriptor)
+            set_state := a_call_answering(
+                FLAG_CHANGES, what_it_left := _as_written(the_plan.descriptor)
             )
         ) \
         .when(
             lambda: RevertFeatureFlagKind().perform(
                 an_action_setting(SOME_FLAG, enabled=(not some_old_state)),
                 the_plan,
-                the_writes(set_state=set_state)
+                the_writes(make=set_state)
             )
         ) \
         .then(all_of(
-            _the_write_was_asked(set_state, the_plan, enabled=(not some_old_state)),
+            _the_write_was_asked(set_state, FLAG_CHANGES, the_plan),
             _it_says(f"set flag [{SOME_FLAG}] ON"),
             _it_leaves(what_it_left)
         ))
@@ -664,7 +623,7 @@ def test_a_restart_asks_for_the_service_the_action_names() -> None:
         .given(restart := _a_restarter_bringing_up(SOME_SERVICE)) \
         .when(
             lambda: RestartServiceKind().perform(
-                an_action_restarting(SOME_SERVICE), None, the_writes(restart=restart)
+                an_action_restarting(SOME_SERVICE), None, the_writes(restart_service=restart)
             )
         ) \
         .then(all_of(
@@ -682,7 +641,7 @@ def test_a_restart_leaves_no_way_back() -> None:
         .given(restart := _a_restarter_bringing_up(SOME_SERVICE)) \
         .when(
             lambda: RestartServiceKind().perform(
-                an_action_restarting(SOME_SERVICE), None, the_writes(restart=restart)
+                an_action_restarting(SOME_SERVICE), None, the_writes(restart_service=restart)
             )
         ) \
         .then(_it_leaves(None))
@@ -697,15 +656,15 @@ def test_a_rollback_is_written_from_the_plan_it_was_handed() -> None:
     Scenario() \
         .given(
             the_plan := a_plan_of(a_rollback_descriptor_for(SOME_APPLICATION)),
-            roll_back := _a_roller_returning(the_plan.descriptor)
+            roll_back := a_call_answering(ROLLBACKS, the_plan.descriptor)
         ) \
         .when(
             lambda: RollBackDeploymentKind().perform(
                 RollBackDeployment(application=SOME_APPLICATION), the_plan,
-                the_writes(roll_back=roll_back)
+                the_writes(make=roll_back)
             )
         ) \
-        .then(_the_write_was_asked(roll_back, the_plan))
+        .then(_the_write_was_asked(roll_back, ROLLBACKS, the_plan))
 
 
 @pytest.mark.unit
@@ -715,12 +674,12 @@ def test_a_rollback_names_the_revision_it_rolled_off_rather_than_the_platform_s_
     Scenario() \
         .given(
             the_plan := a_plan_of(a_rollback_descriptor_for(SOME_APPLICATION)),
-            roll_back := _a_roller_returning(the_plan.descriptor)
+            roll_back := a_call_answering(ROLLBACKS, the_plan.descriptor)
         ) \
         .when(
             lambda: RollBackDeploymentKind().perform(
                 RollBackDeployment(application=SOME_APPLICATION), the_plan,
-                the_writes(roll_back=roll_back)
+                the_writes(make=roll_back)
             )
         ) \
         .then(all_of(
@@ -740,14 +699,14 @@ def test_a_rollback_leaves_the_way_back_the_write_answered_with() -> None:
     Scenario() \
         .given(
             the_plan := a_plan_of(a_rollback_descriptor_for(SOME_APPLICATION)),
-            roll_back := _a_roller_returning(
-                what_it_left := the_plan.descriptor
+            roll_back := a_call_answering(
+                ROLLBACKS, what_it_left := the_plan.descriptor
             )
         ) \
         .when(
             lambda: RollBackDeploymentKind().perform(
                 RollBackDeployment(application=SOME_APPLICATION), the_plan,
-                the_writes(roll_back=roll_back)
+                the_writes(make=roll_back)
             )
         ) \
         .then(_it_leaves(what_it_left))
@@ -762,15 +721,15 @@ def test_a_scale_out_is_written_from_the_plan_it_was_handed() -> None:
     Scenario() \
         .given(
             the_plan := a_plan_of(a_resize_descriptor_for(SOME_APPLICATION)),
-            scale_out := _a_scaler_returning(the_plan.descriptor)
+            scale_out := a_call_answering(SCALE_OUTS, the_plan.descriptor)
         ) \
         .when(
             lambda: ScaleOutKind().perform(
                 ScaleOut(application=SOME_APPLICATION), the_plan,
-                the_writes(scale_out=scale_out)
+                the_writes(make=scale_out)
             )
         ) \
-        .then(_the_write_was_asked(scale_out, the_plan))
+        .then(_the_write_was_asked(scale_out, SCALE_OUTS, the_plan))
 
 
 @pytest.mark.unit
@@ -781,14 +740,14 @@ def test_a_scale_out_says_the_count_it_scaled_from_and_leaves_it_to_put_back() -
     Scenario() \
         .given(
             the_plan := a_plan_of(a_resize_descriptor_for(SOME_APPLICATION)),
-            scale_out := _a_scaler_returning(
-                what_it_left := the_plan.descriptor
+            scale_out := a_call_answering(
+                SCALE_OUTS, what_it_left := the_plan.descriptor
             )
         ) \
         .when(
             lambda: ScaleOutKind().perform(
                 ScaleOut(application=SOME_APPLICATION), the_plan,
-                the_writes(scale_out=scale_out)
+                the_writes(make=scale_out)
             )
         ) \
         .then(all_of(
@@ -807,8 +766,8 @@ def test_a_scale_out_says_the_count_the_write_found_rather_than_the_one_planned(
     Scenario() \
         .given(
             the_plan := a_plan_of(a_resize_descriptor_for(SOME_APPLICATION)),
-            scale_out := _a_scaler_returning(
-                what_it_left := a_resize_descriptor_for(
+            scale_out := a_call_answering(
+                SCALE_OUTS, what_it_left := a_resize_descriptor_for(
                     SOME_APPLICATION, was_replicas=THE_COUNT_THE_AUTOSCALER_MOVED_IT_TO
                 )
             )
@@ -816,7 +775,7 @@ def test_a_scale_out_says_the_count_the_write_found_rather_than_the_one_planned(
         .when(
             lambda: ScaleOutKind().perform(
                 ScaleOut(application=SOME_APPLICATION), the_plan,
-                the_writes(scale_out=scale_out)
+                the_writes(make=scale_out)
             )
         ) \
         .then(all_of(
@@ -834,12 +793,12 @@ def test_a_scale_out_from_one_replica_says_one_replica() -> None:
             the_plan := a_plan_of(
                 a_resize_descriptor_for(SOME_APPLICATION, was_replicas=ONE_REPLICA)
             ),
-            scale_out := _a_scaler_returning(the_plan.descriptor)
+            scale_out := a_call_answering(SCALE_OUTS, the_plan.descriptor)
         ) \
         .when(
             lambda: ScaleOutKind().perform(
                 ScaleOut(application=SOME_APPLICATION), the_plan,
-                the_writes(scale_out=scale_out)
+                the_writes(make=scale_out)
             )
         ) \
         .then(all_of(
@@ -860,11 +819,11 @@ def test_an_autoscaler_pin_says_which_floor_it_raised_and_to_what() -> None:
     Scenario() \
         .given(
             the_plan := a_plan_of(a_pin_descriptor_for(SOME_APPLICATION)),
-            pin := _a_pinner_returning(the_plan.descriptor)
+            pin := a_call_answering(AUTOSCALER_PINS, the_plan.descriptor)
         ) \
         .when(
             lambda: PinAutoscalerKind().perform(
-                PinAutoscaler(application=SOME_APPLICATION), the_plan, the_writes(pin=pin)
+                PinAutoscaler(application=SOME_APPLICATION), the_plan, the_writes(make=pin)
             )
         ) \
         .then(all_of(
@@ -881,11 +840,11 @@ def test_an_autoscaler_pin_from_a_floor_of_one_replica_says_one_replica() -> Non
             the_plan := a_plan_of(
                 a_pin_descriptor_for(SOME_APPLICATION, was_min_replicas=ONE_REPLICA)
             ),
-            pin := _a_pinner_returning(the_plan.descriptor)
+            pin := a_call_answering(AUTOSCALER_PINS, the_plan.descriptor)
         ) \
         .when(
             lambda: PinAutoscalerKind().perform(
-                PinAutoscaler(application=SOME_APPLICATION), the_plan, the_writes(pin=pin)
+                PinAutoscaler(application=SOME_APPLICATION), the_plan, the_writes(make=pin)
             )
         ) \
         .then(all_of(
@@ -902,14 +861,14 @@ def test_an_autoscaler_pin_is_written_from_the_plan_it_was_handed() -> None:
     Scenario() \
         .given(
             the_plan := a_plan_of(a_pin_descriptor_for(SOME_APPLICATION)),
-            pin := _a_pinner_returning(the_plan.descriptor)
+            pin := a_call_answering(AUTOSCALER_PINS, the_plan.descriptor)
         ) \
         .when(
             lambda: PinAutoscalerKind().perform(
-                PinAutoscaler(application=SOME_APPLICATION), the_plan, the_writes(pin=pin)
+                PinAutoscaler(application=SOME_APPLICATION), the_plan, the_writes(make=pin)
             )
         ) \
-        .then(_the_write_was_asked(pin, the_plan))
+        .then(_the_write_was_asked(pin, AUTOSCALER_PINS, the_plan))
 
 
 @pytest.mark.unit
@@ -920,13 +879,13 @@ def test_an_autoscaler_pin_leaves_the_way_back_the_write_answered_with() -> None
     Scenario() \
         .given(
             the_plan := a_plan_of(a_pin_descriptor_for(SOME_APPLICATION)),
-            pin := _a_pinner_returning(
-                what_it_left := the_plan.descriptor
+            pin := a_call_answering(
+                AUTOSCALER_PINS, what_it_left := the_plan.descriptor
             )
         ) \
         .when(
             lambda: PinAutoscalerKind().perform(
-                PinAutoscaler(application=SOME_APPLICATION), the_plan, the_writes(pin=pin)
+                PinAutoscaler(application=SOME_APPLICATION), the_plan, the_writes(make=pin)
             )
         ) \
         .then(_it_leaves(what_it_left))
@@ -941,15 +900,15 @@ def test_a_pin_to_a_card_is_written_from_the_plan_it_was_handed() -> None:
     Scenario() \
         .given(
             the_plan := a_plan_of(a_card_pin_descriptor_for(SOME_APPLICATION)),
-            pin_to_accelerator := _a_card_pinner_returning(the_plan.descriptor)
+            pin_to_accelerator := a_call_answering(ACCELERATOR_PINS, the_plan.descriptor)
         ) \
         .when(
             lambda: PinToAcceleratorKind().perform(
                 a_pin_to(THE_CARD_IT_WAS_HELD_TO), the_plan,
-                the_writes(pin_to_accelerator=pin_to_accelerator)
+                the_writes(make=pin_to_accelerator)
             )
         ) \
-        .then(_the_write_was_asked(pin_to_accelerator, the_plan))
+        .then(_the_write_was_asked(pin_to_accelerator, ACCELERATOR_PINS, the_plan))
 
 
 @pytest.mark.unit
@@ -962,12 +921,12 @@ def test_a_pin_to_a_card_says_which_card_and_what_it_replaced() -> None:
             the_plan := a_plan_of(
                 a_card_pin_descriptor_for(SOME_APPLICATION, was_pinned_to=None)
             ),
-            pin_to_accelerator := _a_card_pinner_returning(the_plan.descriptor)
+            pin_to_accelerator := a_call_answering(ACCELERATOR_PINS, the_plan.descriptor)
         ) \
         .when(
             lambda: PinToAcceleratorKind().perform(
                 a_pin_to(THE_CARD_IT_WAS_HELD_TO), the_plan,
-                the_writes(pin_to_accelerator=pin_to_accelerator)
+                the_writes(make=pin_to_accelerator)
             )
         ) \
         .then(all_of(
@@ -986,12 +945,12 @@ def test_a_pin_over_another_card_names_the_card_it_replaced() -> None:
             the_plan := a_plan_of(a_card_pin_descriptor_for(
                 SOME_APPLICATION, was_pinned_to=A_CARD_SOMEBODY_ELSE_CHOSE
             )),
-            pin_to_accelerator := _a_card_pinner_returning(the_plan.descriptor)
+            pin_to_accelerator := a_call_answering(ACCELERATOR_PINS, the_plan.descriptor)
         ) \
         .when(
             lambda: PinToAcceleratorKind().perform(
                 a_pin_to(THE_CARD_IT_WAS_HELD_TO), the_plan,
-                the_writes(pin_to_accelerator=pin_to_accelerator)
+                the_writes(make=pin_to_accelerator)
             )
         ) \
         .then(_it_says(f"[{A_CARD_SOMEBODY_ELSE_CHOSE}]"))
@@ -1007,14 +966,14 @@ def test_a_pin_to_a_card_leaves_the_way_back_the_write_answered_with() -> None:
             the_plan := a_plan_of(a_card_pin_descriptor_for(
                 SOME_APPLICATION, was_pinned_to=A_CARD_SOMEBODY_ELSE_CHOSE
             )),
-            pin_to_accelerator := _a_card_pinner_returning(
-                what_it_left := the_plan.descriptor
+            pin_to_accelerator := a_call_answering(
+                ACCELERATOR_PINS, what_it_left := the_plan.descriptor
             )
         ) \
         .when(
             lambda: PinToAcceleratorKind().perform(
                 a_pin_to(THE_CARD_IT_WAS_HELD_TO), the_plan,
-                the_writes(pin_to_accelerator=pin_to_accelerator)
+                the_writes(make=pin_to_accelerator)
             )
         ) \
         .then(_it_leaves(what_it_left))
@@ -1041,7 +1000,8 @@ def test_a_discard_reports_the_count_the_store_gave_back() -> None:
         .given(the_store_found_fewer := a_discard_removing(fewer_than_were_named)) \
         .when(
             lambda: DiscardCacheEntriesKind().perform(
-                a_discard_of(*some_keys), None, the_writes(discard=the_store_found_fewer)
+                a_discard_of(*some_keys), None,
+                the_writes(discard_cache_entries=the_store_found_fewer)
             )
         ) \
         .then(all_of(
@@ -1063,18 +1023,18 @@ def test_a_discard_leaves_no_way_back() -> None:
         .given(the_store_found_it := a_discard_removing(dont_care_count)) \
         .when(
             lambda: DiscardCacheEntriesKind().perform(
-                a_discard_of(SOME_CACHE_KEY), None, the_writes(discard=the_store_found_it)
+                a_discard_of(SOME_CACHE_KEY), None,
+                the_writes(discard_cache_entries=the_store_found_it)
             )
         ) \
         .then(_it_leaves(None))
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("kind", "an_action", "a_plan", "write", "spec"),
-                         EVERY_KIND_OF_PLANNED_WRITE)
+@pytest.mark.parametrize(("kind", "an_action", "a_plan", "its"), EVERY_KIND_OF_PLANNED_WRITE)
 def test_a_refusal_reaches_whoever_took_the_action_as_the_tier_raised_it(
     kind: UndoableKind[Any], an_action: Callable[[], Action],
-    a_plan: Callable[[], Planned[Any]], write: str, spec: type
+    a_plan: Callable[[], Planned[Any]], its: ChangeKind[Any, Any]
 ) -> None:
     # Which refusal it was is what decides the verdict - an exhausted action is
     # passed over, an unreachable platform narrows the walk, anything else
@@ -1086,11 +1046,10 @@ def test_a_refusal_reaches_whoever_took_the_action_as_the_tier_raised_it(
 
     Scenario() \
         .given(
-            nothing_left_to_do := _a_collaborator_raising(spec, exhausted)
+            nothing_left_to_do := a_call_raising(its, exhausted)
         ) \
         .when(attempting(
-            lambda: kind.perform(an_action(), a_plan(),
-                                 the_writes(**{write: nothing_left_to_do}))
+            lambda: kind.perform(an_action(), a_plan(), the_writes(make=nothing_left_to_do))
         )) \
         .then(
             the_same_error_reached_the_caller(exhausted)
@@ -1098,9 +1057,9 @@ def test_a_refusal_reaches_whoever_took_the_action_as_the_tier_raised_it(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("kind", "an_action", "write", "spec"), EVERY_KIND_OF_UNPLANNED_WRITE)
+@pytest.mark.parametrize(("kind", "an_action", "write"), EVERY_KIND_OF_UNPLANNED_WRITE)
 def test_a_refusal_of_an_action_with_no_plan_reaches_whoever_took_it_as_the_tier_raised_it(
-    kind: ActionKind[Any, Any], an_action: Callable[[], Action], write: str, spec: type
+    kind: ActionKind[Any, Any], an_action: Callable[[], Action], write: str
 ) -> None:
     # The same, for the two kinds that leave nothing to compare and are
     # performed from no plan at all.
@@ -1109,7 +1068,7 @@ def test_a_refusal_of_an_action_with_no_plan_reaches_whoever_took_it_as_the_tier
 
     Scenario() \
         .given(
-            nothing_left_to_do := _a_collaborator_raising(spec, exhausted)
+            nothing_left_to_do := _a_write_refusing(write, exhausted)
         ) \
         .when(attempting(
             lambda: kind.perform(an_action(), None, the_writes(**{write: nothing_left_to_do}))
@@ -1120,11 +1079,10 @@ def test_a_refusal_of_an_action_with_no_plan_reaches_whoever_took_it_as_the_tier
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("kind", "an_action", "a_plan", "write", "spec"),
-                         EVERY_KIND_OF_PLANNED_WRITE)
+@pytest.mark.parametrize(("kind", "an_action", "a_plan", "its"), EVERY_KIND_OF_PLANNED_WRITE)
 def test_a_change_made_since_the_plan_reaches_whoever_took_the_action_as_the_tier_raised_it(
     kind: UndoableKind[Any], an_action: Callable[[], Action],
-    a_plan: Callable[[], Planned[Any]], write: str, spec: type
+    a_plan: Callable[[], Planned[Any]], its: ChangeKind[Any, Any]
 ) -> None:
     # The refusal that says somebody is acting on the service now. It escalates
     # where an exhausted action is passed over, and the walk tells the two apart
@@ -1136,11 +1094,11 @@ def test_a_change_made_since_the_plan_reaches_whoever_took_the_action_as_the_tie
 
     Scenario() \
         .given(
-            somebody_has_been_in_there := _a_collaborator_raising(spec, changed_since)
+            somebody_has_been_in_there := a_call_raising(its, changed_since)
         ) \
         .when(attempting(
             lambda: kind.perform(an_action(), a_plan(),
-                                 the_writes(**{write: somebody_has_been_in_there}))
+                                 the_writes(make=somebody_has_been_in_there))
         )) \
         .then(
             the_same_error_reached_the_caller(changed_since)
@@ -1621,7 +1579,7 @@ def test_a_change_is_put_back_by_the_kind_that_made_it(
         ) \
         .then(all_of(
             _it_reports(Undone.RESTORED),
-            _the_restore_was_used(restore)
+            _the_restore_was_used(restore, descriptor)
         ))
 
 
@@ -1634,7 +1592,7 @@ def test_a_flag_nobody_touched_is_put_back() -> None:
             descriptor := an_undo_descriptor_for(SOME_FLAG, was_enabled=True)
         ) \
         .when(
-            lambda: RevertFeatureFlagKind().undo(descriptor, the_way_back(set_state=set_state))
+            lambda: RevertFeatureFlagKind().undo(descriptor, the_way_back(make=set_state))
         ) \
         .then(all_of(
             _it_reports(Undone.RESTORED),
@@ -1657,7 +1615,8 @@ def test_a_flag_somebody_changed_is_left_as_found() -> None:
         .when(
             lambda: RevertFeatureFlagKind().undo(
                 descriptor,
-                the_way_back(set_state=set_state, changed_from_outside=somebody_changed_it())
+                the_way_back(make=set_state,
+                             was_flag_changed_by_others_since=somebody_changed_it())
             )
         ) \
         .then(all_of(
@@ -1681,7 +1640,7 @@ def test_a_descriptor_that_does_not_say_when_argus_wrote_is_not_acted_on() -> No
         ) \
         .when(
             lambda: RevertFeatureFlagKind().undo(
-                a_descriptor_from_before, the_way_back(set_state=set_state)
+                a_descriptor_from_before, the_way_back(make=set_state)
             )
         ) \
         .then(all_of(
@@ -1703,7 +1662,8 @@ def test_a_record_that_cannot_be_read_is_not_written_over() -> None:
         .when(
             lambda: RevertFeatureFlagKind().undo(
                 descriptor,
-                the_way_back(set_state=set_state, changed_from_outside=nobody_can_say())
+                the_way_back(make=set_state,
+                             was_flag_changed_by_others_since=nobody_can_say())
             )
         ) \
         .then(all_of(
@@ -1727,7 +1687,7 @@ def test_the_record_is_asked_about_from_the_moment_argus_wrote() -> None:
         ) \
         .when(
             lambda: RevertFeatureFlagKind().undo(
-                descriptor, the_way_back(changed_from_outside=asked.record)
+                descriptor, the_way_back(was_flag_changed_by_others_since=asked.record)
             )
         ) \
         .then(
@@ -1757,6 +1717,7 @@ def test_a_rollback_is_put_back_by_the_restorer_rather_than_the_flag_setter() ->
     # must not reach the part that writes flags - which, before the descriptor
     # was a union, is exactly what would have happened.
     set_state = _a_flag_setter()
+    put_back = _a_restorer_that_puts_back()
 
     Scenario() \
         .given(
@@ -1765,13 +1726,13 @@ def test_a_rollback_is_put_back_by_the_restorer_rather_than_the_flag_setter() ->
         .when(
             lambda: RollBackDeploymentKind().undo(
                 descriptor,
-                the_way_back(set_state=set_state,
-                             restore_deployment=_a_restorer_that_puts_back())
+                the_way_back(make=set_state, put_back=put_back)
             )
         ) \
         .then(all_of(
             _it_reports(Undone.RESTORED),
             _nothing_was_written(set_state),
+            _it_was_put_back_through(put_back, ROLLBACKS, descriptor),
             _it_says_what_is_still_changed(
                 f"put back on revision [{descriptor.was_on.revision}], and"
             )
@@ -1788,7 +1749,7 @@ def test_a_rollback_put_back_reports_the_application_as_its_subject() -> None:
         ) \
         .when(
             lambda: RollBackDeploymentKind().undo(
-                descriptor, the_way_back(restore_deployment=_a_restorer_that_puts_back())
+                descriptor, the_way_back(put_back=_a_restorer_that_puts_back())
             )
         ) \
         .then(
@@ -1809,7 +1770,7 @@ def test_a_rollback_whose_reconciliation_could_not_be_restored_is_not_counted_as
         .when(
             lambda: RollBackDeploymentKind().undo(
                 descriptor,
-                the_way_back(restore_deployment=_a_restorer_that_puts_back(
+                the_way_back(put_back=_a_restorer_that_puts_back(
                     revision=True, automated_sync=False
                 ))
             )
@@ -1834,8 +1795,8 @@ def test_a_restorer_that_raises_leaves_the_rollback_not_established() -> None:
         .when(
             lambda: RollBackDeploymentKind().undo(
                 descriptor,
-                the_way_back(restore_deployment=_a_collaborator_raising(
-                    DeploymentRestorer, RuntimeError(some_failure)
+                the_way_back(put_back=a_call_raising(
+                    ROLLBACKS, RuntimeError(some_failure)
                 ))
             )
         ) \
@@ -1851,10 +1812,10 @@ def test_a_restorer_that_raises_leaves_the_rollback_not_established() -> None:
 @pytest.mark.unit
 def test_a_scale_out_is_put_back_by_the_capacity_restorer_and_nothing_else() -> None:
     # A resize sent to something that writes flags would be an undo writing to
-    # the wrong system, and one sent to the deployment restorer would put a
+    # the wrong system, and one sent through a rollback's row would put a
     # *revision* back on a deployment whose revision nobody touched.
     set_state = _a_flag_setter()
-    restore_deployment = a_restorer_nobody_calls()
+    put_back = _a_capacity_restorer_that_puts_back()
 
     Scenario() \
         .given(
@@ -1863,15 +1824,13 @@ def test_a_scale_out_is_put_back_by_the_capacity_restorer_and_nothing_else() -> 
         .when(
             lambda: ScaleOutKind().undo(
                 descriptor,
-                the_way_back(set_state=set_state,
-                             restore_deployment=restore_deployment,
-                             restore_capacity=_a_capacity_restorer_that_puts_back())
+                the_way_back(make=set_state, put_back=put_back)
             )
         ) \
         .then(all_of(
             _it_reports(Undone.RESTORED),
             _nothing_was_written(set_state),
-            _the_restorer_was_not_asked(restore_deployment, "the deployment restorer")
+            _it_was_put_back_through(put_back, SCALE_OUTS, descriptor)
         ))
 
 
@@ -1883,7 +1842,7 @@ def test_a_scale_out_put_back_reports_the_application_as_its_subject() -> None:
         ) \
         .when(
             lambda: ScaleOutKind().undo(
-                descriptor, the_way_back(restore_capacity=_a_capacity_restorer_that_puts_back())
+                descriptor, the_way_back(put_back=_a_capacity_restorer_that_puts_back())
             )
         ) \
         .then(
@@ -1904,7 +1863,7 @@ def test_a_scale_out_put_back_says_the_count_and_the_reconciliation_both_went() 
         ) \
         .when(
             lambda: ScaleOutKind().undo(
-                descriptor, the_way_back(restore_capacity=_a_capacity_restorer_that_puts_back())
+                descriptor, the_way_back(put_back=_a_capacity_restorer_that_puts_back())
             )
         ) \
         .then(all_of(
@@ -1925,7 +1884,7 @@ def test_a_resize_whose_reconciliation_could_not_be_restored_is_not_counted_as_u
         .when(
             lambda: ScaleOutKind().undo(
                 descriptor,
-                the_way_back(restore_capacity=_a_capacity_restorer_that_puts_back(
+                the_way_back(put_back=_a_capacity_restorer_that_puts_back(
                     count=True, automated_sync=False
                 ))
             )
@@ -1947,8 +1906,8 @@ def test_a_capacity_restorer_that_raises_leaves_the_resize_not_established() -> 
         .when(
             lambda: ScaleOutKind().undo(
                 descriptor,
-                the_way_back(restore_capacity=_a_collaborator_raising(
-                    CapacityRestorer, RuntimeError(some_failure)
+                the_way_back(put_back=a_call_raising(
+                    SCALE_OUTS, RuntimeError(some_failure)
                 ))
             )
         ) \
@@ -1966,7 +1925,7 @@ def test_a_scale_out_from_one_replica_put_back_says_one_replica() -> None:
         .given(descriptor := a_resize_descriptor_for(SOME_APPLICATION, was_replicas=ONE_REPLICA)) \
         .when(
             lambda: ScaleOutKind().undo(
-                descriptor, the_way_back(restore_capacity=_a_capacity_restorer_that_puts_back())
+                descriptor, the_way_back(put_back=_a_capacity_restorer_that_puts_back())
             )
         ) \
         .then(_it_says_what_is_still_changed(f"put back to [{ONE_REPLICA}] replica, and"))
@@ -1979,7 +1938,7 @@ def test_a_scale_out_from_one_replica_that_could_not_be_put_back_says_one_replic
         .when(
             lambda: ScaleOutKind().undo(
                 descriptor,
-                the_way_back(restore_capacity=_a_collaborator_raising(CapacityRestorer))
+                the_way_back(put_back=_a_call_not_answered(SCALE_OUTS))
             )
         ) \
         .then(_it_says_what_is_still_changed(f"put back to [{ONE_REPLICA}] replica:"))
@@ -1987,11 +1946,11 @@ def test_a_scale_out_from_one_replica_that_could_not_be_put_back_says_one_replic
 
 @pytest.mark.unit
 def test_a_pin_is_put_back_by_the_autoscaling_restorer_and_nothing_else() -> None:
-    # A pin sent to the capacity restorer would put a replica *count* back on a
+    # A pin sent through a scale-out's row would put a replica *count* back on a
     # deployment whose count Argus never set: the two act on the same number,
     # and only one of them wrote it.
     set_state = _a_flag_setter()
-    restore_capacity = a_capacity_restorer_nobody_calls()
+    put_back = _an_autoscaling_restorer_that_puts_back()
 
     Scenario() \
         .given(
@@ -2000,15 +1959,13 @@ def test_a_pin_is_put_back_by_the_autoscaling_restorer_and_nothing_else() -> Non
         .when(
             lambda: PinAutoscalerKind().undo(
                 descriptor,
-                the_way_back(set_state=set_state,
-                             restore_capacity=restore_capacity,
-                             restore_autoscaling=_an_autoscaling_restorer_that_puts_back())
+                the_way_back(make=set_state, put_back=put_back)
             )
         ) \
         .then(all_of(
             _it_reports(Undone.RESTORED),
             _nothing_was_written(set_state),
-            _the_restorer_was_not_asked(restore_capacity, "the capacity restorer")
+            _it_was_put_back_through(put_back, AUTOSCALER_PINS, descriptor)
         ))
 
 
@@ -2023,7 +1980,7 @@ def test_a_pin_put_back_reports_the_application_as_its_subject() -> None:
         .when(
             lambda: PinAutoscalerKind().undo(
                 descriptor,
-                the_way_back(restore_autoscaling=_an_autoscaling_restorer_that_puts_back())
+                the_way_back(put_back=_an_autoscaling_restorer_that_puts_back())
             )
         ) \
         .then(
@@ -2044,7 +2001,7 @@ def test_a_pin_whose_reconciliation_could_not_be_restored_is_not_counted_as_undo
         .when(
             lambda: PinAutoscalerKind().undo(
                 descriptor,
-                the_way_back(restore_autoscaling=_an_autoscaling_restorer_that_puts_back(
+                the_way_back(put_back=_an_autoscaling_restorer_that_puts_back(
                     floor=True, automated_sync=False
                 ))
             )
@@ -2066,8 +2023,8 @@ def test_an_autoscaling_restorer_that_raises_leaves_the_pin_not_established() ->
         .when(
             lambda: PinAutoscalerKind().undo(
                 descriptor,
-                the_way_back(restore_autoscaling=_a_collaborator_raising(
-                    AutoscalingRestorer, RuntimeError(some_failure)
+                the_way_back(put_back=a_call_raising(
+                    AUTOSCALER_PINS, RuntimeError(some_failure)
                 ))
             )
         ) \
@@ -2079,10 +2036,10 @@ def test_an_autoscaling_restorer_that_raises_leaves_the_pin_not_established() ->
 
 @pytest.mark.unit
 def test_a_pin_to_a_card_is_put_back_by_its_own_restorer_and_nothing_else() -> None:
-    # A pin to a card sent to the autoscaling restorer would write a floor onto
-    # a deployment whose floor Argus never set: both are pins, and only one of
+    # A pin to a card sent through the autoscaler pin's row would write a floor
+    # onto a deployment whose floor Argus never set: both are pins, and only one of
     # them wrote that field.
-    restore_autoscaling = an_autoscaling_restorer_nobody_calls()
+    put_back = _an_accelerator_pin_restorer_that_puts_back()
 
     Scenario() \
         .given(
@@ -2091,16 +2048,13 @@ def test_a_pin_to_a_card_is_put_back_by_its_own_restorer_and_nothing_else() -> N
         .when(
             lambda: PinToAcceleratorKind().undo(
                 descriptor,
-                the_way_back(
-                    restore_autoscaling=restore_autoscaling,
-                    restore_accelerator_pin=_an_accelerator_pin_restorer_that_puts_back()
-                )
+                the_way_back(put_back=put_back)
             )
         ) \
         .then(all_of(
             _it_reports(Undone.RESTORED),
             _it_is_about(SOME_APPLICATION),
-            _the_restorer_was_not_asked(restore_autoscaling, "the autoscaling restorer")
+            _it_was_put_back_through(put_back, ACCELERATOR_PINS, descriptor)
         ))
 
 
@@ -2118,7 +2072,7 @@ def test_a_pin_to_a_card_whose_reconciliation_could_not_be_restored_is_not_count
             lambda: PinToAcceleratorKind().undo(
                 descriptor,
                 the_way_back(
-                    restore_accelerator_pin=_an_accelerator_pin_restorer_that_puts_back(
+                    put_back=_an_accelerator_pin_restorer_that_puts_back(
                         pin=True, automated_sync=False
                     )
                 )
@@ -2141,8 +2095,8 @@ def test_an_accelerator_pin_restorer_that_raises_leaves_the_pin_not_established(
         .when(
             lambda: PinToAcceleratorKind().undo(
                 descriptor,
-                the_way_back(restore_accelerator_pin=_a_collaborator_raising(
-                    AcceleratorPinRestorer, RuntimeError(some_failure)
+                the_way_back(put_back=a_call_raising(
+                    ACCELERATOR_PINS, RuntimeError(some_failure)
                 ))
             )
         ) \
@@ -2153,11 +2107,11 @@ def test_an_accelerator_pin_restorer_that_raises_leaves_the_pin_not_established(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("kind", "a_descriptor", "write", "spec", "an_answer"),
+@pytest.mark.parametrize(("kind", "a_descriptor", "its", "an_answer"),
                          EVERY_CHANGE_SOMEBODY_COULD_MAKE_THEIR_OWN)
 def test_a_change_somebody_made_their_own_while_argus_s_suspension_stands_is_left_standing(
-    kind: UndoableKind[Any], a_descriptor: _ADescriptorFoundSyncing, write: str,
-    spec: type, an_answer: _AnAnswerLeavingIt
+    kind: UndoableKind[Any], a_descriptor: _ADescriptorFoundSyncing,
+    its: ChangeKind[Any, Any], an_answer: _AnAnswerLeavingIt
 ) -> None:
     # Neither put back nor simply left: the subject is theirs now, and the
     # reconciliation Argus suspended is still suspended - resuming it would
@@ -2165,9 +2119,9 @@ def test_a_change_somebody_made_their_own_while_argus_s_suspension_stands_is_lef
     # in place, so a person has to decide it, and the sentence says why.
     Scenario() \
         .given(
-            putting_back := the_way_back(**{
-                write: _a_collaborator_answering(spec, an_answer(SOME_FINDING, suspended=True))
-            })
+            putting_back := the_way_back(
+                put_back=a_call_answering(its, an_answer(SOME_FINDING, suspended=True))
+            )
         ) \
         .when(
             lambda: kind.undo(a_descriptor(syncing=True), putting_back)
@@ -2182,13 +2136,13 @@ def test_a_change_somebody_made_their_own_while_argus_s_suspension_stands_is_lef
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("kind", "a_descriptor", "write", "spec", "an_answer"),
+@pytest.mark.parametrize(("kind", "a_descriptor", "its", "an_answer"),
                          EVERY_CHANGE_SOMEBODY_COULD_MAKE_THEIR_OWN)
 @pytest.mark.parametrize("was_reconciling_itself", [True, False],
                          ids=["argus-suspended-sync", "sync-was-off-before-argus"])
 def test_a_change_somebody_made_their_own_with_nothing_of_argus_s_standing_is_left_as_found(
-    kind: UndoableKind[Any], a_descriptor: _ADescriptorFoundSyncing, write: str,
-    spec: type, an_answer: _AnAnswerLeavingIt, *, was_reconciling_itself: bool
+    kind: UndoableKind[Any], a_descriptor: _ADescriptorFoundSyncing,
+    its: ChangeKind[Any, Any], an_answer: _AnAnswerLeavingIt, *, was_reconciling_itself: bool
 ) -> None:
     # Whatever Argus found: sync off before Argus came was never Argus's to
     # resume, and a person who reverted in git and turned sync back on has
@@ -2198,9 +2152,9 @@ def test_a_change_somebody_made_their_own_with_nothing_of_argus_s_standing_is_le
     # answers that it put no sync back, so that answer is not what is carried.
     Scenario() \
         .given(
-            putting_back := the_way_back(**{
-                write: _a_collaborator_answering(spec, an_answer(SOME_FINDING, suspended=False))
-            })
+            putting_back := the_way_back(
+                put_back=a_call_answering(its, an_answer(SOME_FINDING, suspended=False))
+            )
         ) \
         .when(
             lambda: kind.undo(a_descriptor(syncing=was_reconciling_itself), putting_back)
@@ -2213,28 +2167,28 @@ def test_a_change_somebody_made_their_own_with_nothing_of_argus_s_standing_is_le
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("kind", "a_descriptor", "write", "spec", "nothing_back"), [
+@pytest.mark.parametrize(("kind", "a_descriptor", "its", "nothing_back"), [
     pytest.param(RollBackDeploymentKind(), lambda: a_rollback_descriptor_for(SOME_APPLICATION),
-                 "restore_deployment", DeploymentRestorer,
+                 ROLLBACKS,
                  lambda: DeploymentRestored(revision_put_back=False,
                                             reconciliation_put_back=False),
                  id="rollback"),
     pytest.param(ScaleOutKind(), lambda: a_resize_descriptor_for(SOME_APPLICATION),
-                 "restore_capacity", CapacityRestorer,
+                 SCALE_OUTS,
                  lambda: CapacityRestored(count_put_back=False, reconciliation_put_back=False),
                  id="scale-out"),
     pytest.param(PinAutoscalerKind(), lambda: a_pin_descriptor_for(SOME_APPLICATION),
-                 "restore_autoscaling", AutoscalingRestorer,
+                 AUTOSCALER_PINS,
                  lambda: AutoscalingRestored(floor_put_back=False, reconciliation_put_back=False),
                  id="autoscaler-pin"),
     pytest.param(PinToAcceleratorKind(), lambda: a_card_pin_descriptor_for(SOME_APPLICATION),
-                 "restore_accelerator_pin", AcceleratorPinRestorer,
+                 ACCELERATOR_PINS,
                  lambda: AcceleratorPinRestored(pin_put_back=False, reconciliation_put_back=False),
                  id="card-pin")
 ])
 def test_a_change_the_write_tier_could_not_read_is_not_established(
-    kind: UndoableKind[Any], a_descriptor: Callable[[], UndoDescriptor], write: str,
-    spec: type, nothing_back: Callable[[], object]
+    kind: UndoableKind[Any], a_descriptor: Callable[[], UndoDescriptor],
+    its: ChangeKind[Any, Any], nothing_back: Callable[[], object]
 ) -> None:
     # What a write tier answers where a read its check needed never came back:
     # nothing written, neither half back, nothing found. Not left as found -
@@ -2242,7 +2196,7 @@ def test_a_change_the_write_tier_could_not_read_is_not_established(
     # somebody is told the change may still be out there.
     Scenario() \
         .given(
-            putting_back := the_way_back(**{write: _a_collaborator_answering(spec, nothing_back())})
+            putting_back := the_way_back(put_back=a_call_answering(its, nothing_back()))
         ) \
         .when(
             lambda: kind.undo(a_descriptor(), putting_back)
@@ -2253,13 +2207,13 @@ def test_a_change_the_write_tier_could_not_read_is_not_established(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("kind", "a_descriptor", "write", "a_restorer_putting_back"),
+@pytest.mark.parametrize(("kind", "a_descriptor", "a_restorer_putting_back"),
                          EVERY_TWO_HALVED_RESTORE)
 @pytest.mark.parametrize(("change_put_back", "reconciliation_put_back"),
                          [(False, True), (True, False)],
                          ids=["only-the-reconciliation-came-back", "only-the-change-came-back"])
 def test_a_change_only_partly_put_back_keeps_whether_its_reconciliation_came_back(
-    kind: UndoableKind[Any], a_descriptor: Callable[[], UndoDescriptor], write: str,
+    kind: UndoableKind[Any], a_descriptor: Callable[[], UndoDescriptor],
     a_restorer_putting_back: Callable[[bool, bool], MagicMock],
     *, change_put_back: bool, reconciliation_put_back: bool
 ) -> None:
@@ -2269,9 +2223,9 @@ def test_a_change_only_partly_put_back_keeps_whether_its_reconciliation_came_bac
     # it had.
     Scenario() \
         .given(
-            putting_back := the_way_back(**{
-                write: a_restorer_putting_back(change_put_back, reconciliation_put_back)
-            })
+            putting_back := the_way_back(
+                put_back=a_restorer_putting_back(change_put_back, reconciliation_put_back)
+            )
         ) \
         .when(
             lambda: kind.undo(a_descriptor(), putting_back)
@@ -2303,17 +2257,18 @@ def test_a_change_put_back_whole_keeps_that_its_reconciliation_came_back(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("kind", "a_descriptor", "write", "spec", "dont_care_subject"),
+@pytest.mark.parametrize(("kind", "a_descriptor", "write", "its", "dont_care_subject"),
                          EVERY_KIND_OF_RESTORE)
 def test_a_restore_that_raised_says_nothing_of_whether_its_reconciliation_came_back(
-    kind: UndoableKind[Any], a_descriptor: Callable[[], UndoDescriptor], write: str, spec: type,
+    kind: UndoableKind[Any], a_descriptor: Callable[[], UndoDescriptor], write: str,
+    its: ChangeKind[Any, Any],
     dont_care_subject: str
 ) -> None:
     # Nobody answered, so nobody can say: neither that the sync came back nor
     # that it did not - a flag's change has none either way.
     Scenario() \
         .given(
-            the_restore_raises := _a_collaborator_raising(spec)
+            the_restore_raises := _a_call_not_answered(its)
         ) \
         .when(
             lambda: kind.undo(a_descriptor(), the_way_back(**{write: the_restore_raises}))
@@ -2342,8 +2297,8 @@ def test_a_count_left_to_its_autoscaler_is_put_back_and_says_so(
         .when(
             lambda: ScaleOutKind().undo(
                 descriptor,
-                the_way_back(restore_capacity=_a_collaborator_answering(
-                    CapacityRestorer,
+                the_way_back(put_back=a_call_answering(
+                    SCALE_OUTS,
                     CapacityRestored(count_put_back=True, reconciliation_put_back=True,
                                      count_left_to_its_autoscaler=True)
                 ))
@@ -2404,17 +2359,18 @@ def test_a_change_not_put_back_does_not_name_its_subject_again(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("kind", "a_descriptor", "write", "spec", "subject"),
+@pytest.mark.parametrize(("kind", "a_descriptor", "write", "its", "subject"),
                          EVERY_KIND_OF_RESTORE)
 def test_a_restore_that_raised_is_logged_as_a_warning(
-    kind: UndoableKind[Any], a_descriptor: Callable[[], UndoDescriptor], write: str, spec: type,
+    kind: UndoableKind[Any], a_descriptor: Callable[[], UndoDescriptor], write: str,
+    its: ChangeKind[Any, Any],
     subject: str, caplog: pytest.LogCaptureFixture
 ) -> None:
     # The answer says not established and whoever asked escalates on it, and
     # neither of those carries the traceback - the one thing that says why.
     Scenario() \
         .given(
-            the_restore_raises := _a_collaborator_raising(spec)
+            the_restore_raises := _a_call_not_answered(its)
         ) \
         .when(
             lambda: kind.undo(a_descriptor(), the_way_back(**{write: the_restore_raises}))
@@ -2426,10 +2382,11 @@ def test_a_restore_that_raised_is_logged_as_a_warning(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("kind", "a_descriptor", "write", "spec", "dont_care_subject"),
+@pytest.mark.parametrize(("kind", "a_descriptor", "write", "its", "dont_care_subject"),
                          EVERY_KIND_OF_RESTORE)
 def test_a_restore_refused_because_the_run_was_lost_is_raised_rather_than_answered(
-    kind: UndoableKind[Any], a_descriptor: Callable[[], UndoDescriptor], write: str, spec: type,
+    kind: UndoableKind[Any], a_descriptor: Callable[[], UndoDescriptor], write: str,
+    its: ChangeKind[Any, Any],
     dont_care_subject: str
 ) -> None:
     # Not established would have whoever asked escalate an incident another
@@ -2439,7 +2396,7 @@ def test_a_restore_refused_because_the_run_was_lost_is_raised_rather_than_answer
 
     Scenario() \
         .given(
-            the_run_was_lost := _a_collaborator_raising(spec, RunLost(dont_care_why))
+            the_run_was_lost := a_call_raising(its, RunLost(dont_care_why))
         ) \
         .when(attempting(
             lambda: kind.undo(a_descriptor(), the_way_back(**{write: the_run_was_lost})),
@@ -2451,10 +2408,9 @@ def test_a_restore_refused_because_the_run_was_lost_is_raised_rather_than_answer
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("kind", "a_descriptor", "write", "half_a_restore"),
-                         EVERY_HALF_RESTORE)
+@pytest.mark.parametrize(("kind", "a_descriptor", "half_a_restore"), EVERY_HALF_RESTORE)
 def test_a_change_only_partly_put_back_is_logged_as_a_warning(
-    kind: UndoableKind[Any], a_descriptor: Callable[[], UndoDescriptor], write: str,
+    kind: UndoableKind[Any], a_descriptor: Callable[[], UndoDescriptor],
     half_a_restore: Callable[[], MagicMock],
     caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -2462,7 +2418,7 @@ def test_a_change_only_partly_put_back_is_logged_as_a_warning(
     # which nobody looking at it would notice.
     Scenario() \
         .given(
-            putting_back := the_way_back(**{write: half_a_restore()})
+            putting_back := the_way_back(put_back=half_a_restore())
         ) \
         .when(
             lambda: kind.undo(a_descriptor(), putting_back)
@@ -2499,7 +2455,7 @@ def test_a_record_that_cannot_be_read_is_logged_as_a_warning(
 ) -> None:
     Scenario() \
         .given(
-            putting_back := the_way_back(changed_from_outside=nobody_can_say())
+            putting_back := the_way_back(was_flag_changed_by_others_since=nobody_can_say())
         ) \
         .when(
             lambda: RevertFeatureFlagKind().undo(
@@ -2521,7 +2477,9 @@ def test_a_flag_left_as_found_is_logged(caplog: pytest.LogCaptureFixture) -> Non
     Scenario() \
         .given(
             calling(lambda: caplog.set_level(logging.INFO)),
-            putting_back := the_way_back(changed_from_outside=somebody_changed_it())
+            putting_back := the_way_back(
+                was_flag_changed_by_others_since=somebody_changed_it()
+            )
         ) \
         .when(
             lambda: RevertFeatureFlagKind().undo(
@@ -2644,81 +2602,48 @@ def _an_accelerator_pin_left(found: str, *, still_suspended: bool) -> Accelerato
                                   reconciliation_still_suspended=still_suspended)
 
 
-def _a_collaborator_answering(spec: type, answer: object) -> MagicMock:
-    """`spec`, answering `answer` however it is asked."""
-    collaborator: MagicMock = create_autospec(spec, instance=True)
-    collaborator.return_value = answer
-
-    return collaborator
-
-
 def _a_flag_setter() -> MagicMock:
-    return _a_flag_setter_answering(an_undo_descriptor_for(SOME_FLAG))
+    """The flag's write, answering as the real one does - with the descriptor that
+    would put the change back."""
+    return a_call_answering(FLAG_CHANGES, an_undo_descriptor_for(SOME_FLAG))
 
 
-def _a_flag_setter_answering(descriptor: UndoDescriptor) -> MagicMock:
-    """Answers as the real setter does - with the descriptor that would put the
-    change back.
-
-    Specced without `instance=True`, unlike the other doubles here: an instance
-    autospec of a `Protocol` keeps `self` in its `__call__` signature, and
-    `assert_called_once_with` then fails on calls that print identically."""
-    setter: MagicMock = create_autospec(PlannedFlagSetter)
-    setter.return_value = descriptor
-
-    return setter
+def _a_call_not_answered(its: ChangeKind[Any, Any]) -> MagicMock:
+    """The tier asked through `its`, with a platform behind it that would not
+    answer."""
+    return a_call_raising(its, RuntimeError("the platform would not answer"))
 
 
-def _a_planned_flag_setter_answering(descriptor: UndoDescriptor) -> MagicMock:
-    """Answers as the real write does - with the descriptor that would put the
-    change back.
+def _a_check_answering(found: ChangeFound) -> MagicMock:
+    """The write tier's read of whether a change is still as Argus left it,
+    answering `found` however it is asked - a flag's is asked with a plan and a
+    change and every other kind's with a row and a change, and which it was is the
+    case's to assert."""
+    check: MagicMock = create_autospec(PerformingWrites, instance=True).still_argus_s
+    check.return_value = found
 
-    Specced without `instance=True`, for the reason `_a_flag_setter_answering`
-    gives."""
-    setter: MagicMock = create_autospec(PlannedFlagSetter)
-    setter.return_value = descriptor
+    return check
 
-    return setter
+
+def _a_write_refusing(write: str, refused: ChangeRefused) -> MagicMock:
+    """The write of a kind that has no row, refusing as the tier's client raises
+    a refusal."""
+    refusing: MagicMock = getattr(create_autospec(PerformingWrites, instance=True), write)
+    refusing.side_effect = refused
+
+    return refusing
 
 
 def _a_restarter_bringing_up(service: str) -> MagicMock:
     """Answers as the real restarter does - with the process that came up. The
     start time is arbitrary: what makes a restart checkable is that it moved."""
     dont_care_start_time = 1_756_000_600.0
-    restart: MagicMock = create_autospec(ServiceRestarter, instance=True)
+    restart: MagicMock = create_autospec(PerformingWrites, instance=True).restart_service
     restart.return_value = RestartedService(
         service=service, process_start_time_seconds=dont_care_start_time
     )
 
     return restart
-
-
-def _a_roller_returning(descriptor: DeploymentRollbackUndo) -> MagicMock:
-    roll_back: MagicMock = create_autospec(DeploymentRoller, instance=True)
-    roll_back.return_value = descriptor
-
-    return roll_back
-
-
-def _a_scaler_returning(descriptor: ReplicaUndo) -> MagicMock:
-    scale_out: MagicMock = create_autospec(DeploymentScaler, instance=True)
-    scale_out.return_value = descriptor
-
-    return scale_out
-
-
-def _a_pinner_returning(descriptor: AutoscalerUndo) -> MagicMock:
-    pin: MagicMock = create_autospec(AutoscalerPinner, instance=True)
-    pin.return_value = descriptor
-
-    return pin
-
-
-def _a_card_pinner_returning(descriptor: AcceleratorPinUndo) -> MagicMock:
-    pin: MagicMock = create_autospec(AcceleratorPinner, instance=True)
-    pin.return_value = descriptor
-
-    return pin
 
 
 def _a_record_asked_about(*, answering: bool) -> _ARecordAskedAbout:
@@ -2737,16 +2662,14 @@ def _it_is_a(expected: type) -> Assertion[object]:
     return assertion
 
 
-def _the_write_was_asked(write: MagicMock, *expected: object,
-                         **named: object) -> Assertion[Performed]:
-    """`call_args_list` compared directly rather than `assert_called_once_with`:
-    an autospec of a `Protocol` keeps `self` in its signature, and the assertion
-    methods then fail on calls that print identically."""
+def _the_write_was_asked(write: MagicMock, *expected: object) -> Assertion[Performed]:
+    """Asked once, for exactly this: the kind's row and the plan, for a write
+    made through one."""
     def assertion(dont_care_performed: Performed) -> bool:
-        if write.call_args_list != [call(*expected, **named)]:
+        if write.call_args_list != [call(*expected)]:
             raise AssertionError(
-                f"Expected the write to be asked once for {call(*expected, **named)}, got "
-                f"{write.call_args_list}"
+                f"Expected the write to be asked once for {call(*expected)}, got "
+                f"{write.call_args_list}."
             )
 
         return True
@@ -2754,14 +2677,14 @@ def _the_write_was_asked(write: MagicMock, *expected: object,
     return assertion
 
 
-def _the_planner_was_asked(planner: MagicMock, expected: object) -> Assertion[Planned[Any]]:
-    """`call_args_list` compared directly, for the reason `_the_write_was_asked`
-    gives."""
+def _the_planner_was_asked(planner: MagicMock, *expected: object) -> Assertion[Planned[Any]]:
+    """Asked once, for exactly this: the kind's row, and what its plan is asked for
+    with."""
     def assertion(dont_care_plan: Planned[Any]) -> bool:
-        if planner.call_args_list != [expected]:
+        if planner.call_args_list != [call(*expected)]:
             raise AssertionError(
-                f"Expected the plan to be asked for once as {expected}, got "
-                f"{planner.call_args_list}"
+                f"Expected the plan to be asked for once as {call(*expected)}, got "
+                f"{planner.call_args_list}."
             )
 
         return True
@@ -2780,18 +2703,14 @@ def _it_is_the_plan(expected: Planned[Any]) -> Assertion[Planned[Any]]:
 
 
 def _nothing_was_written_through(writes: PerformingWrites) -> Assertion[object]:
-    """None of the writes in the bundle asked - every one a spy, so a plan, or a
-    question whether a change is still Argus's, that wrote anything at all, of
-    any kind, is caught here."""
+    """None of the tier's writes asked - every one a spy, so a plan, or a question
+    whether a change is still Argus's, that wrote anything at all, of any kind, is
+    caught here."""
     def assertion(dont_care_answer: object) -> bool:
         every_write: dict[str, object] = {
-            "set_state": writes.set_state,
-            "restart": writes.restart,
-            "roll_back": writes.roll_back,
-            "scale_out": writes.scale_out,
-            "pin": writes.pin,
-            "discard": writes.discard,
-            "pin_to_accelerator": writes.pin_to_accelerator
+            "make": writes.make,
+            "restart_service": writes.restart_service,
+            "discard_cache_entries": writes.discard_cache_entries
         }
         written = {
             name: cast(MagicMock, write).call_args_list
@@ -2873,12 +2792,13 @@ def _its_reconciliation_was_put_back(*, expected: bool | None) -> Assertion[Undo
 def _the_flag_was_set_to(set_state: MagicMock,
                          flag: str,
                          *, enabled: bool) -> Assertion[UndoAttempt]:
-    """Written once, from a plan of `flag`, to `enabled`."""
+    """Written once, through a flag's row, from a plan of `flag` to `enabled`."""
     def assertion(_attempt: UndoAttempt) -> bool:
-        written = [(asked.args[0].descriptor.flag, asked.kwargs["enabled"])
+        written = [(asked.args[0], FLAG_CHANGES.to_make(asked.args[1])["enabled"],
+                    asked.args[1].descriptor.flag)
                    for asked in set_state.call_args_list]
 
-        if written != [(flag, enabled)]:
+        if written != [(FLAG_CHANGES, enabled, flag)]:
             raise AssertionError(
                 f"Expected flag [{flag}] written once to [{enabled}], got "
                 f"{set_state.call_args_list}."
@@ -2902,12 +2822,37 @@ def _nothing_was_written(set_state: MagicMock) -> Assertion[UndoAttempt]:
     return assertion
 
 
-def _the_restore_was_used(restore: MagicMock) -> Assertion[UndoAttempt]:
+def _the_restore_was_used(restore: MagicMock,
+                          descriptor: UndoDescriptor) -> Assertion[UndoAttempt]:
+    """The put-back written, once, of this very change: handed whole, or for a
+    flag planned from it."""
     def assertion(_attempt: UndoAttempt) -> bool:
-        if not restore.called:
+        of_what = [asked.args[1] for asked in restore.call_args_list]
+        subjects = [handed.descriptor.flag if isinstance(handed, Planned) else handed
+                    for handed in of_what]
+        expected = descriptor.flag if isinstance(descriptor, FlagUndo) else descriptor
+
+        if subjects != [expected]:
             raise AssertionError(
-                "Expected the change to be put back through its own kind's part of the "
-                "way back, and that part was never asked."
+                f"Expected [{expected}] put back once, through its own kind's row, got "
+                f"{restore.call_args_list}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_was_put_back_through(put_back: MagicMock,
+                             its: ChangeKind[Any, Any],
+                             descriptor: UndoDescriptor) -> Assertion[UndoAttempt]:
+    """Put back once, by the tool of this row and no other, from the change as it
+    was recorded."""
+    def assertion(_attempt: UndoAttempt) -> bool:
+        if put_back.call_args_list != [call(its, descriptor)]:
+            raise AssertionError(
+                f"Expected the change put back once as {call(its, descriptor)}, got "
+                f"{put_back.call_args_list}."
             )
 
         return True
@@ -2931,12 +2876,9 @@ def _it_was_asked_from(asked: _ARecordAskedAbout,
 
 def _a_restorer_that_puts_back(*, revision: bool = True,
                                automated_sync: bool = True) -> MagicMock:
-    restore: MagicMock = create_autospec(DeploymentRestorer, instance=True)
-    restore.return_value = DeploymentRestored(
+    return a_call_answering(ROLLBACKS, DeploymentRestored(
         revision_put_back=revision, reconciliation_put_back=automated_sync
-    )
-
-    return restore
+    ))
 
 
 def _it_is_about(subject: str) -> Assertion[UndoAttempt]:
@@ -3008,57 +2950,25 @@ def _an_autoscaling_restorer_that_puts_back(
     *, floor: bool = True,
     automated_sync: bool = True
 ) -> MagicMock:
-    restore: MagicMock = create_autospec(AutoscalingRestorer, instance=True)
-    restore.return_value = AutoscalingRestored(
+    return a_call_answering(AUTOSCALER_PINS, AutoscalingRestored(
         floor_put_back=floor, reconciliation_put_back=automated_sync
-    )
-
-    return restore
+    ))
 
 
 def _a_capacity_restorer_that_puts_back(*, count: bool = True,
                                         automated_sync: bool = True) -> MagicMock:
-    restore: MagicMock = create_autospec(CapacityRestorer, instance=True)
-    restore.return_value = CapacityRestored(
+    return a_call_answering(SCALE_OUTS, CapacityRestored(
         count_put_back=count, reconciliation_put_back=automated_sync
-    )
-
-    return restore
+    ))
 
 
 def _an_accelerator_pin_restorer_that_puts_back(
     *, pin: bool = True,
     automated_sync: bool = True
 ) -> MagicMock:
-    restore: MagicMock = create_autospec(AcceleratorPinRestorer, instance=True)
-    restore.return_value = AcceleratorPinRestored(
+    return a_call_answering(ACCELERATOR_PINS, AcceleratorPinRestored(
         pin_put_back=pin, reconciliation_put_back=automated_sync
-    )
-
-    return restore
-
-
-def _the_restorer_was_not_asked(restore: MagicMock, which: str) -> Assertion[UndoAttempt]:
-    def assertion(dont_care_attempt: UndoAttempt) -> bool:
-        if restore.called:
-            raise AssertionError(
-                f"Expected the change to be put back by its own restorer, and "
-                f"{which} was asked {restore.call_args_list}."
-            )
-
-        return True
-
-    return assertion
-
-
-def _a_collaborator_raising(spec: type, failure: BaseException | None = None) -> MagicMock:
-    """`spec`, raising `failure` - a platform that would not answer, by default."""
-    collaborator: MagicMock = create_autospec(spec, instance=True)
-    collaborator.side_effect = (
-        failure if failure is not None else RuntimeError("the platform would not answer")
-    )
-
-    return collaborator
+    ))
 
 
 def _a_rollout_of(wanted: int,
@@ -3162,11 +3072,10 @@ def _each_kind_waits_for(expected: dict[str, Arrival]) -> Assertion[dict[str, Ar
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("kind", "an_action", "a_plan", "write", "spec"),
-                         EVERY_KIND_OF_PLANNED_WRITE)
+@pytest.mark.parametrize(("kind", "an_action", "a_plan", "its"), EVERY_KIND_OF_PLANNED_WRITE)
 def test_a_change_made_is_said_from_its_action_and_its_way_back_as_its_write_said_it(
     kind: UndoableKind[Any], an_action: Callable[[], Action],
-    a_plan: Callable[[], Planned[Any]], write: str, spec: type
+    a_plan: Callable[[], Planned[Any]], its: ChangeKind[Any, Any]
 ) -> None:
     # One sentence for a change, whoever builds it: the write that made it, and
     # a resumed walk holding only the action and the row's way back - which
@@ -3175,7 +3084,7 @@ def test_a_change_made_is_said_from_its_action_and_its_way_back_as_its_write_sai
     the_action = an_action()
     some_change_made = a_plan().descriptor
     as_its_write_said_it = kind.perform(
-        the_action, a_plan(), the_writes(**{write: _a_write_answering(spec, some_change_made)})
+        the_action, a_plan(), the_writes(make=a_call_answering(its, some_change_made))
     ).said
 
     Scenario() \
@@ -3190,20 +3099,11 @@ def test_a_change_made_is_said_from_its_action_and_its_way_back_as_its_write_sai
         )
 
 
-def _a_write_answering(spec: type, change_made: UndoDescriptor) -> MagicMock:
-    """`spec`, answering that it made `change_made`."""
-    write: MagicMock = create_autospec(spec, instance=True)
-    write.return_value = change_made
-
-    return write
-
-
 @pytest.mark.unit
-@pytest.mark.parametrize(("kind", "an_action", "a_plan", "write", "spec"),
-                         EVERY_KIND_OF_PLANNED_WRITE)
+@pytest.mark.parametrize(("kind", "an_action", "a_plan", "its"), EVERY_KIND_OF_PLANNED_WRITE)
 def test_a_change_as_recorded_is_the_change_its_write_performed(
     kind: UndoableKind[Any], an_action: Callable[[], Action],
-    a_plan: Callable[[], Planned[Any]], write: str, spec: type
+    a_plan: Callable[[], Planned[Any]], its: ChangeKind[Any, Any]
 ) -> None:
     # What a resumed walk holds of a change it did not make is the action and
     # the row's way back. Rebuilt from those, it is what the write produced -
@@ -3212,7 +3112,7 @@ def test_a_change_as_recorded_is_the_change_its_write_performed(
     the_action = an_action()
     some_change_made = a_plan().descriptor
     as_its_write_performed_it = kind.perform(
-        the_action, a_plan(), the_writes(**{write: _a_write_answering(spec, some_change_made)})
+        the_action, a_plan(), the_writes(make=a_call_answering(its, some_change_made))
     )
 
     Scenario() \
@@ -3257,32 +3157,33 @@ def _a_kind_saying(words: str) -> MagicMock:
 
 
 # Every kind of change, with the kind that made it, the plan the claim carried
-# for it, the part of the write tier that reads whether the change is still as
-# Argus left it, what that part is, and what it is asked of the plan the call
-# hands it - `None` where a claim kept none - and the change: the change as the
-# row records it, and for a flag the plan beside it, since a flag's history is
-# read from the plan's own read, as the write reads it. A flag with no plan is
-# asked nothing (`None`); every other kind asks of the change alone all the same.
+# for it, the write tier's call that reads whether the change is still as Argus
+# left it, and what that call is asked of the plan it is handed - `None` where a
+# claim kept none - and the change. A flag's is a call of its own, asked with the
+# plan beside the change, since a flag's history is read from the plan's own read,
+# as the write reads it: with no plan it is asked nothing (`None`). Every other
+# kind's is asked through the kind's row, of the change alone, plan or none.
 EVERY_KIND_OF_CHECK = [
     pytest.param(RevertFeatureFlagKind(),
                  lambda: a_plan_of(a_planned_flag_change_for(SOME_FLAG, was_enabled=False)),
-                 "flag_still_argus_s", FlagStillArgusS,
+                 "flag_still_argus_s",
                  lambda planned, change: None if planned is None else (planned, change),
                  id="flag"),
     pytest.param(RollBackDeploymentKind(),
                  lambda: a_plan_of(a_rollback_descriptor_for(SOME_APPLICATION)),
-                 "rollback_still_argus_s", RollbackStillArgusS,
-                 lambda dont_care_planned, change: (change,), id="rollback"),
+                 "still_argus_s",
+                 lambda dont_care_planned, change: (ROLLBACKS, change), id="rollback"),
     pytest.param(ScaleOutKind(), lambda: a_plan_of(a_resize_descriptor_for(SOME_APPLICATION)),
-                 "scale_out_still_argus_s", ScaleOutStillArgusS,
-                 lambda dont_care_planned, change: (change,), id="scale-out"),
+                 "still_argus_s",
+                 lambda dont_care_planned, change: (SCALE_OUTS, change), id="scale-out"),
     pytest.param(PinAutoscalerKind(), lambda: a_plan_of(a_pin_descriptor_for(SOME_APPLICATION)),
-                 "autoscaler_pin_still_argus_s", AutoscalerPinStillArgusS,
-                 lambda dont_care_planned, change: (change,), id="autoscaler-pin"),
+                 "still_argus_s",
+                 lambda dont_care_planned, change: (AUTOSCALER_PINS, change),
+                 id="autoscaler-pin"),
     pytest.param(PinToAcceleratorKind(),
                  lambda: a_plan_of(a_card_pin_descriptor_for(SOME_APPLICATION)),
-                 "accelerator_pin_still_argus_s", AcceleratorPinStillArgusS,
-                 lambda dont_care_planned, change: (change,), id="card-pin")
+                 "still_argus_s",
+                 lambda dont_care_planned, change: (ACCELERATOR_PINS, change), id="card-pin")
 ]
 # What a kind's read is asked of the plan a call hands it and the change -
 # `None` where it asks the tier nothing.
@@ -3306,9 +3207,9 @@ EVERY_ANSWER_ABOUT_A_CHANGE = [
 
 @pytest.mark.unit
 @pytest.mark.parametrize("an_answer", EVERY_ANSWER_ABOUT_A_CHANGE)
-@pytest.mark.parametrize(("kind", "a_plan", "check", "spec", "asked"), EVERY_KIND_OF_CHECK)
+@pytest.mark.parametrize(("kind", "a_plan", "check", "asked"), EVERY_KIND_OF_CHECK)
 def test_each_kind_asks_the_write_tier_whether_its_change_is_still_argus_s(
-    kind: UndoableKind[Any], a_plan: Callable[[], Planned[Any]], check: str, spec: type,
+    kind: UndoableKind[Any], a_plan: Callable[[], Planned[Any]], check: str,
     asked: WhatTheReadIsAsked, an_answer: Callable[[], ChangeFound]
 ) -> None:
     # The write's own "made" rule, asked without the write: through the tier the
@@ -3320,7 +3221,7 @@ def test_each_kind_asks_the_write_tier_whether_its_change_is_still_argus_s(
 
     Scenario() \
         .given(
-            asking := _a_collaborator_answering(spec, the_answer)
+            asking := _a_check_answering(the_answer)
         ) \
         .when(
             lambda: kind.still_argus_s(the_plan, the_plan.descriptor,
@@ -3333,9 +3234,9 @@ def test_each_kind_asks_the_write_tier_whether_its_change_is_still_argus_s(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("kind", "a_plan", "check", "spec", "asked"), EVERY_KIND_OF_CHECK)
+@pytest.mark.parametrize(("kind", "a_plan", "check", "asked"), EVERY_KIND_OF_CHECK)
 def test_each_kind_asked_of_a_change_whose_claim_kept_no_plan_asks_what_its_read_needs(
-    kind: UndoableKind[Any], a_plan: Callable[[], Planned[Any]], check: str, spec: type,
+    kind: UndoableKind[Any], a_plan: Callable[[], Planned[Any]], check: str,
     asked: WhatTheReadIsAsked
 ) -> None:
     # Every kind but a flag reads the change alone, and asks the tier all the
@@ -3346,7 +3247,7 @@ def test_each_kind_asked_of_a_change_whose_claim_kept_no_plan_asks_what_its_read
 
     Scenario() \
         .given(
-            asking := _a_collaborator_answering(spec, ChangeFound(still_argus_s=True))
+            asking := _a_check_answering(ChangeFound(still_argus_s=True))
         ) \
         .when(
             lambda: kind.still_argus_s(no_plan, the_change, the_writes(**{check: asking}))
@@ -3377,10 +3278,9 @@ def _asked_as_its_read_needs(asking: MagicMock,
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("kind", "a_plan", "check", "spec", "dont_care_asked"),
-                         EVERY_KIND_OF_CHECK)
+@pytest.mark.parametrize(("kind", "a_plan", "check", "dont_care_asked"), EVERY_KIND_OF_CHECK)
 def test_asking_whether_a_change_is_still_argus_s_writes_nothing(
-    kind: UndoableKind[Any], a_plan: Callable[[], Planned[Any]], check: str, spec: type,
+    kind: UndoableKind[Any], a_plan: Callable[[], Planned[Any]], check: str,
     dont_care_asked: WhatTheReadIsAsked
 ) -> None:
     # A resumed walk asks it before it watches a change it did not make, and a
@@ -3389,9 +3289,7 @@ def test_asking_whether_a_change_is_still_argus_s_writes_nothing(
 
     Scenario() \
         .given(
-            writes := the_writes(**{check: _a_collaborator_answering(
-                spec, ChangeFound(still_argus_s=True)
-            )})
+            writes := the_writes(**{check: _a_check_answering(ChangeFound(still_argus_s=True))})
         ) \
         .when(
             lambda: kind.still_argus_s(the_plan, the_plan.descriptor, writes)
@@ -3402,23 +3300,21 @@ def test_asking_whether_a_change_is_still_argus_s_writes_nothing(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("dont_care_kind", "a_plan", "check", "spec", "asked"),
-                         EVERY_KIND_OF_CHECK)
+@pytest.mark.parametrize(("dont_care_kind", "a_plan", "check", "asked"), EVERY_KIND_OF_CHECK)
 def test_whether_a_change_is_still_argus_s_is_asked_by_the_kind_that_made_it(
     dont_care_kind: UndoableKind[Any], a_plan: Callable[[], Planned[Any]], check: str,
-    spec: type, asked: WhatTheReadIsAsked
+    asked: WhatTheReadIsAsked
 ) -> None:
     # A resumed walk holds the claim's plan and the row's way back, and nothing
     # saying which kind made the change but the way back itself - so the change
-    # finds its kind, as it does to be put back. Every other check in the bundle
-    # is a spy nobody wired: a change asked of the wrong kind's read fails on
-    # the call.
+    # finds its kind, as it does to be put back, and is asked after through that
+    # kind's own read: another's row beside it is another kind's question.
     the_plan = a_plan()
     the_answer = ChangeFound(still_argus_s=True)
 
     Scenario() \
         .given(
-            asking := _a_collaborator_answering(spec, the_answer)
+            asking := _a_check_answering(the_answer)
         ) \
         .when(
             lambda: still_argus_s(the_plan,
@@ -3448,27 +3344,24 @@ def _the_check_was_asked(check: MagicMock, *about: object) -> Assertion[object]:
     return assertion
 
 
-# Every kind of action that is planned, with a plan of it, the part of the write
-# tier that reads whether a claim's change on that plan was made, and what that
-# part is.
+# Every kind of action that is planned, with a plan of it and the row the write
+# tier is asked through whether a claim's change on that plan was made.
 EVERY_KIND_OF_MADE_READ = [
-    pytest.param(RevertFeatureFlagKind(), lambda: an_action_setting(SOME_FLAG, enabled=True),
+    pytest.param(RevertFeatureFlagKind(),
                  lambda: a_plan_of(a_planned_flag_change_for(SOME_FLAG, was_enabled=False)),
-                 "whether_flag_was_made", WhetherAFlagWasMade, id="flag"),
-    pytest.param(RollBackDeploymentKind(), lambda: RollBackDeployment(application=SOME_APPLICATION),
+                 FLAG_CHANGES, id="flag"),
+    pytest.param(RollBackDeploymentKind(),
                  lambda: a_plan_of(a_rollback_descriptor_for(SOME_APPLICATION)),
-                 "whether_rollback_was_made", WhetherARollbackWasMade, id="rollback"),
-    pytest.param(ScaleOutKind(), lambda: ScaleOut(application=SOME_APPLICATION),
+                 ROLLBACKS, id="rollback"),
+    pytest.param(ScaleOutKind(),
                  lambda: a_plan_of(a_resize_descriptor_for(SOME_APPLICATION)),
-                 "whether_scale_out_was_made", WhetherAScaleOutWasMade, id="scale-out"),
-    pytest.param(PinAutoscalerKind(), lambda: PinAutoscaler(application=SOME_APPLICATION),
+                 SCALE_OUTS, id="scale-out"),
+    pytest.param(PinAutoscalerKind(),
                  lambda: a_plan_of(a_pin_descriptor_for(SOME_APPLICATION)),
-                 "whether_autoscaler_pin_was_made", WhetherAnAutoscalerPinWasMade,
-                 id="autoscaler-pin"),
-    pytest.param(PinToAcceleratorKind(), lambda: a_pin_to(THE_CARD_IT_WAS_HELD_TO),
+                 AUTOSCALER_PINS, id="autoscaler-pin"),
+    pytest.param(PinToAcceleratorKind(),
                  lambda: a_plan_of(a_card_pin_descriptor_for(SOME_APPLICATION)),
-                 "whether_accelerator_pin_was_made", WhetherAnAcceleratorPinWasMade,
-                 id="card-pin")
+                 ACCELERATOR_PINS, id="card-pin")
 ]
 
 # What the write tier can answer about a claim's change on its plan, built from
@@ -3502,11 +3395,9 @@ EVERY_REFUSAL_OF_A_READ = [
 
 @pytest.mark.unit
 @pytest.mark.parametrize("an_answer", EVERY_ANSWER_ABOUT_A_CLAIM)
-@pytest.mark.parametrize(("kind", "an_action", "a_plan", "read", "spec"),
-                         EVERY_KIND_OF_MADE_READ)
+@pytest.mark.parametrize(("kind", "a_plan", "its"), EVERY_KIND_OF_MADE_READ)
 def test_each_kind_asks_the_write_tier_whether_the_claim_s_change_was_made(
-    kind: UndoableKind[Any], an_action: Callable[[], Action],
-    a_plan: Callable[[], Planned[Any]], read: str, spec: type,
+    kind: UndoableKind[Any], a_plan: Callable[[], Planned[Any]], its: ChangeKind[Any, Any],
     an_answer: Callable[[Planned[Any]], Made[Any] | NotMade[Any]]
 ) -> None:
     # A resumed walk asks before anything else, on the plan the claim carries:
@@ -3518,35 +3409,30 @@ def test_each_kind_asks_the_write_tier_whether_the_claim_s_change_was_made(
 
     Scenario() \
         .given(
-            asking := _a_collaborator_answering(spec, the_answer)
+            asking := a_call_answering(its, the_answer)
         ) \
         .when(
-            lambda: kind.whether_it_was_made(an_action(), the_plan,
-                                             the_writes(**{read: asking}))
+            lambda: kind.whether_it_was_made(the_plan, the_writes(was_made=asking))
         ) \
         .then(all_of(
-            _the_check_was_asked(asking, the_plan),
+            _the_check_was_asked(asking, its, the_plan),
             the_answer_was(the_answer)
         ))
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("kind", "an_action", "a_plan", "read", "spec"),
-                         EVERY_KIND_OF_MADE_READ)
+@pytest.mark.parametrize(("kind", "a_plan", "its"), EVERY_KIND_OF_MADE_READ)
 def test_asking_whether_the_claim_s_change_was_made_writes_nothing(
-    kind: UndoableKind[Any], an_action: Callable[[], Action],
-    a_plan: Callable[[], Planned[Any]], read: str, spec: type
+    kind: UndoableKind[Any], a_plan: Callable[[], Planned[Any]], its: ChangeKind[Any, Any]
 ) -> None:
     # Asked before the walk decides whether to act again: a question that wrote
     # would be the second write the read exists to rule out.
     Scenario() \
         .given(
-            writes := the_writes(**{read: _a_collaborator_answering(
-                spec, NotMade(left_behind=None)
-            )})
+            writes := the_writes(was_made=a_call_answering(its, NotMade(left_behind=None)))
         ) \
         .when(
-            lambda: kind.whether_it_was_made(an_action(), a_plan(), writes)
+            lambda: kind.whether_it_was_made(a_plan(), writes)
         ) \
         .then(
             _nothing_was_written_through(writes)
@@ -3555,11 +3441,9 @@ def test_asking_whether_the_claim_s_change_was_made_writes_nothing(
 
 @pytest.mark.unit
 @pytest.mark.parametrize("a_refusal", EVERY_REFUSAL_OF_A_READ)
-@pytest.mark.parametrize(("kind", "an_action", "a_plan", "read", "spec"),
-                         EVERY_KIND_OF_MADE_READ)
+@pytest.mark.parametrize(("kind", "a_plan", "its"), EVERY_KIND_OF_MADE_READ)
 def test_a_read_refused_reaches_whoever_asked_whether_it_was_made_as_the_tier_raised_it(
-    kind: UndoableKind[Any], an_action: Callable[[], Action],
-    a_plan: Callable[[], Planned[Any]], read: str, spec: type,
+    kind: UndoableKind[Any], a_plan: Callable[[], Planned[Any]], its: ChangeKind[Any, Any],
     a_refusal: Callable[[], ChangeRefused]
 ) -> None:
     # Somebody's change since the plan, or an estate nobody can read: which it
@@ -3570,11 +3454,10 @@ def test_a_read_refused_reaches_whoever_asked_whether_it_was_made_as_the_tier_ra
 
     Scenario() \
         .given(
-            refusing := _a_collaborator_raising(spec, refused)
+            refusing := a_call_raising(its, refused)
         ) \
         .when(attempting(
-            lambda: kind.whether_it_was_made(an_action(), a_plan(),
-                                             the_writes(**{read: refusing}))
+            lambda: kind.whether_it_was_made(a_plan(), the_writes(was_made=refusing))
         )) \
         .then(
             the_same_error_reached_the_caller(refused)
@@ -3586,12 +3469,13 @@ def test_a_read_refused_reaches_whoever_asked_whether_it_was_made_as_the_tier_ra
 # What each kind's put-back asks of the write tier, as its receipts are filed:
 # a flag's plan is read, then whether anybody changed it since is asked, then it
 # is set back; every other kind's restore asks and writes in one call of its own.
-THE_CALLS_EACH_PUT_BACK_MAKES = {
-    "restore_deployment": [RESTORE_DEPLOYMENT_TOOL],
-    "restore_capacity": [RESTORE_REPLICA_COUNT_TOOL],
-    "restore_autoscaling": [RESTORE_AUTOSCALER_FLOOR_TOOL],
-    "restore_accelerator_pin": [RESTORE_ACCELERATOR_PIN_TOOL],
-    "set_state": [PLAN_FLAG_TOOL, FLAG_CHANGED_BY_OTHERS_TOOL, SET_FEATURE_FLAG_TOOL]
+THE_CALLS_EACH_PUT_BACK_MAKES: dict[type, list[str]] = {
+    RollBackDeploymentKind: [ROLLBACKS.put_back.name],
+    ScaleOutKind: [SCALE_OUTS.put_back.name],
+    PinAutoscalerKind: [AUTOSCALER_PINS.put_back.name],
+    PinToAcceleratorKind: [ACCELERATOR_PINS.put_back.name],
+    RevertFeatureFlagKind: [FLAG_CHANGES.plan.name, FLAG_CHANGED_BY_OTHERS_TOOL,
+                            FLAG_CHANGES.make.name]
 }
 SOME_INCIDENT_ID = "6c0e8f3a-2d41-4b7e-9a15-8f3c2d7e1b60"
 # What stopped the write tier planning a flag, in the failure's own words.
@@ -3599,10 +3483,10 @@ WHY_THE_PLAN_FAILED = "the write tier is down"
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("dont_care_kind", "a_descriptor", "write", "a_whole_restore"),
+@pytest.mark.parametrize(("kind", "a_descriptor", "write", "a_whole_restore"),
                          EVERY_WHOLE_RESTORE)
 def test_a_change_put_back_for_an_incident_leaves_a_receipt_for_each_call_it_makes(
-    dont_care_kind: UndoableKind[Any], a_descriptor: Callable[[], UndoDescriptor], write: str,
+    kind: UndoableKind[Any], a_descriptor: Callable[[], UndoDescriptor], write: str,
     a_whole_restore: Callable[[], MagicMock]
 ) -> None:
     # The put-back is a write, and a withdrawal's is the last thing that
@@ -3617,7 +3501,7 @@ def test_a_change_put_back_for_an_incident_leaves_a_receipt_for_each_call_it_mak
                                 replay=Replay(SOME_INCIDENT_ID, receipts.take))
         ) \
         .then(
-            _receipts_were_filed_for(receipts, THE_CALLS_EACH_PUT_BACK_MAKES[write])
+            _receipts_were_filed_for(receipts, THE_CALLS_EACH_PUT_BACK_MAKES[type(kind)])
         )
 
 
@@ -3630,14 +3514,14 @@ def test_whether_a_change_is_still_argus_s_asked_for_an_incident_leaves_a_receip
         .when(
             lambda: still_argus_s(
                 None, the_change,
-                writes=the_writes(rollback_still_argus_s=_a_collaborator_answering(
-                    RollbackStillArgusS, ChangeFound(still_argus_s=True)
-                )),
+                writes=the_writes(
+                    still_argus_s=_a_check_answering(ChangeFound(still_argus_s=True))
+                ),
                 replay=Replay(SOME_INCIDENT_ID, receipts.take)
             )
         ) \
         .then(
-            _receipts_were_filed_for(receipts, [ROLLBACK_STILL_ARGUS_S_TOOL])
+            _receipts_were_filed_for(receipts, [ROLLBACKS.still_argus_s.name])
         )
 
 
@@ -3677,7 +3561,7 @@ def test_a_flag_the_plan_finds_already_back_is_put_back_with_nothing_written() -
         ) \
         .when(
             lambda: RevertFeatureFlagKind().undo(descriptor, the_way_back(
-                plan_flag=_a_flag_plan_refused_as_already_as_asked(), set_state=set_state))
+                plan=_a_flag_plan_refused_as_already_as_asked(), make=set_state))
         ) \
         .then(all_of(
             _it_reports(Undone.RESTORED),
@@ -3692,7 +3576,7 @@ def test_a_flag_the_plan_finds_already_back_is_put_back_with_nothing_written() -
     pytest.param(lambda: _a_flag_plan_that_failed(), id="and-the-plan-failed")
 ])
 def test_a_flag_somebody_changed_while_its_plan_was_being_read_is_left_as_found(
-    a_planner: Callable[[], FlagPlanner]
+    a_planner: Callable[[], MagicMock]
 ) -> None:
     # The write refuses a change made since the plan was read, so one made
     # before it has to be seen by the question - which therefore comes after
@@ -3709,8 +3593,9 @@ def test_a_flag_somebody_changed_while_its_plan_was_being_read_is_left_as_found(
         ) \
         .when(
             lambda: RevertFeatureFlagKind().undo(descriptor, the_way_back(
-                plan_flag=the_flag.plan, changed_from_outside=the_flag.changed_from_outside,
-                set_state=set_state))
+                plan=the_flag.plan,
+                was_flag_changed_by_others_since=the_flag.changed_from_outside,
+                make=set_state))
         ) \
         .then(all_of(
             _it_reports(Undone.LEFT_AS_FOUND),
@@ -3733,7 +3618,7 @@ def test_a_flag_whose_plan_failed_is_not_put_back_and_says_why() -> None:
         ) \
         .when(
             lambda: RevertFeatureFlagKind().undo(descriptor, the_way_back(
-                plan_flag=_a_flag_plan_that_failed(), set_state=set_state))
+                plan=_a_flag_plan_that_failed(), make=set_state))
         ) \
         .then(all_of(
             _it_reports(Undone.NOT_ESTABLISHED),
@@ -3755,7 +3640,8 @@ def test_a_flag_whose_history_could_not_be_read_is_not_put_back() -> None:
         ) \
         .when(
             lambda: RevertFeatureFlagKind().undo(descriptor, the_way_back(
-                changed_from_outside=_a_flag_history_nobody_can_read(), set_state=set_state))
+                was_flag_changed_by_others_since=_a_flag_history_nobody_can_read(),
+                make=set_state))
         ) \
         .then(all_of(
             _it_reports(Undone.NOT_ESTABLISHED),
@@ -3775,7 +3661,7 @@ def test_a_flag_history_that_could_not_be_read_is_logged(
         ) \
         .when(
             lambda: RevertFeatureFlagKind().undo(descriptor, the_way_back(
-                changed_from_outside=_a_flag_history_nobody_can_read()))
+                was_flag_changed_by_others_since=_a_flag_history_nobody_can_read()))
         ) \
         .then(
             one_record_was_logged(caplog, THE_KINDS, logging.WARNING,
@@ -3786,10 +3672,12 @@ def test_a_flag_history_that_could_not_be_read_is_logged(
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("the_way_back_handed", "tools"), [
-    pytest.param(lambda: the_way_back(plan_flag=_a_flag_plan_refused_as_already_as_asked()),
+    pytest.param(lambda: the_way_back(plan=_a_flag_plan_refused_as_already_as_asked()),
                  [FLAG_CHANGED_BY_OTHERS_TOOL], id="plan-refused-as-spent"),
-    pytest.param(lambda: the_way_back(changed_from_outside=_a_flag_history_nobody_can_read()),
-                 [PLAN_FLAG_TOOL], id="history-unread")
+    pytest.param(lambda: the_way_back(
+                     was_flag_changed_by_others_since=_a_flag_history_nobody_can_read()
+                 ),
+                 [FLAG_CHANGES.plan.name], id="history-unread")
 ])
 def test_a_flag_s_call_that_raised_leaves_no_receipt(
     the_way_back_handed: Callable[[], PuttingBack], tools: list[str]
@@ -3814,14 +3702,14 @@ def _a_flag_plan_refused_as_already_as_asked() -> MagicMock:
     """The write tier refusing the plan as an action already spent - the flag
     already in the state asked for - in the words of the refusal the tier
     builds, as the tier's client raises it."""
-    return _a_collaborator_raising(FlagPlanner, ChangeRefused(
+    return a_call_raising(FLAG_CHANGES, ChangeRefused(
         an_exhausted_action(f"flag [{SOME_FLAG}] is already ON")
     ))
 
 
 def _a_flag_plan_that_failed() -> MagicMock:
     """The write tier answering neither with a plan nor with a refusal."""
-    return _a_collaborator_raising(FlagPlanner, ConnectionError(WHY_THE_PLAN_FAILED))
+    return a_call_raising(FLAG_CHANGES, ConnectionError(WHY_THE_PLAN_FAILED))
 
 
 class _AFlagChangedWhileItIsPlanned:
@@ -3829,20 +3717,20 @@ class _AFlagChangedWhileItIsPlanned:
     provider's history holds nothing of theirs until the plan is asked for, and
     their change from then on."""
 
-    def __init__(self, planner: FlagPlanner) -> None:
+    def __init__(self, planner: MagicMock) -> None:
         self._planner = planner
         self._changed = False
 
-    def plan(self, flag: str, /, *, enabled: bool) -> Planned[FlagUndo]:
+    def plan(self, its: ChangeKind[Any, Any], asked: OnAFlag, /) -> object:
         self._changed = True
 
-        return self._planner(flag, enabled=enabled)
+        return self._planner(its, asked)
 
     def changed_from_outside(self, dont_care_flag: str, dont_care_since: datetime, /) -> bool:
         return self._changed
 
 
-def _a_flag_history_nobody_can_read() -> ChangedFromOutside:
+def _a_flag_history_nobody_can_read() -> WhetherOthersChangedIt:
     """The provider's event log could not be read at all."""
     def changed_from_outside(dont_care_flag: str, dont_care_since: datetime) -> bool | None:
         raise ConnectionError("the write tier is down")

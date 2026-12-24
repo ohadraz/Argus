@@ -113,12 +113,10 @@ class UndoChange(Protocol):
 
     # The descriptor and the incident's receipts - which are the incident's, so
     # no binding made once for the process can carry them. Nothing else. Whoever
-    # supplies the undo binds every collaborator into it - the provider check,
-    # because that check needs the configuration this module is handed rather
-    # than the one it used to read, and the writes, because a rollback's undo
-    # needs one this module has no business holding and a caller passing only
-    # the flag setter would bind an undo that works for one kind of change and
-    # raises on the other.
+    # supplies the undo hands it the tier it puts back through, whole
+    # (`PuttingBack`): this module has no business holding what puts a change
+    # back, and an undo over part of the tier would work for one kind of change
+    # and raise on another.
     #
     # It is also what lets one binding serve both callers. A withdrawal puts
     # back every change an incident made and holds no setter of its own, so a
@@ -226,12 +224,11 @@ class Mitigator:
 
     `arrivals` is the choosing of which arrival to wait for, per action.
 
-    `writes` are the writes that *perform* an action, one per kind, with the
-    plans they are written from, and `undo` is what puts one back. Two
-    collaborations rather than one list, because they happen at different
-    moments and because the alternative grew by a parameter per action kind: the
-    restorers and the check that guards them live on `PuttingBack`, which
-    `putting_back_over` builds and `an_undo_over` binds into `undo_change`.
+    `writes` is what *performs* an action, with the plans its writes are made
+    from, and `undo` is what puts one back. Two collaborations rather than one,
+    though both are the write tier's, because they happen at different moments:
+    the put-backs and the check that guards a flag's are on `PuttingBack`, which
+    whoever builds this hands to `undo_change`.
 
     `publisher` is where the wait is narrated: the process's, one for every
     incident.
@@ -247,7 +244,7 @@ class Mitigator:
 
     Every method takes `replay`, the receipts of the incident it is asked for
     (spec §4 principle 6): every call it makes out of the process keeps one
-    there. The bundles are bound once for the process, and only whoever asks
+    there. The ports are bound once for the process, and only whoever asks
     knows which incident it is for, so the receipts are handed in with the call
     rather than bound with them.
     """
@@ -644,9 +641,7 @@ class Mitigator:
         writes = receipted_writes(self.writes, replay)
 
         try:
-            return self.undoing_kinds(planned.descriptor).whether_it_was_made(
-                action, planned, writes
-            )
+            return self.undoing_kinds(planned.descriptor).whether_it_was_made(planned, writes)
         except Exception as error:
             if _overtaken(error):
                 if error.performed:
