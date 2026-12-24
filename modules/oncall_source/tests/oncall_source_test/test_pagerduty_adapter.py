@@ -72,7 +72,7 @@ from oncall_source.pagerduty_adapter import (
     resolution_note,
 )
 from oncall_source.pagerduty_settings import PagerDutySettings
-from oncall_source.platform import PagedIncident, ResolvedWithoutAPerson
+from oncall_source.port import PagedIncident, ResolvedWithoutAPerson
 from pagerduty import Error as PagerDutyError
 from pagerduty import RestApiV2Client
 

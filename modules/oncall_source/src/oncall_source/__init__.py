@@ -17,23 +17,23 @@ against a fake written by the same hand proves the fake.
 """
 
 from oncall_source.engagement import (
-    Acknowledgement,
     EngagedResponder,
     Engagement,
-    OnCallUnavailable,
-    ReportedIncident,
     ReportedIncidents,
     engagement_with,
 )
-from oncall_source.platform import (
+from oncall_source.port import (
+    Acknowledgement,
     Delivery,
     Irrelevant,
     Merged,
     OnCallDeliveryUnreadable,
     OnCallDeliveryUnverified,
     OnCallPlatform,
+    OnCallUnavailable,
     PagedIncident,
     Reopened,
+    ReportedIncident,
     ResolvedByAPerson,
     ResolvedWithoutAPerson,
 )

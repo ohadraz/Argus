@@ -24,9 +24,11 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Iterable
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from pydantic import BaseModel
+
+from oncall_source.port import Acknowledgement, OnCallUnavailable, ReportedIncident
 
 logger = logging.getLogger(__name__)
 
@@ -34,59 +36,6 @@ logger = logging.getLogger(__name__)
 # postmortem reporting a response to the second would be claiming an accuracy
 # an acknowledgement instant does not have.
 A_MINUTE = timedelta(minutes=1)
-
-
-class OnCallUnavailable(Exception):
-    """The on-call provider could not be read.
-
-    Raised by whatever fetches the incident, which is where a vendor's failures
-    are known by their own names. Everything above the fetch answers in this
-    vocabulary instead, so a provider's SDK stops at the one function that
-    imports it.
-
-    An exception rather than an empty answer, because the whole purpose of this
-    port is that "nobody responded" and "nobody could say" are different
-    answers - and an incident with no acknowledgements already means the first.
-    """
-
-
-class Acknowledgement(BaseModel):
-    """One person taking an incident: when, who, and what they were called.
-
-    Argus's object, not a provider's. An on-call provider publishes the moment
-    and the identifier in one place - on the incident, or in its log - and the
-    title on the person, and putting all three here is the adapter's work -
-    which leaves everything above it with one object to read instead of two to
-    join.
-
-    The responder is an identifier and not a name: it is enough to tell two
-    responders apart, and a document about an incident has no business naming
-    people. `job_title` is absent where the provider holds none for them, or
-    would not say - nothing above can price or print either, so the two arrive
-    the same way.
-    """
-
-    at: datetime
-    responder_id: str
-    job_title: str | None
-
-
-class ReportedIncident(BaseModel):
-    """One incident as the provider holds it.
-
-    Both instants are the provider's, not Argus's. They are the same incident
-    and should agree, but the span being measured is the one the
-    acknowledgements sit inside, and mixing two clocks to measure it is how a
-    negative duration happens.
-
-    `began_at` is carried and nothing computes from it: the measurement starts
-    at an acknowledgement, and the incident's own start is what makes the gap
-    between the two visible to anyone reading one of these.
-    """
-
-    began_at: datetime
-    ended_at: datetime
-    acknowledgements: list[Acknowledgement]
 
 
 class EngagedResponder(BaseModel):

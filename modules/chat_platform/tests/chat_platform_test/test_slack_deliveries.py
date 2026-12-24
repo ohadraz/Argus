@@ -23,7 +23,7 @@ from typing import Any
 
 import pytest
 from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting
-from chat_platform.platform import (
+from chat_platform.port import (
     ChatDeliveryUnreadable,
     ChatDeliveryUnverified,
     Delivery,

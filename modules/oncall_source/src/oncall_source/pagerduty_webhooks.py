@@ -19,7 +19,7 @@ import json
 from collections.abc import Mapping
 from typing import Any, Final
 
-from oncall_source.platform import (
+from oncall_source.port import (
     Delivery,
     Irrelevant,
     Merged,

@@ -39,7 +39,7 @@ from argus_testkit import (
     the_answer_was,
     the_error_mentioned,
 )
-from chat_platform.platform import Handshake
+from chat_platform.port import Handshake
 from chat_platform.slack import (
     DISPLAY_NAME,
     PROFILE,

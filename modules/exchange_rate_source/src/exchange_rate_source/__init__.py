@@ -10,6 +10,6 @@ neither should install an HTTP client to say so.
 
 from __future__ import annotations
 
-from exchange_rate_source.rates import PublishedRatesRead
+from exchange_rate_source.port import PublishedRatesRead
 
 __all__ = ["PublishedRatesRead"]

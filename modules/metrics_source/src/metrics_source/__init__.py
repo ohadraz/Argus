@@ -9,7 +9,7 @@ The adapter is not exported here, nor its settings. It is built where the read
 server is wired, and everything else is handed the port.
 """
 
-from metrics_source.minutes import (
+from metrics_source.port import (
     Measure,
     MetricsSource,
     MetricsUnavailable,

@@ -22,7 +22,7 @@ from typing import Any, Final
 from slack_sdk import WebClient
 from slack_sdk.errors import SlackApiError
 
-from chat_platform.platform import Line, Posted
+from chat_platform.port import Line, Posted
 from chat_platform.slack_deliveries import ACTION_ID, VALUE
 
 logger = logging.getLogger(__name__)

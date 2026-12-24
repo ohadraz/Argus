@@ -22,8 +22,8 @@ from typing import Any, Final
 
 from stripe import HTTPClient, RequestsClient, StripeClient, StripeError
 
+from revenue_source.port import Charge, RevenueUnavailable
 from revenue_source.stripe_settings import StripeSettings
-from revenue_source.takings import Charge, RevenueUnavailable
 
 # How a client is built. Injected rather than constructed outright so that a
 # test can assert the case that matters most here - that a deployment holding

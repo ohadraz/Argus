@@ -2,7 +2,7 @@
 
 The port: what every adapter here answers, in Argus's own values. What a table
 *is* - `PublishedRates`, and the `RatesUnavailable` that stands for having none
-- lives in `core.models`, because the repository that holds a table names it
+- lives in `incident_cost`, because the repository that holds a table names it
 too; what reading one is lives here, beside the adapters that read one.
 """
 

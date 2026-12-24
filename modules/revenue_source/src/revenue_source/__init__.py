@@ -10,10 +10,12 @@ Anthropic adapter has with its double, and for the same reason - an adapter
 exercised only against a fake written by the same hand proves the fake.
 """
 
-from revenue_source.takings import (
+from revenue_source.port import (
     Charge,
     Charges,
     RevenueUnavailable,
+)
+from revenue_source.takings import (
     Takings,
     taken_between,
 )

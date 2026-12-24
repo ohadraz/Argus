@@ -2248,7 +2248,7 @@ def test_an_allowance_for_an_adapter_of_no_vendor_that_nothing_needs_is_stale(
 
 
 # A port, which names what Argus needs and no vendor that answers it.
-THE_CHAT_PORT = "chat_platform.platform"
+THE_CHAT_PORT = "chat_platform.port"
 # The chat platform's adapter, named for its vendor.
 THE_CHAT_ADAPTER = "chat_platform.slack_posting"
 # A process's root, which builds every adapter it hands out.

@@ -32,7 +32,7 @@ from typing import Any, Final
 import httpx2
 
 from pay_band_source.bamboohr_settings import BambooHrSettings
-from pay_band_source.bands import (
+from pay_band_source.port import (
     PayBand,
     PayBandsByTitle,
     PayBandsUnavailable,

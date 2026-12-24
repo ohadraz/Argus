@@ -707,7 +707,7 @@ SHAPED_LIKE_ITS_VENDOR: dict[str, dict[str, tuple[frozenset[str], str]]] = {
                      "a call as every tool-calling API names one; its third field is "
                      "Argus's `arguments`, not the vendor's `input`")
     },
-    "chat_platform.platform": {
+    "chat_platform.port": {
         "Written": (frozenset({"message", "text"}),
                     "every chat platform's two words for what a person wrote: the message, "
                     "and its text")
@@ -756,7 +756,7 @@ SHAPED_LIKE_ITS_VENDOR: dict[str, dict[str, tuple[frozenset[str], str]]] = {
                    "what git's own update hook is handed for a push: the repository, the "
                    "ref and the commit it now points to")
     },
-    "revenue_source.takings": {
+    "revenue_source.port": {
         "Charge": (frozenset({"amount", "currency", "succeeded"}),
                    "money as any payment processor reports it: an amount in a currency, and "
                    "whether the payment went through - a boolean of Argus's where the "

@@ -36,7 +36,7 @@ from oncall_source.pagerduty_webhooks import (
     TYPE,
     parse_delivery,
 )
-from oncall_source.platform import (
+from oncall_source.port import (
     Delivery,
     Irrelevant,
     Merged,

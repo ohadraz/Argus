@@ -39,7 +39,7 @@ from pay_band_source.bamboohr_adapter import (
     pay_bands,
 )
 from pay_band_source.bamboohr_settings import BambooHrSettings
-from pay_band_source.bands import PayBandsByTitle, PayBandsUnavailable
+from pay_band_source.port import PayBandsByTitle, PayBandsUnavailable
 
 from pay_band_source_test.framework.bamboohr_world import (
     a_document_as_bamboohr_writes,

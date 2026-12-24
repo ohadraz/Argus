@@ -16,7 +16,7 @@ revenue adapters have with their stand-ins, and for the same reason - an
 adapter exercised only against a fake written by the same hand proves the fake.
 """
 
-from pay_band_source.bands import (
+from pay_band_source.port import (
     PayBand,
     PayBandsByTitle,
     PayBandsRead,

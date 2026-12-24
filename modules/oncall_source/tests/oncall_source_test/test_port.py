@@ -36,7 +36,7 @@ from core.models import Lifespan
 from oncall_source import Acknowledgement, OnCallUnavailable, ReportedIncident
 from oncall_source.pagerduty_adapter import PagerDuty
 from oncall_source.pagerduty_settings import PagerDutySettings
-from oncall_source.platform import (
+from oncall_source.port import (
     Delivery,
     Irrelevant,
     Merged,

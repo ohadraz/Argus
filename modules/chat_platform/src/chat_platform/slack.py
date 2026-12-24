@@ -26,7 +26,7 @@ from pydantic import Field
 from slack_sdk import WebClient
 from slack_sdk.errors import SlackApiError
 
-from chat_platform.platform import Delivery, Line, Offer, Posted
+from chat_platform.port import Delivery, Line, Offer, Posted
 from chat_platform.slack_deliveries import CONFIRM_ACTION, SLACK, parse_delivery
 from chat_platform.slack_posting import (
     NOT_ANSWERED,

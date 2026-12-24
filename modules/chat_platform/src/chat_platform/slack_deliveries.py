@@ -26,7 +26,7 @@ from urllib.parse import parse_qs
 
 from core.models import a_chat_message, a_chat_thread
 
-from chat_platform.platform import (
+from chat_platform.port import (
     ChatDeliveryUnreadable,
     ChatDeliveryUnverified,
     Delivery,

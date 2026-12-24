@@ -8,7 +8,7 @@ knows an envelope, a header, a field or a method name, and it is chosen and
 built in one place for the processes of those three, `apps.adapters.chat`.
 """
 
-from chat_platform.platform import (
+from chat_platform.port import (
     ChatDeliveryUnreadable,
     ChatDeliveryUnverified,
     ChatPlatformReads,
