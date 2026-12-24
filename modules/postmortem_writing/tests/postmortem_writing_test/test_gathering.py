@@ -2690,6 +2690,36 @@ def test_a_change_nobody_can_account_for_that_the_cleanup_could_not_establish_st
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("progress", [ActionProgress.CLAIMED, ActionProgress.UNKNOWN],
+                         ids=["claimed", "unknown"])
+@pytest.mark.parametrize(("left_behind", "way_back"), [
+    pytest.param(None, (False, False), id="nothing-kept"),
+    pytest.param(A_ROLLBACK_THAT_SUSPENDED_SYNC, (True, True), id="a-suspension-kept")
+])
+def test_a_change_nobody_can_account_for_that_no_cleanup_asked_after_stays_in_doubt(
+        progress: ActionProgress, left_behind: UndoDescriptor | None,
+        way_back: tuple[bool, bool]) -> None:
+    # A person resolved the incident before anything asked the estate about it.
+    # As little is known as where the cleanup asked and could not tell, so it is
+    # offered as something that can be put back only where something was kept.
+    Scenario() \
+        .given(
+            an_incident := _an_incident_that_attempted(_an_action_planned(
+                ROLL_BACK_DEPLOYMENT, A_ROLLBACK_THAT_SUSPENDED_SYNC, left_behind=left_behind,
+                progress=progress, undone=None))
+        ) \
+        .when(
+            lambda: [(action.action, action.standing,
+                      (action.has_a_way_back, action.left_behind_known))
+                     for action in gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).actions]
+        ) \
+        .then(
+            the_answer_was([(ROLLING_BACK_IN_NO_TENSE, "not known whether it was made",
+                             way_back)])
+        )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("undone", [Undone.RESTORED, Undone.LEFT_AS_FOUND, Undone.LEFT_STANDING,
                                     Undone.NOT_ESTABLISHED])
 def test_a_candidate_whose_change_the_cleanup_left_in_doubt_is_not_said_as_never_tried(

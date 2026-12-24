@@ -822,7 +822,8 @@ def _whether_it_left_a_way_back(taken_action: TakenAction) -> bool:
     never was: a rollback the platform refused has nothing to put back, unless
     it suspended reconciliation first. Nothing either for one the cleanup asked
     after and did not find, whether or not it was ever made, and nothing known
-    of for one it could not read (`_nobody_can_say_what_is_left`)."""
+    of for one it could not read, or was never asked after
+    (`_nobody_can_say_what_is_left`)."""
     if (taken_action.undone is Undone.NO_UNDO_WAS_OWED
             or _nobody_can_say_what_is_left(taken_action)):
         return False
@@ -838,8 +839,8 @@ def _whether_what_it_left_is_known(taken_action: TakenAction) -> bool:
 
     Only for an action never performed, whose way back is what it left on the
     way: one performed has its kind's way back, and how far it got already
-    says what is in doubt about it. And for one the cleanup asked after and
-    could not read (`_nobody_can_say_what_is_left`)."""
+    says what is in doubt about it. And for one the cleanup could not read, or
+    never asked after (`_nobody_can_say_what_is_left`)."""
     if taken_action.its_change_was_made() is False:
         return taken_action.left_behind_known
 
@@ -847,13 +848,14 @@ def _whether_what_it_left_is_known(taken_action: TakenAction) -> bool:
 
 
 def _nobody_can_say_what_is_left(taken_action: TakenAction) -> bool:
-    """Whether the cleanup asked after a change nobody could account for, and
-    could not say what of it is out there: not established, with nothing kept as
-    left behind, and nothing saying that the reconciliation Argus suspended is
-    still stopped - which would be something to put back. Only of a kind with a
-    way back: any other leaves nothing to put back, established or not."""
+    """Whether nobody can say what of a change is out there: whether it was made
+    is not known, and the cleanup asked after it and could not establish it, or
+    never asked - a person ended the incident first. With nothing kept as left
+    behind, and nothing saying that the reconciliation Argus suspended is still
+    stopped - which would be something to put back. Only of a kind with a way
+    back: any other leaves nothing to put back, established or not."""
     return (taken_action.has_a_way_back
-            and taken_action.undone is Undone.NOT_ESTABLISHED
+            and taken_action.undone in (None, Undone.NOT_ESTABLISHED)
             and taken_action.its_change_was_made() is None
             and taken_action.undo_descriptor is None
             and taken_action.reconciliation_put_back is not False)
