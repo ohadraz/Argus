@@ -21,7 +21,7 @@ import uvicorn
 from alert_source.grafana import GrafanaAlerts
 from core import TelemetrySettings, the_clock
 from fastapi import FastAPI
-from postgres import DatabaseSettings
+from postgres import DatabaseSettings, require_schema_at
 from push_source.github import GitHubPushes, GitHubPushSettings
 from target_repository import RepositorySettings
 from telemetry import start_telemetry
@@ -31,6 +31,7 @@ from apps.adapters.chat import HEARD_AT, ChatDeliverySettings, the_chat_platform
 from apps.adapters.code_host import CodeHostRepositorySettings, the_repository_named_in
 from apps.adapters.oncall import OnCallDeliverySettings, the_oncall_platform_heard
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
+from apps.starting.database import BETWEEN_ASKS, once_the_database_answers
 
 # What this process is called in its telemetry, and the directory its runs are
 # written under.
@@ -82,7 +83,8 @@ def the_app_for(target: RepositorySettings,
 
 
 def main(argv: list[str] | None = None) -> None:
-    """The process: telemetry started, then serve until killed.
+    """The process: telemetry started, the database waited for, then serve until
+    killed.
 
     `--host` and `--port` say where to listen, under the names uvicorn's own
     command line gives them.
@@ -102,8 +104,16 @@ def main(argv: list[str] | None = None) -> None:
 
     with start_telemetry(TelemetrySettings(), _SERVICE,
                          also=to_the_trace_backend(TraceBackendSettings())):
+        database = DatabaseSettings()
+
+        # Before the application is served, and not where its lifespan opens the
+        # pool: a wait there would hold up the event loop, and with it the signal
+        # that stops the process.
+        once_the_database_answers(lambda: require_schema_at(database), pause=BETWEEN_ASKS,
+                                  called="asking the database for its schema")
+
         app = the_app_for(target,
-                          database=DatabaseSettings(),
+                          database=database,
                           repository=CodeHostRepositorySettings(),
                           pushes=GitHubPushSettings(),
                           oncall=OnCallDeliverySettings(),

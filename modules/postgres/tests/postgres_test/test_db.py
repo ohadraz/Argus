@@ -266,6 +266,21 @@ def test_a_prepared_database_is_accepted_on_a_connection_of_its_own(postgres: No
 
 
 @pytest.mark.integration
+def test_a_database_that_lets_nobody_in_is_said_in_the_stores_words(postgres: None) -> None:
+    # So that a process with no pool waits for it as one with a pool does: the
+    # driver's own error is one no caller outside the record names.
+    a_role_nobody_has = "a_role_nobody_has"
+
+    Scenario() \
+        .when(
+            attempting(lambda: require_schema_at(DatabaseSettings(database_user=a_role_nobody_has)))
+        ) \
+        .then(
+            an_error_was_raised(StoreUnavailable)
+        )
+
+
+@pytest.mark.integration
 def test_what_a_unit_of_work_wrote_is_seen_by_every_connection_once_it_ends(
     a_clean_database: None
 ) -> None:

@@ -33,6 +33,7 @@ from apps.adapters.code_host import CodeHostReadSettings, the_code_host_read
 from apps.adapters.embedding import the_embedder_for
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
 from apps.adapters.vector_search import VectorStoreSettings, a_search_opened_on_first_use
+from apps.starting.database import BETWEEN_ASKS, once_the_database_answers
 
 # What this process is called in its telemetry, and the directory its runs are
 # written under.
@@ -63,7 +64,8 @@ def main() -> None:
     the index's watermark is read on every search by meaning, and a handshake
     per question is one a model waits through. It reads one row and writes
     none - a database arriving in the read tier does not make the read tier
-    capable of writing (§13).
+    capable of writing (§13). A database out of reach is waited for, and nothing is
+    served until it answers.
 
     Its telemetry is started first and closed last, so what it collected in its
     final seconds is on disk.
@@ -71,11 +73,13 @@ def main() -> None:
 
     the_clock()
     repository = RepositorySettings()
+    database = DatabaseSettings()
 
     with (
         start_telemetry(TelemetrySettings(), _SERVICE,
                         also=to_the_trace_backend(TraceBackendSettings())),
-        open_pool(DatabaseSettings(), holding=None) as pool
+        once_the_database_answers(lambda: open_pool(database, holding=None),
+                                  pause=BETWEEN_ASKS) as pool
     ):
         index = IndexSettings()
 

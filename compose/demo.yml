@@ -65,6 +65,15 @@ x-database-logins: &database-logins
   DELIVERER_DATABASE_PASSWORD: ${DELIVERER_DATABASE_PASSWORD:-argus_deliverer}
   INDEXER_DATABASE_PASSWORD: ${INDEXER_DATABASE_PASSWORD:-argus_indexer}
 
+# What becomes of a process that ends of a fault: it is started again, five times
+# at most (spec §19). The five are counted since a person last started the
+# container or it was created again, and not in a row, whatever Docker's
+# documentation says of its own limit: a long healthy run shortens the wait before
+# the next start and gives no start back. A process that ended with nothing to do
+# is left ended, and so is one that a person stopped. `nox -s guard_compose_demo`
+# holds every process to a line like it.
+x-restarted: &restarted on-failure:5
+
 # What every long-running process waits for: the index built once, which itself
 # waited for the schema - so no process starts against a database without its
 # tables, and Code-Fix's first search never races the first pass.
@@ -131,6 +140,7 @@ services:
     build:
       <<: *argus-build
       args: {PROCESS: read_mcp}
+    restart: *restarted
     depends_on: *after-the-index
     healthcheck:
       <<: *answers
@@ -172,6 +182,7 @@ services:
     build:
       <<: *argus-build
       args: {PROCESS: write_mcp}
+    restart: *restarted
     depends_on:
       <<: *after-the-index
       janitor:
@@ -194,6 +205,7 @@ services:
     build:
       <<: *argus-build
       args: {PROCESS: web}
+    restart: *restarted
     command: ["python", "-m", "apps.web", "--host", "0.0.0.0", "--port", "8000"]
     ports:
       - "8000:8000"
@@ -215,6 +227,7 @@ services:
     build:
       <<: *argus-build
       args: {PROCESS: worker}
+    restart: *restarted
     depends_on:
       read-mcp:
         condition: service_healthy
@@ -234,6 +247,7 @@ services:
     build:
       <<: *argus-build
       args: {PROCESS: deliverer}
+    restart: *restarted
     depends_on: *after-the-index
 
   # What keeps the index describing what is deployed after the first pass.
@@ -247,6 +261,7 @@ services:
     build:
       <<: *argus-build
       args: {PROCESS: indexer}
+    restart: *restarted
     depends_on: *after-the-index
 
   # What tells a human anything: it follows the event log to Slack.
@@ -260,6 +275,7 @@ services:
     build:
       <<: *argus-build
       args: {PROCESS: relay}
+    restart: *restarted
     depends_on: *after-the-index
 
   # What understands what a person wrote in an incident's thread.
@@ -273,4 +289,5 @@ services:
     build:
       <<: *argus-build
       args: {PROCESS: intent_reader}
+    restart: *restarted
     depends_on: *after-the-index

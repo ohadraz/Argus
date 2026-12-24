@@ -60,6 +60,7 @@ worker = [
     "langgraph-checkpoint-postgres>=2.0",
 ]
 web = [
+    "argus-background_loop",
     "argus-web_app",
     "argus-target_repository",
     "argus-alert_source",
@@ -72,6 +73,7 @@ web = [
     "uvicorn[standard]>=0.30",
 ]
 read_mcp = [
+    "argus-background_loop",
     "argus-evidence_contract",
     "argus-target_repository",
     "argus-mcp_transport",
@@ -88,6 +90,7 @@ read_mcp = [
     "argus-vector_store_qdrant",
 ]
 write_mcp = [
+    "argus-background_loop",
     "argus-mcp_transport",
     "argus-write_mcp_server",
     "argus-cache_store",

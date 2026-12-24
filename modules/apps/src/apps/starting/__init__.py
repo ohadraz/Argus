@@ -1,8 +1,9 @@
 """What several processes do alike as they start, once for all of them (spec §20.1).
 
 Waiting for what a process cannot start without: which failures of it are
-transient is one answer, whichever process asks. How long a process waits between
-two asks is its own, and so is whether it waits at all.
+transient is one answer, whichever process asks. Whether a process waits at all is
+its own, and so is how long between two asks where it makes one pass after another:
+the servers, which make none, share one pause.
 
 Beside `apps.adapters` and not in it, since no vendor is chosen here. A module here
 names none either, and takes what it needs of one from there.

@@ -349,6 +349,7 @@ intent-reader = [
 ]
 read-mcp = [
     { name = "argus-alerting-platform" },
+    { name = "argus-background-loop" },
     { name = "argus-code-host" },
     { name = "argus-deployment-platform" },
     { name = "argus-embedding-fastembed" },
@@ -375,6 +376,7 @@ schema = [
 ]
 web = [
     { name = "argus-alert-source" },
+    { name = "argus-background-loop" },
     { name = "argus-chat-platform" },
     { name = "argus-code-host" },
     { name = "argus-oncall-source" },
@@ -413,6 +415,7 @@ worker = [
     { name = "langgraph-checkpoint-postgres" },
 ]
 write-mcp = [
+    { name = "argus-background-loop" },
     { name = "argus-cache-store" },
     { name = "argus-code-host" },
     { name = "argus-deployment-platform" },
@@ -439,6 +442,9 @@ requires-dist = [
     { name = "argus-background-loop", marker = "extra == 'intent-reader'", editable = "modules/background_loop" },
     { name = "argus-background-loop", marker = "extra == 'relay'", editable = "modules/background_loop" },
     { name = "argus-background-loop", marker = "extra == 'worker'", editable = "modules/background_loop" },
+    { name = "argus-background-loop", marker = "extra == 'read-mcp'", editable = "modules/background_loop" },
+    { name = "argus-background-loop", marker = "extra == 'web'", editable = "modules/background_loop" },
+    { name = "argus-background-loop", marker = "extra == 'write-mcp'", editable = "modules/background_loop" },
     { name = "argus-cache-store", marker = "extra == 'write-mcp'", editable = "modules/cache_store" },
     { name = "argus-chat-platform", marker = "extra == 'intent-reader'", editable = "modules/chat_platform" },
     { name = "argus-chat-platform", marker = "extra == 'relay'", editable = "modules/chat_platform" },

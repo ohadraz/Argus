@@ -8,6 +8,9 @@ this tier's credential, and the cache store's - and serves them.
 
 from __future__ import annotations
 
+import time
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from typing import Final
 
 from cache_store.redis import RedisSettings, RedisStore
@@ -16,18 +19,44 @@ from core import TelemetrySettings, the_clock
 from deployment_platform.argocd import ArgoCd, ArgoCdSettings
 from flag_provider.unleash import Unleash, UnleashSettings
 from mcp_transport import WriteMcpEndpoint
-from postgres import DatabaseSettings
+from postgres import DatabaseSettings, require_schema_at
 from telemetry import start_telemetry
-from write_mcp_server import OpensHolds, build_server, holds_in_the_database
+from write_mcp_server import HoldForAChange, OpensHolds, build_server, holds_in_the_database
 
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
+from apps.starting.database import BETWEEN_ASKS, once_the_database_answers
 
 # What this process is called in its telemetry, and the directory its runs are
 # written under.
 _SERVICE: Final = "argus-write-mcp"
 
 
-def main(holds: OpensHolds = holds_in_the_database) -> None:
+def holds_once_the_database_answers(
+    settings: DatabaseSettings,
+    *,
+    asks: Callable[[DatabaseSettings], None] = require_schema_at,
+    pause: float = BETWEEN_ASKS,
+    sleep: Callable[[float], None] = time.sleep
+) -> AbstractContextManager[HoldForAChange]:
+    """The database's own holds, opened once it has answered `asks`, asked again
+    every `pause` seconds while it is out of reach. Nothing else is waited for: a
+    database with no schema ends the process as it starts.
+
+    Only as the holds are opened. A change asked for while the database is out of
+    reach is not waited for: it is refused, by a hold that could not be asked for.
+    """
+    return holds_in_the_database(
+        settings,
+        required=lambda asked: once_the_database_answers(
+            lambda: asks(asked),
+            pause=pause,
+            called="asking the database for its schema",
+            sleep=sleep
+        )
+    )
+
+
+def main(holds: OpensHolds = holds_once_the_database_answers) -> None:
     """The process: the environment read where it starts, then serve until killed.
 
     The only place in this tier that reads the environment - every module's

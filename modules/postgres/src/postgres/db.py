@@ -15,8 +15,8 @@ out of them too.
 
 A failure of the database inside a block opened here - a pool's connection, a
 unit of work, a moment - is said in the store's words as it leaves
-(`postgres.store`). A bare `connect` is the driver's, for the scripts and
-suites that hold the driver anyway.
+(`postgres.store`), and so is one of asking after the schema. A bare `connect` is
+the driver's, for the scripts and suites that hold the driver anyway.
 """
 
 from __future__ import annotations
@@ -219,9 +219,14 @@ def require_schema_at(settings: DatabaseSettings) -> None:
 
     For a process that holds no pool, and so is not checked by opening one: the
     write tier opens a connection per change, and would otherwise learn of a
-    missing schema at its first change, in the middle of an incident.
+    missing schema at its first change, in the middle of an incident. And for one
+    whose pool opens later than it can wait for a database, as the web process's
+    does.
+
+    What the database fails is said in the store's words, so that a caller waits
+    for one out of reach (`StoreUnavailable`) and for nothing else.
     """
-    with connect(settings) as conn:
+    with translated(), connect(settings) as conn:
         require_schema(conn)
 
 

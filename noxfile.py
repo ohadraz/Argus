@@ -914,8 +914,9 @@ def guard_compose_demo(session: nox.Session) -> None:
     `uv run python -m nox -s guard_compose_demo`.
     Fails if the compose demos have fallen out of step with the stack this file
     runs on the host: a process `_LOCAL_SERVICES` starts that `compose/demo.yml`
-    has no service for, or a setting whose default is an address on
-    `localhost` that the containers are not given by service name.
+    has no service for, a setting whose default is an address on `localhost`
+    that the containers are not given by service name, or a process that is not
+    started again, so many times and no more, when it ends of a fault.
 
     The second is the one that cost a walk. On the host every party is
     published on `localhost`, so a default there is right and nothing notices

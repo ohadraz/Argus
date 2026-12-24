@@ -4,9 +4,14 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from typing import Final
 
 from background_loop import once_it_answers
 from postgres import StoreUnavailable
+
+# How long a server waits between two asks, in seconds. One that makes one pass
+# after another has a pause of its own, and waits that.
+BETWEEN_ASKS: Final = 5.0
 
 
 def once_the_database_answers[T](ask: Callable[[], T],

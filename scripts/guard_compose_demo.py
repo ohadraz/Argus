@@ -15,13 +15,20 @@ the container itself. Every such setting has to be said again, by service name,
 under `x-argus-addresses` in `compose/demo.yml`. The read tier's Grafana address
 was not, and every alert-rule read was refused while the stack looked healthy.
 
+And it holds every process to being started again when it ends of a fault, so
+many times and no more (spec §19): a process with no such line stays down after
+its first fault, and one started again without end hides that it never works.
+
 Read as text and syntax trees rather than run: `noxfile.py` would import nox,
 and `docker compose config` would want the `.env` a CI runner does not have.
 """
 import ast
 import re
 import sys
+from collections.abc import Mapping
 from pathlib import Path
+
+from guard_compose_roles import the_services
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 NOXFILE = REPO_ROOT / "noxfile.py"
@@ -35,6 +42,18 @@ LOCAL_SERVICES = "_LOCAL_SERVICES"
 # image's `PROCESS` build argument in compose.
 A_PROCESS_MODULE = re.compile(r"^apps\.(\w+)$")
 A_PROCESS_ARGUMENT = re.compile(r"\bPROCESS:\s*(\w+)")
+
+# What a service says becomes of it when it ends, the policy the services share by
+# an anchor, and the one form of it accepted: after a failure, and so many times.
+A_RESTART = re.compile(r"^    restart:\s*(\S+)\s*$", re.MULTILINE)
+THE_SHARED_RESTART = re.compile(r"^x-restarted:\s*&(\w+)\s+(\S+)\s*$", re.MULTILINE)
+A_CAPPED_RESTART = re.compile(r"^on-failure:[1-9]\d*$")
+
+# The services built from a process's image that nothing starts again, each with
+# why. One that no longer needs its line is refused too.
+LEFT_ENDED: Mapping[str, str] = {
+    "janitor": "runs a script from the write tier's image, and `up` stops where it fails"
+}
 
 # The anchor in `compose/demo.yml` that every Argus container's addresses are
 # set under, and one setting of it: two spaces in, a name, a colon.
@@ -82,6 +101,39 @@ def the_processes_nox_starts(noxfile: Path) -> set[str]:
 def the_processes_compose_starts(demo: str) -> set[str]:
     """Every process an image of `compose/demo.yml` is built for."""
     return set(A_PROCESS_ARGUMENT.findall(demo))
+
+
+def the_services_not_started_again(demo: str, processes: set[str]) -> list[str]:
+    """Each service of `demo` that runs one of `processes` and says nothing capped
+    of being started again, but for those in `LEFT_ENDED` - and each line there that
+    nothing needs any more. Said for a person."""
+    shared = {f"*{name}": policy for name, policy in THE_SHARED_RESTART.findall(demo)}
+    defects = []
+    left_ended = set()
+
+    for name, block in the_services(demo).items():
+        process = A_PROCESS_ARGUMENT.search(block)
+
+        if process is None or process.group(1) not in processes:
+            continue
+
+        said = A_RESTART.search(block)
+        policy = shared.get(said.group(1), said.group(1)) if said else None
+
+        if policy is not None and A_CAPPED_RESTART.match(policy):
+            continue
+
+        if name in LEFT_ENDED:
+            left_ended.add(name)
+            continue
+
+        defects.append(f"service `{name}` runs `{process.group(1)}` and says "
+                       f"{f'`restart: {policy}`' if policy else 'nothing of a restart'}")
+
+    defects.extend(f"`{name}` has a line in LEFT_ENDED that nothing needs any more"
+                   for name in sorted(set(LEFT_ENDED) - left_ended))
+
+    return defects
 
 
 def the_addresses_compose_sets(demo: str) -> set[str]:
@@ -168,9 +220,9 @@ def main() -> None:
     demo = DEMO_SERVICES.read_text(encoding="utf-8")
     compose_label = DEMO_SERVICES.relative_to(REPO_ROOT).as_posix()
 
-    missing_processes = sorted(
-        the_processes_nox_starts(NOXFILE) - the_processes_compose_starts(demo)
-    )
+    started = the_processes_nox_starts(NOXFILE)
+    missing_processes = sorted(started - the_processes_compose_starts(demo))
+    not_started_again = the_services_not_started_again(demo, started)
 
     set_there = the_addresses_compose_sets(demo)
     missing_addresses = sorted(
@@ -197,7 +249,15 @@ def main() -> None:
             file=sys.stderr
         )
 
-    if missing_processes or missing_addresses:
+    if not_started_again:
+        print(
+            f"Every process in {compose_label} is started again when it ends of a fault, so "
+            f"many times and no more (`restart: on-failure:<how many>`):\n"
+            + "\n".join(f"  {defect}" for defect in not_started_again),
+            file=sys.stderr
+        )
+
+    if missing_processes or missing_addresses or not_started_again:
         sys.exit(1)
 
 
