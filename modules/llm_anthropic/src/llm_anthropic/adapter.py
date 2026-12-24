@@ -566,10 +566,10 @@ class AnthropicProvider:
     refused connect or a backoff.
 
     A frozen value, so that two providers built from the same settings are the
-    same provider whatever SDK client each holds - which is how a test reads
-    off a binding which one an agent was given. Its settings are left out of
-    its `repr`, because they carry the key, and a provider printed in a log or
-    a failure would print it.
+    same provider whatever SDK client each holds - which is how a test tells
+    which one a root opened. Its settings are left out of its `repr`, because
+    they carry the key, and a provider printed in a log or a failure would
+    print it.
     """
 
     settings: AnthropicSettings = field(repr=False)

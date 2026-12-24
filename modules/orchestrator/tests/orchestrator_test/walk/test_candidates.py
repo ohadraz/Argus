@@ -90,7 +90,9 @@ def test_the_first_candidate_worth_an_experiment_is_the_one_taken_up() -> None:
             )
         ) \
         .when(
-            lambda: the_next_worth_trying(some_candidates, [], start=0)
+            lambda: the_next_worth_trying(
+                some_candidates, [], start=0, unreachable_platforms=[]
+            )
         ) \
         .then(all_of(
             _the_candidate_taken_up_is(some_best_answer),
@@ -114,7 +116,9 @@ def test_a_candidate_naming_no_cause_is_passed_over() -> None:
             )
         ) \
         .when(
-            lambda: the_next_worth_trying(some_candidates, [], start=0)
+            lambda: the_next_worth_trying(
+                some_candidates, [], start=0, unreachable_platforms=[]
+            )
         ) \
         .then(all_of(
             _the_candidate_taken_up_is(some_candidate_that_named_something),
@@ -145,7 +149,7 @@ def test_an_action_already_taken_disqualifies_the_candidate_that_would_repeat_it
         .when(
             lambda: the_next_worth_trying(some_candidates,
                                           [_an_attempt_to(reverting(SOME_FLAG))],
-                                          start=0)
+                                          start=0, unreachable_platforms=[])
         ) \
         .then(all_of(
             _the_candidate_taken_up_is(some_candidate_blaming_something_else),
@@ -175,7 +179,7 @@ def test_a_restart_already_taken_disqualifies_a_candidate_worded_nothing_like_it
         .when(
             lambda: the_next_worth_trying(some_candidates,
                                           [_an_attempt_to(restarting_the_shop)],
-                                          start=0)
+                                          start=0, unreachable_platforms=[])
         ) \
         .then(_nothing_is_worth_trying())
 
@@ -197,7 +201,8 @@ def test_the_same_subject_done_a_different_way_is_still_worth_trying() -> None:
         ) \
         .when(
             lambda: the_next_worth_trying(
-                some_candidates, [_an_attempt_to(restarting(SOME_SERVICE))], start=0
+                some_candidates, [_an_attempt_to(restarting(SOME_SERVICE))], start=0,
+                unreachable_platforms=[]
             )
         ) \
         .then(_the_candidate_taken_up_is(some_only_candidate))
@@ -217,7 +222,8 @@ def test_an_attempt_on_something_nobody_proposed_disqualifies_nothing() -> None:
             ]
         ) \
         .when(lambda: the_next_worth_trying(
-            some_candidates, [_an_attempt_to(reverting(ANOTHER_FLAG))], start=0
+            some_candidates, [_an_attempt_to(reverting(ANOTHER_FLAG))], start=0,
+            unreachable_platforms=[]
         )) \
         .then(_the_candidate_taken_up_is(some_only_candidate))
 
@@ -234,7 +240,8 @@ def test_a_candidate_nothing_would_be_done_about_is_still_offered() -> None:
     Scenario() \
         .given(some_candidates := [_a_candidate_answered_by(some_only_candidate, None)]) \
         .when(lambda: the_next_worth_trying(
-            some_candidates, [_an_attempt_to(reverting(SOME_FLAG))], start=0
+            some_candidates, [_an_attempt_to(reverting(SOME_FLAG))], start=0,
+            unreachable_platforms=[]
         )) \
         .then(_the_candidate_taken_up_is(some_only_candidate))
 
@@ -251,7 +258,9 @@ def test_a_doubtful_candidate_is_worth_an_experiment_like_any_other() -> None:
 
     Scenario() \
         .given(some_candidates := _answered_by_a_flag_each([some_doubtful_candidate])) \
-        .when(lambda: the_next_worth_trying(some_candidates, [], start=0)) \
+        .when(lambda: the_next_worth_trying(
+            some_candidates, [], start=0, unreachable_platforms=[]
+        )) \
         .then(_the_candidate_taken_up_is(some_doubtful_candidate))
 
 
@@ -271,7 +280,9 @@ def test_what_the_walk_has_already_passed_is_not_reconsidered() -> None:
             )
         ) \
         .when(
-            lambda: the_next_worth_trying(some_candidates, [], start=1)
+            lambda: the_next_worth_trying(
+                some_candidates, [], start=1, unreachable_platforms=[]
+            )
         ) \
         .then(all_of(
             _the_candidate_taken_up_is(some_determined_candidate_after_it),
@@ -299,7 +310,8 @@ def test_a_list_with_nothing_left_on_it_is_spent() -> None:
             ]
         ) \
         .when(lambda: the_next_worth_trying(
-            every_candidate_tried, [_an_attempt_to(reverting(SOME_FLAG))], start=0
+            every_candidate_tried, [_an_attempt_to(reverting(SOME_FLAG))], start=0,
+            unreachable_platforms=[]
         )) \
         .then(_nothing_is_worth_trying())
 
@@ -432,7 +444,9 @@ def test_a_walk_past_the_end_of_the_list_is_spent() -> None:
                 [a_determined_hypothesis(some_incident_id)]
             )
         ) \
-        .when(lambda: the_next_worth_trying(some_candidates, [], start=1)) \
+        .when(lambda: the_next_worth_trying(
+            some_candidates, [], start=1, unreachable_platforms=[]
+        )) \
         .then(_nothing_is_worth_trying())
 
 
@@ -566,7 +580,8 @@ def test_the_circumstances_carry_the_alerts_addresses_beside_the_rounds_historie
             )
         ) \
         .when(lambda: the_circumstances(
-            an_alert_naming_entries, some_flag_changes, some_deployments, None
+            an_alert_naming_entries, some_flag_changes, some_deployments, None,
+            deployment_changes={}, onset=None
         )) \
         .then(_the_circumstances_carry(
             service=SOME_SERVICE,
@@ -586,7 +601,9 @@ def test_a_history_nobody_could_read_leaves_no_circumstances() -> None:
             dont_care_alert := Alert(service=SOME_SERVICE,
                                      alert_name=DONT_CARE_ALERT_NAME)
         ) \
-        .when(lambda: the_circumstances(dont_care_alert, None, [a_deployment()], None)) \
+        .when(lambda: the_circumstances(
+            dont_care_alert, None, [a_deployment()], None, deployment_changes={}, onset=None
+        )) \
         .then(_there_are_no_circumstances())
 
 
@@ -601,7 +618,9 @@ def test_an_alert_naming_no_entries_and_an_unread_platform_carry_neither() -> No
             an_alert_naming_no_entries := Alert(service=SOME_SERVICE,
                                                 alert_name=DONT_CARE_ALERT_NAME)
         ) \
-        .when(lambda: the_circumstances(an_alert_naming_no_entries, [], None, None)) \
+        .when(lambda: the_circumstances(
+            an_alert_naming_no_entries, [], None, None, deployment_changes={}, onset=None
+        )) \
         .then(_the_circumstances_carry(
             service=SOME_SERVICE,
             flag_changes=[],
@@ -624,7 +643,9 @@ def test_the_circumstances_carry_the_placement_the_round_recorded() -> None:
             Alert(service=SOME_SERVICE, alert_name=DONT_CARE_ALERT_NAME),
             [],
             None,
-            the_placement_recorded
+            the_placement_recorded,
+            deployment_changes={},
+            onset=None
         )) \
         .then(_the_circumstances_hold_the_placement(the_placement_recorded))
 
@@ -664,7 +685,9 @@ def test_a_placement_nobody_could_read_is_carried_as_none() -> None:
             dont_care_alert := Alert(service=SOME_SERVICE,
                                      alert_name=DONT_CARE_ALERT_NAME)
         ) \
-        .when(lambda: the_circumstances(dont_care_alert, [], None, None)) \
+        .when(lambda: the_circumstances(
+            dont_care_alert, [], None, None, deployment_changes={}, onset=None
+        )) \
         .then(_the_circumstances_hold_the_placement(None))
 
 

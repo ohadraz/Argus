@@ -140,7 +140,10 @@ def codefix_node(state: IncidentState,
             proposal=None,
             action="no code-level fix was proposed",
             detail=str(error),
-            lead_in="the agent did not finish looking"
+            lead_in="the agent did not finish looking",
+            read=None,
+            unproposed=False,
+            branch_written=None
         )
     except FixDeclined:
         # Above the broad clause for the same reason as the one above it,
@@ -158,7 +161,10 @@ def codefix_node(state: IncidentState,
             proposal=None,
             action="no code-level fix was proposed",
             detail="",
-            lead_in="the model declined to write one"
+            lead_in="the model declined to write one",
+            read=None,
+            unproposed=False,
+            branch_written=None
         )
     except FixNotProposed as error:
         # A fix the model wrote that the repository would not take a proposal
@@ -209,7 +215,10 @@ def codefix_node(state: IncidentState,
             proposal=None,
             action="no code-level fix could be proposed",
             detail=said_in_its_words(error),
-            lead_in="the fix could not be proposed"
+            lead_in="the fix could not be proposed",
+            read=None,
+            unproposed=False,
+            branch_written=None
         )
 
     if proposed.needs_code_outside:
@@ -223,7 +232,10 @@ def codefix_node(state: IncidentState,
             action="a code-level fix was written and not kept",
             detail="the fix Code-Fix wrote helps only once code outside the repository "
                    "changes as well",
-            read=proposed
+            lead_in=None,
+            read=proposed,
+            unproposed=False,
+            branch_written=None
         )
 
     if proposed.pull_request is None:
@@ -237,7 +249,10 @@ def codefix_node(state: IncidentState,
             proposal=None,
             action="no code-level fix found",
             detail="no code-level fix found",
-            read=proposed
+            lead_in=None,
+            read=proposed,
+            unproposed=False,
+            branch_written=None
         )
 
     return _said(
@@ -247,7 +262,10 @@ def codefix_node(state: IncidentState,
         proposal=proposed.pull_request,
         action="a code-level fix was proposed",
         detail=f"a draft pull request is open at {proposed.pull_request.url}",
-        read=proposed
+        lead_in=None,
+        read=proposed,
+        unproposed=False,
+        branch_written=None
     )
 
 
@@ -286,10 +304,10 @@ def _said(narrator: Narrator,
           proposal: OpenedPullRequest | None,
           action: str,
           detail: str,
-          lead_in: str | None = None,
-          read: ProposedFix | None = None,
-          unproposed: bool = False,
-          branch_written: str | None = None) -> StateDelta:
+          lead_in: str | None,
+          read: ProposedFix | None,
+          unproposed: bool,
+          branch_written: str | None) -> StateDelta:
     """The one account of this step, published and handed up in one place -
     with what Code-Fix answered, where it answered at all: what it said of the
     code, the branch it read, and whether that held what ran. Taken off the

@@ -68,11 +68,6 @@ def discarding_the_interrupted_step(step: str,
     return run
 
 
-def discards_nothing(dont_care_state: IncidentState, /) -> None:
-    """The discard a node with nothing to take back is handed: every case
-    about something else."""
-
-
 def discarding_first[R](discard: Discard,
                         node: Callable[[IncidentState], R]) -> Callable[[IncidentState], R]:
     """`node`, run after `discard` - for a node not wrapped in `with_status`,

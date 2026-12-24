@@ -24,13 +24,14 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime
-from unittest.mock import MagicMock
+from typing import TypedDict, Unpack
+from unittest.mock import MagicMock, create_autospec
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
 from core.models import Alert, IncidentStatus
 from evidence_contract import FlagChange, Ownership, ServiceDependency
-from incident_events import ActionRecommended, ActionRefused, IncidentEvent
+from incident_events import ActionRecommended, ActionRefused, IncidentEvent, Publisher
 from investigation_contract import FailureMode, Hypothesis
 from mitigation.autonomy import admit
 from mitigation_contract import (
@@ -74,7 +75,7 @@ from orchestrator_test.framework.builders import (
 
 DONT_CARE_FLAG = "dont-care-flag"
 DONT_CARE_SERVICE = "dont-care-service"
-# How many attempts a subject is allowed. Irrelevant to the tests that name it:
+# How many attempts a subject is allowed where a case is about something else:
 # none of those incidents has tried anything yet, so no cap above zero can bind.
 DONT_CARE_ATTEMPT_CAP = 1
 
@@ -92,7 +93,7 @@ def test_the_gate_lets_an_action_of_a_kind_it_can_put_back_through(
         .when(lambda: tier_gate_node(a_gated_incident,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
-                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP)) \
+                                     **_gated_with())) \
         .then(all_of(_the_gate_changed_nothing(),
                      _no_outcome_was_recorded(record_outcome)))
 
@@ -117,8 +118,7 @@ def test_the_gate_rejects_an_action_of_a_kind_argus_may_not_take(
         .when(lambda: tier_gate_node(a_gated_incident,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_not_take(),
-                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP,
-                                     publisher=published.append)) \
+                                     **_gated_with(publisher=published.append))) \
         .then(all_of(_the_action_was_cleared(),
                      _nothing_was_narrated(),
                      _the_refusal_was_published(Refusal.NOT_A_GENERIC_MITIGATION,
@@ -141,7 +141,7 @@ def test_an_action_the_gate_refused_is_logged_with_why(
         .when(lambda: tier_gate_node(a_gated_incident,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_not_take(),
-                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP)) \
+                                     **_gated_with())) \
         .then(
             one_record_was_logged(caplog, "orchestrator.walk.gating", logging.INFO,
                                   "action refused",
@@ -165,8 +165,7 @@ def test_the_gate_rejects_an_incident_with_no_proposed_action(
         .when(lambda: tier_gate_node(a_gated_incident,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
-                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP,
-                                     publisher=published.append)) \
+                                     **_gated_with(publisher=published.append))) \
         .then(all_of(_the_action_was_cleared(),
                      _nothing_was_narrated(),
                      _the_refusal_was_published(Refusal.NO_MITIGATION_PROPOSED,
@@ -191,7 +190,7 @@ def test_a_candidate_the_gate_refused_is_recorded_as_never_having_been_tried(
         .when(lambda: tier_gate_node(a_gated_incident,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_not_take(),
-                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP)) \
+                                     **_gated_with())) \
         .then(_the_candidate_was_recorded_as_untried(
             some_candidate,
             why_it_was_refused(Refusal.NOT_A_GENERIC_MITIGATION),
@@ -283,8 +282,8 @@ def test_a_mitigation_already_tried_on_this_subject_as_often_as_allowed_is_refus
         .when(lambda: tier_gate_node(an_incident_that_already_restarted_it,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
-                                     attempts_per_subject=1,
-                                     publisher=published.append)) \
+                                     **_gated_with(attempts_per_subject=1,
+                                                   publisher=published.append))) \
         .then(all_of(_the_action_was_cleared(),
                      _nothing_was_narrated(),
                      _the_refusal_was_published(Refusal.ALREADY_TRIED_ENOUGH,
@@ -310,7 +309,7 @@ def test_an_allowance_of_two_lets_the_second_attempt_through(
         .when(lambda: tier_gate_node(an_incident_that_already_restarted_it,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
-                                     attempts_per_subject=2)) \
+                                     **_gated_with(attempts_per_subject=2))) \
         .then(all_of(_the_gate_changed_nothing(),
                      _no_outcome_was_recorded(record_outcome)))
 
@@ -335,7 +334,7 @@ def test_restarting_one_service_does_not_spend_another_services_allowance(
         .when(lambda: tier_gate_node(an_incident_that_restarted_something_else,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
-                                     attempts_per_subject=1)) \
+                                     **_gated_with(attempts_per_subject=1))) \
         .then(all_of(_the_gate_changed_nothing(),
                      _no_outcome_was_recorded(record_outcome)))
 
@@ -361,7 +360,7 @@ def test_a_mitigation_of_another_kind_on_the_same_subject_does_not_spend_it(
         .when(lambda: tier_gate_node(an_incident_that_already_moved_a_flag,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
-                                     attempts_per_subject=1)) \
+                                     **_gated_with(attempts_per_subject=1))) \
         .then(all_of(_the_gate_changed_nothing(),
                      _no_outcome_was_recorded(record_outcome)))
 
@@ -387,7 +386,7 @@ def test_a_candidate_refused_for_having_been_tried_enough_says_so_in_its_row(
         .when(lambda: tier_gate_node(an_incident_that_already_restarted_it,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
-                                     attempts_per_subject=1)) \
+                                     **_gated_with(attempts_per_subject=1))) \
         .then(_the_candidate_was_recorded_as_untried(
             some_candidate,
             why_it_was_refused(Refusal.ALREADY_TRIED_ENOUGH),
@@ -422,8 +421,7 @@ def test_a_mode_argus_takes_nothing_for_is_refused_for_its_own_reason(
         .when(lambda: tier_gate_node(a_gated_incident,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
-                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP,
-                                     publisher=published.append)) \
+                                     **_gated_with(publisher=published.append))) \
         .then(all_of(_the_action_was_cleared(),
                      _the_refusal_was_published(refusal, published)))
 
@@ -458,7 +456,7 @@ def test_a_mode_argus_takes_nothing_for_ends_the_mitigation_phase(
         .when(lambda: tier_gate_node(a_gated_incident,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
-                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP)) \
+                                     **_gated_with())) \
         .then(all_of(_it_was_recorded_that_the_mode_has_no_mitigation(),
                      _the_end_of_mitigation_was_narrated(refusal)))
 
@@ -478,8 +476,7 @@ def test_a_cause_nobody_could_act_on_is_still_refused_as_unproposed(
         .when(lambda: tier_gate_node(a_gated_incident,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
-                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP,
-                                     publisher=published.append)) \
+                                     **_gated_with(publisher=published.append))) \
         .then(_the_refusal_was_published(Refusal.NO_MITIGATION_PROPOSED, published))
 
 
@@ -503,8 +500,7 @@ def test_a_candidate_naming_a_flag_the_provider_never_recorded_is_left_to_a_pers
         .when(lambda: tier_gate_node(a_gated_incident,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
-                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP,
-                                     publisher=published.append)) \
+                                     **_gated_with(publisher=published.append))) \
         .then(all_of(
             _the_refusal_was_published(Refusal.NAMED_CHANGE_NOT_RECORDED, published),
             _the_candidate_was_recorded_as_untried(
@@ -538,7 +534,7 @@ def test_the_candidate_row_says_why_argus_takes_nothing_for_this_kind_of_failure
         .when(lambda: tier_gate_node(a_gated_incident,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
-                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP)) \
+                                     **_gated_with())) \
         .then(_the_candidate_was_recorded_as_untried(some_candidate,
                                                      why_it_was_refused(refusal),
                                                      record_outcome))
@@ -561,8 +557,7 @@ def test_a_candidate_that_named_no_mode_is_refused_as_unproposed(
         .when(lambda: tier_gate_node(a_gated_incident,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
-                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP,
-                                     publisher=published.append)) \
+                                     **_gated_with(publisher=published.append))) \
         .then(_the_refusal_was_published(Refusal.NO_MITIGATION_PROPOSED, published))
 
 
@@ -586,8 +581,7 @@ def test_an_action_addressed_outside_the_estate_is_refused(
         .when(lambda: tier_gate_node(an_incident_aimed_elsewhere,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
-                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP,
-                                     publisher=published.append)) \
+                                     **_gated_with(publisher=published.append))) \
         .then(all_of(_the_action_was_cleared(),
                      _nothing_was_narrated(),
                      _the_refusal_was_published(
@@ -612,7 +606,7 @@ def test_a_restart_of_a_dependency_the_register_calls_ours_is_let_through(
         .when(lambda: tier_gate_node(an_incident_blaming_a_dependency,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
-                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP)) \
+                                     **_gated_with())) \
         .then(all_of(_the_gate_changed_nothing(),
                      _no_outcome_was_recorded(record_outcome)))
 
@@ -643,8 +637,7 @@ def test_an_action_nothing_could_confirm_is_refused(
         .when(lambda: tier_gate_node(an_incident_no_series_carries,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
-                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP,
-                                     publisher=published.append)) \
+                                     **_gated_with(publisher=published.append))) \
         .then(all_of(_the_action_was_cleared(),
                      _the_recommendation_was_narrated(Refusal.NOTHING_COULD_CONFIRM_IT),
                      _the_refusal_was_published(
@@ -673,8 +666,7 @@ def test_a_refusal_and_its_recommendation_say_the_number_of_the_candidate_they_a
         .when(lambda: tier_gate_node(an_incident_no_series_carries,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
-                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP,
-                                     publisher=published.append)) \
+                                     **_gated_with(publisher=published.append))) \
         .then(
             _what_was_published_was_for_candidate(3, published)
         )
@@ -696,7 +688,7 @@ def test_an_action_on_an_incident_its_own_series_measured_is_let_through(
         .when(lambda: tier_gate_node(an_ordinary_incident,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
-                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP)) \
+                                     **_gated_with())) \
         .then(all_of(_the_gate_changed_nothing(),
                      _no_outcome_was_recorded(record_outcome)))
 
@@ -731,7 +723,7 @@ def test_an_action_that_answers_for_itself_is_let_through_on_a_stated_onset(
         .when(lambda: tier_gate_node(an_incident_no_series_carries,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
-                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP)) \
+                                     **_gated_with())) \
         .then(all_of(_the_gate_changed_nothing(),
                      _no_outcome_was_recorded(record_outcome)))
 
@@ -761,7 +753,7 @@ def test_an_action_on_an_incident_nobody_could_read_is_let_through(
         .when(lambda: tier_gate_node(an_incident_nobody_could_read,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
-                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP)) \
+                                     **_gated_with())) \
         .then(all_of(_the_gate_changed_nothing(),
                      _no_outcome_was_recorded(record_outcome)))
 
@@ -785,7 +777,7 @@ def test_an_action_nothing_could_confirm_is_kept_as_the_recommendation(
         .when(lambda: tier_gate_node(an_incident_no_series_carries,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
-                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP)) \
+                                     **_gated_with())) \
         .then(all_of(_the_action_was_cleared(),
                      _it_was_kept_as_the_recommendation(some_action)))
 
@@ -806,7 +798,7 @@ def test_an_action_argus_may_not_take_is_not_recommended_to_anybody(
         .when(lambda: tier_gate_node(an_incident_proposing_the_unauthorised,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_not_take(),
-                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP)) \
+                                     **_gated_with())) \
         .then(all_of(_the_action_was_cleared(),
                      _nothing_was_recommended()))
 
@@ -830,7 +822,7 @@ def test_a_candidate_refused_for_where_it_was_aimed_says_so_in_its_row(
         .when(lambda: tier_gate_node(an_incident_aimed_elsewhere,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
-                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP)) \
+                                     **_gated_with())) \
         .then(_the_candidate_was_recorded_as_untried(
             some_candidate,
             why_it_was_refused(Refusal.OUTSIDE_WHAT_ARGUS_MAY_TOUCH),
@@ -856,8 +848,7 @@ def test_the_recommendation_is_published_beside_the_refusal(
         .when(lambda: tier_gate_node(an_incident_no_series_carries,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
-                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP,
-                                     publisher=published.append)) \
+                                     **_gated_with(publisher=published.append))) \
         .then(all_of(
             _the_refusal_was_published(Refusal.NOTHING_COULD_CONFIRM_IT, published),
             _the_recommendation_was_published(DONT_CARE_FLAG, published)))
@@ -881,8 +872,7 @@ def test_a_refusal_about_the_action_itself_recommends_nothing_to_anybody(
         .when(lambda: tier_gate_node(an_incident_proposing_the_unauthorised,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_not_take(),
-                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP,
-                                     publisher=published.append)) \
+                                     **_gated_with(publisher=published.append))) \
         .then(_nothing_was_published_recommending_anything(published))
 
 
@@ -916,8 +906,7 @@ def test_a_failure_in_somebody_elses_service_names_whoever_the_register_says_run
         .when(lambda: tier_gate_node(a_gated_incident,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
-                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP,
-                                     publisher=published.append)) \
+                                     **_gated_with(publisher=published.append))) \
         .then(all_of(
             _the_refusal_named_whose_service_it_is(some_provider, published),
             _it_was_recorded_whose_fault_it_was(some_candidate)
@@ -943,8 +932,7 @@ def test_a_failure_blamed_on_one_of_our_own_services_names_no_other_company(
         .when(lambda: tier_gate_node(a_gated_incident,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
-                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP,
-                                     publisher=published.append)) \
+                                     **_gated_with(publisher=published.append))) \
         .then(_the_refusal_named_whose_service_it_is(None, published))
 
 
@@ -966,12 +954,37 @@ def test_a_failure_in_a_service_the_register_does_not_list_is_still_not_fixed_he
         .when(lambda: tier_gate_node(a_gated_incident,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
-                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP,
-                                     publisher=published.append)) \
+                                     **_gated_with(publisher=published.append))) \
         .then(all_of(
             _the_refusal_named_whose_service_it_is(None, published),
             _it_was_recorded_whose_fault_it_was(some_candidate)
         ))
+
+
+class _GatedWith(TypedDict):
+    """What the gate is asked with, beside the incident, the policy it answers by
+    and where an outcome is written down."""
+
+    attempts_per_subject: int
+    publisher: Publisher
+
+
+class _Instead(TypedDict, total=False):
+    """Any of `_GatedWith`, named by a case that asks the gate with it instead."""
+
+    attempts_per_subject: int
+    publisher: Publisher
+
+
+def _gated_with(**instead: Unpack[_Instead]) -> _GatedWith:
+    """What the gate is asked with, as a case about something else needs it: a cap
+    its incident is below, and a publisher nobody reads. A case names what it asks
+    with instead."""
+    built = _GatedWith(attempts_per_subject=DONT_CARE_ATTEMPT_CAP,
+                       publisher=create_autospec(Publisher, instance=True))
+    built.update(instead)
+
+    return built
 
 
 def _a_mitigating_incident(proposing: Action | None = None,

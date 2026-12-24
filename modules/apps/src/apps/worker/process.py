@@ -7,7 +7,6 @@ hands the loop the walk and the unwind built over them.
 
 from __future__ import annotations
 
-from functools import partial
 from typing import Final
 
 from core import Holding, TelemetrySettings, the_clock
@@ -110,30 +109,41 @@ def main() -> None:
                     settings=settings, vendors=vendors, models=models)
         )
 
+        # What the unwind is handed, built once for the process as the graph is
+        # and not for each incident it puts back.
+        #
+        # The same binding the walk uses. A withdrawal puts back every change an
+        # incident made, which is every kind of change it could have made - so an
+        # undo assembled here from a subset of the walk's collaborators would fail
+        # on whichever kind this copy had not heard about.
+        undo = an_undo_over(write)
+        taken_actions_of = taken_actions_from(connections)
+        record_undone = undone_recorded_through(connections)
+        # Where each put-back's receipts go, through the fenced pool as the walk's
+        # own do (spec §4 principle 6).
+        recorder = calls_into(connections)
+
+        # Each a lambda rather than a `partial`: mypy checks the call a lambda
+        # makes, and says nothing of a `partial` that leaves an argument out.
         work_forever(
             connections,
-            walk=partial(run_incident,
-                         connections=connections,
-                         graph_of=graph_of,
-                         max_rounds=settings.investigation.investigation_max_rounds,
-                         max_candidates=settings.investigation.investigation_max_candidates),
-            unwind=partial(unwind_incident,
-                           # The same binding the walk uses. A withdrawal puts
-                           # back every change an incident made, which is every
-                           # kind of change it could have made - so an undo
-                           # assembled here from a subset of the walk's
-                           # collaborators would fail on whichever kind this
-                           # copy had not heard about.
-                           undo=an_undo_over(write),
-                           taken_actions_of=taken_actions_from(connections),
-                           record_undone=undone_recorded_through(connections),
-                           # The holding the write client reads, so each
-                           # put-back is marked with the action it puts back.
-                           acting_for=holding.acting_for,
-                           # Where each put-back's receipts go, through the
-                           # fenced pool as the walk's own do (spec §4
-                           # principle 6).
-                           recorder=calls_into(connections)),
+            walk=lambda incident_id: run_incident(
+                incident_id,
+                connections=connections,
+                graph_of=graph_of,
+                max_rounds=settings.investigation.investigation_max_rounds,
+                max_candidates=settings.investigation.investigation_max_candidates
+            ),
+            unwind=lambda incident_id: unwind_incident(
+                incident_id,
+                undo=undo,
+                taken_actions_of=taken_actions_of,
+                record_undone=record_undone,
+                # The holding the write client reads, so each put-back is marked
+                # with the action it puts back.
+                acting_for=holding.acting_for,
+                recorder=recorder
+            ),
             ended_by_a_person=ended_by_a_person_via(connections),
             holding=holding,
             settings=RunSettings()

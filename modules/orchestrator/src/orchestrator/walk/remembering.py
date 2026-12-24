@@ -24,7 +24,7 @@ from __future__ import annotations
 import logging
 
 from core import said_in_its_words
-from incident_events import IncidentRemembered, Publisher, RememberingFailed, nobody, publish
+from incident_events import IncidentRemembered, Publisher, RememberingFailed, publish
 from incident_memory import a_memory_of, what_it_looked_like
 
 from orchestrator.walk.deltas import StateDelta
@@ -37,7 +37,7 @@ logger = logging.getLogger(__name__)
 def remembering_node(state: IncidentState,
                      actions_taken: ActionsTaken,
                      remember: RememberIncident,
-                     publisher: Publisher = nobody) -> StateDelta:
+                     publisher: Publisher) -> StateDelta:
     """Files what was tried on this incident for long-term memory (spec §11.2).
 
     What is filed is the actions Argus took and what each one turned out to be

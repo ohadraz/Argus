@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import logging
 from argparse import ArgumentParser
-from functools import partial
 from typing import Final
 
 from code_host.github import GitHubReads, GitHubReadSettings
@@ -113,11 +112,15 @@ def main(argv: list[str] | None = None) -> None:
                 open between them is one the pool cannot give to anybody else
                 while this process sleeps.
                 """
+                built_with = index_settings.recipe(service_source_paths)
+
                 with pool.connection() as work:
                     return catch_up(
                         deployed_branch=repository_settings.deployed_branch,
-                        recorded=partial(get, work, repository,
-                                         index_settings.recipe(service_source_paths)),
+                        # A lambda rather than a `partial`: mypy checks the call a
+                        # lambda makes, and says nothing of a `partial` that leaves
+                        # an argument out.
+                        recorded=lambda: get(work, repository=repository, built_with=built_with),
                         head_of=code.head_of,
                         changed_between=code.paths_changed_between,
                         index=lambda sha, paths: index_repository(

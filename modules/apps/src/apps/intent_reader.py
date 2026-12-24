@@ -9,7 +9,6 @@ platform it asks about people, and starts the loop.
 from __future__ import annotations
 
 import logging
-from functools import partial
 from typing import Final
 
 from agent_runtime import ModelPolicy, build_llm_client
@@ -44,12 +43,17 @@ def the_models_for(settings: IntentSettings,
     the top, as every adapter a root builds is: nothing imports a root, so the
     SDK it loads is loaded for this process alone.
     """
-    return (partial(build_llm_client, provider,
-                    policy=ModelPolicy(model=provider.settings.classifying_model,
-                                       effort=settings.classifying_effort)),
-            partial(build_llm_client, provider,
-                    policy=answering_policy(provider.settings.answering_model,
-                                            settings.answering_effort)))
+    # Built here, once, and not inside what builds a client under it: a policy
+    # its own rules refuse is refused as the process starts, never at a message.
+    classifying = ModelPolicy(model=provider.settings.classifying_model,
+                              effort=settings.classifying_effort)
+    answering = answering_policy(provider.settings.answering_model,
+                                 settings.answering_effort)
+
+    # Each a lambda rather than a `partial`: mypy checks the call a lambda
+    # makes, and says nothing of a `partial` that leaves an argument out.
+    return (lambda replay: build_llm_client(provider, replay, classifying),
+            lambda replay: build_llm_client(provider, replay, answering))
 
 
 def main() -> None:

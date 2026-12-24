@@ -21,11 +21,11 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import timedelta
-from functools import partial
 from typing import Protocol
 
 from agent_runtime import (
     DEFAULT_MAX_OUTPUT_TOKENS,
+    LLMClient,
     ModelProvider,
     build_llm_client,
     conversations_through,
@@ -34,7 +34,7 @@ from anomaly import AnomalySettings, AnomalyThresholds
 from codefix_agent import FixSettings, explanation_judge_over, fixes_over
 from core import DeclaredSettings, Holding
 from core.embedding import collection_for
-from core.replay import Recorder
+from core.replay import Recorder, Replay
 from core.vector_store import VectorSearch
 from embedding_fastembed import an_embedder
 from evidence_contract import EvidenceWindows
@@ -346,6 +346,10 @@ def against(connections: Connections,
     history to admin credentials alone (spec §12.1). A method looked up on the
     wrong tier is not there, which the type checker says before anything runs.
 
+    What takes more than its caller asks with is bound by a lambda rather than a
+    `partial`: the type checker holds a lambda to every argument the call needs,
+    and says nothing of a `partial` missing one.
+
     What more than one of the five records is bound to is built here, once, and
     handed to the builder of each that takes it, so that one object stays one
     object however many bindings hold it. What one of them alone is bound to,
@@ -450,13 +454,13 @@ def _the_investigation(read: ReadTier,
         # Investigator, bound to the configuration this deployment holds: how
         # far back to look is read once, here, rather than every time the
         # question is asked.
-        fetch_flag_changes=partial(
-            fetch_recent_flag_changes, mitigation, write.get_recent_flag_changes
+        fetch_flag_changes=lambda *, onset, replay: fetch_recent_flag_changes(
+            mitigation, write.get_recent_flag_changes, onset=onset, replay=replay
         ),
         # The other change a service has, over the same lookback and read over
         # the read tier the Investigator's change channel uses.
-        fetch_deployments=partial(
-            fetch_recent_deployments, mitigation, read.get_change_events
+        fetch_deployments=lambda *, service, onset, replay: fetch_recent_deployments(
+            mitigation, read.get_change_events, service, onset=onset, replay=replay
         ),
         recall_similar=_recalling(memory, store),
         record_weighing=records.weighing
@@ -488,8 +492,7 @@ def _the_mitigation(connections: Connections,
         # choosing rather than a choice: until the change is in force the minutes
         # describe the code it was meant to replace, and a verdict read off them
         # is a verdict about the wrong deployment. Over the read tier, since it
-        # is a read. A lambda, because the type checker holds one to every
-        # argument the call needs and says nothing of a `partial` missing one.
+        # is a read.
         arrivals=lambda action, /, *, replay: arrival_of(
             action, rollouts=read.get_rollout_progress, replay=replay
         ),
@@ -589,26 +592,32 @@ def _the_closing(connections: Connections,
     # question is a fact about the deployment, and the only thing that differs
     # between two incidents is which incident is being written up.
     sources = the_sources_for(settings, vendors, connections, read, thresholds)
-    # The grounding judge both writers are read by, at the judges' model and
-    # its own provider.
-    judging = partial(build_llm_client,
-                      models.grounding_judge,
-                      policy=judge_policy(vendors.model_settings.judge_model,
-                                          settings.postmortem.judge_effort))
+    # Each policy built here, once, and not inside what builds a client under it:
+    # one its own rules refuse is refused as the process starts, never in the
+    # middle of an incident.
+    judged_under = judge_policy(vendors.model_settings.judge_model,
+                                settings.postmortem.judge_effort)
+    # The postmortem's own model and effort, handed over here because this is
+    # where an agent is assembled. It is the cheapest of the three to serve and
+    # the clearest candidate for a lower effort: one piece of prose, every figure
+    # already measured, and no tools to explore with. The brief is the agent's,
+    # and arrives inside the policy it hands out.
+    postmortem_written_under = postmortem_policy(vendors.model_settings.postmortem_model,
+                                                 settings.postmortem.postmortem_effort)
+    # The postmortem's model and effort - one short paragraph, every figure
+    # already worded - under no brief of the postmortem's.
+    synopsis_written_under = synopsis_policy(vendors.model_settings.postmortem_model,
+                                             settings.postmortem.postmortem_effort)
+
+    def judging(replay: Replay) -> LLMClient:
+        """The grounding judge both writers are read by, at the judges' model and
+        its own provider."""
+        return build_llm_client(models.grounding_judge, replay, judged_under)
+
     postmortem_writer = PostmortemWriter(
         history=history,
         sources=sources,
-        # The postmortem's own model and effort, handed over here because this
-        # is where an agent is assembled. It is the cheapest of the three to
-        # serve and the clearest candidate for a lower effort: one piece of
-        # prose, every figure already measured, and no tools to explore with.
-        # The brief is the agent's, and arrives inside the policy it hands out.
-        client_for=partial(
-            build_llm_client,
-            models.agents,
-            policy=postmortem_policy(vendors.model_settings.postmortem_model,
-                                     settings.postmortem.postmortem_effort)
-        ),
+        client_for=lambda replay: build_llm_client(models.agents, replay, postmortem_written_under),
         judge_for=judging,
         recorder=recorder,
         # Asked of the claim held, as `acting_for` is: on a run's last try a
@@ -618,23 +627,17 @@ def _the_closing(connections: Connections,
         # The relay is a process of its own: an incident over within seconds is
         # read before it says the first line, unless this waits.
         told_first=waiting_to_have_told(
-            partial(has_passed, connections, CHAT_RELAY),
+            lambda incident_id: has_passed(connections, CHAT_RELAY, incident_id),
             settings.postmortem.postmortem_waits_for_the_relay_seconds
         )
     )
-    # The postmortem's model and effort - one short paragraph, every figure
-    # already worded - under no brief of the postmortem's.
     synopsis_writer = SynopsisWriter(
         incidents=history,
         money=sources.money,
-        client_for=partial(
-            build_llm_client,
-            models.agents,
-            policy=synopsis_policy(vendors.model_settings.postmortem_model,
-                                   settings.postmortem.postmortem_effort)
-        ),
+        client_for=lambda replay: build_llm_client(models.agents, replay, synopsis_written_under),
         judge_for=judging,
-        address_of=partial(_the_page_of, settings.address.argus_base_url),
+        address_of=lambda incident_id: _the_page_of(settings.address.argus_base_url,
+                                                    incident_id),
         recorder=recorder,
         # As the postmortem's: on a run's last try only.
         last_try=holding.on_its_last_try

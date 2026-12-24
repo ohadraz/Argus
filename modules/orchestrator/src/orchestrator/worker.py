@@ -182,8 +182,8 @@ def take_one_run(work: UnitOfWork,
                  ended_by_a_person: EndedByAPerson,
                  connections: Connections,
                  tracer: Tracer | None = None,
-                 holding: Holding | None = None,
                  *,
+                 holding: Holding,
                  trying_again: TryingAgain) -> bool:
     """Takes one run if there is one, walks it, and says whether it found any.
 
@@ -256,8 +256,8 @@ def take_one_run(work: UnitOfWork,
     own connection is fenced with it until the run is settled. A store that
     refuses a write because the run was taken back meanwhile raises `RunLost`,
     wherever the write was made, and it is answered here and nowhere else - with
-    nothing written after it. `holding` is the process's own where the walk's
-    connections are fenced by it, and nobody's otherwise.
+    nothing written after it. `holding` is the one the walk's connections are
+    fenced by: any other fences nothing the walk writes.
     """
     claimed = run_queue_on(work).claim(claimed_by, lease)
     # At once, and whether or not there was a run to take: a claim nobody else
@@ -270,7 +270,6 @@ def take_one_run(work: UnitOfWork,
         return False
 
     held = Fence(run_id=claimed.id, epoch=claimed.epoch)
-    held_by = holding if holding is not None else Holding()
     # Asked once, of the one rule: the walk is told it, so that what it writes
     # on its last try has no later one to wait for, and a failure a later try
     # may get past is requeued on any other.
@@ -286,7 +285,7 @@ def take_one_run(work: UnitOfWork,
                                    kept if kept is not None else NO_TRACE_CONTEXT,
                                    RUN_SPAN, tracer=tracer) as span,
         _the_run_in_the_baggage(claimed.id),
-        held_by.of(held, last_try=last_try),
+        holding.of(held, last_try=last_try),
         _fenced(work, held)
     ):
         span.set_attribute(ARGUS_RUN_ID, claimed.id)

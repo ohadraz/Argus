@@ -6,10 +6,6 @@ from functools import partial
 from typing import Any, Final
 
 from core.models import IncidentStatus
-
-# `records_nothing` is aliased because `events` and `replay` each call their
-# no-op sink `nobody`, correctly and for the same reason - and this module
-# holds both.
 from incident_events import Actor
 from incident_record import wanted_until_a_person_ends_it
 from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -141,7 +137,9 @@ def _the_steps(graph: StateGraph[IncidentState], collaborators: Collaborators) -
 
     The records are taken apart here, so a node is handed the collaborators it
     names and never the record they came in: the gate judges an action, and
-    holds nothing it could perform one with.
+    holds nothing it could perform one with. By a lambda rather than a
+    `partial`: mypy checks the call a lambda makes, and says nothing of a
+    `partial` handed on without all the node needs.
 
     Every node but remembering and the synopsis is wrapped so the status its
     work implies is derived, written and published in one place. The actor is
@@ -174,6 +172,7 @@ def _the_steps(graph: StateGraph[IncidentState], collaborators: Collaborators) -
         return discarding_the_interrupted_step(
             name, walk.discard_the_interrupted_step)
 
+    # A `partial`, unlike the nodes: called here, it is checked where it is called.
     deciding_status = partial(
         with_status,
         max_rounds=walk.max_rounds,
@@ -200,18 +199,20 @@ def _the_steps(graph: StateGraph[IncidentState], collaborators: Collaborators) -
     step(
         INVESTIGATOR_NODE, Actor.INVESTIGATOR,
         deciding_status(
-            partial(investigator_node,
-                    investigate=investigation.investigate,
-                    recall_similar=investigation.recall_similar,
-                    record_hypothesis=investigation.record_hypothesis,
-                    fetch_flag_changes=investigation.fetch_flag_changes,
-                    fetch_dependencies=investigation.fetch_dependencies,
-                    fetch_deployments=investigation.fetch_deployments,
-                    publisher=walk.publisher,
-                    recorder=walk.recorder,
-                    still_wanted=wanted_until_withdrawn,
-                    leads_of=walk.leads_of,
-                    record_weighing=investigation.record_weighing),
+            lambda state: investigator_node(
+                state,
+                investigate=investigation.investigate,
+                recall_similar=investigation.recall_similar,
+                record_hypothesis=investigation.record_hypothesis,
+                fetch_flag_changes=investigation.fetch_flag_changes,
+                fetch_dependencies=investigation.fetch_dependencies,
+                fetch_deployments=investigation.fetch_deployments,
+                publisher=walk.publisher,
+                recorder=walk.recorder,
+                still_wanted=wanted_until_withdrawn,
+                leads_of=walk.leads_of,
+                record_weighing=investigation.record_weighing
+            ),
             discard=discarding(INVESTIGATOR_NODE)
         )
     )
@@ -223,45 +224,53 @@ def _the_steps(graph: StateGraph[IncidentState], collaborators: Collaborators) -
     step(
         TIER_GATE_NODE, Actor.ORCHESTRATOR,
         deciding_status(
-            partial(tier_gate_node,
-                    record_outcome=mitigation.record_outcome,
-                    admit=mitigation.admit,
-                    attempts_per_subject=mitigation.attempts_per_subject,
-                    publisher=walk.publisher),
+            lambda state: tier_gate_node(
+                state,
+                record_outcome=mitigation.record_outcome,
+                admit=mitigation.admit,
+                attempts_per_subject=mitigation.attempts_per_subject,
+                publisher=walk.publisher
+            ),
             discard=discarding(TIER_GATE_NODE)
         )
     )
     step(
         MITIGATION_NODE, Actor.MITIGATION,
         deciding_status(
-            partial(mitigation_node,
-                    attempts=mitigation.attempts,
-                    still_wanted=still_wanted,
-                    recorder=walk.recorder),
+            lambda state: mitigation_node(
+                state,
+                attempts=mitigation.attempts,
+                still_wanted=still_wanted,
+                recorder=walk.recorder
+            ),
             discard=discarding(MITIGATION_NODE)
         )
     )
     step(
         NEXT_CANDIDATE_NODE, Actor.ORCHESTRATOR,
         deciding_status(
-            partial(next_candidate_node,
-                    publisher=walk.publisher,
-                    max_rounds=walk.max_rounds),
+            lambda state: next_candidate_node(
+                state,
+                publisher=walk.publisher,
+                max_rounds=walk.max_rounds
+            ),
             discard=discarding(NEXT_CANDIDATE_NODE)
         )
     )
     step(
         CODEFIX_NODE, Actor.CODEFIX,
         deciding_status(
-            partial(codefix_node,
-                    propose_fix=fix.propose_fix,
-                    publisher=walk.publisher,
-                    still_wanted=still_wanted,
-                    leads_of=walk.leads_of,
-                    what_argus_did=fix.what_argus_did,
-                    claimed_fix=fix.claimed_fix,
-                    claim_fix=fix.claim_fix,
-                    last_try=fix.last_try),
+            lambda state: codefix_node(
+                state,
+                propose_fix=fix.propose_fix,
+                publisher=walk.publisher,
+                still_wanted=still_wanted,
+                leads_of=walk.leads_of,
+                what_argus_did=fix.what_argus_did,
+                claimed_fix=fix.claimed_fix,
+                claim_fix=fix.claim_fix,
+                last_try=fix.last_try
+            ),
             discard=discarding(CODEFIX_NODE)
         )
     )
@@ -273,10 +282,12 @@ def _the_steps(graph: StateGraph[IncidentState], collaborators: Collaborators) -
         REMEMBERING_NODE, Actor.ORCHESTRATOR,
         discarding_first(
             discarding(REMEMBERING_NODE),
-            partial(remembering_node,
-                    actions_taken=closing.actions_taken,
-                    remember=closing.remember_incident,
-                    publisher=walk.publisher)
+            lambda state: remembering_node(
+                state,
+                actions_taken=closing.actions_taken,
+                remember=closing.remember_incident,
+                publisher=walk.publisher
+            )
         )
     )
     # Stopped only by a withdrawal. A person who reported the incident resolved
@@ -285,9 +296,11 @@ def _the_steps(graph: StateGraph[IncidentState], collaborators: Collaborators) -
     step(
         POSTMORTEM_NODE, Actor.POSTMORTEM,
         deciding_status(
-            partial(postmortem_node,
-                    write=closing.write_postmortem,
-                    record=closing.record_postmortem),
+            lambda state: postmortem_node(
+                state,
+                write=closing.write_postmortem,
+                record=closing.record_postmortem
+            ),
             stops_for=frozenset({IncidentStatus.WITHDRAWN}),
             # Nothing after it is the incident's: the synopsis is said only to
             # the people it is for.
@@ -302,9 +315,11 @@ def _the_steps(graph: StateGraph[IncidentState], collaborators: Collaborators) -
         SYNOPSIS_NODE, Actor.POSTMORTEM,
         discarding_first(
             discarding(SYNOPSIS_NODE),
-            partial(synopsis_node,
-                    write=closing.write_synopsis,
-                    record=closing.record_synopsis)
+            lambda state: synopsis_node(
+                state,
+                write=closing.write_synopsis,
+                record=closing.record_synopsis
+            )
         )
     )
 

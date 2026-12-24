@@ -1,35 +1,32 @@
 """What a deployment supplies a walk with, and when it is allowed to reach out.
 
 `against` is the only thing in the worker that knows a database can be
-had, so it is the only place a graph could quietly acquire one. Two properties
-of it keep the walk testable without infrastructure, and neither is visible from
-inside a node: assembling touches nothing, and every collaborator bound here is
-bound *whole*. That nothing on the records has a default a forgetful test could
-fall through to is the records' own, and is held where they are declared
-(`test_collaborators`).
+had, so it is the only place a graph could quietly acquire one. What keeps the
+walk testable without infrastructure is not visible from inside a node:
+assembling touches nothing. That nothing on the records has a default a
+forgetful test could fall through to is the records' own, and is held where they
+are declared (`test_collaborators`).
 
-The second is the one no type checker does for us, where a collaborator is bound
-with `functools.partial`: a partial that leaves a required keyword unsupplied is
-a perfectly well-typed object that raises `TypeError` the first time a node
-calls it - which is in the middle of an incident, after the model has been paid
-for. So what is asserted below is not that the field is present but that what is
-in it can be called with what its caller actually passes.
+That every collaborator is bound whole is the type checker's, which holds the
+lambda binding it to every argument the call needs. What it cannot see is
+*which* provider, policy, publisher or recorder a collaborator was handed, since
+the wrong one has the type of the right one - so that is most of what is
+asserted below.
 """
 
 from __future__ import annotations
 
 import dataclasses
-import inspect
 import logging
 from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import replace
 from typing import Any, cast
-from unittest.mock import MagicMock, create_autospec
+from unittest.mock import MagicMock, call, create_autospec
 
 import psycopg
 import pytest
-from agent_runtime import ModelPolicy, ModelProvider, Reasoning
+from agent_runtime import Conversations, LLMClient, ModelPolicy, ModelProvider, Reasoning
 from apps.worker.assembling import (
     Configuration,
     Models,
@@ -54,22 +51,19 @@ from argus_testkit import (
 )
 from codefix_agent import CodeFix, explanation_judge_policy
 from core import DeclaredSettings, Fence, Holding
-from executive_synopsis import SynopsisWriter
+from core.replay import Recorder, Replay
+from executive_synopsis import SynopsisWriter, synopsis_policy
 from incident_memory import IncidentMemorySettings, RememberedIncident
 from incident_record import CHAT_RELAY
 from investigation_agent import Investigator
 from llm_anthropic import AnthropicProvider, context_window_of
 from mitigation import Attempts, Mitigator
+from narration import ArgusAddressSettings
 from orchestrator import Collaborators
 from postgres import Connections
 from postmortem_writing import PostmortemWriter, judge_policy, postmortem_policy
 from read_mcp_client import ReadTier
 from write_mcp_client import WriteTier
-
-# What the investigation node asks the deploy history: which service, where the
-# window ends, and the incident's receipts. The settings and the read tier are
-# the binding's.
-WHAT_THE_INVESTIGATION_NODE_ASKS = frozenset({"service", "onset", "replay"})
 
 # One window of one service, which nothing here reads.
 SOME_SERVICE = "io-shop"
@@ -78,6 +72,10 @@ SOME_WINDOW_END = "2026-08-29T22:15:00Z"
 
 # Any incident, where all a case asks of it is that it is the one asked about.
 SOME_INCIDENT_ID = "6f1c2a8e-4b1d-4c6e-9a51-0d2f3b7e8c11"
+
+# Where the record keeps each reader's place, as the statement asking for one names
+# it.
+THE_READERS_PLACES = "event_cursor"
 
 # Any run this process could hold.
 SOME_FENCE = Fence(run_id="6f1c1d2e-0000-4000-8000-000000000001", epoch=3)
@@ -119,27 +117,6 @@ def test_assembling_the_collaborators_opens_no_connection() -> None:
 
 
 @pytest.mark.unit
-def test_the_deploy_history_is_bound_with_everything_but_the_question() -> None:
-    # The investigation node asks it about a service and an onset, for an
-    # incident's receipts, and nothing else - and a partial short of anything
-    # more is well-typed until the first round reads it, which is in the middle
-    # of an incident, after the model has been paid for.
-    Scenario() \
-        .given(no_connections := _connections_that_must_not_be_opened()) \
-        .when(lambda: against(no_connections,
-                              _a_read_tier_that_must_not_be_reached(),
-                              _a_write_tier_that_must_not_be_reached(),
-                              None,
-                              Holding(),
-                              settings=Configuration.read(as_handed),
-                              vendors=Vendors.read(as_handed),
-                              models=_models_that_must_not_be_asked())) \
-        .then(
-            _reading_the_deploy_history_needs_only(WHAT_THE_INVESTIGATION_NODE_ASKS)
-        )
-
-
-@pytest.mark.unit
 def test_the_investigators_change_channel_asks_each_tier_for_the_history_it_keeps() -> None:
     # The read tier's deploy history alone has the change channel's shape, so a
     # binding that handed it over by itself would type-check - and the model
@@ -175,19 +152,54 @@ def test_the_postmortem_is_written_by_a_model_given_its_brief() -> None:
     vendors = Vendors.read(as_handed)
 
     Scenario() \
-        .given(no_connections := _connections_that_must_not_be_opened()) \
-        .when(lambda: against(no_connections,
-                              _a_read_tier_that_must_not_be_reached(),
-                              _a_write_tier_that_must_not_be_reached(),
-                              None,
-                              Holding(),
-                              settings=settings,
-                              vendors=vendors,
-                              models=_models_that_must_not_be_asked())) \
+        .given(models := _models_building_a_client_each()) \
+        .when(
+            lambda: _the_client_the_postmortem_is_written_by(
+                against(_connections_that_must_not_be_opened(),
+                        _a_read_tier_that_must_not_be_reached(),
+                        _a_write_tier_that_must_not_be_reached(),
+                        None,
+                        Holding(),
+                        settings=settings,
+                        vendors=vendors,
+                        models=models)
+            )
+        ) \
         .then(
-            _the_postmortem_is_asked_under(
+            _asked_for_one_client_under(
                 postmortem_policy(vendors.model_settings.postmortem_model,
-                                  settings.postmortem.postmortem_effort))
+                                  settings.postmortem.postmortem_effort),
+                models.agents)
+        )
+
+
+@pytest.mark.unit
+def test_the_synopsis_is_written_under_a_policy_of_its_own() -> None:
+    # Its model and effort are the postmortem's, and the two policies are bound
+    # side by side - so one handed the other's differs in the brief alone, and
+    # would ask for a whole postmortem where a paragraph is wanted.
+    settings = Configuration.read(as_handed)
+    vendors = Vendors.read(as_handed)
+
+    Scenario() \
+        .given(models := _models_building_a_client_each()) \
+        .when(
+            lambda: _the_client_the_synopsis_is_written_by(
+                against(_connections_that_must_not_be_opened(),
+                        _a_read_tier_that_must_not_be_reached(),
+                        _a_write_tier_that_must_not_be_reached(),
+                        None,
+                        Holding(),
+                        settings=settings,
+                        vendors=vendors,
+                        models=models)
+            )
+        ) \
+        .then(
+            _asked_for_one_client_under(
+                synopsis_policy(vendors.model_settings.postmortem_model,
+                                settings.postmortem.postmortem_effort),
+                models.agents)
         )
 
 
@@ -203,25 +215,27 @@ def test_both_writers_are_read_by_the_grounding_judge_under_the_judges_model_and
     vendors = _vendors_with_the_judges_model_alone()
 
     Scenario() \
-        .given(
-            no_connections := _connections_that_must_not_be_opened(),
-            models := _models_that_must_not_be_asked()
+        .given(models := _models_building_a_client_each()) \
+        .when(
+            lambda: _the_client_judging_what_is_written_by(
+                writer,
+                against(_connections_that_must_not_be_opened(),
+                        _a_read_tier_that_must_not_be_reached(),
+                        _a_write_tier_that_must_not_be_reached(),
+                        None,
+                        Holding(),
+                        settings=settings,
+                        vendors=vendors,
+                        models=models)
+            )
         ) \
-        .when(lambda: against(no_connections,
-                              _a_read_tier_that_must_not_be_reached(),
-                              _a_write_tier_that_must_not_be_reached(),
-                              None,
-                              Holding(),
-                              settings=settings,
-                              vendors=vendors,
-                              models=models)) \
-        .then(
-            _read_by_the_grounding_judge_under(
-                "closing", writer,
+        .then(all_of(
+            _asked_for_one_client_under(
                 judge_policy(vendors.model_settings.judge_model,
                              settings.postmortem.judge_effort),
-                models.grounding_judge)
-        )
+                models.grounding_judge),
+            _asked_for_no_client(models.agents)
+        ))
 
 
 @pytest.mark.unit
@@ -236,24 +250,26 @@ def test_code_fix_s_explanation_is_judged_through_the_agents_provider_under_its_
     vendors = _vendors_with_the_judges_model_alone()
 
     Scenario() \
-        .given(
-            no_connections := _connections_that_must_not_be_opened(),
-            models := _models_that_must_not_be_asked()
+        .given(models := _models_building_a_client_each()) \
+        .when(
+            lambda: _the_judge_of_code_fix_s_explanation(
+                against(_connections_that_must_not_be_opened(),
+                        _a_read_tier_that_must_not_be_reached(),
+                        _a_write_tier_that_must_not_be_reached(),
+                        None,
+                        Holding(),
+                        settings=settings,
+                        vendors=vendors,
+                        models=models)
+            )
         ) \
-        .when(lambda: against(no_connections,
-                              _a_read_tier_that_must_not_be_reached(),
-                              _a_write_tier_that_must_not_be_reached(),
-                              None,
-                              Holding(),
-                              settings=settings,
-                              vendors=vendors,
-                              models=models)) \
-        .then(
-            _the_explanation_judged_under(
+        .then(all_of(
+            _asked_for_one_client_under(
                 explanation_judge_policy(vendors.model_settings.judge_model,
                                          settings.postmortem.judge_effort),
-                models.agents)
-        )
+                models.agents),
+            _asked_for_no_client(models.grounding_judge)
+        ))
 
 
 @pytest.mark.unit
@@ -313,7 +329,7 @@ def test_the_postmortem_waits_for_the_chat_relay_before_it_reads_the_incident() 
     # before it says the first line, and written up as one nobody was told of.
     # The next connection opened is the reading's, and is refused: what was
     # asked by then is what was waited on.
-    asked_about: Kept[object] = Kept()
+    asked_about: Kept[tuple[str, object]] = Kept()
 
     Scenario() \
         .given(
@@ -337,34 +353,62 @@ def test_the_postmortem_waits_for_the_chat_relay_before_it_reads_the_incident() 
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("record", "agent"), [
-    pytest.param("investigation", "investigate", id="investigate"),
-    pytest.param("fix", "propose_fix", id="propose_fix"),
-    pytest.param("closing", "write_postmortem", id="write_postmortem"),
-    pytest.param("closing", "write_synopsis", id="write_synopsis")
-])
-def test_every_agent_is_answered_by_the_provider_the_process_chose(record: str,
-                                                                   agent: str) -> None:
+def test_the_synopsis_sends_its_reader_to_the_incident_s_page_where_argus_is_reached() -> None:
+    # The address and the incident are text alike, so a page's address put together
+    # the wrong way round has the type of the right one - and every synopsis would
+    # send its reader to a page that is not there.
+    where_argus_is_reached = "https://argus.invalid"
+    settings = replace(Configuration.read(as_handed),
+                       address=as_handed(ArgusAddressSettings)(
+                           argus_base_url=where_argus_is_reached))
+
+    Scenario() \
+        .given(
+            collaborators := against(_connections_that_must_not_be_opened(),
+                                     _a_read_tier_that_must_not_be_reached(),
+                                     _a_write_tier_that_must_not_be_reached(),
+                                     None,
+                                     Holding(),
+                                     settings=settings,
+                                     vendors=Vendors.read(as_handed),
+                                     models=_models_that_must_not_be_asked())
+        ) \
+        .when(
+            lambda: _the_synopsis_writer_asked_by(
+                collaborators.closing.write_synopsis).address_of(SOME_INCIDENT_ID)
+        ) \
+        .then(
+            the_answer_was(f"{where_argus_is_reached}/incidents/{SOME_INCIDENT_ID}")
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("agent", ["investigate", "propose_fix", "write_postmortem",
+                                   "write_synopsis"])
+def test_every_agent_is_answered_by_the_provider_the_process_chose(agent: str) -> None:
     # Which provider answers is chosen once, where the process starts, and no
     # agent has a default of its own to fall back on - so an agent built
     # without it would not start, and one built with the grounding judge's
     # would be answered from an address nobody configured for it.
     Scenario() \
-        .given(
-            no_connections := _connections_that_must_not_be_opened(),
-            models := _models_that_must_not_be_asked()
+        .given(models := _models_building_a_client_each()) \
+        .when(
+            lambda: _what_answers(
+                agent,
+                against(_connections_that_must_not_be_opened(),
+                        _a_read_tier_that_must_not_be_reached(),
+                        _a_write_tier_that_must_not_be_reached(),
+                        None,
+                        Holding(),
+                        settings=Configuration.read(as_handed),
+                        vendors=Vendors.read(as_handed),
+                        models=models)
+            )
         ) \
-        .when(lambda: against(no_connections,
-                              _a_read_tier_that_must_not_be_reached(),
-                              _a_write_tier_that_must_not_be_reached(),
-                              None,
-                              Holding(),
-                              settings=Configuration.read(as_handed),
-                              vendors=Vendors.read(as_handed),
-                              models=models)) \
-        .then(
-            _answered_by(record, agent, models.agents)
-        )
+        .then(all_of(
+            _asked_for_one_client(models.agents),
+            _asked_for_no_client(models.grounding_judge)
+        ))
 
 
 @pytest.mark.unit
@@ -744,15 +788,15 @@ def _connections_that_refuse_with(refusal: Exception) -> Connections:
     return refusing
 
 
-def _connections_answering_once_then_refusing(asked_about: Kept[object],
+def _connections_answering_once_then_refusing(asked_about: Kept[tuple[str, object]],
                                               refusal: Exception) -> Connections:
     """A record whose every reader is where the incident's first line is, on the
-    first connection opened, keeping what each statement on it asks about - and
-    `refusal` from every connection after."""
+    first connection opened, keeping each statement on it with what it asks about -
+    and `refusal` from every connection after."""
     dont_care_where = 1
     cursor: MagicMock = create_autospec(psycopg.Cursor, instance=True)
     cursor.__enter__.return_value = cursor
-    cursor.execute.side_effect = lambda dont_care_statement, asked: asked_about.take(asked[0])
+    cursor.execute.side_effect = lambda statement, asked: asked_about.take((statement, asked[0]))
     cursor.fetchone.return_value = (dont_care_where,)
     connection: MagicMock = create_autospec(psycopg.Connection, instance=True)
     connection.cursor.return_value = cursor
@@ -867,56 +911,41 @@ def _every_agent_s_recorder_is_the_walk_s() -> Assertion[Collaborators]:
 
 
 def _the_place_asked_for_was(reader: str, incident_id: str,
-                             asked_about: Kept[object]) -> Assertion[object]:
+                             asked_about: Kept[tuple[str, object]]) -> Assertion[object]:
     """That `reader`'s place was asked for, and where the incident's first line
     is, whichever was asked first."""
     def assertion(_: object) -> bool:
-        if set(asked_about.taken) != {reader, incident_id}:
+        places = {asked for statement, asked in asked_about.taken
+                  if THE_READERS_PLACES in statement}
+        first_lines = {asked for statement, asked in asked_about.taken
+                       if THE_READERS_PLACES not in statement}
+
+        if (places, first_lines) != ({reader}, {incident_id}):
             raise AssertionError(
                 f"Expected the place of [{reader}] asked for beside the first line of the "
                 f"incident [{incident_id}] before the incident was read, and what was asked "
-                f"about was {asked_about.taken}.")
+                f"for was the place of {places} and the first line of {first_lines}.")
 
         return True
 
     return assertion
 
 
-def _reading_the_deploy_history_needs_only(
-    supplied: frozenset[str]
-) -> Assertion[Collaborators]:
-    def assertion(collaborators: Collaborators) -> bool:
-        _nothing_beyond(
-            supplied,
-            _still_required_of(collaborators.investigation.fetch_deployments),
-            "read what was deployed"
-        )
+def _the_client_the_postmortem_is_written_by(collaborators: Collaborators) -> LLMClient:
+    """The client one incident's postmortem is written by, built as the writer
+    builds it: a model asked without its brief answers in the same shape as one
+    asked with it, so what the client is asked for under is all there is to see."""
+    writer = _the_postmortem_writer_asked_by(collaborators.closing.write_postmortem)
 
-        return True
-
-    return assertion
+    return writer.client_for(_receipts_nobody_reads())
 
 
-def _the_postmortem_is_asked_under(expected: ModelPolicy) -> Assertion[Collaborators]:
-    """The policy the postmortem's model is built with, read off the writer.
+def _the_client_the_synopsis_is_written_by(collaborators: Collaborators) -> LLMClient:
+    """The client one incident's synopsis is written by, built as the writer builds
+    it."""
+    writer = _the_synopsis_writer_asked_by(collaborators.closing.write_synopsis)
 
-    Off the writer because that is the only place it can be seen: the client
-    is built per incident, inside the walk, and a model asked without its brief
-    answers in the same shape as one asked with it.
-    """
-    def assertion(collaborators: Collaborators) -> bool:
-        client_for = _the_postmortem_writer_asked_by(
-            collaborators.closing.write_postmortem).client_for
-        policy = getattr(client_for, "keywords", {}).get("policy")
-
-        if policy != expected:
-            raise AssertionError(
-                f"Expected the postmortem to be written by a model asked under "
-                f"[{expected}], got [{policy}].")
-
-        return True
-
-    return assertion
+    return writer.client_for(_receipts_nobody_reads())
 
 
 def _models_that_must_not_be_asked() -> Models:
@@ -941,88 +970,106 @@ def _a_provider_that_must_not_be_asked(whose: str) -> ModelProvider:
     return provider
 
 
-def _read_by_the_grounding_judge_under(record: str, writer: str, policy: ModelPolicy,
-                                       provider: ModelProvider) -> Assertion[Collaborators]:
-    """The policy and the provider the grounding judge of `writer`, a field of
-    `record`, is built with, read off the writer - where alone they can be
-    seen, as the postmortem's own model's are."""
+def _the_client_judging_what_is_written_by(writer: str,
+                                           collaborators: Collaborators) -> LLMClient:
+    """The client the grounding judge of `writer`, a field of the closing's record,
+    reads one incident with, built as the writer builds it."""
     the_writer_of: dict[str, Callable[[object], PostmortemWriter | SynopsisWriter]] = {
         "write_postmortem": _the_postmortem_writer_asked_by,
         "write_synopsis": _the_synopsis_writer_asked_by
     }
+    asking = getattr(collaborators.closing, writer)
 
-    def assertion(collaborators: Collaborators) -> bool:
-        asking = getattr(getattr(collaborators, record), writer)
-        judge_for = the_writer_of[writer](asking).judge_for
-        bound = getattr(judge_for, "keywords", {})
-        reached = next(iter(getattr(judge_for, "args", ())), None)
-
-        if bound.get("policy") != policy or reached is not provider:
-            raise AssertionError(
-                f"Expected [{writer}] read by the grounding judge asked under [{policy}] over "
-                f"[{provider}], got [{bound.get('policy')}] over [{reached}].")
-
-        return True
-
-    return assertion
+    return the_writer_of[writer](asking).judge_for(_receipts_nobody_reads())
 
 
-def _the_explanation_judged_under(policy: ModelPolicy,
-                                  provider: ModelProvider) -> Assertion[Collaborators]:
-    """The policy and the provider Code-Fix's explanation judge is built with,
-    read off the object it was built into - where alone they can be seen, as
-    the grounding judge's are off the writer it reads: the judge is built per
-    incident, inside the walk, over the conversations its provider answers."""
-    def assertion(collaborators: Collaborators) -> bool:
-        judge = _the_code_fix_asked_by(collaborators.fix.propose_fix).judge
-        bound = getattr(judge, "keywords", {})
-        conversations = next(iter(getattr(judge, "args", ())), None)
-        client_for = getattr(conversations, "keywords", {}).get("client_for")
-        reached = next(iter(getattr(client_for, "args", ())), None)
+def _the_judge_of_code_fix_s_explanation(collaborators: Collaborators) -> object:
+    """The judge of one incident's explanation, built as Code-Fix builds it: over a
+    conversation of its own, whose client is built with it."""
+    code_fix = _the_code_fix_asked_by(collaborators.fix.propose_fix)
 
-        if bound.get("policy") != policy or reached is not provider:
-            raise AssertionError(
-                f"Expected Code-Fix's explanation judged under [{policy}] over "
-                f"[{provider}], got [{bound.get('policy')}] over [{reached}].")
-
-        return True
-
-    return assertion
+    return code_fix.judge(SOME_INCIDENT_ID, create_autospec(Recorder, instance=True))
 
 
-def _answered_by(record: str, agent: str,
-                 provider: ModelProvider) -> Assertion[Collaborators]:
-    """The provider the model of `agent`, a field of `record`, is built over,
-    read off what the agent was given it with.
+def _what_answers(agent: str, collaborators: Collaborators) -> object:
+    """What `agent` asks its model through for one incident, built as the agent
+    builds it.
 
     The two agents with a loop are built with a factory of conversations, whose
-    client comes from a factory bound to the provider; the two writers with that
-    client factory itself.
+    client is built with each; the two writers with a factory of clients itself.
     """
-    def the_one_bound_to(conversations: object) -> object:
-        return getattr(conversations, "keywords", {}).get("client_for")
+    def a_conversation_from(conversations: Conversations) -> object:
+        return conversations(SOME_INCIDENT_ID, create_autospec(Recorder, instance=True),
+                             policy=ModelPolicy(model="dont-care-model"))
 
-    the_client_factory_of: dict[str, Callable[[object], object]] = {
-        "investigate": lambda asking: the_one_bound_to(
-            _the_investigator_asked_by(asking).conversations),
-        "propose_fix": lambda asking: the_one_bound_to(
-            _the_code_fix_asked_by(asking).conversations),
-        "write_postmortem": lambda asking: _the_postmortem_writer_asked_by(asking).client_for,
-        "write_synopsis": lambda asking: _the_synopsis_writer_asked_by(asking).client_for
+    what_answers: dict[str, Callable[[], object]] = {
+        "investigate": lambda: a_conversation_from(_the_investigator_asked_by(
+            collaborators.investigation.investigate).conversations),
+        "propose_fix": lambda: a_conversation_from(_the_code_fix_asked_by(
+            collaborators.fix.propose_fix).conversations),
+        "write_postmortem": lambda: _the_client_the_postmortem_is_written_by(collaborators),
+        "write_synopsis": lambda: _the_client_the_synopsis_is_written_by(collaborators)
     }
 
-    def assertion(collaborators: Collaborators) -> bool:
-        asking = getattr(getattr(collaborators, record), agent)
-        client_for = the_client_factory_of[agent](asking)
-        reached = next(iter(getattr(client_for, "args", ())), None)
+    return what_answers[agent]()
 
-        if reached is not provider:
+
+def _receipts_nobody_reads() -> Replay:
+    """What one incident's client files its receipts through."""
+    return Replay(SOME_INCIDENT_ID, create_autospec(Recorder, instance=True))
+
+
+def _models_building_a_client_each() -> Models:
+    """The agents' provider and the grounding judge's, each building whatever client
+    it is asked for and keeping what it was asked for it under."""
+    return Models(agents=create_autospec(ModelProvider, instance=True),
+                  grounding_judge=create_autospec(ModelProvider, instance=True))
+
+
+def _asked_for_one_client_under(policy: ModelPolicy,
+                                provider: ModelProvider) -> Assertion[object]:
+    """That `provider` was asked for one client, under `policy`."""
+    def assertion(dont_care_built: object) -> bool:
+        asked = _the_clients_asked_of(provider)
+
+        if asked != [call(policy)]:
             raise AssertionError(
-                f"Expected [{agent}] answered by [{provider}], got [{reached}].")
+                f"Expected the provider asked for one client, under [{policy}], got {asked}.")
 
         return True
 
     return assertion
+
+
+def _asked_for_one_client(provider: ModelProvider) -> Assertion[object]:
+    """That `provider` was asked for one client, whatever it was asked under."""
+    def assertion(dont_care_built: object) -> bool:
+        asked = _the_clients_asked_of(provider)
+
+        if len(asked) != 1:
+            raise AssertionError(f"Expected the provider asked for one client, got {asked}.")
+
+        return True
+
+    return assertion
+
+
+def _asked_for_no_client(provider: ModelProvider) -> Assertion[object]:
+    """That `provider`, the one the case is not about, was asked for none."""
+    def assertion(dont_care_built: object) -> bool:
+        asked = _the_clients_asked_of(provider)
+
+        if asked:
+            raise AssertionError(f"Expected the other provider asked for no client, got {asked}.")
+
+        return True
+
+    return assertion
+
+
+def _the_clients_asked_of(provider: ModelProvider) -> Any:
+    """Each call that asked `provider` for a client, in order."""
+    return cast(MagicMock, provider).client.call_args_list
 
 
 def _the_agents_answered_by(expected: AnthropicProvider) -> Assertion[Models]:
@@ -1056,30 +1103,3 @@ def _the_grounding_judge_answered_by(expected: AnthropicProvider) -> Assertion[M
 def _the_address_of(provider: object) -> object:
     """Where a provider reaches its model, and nothing else it was built with."""
     return getattr(getattr(provider, "settings", None), "anthropic_base_url", None)
-
-
-def _still_required_of(call: Callable[..., Any]) -> set[str]:
-    """Every parameter the call has left, after whatever was bound into it.
-
-    `inspect.signature` resolves a partial's bound keywords into defaults, so
-    what comes back here is exactly what a caller would still have to pass -
-    which is the question being asked.
-    """
-    return {
-        name for name, parameter in inspect.signature(call).parameters.items()
-        if parameter.default is inspect.Parameter.empty
-        and parameter.kind not in (
-            inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD
-        )
-    }
-
-
-def _nothing_beyond(supplied: frozenset[str], required: set[str], what: str) -> None:
-    unbound = required - supplied
-
-    if unbound:
-        raise AssertionError(
-            f"Assembling left {sorted(unbound)} unbound, so the walk would "
-            f"raise TypeError the first time it tried to {what} - and every "
-            f"gate would pass until it did."
-        )

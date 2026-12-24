@@ -10,7 +10,6 @@ from incident_events import (
     ActionRecommended,
     ActionRefused,
     Publisher,
-    nobody,
     publish,
 )
 from investigation_contract import Hypothesis
@@ -51,7 +50,7 @@ def tier_gate_node(
     record_outcome: RecordOutcome,
     admit: Admit,
     attempts_per_subject: int,
-    publisher: Publisher = nobody
+    publisher: Publisher
 ) -> StateDelta:
     """Refuses to let an action reach its call unless it is pre-authorised, aimed
     within the estate, inside the cap, and confirmable (spec §13).

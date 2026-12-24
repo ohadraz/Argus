@@ -24,7 +24,7 @@ import logging
 from collections.abc import Callable, Generator, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from datetime import UTC, datetime
-from typing import cast
+from typing import TypedDict, Unpack, cast
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
@@ -40,7 +40,7 @@ from argus_testkit import (
     the_error_mentioned,
 )
 from core import new_id
-from core.replay import CallType, Replay, ReplayEntry
+from core.replay import CallType, Recorder, Replay, ReplayEntry
 from core.stored import NewerShape, Unreadable
 from incident_events import ChangeUndone, IncidentEvent
 from mitigation import UndoAttempt
@@ -96,8 +96,8 @@ def test_every_change_the_incident_recorded_is_put_back(
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading(an_incident_that_changed),
                 undo=undo,
-                acting_for=_acting_for_whichever,
-                record_undone=_saying_into(published)
+                record_undone=_saying_into(published),
+                **_unwound_with()
             )
         ) \
         .then(
@@ -132,8 +132,8 @@ def test_a_change_the_walk_already_settled_is_passed_over(
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading(an_incident),
                 undo=undo,
-                acting_for=_acting_for_whichever,
-                record_undone=_saying_into(published)
+                record_undone=_saying_into(published),
+                **_unwound_with()
             )
         ) \
         .then(all_of(
@@ -161,8 +161,8 @@ def test_a_change_the_walk_could_not_establish_is_tried_again(
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading(an_incident),
                 undo=undo,
-                acting_for=_acting_for_whichever,
-                record_undone=_saying_into(published)
+                record_undone=_saying_into(published),
+                **_unwound_with()
             )
         ) \
         .then(
@@ -188,8 +188,8 @@ def test_an_action_that_changed_nothing_has_nothing_to_put_back(
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading(an_incident_that_changed_nothing),
                 undo=undo,
-                acting_for=_acting_for_whichever,
-                record_undone=_saying_into(published)
+                record_undone=_saying_into(published),
+                **_unwound_with()
             )
         ) \
         .then(all_of(
@@ -231,8 +231,8 @@ def test_a_change_made_or_maybe_made_with_nothing_kept_to_undo_it_is_said(
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading(an_incident_that_kept_nothing),
                 undo=undo,
-                acting_for=_acting_for_whichever,
-                record_undone=_saying_into(published)
+                record_undone=_saying_into(published),
+                **_unwound_with()
             )
         ) \
         .then(all_of(
@@ -273,8 +273,8 @@ def test_what_each_undo_found_is_published_on_the_incident(
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading(an_incident_that_changed),
                 undo=undo,
-                acting_for=_acting_for_whichever,
-                record_undone=_saying_into(published)
+                record_undone=_saying_into(published),
+                **_unwound_with()
             )
         ) \
         .then(all_of(
@@ -312,8 +312,8 @@ def test_one_change_that_cannot_be_read_does_not_stop_the_others(
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading(an_incident_that_changed),
                 undo=undo,
-                acting_for=_acting_for_whichever,
-                record_undone=_saying_into(published)
+                record_undone=_saying_into(published),
+                **_unwound_with()
             )
         ) \
         .then(all_of(
@@ -356,8 +356,8 @@ def test_a_change_nobody_can_read_is_said_and_stops_none_of_the_others(
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading(an_incident),
                 undo=undo,
-                acting_for=_acting_for_whichever,
-                record_undone=_saying_into(published)
+                record_undone=_saying_into(published),
+                **_unwound_with()
             )
         ) \
         .then(all_of(
@@ -398,8 +398,8 @@ def test_a_change_a_newer_argus_wrote_is_left_to_a_later_try_once_the_rest_are_p
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading(an_incident),
                 undo=undo,
-                acting_for=_acting_for_whichever,
-                record_undone=_saying_into(published)
+                record_undone=_saying_into(published),
+                **_unwound_with()
             )
         )) \
         .then(all_of(
@@ -427,8 +427,8 @@ def test_a_change_nobody_can_read_is_said_once_however_many_passes_meet_it(
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading([a_change_already_said]),
                 undo=_an_undo_never_asked(),
-                acting_for=_acting_for_whichever,
-                record_undone=_saying_into(published)
+                record_undone=_saying_into(published),
+                **_unwound_with()
             )
         )) \
         .then(all_of(
@@ -460,8 +460,8 @@ def test_an_unreadable_change_that_left_nothing_to_put_back_is_passed_over(
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading(rows_passed_over),
                 undo=_an_undo_never_asked(),
-                acting_for=_acting_for_whichever,
-                record_undone=_saying_into(published)
+                record_undone=_saying_into(published),
+                **_unwound_with()
             )
         ) \
         .then(
@@ -489,8 +489,8 @@ def test_an_unreadable_change_nothing_was_kept_for_is_said_as_any_other_and_not_
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading([a_change_nothing_was_kept_for]),
                 undo=_an_undo_never_asked(),
-                acting_for=_acting_for_whichever,
-                record_undone=_saying_into(published)
+                record_undone=_saying_into(published),
+                **_unwound_with()
             )
         ) \
         .then(all_of(
@@ -516,8 +516,8 @@ def test_a_change_answered_for_in_a_newer_word_is_left_to_the_argus_that_knows_i
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading([a_change_already_answered_for]),
                 undo=_an_undo_never_asked(),
-                acting_for=_acting_for_whichever,
-                record_undone=_saying_into(published)
+                record_undone=_saying_into(published),
+                **_unwound_with()
             )
         )) \
         .then(all_of(
@@ -542,8 +542,8 @@ def test_an_unreadable_attempt_that_kept_what_it_changed_on_the_way_is_said(
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading([an_attempt_cut_short]),
                 undo=_an_undo_never_asked(),
-                acting_for=_acting_for_whichever,
-                record_undone=_saying_into(published)
+                record_undone=_saying_into(published),
+                **_unwound_with()
             )
         ) \
         .then(
@@ -586,8 +586,8 @@ def test_withdrawing_an_incident_that_discarded_figures_says_none_was_owed(
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading(an_incident_that_discarded),
                 undo=undo,
-                acting_for=_acting_for_whichever,
-                record_undone=_saying_into(published)
+                record_undone=_saying_into(published),
+                **_unwound_with()
             )
         ) \
         .then(all_of(
@@ -621,8 +621,8 @@ def test_discarded_figures_are_said_as_surely_as_the_row_knows_they_were(
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading(an_incident_that_discarded),
                 undo=_an_undo_never_asked(),
-                acting_for=_acting_for_whichever,
-                record_undone=_saying_into(published)
+                record_undone=_saying_into(published),
+                **_unwound_with()
             )
         ) \
         .then(all_of(
@@ -647,8 +647,8 @@ def test_figures_that_were_never_discarded_are_passed_over(
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading(an_incident_that_discarded_nothing),
                 undo=_an_undo_never_asked(),
-                acting_for=_acting_for_whichever,
-                record_undone=_saying_into(published)
+                record_undone=_saying_into(published),
+                **_unwound_with()
             )
         ) \
         .then(
@@ -671,8 +671,8 @@ def test_a_restart_that_was_made_is_passed_over(published: list[IncidentEvent]) 
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading(an_incident_that_restarted),
                 undo=_an_undo_never_asked(),
-                acting_for=_acting_for_whichever,
-                record_undone=_saying_into(published)
+                record_undone=_saying_into(published),
+                **_unwound_with()
             )
         ) \
         .then(
@@ -701,8 +701,8 @@ def test_a_change_settled_by_the_unwind_is_logged(
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading(an_incident_that_changed),
                 undo=undo,
-                acting_for=_acting_for_whichever,
-                record_undone=_kept_nowhere
+                record_undone=_kept_nowhere,
+                **_unwound_with()
             )
         ) \
         .then(
@@ -733,8 +733,8 @@ def test_a_change_the_unwind_could_not_settle_is_logged_as_an_error(
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading(an_incident_that_changed),
                 undo=undo,
-                acting_for=_acting_for_whichever,
-                record_undone=_kept_nowhere
+                record_undone=_kept_nowhere,
+                **_unwound_with()
             )
         ) \
         .then(
@@ -767,8 +767,8 @@ def test_a_change_the_unwind_left_standing_is_logged_as_a_warning(
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading(an_incident_that_changed),
                 undo=undo,
-                acting_for=_acting_for_whichever,
-                record_undone=_kept_nowhere
+                record_undone=_kept_nowhere,
+                **_unwound_with()
             )
         ) \
         .then(
@@ -801,8 +801,8 @@ def test_what_the_unwind_did_with_a_change_is_kept_on_its_row(
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading([a_change]),
                 undo=undo,
-                acting_for=_acting_for_whichever,
-                record_undone=_keeping(kept)
+                record_undone=_keeping(kept),
+                **_unwound_with()
             )
         ) \
         .then(
@@ -834,8 +834,8 @@ def test_whether_the_unwind_restored_a_change_s_reconciliation_is_kept_on_its_ro
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading([a_change]),
                 undo=undo,
-                acting_for=_acting_for_whichever,
-                record_undone=_keeping_whether_its_reconciliation_came_back(kept)
+                record_undone=_keeping_whether_its_reconciliation_came_back(kept),
+                **_unwound_with()
             )
         ) \
         .then(
@@ -861,8 +861,8 @@ def test_a_row_no_undo_was_asked_of_is_kept_saying_nothing_of_its_reconciliation
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading(rows_no_undo_is_asked_of),
                 undo=_an_undo_never_asked(),
-                acting_for=_acting_for_whichever,
-                record_undone=_keeping_whether_its_reconciliation_came_back(kept)
+                record_undone=_keeping_whether_its_reconciliation_came_back(kept),
+                **_unwound_with()
             )
         ) \
         .then(
@@ -888,8 +888,8 @@ def test_a_change_owing_nothing_back_is_kept_as_owing_nothing() -> None:
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading(an_incident_that_discarded),
                 undo=_an_undo_never_asked(),
-                acting_for=_acting_for_whichever,
-                record_undone=_keeping(kept)
+                record_undone=_keeping(kept),
+                **_unwound_with()
             )
         ) \
         .then(
@@ -911,8 +911,8 @@ def test_a_change_with_nothing_kept_to_undo_it_is_kept_as_not_established() -> N
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading([a_change_that_kept_nothing]),
                 undo=_an_undo_never_asked(),
-                acting_for=_acting_for_whichever,
-                record_undone=_keeping(kept)
+                record_undone=_keeping(kept),
+                **_unwound_with()
             )
         ) \
         .then(
@@ -940,8 +940,8 @@ def test_a_row_the_unwind_passes_over_is_left_as_it_was() -> None:
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading(rows_passed_over),
                 undo=_an_undo_never_asked(),
-                acting_for=_acting_for_whichever,
-                record_undone=_keeping(kept)
+                record_undone=_keeping(kept),
+                **_unwound_with()
             )
         ) \
         .then(
@@ -970,8 +970,8 @@ def test_each_change_is_put_back_while_acting_for_the_row_that_made_it(
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading(an_incident),
                 undo=undo,
-                acting_for=_acting_for_noted_into(happened),
-                record_undone=_kept_nowhere
+                record_undone=_kept_nowhere,
+                **_unwound_with(acting_for=_acting_for_noted_into(happened))
             )
         ) \
         .then(
@@ -1005,9 +1005,8 @@ def test_each_change_is_put_back_under_the_incident_s_receipts(undo: MagicMock) 
                 _SOME_INCIDENT_ID,
                 taken_actions_of=_reading(an_incident_that_changed),
                 undo=undo,
-                acting_for=_acting_for_whichever,
                 record_undone=_kept_nowhere,
-                recorder=receipts.take
+                **_unwound_with(recorder=receipts.take)
             )
         ) \
         .then(
@@ -1068,13 +1067,39 @@ def test_a_row_no_undo_is_asked_of_is_acted_for_by_nobody() -> None:
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading(rows_no_undo_is_asked_of),
                 undo=_an_undo_never_asked(),
-                acting_for=_acting_for_noted_into(happened),
-                record_undone=_kept_nowhere
+                record_undone=_kept_nowhere,
+                **_unwound_with(acting_for=_acting_for_noted_into(happened))
             )
         ) \
         .then(
             happened_in_order(happened, [])
         )
+
+
+class _UnwoundWith(TypedDict):
+    """What an incident is unwound with, beside what it recorded, how each change
+    is put back and where what became of it is kept."""
+
+    acting_for: unwinding.ActingFor
+    recorder: Recorder
+
+
+class _Instead(TypedDict, total=False):
+    """Any of `_UnwoundWith`, named by a case that unwinds with it instead."""
+
+    acting_for: unwinding.ActingFor
+    recorder: Recorder
+
+
+def _unwound_with(**instead: Unpack[_Instead]) -> _UnwoundWith:
+    """What an incident is unwound with, as a case about something else needs it:
+    acting for whichever change is put back, and a recorder whose receipts nobody
+    reads. A case names what it unwinds with instead."""
+    built = _UnwoundWith(acting_for=_acting_for_whichever,
+                         recorder=create_autospec(Recorder, instance=True))
+    built.update(instead)
+
+    return built
 
 
 def _acting_for_whichever(dont_care_action_id: str) -> AbstractContextManager[None]:
@@ -1472,8 +1497,8 @@ def test_a_refuted_change_whose_put_back_never_ran_is_put_back(
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading(an_incident_owing_a_put_back),
                 undo=undo,
-                acting_for=_acting_for_whichever,
-                record_undone=_saying_into(published)
+                record_undone=_saying_into(published),
+                **_unwound_with()
             )
         ) \
         .then(

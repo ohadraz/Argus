@@ -34,8 +34,8 @@ def the_circumstances(alert: Alert,
                       flag_changes: Sequence[FlagChange] | None,
                       deployments: Sequence[ChangeEvent] | None,
                       placement: RecordedPlacement | None,
-                      deployment_changes: Mapping[str, DeploymentChanges] | None = None,
-                      onset: EstablishedOnset | None = None
+                      deployment_changes: Mapping[str, DeploymentChanges],
+                      onset: EstablishedOnset | None
                       ) -> Circumstances | None:
     """What every candidate in a round is answered from, or `None` where the
     flag history could not be read.
@@ -83,7 +83,7 @@ def the_circumstances(alert: Alert,
         stale_entry_keys=alert.stale_entry_keys or (),
         deployments=deployments or (),
         placement=placement,
-        deployment_changes=deployment_changes or {},
+        deployment_changes=deployment_changes,
         onset=parse_iso(onset.minute) if onset is not None else None
     )
 
@@ -131,7 +131,7 @@ def the_next_worth_trying(
     candidates: Sequence[WhatWouldBeTried],
     attempts: Sequence[Attempt],
     start: int,
-    unreachable_platforms: Sequence[Platform] = ()
+    unreachable_platforms: Sequence[Platform]
 ) -> tuple[int, Hypothesis] | None:
     """The first candidate from `start` onwards that is worth an experiment,
     with the index it sits at - or `None` when the list is spent.

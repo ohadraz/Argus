@@ -7,7 +7,7 @@ from collections.abc import Sequence
 
 from core import to_iso
 from core.models import IncidentStatus
-from incident_events import CandidateSelected, Publisher, nobody, publish
+from incident_events import CandidateSelected, Publisher, publish
 from mitigation_contract import Attempt, Platform, the_actions_through, the_identity_of
 
 from orchestrator.walk.candidates import (
@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 
 def next_candidate_node(state: IncidentState,
                         max_rounds: int,
-                        publisher: Publisher = nobody) -> StateDelta:
+                        publisher: Publisher) -> StateDelta:
     """Decides what happens after an attempt settled nothing (spec §7.3).
 
     Reached two ways - the gate refusing an action, and the service refusing to

@@ -25,13 +25,14 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime
+from unittest.mock import create_autospec
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
 from core import to_iso
 from core.models import Alert, IncidentStatus
 from evidence_contract import FlagChange
-from incident_events import CandidateSelected, IncidentEvent
+from incident_events import CandidateSelected, IncidentEvent, Publisher
 from investigation_contract import Evidence, FailureMode, Hypothesis
 from mitigation_contract import (
     DEPLOYMENT_PLATFORM,
@@ -102,7 +103,7 @@ def test_a_refuted_candidate_hands_over_to_the_next_one() -> None:
                 index=0
             )
         ) \
-        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET)) \
+        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
         .then(all_of(
             the_updates_carry("candidate_index", 1),
             the_updates_carry("hypothesis", the_next_candidate),
@@ -150,7 +151,7 @@ def test_the_candidate_chosen_next_is_logged(caplog: pytest.LogCaptureFixture) -
                 index=0
             )
         ) \
-        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET)) \
+        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
         .then(
             one_record_was_logged(caplog, "orchestrator.walk.choosing", logging.INFO,
                                   "candidate chosen",
@@ -173,7 +174,7 @@ def test_what_was_tried_is_remembered_for_the_round_after() -> None:
                                  index=0,
                                  acted_on=SOME_FLAG)
         ) \
-        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET)) \
+        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
         .then(_the_attempts_recorded_are([SOME_FLAG]))
 
 
@@ -192,7 +193,7 @@ def test_what_was_tried_is_remembered_at_the_moment_it_was_taken() -> None:
                                  index=0,
                                  acted_at=SOME_MOMENT_IT_WAS_TAKEN)
         ) \
-        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET)) \
+        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
         .then(_the_attempt_recorded_is_dated(to_iso(SOME_MOMENT_IT_WAS_TAKEN)))
 
 
@@ -212,7 +213,7 @@ def test_what_was_tried_is_remembered_with_why_it_did_not_help() -> None:
                                  index=0,
                                  because=some_reason)
         ) \
-        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET)) \
+        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
         .then(_the_attempt_recorded_was_refuted_because(some_reason))
 
 
@@ -229,7 +230,7 @@ def test_a_walk_with_a_candidate_left_carries_on() -> None:
                 index=0
             )
         ) \
-        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET)) \
+        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
         .then(_the_walk_goes_to(MITIGATING_ROUTE, a_walk))
 
 
@@ -251,7 +252,7 @@ def test_a_spent_list_buys_another_investigation() -> None:
                                  index=0,
                                  rounds=1)
         ) \
-        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET)) \
+        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
         .then(_the_walk_goes_to(INVESTIGATING_ROUTE, a_walk))
 
 
@@ -270,7 +271,7 @@ def test_a_spent_list_says_it_investigates_again_without_saying_anything_was_ref
                                  index=0,
                                  rounds=1)
         ) \
-        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET)) \
+        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
         .then(all_of(
             _what_it_said_names("no explanation left to try", "investigating again"),
             _what_it_said_does_not_name("refuted")
@@ -294,7 +295,8 @@ def test_a_spent_list_with_nothing_tried_since_its_round_looks_for_a_fix() -> No
                 acted_at=None
             )
         ) \
-        .when(lambda: next_candidate_node(a_walk_that_changed_nothing, SOME_ROUND_BUDGET)) \
+        .when(lambda: next_candidate_node(a_walk_that_changed_nothing, SOME_ROUND_BUDGET,
+                                          _a_publisher_nobody_reads())) \
         .then(_the_walk_goes_to(FIXING_ROUTE, a_walk_that_changed_nothing))
 
 
@@ -316,7 +318,7 @@ def test_a_walk_that_has_used_every_round_ends() -> None:
                                  index=0,
                                  rounds=_every_round())
         ) \
-        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET)) \
+        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
         .then(_the_walk_goes_to(FIXING_ROUTE, a_walk))
 
 
@@ -343,7 +345,7 @@ def test_a_walk_that_looks_for_a_fix_says_how_many_actions_it_took(
                                  attempts=_earlier_attempts(earlier),
                                  acted_at=acted_at)
         ) \
-        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET)) \
+        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
         .then(all_of(
             _the_walk_goes_to(FIXING_ROUTE, a_walk),
             _what_it_said_names(how_many)))
@@ -365,7 +367,7 @@ def test_a_walk_that_looks_for_a_fix_does_not_say_its_actions_were_undone() -> N
                 rounds=_every_round()
             )
         ) \
-        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET)) \
+        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
         .then(all_of(
             _the_walk_goes_to(FIXING_ROUTE, a_walk),
             _what_it_said_does_not_name("undone")))
@@ -385,7 +387,7 @@ def test_a_walk_with_nothing_left_on_a_reachable_platform_escalates() -> None:
                 incident_id, [a_determined_hypothesis(incident_id)]
             )
         ) \
-        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET)) \
+        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
         .then(_the_walk_goes_to(ESCALATED_ROUTE, a_walk))
 
 
@@ -408,7 +410,7 @@ def test_an_escalation_over_a_platform_names_it_and_what_it_took_away() -> None:
                 incident_id, [a_determined_hypothesis(incident_id)]
             )
         ) \
-        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET)) \
+        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
         .then(all_of(
             _what_it_said_names(DEPLOYMENT_PLATFORM),
             _what_it_said_names(*the_actions_through(DEPLOYMENT_PLATFORM))
@@ -431,7 +433,7 @@ def test_an_escalation_over_a_platform_does_not_claim_the_evidence_ran_out() -> 
                 incident_id, [a_determined_hypothesis(incident_id)]
             )
         ) \
-        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET)) \
+        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
         .then(_what_it_said_does_not_name("the evidence offers nothing further"))
 
 
@@ -454,7 +456,7 @@ def test_a_doubtful_candidate_is_tried_like_any_other() -> None:
                 index=0
             )
         ) \
-        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET)) \
+        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
         .then(all_of(_the_walk_goes_to(MITIGATING_ROUTE, a_walk),
                      the_updates_carry("hypothesis", a_doubtful_candidate)))
 
@@ -479,7 +481,7 @@ def test_a_candidate_blaming_a_flag_already_tried_is_skipped() -> None:
                 acted_on=SOME_FLAG
             )
         ) \
-        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET)) \
+        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
         .then(all_of(
             the_updates_carry("hypothesis", a_candidate_blaming_something_else),
             the_updates_carry("candidate_index", 2)))
@@ -503,7 +505,7 @@ def test_a_candidate_naming_no_cause_is_never_tried() -> None:
                 rounds=_every_round()
             )
         ) \
-        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET)) \
+        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
         .then(all_of(_the_walk_goes_to(FIXING_ROUTE, a_walk),
                      _no_candidate_was_taken_up()))
 
@@ -532,7 +534,7 @@ def test_a_candidate_answered_by_a_restart_already_taken_is_skipped() -> None:
                 index=0
             )
         ) \
-        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET)) \
+        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
         .then(all_of(
             the_updates_carry("hypothesis", a_candidate_blaming_a_flag),
             the_updates_carry("candidate_index", 2)))
@@ -559,7 +561,7 @@ def test_a_candidate_answered_by_a_discard_already_taken_is_skipped() -> None:
                 index=0
             )
         ) \
-        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET)) \
+        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
         .then(all_of(
             the_updates_carry("hypothesis", a_candidate_blaming_a_flag),
             the_updates_carry("candidate_index", 2)))
@@ -586,7 +588,7 @@ def test_a_corruption_answered_by_a_rollback_already_taken_is_skipped() -> None:
                 index=0
             )
         ) \
-        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET)) \
+        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
         .then(all_of(
             the_updates_carry("hypothesis", a_candidate_blaming_a_flag),
             the_updates_carry("candidate_index", 2)))
@@ -612,10 +614,17 @@ def test_a_moved_replica_answered_by_a_pin_already_taken_is_skipped() -> None:
                 index=0
             )
         ) \
-        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET)) \
+        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
         .then(all_of(
             the_updates_carry("hypothesis", a_candidate_blaming_a_flag),
             the_updates_carry("candidate_index", 2)))
+
+
+def _a_publisher_nobody_reads() -> Publisher:
+    """Where the walk publishes, in a case about something else."""
+    publisher: Publisher = create_autospec(Publisher, instance=True)
+
+    return publisher
 
 
 def _every_round() -> int:

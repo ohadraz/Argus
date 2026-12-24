@@ -33,8 +33,7 @@ EVERY_PERSONS_ENDING: Final = frozenset(
 
 
 def waits_for_nobody(dont_care_incident_id: str, /) -> bool:
-    """The wait a node with no next step is handed: the postmortem's, and every
-    case that is about something else."""
+    """The wait a node with no next step is handed: the postmortem's."""
     return False
 
 
@@ -44,16 +43,14 @@ def with_status(
     transition_incident: TransitionIncident,
     ended_by_a_person: EndedByAPerson,
     discard: Discard,
-    stops_for: frozenset[IncidentStatus] = EVERY_PERSONS_ENDING,
-    wait_for_people: WaitForPeople = waits_for_nobody
+    wait_for_people: WaitForPeople,
+    stops_for: frozenset[IncidentStatus] = EVERY_PERSONS_ENDING
 ) -> Callable[..., dict[str, Any]]:
     """Wraps a node so that the status it implies is derived, written and
     published in one place (spec §7.1, §10).
 
     The return type is `Callable[...]` rather than the exact one-argument
-    signature, because that is what LangGraph's `add_node` overloads accept -
-    the same shape `functools.partial` produced when nodes were registered
-    directly.
+    signature, because that is what LangGraph's `add_node` overloads accept.
 
     It takes no publisher. The status and the sentence about it are one write,
     made by `transition_incident` - a wrapper that published separately would
@@ -117,10 +114,9 @@ def with_status(
     confirmed mitigation waits would let a press withdraw it - the unwind
     putting the failure back. Here for the reason the ending is asked here:
     every node passes through, so no step can follow another while a person is
-    being asked. A wait that waited asks the ending again. The default waits
-    for nobody, for the cases about everything else and for the postmortem,
-    after which there is no step to hold off; the graph hands every other node
-    the real one.
+    being asked. A wait that waited asks the ending again. The postmortem is
+    handed one that waits for nobody (`waits_for_nobody`), since after it there
+    is no step to hold off; the graph hands every other node the real one.
 
     The answer is reported into the state rather than swallowed. A node that
     quietly did nothing leaves every field as it was, and the routers decide
@@ -134,11 +130,10 @@ def with_status(
     runs once the ending has been asked and just before the node: a step a
     person's ending stops runs nothing, so it keeps what the interrupted
     step wrote - a change it made, or a write-up stored beside its line.
-    Required rather than defaulted, unlike the wait: a discard is the node's
-    own, so it cannot come from what the graph hands every node alike, and a
-    default would let a node registered without one keep its duplicates with
-    nothing noticing. The graph hands every node its own (`discarding`); a case
-    about something else hands `discards_nothing`.
+    Required, as the wait is: a default would let a node registered without one
+    keep its duplicates with nothing noticing. A discard is the node's own, so
+    it cannot come from what the graph hands every node alike: the graph hands
+    every node its own (`discarding`).
     """
     def run(state: IncidentState) -> dict[str, Any]:
         ending = ended_by_a_person(state.incident_id)

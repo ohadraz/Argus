@@ -20,7 +20,6 @@ from contextlib import AbstractContextManager
 from typing import Protocol
 
 from core.replay import Recorder, Replay
-from core.replay import nobody as records_nothing
 from core.stored import NewerShape
 from incident_events import ChangeUndone
 from incident_record import (
@@ -227,7 +226,7 @@ def unwind_incident(incident_id: str,
                     undo: UndoChange,
                     record_undone: RecordUndone,
                     acting_for: ActingFor,
-                    recorder: Recorder = records_nothing) -> None:
+                    recorder: Recorder) -> None:
     """Puts back every change the incident made, and says what became of each.
 
     Each put back while acting for the row that made it, so the write tier marks
@@ -292,7 +291,7 @@ def unwind_incident(incident_id: str,
     incident (spec §4 principle 6): the undo is bound once for the process, so
     the incident's receipts are handed to it here, with each change. A
     recorder over the process's pool writes under its fence, as the unwind's
-    other writes do; the default records nowhere.
+    other writes do.
 
     Whatever is said about a change is kept on its row as well, as the walk's
     own undo keeps it, and in the same write. The row is what the walk page

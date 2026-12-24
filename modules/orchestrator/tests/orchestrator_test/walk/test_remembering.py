@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime
+from unittest.mock import create_autospec
 
 import pytest
 from argus_testkit import (
@@ -33,7 +34,7 @@ from argus_testkit import (
 )
 from core import RunLost
 from core.models import Alert, IncidentStatus
-from incident_events import IncidentEvent
+from incident_events import IncidentEvent, Publisher
 from incident_memory import RememberedIncident
 from mitigation_contract import REVERT_FEATURE_FLAG, TakenAction, Verdict
 from orchestrator.walk.ports import ActionsTaken, RememberIncident
@@ -64,7 +65,8 @@ def test_what_was_tried_is_filed_against_the_incident() -> None:
                 actions_taken=_actions(
                     _an_action(the_flag_that_did_not_help, Verdict.REFUTED)
                 ),
-                remember=_a_filing_keeping(filed))
+                remember=_a_filing_keeping(filed),
+                publisher=create_autospec(Publisher, instance=True))
         ) \
         .then(
             all_of(
@@ -91,7 +93,8 @@ def test_an_incident_with_nothing_judged_files_nothing() -> None:
                 actions_taken=_actions(
                     _an_action("new-checkout-flow", Verdict.STOPPED)
                 ),
-                remember=_a_filing_keeping(filed))
+                remember=_a_filing_keeping(filed),
+                publisher=create_autospec(Publisher, instance=True))
         ) \
         .then(_nothing_was_filed(filed))
 
@@ -111,7 +114,8 @@ def test_an_incident_with_no_actions_at_all_files_nothing() -> None:
             lambda: remembering_node(
                 an_incident_that_did_nothing,
                 actions_taken=_actions(),
-                remember=_a_filing_keeping(filed))
+                remember=_a_filing_keeping(filed),
+                publisher=create_autospec(Publisher, instance=True))
         ) \
         .then(_nothing_was_filed(filed))
 
@@ -131,7 +135,8 @@ def test_a_filing_that_fails_does_not_stop_the_walk() -> None:
                 actions_taken=_actions(
                     _an_action("new-checkout-flow", Verdict.REFUTED)
                 ),
-                remember=_a_filing_that_fails())
+                remember=_a_filing_that_fails(),
+                publisher=create_autospec(Publisher, instance=True))
         ) \
         .then(_it_returned_without_raising())
 
@@ -262,7 +267,8 @@ def test_what_was_filed_is_logged(caplog: pytest.LogCaptureFixture) -> None:
             lambda: remembering_node(
                 an_incident_that_is_over,
                 actions_taken=_actions(*the_actions_judged),
-                remember=_a_filing_keeping(Kept()))
+                remember=_a_filing_keeping(Kept()),
+                publisher=create_autospec(Publisher, instance=True))
         ) \
         .then(
             one_record_was_logged(caplog, "orchestrator.walk.remembering", logging.INFO,
@@ -287,7 +293,8 @@ def test_a_filing_that_fails_is_logged_as_a_warning(
                 actions_taken=_actions(
                     _an_action("new-checkout-flow", Verdict.REFUTED)
                 ),
-                remember=_a_filing_that_fails())
+                remember=_a_filing_that_fails(),
+                publisher=create_autospec(Publisher, instance=True))
         ) \
         .then(
             one_record_was_logged(caplog, "orchestrator.walk.remembering", logging.WARNING,

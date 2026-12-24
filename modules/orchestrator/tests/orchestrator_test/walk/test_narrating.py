@@ -25,17 +25,17 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from typing import Any
-from unittest.mock import MagicMock
+from typing import Any, TypedDict, Unpack
+from unittest.mock import MagicMock, create_autospec
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
 from core.models import Alert, IncidentStatus
-from incident_events import Actor, StatusChanged
+from incident_events import StatusChanged
 from incident_record import EndedByAPerson, WaitForPeople
 from investigation_contract import FailureMode, Hypothesis
 from orchestrator.walk.deltas import Narration, StateDelta
-from orchestrator.walk.discarding import Discard, discards_nothing
+from orchestrator.walk.discarding import Discard
 from orchestrator.walk.narrating import with_status
 from orchestrator.walk.state import CandidateCursor, Confirmed, IncidentState
 
@@ -52,7 +52,6 @@ SOME_MAX_ROUNDS = 3
 DONT_CARE_ALERT = Alert(service="kuki", alert_name="HighErrorRate")
 DONT_CARE_INCIDENT_ID = "buki-123"
 DONT_CARE_NARRATION = Narration(action="dont care")
-DONT_CARE_ACTOR = Actor.ORCHESTRATOR
 # What the one node that runs after a resolution stops for.
 ONLY_A_WITHDRAWAL = frozenset({IncidentStatus.WITHDRAWN})
 
@@ -72,8 +71,7 @@ def test_a_node_that_moved_the_incident_transitions_it_once(
             an_investigation_that_found_something,
             SOME_MAX_ROUNDS,
             transition_incident=transition_incident,
-            ended_by_a_person=nobody_ended_the_incident(),
-            discard=discards_nothing
+            **_wrapped_with()
         )(an_incident_being_investigated)
         ) \
         .then(all_of(
@@ -104,8 +102,7 @@ def test_a_move_is_logged_with_the_reason_it_was_made(
             an_investigation_that_found_something,
             SOME_MAX_ROUNDS,
             transition_incident=transition_incident,
-            ended_by_a_person=nobody_ended_the_incident(),
-            discard=discards_nothing
+            **_wrapped_with()
         )(an_incident_being_investigated)
         ) \
         .then(
@@ -123,7 +120,9 @@ def test_a_node_that_moved_nothing_writes_no_transition(
 ) -> None:
     # The guarantee the whole change exists for. A status set here and
     # overwritten one node later is a claim about the incident that the timeline
-    # cannot retract, so it is never written in the first place.
+    # cannot retract, so it is never written in the first place. Narration goes
+    # with a move and with nothing else, so a node that moved the incident
+    # nowhere leaves no row behind, however much it had to say.
     Scenario() \
         .given(
             a_gate_refusing_an_action := _a_node_returning(
@@ -136,36 +135,7 @@ def test_a_node_that_moved_nothing_writes_no_transition(
             a_gate_refusing_an_action,
             SOME_MAX_ROUNDS,
             transition_incident=transition_incident,
-            ended_by_a_person=nobody_ended_the_incident(),
-            discard=discards_nothing
-        )(an_incident_mitigating)
-        ) \
-        .then(_the_incident_was_not_moved(transition_incident))
-
-
-@pytest.mark.unit
-def test_a_node_that_moved_nothing_writes_nothing_at_all(
-    transition_incident: MagicMock
-) -> None:
-    # Work that settles nothing is still work a reader needs to see - and it is
-    # said as the node's own published event now, not returned here as free
-    # text for this to write down. Narration accompanies a transition and
-    # nothing else, so a node that moved the incident nowhere leaves no row
-    # behind however much it had to say.
-    Scenario() \
-        .given(
-            a_gate_refusing_an_action := _a_node_returning(
-                {"proposed_action": None},
-                narration=Narration(action="dont care", detail="dont care")
-            ),
-            an_incident_mitigating := _an_incident_mitigating()
-        ) \
-        .when(lambda: with_status(
-            a_gate_refusing_an_action,
-            SOME_MAX_ROUNDS,
-            transition_incident=transition_incident,
-            ended_by_a_person=nobody_ended_the_incident(),
-            discard=discards_nothing
+            **_wrapped_with()
         )(an_incident_mitigating)
         ) \
         .then(_the_incident_was_not_moved(transition_incident))
@@ -189,8 +159,7 @@ def test_the_narration_never_reaches_the_graphs_state(
             a_narrating_node,
             SOME_MAX_ROUNDS,
             transition_incident=transition_incident,
-            ended_by_a_person=nobody_ended_the_incident(),
-            discard=discards_nothing
+            **_wrapped_with()
         )(an_incident_mitigating)
         ) \
         .then(_the_updates_are({"action": None}))
@@ -214,8 +183,7 @@ def test_the_derived_status_is_returned_with_the_nodes_work(
             an_investigation_that_found_something,
             SOME_MAX_ROUNDS,
             transition_incident=transition_incident,
-            ended_by_a_person=nobody_ended_the_incident(),
-            discard=discards_nothing
+            **_wrapped_with()
         )(an_incident_being_investigated)
         ) \
         .then(all_of(
@@ -245,8 +213,7 @@ def test_an_incident_a_person_ended_stops_the_node_before_it_runs(
             a_node_that_would_have_acted,
             SOME_MAX_ROUNDS,
             transition_incident=transition_incident,
-            ended_by_a_person=a_person_ended_the_incident(ending),
-            discard=discards_nothing
+            **_wrapped_with(ended_by_a_person=a_person_ended_the_incident(ending))
         )(an_incident_mitigating)
         ) \
         .then(all_of(
@@ -277,8 +244,7 @@ def test_a_node_that_finished_after_a_person_ended_the_incident_stops_the_walk(
             an_investigation_that_found_something,
             SOME_MAX_ROUNDS,
             transition_incident=transition_incident,
-            ended_by_a_person=_refused_because_it_was_ended(ending),
-            discard=discards_nothing
+            **_wrapped_with(ended_by_a_person=_refused_because_it_was_ended(ending))
         )(an_incident_being_investigated)) \
         .then(
             the_updates_carry("status", ending)
@@ -303,8 +269,7 @@ def test_a_node_that_moved_nothing_while_a_person_ended_the_incident_stops_the_w
             a_node_that_stopped,
             SOME_MAX_ROUNDS,
             transition_incident=transition_incident,
-            ended_by_a_person=_ended_while_the_node_ran(ending),
-            discard=discards_nothing
+            **_wrapped_with(ended_by_a_person=_ended_while_the_node_ran(ending))
         )(an_incident_being_investigated)) \
         .then(all_of(
             the_updates_carry("status", ending),
@@ -330,9 +295,8 @@ def test_the_node_that_runs_after_a_resolution_runs_on_a_resolved_incident(
             the_write_up,
             SOME_MAX_ROUNDS,
             transition_incident=transition_incident,
-            ended_by_a_person=a_person_ended_the_incident(IncidentStatus.RESOLVED),
             stops_for=ONLY_A_WITHDRAWAL,
-            discard=discards_nothing
+            **_wrapped_with(ended_by_a_person=a_person_ended_the_incident(IncidentStatus.RESOLVED))
         )(a_resolved_incident)) \
         .then(all_of(
             _the_node_ran(ran),
@@ -358,9 +322,8 @@ def test_the_node_that_runs_after_a_resolution_still_stops_for_a_withdrawal(
             the_write_up,
             SOME_MAX_ROUNDS,
             transition_incident=transition_incident,
-            ended_by_a_person=a_person_ended_the_incident(IncidentStatus.WITHDRAWN),
             stops_for=ONLY_A_WITHDRAWAL,
-            discard=discards_nothing
+            **_wrapped_with(ended_by_a_person=a_person_ended_the_incident(IncidentStatus.WITHDRAWN))
         )(an_incident_mitigating)) \
         .then(all_of(
             _the_node_never_ran(ran),
@@ -384,9 +347,7 @@ def test_the_walk_waits_for_people_once_a_step_is_done(
             _a_node_noting(happened),
             SOME_MAX_ROUNDS,
             transition_incident=transition_incident,
-            ended_by_a_person=nobody_ended_the_incident(),
-            wait_for_people=_a_wait_noting(happened),
-            discard=discards_nothing
+            **_wrapped_with(wait_for_people=_a_wait_noting(happened))
         )(an_incident_being_investigated)
         ) \
         .then(_it_happened_in_order(happened, ["ran", "waited"]))
@@ -408,8 +369,9 @@ def test_a_step_takes_back_what_it_wrote_interrupted_once_the_ending_is_asked_an
             _a_node_noting(happened),
             SOME_MAX_ROUNDS,
             transition_incident=transition_incident,
-            ended_by_a_person=_nobody_ended_it_noting(happened),
-            discard=_a_discard_noting(happened))(an_incident_being_investigated)
+            **_wrapped_with(ended_by_a_person=_nobody_ended_it_noting(happened),
+                            discard=_a_discard_noting(happened))
+        )(an_incident_being_investigated)
         ) \
         .then(_it_happened_in_order(happened, ["asked", "discarded", "ran", "asked"]))
 
@@ -430,8 +392,9 @@ def test_a_step_a_person_ended_takes_nothing_back(
             _a_node_noting(happened),
             SOME_MAX_ROUNDS,
             transition_incident=transition_incident,
-            ended_by_a_person=a_person_ended_the_incident(ending),
-            discard=_a_discard_noting(happened))(an_incident_mitigating)
+            **_wrapped_with(ended_by_a_person=a_person_ended_the_incident(ending),
+                            discard=_a_discard_noting(happened))
+        )(an_incident_mitigating)
         ) \
         .then(_it_happened_in_order(happened, []))
 
@@ -457,9 +420,7 @@ def test_the_walk_waits_for_people_before_it_writes_where_a_step_moved_the_incid
             an_investigation_that_found_something,
             SOME_MAX_ROUNDS,
             transition_incident=transition_incident,
-            ended_by_a_person=nobody_ended_the_incident(),
-            wait_for_people=_a_wait_noting(happened),
-            discard=discards_nothing
+            **_wrapped_with(wait_for_people=_a_wait_noting(happened))
         )(an_incident_being_investigated)
         ) \
         .then(_it_happened_in_order(happened, ["waited", "moved"]))
@@ -487,9 +448,7 @@ def test_a_move_that_takes_an_ending_away_is_written_before_the_walk_waits(
             a_mitigation_that_held,
             SOME_MAX_ROUNDS,
             transition_incident=transition_incident,
-            ended_by_a_person=nobody_ended_the_incident(),
-            wait_for_people=_a_wait_noting(happened),
-            discard=discards_nothing
+            **_wrapped_with(wait_for_people=_a_wait_noting(happened))
         )(an_incident_mitigating)
         ) \
         .then(_it_happened_in_order(happened, ["moved", "waited"]))
@@ -513,9 +472,8 @@ def test_a_mitigated_incident_a_person_reported_resolved_while_the_walk_waited_i
             a_mitigation_that_held,
             SOME_MAX_ROUNDS,
             transition_incident=transition_incident,
-            ended_by_a_person=_ended_as_noted(ended),
-            wait_for_people=_a_wait_ending_it(ended, IncidentStatus.RESOLVED),
-            discard=discards_nothing
+            **_wrapped_with(ended_by_a_person=_ended_as_noted(ended),
+                            wait_for_people=_a_wait_ending_it(ended, IncidentStatus.RESOLVED))
         )(an_incident_mitigating)) \
         .then(all_of(
             _the_incident_was_moved_once_to(IncidentStatus.MITIGATED, transition_incident),
@@ -543,9 +501,8 @@ def test_a_move_a_person_ended_the_incident_before_is_never_written(
             an_investigation_that_found_something,
             SOME_MAX_ROUNDS,
             transition_incident=transition_incident,
-            ended_by_a_person=_ended_as_noted(ended),
-            wait_for_people=_a_wait_ending_it(ended, ending),
-            discard=discards_nothing
+            **_wrapped_with(ended_by_a_person=_ended_as_noted(ended),
+                            wait_for_people=_a_wait_ending_it(ended, ending))
         )(an_incident_being_investigated)) \
         .then(all_of(
             _the_incident_was_not_moved(transition_incident),
@@ -568,9 +525,8 @@ def test_an_incident_a_person_ended_while_the_walk_waited_goes_where_the_ending_
             _a_node_noting([]),
             SOME_MAX_ROUNDS,
             transition_incident=transition_incident,
-            ended_by_a_person=_ended_as_noted(ended),
-            wait_for_people=_a_wait_ending_it(ended, ending),
-            discard=discards_nothing
+            **_wrapped_with(ended_by_a_person=_ended_as_noted(ended),
+                            wait_for_people=_a_wait_ending_it(ended, ending))
         )(an_incident_being_investigated)) \
         .then(the_updates_carry("status", ending))
 
@@ -589,9 +545,8 @@ def test_a_step_a_person_already_ended_waits_for_nobody(
             _a_node_noting(happened),
             SOME_MAX_ROUNDS,
             transition_incident=transition_incident,
-            ended_by_a_person=a_person_ended_the_incident(ending),
-            wait_for_people=_a_wait_noting(happened),
-            discard=discards_nothing
+            **_wrapped_with(ended_by_a_person=a_person_ended_the_incident(ending),
+                            wait_for_people=_a_wait_noting(happened))
         )(an_incident_being_investigated)
         ) \
         .then(_it_happened_in_order(happened, []))
@@ -615,9 +570,8 @@ def test_an_ending_heard_while_the_walk_waited_is_logged(
             _a_node_noting([]),
             SOME_MAX_ROUNDS,
             transition_incident=transition_incident,
-            ended_by_a_person=_ended_as_noted(ended),
-            wait_for_people=_a_wait_ending_it(ended, IncidentStatus.RESOLVED),
-            discard=discards_nothing
+            **_wrapped_with(ended_by_a_person=_ended_as_noted(ended),
+                            wait_for_people=_a_wait_ending_it(ended, IncidentStatus.RESOLVED))
         )(an_incident_being_investigated)) \
         .then(one_record_was_logged(caplog, "orchestrator.walk.narrating", logging.INFO,
                                     "ended by a person while the walk waited",
@@ -640,8 +594,7 @@ def test_an_ending_heard_after_a_step_is_logged(
             a_node_that_stopped,
             SOME_MAX_ROUNDS,
             transition_incident=transition_incident,
-            ended_by_a_person=_ended_while_the_node_ran(IncidentStatus.RESOLVED),
-            discard=discards_nothing
+            **_wrapped_with(ended_by_a_person=_ended_while_the_node_ran(IncidentStatus.RESOLVED))
         )(an_incident_being_investigated)) \
         .then(
             one_record_was_logged(caplog, "orchestrator.walk.narrating", logging.INFO,
@@ -670,8 +623,7 @@ def test_a_move_the_row_refused_is_logged(
             an_investigation_that_found_something,
             SOME_MAX_ROUNDS,
             transition_incident=transition_incident,
-            ended_by_a_person=_refused_because_it_was_ended(IncidentStatus.WITHDRAWN),
-            discard=discards_nothing
+            **_wrapped_with(ended_by_a_person=_refused_because_it_was_ended(IncidentStatus.WITHDRAWN))
         )(an_incident_being_investigated)) \
         .then(
             one_record_was_logged(caplog, "orchestrator.walk.narrating", logging.INFO,
@@ -680,6 +632,36 @@ def test_a_move_the_row_refused_is_logged(
                                           "to_status": IncidentStatus.MITIGATING,
                                           "ending": IncidentStatus.WITHDRAWN})
         )
+
+
+class _WrappedWith(TypedDict):
+    """What a node is wrapped with, beside the budget it is given and where its
+    move is written."""
+
+    ended_by_a_person: EndedByAPerson
+    discard: Discard
+    wait_for_people: WaitForPeople
+
+
+class _Instead(TypedDict, total=False):
+    """Any of `_WrappedWith`, named by a case that wraps a node with it instead."""
+
+    ended_by_a_person: EndedByAPerson
+    discard: Discard
+    wait_for_people: WaitForPeople
+
+
+def _wrapped_with(**instead: Unpack[_Instead]) -> _WrappedWith:
+    """What a node is wrapped with, as a case about something else needs it: an
+    incident nobody ended, with nothing to take back and nobody asked to confirm
+    it is over. A case names what it wraps a node with instead."""
+    built = _WrappedWith(ended_by_a_person=nobody_ended_the_incident(),
+                         discard=create_autospec(Discard, instance=True),
+                         wait_for_people=create_autospec(WaitForPeople, instance=True,
+                                                         return_value=False))
+    built.update(instead)
+
+    return built
 
 
 def _ended_while_the_node_ran(ending: IncidentStatus) -> EndedByAPerson:
