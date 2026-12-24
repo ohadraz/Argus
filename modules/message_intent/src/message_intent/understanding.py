@@ -26,7 +26,7 @@ A question is answered after it is understood, and apart from it
 answer is a whole model call it has no reason to wait on. The meaning is kept
 with a mark that the question awaits its answer, and the answer is published in
 the write that clears the mark - so a process that dies between the two leaves
-the question marked, and it is answered on the next look, never kept as
+the question marked, and due again within thirty seconds, never kept as
 understood and left unanswered.
 
 It never ends anything. Towards an ending, the offer is the whole of what a

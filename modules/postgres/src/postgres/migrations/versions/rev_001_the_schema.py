@@ -774,7 +774,8 @@ CREATE TABLE IF NOT EXISTS thread_message (
     -- counted against it - never the model's own, nor, against a question, a
     -- row a newer Argus wrote - which the intent reader gives up after a few
     -- of, when the first failure of any kind was, which it gives up a day
-    -- after, and when it is to try again, null being now. On the row
+    -- after, and when it is to try again, written as each try begins, null
+    -- being now. On the row
     -- rather than in the process, so a restart neither forgets them nor
     -- starts the day again.
     understanding_failures INTEGER NOT NULL DEFAULT 0,

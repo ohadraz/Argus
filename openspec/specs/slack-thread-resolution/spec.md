@@ -70,7 +70,9 @@ SHALL be recorded as none of these, with a warning. A message whose classifying
 fails - the model unreachable or the request rejected, or anything else - SHALL
 be tried again 30 seconds later, and SHALL be given up on a day after its first
 failure, or after five failures that were not the model's; a message given up
-on SHALL be recorded as none of these, with a warning.
+on SHALL be recorded as none of these, with a warning. When a message is next
+due SHALL be written before the model is asked, and where that write is refused
+the model SHALL NOT be asked.
 
 #### Scenario: A resolution is recognised
 
@@ -82,6 +84,12 @@ on SHALL be recorded as none of these, with a warning.
 - **WHEN** a person asks a question in the thread
 - **THEN** the incident records that the message was classified as a question,
   and the question is answered in the thread
+
+#### Scenario: Nothing can be written
+
+- **GIVEN** a recorded message, and a record that refuses every write
+- **WHEN** the message is found
+- **THEN** no model is asked, however often it is found
 
 #### Scenario: The model gives no usable answer
 

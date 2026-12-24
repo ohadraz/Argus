@@ -54,6 +54,7 @@ from message_intent.classifying import classify
 from message_intent.retrying import (
     counted_in_answering,
     counted_in_understanding,
+    counted_out,
     given_up,
     tried_again_at,
 )
@@ -82,6 +83,10 @@ type Understand = Callable[[ThreadMessage], None]
 type AwaitingAnAnswer = Callable[[datetime, int], list[ThreadMessage]]
 # Answering one question, and keeping that it was answered.
 type Answer = Callable[[ThreadMessage], None]
+# Keeping that a message is not due before a moment, as a try at it begins,
+# and saying how many failures are counted against it - or `None` where it is
+# no longer owed the try.
+type PutOff = Callable[[Reference, datetime], int | None]
 # Stopping trying at one message, and keeping what that leaves it as.
 type GiveUp = Callable[[ThreadMessage], None]
 # Whether a failure counts against what it was met in.
@@ -107,6 +112,7 @@ class KeepFailure(Protocol):
 
 
 def watch_once(not_understood: NotUnderstood,
+               put_off: PutOff,
                understand_one: Understand,
                not_understood_yet: KeepFailure,
                give_up: GiveUp,
@@ -116,7 +122,9 @@ def watch_once(not_understood: NotUnderstood,
     """One look: understands each message due to be, oldest first, and says
     how many it is done with - understood, or given up on.
 
-    Which is what the process waits on. A message that could not be
+    Which is what the process waits on. Each is put off before it is
+    understood, so that where nothing can be written no model is asked: a write
+    refused is raised, and costs nothing. A message that could not be
     understood is kept as failed, to be tried again a while later
     (`message_intent.retrying`), and the look goes on: the record holds back
     the messages written after it in its own incident, so none is understood
@@ -124,12 +132,13 @@ def watch_once(not_understood: NotUnderstood,
     failed waits before trying again rather than spinning on it. One failed
     for long enough is given up on, and counted - it is done with.
     """
-    return sum(_tried(written, understand_one, not_understood_yet, give_up, now,
+    return sum(_tried(written, put_off, understand_one, not_understood_yet, give_up, now,
                       counts=counted_in_understanding, failing="message not understood")
                for written in not_understood(now(), batch))
 
 
 def answer_once(awaiting: AwaitingAnAnswer,
+                put_off: PutOff,
                 answer_one: Answer,
                 not_answered_yet: KeepFailure,
                 give_up: GiveUp,
@@ -137,18 +146,20 @@ def answer_once(awaiting: AwaitingAnAnswer,
                 now: Callable[[], datetime] = utc_now,
                 batch: int = _A_BATCH) -> int:
     """One look: answers each question due to be, oldest first, and says how
-    many it is done with - answered, or given up on.
+    many it is done with - answered, or given up on. Each is put off before it
+    is answered, as a message is before it is understood.
 
     A question that could not be answered is kept as failed and tried again a
     while later, as a message that could not be understood is; no answer
     depends on another's, so it holds back nothing.
     """
-    return sum(_tried(question, answer_one, not_answered_yet, give_up, now,
+    return sum(_tried(question, put_off, answer_one, not_answered_yet, give_up, now,
                       counts=counted_in_answering, failing="question not answered yet")
                for question in awaiting(now(), batch))
 
 
 def _tried(owed: ThreadMessage,
+           put_off: PutOff,
            do: Callable[[ThreadMessage], None],
            keep_failure: KeepFailure,
            give_up: GiveUp,
@@ -158,8 +169,23 @@ def _tried(owed: ThreadMessage,
            failing: str) -> bool:
     """Does what `owed` is owed, and says whether it is done with: done, or
     failed for long enough to be given up on. `counts` says which failures
-    count towards that, and `failing` is what a failure is said as."""
+    count towards that, and `failing` is what a failure is said as.
+
+    Put off first, and raised where that is refused, so doing it is never paid
+    for where what became of it could not be kept. One already counted out is
+    given up on without being done again: giving up on it was refused after its
+    last failure, and may be refused now."""
     said = {"incident_id": owed.incident_id, "chat_message": owed.message.value}
+    counted = put_off(owed.message, tried_again_at(now()))
+
+    if counted is None:
+        return False
+
+    if counted_out(counted):
+        give_up(owed)
+        logger.warning("given up", extra={**said, "failures": counted})
+
+        return True
 
     try:
         do(owed)
@@ -183,24 +209,19 @@ def _kept_failing(owed: ThreadMessage,
                   *,
                   counted: bool) -> bool:
     """Keeps that `owed` failed, `counted` against it or not, and gives up on
-    it where it has failed for long enough; says whether it was given up on."""
-    try:
-        so_far = keep_failure(owed.message,
-                              counted=counted,
-                              now=at,
-                              retry_at=tried_again_at(at))
+    it where it has failed for long enough; says whether it was given up on.
 
-        if so_far is None or not given_up(so_far, at):
-            return False
+    A failure that cannot be kept is raised, and ends the look: nothing here
+    can mend it, and what it was met in is already put off."""
+    so_far = keep_failure(owed.message,
+                          counted=counted,
+                          now=at,
+                          retry_at=tried_again_at(at))
 
-        give_up(owed)
-    except Exception:
-        # The database gone, most likely, which nothing here can mend: the row
-        # is as it was, and the next look finds it again.
-        logger.warning("failure not kept", exc_info=True, extra=said)
-
+    if so_far is None or not given_up(so_far, at):
         return False
 
+    give_up(owed)
     logger.warning("given up", extra={**said, "failures": so_far.counted,
                                       "failing_since": so_far.since.isoformat()})
 
@@ -216,7 +237,7 @@ def look_forever(look: Look,
 
     A look the database failed - a deadlock, a restart under the reader - is
     logged and slept off like one that did nothing: what it did not do is still
-    on the record, so the next look finds it. A reader that died of one would
+    on the record, so a later look finds it. A reader that died of one would
     leave every message after it ununderstood until something restarted it,
     and in the e2e stack nothing does. A warning, because nobody has to act.
     Only the database failing to answer for now (`StoreUnavailable`):
@@ -355,10 +376,12 @@ def watch(connections: Connections,
     """
     record = incident_conversation_over(connections)
     understanding = partial(watch_once, record.not_understood,
+                            record.understanding_put_off,
                             _understanding(connections, classifying_for, person_named),
                             record.not_understood_yet,
                             _giving_up_understanding(connections))
     answering = partial(answer_once, record.awaiting_an_answer,
+                        record.answer_put_off,
                         _answering(connections, answering_for),
                         record.not_answered_yet,
                         _giving_up_answering(connections))

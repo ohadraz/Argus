@@ -31,6 +31,21 @@ from core.stored import the_word
 _COLUMNS = ("incident_id, source, kind, value, person_id, person_name, text, written_at, "
             "meaning, offered_ending, offer_expired, standing, standing_reason")
 
+# When to try a message again, kept as a try at it begins, on a message still
+# owed the try. It says nothing of a failure, there being none yet, and reads
+# back how many the message has counted against it.
+_UNDERSTANDING_PUT_OFF: Final = (
+    "UPDATE thread_message SET understanding_retry_at = %(until)s "
+    " WHERE source = %(source)s AND kind = %(kind)s AND value = %(value)s "
+    "   AND meaning IS NULL "
+    "RETURNING understanding_failures"
+)
+_ANSWER_PUT_OFF: Final = (
+    "UPDATE thread_message SET answer_retry_at = %(until)s "
+    " WHERE source = %(source)s AND kind = %(kind)s AND value = %(value)s "
+    "   AND answer_pending "
+    "RETURNING answer_failures"
+)
 # A failure kept, on a message still owed what failed: a counted one adds to
 # the count, the first of any kind is when the day starts, and every one says
 # when to try again. Read back in the same statement, for the decision to read.
@@ -111,6 +126,28 @@ def answered(conn: psycopg.Connection, message: Reference) -> bool:
         )
 
         return cursor.rowcount == 1
+
+
+def understanding_put_off(conn: psycopg.Connection,
+                          message: Reference,
+                          until: datetime) -> int | None:
+    """Records that the message is not due to be understood before `until`,
+    and says how many failures are counted against it - or `None` where it is
+    no longer waiting to be understood.
+
+    Not a failure: it neither counts nor starts the day a message is given up
+    after.
+    """
+    return _put_off(conn, message, _UNDERSTANDING_PUT_OFF, until)
+
+
+def answer_put_off(conn: psycopg.Connection,
+                   message: Reference,
+                   until: datetime) -> int | None:
+    """Records that the question is not due to be answered before `until`, and
+    says how many failures are counted against it - or `None` where it no
+    longer awaits its answer. `understanding_put_off`, for answers."""
+    return _put_off(conn, message, _ANSWER_PUT_OFF, until)
 
 
 def not_understood_yet(conn: psycopg.Connection,
@@ -229,8 +266,8 @@ def get_leads_by_incident(conn: psycopg.Connection, incident_id: str) -> list[Th
 
 def get_not_understood(conn: psycopg.Connection, now: datetime, limit: int) -> list[ThreadMessage]:
     """Up to `limit` messages to understand at `now`: each incident's oldest
-    message nobody has understood yet, where it is due - never failed, or
-    failed and due to be tried again - oldest first.
+    message nobody has understood yet, where it is due - never tried, or
+    tried and due to be tried again - oldest first.
 
     Each incident's oldest alone, because a message understood out of order
     can be offered after a later one that changed it; and chosen before asking
@@ -257,7 +294,7 @@ def get_awaiting_an_answer(conn: psycopg.Connection,
                            now: datetime,
                            limit: int) -> list[ThreadMessage]:
     """Up to `limit` questions to answer at `now`: understood, not yet
-    answered, and due - never failed, or failed and due to be tried again -
+    answered, and due - never tried, or tried and due to be tried again -
     in every incident, oldest first, the order people asked them in.
 
     No answer depends on another's, so one waiting to be tried again holds
@@ -273,6 +310,22 @@ def get_awaiting_an_answer(conn: psycopg.Connection,
         )
 
         return [_a_message_from(row) for row in cursor.fetchall()]
+
+
+def _put_off(conn: psycopg.Connection,
+             message: Reference,
+             statement: LiteralString,
+             until: datetime) -> int | None:
+    """Puts a try off by `statement` - `_UNDERSTANDING_PUT_OFF` or
+    `_ANSWER_PUT_OFF` - and reads back the failures counted, or `None` where
+    the message is no longer owed the try."""
+    with conn.cursor() as cursor:
+        cursor.execute(statement, {"until": until,
+                                   "source": message.source, "kind": message.kind,
+                                   "value": message.value})
+        row = cursor.fetchone()
+
+    return row[0] if row is not None else None
 
 
 def _failed(conn: psycopg.Connection,

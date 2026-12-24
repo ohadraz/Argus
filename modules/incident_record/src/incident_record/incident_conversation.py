@@ -4,7 +4,8 @@ made of each message.
 The reader of people's messages writes what it understood a message to mean,
 who wrote it and what it offered them, in one write, and asks which messages
 nobody has understood yet and which questions await their answer, gives that
-answer, and keeps how it failed at either and when it is to try again; the web
+answer, and keeps when it is to try again at either, before each try, and how
+it has failed; the web
 application finds the message a press answers. What the Investigator made of a
 lead is the walk's own write (`TheWalksWrites`), and the leads themselves are
 read with the rest of the incident (`IncidentReads`).
@@ -82,6 +83,18 @@ class IncidentConversation(Protocol):
         answered and due, oldest first."""
         ...
 
+    def understanding_put_off(self, message: Reference, until: datetime, /) -> int | None:
+        """Keeps that the message is not due before `until`, as a try at
+        understanding it begins, and says how many failures are counted against
+        it - or `None` where it is no longer waiting to be understood."""
+        ...
+
+    def answer_put_off(self, question: Reference, until: datetime, /) -> int | None:
+        """Keeps that the question is not due before `until`, as a try at
+        answering it begins, and says how many failures are counted against it
+        - or `None` where it no longer awaits its answer."""
+        ...
+
     def not_understood_yet(self,
                            message: Reference,
                            /,
@@ -149,6 +162,12 @@ class _OnAConnection:
     def awaiting_an_answer(self, now: datetime, limit: int, /) -> list[ThreadMessage]:
         return conversation.get_awaiting_an_answer(self._conn, now, limit)
 
+    def understanding_put_off(self, message: Reference, until: datetime, /) -> int | None:
+        return conversation.understanding_put_off(self._conn, message, until)
+
+    def answer_put_off(self, question: Reference, until: datetime, /) -> int | None:
+        return conversation.answer_put_off(self._conn, question, until)
+
     def not_understood_yet(self,
                            message: Reference,
                            /,
@@ -203,6 +222,14 @@ class _OverConnections:
     def awaiting_an_answer(self, now: datetime, limit: int, /) -> list[ThreadMessage]:
         with self._connections() as work:
             return incident_conversation_on(work).awaiting_an_answer(now, limit)
+
+    def understanding_put_off(self, message: Reference, until: datetime, /) -> int | None:
+        with unit_of_work(self._connections) as work:
+            return incident_conversation_on(work).understanding_put_off(message, until)
+
+    def answer_put_off(self, question: Reference, until: datetime, /) -> int | None:
+        with unit_of_work(self._connections) as work:
+            return incident_conversation_on(work).answer_put_off(question, until)
 
     def not_understood_yet(self,
                            message: Reference,

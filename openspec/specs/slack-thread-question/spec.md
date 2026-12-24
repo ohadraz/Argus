@@ -54,7 +54,14 @@ request rejected, or anything else - SHALL be tried again 30 seconds later, and
 SHALL be given up on a day after its first failure, or after five failures that
 were neither the model's nor a row a newer Argus wrote; a question given up on
 SHALL be answered with the line saying Argus could not answer it, with a
-warning.
+warning. When a question is next due SHALL be written before the model is asked,
+and where that write is refused the model SHALL NOT be asked.
+
+#### Scenario: Nothing can be written
+
+- **GIVEN** a question, and a record that refuses every write
+- **WHEN** the question is found
+- **THEN** no model is asked, however often it is found
 
 #### Scenario: The model gives no usable answer
 

@@ -25,9 +25,11 @@ message.
   an answer is the dear one: each retry pays for the answer again. So it is
   counted, and given up on after a few.
 
-Every failure waits the same while before the next try: long enough that a
-reader failing at everything is not a reader spinning, short against the
-five minutes a walk waits on a person.
+Every try is waited after alike, and the wait is kept before the try is made:
+a model asked first, and a write refused after it, would be asked again by the
+next look, and paid for again, for as long as writes are refused. The wait is
+long enough that a reader failing at everything is not a reader spinning, short
+against the five minutes a walk waits on a person.
 """
 
 from __future__ import annotations
@@ -39,7 +41,7 @@ from agent_runtime import ModelUnavailable, RequestRejected
 from conversation_contract import FailedSoFar
 from core.stored import NewerShape
 
-# How long a message that failed waits before it is tried again.
+# How long a message waits after a try before it is tried again.
 A_WAIT: Final = timedelta(seconds=30)
 # How many failures counted against it a message is given up after.
 # More than two or three, so a database that comes and goes for a minute does
@@ -68,12 +70,17 @@ def counted_in_answering(failure: BaseException) -> bool:
     return not (is_the_models(failure) or isinstance(failure, NewerShape))
 
 
-def tried_again_at(failed_at: datetime) -> datetime:
-    """When a message that failed at `failed_at` is next tried."""
-    return failed_at + A_WAIT
+def tried_again_at(at: datetime) -> datetime:
+    """When a message whose try began, or failed, at `at` is next tried."""
+    return at + A_WAIT
+
+
+def counted_out(counted: int) -> bool:
+    """Whether a message with so many failures counted against it is no longer
+    tried, whenever the first of them was."""
+    return counted >= MOST_COUNTED_FAILURES
 
 
 def given_up(so_far: FailedSoFar, now: datetime) -> bool:
     """Whether a message that has failed this way so far is no longer tried."""
-    return (so_far.counted >= MOST_COUNTED_FAILURES
-            or now - so_far.since >= LONGEST_TRIED)
+    return counted_out(so_far.counted) or now - so_far.since >= LONGEST_TRIED
