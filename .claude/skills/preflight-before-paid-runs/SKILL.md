@@ -83,16 +83,16 @@ and only the last item needs a model:
 
 ## Green gates do not prove a thing is wired
 
-A unit test proves the tool works. A green `typecheck` proves the types agree.
-Neither proves anybody *calls* it, and in this repo the collaborators are bound
-with `functools.partial` at a composition root - which mypy does not check for
-completeness. A partial missing a required keyword type-checks perfectly and
-raises `TypeError` the first time it is called, which on a paid run is after
-the money is spent.
+A unit test proves the tool works. A green `typecheck` proves the types agree,
+and that a root leaves out nothing its collaborators need: it binds with a
+constructor or a lambda, never with a `partial`, whose missing argument mypy
+says nothing of (`guard_layering` refuses one). Neither proves anybody *calls*
+the new thing, nor that the tool a client asks for is the one the server
+registers.
 
 So a new collaborator is not finished when its own tests pass. Trace it by hand
 from the agent that uses it back to the process that builds it - server tool
-registered, typed client function, agent-side adapter, every `partial` that
+registered, typed client function, agent-side adapter, every lambda that
 binds it, including the ones on paths the happy case never takes (a withdrawal,
 an undo) - and then **drive the path once for free**: a script that calls the
 real function against the running fixture, no model involved. Ten minutes, and
