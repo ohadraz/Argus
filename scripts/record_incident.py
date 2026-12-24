@@ -221,7 +221,9 @@ from tests.framework.grafana import (
 
 ARGUS_WEB_BASE_URL = "http://localhost:8000"
 TARGET_SERVICE_BASE_URL = "http://localhost:8080"
-ANTHROPIC_DOUBLE_BASE_URL = "http://localhost:8091"
+# By address, which is where a double listens: `localhost` is `[::1]` first, and
+# each request would wait two seconds to be refused there.
+ANTHROPIC_DOUBLE_BASE_URL = "http://127.0.0.1:8091"
 DATABASE_URL = DatabaseSettings().database_url
 
 # Where a model double says what it served, what it was asked that its

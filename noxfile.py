@@ -2106,11 +2106,12 @@ def _the_places_for(module: str, besides: Collection[str] = frozenset()) -> dict
     is every checkout's at once, and a WSL run's too through `wslrelay.exe`, so
     the second suite to bind dies on it. With the project this checkout's own,
     a port drawn for two containers is a bind that fails loudly, never a suite
-    talking to another's database. A port a process holds on loopback is not
-    refused on Windows: the container comes up beside it, and a suite, which asks
-    `localhost` and so ::1 first, reaches the process where that one listens there
-    too, as a server started on `localhost` does. Publishing the stores on
-    127.0.0.1 alone would refuse that too, and is not done, because every
+    talking to another's database. A port a process holds on 127.0.0.1 is not
+    refused on Windows: the container comes up beside it, and each is still reached
+    by its own, because a suite asks `localhost`, which is ::1 first, and a double
+    listens on 127.0.0.1 alone and is asked there. One that listened on `localhost`
+    would hold ::1 too, and answer a suite in its store's place. Publishing the
+    stores on 127.0.0.1 alone would refuse the port, and is not done, because every
     connection to `localhost` then takes two seconds (measured 2026-12-24). Drawn
     when the suite starts rather than once for a whole `test_all`, so the moments
     between finding a port free and docker binding it are a suite's start rather

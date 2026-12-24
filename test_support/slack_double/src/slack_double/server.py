@@ -37,10 +37,12 @@ from pydantic import BaseModel, model_validator
 # Anthropic double's port is not: the double is not part of Argus, and Argus's
 # own config should not grow a field describing a test fixture.
 DEFAULT_PORT: Final = int(os.environ.get("SLACK_DOUBLE_PORT", "8094"))
-# By address rather than by name: `localhost` resolves to IPv6 first, and a
-# listener on `[::1]` at this number - which a port found free on `127.0.0.1`
-# says nothing about - would answer before this one.
-DEFAULT_BASE_URL: Final = f"http://127.0.0.1:{DEFAULT_PORT}"
+# By address rather than by name, where it listens and where it is asked alike:
+# `localhost` is `[::1]` first, where a container given this number by another run
+# answers. Asked there, this double would not be the one that answers; listening
+# there, it would answer that run in its container's place.
+DEFAULT_HOST: Final = "127.0.0.1"
+DEFAULT_BASE_URL: Final = f"http://{DEFAULT_HOST}:{DEFAULT_PORT}"
 # What this process answers `/health` with, so whoever started it can tell its
 # answer from any other on the port - another run's double, a WSL run's that
 # `wslrelay.exe` forwards to this machine's loopback, or one a killed run left
@@ -476,4 +478,4 @@ def _an_error(error: str) -> JSONResponse:
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="localhost", port=DEFAULT_PORT)
+    uvicorn.run(app, host=DEFAULT_HOST, port=DEFAULT_PORT)
