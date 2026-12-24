@@ -78,10 +78,10 @@ shows every setting its process reads. What several processes do alike as they
 start is once in `apps.starting`, held the same two ways: no process and no
 extra, and nothing read there.
 
-And it says, without refusing anything yet, which process reaches the database and
-does not wait for one out of reach as it starts: its root imports `postgres` and
-not the shared wait, `apps.starting.database`. No suite can say it, since what
-waits is the `main` that none of them runs.
+And it refuses a process that reaches the database and does not wait for one out
+of reach as it starts: its root imports `postgres` and not the shared wait,
+`apps.starting.database`. An allowance for one that nothing needs is refused too.
+No suite can say it, since what waits is the `main` that none of them runs.
 
 And it holds that only a process's root reads the environment, which is a name
 rather than an import: a connection to the database the environment names,
@@ -2802,30 +2802,31 @@ def _the_processes_importing(imported: str, graph: ImportGraph) -> set[str]:
 
 
 def _every_process_waits_for_the_database(graph: ImportGraph) -> None:
-    """Says which process does not wait for a database out of reach as it starts, and
-    which allowance nothing needs any more.
-
-    Reported and never refused, until a run of CI has shown that it finds nothing.
-    """
+    """Refuses a process that does not wait for a database out of reach as it starts,
+    and an allowance nothing needs any more."""
     ending = the_processes_not_waiting_for_the_database(graph)
     stale = the_stale_waits_for_none(graph)
 
     if ending:
         print(
-            "report only - these processes reach the database and do not wait for one out "
-            "of reach as they start:\n"
+            "these processes reach the database and do not wait for one out of reach as "
+            "they start:\n"
             + "\n".join(f"  {APPS}.{process}" for process in ending)
             + f"\nOpen it through `{THE_WAIT_FOR_THE_DATABASE}`, or say in "
-              "`WAIT_FOR_NO_DATABASE` in scripts/guard_layering.py why it is not waited for."
+              "`WAIT_FOR_NO_DATABASE` in scripts/guard_layering.py why it is not waited for.",
+            file=sys.stderr
         )
 
     if stale:
         print(
-            "report only - these processes may wait for no database, and wait for one or "
-            "reach none:\n"
+            "these processes may wait for no database, and wait for one or reach none:\n"
             + "\n".join(f"  {APPS}.{process}" for process in stale)
-            + "\nTake them out of `WAIT_FOR_NO_DATABASE` in scripts/guard_layering.py."
+            + "\nTake them out of `WAIT_FOR_NO_DATABASE` in scripts/guard_layering.py.",
+            file=sys.stderr
         )
+
+    if ending or stale:
+        sys.exit(1)
 
 
 def _every_root_imports_what_its_process_installs(graph: ImportGraph) -> None:
@@ -4566,10 +4567,9 @@ def main() -> None:
     installs, only a root reads the environment and every environment variable
     is declared by one settings class alone, by a name it can work out, nothing
     takes a lost run for a failure, every variable the configuration names is
-    declared by a settings class, no caller can forget what it should hand over, and
-    each adapter is chosen in one place - then says, without refusing anything, which
-    process does not wait for the database, checks every root asks for the clock
-    first, and runs every contract.
+    declared by a settings class, no caller can forget what it should hand over,
+    each adapter is chosen in one place, every process that reaches the database
+    waits for it and every root asks for the clock first - then runs every contract.
 
     Those are checked before import-linter rather than after, because
     import-linter exits the process with its own status and anything after it
