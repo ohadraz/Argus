@@ -13,7 +13,12 @@ small one beside this - `modules/log_source/` is a port and one adapter.
    - `[project]` with `name = "argus-<name>"`, `version = "0.1.0"`,
      `requires-python = ">=3.14"` and `dependencies` - the workspace packages its code
      imports, `argus-core` among them only if it imports the kernel, and every
-     third party it imports itself.
+     third party it imports itself. An adapter's client is not among them: it is an
+     extra of the port's package, named for the vendor as the adapter's module is
+     (`github = ["httpx2"]` under `[project.optional-dependencies]`), and each
+     process that runs the adapter names that extra (`argus-code_host[github]`) in
+     `modules/apps/pyproject.toml` - only a package named for its vendor lists the
+     client in its own `dependencies`.
    - `[dependency-groups] dev` with `argus-argus_testkit` and whatever else its
      suite imports, each by name: CI installs one module at a time and refuses an
      import the module never declared, which a local run lets through.
