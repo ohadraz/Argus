@@ -44,6 +44,7 @@ from core import AUTHORIZATION_HEADER, BEARER_SCHEME
 from evidence_contract import RevisionSource
 from fix_contract import OpenedPullRequest
 
+from code_host_test.framework.assertions import github_was_asked
 from code_host_test.framework.clock import ASteadyClock
 from code_host_test.framework.settings import some_repository_settings, some_settings
 
@@ -262,7 +263,7 @@ def test_a_read_put_off_over_a_rate_limit_holds_every_other_read(
         .when(attempting(lambda: another_read(reads))) \
         .then(all_of(
             an_error_was_raised(RepositoryUnavailable),
-            _was_asked(get, times=1)
+            github_was_asked(get, times=1)
         ))
 
 
@@ -293,8 +294,8 @@ def test_a_look_put_off_over_a_rate_limit_holds_the_write_after_it() -> None:
                                                 SOME_TITLE, SOME_BODY))) \
         .then(all_of(
             an_error_was_raised(PullRequestNotOpened),
-            _was_asked(get, times=1),
-            _was_asked(post, times=0)
+            github_was_asked(get, times=1),
+            github_was_asked(post, times=0)
         ))
 
 
@@ -310,8 +311,8 @@ def test_a_write_put_off_over_a_rate_limit_is_not_looked_for_after() -> None:
                                                 SOME_TITLE, SOME_BODY))) \
         .then(all_of(
             an_error_was_raised(PullRequestNotOpened),
-            _was_asked(get, times=1),
-            _was_asked(post, times=1)
+            github_was_asked(get, times=1),
+            github_was_asked(post, times=1)
         ))
 
 
@@ -333,8 +334,8 @@ def test_a_limit_told_to_one_write_holds_the_next_until_it_is_over() -> None:
         ))) \
         .then(all_of(
             an_error_was_raised(BranchNotWritten),
-            _was_asked(get, times=1),
-            _was_asked(post, times=0)
+            github_was_asked(get, times=1),
+            github_was_asked(post, times=0)
         )) \
         .and_after_that() \
         .given(calling(lambda: a_clock.pass_by(SOME_SECONDS_TO_WAIT))) \
@@ -412,18 +413,6 @@ def _every_request_was_authorized_with(sent_by: Any, credential: str) -> Asserti
         if not sent or any(each != credential for each in sent):
             raise AssertionError(
                 f"Expected every request authorized with [{credential}], they bore {sent}"
-            )
-
-        return True
-
-    return assertion
-
-
-def _was_asked(sent_by: Any, *, times: int) -> Assertion[Any]:
-    def assertion(_: Any) -> bool:
-        if sent_by.call_count != times:
-            raise AssertionError(
-                f"Expected GitHub asked [{times}] times, it was asked [{sent_by.call_count}]."
             )
 
         return True

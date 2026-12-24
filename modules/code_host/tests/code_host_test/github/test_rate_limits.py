@@ -38,6 +38,7 @@ from code_host import RepositoryUnavailable
 from code_host.github.outages import unread
 from code_host.github.rate_limits import RateLimit
 
+from code_host_test.framework.assertions import github_was_asked
 from code_host_test.framework.clock import ASteadyClock
 
 # Where a limit being reached is said.
@@ -125,7 +126,7 @@ def test_nothing_is_asked_until_the_seconds_github_named_have_passed() -> None:
         .when(lambda: get(SOME_ADDRESS)) \
         .then(all_of(
             _the_status_was(429),
-            _was_asked(a_github, times=1)
+            github_was_asked(a_github, times=1)
         ))
 
 
@@ -142,7 +143,7 @@ def test_github_is_asked_again_once_the_time_has_passed() -> None:
         .when(lambda: get(SOME_ADDRESS)) \
         .then(all_of(
             _the_status_was(200),
-            _was_asked(a_github, times=2)
+            github_was_asked(a_github, times=2)
         ))
 
 
@@ -162,11 +163,11 @@ def test_nothing_is_asked_until_the_reset_github_named() -> None:
         .given(calling(lambda: get(SOME_ADDRESS)),
                calling(lambda: a_clock.pass_by(MORE_SECONDS - 1))) \
         .when(lambda: get(SOME_ADDRESS)) \
-        .then(_was_asked(a_github, times=1)) \
+        .then(github_was_asked(a_github, times=1)) \
         .and_after_that() \
         .given(calling(lambda: a_clock.pass_by(1))) \
         .when(lambda: get(SOME_ADDRESS)) \
-        .then(_was_asked(a_github, times=2))
+        .then(github_was_asked(a_github, times=2))
 
 
 @pytest.mark.unit
@@ -188,11 +189,11 @@ def test_the_later_of_two_named_times_is_kept(to_wait: int, to_the_reset: int) -
         .given(calling(lambda: get(SOME_ADDRESS)),
                calling(lambda: a_clock.pass_by(max(to_wait, to_the_reset) - 1))) \
         .when(lambda: get(SOME_ADDRESS)) \
-        .then(_was_asked(a_github, times=1)) \
+        .then(github_was_asked(a_github, times=1)) \
         .and_after_that() \
         .given(calling(lambda: a_clock.pass_by(1))) \
         .when(lambda: get(SOME_ADDRESS)) \
-        .then(_was_asked(a_github, times=2))
+        .then(github_was_asked(a_github, times=2))
 
 
 @pytest.mark.unit
@@ -214,7 +215,7 @@ def test_the_reset_of_a_limit_that_was_not_reached_is_not_waited_for() -> None:
         .given(calling(lambda: get(SOME_ADDRESS)),
                calling(lambda: a_clock.pass_by(SOME_SECONDS))) \
         .when(lambda: get(SOME_ADDRESS)) \
-        .then(_was_asked(a_github, times=2))
+        .then(github_was_asked(a_github, times=2))
 
 
 @pytest.mark.unit
@@ -246,11 +247,11 @@ def test_a_limit_that_names_no_time_is_waited_out_for_a_minute(a_limit: httpx2.R
         .given(calling(lambda: get(SOME_ADDRESS)),
                calling(lambda: a_clock.pass_by(A_MINUTE - 1))) \
         .when(lambda: get(SOME_ADDRESS)) \
-        .then(_was_asked(a_github, times=1)) \
+        .then(github_was_asked(a_github, times=1)) \
         .and_after_that() \
         .given(calling(lambda: a_clock.pass_by(1))) \
         .when(lambda: get(SOME_ADDRESS)) \
-        .then(_was_asked(a_github, times=2))
+        .then(github_was_asked(a_github, times=2))
 
 
 @pytest.mark.unit
@@ -269,11 +270,11 @@ def test_each_limit_in_a_row_that_names_no_time_doubles_the_wait_up_to_an_hour()
         scenario \
             .given(calling(partial(a_clock.pass_by, wait - 1))) \
             .when(lambda: get(SOME_ADDRESS)) \
-            .then(_was_asked(a_github, times=asked_so_far)) \
+            .then(github_was_asked(a_github, times=asked_so_far)) \
             .and_after_that() \
             .given(calling(lambda: a_clock.pass_by(1))) \
             .when(lambda: get(SOME_ADDRESS)) \
-            .then(_was_asked(a_github, times=asked_so_far + 1)) \
+            .then(github_was_asked(a_github, times=asked_so_far + 1)) \
             .and_after_that()
 
 
@@ -296,8 +297,35 @@ def test_an_answer_that_is_no_limit_starts_the_wait_at_a_minute_again() -> None:
         .when(lambda: get(SOME_ADDRESS)) \
         .then(all_of(
             _the_status_was(200),
-            _was_asked(a_github, times=5)
+            github_was_asked(a_github, times=5)
         ))
+
+
+@pytest.mark.unit
+def test_a_limit_that_names_a_time_between_two_that_name_none_leaves_the_doubling_as_it_was(
+) -> None:
+    # Only an answer that is no limit ends the row. A limit that named its own time
+    # is one more met in it, and does not start the wait at a minute again.
+    naming_no_time = _github_answered(403, A_LIMIT_IN_WORDS)
+    naming_a_time = _github_answered(429, headers=_wait_for(SOME_SECONDS))
+    a_clock = ASteadyClock()
+    a_github = _a_github_answering(naming_no_time, naming_a_time, naming_no_time,
+                                   _github_answered(200))
+    get = RateLimit(a_clock).kept_by("GET", a_github)
+
+    Scenario() \
+        .given(calling(lambda: get(SOME_ADDRESS)),
+               calling(lambda: a_clock.pass_by(A_MINUTE)),
+               calling(lambda: get(SOME_ADDRESS)),
+               calling(lambda: a_clock.pass_by(SOME_SECONDS)),
+               calling(lambda: get(SOME_ADDRESS)),
+               calling(lambda: a_clock.pass_by(2 * A_MINUTE - 1))) \
+        .when(lambda: get(SOME_ADDRESS)) \
+        .then(github_was_asked(a_github, times=3)) \
+        .and_after_that() \
+        .given(calling(lambda: a_clock.pass_by(1))) \
+        .when(lambda: get(SOME_ADDRESS)) \
+        .then(github_was_asked(a_github, times=4))
 
 
 @pytest.mark.unit
@@ -351,7 +379,7 @@ def test_an_answer_that_is_no_limit_is_handed_on_as_it_came_and_holds_nothing(
         .when(lambda: get(SOME_ADDRESS)) \
         .then(all_of(
             _it_was_the_very_answer(an_answer),
-            _was_asked(a_github, times=2)
+            github_was_asked(a_github, times=2)
         ))
 
 
@@ -386,18 +414,6 @@ def test_a_limit_is_said_once_with_how_long_it_is_waited_out(
 def _a_github_answering(*answers: httpx2.Response | Exception) -> Any:
     """GitHub giving each answer in its turn, and failing the test asked for more."""
     return create_autospec(httpx2.get, side_effect=list(answers))
-
-
-def _was_asked(github: Any, *, times: int) -> Assertion[Any]:
-    def assertion(_: Any) -> bool:
-        if github.call_count != times:
-            raise AssertionError(
-                f"Expected GitHub asked [{times}] times, it was asked [{github.call_count}]."
-            )
-
-        return True
-
-    return assertion
 
 
 def _the_status_was(expected: int) -> Assertion[httpx2.Response]:
