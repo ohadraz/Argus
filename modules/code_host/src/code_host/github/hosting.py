@@ -12,12 +12,18 @@ Each method is one sentence of wiring. What a request looks like, how its answer
 is read and how it fails is the module beside this one that the method names,
 and is asserted there; what is asserted here is that each method reaches it,
 under the credential its class holds.
+
+And that each asks GitHub through the one `RateLimit` its class keeps, so that a
+limit told to any of its requests holds them all until it is over. It holds for one
+adapter, and so for one process: the three that build one do not tell each other,
+and each finds a limit out by a request of its own.
 """
 
 from __future__ import annotations
 
 import time
 from collections.abc import Mapping
+from http import HTTPMethod
 
 import httpx2
 from evidence_contract import RevisionSource
@@ -34,6 +40,7 @@ from code_host.github import (
     pull_requests,
     reading,
 )
+from code_host.github.rate_limits import Now, RateLimit
 from code_host.github.retries import HttpGet, HttpPost, Sleep
 from code_host.github.settings import GitHubReadSettings, GitHubSettings
 from code_host.port import SourceDifference
@@ -42,12 +49,16 @@ from code_host.port import SourceDifference
 class GitHubReads:
     """The reads port, answered by one GitHub repository under one credential.
 
-    `get` is where a test puts GitHub; left out, requests go over the network.
+    `get` and `now` are where a test puts GitHub and the clock a rate limit is
+    waited out by; left out, requests go over the network and the wait is real.
     """
 
-    def __init__(self, settings: GitHubReadSettings, get: HttpGet = httpx2.get) -> None:
+    def __init__(self,
+                 settings: GitHubReadSettings,
+                 get: HttpGet = httpx2.get,
+                 now: Now = time.monotonic) -> None:
         self._settings = settings
-        self._get = get
+        self._get = RateLimit(now).kept_by(HTTPMethod.GET, get)
 
     @property
     def repository(self) -> str:
@@ -97,18 +108,22 @@ class GitHub:
     pushes - and nothing else: it offers no read, so none is ever made under
     that token but what a write itself has to know.
 
-    `get`, `post` and `sleep` are where a test puts GitHub and the wait between
-    tries; left out, requests go over the network and the waits are real.
+    `get`, `post`, `sleep` and `now` are where a test puts GitHub, the wait between
+    tries and the clock a rate limit is waited out by; left out, requests go over the
+    network and the waits are real.
     """
 
     def __init__(self,
                  settings: GitHubSettings,
                  get: HttpGet = httpx2.get,
                  post: HttpPost = httpx2.post,
-                 sleep: Sleep = time.sleep) -> None:
+                 sleep: Sleep = time.sleep,
+                 now: Now = time.monotonic) -> None:
+        limit = RateLimit(now)
+
         self._settings = settings
-        self._get = get
-        self._post = post
+        self._get = limit.kept_by(HTTPMethod.GET, get)
+        self._post = limit.kept_by(HTTPMethod.POST, post)
         self._sleep = sleep
 
     def commit_to_new_branch(self,

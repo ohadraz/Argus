@@ -7,7 +7,9 @@ GitHub, or that GitHub answered with a 5xx, is made again - as many times and
 as far apart as configured. What the repository refused, a 4xx, is made once:
 asked again, a refusal is refused again. A write put off over a rate limit is
 made once too, though the limit is transient: GitHub asks that nothing be sent
-until it is over, and these tries are made within a second or so.
+until it is over, and these tries are made within a second or so. Nor is it sent
+while a limit is waited out: `rate_limits` then answers it and its look alike, as
+GitHub answered when the limit was reached.
 
 A failure can come back for a write the server carried out. Made again, a pull
 request or a branch is then refused as one that exists - so before each try the

@@ -5,19 +5,28 @@ asserted in the module it names. What is asserted here is what the wiring alone
 can get wrong: which credential each class asks under, and, wherever two
 arguments are both strings, which is which. A base and a head passed the wrong
 way round still type-check, and invert every deployment diff a model reads.
+
+And that a rate limit told to one request holds every other its class makes. How
+long, and what a held request is answered, is `test_rate_limits`' to say.
 """
 
 from __future__ import annotations
 
 import base64
+from collections.abc import Callable
 from typing import Any
 from unittest.mock import create_autospec
 
 import httpx2
 import pytest
-from argus_testkit.assertions import Assertion, all_of, the_answer_was
-from argus_testkit.scenario import Scenario
-from code_host import SourceDifference
+from argus_testkit.assertions import Assertion, all_of, an_error_was_raised, the_answer_was
+from argus_testkit.scenario import Scenario, attempting, calling
+from code_host import (
+    BranchNotWritten,
+    PullRequestNotOpened,
+    RepositoryUnavailable,
+    SourceDifference,
+)
 from code_host.github import GitHub, GitHubReads
 from code_host.github.branching import REF_FIELD, SHA_FIELD, TREE_FIELD
 from code_host.github.comparing import AHEAD, BETWEEN, FILES_FIELD, RELATION_FIELD
@@ -35,6 +44,7 @@ from core import AUTHORIZATION_HEADER, BEARER_SCHEME
 from evidence_contract import RevisionSource
 from fix_contract import OpenedPullRequest
 
+from code_host_test.framework.clock import ASteadyClock
 from code_host_test.framework.settings import some_repository_settings, some_settings
 
 SOME_REPOSITORY = "kuki/io-shop"
@@ -80,6 +90,10 @@ THE_FIX_COMMIT = "3f1b9d2c8a7e6f5d4c3b2a1908f7e6d5c4b3a291"
 
 SOME_PULL_REQUEST_NUMBER = 7
 SOME_PULL_REQUEST_PAGE = "https://github.com/kuki/io-shop/pull/7"
+
+# How GitHub puts a request off over a rate limit, and for how long.
+A_RATE_LIMIT_STATUS = 429
+SOME_SECONDS_TO_WAIT = 90
 
 
 @pytest.mark.unit
@@ -218,9 +232,136 @@ def test_a_fix_is_proposed_from_its_branch_onto_the_base_in_its_own_words() -> N
         ))
 
 
-def _answered(status_code: int, body: Any) -> httpx2.Response:
-    return httpx2.Response(status_code=status_code, json=body,
+# Every read there is, each as its caller makes it.
+EVERY_READ = [
+    pytest.param(lambda reads: reads.files_at(SOME_REF), id="files_at"),
+    pytest.param(lambda reads: reads.file_at(SOME_PATH, SOME_REF), id="file_at"),
+    pytest.param(lambda reads: reads.source_at(SOME_REF), id="source_at"),
+    pytest.param(lambda reads: reads.difference_between(THE_REVISION_BEFORE,
+                                                        THE_REVISION_DEPLOYED),
+                 id="difference_between"),
+    pytest.param(lambda reads: reads.paths_changed_between(THE_REVISION_BEFORE,
+                                                           THE_REVISION_DEPLOYED),
+                 id="paths_changed_between"),
+    pytest.param(lambda reads: reads.head_of(SOME_BRANCH), id="head_of"),
+    pytest.param(lambda reads: reads.contains(SOME_BRANCH, SOME_REVISION), id="contains")
+]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("another_read", EVERY_READ)
+def test_a_read_put_off_over_a_rate_limit_holds_every_other_read(
+        another_read: Callable[[GitHubReads], Any]) -> None:
+    # And each says it as an outage, which the index's loop sleeps off: told of a
+    # refusal instead, it would count to its end over a limit that passes.
+    get = a_github_over_its_limit(httpx2.get)
+    reads = GitHubReads(some_settings(), get, ASteadyClock())
+
+    Scenario() \
+        .given(calling(attempting(lambda: reads.head_of(DONT_CARE_BRANCH)))) \
+        .when(attempting(lambda: another_read(reads))) \
+        .then(all_of(
+            an_error_was_raised(RepositoryUnavailable),
+            _was_asked(get, times=1)
+        ))
+
+
+@pytest.mark.unit
+def test_a_read_is_made_again_once_the_limit_is_over() -> None:
+    a_clock = ASteadyClock()
+    get = a_github_answering({SHA_FIELD: SOME_HEAD})
+    get.side_effect = [_a_rate_limit(), get.return_value]
+    reads = GitHubReads(some_settings(), get, a_clock)
+
+    Scenario() \
+        .given(calling(attempting(lambda: reads.head_of(DONT_CARE_BRANCH))),
+               calling(lambda: a_clock.pass_by(SOME_SECONDS_TO_WAIT))) \
+        .when(lambda: reads.head_of(DONT_CARE_BRANCH)) \
+        .then(the_answer_was(SOME_HEAD))
+
+
+@pytest.mark.unit
+def test_a_look_put_off_over_a_rate_limit_holds_the_write_after_it() -> None:
+    # A look that failed is no answer to whether the write is there, so the write is
+    # made - and with the look alone held, it would be sent into the limit.
+    get = a_github_over_its_limit(httpx2.get)
+    post = a_github_opening_a_pull_request()
+    writes = GitHub(some_repository_settings(), get, post, now=ASteadyClock())
+
+    Scenario() \
+        .when(attempting(lambda: writes.propose(SOME_FIX_BRANCH, SOME_BASE_BRANCH,
+                                                SOME_TITLE, SOME_BODY))) \
+        .then(all_of(
+            an_error_was_raised(PullRequestNotOpened),
+            _was_asked(get, times=1),
+            _was_asked(post, times=0)
+        ))
+
+
+@pytest.mark.unit
+def test_a_write_put_off_over_a_rate_limit_is_not_looked_for_after() -> None:
+    # Looked for once, before it was made, and by then nothing was limited.
+    get = a_github_answering([])
+    post = a_github_over_its_limit(httpx2.post)
+    writes = GitHub(some_repository_settings(), get, post, now=ASteadyClock())
+
+    Scenario() \
+        .when(attempting(lambda: writes.propose(SOME_FIX_BRANCH, SOME_BASE_BRANCH,
+                                                SOME_TITLE, SOME_BODY))) \
+        .then(all_of(
+            an_error_was_raised(PullRequestNotOpened),
+            _was_asked(get, times=1),
+            _was_asked(post, times=1)
+        ))
+
+
+@pytest.mark.unit
+def test_a_limit_told_to_one_write_holds_the_next_until_it_is_over() -> None:
+    # The branch and the proposal are two writes under one credential, and so
+    # under one limit.
+    a_clock = ASteadyClock()
+    get, post = a_github_holding(THE_BASE_COMMIT)
+    get.side_effect = [_a_rate_limit(), _answered(200, [])]
+    post.side_effect = [a_github_opening_a_pull_request().return_value]
+    writes = GitHub(some_repository_settings(), get, post, now=a_clock)
+
+    Scenario() \
+        .given(calling(attempting(lambda: writes.propose(SOME_FIX_BRANCH, SOME_BASE_BRANCH,
+                                                         SOME_TITLE, SOME_BODY)))) \
+        .when(attempting(lambda: writes.commit_to_new_branch(
+            SOME_FIX_BRANCH, THE_BASE_COMMIT, DONT_CARE_FILES, DONT_CARE_MESSAGE
+        ))) \
+        .then(all_of(
+            an_error_was_raised(BranchNotWritten),
+            _was_asked(get, times=1),
+            _was_asked(post, times=0)
+        )) \
+        .and_after_that() \
+        .given(calling(lambda: a_clock.pass_by(SOME_SECONDS_TO_WAIT))) \
+        .when(lambda: writes.propose(SOME_FIX_BRANCH, SOME_BASE_BRANCH, SOME_TITLE,
+                                     SOME_BODY)) \
+        .then(the_answer_was(OpenedPullRequest(number=SOME_PULL_REQUEST_NUMBER,
+                                               url=SOME_PULL_REQUEST_PAGE,
+                                               branch=SOME_FIX_BRANCH)))
+
+
+def _answered(status_code: int,
+              body: Any,
+              headers: dict[str, str] | None = None) -> httpx2.Response:
+    return httpx2.Response(status_code=status_code, json=body, headers=headers,
                            request=httpx2.Request("GET", "http://github.invalid/"))
+
+
+def _a_rate_limit() -> httpx2.Response:
+    return _answered(A_RATE_LIMIT_STATUS, {}, {"retry-after": str(SOME_SECONDS_TO_WAIT)})
+
+
+def a_github_over_its_limit(asked_by: Callable[..., httpx2.Response]) -> Any:
+    """GitHub putting every request off, asked as `asked_by` asks."""
+    github = create_autospec(asked_by)
+    github.return_value = _a_rate_limit()
+
+    return github
 
 
 def a_github_answering(body: Any) -> Any:
@@ -271,6 +412,18 @@ def _every_request_was_authorized_with(sent_by: Any, credential: str) -> Asserti
         if not sent or any(each != credential for each in sent):
             raise AssertionError(
                 f"Expected every request authorized with [{credential}], they bore {sent}"
+            )
+
+        return True
+
+    return assertion
+
+
+def _was_asked(sent_by: Any, *, times: int) -> Assertion[Any]:
+    def assertion(_: Any) -> bool:
+        if sent_by.call_count != times:
+            raise AssertionError(
+                f"Expected GitHub asked [{times}] times, it was asked [{sent_by.call_count}]."
             )
 
         return True
