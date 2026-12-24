@@ -830,6 +830,54 @@ def test_a_brace_without_its_other_is_found_with_the_word_beside_it(half_in_brac
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("a_name_and_a_brace", [
+    "{longer}}", "{longer} }", "{{longer}", "{ {longer}", "{ {longer} }"
+], ids=["one-after", "one-after-a-space", "one-before", "one-before-a-space", "a-pair-around"])
+def test_a_brace_beside_a_name_is_found_with_it(a_name_and_a_brace: str) -> None:
+    # Found apart, the name was a name and the brace a brace the evidence has too.
+    Scenario() \
+        .given(
+            some_prose := f"It ran {a_name_and_a_brace} than before."
+        ) \
+        .when(
+            lambda: in_braces(some_prose)
+        ) \
+        .then(
+            the_answer_was([a_name_and_a_brace])
+        )
+
+
+@pytest.mark.unit
+def test_braces_in_braces_are_found_whole_from_the_outermost() -> None:
+    some_line = '{"left":{longer},"sku":{"id":12}}'
+
+    Scenario() \
+        .given(
+            some_prose := f"It logged {some_line} throughout."
+        ) \
+        .when(
+            lambda: in_braces(some_prose)
+        ) \
+        .then(
+            the_answer_was([some_line])
+        )
+
+
+@pytest.mark.unit
+def test_two_names_with_nothing_between_them_are_found_apart() -> None:
+    Scenario() \
+        .given(
+            some_prose := "It ran {longer}{shorter}."
+        ) \
+        .when(
+            lambda: in_braces(some_prose)
+        ) \
+        .then(
+            the_answer_was(["{longer}", "{shorter}"])
+        )
+
+
+@pytest.mark.unit
 def test_what_is_in_braces_and_names_nothing_is_what_nobody_gave() -> None:
     # A name and a working of two are held to the figures by rules of their own.
     some_words = "{the time it lasted}"
@@ -851,7 +899,7 @@ def test_what_is_in_braces_and_names_nothing_is_what_nobody_gave() -> None:
 @pytest.mark.parametrize(("shown", "quoted"), [
     ('ERROR {"detail":"no stock"}', '{"detail":"no stock"}'),
     ('ERROR {"detail":\n    "no stock"}', '{"detail": "no stock"}'),
-    ('ERROR {"left":37 {A3},"sku":12 {A4}}', '{"left":37,"sku":12}'),
+    (f'ERROR {{"left":37 {{{LONGER}}},"sku":12 {{{SHORTER}}}}}', '{"left":37,"sku":12}'),
     ('+    raise Refused(f"{type(error).__name__}")', "{type(error).__name__}")
 ], ids=["as-it-was-shown", "on-one-line", "without-its-figures-names", "a-line-of-source"])
 def test_what_the_evidence_holds_in_braces_may_be_quoted_back(shown: str, quoted: str) -> None:
@@ -889,6 +937,172 @@ def test_what_the_evidence_holds_in_braces_said_otherwise_is_what_nobody_gave() 
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("a_name_and_a_brace", ["{longer}}", "{ {longer} }", "{ {longer}"],
+                         ids=["one-after", "a-pair-around", "one-before"])
+def test_a_brace_beside_a_name_is_no_quote_though_the_evidence_holds_braces(
+        a_name_and_a_brace: str) -> None:
+    # The figure went out with a brace beside it wherever the evidence had one of its
+    # own, as a rule's selector does.
+    some_shown = 'rate(requests{code=~"5.."}[1m]) over { 10 minutes {shorter} }'
+
+    Scenario() \
+        .given(
+            some_prose := f"It ran for {a_name_and_a_brace}."
+        ) \
+        .when(
+            lambda: braces_nobody_gave(some_prose, some_shown, SOME_FIGURES)
+        ) \
+        .then(
+            the_answer_was([a_name_and_a_brace])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("quoted", "nobody_gave"), [
+    ('{"ran":{longer},"waited":{shorter}}', []),
+    ('{"ran":{shorter},"waited":{longer}}', ['{"ran":{shorter},"waited":{longer}}'])
+], ids=["each-where-it-was", "each-where-the-other-was"])
+def test_a_line_quoted_with_its_figures_named_is_the_line_only_as_it_stood(
+        quoted: str, nobody_gave: list[str]) -> None:
+    # The figures are written in where they are named, so what a reader gets is what
+    # has to be the evidence's.
+    ran_for, waited_for = SOME_FIGURES[LONGER].given, SOME_FIGURES[SHORTER].given
+    some_shown = f'INFO {{"ran":{ran_for} {{longer}},"waited":{waited_for} {{shorter}}}}'
+
+    Scenario() \
+        .given(
+            some_prose := f"It logged {quoted} throughout."
+        ) \
+        .when(
+            lambda: braces_nobody_gave(some_prose, some_shown, SOME_FIGURES)
+        ) \
+        .then(
+            the_answer_was(nobody_gave)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("a_line", [
+    "{value:{width}}",
+    '{"url":"/cart/{shopper_id}","code":404}'
+], ids=["a-format", "a-route"])
+def test_a_line_with_a_name_of_its_own_in_braces_is_quoted_as_it_stands(a_line: str) -> None:
+    # The name is the line's own and no figure's, so it is there to be quoted.
+    Scenario() \
+        .given(
+            some_shown := f"ERROR {a_line}"
+        ) \
+        .when(
+            lambda: quotes_what_was_shown(a_line, some_shown, SOME_FIGURES)
+        ) \
+        .then(
+            the_answer_was(expected=True)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("shown", "written"), [
+    ('WARN {"left":0}', f"{{{SOME_COUNT_NAME}}}}}"),
+    ("WARN bucket {0,1} is full", f"{{{{{SOME_COUNT_NAME}}}"),
+    ('WARN "no stock for {0}"', f"{{{{{SOME_COUNT_NAME}}}}}")
+], ids=["a-brace-after", "a-brace-before", "a-pair-around"])
+def test_a_figure_with_braces_alone_beside_it_is_no_quote_whatever_the_evidence_holds(
+        shown: str, written: str) -> None:
+    # A small number stands beside a brace somewhere in almost any log, and the
+    # figure went out with the brace: "Only 0} were left."
+    a_count_of_none = {SOME_COUNT_NAME: Figure(given="0", written="0")}
+
+    Scenario() \
+        .when(
+            lambda: quotes_what_was_shown(written, shown, a_count_of_none)
+        ) \
+        .then(
+            the_answer_was(expected=False)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("shown", "written"), [
+    (f'WARN {{"left":{SOME_COUNT.given}5}}', f'{{"left":{{{SOME_COUNT_NAME}}}'),
+    (f'WARN {{"left":{SOME_COUNT.given}.5}}', f'{{"left":{{{SOME_COUNT_NAME}}}'),
+    (f'WARN {{"left":1{SOME_COUNT.given}}}', f'"left":1{{{SOME_COUNT_NAME}}}}}'),
+    (f'WARN {{"left":0.{SOME_COUNT.given}}}', f'"left":0.{{{SOME_COUNT_NAME}}}}}')
+], ids=["its-start", "its-whole-part", "its-end", "its-decimals"])
+def test_a_figure_that_is_part_of_a_longer_number_is_not_the_line_s(
+        shown: str, written: str) -> None:
+    Scenario() \
+        .when(
+            lambda: quotes_what_was_shown(written, shown, {SOME_COUNT_NAME: SOME_COUNT})
+        ) \
+        .then(
+            the_answer_was(expected=False)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("the_rest", [',"sku":12}', " 14 times}"],
+                         ids=["a-word-next", "a-number-next"])
+def test_a_line_cut_short_after_a_figure_it_names_is_still_the_line(the_rest: str) -> None:
+    the_line_s_start = f'{{"left":{{{SOME_COUNT_NAME}}}'
+
+    Scenario() \
+        .given(
+            some_shown := f'WARN {{"left":{SOME_COUNT.given} {{{SOME_COUNT_NAME}}}{the_rest}'
+        ) \
+        .when(
+            lambda: quotes_what_was_shown(the_line_s_start, some_shown,
+                                          {SOME_COUNT_NAME: SOME_COUNT})
+        ) \
+        .then(
+            the_answer_was(expected=True)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("given", ["10.244.0.17", "1.2.3"], ids=["an-address", "a-release"])
+def test_a_figure_with_points_of_its_own_is_the_line_s_where_it_stood(given: str) -> None:
+    # What bounds a figure is asked at its two ends, not around each number in it.
+    some_quote = f'{{"seen":"{{{SOME_COUNT_NAME}}}"}}'
+    the_figure = {SOME_COUNT_NAME: Figure(given=given, written=DONT_CARE_WRITTEN)}
+
+    Scenario() \
+        .given(
+            some_shown := f'WARN {{"seen":"{given} {{{SOME_COUNT_NAME}}}"}}'
+        ) \
+        .when(
+            lambda: quotes_what_was_shown(some_quote, some_shown, the_figure)
+        ) \
+        .then(
+            the_answer_was(expected=True)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("in_the_line", "given"), [
+    ("#", "37"),
+    ("#%", "36.50%"),
+    ("7 minutes # seconds", "7 minutes 12 seconds")
+], ids=["a-count", "with-its-unit", "one-number-of-its-two"])
+def test_a_repeated_line_is_quoted_with_the_figure_that_varied_named(
+        in_the_line: str, given: str) -> None:
+    # Shown once for all the times it was logged, a line has a # for each number
+    # that was not the same in all of them, and the figures of it stand after it.
+    some_quote = f'{{"seen":"{{{SOME_COUNT_NAME}}}"}}'
+    the_figure = {SOME_COUNT_NAME: Figure(given=given, written=DONT_CARE_WRITTEN)}
+
+    Scenario() \
+        .given(
+            some_shown := f'WARN {{"seen":"{in_the_line}"}} 14 times, up to {given}'
+        ) \
+        .when(
+            lambda: quotes_what_was_shown(some_quote, some_shown, the_figure)
+        ) \
+        .then(
+            the_answer_was(expected=True)
+        )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(("shown", "written"), [
     ('+    note = f"{total - paid}"', "{total - paid}"),
     ('+    note = f"{total-paid}"', "{total - paid}"),
@@ -914,8 +1128,10 @@ def test_source_the_evidence_holds_is_quoted_and_names_no_figure(shown: str, wri
     f"{{{LONGER} - {SHORTER}}}",
     f"{{{BEGAN} + {ENDED}}}",
     f"{{{{{LONGER} - {SHORTER}}}}}",
-    f"{{{{{LONGER}}}}}"
-], ids=["a-working", "a-working-that-makes-no-sense", "a-working-doubled", "a-name-doubled"])
+    f"{{{{{LONGER}}}}}",
+    f"{{ {LONGER} }}"
+], ids=["a-working", "a-working-that-makes-no-sense", "a-working-doubled", "a-name-doubled",
+        "a-name-in-spaces"])
 def test_what_names_figures_the_incident_gave_is_no_quote_whatever_the_evidence_holds(
         written: str) -> None:
     # It is worked out, or sent back: kept as text, a reader would meet the names
@@ -935,12 +1151,11 @@ def test_what_names_figures_the_incident_gave_is_no_quote_whatever_the_evidence_
 @pytest.mark.unit
 @pytest.mark.parametrize(("shown", "written"), [
     ('+    note = f"{total - paid}"', "{paid - total}"),
-    ("The total {total} less what was paid {paid}.", "{total - paid}"),
-    ("It ran for 10 minutes {ran_for}.", "{ ran_for }")
-], ids=["the-other-way-round", "its-two-names-apart", "a-figure-s-name-in-spaces"])
+    ("The total {total} less what was paid {paid}.", "{total - paid}")
+], ids=["the-other-way-round", "its-two-names-apart"])
 def test_what_the_evidence_does_not_hold_is_no_quote(shown: str, written: str) -> None:
-    # A name shown after its figure is no text of the evidence's, so a name
-    # misspelled is not taken for a quote of it.
+    # The evidence has both names, and not what the sentence makes of them: a quote
+    # is the evidence's text whole.
     dont_care_figures: Mapping[str, Figure] = {}
 
     Scenario() \

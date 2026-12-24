@@ -1208,6 +1208,29 @@ def test_figures_the_incident_gave_are_held_to_the_rules_whatever_the_evidence_h
 
 
 @pytest.mark.unit
+def test_a_brace_beside_a_figure_s_name_is_named_though_the_evidence_holds_braces() -> None:
+    # Most briefs hold a brace somewhere, and "7 minutes 12 seconds}" went out.
+    some_stray = "{duration}}"
+
+    Scenario() \
+        .given(
+            an_answer_with_a_stray_brace := _an_answer(
+                cause_in_plain_words=f"it lasted {some_stray}")
+        ) \
+        .when(
+            lambda: faults_in(an_answer_with_a_stray_brace,
+                              given=_given_figures("duration").model_copy(
+                                  update={"shown": 'requests{code=~"5.."}'}))
+        ) \
+        .then(
+            all_of(
+                _named(f"[{some_stray}]"),
+                _found(1)
+            )
+        )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("before", ["between", "from", "Between"])
 def test_a_range_figure_after_a_word_that_opens_a_range_is_named(before: str) -> None:
     # A range is written in whole, so "between {G}" reads "between 21:41–22:01".

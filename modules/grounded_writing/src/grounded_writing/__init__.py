@@ -25,7 +25,9 @@ from grounded_writing.figure_rules import (
     numbers_in_digits,
 )
 from grounded_writing.figures import (
+    A_NUMBER_LOGGED,
     AROUND_A_WORD,
+    WHERE_IT_VARIED,
     Figure,
     FigureKind,
     as_a_reader_says,
@@ -58,6 +60,7 @@ from grounded_writing.pull_requests import the_pull_request_named
 __all__ = [
     "AROUND_A_WORD",
     "A_FIGURE_NAME",
+    "A_NUMBER_LOGGED",
     "DID_NOT_ANSWER",
     "Figure",
     "FigureKind",
@@ -65,6 +68,7 @@ __all__ = [
     "Grounding",
     "GroundingFor",
     "Instead",
+    "WHERE_IT_VARIED",
     "as_a_reader_says",
     "braces_nobody_gave",
     "faults_of",

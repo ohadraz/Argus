@@ -49,6 +49,7 @@ from postmortem_writing.estimate import (
     RuleSeriesLevels,
     Unmeasured,
 )
+from postmortem_writing.evidence import IncidentEvidence
 from postmortem_writing.evidence_told import the_evidence_told
 from postmortem_writing.figures import (
     ARGUS_STOPPED_FIGURE,
@@ -61,6 +62,7 @@ from postmortem_writing.figures import (
 from postmortem_writing.figures_written import with_figures_written
 from postmortem_writing.harm_told import the_harm_told
 from postmortem_writing.log_groups import grouped
+from postmortem_writing.measuring import Measurements
 from postmortem_writing.outage_told import the_outage_told
 from postmortem_writing.paging_told import the_paging_told
 from postmortem_writing.prompting import figures_shown, opening_ask, opening_ask_again, rejecting
@@ -969,6 +971,47 @@ def test_every_figure_a_brief_listing_minutes_after_the_act_names_may_be_named()
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("evidence", "measured"), [
+    (an_evidence_bundle(
+        alert_title="Checkout failing on {host}",
+        recorded_recovery_at=RECOVERED_AT,
+        candidates=[a_candidate("the amount became the text '{amount_cents}'", tested=True,
+                                result="confirmed", failure_mode="demand-saturation")],
+        actions=[an_action("some action", verdict="confirmed")],
+        changes=[a_change()],
+        leads=[a_lead("look at {shopper_id} first")],
+        recommended_action="some action nobody took",
+        fix_explanation="line 12 reads {items_counted}"),
+     a_measured_incident(
+         error_rates=ERRORS_THAT_ROSE,
+         rule_series=SOME_RULE_SERIES,
+         latency=[A_LATENCY_THAT_DEPARTED, A_LATENCY_THAT_HELD],
+         demand=DemandLevels(
+             requests=LoadLevels(before=1200, while_broken=4200, at_its_highest=5400),
+             cpu_share=LoadLevels(before=0.25, while_broken=0.8, at_its_highest=1.0)),
+         rule_waits=timedelta(minutes=5),
+         rule_looks_back=timedelta(minutes=5),
+         rule_evaluated_every=timedelta(minutes=1))),
+    (an_evidence_bundle(alert_title="Checkout failing on {host}", onset_at=None),
+     a_measured_incident(onset_at=None, back_to_normal_at=None, loss=None,
+                         baseline_revenue=None, engaged=None)),
+    (an_evidence_bundle(alert_title="Checkout failing on {host}", disproven=True),
+     a_measured_incident(error_rates=ERRORS_THAT_STAYED_FLAT))
+], ids=["everything-known", "nothing-measured", "an-alarm-disproven"])
+def test_every_name_a_brief_has_in_braces_is_a_figure_s_or_the_incident_s_own(
+        evidence: IncidentEvidence, measured: Measurements) -> None:
+    # An answer may quote a name in braces that no figure has: were it one the brief
+    # wrote itself, a figure this run never measured would go out as text.
+    Scenario() \
+        .when(
+            lambda: (opening_ask(evidence, measured), figures_shown(evidence, measured))
+        ) \
+        .then(
+            _names_beside_its_figures_only_what_is_in(evidence)
+        )
+
+
+@pytest.mark.unit
 def test_a_metrics_gap_leaves_each_rate_shown_to_say_what_it_covers() -> None:
     # The metrics' own line already says they measured nothing after they
     # stopped. Said of every rate shown below, it was false of the shop's own
@@ -1370,6 +1413,26 @@ def _names_only_figures_it_may_name() -> Assertion[tuple[Transcript, dict[str, F
             raise AssertionError(
                 f"Expected every figure the brief names to be one an answer may name, "
                 f"and it names {refused}, which the check refuses.")
+
+        return True
+
+    return assertion
+
+
+def _names_beside_its_figures_only_what_is_in(
+        evidence: IncidentEvidence) -> Assertion[tuple[Transcript, dict[str, Figure]]]:
+    """That whatever the brief names in braces and no figure has is a name the
+    incident's own words hold - and that it names at least one, or this says nothing."""
+    def assertion(asked: tuple[Transcript, dict[str, Figure]]) -> bool:
+        transcript, may_name = asked
+        no_figure_s = set(names_in(what_was_said(transcript))) - set(may_name)
+        the_incident_s = set(names_in(evidence.model_dump_json()))
+
+        if not no_figure_s or not no_figure_s <= the_incident_s:
+            raise AssertionError(
+                f"Expected the brief to name in braces its figures and names the incident's "
+                f"own words hold, {sorted(the_incident_s)}, and beside its figures it names "
+                f"{sorted(no_figure_s)}.")
 
         return True
 

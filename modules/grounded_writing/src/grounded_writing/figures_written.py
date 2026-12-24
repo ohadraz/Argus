@@ -34,7 +34,14 @@ from typing import Final
 from core import parse_iso
 from narration import said_as_a_level, said_as_a_span
 
-from grounded_writing.figures import Figure, FigureKind, as_a_reader_says, kind_of
+from grounded_writing.figures import (
+    A_NUMBER_LOGGED,
+    WHERE_IT_VARIED,
+    Figure,
+    FigureKind,
+    as_a_reader_says,
+    kind_of,
+)
 
 # A figure's name: a word, and where the figure is one a piece of evidence
 # states, its place in that evidence (`Gbac1.2`).
@@ -57,14 +64,30 @@ _A_NAME_SHOWN: Final = re.compile(
     rf"(?<!\{{){A_FIGURE_NAME.pattern}|{A_FIGURE_NAME.pattern}(?!\}})"
 )
 
-# Whatever a sentence has in braces: a naming; anything else between them, however
-# many; and where a brace has no other, the word it is written against, so that a
-# fault can quote more than the brace.
+# What a quote is read by, to be looked for in the evidence: a name in braces, in
+# group 1, or a letter that is part of none.
+_A_NAME_OR_A_LETTER: Final = re.compile(rf"{A_FIGURE_NAME.pattern}|\S")
+
+# Whatever space stands between two letters, or none.
+_HOWEVER_SPACED: Final = r"\s*"
+
+# A pair of braces and all that is in it, others too, written over with two
+# characters no prose holds - its first, and each of the rest - so that a pattern
+# can read past it whole: a pattern alone cannot tell which brace closes which.
+_A_PAIR_OPENS: Final = "\x02"
+_A_PAIR_GOES_ON: Final = "\x03"
+_A_PAIR: Final = f"{_A_PAIR_OPENS}{_A_PAIR_GOES_ON}+"
+_A_LETTER: Final = rf"[^{{}}\s{_A_PAIR_OPENS}{_A_PAIR_GOES_ON}]"
+
+# Whatever a sentence has in braces, its pairs written over: a pair; and where a
+# brace has no other, what it is written against - the pairs there, up to the last,
+# or the word - so that a fault can quote more than the brace, and a brace beside a
+# figure's name is read with it.
 _IN_BRACES: Final = re.compile(
-    rf"{_A_NAMING.pattern}"
-    r"|\{+[^{}]*\}+"
-    r"|\{+\s*[^{}\s]*"
-    r"|(?:[^{}\s]+\s*)?\}+"
+    rf"\{{+\s*(?:{_A_LETTER}*{_A_PAIR})+"
+    rf"|\{{+\s*{_A_LETTER}*"
+    rf"|(?:(?:{_A_LETTER}|{_A_PAIR})+\s*)?\}}+"
+    rf"|{_A_PAIR}"
 )
 
 
@@ -207,8 +230,36 @@ def names_in(prose: str) -> list[str]:
 
 def in_braces(prose: str) -> list[str]:
     """Whatever a sentence has in braces, braces and all, each once and in the
-    order it is written: what it names, and what names nothing."""
-    return list(dict.fromkeys(found.group(0) for found in _IN_BRACES.finditer(prose)))
+    order it is written: what it names, and what names nothing.
+
+    Each from its outermost brace, with whatever it has in braces inside it: a name
+    in a line of JSON is part of the line, and `{duration}}` is no name with a brace
+    after it, which would go out beside the figure."""
+    pairs_written_over = _with_its_pairs_written_over(prose)
+
+    return list(dict.fromkeys(prose[found.start():found.end()]
+                              for found in _IN_BRACES.finditer(pairs_written_over)))
+
+
+def _with_its_pairs_written_over(prose: str) -> str:
+    """`prose`, as long as it was, with each outermost pair of braces, and all it
+    has inside, written over (`_A_PAIR`)."""
+    opened: list[int] = []
+    pairs: list[tuple[int, int]] = []
+    for place, letter in enumerate(prose):
+        if letter == "{":
+            opened.append(place)
+        elif letter == "}" and opened:
+            opens = opened.pop()
+            while pairs and pairs[-1][0] > opens:
+                pairs.pop()
+            pairs.append((opens, place + 1))
+
+    kept = ""
+    for opens, ends in pairs:
+        kept += prose[len(kept):opens] + _A_PAIR_OPENS + _A_PAIR_GOES_ON * (ends - opens - 1)
+
+    return kept + prose[len(kept):]
 
 
 def braces_nobody_gave(prose: str, shown: str, figures: Mapping[str, Figure]) -> list[str]:
@@ -226,21 +277,67 @@ def braces_nobody_gave(prose: str, shown: str, figures: Mapping[str, Figure]) ->
 def quotes_what_was_shown(written: str, shown: str, figures: Mapping[str, Figure]) -> bool:
     """Whether what a sentence has in braces is the evidence's own text, quoted
     back: `shown` holds it, `shown` being everything its writer was handed to
-    write from. A line of a log or of source is left as it is.
+    write from. A line of a log or of source is left as it is, any name of its own
+    in braces with it.
 
-    Never a name `figures` gives, nor a working of two it gives, whatever the
-    evidence holds: that one is written in, or refused where it comes to nothing.
-    A diff's `{total - paid}` is text while either is no figure of the incident's.
+    Never what names figures of `figures` and has no word or number of its own
+    beside them - a name, or a name and a brace too many - nor what has a working of
+    two of them, whatever the evidence holds: that one is written in, or refused
+    where it comes to nothing. A diff's `{total - paid}` is text while either is no
+    figure of the incident's.
 
-    It is looked for without its spaces and with no figure's name in it, since the
-    line was shown with each of its figures' names written after the figure.
+    It is looked for whole, however it is spaced, and as its writer was shown it: a
+    line quoted with a figure's name where the figure was is the line. The line was
+    shown with each figure's name written after the figure, which is no part of it;
+    and one logged many times over, with `WHERE_IT_VARIED` for a number that did.
     """
     quoted = _without_spaces(written)
-    named = names_in(quoted)
-    if named and all(name in figures for name in named):
+    if _has_nothing_beside_its_figures(quoted, figures) or any(
+            working.group(1) in figures and working.group(3) in figures
+            for working in _A_WORKING.finditer(quoted)):
         return False
 
-    return quoted in _without_spaces(_A_NAME_SHOWN.sub("", shown))
+    the_evidence_s_own = _A_NAME_SHOWN.sub(
+        lambda naming: ("" if (naming.group(1) or naming.group(2)) in figures
+                        else naming.group(0)),
+        shown)
+
+    return re.search(_as_it_was_shown(quoted, figures), the_evidence_s_own) is not None
+
+
+def _has_nothing_beside_its_figures(quoted: str, figures: Mapping[str, Figure]) -> bool:
+    """Whether `quoted` names a figure, and has no letter or digit but in such names."""
+    beside = A_FIGURE_NAME.sub(
+        lambda naming: "" if naming.group(1) in figures else naming.group(0), quoted)
+
+    return beside != quoted and not any(letter.isalnum() for letter in beside)
+
+
+def _as_it_was_shown(quoted: str, figures: Mapping[str, Figure]) -> str:
+    """The pattern of `quoted`, however it is spaced, with each figure it names as the
+    incident gave it."""
+    return _HOWEVER_SPACED.join(
+        _as_a_line_shows(figures[part.group(1)].given) if part.group(1) in figures
+        else _spaced_anyhow(part.group(0))
+        for part in _A_NAME_OR_A_LETTER.finditer(quoted))
+
+
+def _as_a_line_shows(given: str) -> str:
+    """The pattern of a figure where a line has it whole - 0 is no part of 10, nor of
+    0.5 - with each number in it as it is, or as a repeated line shows one that
+    varied: `#%` for `36.50%`."""
+    parts = A_NUMBER_LOGGED.split(given)
+    begins = "" if parts[0] else r"(?<![\d.])"
+    ends = "" if parts[-1] else r"(?!\.?\d)"
+
+    return begins + _HOWEVER_SPACED.join(
+        _spaced_anyhow(part) if place % 2 == 0
+        else f"(?:{re.escape(part)}|{re.escape(WHERE_IT_VARIED)})"
+        for place, part in enumerate(parts) if part) + ends
+
+
+def _spaced_anyhow(text: str) -> str:
+    return _HOWEVER_SPACED.join(re.escape(letter) for letter in _without_spaces(text))
 
 
 def _without_spaces(text: str) -> str:

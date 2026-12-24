@@ -44,6 +44,12 @@ _BETWEEN_FIGURES: Final = re.compile(r"[–—/]")
 # word in, which is not part of the number it is.
 AROUND_A_WORD: Final = "()[],;:.!?\"'"
 
+# A number inside a logged message, and what stands for it where the message is
+# shown once for all the times it was logged and the number was not the same in
+# each: `{"left":37}` and `{"left":12}` are shown as `{"left":#}`.
+A_NUMBER_LOGGED: Final = re.compile(r"(\d+(?:\.\d+)?)")
+WHERE_IT_VARIED: Final = "#"
+
 # An instant as a wire format writes one, which the alert's sender may.
 _AN_INSTANT: Final = re.compile(r"\d{4}-\d{2}-\d{2}T[\d:.]+Z?")
 

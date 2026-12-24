@@ -19,12 +19,11 @@ where one derived from the message names the same one or none at all.
 from __future__ import annotations
 
 import hashlib
-import re
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Final, NamedTuple
 
-from grounded_writing import AROUND_A_WORD, is_a_figure
+from grounded_writing import A_NUMBER_LOGGED, AROUND_A_WORD, WHERE_IT_VARIED, is_a_figure
 from narration import said_as_a_day
 from postmortem_contract import CitedEvidence
 
@@ -51,9 +50,6 @@ _TO_ANOTHER_DAY: Final = f" {SPAN_DASH} "
 # The shortest span said as two figures: anything shorter is one, wherever
 # midnight falls in it.
 _A_DAY: Final = timedelta(days=1)
-
-# A number inside a message - the part that varies from minute to minute.
-_A_NUMBER: Final = re.compile(r"(\d+(?:\.\d+)?)")
 
 # What a part of a group is said under, by the cut either side of it: where
 # the metrics stopped. Neither says a figure, so a part's figures keep their
@@ -150,7 +146,7 @@ def the_groups_of(log_lines: Sequence[str],
     for line in log_lines:
         logged_at, message = stamped(line)
         groups.setdefault(_key_of(message), []).append((_in_utc(logged_at),
-                                                        _A_NUMBER.split(message)))
+                                                        A_NUMBER_LOGGED.split(message)))
 
     return [_a_group(_label_for(key), *_said(occurrences, metrics_stopped_at, metrics_resumed_at,
                                              _in_utc(acted_at), day))
@@ -197,7 +193,7 @@ def labels_reaching_into(log_lines: Sequence[str],
 
 def _key_of(message: str) -> str:
     """What a group is keyed by: everything in the message but its numbers."""
-    return "#".join(_A_NUMBER.split(message)[0::2])
+    return WHERE_IT_VARIED.join(A_NUMBER_LOGGED.split(message)[0::2])
 
 
 def _label_for(key: str) -> str:
@@ -340,7 +336,7 @@ def _the_message_of(occurrences: list[tuple[datetime | None, list[str]]]) -> tup
             for position in range(len(numbers[0]))]
 
     message = "".join(
-        part if index % 2 == 0 else (part if held[index // 2] else "#")
+        part if index % 2 == 0 else (part if held[index // 2] else WHERE_IT_VARIED)
         for index, part in enumerate(first)
     )
 
@@ -488,7 +484,7 @@ def _how_it_ranged(readings: list[tuple[datetime | None, str]], unit: str, day: 
     0.50" is a range of one number.
     """
     if len({value for _, value in readings}) == 1:
-        return f"# was {readings[0][1]}{unit}"
+        return f"{WHERE_IT_VARIED} was {readings[0][1]}{unit}"
 
     ordered = sorted(readings, key=lambda reading: float(reading[1]))
     typical = ordered[(len(ordered) - 1) // 2][1]
@@ -497,7 +493,7 @@ def _how_it_ranged(readings: list[tuple[datetime | None, str]], unit: str, day: 
                   if logged_at is not None and float(value) == highest]
     when = _when_highest(min(highest_at), max(highest_at), day) if highest_at else ""
 
-    return (f"# was {ordered[0][1]}{unit} to {ordered[-1][1]}{unit}, "
+    return (f"{WHERE_IT_VARIED} was {ordered[0][1]}{unit} to {ordered[-1][1]}{unit}, "
             f"typically {typical}{unit}{when}")
 
 

@@ -106,11 +106,12 @@ def test_no_fault_on_a_figure_offers_what_the_ask_forbids(rule: str, sentence: s
     f"{{{DURATION}:minutes}}",
     f"{{{DURATION} in minutes}}",
     f"{{{{{DURATION}}}}}",
+    f"{{{DURATION}}}}}",
     "{the time it lasted}",
     "{}"
 ], ids=["a-working", "a-working-of-two-spans", "an-operation-nobody-works-out",
         "a-working-in-brackets", "a-working-of-three", "a-name-in-spaces", "a-name-and-a-format",
-        "a-name-and-words", "braces-doubled", "words", "nothing"])
+        "a-name-and-words", "braces-doubled", "a-brace-beside-a-name", "words", "nothing"])
 def test_anything_in_braces_but_one_figure_s_name_is_refused(in_braces: str) -> None:
     # Nothing can be written in for any of them, so each would go out as the model
     # wrote it: "takings fell by {customer_loss / duration}".

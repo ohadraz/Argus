@@ -453,25 +453,11 @@ def _what_was_given(evidence: IncidentEvidence,
                        for label, entry in zip(labels_of_the_narration(evidence.timeline),
                                                evidence.timeline, strict=True)},
         headings=the_headings_of(evidence, measured),
-        quoted=_the_incident_s_own_names(evidence, measured, shown) - figures.keys(),
+        # What the brief names as a figure is one of `figures`: any other name it has
+        # in braces is the incident's own text.
+        quoted=frozenset(names_in(shown)) - figures.keys(),
         shown=shown
     )
-
-
-def _the_incident_s_own_names(evidence: IncidentEvidence,
-                              measured: Measurements,
-                              shown: str) -> frozenset[str]:
-    """Each name in braces the model was shown that the incident's own text has
-    there: a labelled piece of evidence, the alert's title, what a person wrote.
-
-    Read from the whole record of it, and not from the brief alone: a name the
-    brief gave as its own - in an instruction, or after a figure - would let a
-    figure this run never measured go out as text. And only a name it was shown:
-    one held by the record alone is no quote."""
-    of_the_incident = {name for record in (evidence, measured)
-                       for name in names_in(record.model_dump_json())}
-
-    return frozenset(of_the_incident.intersection(names_in(shown)))
 
 
 def _the_deploy_s_revision(change: CitedChange | None) -> str | None:
