@@ -43,7 +43,8 @@ _SERVICE: Final = "argus-index"
 
 # What this process waits out, however long it lasts: the database, the vector
 # store and the code host out of reach. A pass over several repositories asks it
-# too, to know which of their failures to raise.
+# too, to know which failure is a warning and which an error, and where none of them
+# came through it says which failure the pass ends with.
 _OUT_OF_REACH: Final = (StoreUnavailable, VectorStoreUnavailable, VectorStoreUnreachable,
                         CodeHostUnavailable)
 
@@ -69,7 +70,9 @@ def main(argv: list[str] | None = None) -> None:
 
     A database out of reach, and a model that could not be downloaded, are waited
     for by the process that catches up until killed. The one pass waits for
-    nothing: it fails with its failure, and whoever asked for it is told.
+    nothing: it fails with its failure, and whoever asked for it is told. It fails
+    where any repository was not caught up, and a pass of the process that goes on
+    only where none was (`the_pass_over_all`).
     """
 
     the_clock()
@@ -133,21 +136,19 @@ def main(argv: list[str] | None = None) -> None:
             fits = the_fit_check_for(model)
 
             def catch_up_once() -> bool:
-                """One pass, over every repository.
-
-                Never says to look again at once: a pass that caught up has left
-                nothing behind it.
-                """
-                catch_up_every(repositories,
-                               settings=index_settings,
-                               stores=stores,
-                               connections=pool.connection,
-                               code=code,
-                               embed=embed,
-                               fits=fits,
-                               out_of_reach=_OUT_OF_REACH)
-
-                return False
+                """One pass, over every repository."""
+                return the_pass_over_all(
+                    lambda: catch_up_every(repositories,
+                                           settings=index_settings,
+                                           stores=stores,
+                                           connections=pool.connection,
+                                           code=code,
+                                           embed=embed,
+                                           fits=fits,
+                                           out_of_reach=_OUT_OF_REACH),
+                    declared=len(repositories),
+                    once=once
+                )
 
             logger.info("index catch-up started",
                         extra={"repositories": [repository.name for repository in repositories],
@@ -192,6 +193,40 @@ def the_pool_to_start_with(opens: Callable[[], Pool],
         return opens()
 
     return once_the_database_answers(opens, pause=pause, sleep=sleep)
+
+
+def the_pass_over_all(catch_up: Callable[[], None], *, declared: int, once: bool) -> bool:
+    """One pass over the `declared` repositories, which `catch_up` makes and raises
+    the failures of together, and what those failures do to it.
+
+    In the process that goes on, nothing while one repository came through: the
+    trouble stays with those that have it, said on every pass, and the others are
+    kept up to date for as long as it lasts. Where none came through the pass fails,
+    with one of their failures: an outage where any was one, since it passes and a
+    process that ended would not be there when it did, and the first otherwise.
+
+    The one pass, `once`, fails of any, with all of them: whoever asked for it reads
+    the index next.
+
+    Never says to look again at once: a pass that caught up has left nothing behind
+    it, and one that did not is made again after the pause.
+    """
+    try:
+        catch_up()
+    except ExceptionGroup as together:
+        if once:
+            raise
+
+        failures = together.exceptions
+    else:
+        return False
+
+    if len(failures) < declared:
+        return False
+
+    outages = [failure for failure in failures if isinstance(failure, _OUT_OF_REACH)]
+
+    raise (outages or failures)[0]
 
 
 def keep_catching_up(pass_once: Callable[[], bool],

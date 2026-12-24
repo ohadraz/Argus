@@ -19,7 +19,7 @@ from unittest.mock import create_autospec
 
 import psycopg
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting, calling
+from argus_testkit import Assertion, Scenario, all_of, attempting, calling
 from code_host import CodeHostReads, RepositoryUnreadable
 from core.embedding import Embedder
 from postgres import connect_from_env
@@ -105,10 +105,31 @@ def test_one_that_cannot_be_read_does_not_stop_the_ones_after_it(
         ) \
         .then(
             all_of(
-                an_error_was_raised(RepositoryUnreadable),
+                _one_failure_alone_was_raised(RepositoryUnreadable),
                 _a_search_of(SHOP, client, finds={SHOPS_FILE}),
                 _the_mark_of(SHOP, records, is_at=SOME_SHA),
                 _the_mark_of(A_REPOSITORY_THAT_CANNOT_BE_READ, records, is_at=None)
+            )
+        )
+
+
+@pytest.mark.component
+def test_one_that_had_nothing_to_do_is_not_among_those_that_failed(
+    client: QdrantClient, records: psycopg.Connection
+) -> None:
+    # Whoever asked for the pass counts the failures to know whether any repository
+    # came through, and one already at the deployed commit did.
+    Scenario() \
+        .given(calling(lambda: _a_pass_over((SHOP,), client))) \
+        .when(
+            attempting(
+                lambda: _a_pass_over((A_REPOSITORY_THAT_CANNOT_BE_READ, SHOP), client)
+            )
+        ) \
+        .then(
+            all_of(
+                _one_failure_alone_was_raised(RepositoryUnreadable),
+                _the_mark_of(SHOP, records, is_at=SOME_SHA)
             )
         )
 
@@ -152,6 +173,28 @@ def _an_embedder() -> Any:
     embed.side_effect = lambda texts: [[float(len(text))] for text in texts]
 
     return embed
+
+
+def _one_failure_alone_was_raised(
+    expected_type: type[Exception]
+) -> Assertion[BaseException | None]:
+    def assertion(raised: BaseException | None) -> bool:
+        if not isinstance(raised, ExceptionGroup):
+            raise AssertionError(
+                f"Expected a group holding one [{expected_type.__name__}], got [{raised!r}]."
+            )
+
+        kinds = [type(failure) for failure in raised.exceptions]
+
+        if kinds != [expected_type]:
+            raise AssertionError(
+                f"Expected one failure alone, a [{expected_type.__name__}], got "
+                f"{list(raised.exceptions)}"
+            )
+
+        return True
+
+    return assertion
 
 
 def _a_search_of(repository: TargetRepository,

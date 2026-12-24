@@ -39,21 +39,16 @@ def catch_up_every(repositories: Sequence[TargetRepository],
                    fits: Fits,
                    out_of_reach: tuple[type[Exception], ...]) -> None:
     """Brings the index of each of `repositories` up to what is deployed, and
-    then raises what one of them failed with, if any did.
+    then raises every failure there was, together.
 
-    One that fails does not stop the others in this pass: a repository whose access
-    was withdrawn does not keep one declared after it from being brought up to
-    date. It is raised all the same, and whoever repeats the pass counts it: where
-    nothing mends it the process ends, and once it is no longer restarted no index
-    is brought up to date, the others' included.
+    One that fails does not stop the others: a repository whose access was withdrawn
+    does not keep one declared after it from being brought up to date. What it does
+    to the pass is for whoever asked for the pass to say, who is handed one failure
+    for each repository not caught up. One with nothing to do is not among them.
 
-    Each failure is said as it happens, with the repository it is of, since only
-    one can be raised: an outage as a warning, and what no wait mends as an error.
-
-    `out_of_reach` names the failures that a wait mends, as whoever repeats the pass
-    counts them. A failure of any other kind is the one raised where both happened:
-    raised in its place, an outage would be waited out on every pass, and what no
-    wait mends would never be counted. The first of its kind, either way.
+    Each failure is said as it happens, with the repository it is of, which what is
+    raised does not name: as a warning where it is among `out_of_reach`, the failures
+    a wait mends, and as an error otherwise.
 
     `stores` holds each repository's collection (`IndexSettings.opened_for_each`).
     """
@@ -69,10 +64,8 @@ def catch_up_every(repositories: Sequence[TargetRepository],
                        extra=whose_index(repository))
             failures.append(failure)
 
-    lasting = [failure for failure in failures if not isinstance(failure, out_of_reach)]
-
     if failures:
-        raise (lasting or failures)[0]
+        raise ExceptionGroup("repositories not caught up", failures)
 
 
 def _catch_up_on(repository: TargetRepository,

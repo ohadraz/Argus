@@ -1,9 +1,10 @@
 """What the index catch-up's process waits out once it is started, what it ends of,
-and which of its two runs waits for the database as it starts.
+what one lost repository does to the others, and which of its two runs waits for the
+database as it starts.
 
-What a pass decides is `repository_index.catching_up`'s, and tested there; how
-often one is made is `background_loop`'s; what waiting for the database is, is
-`apps.starting`'s.
+What a pass decides is `repository_index.catching_up`'s, and tested there, as going
+over every repository is `repository_index.every_repository`'s; how often a pass is
+made is `background_loop`'s; what waiting for the database is, is `apps.starting`'s.
 """
 
 from __future__ import annotations
@@ -12,7 +13,12 @@ from contextlib import nullcontext
 from unittest.mock import Mock, sentinel
 
 import pytest
-from apps.indexer import keep_catching_up, the_pool_to_start_with, why_no_index_is_kept
+from apps.indexer import (
+    keep_catching_up,
+    the_pass_over_all,
+    the_pool_to_start_with,
+    why_no_index_is_kept,
+)
 from argus_testkit import (
     Kept,
     Scenario,
@@ -23,6 +29,7 @@ from argus_testkit import (
     dont_care_sleep,
     nothing_was_collected,
     the_answer_was,
+    the_same_error_reached_the_caller,
     these_were_collected,
 )
 from code_host import CodeHostUnavailable, RepositoryUnreadable
@@ -41,6 +48,8 @@ from apps_test.framework.passes import (
     TheCaseIsOver,
     passes_that_fail_with,
 )
+
+THE_CODE_HOST_REFUSES = RepositoryUnreadable("bad credentials")
 
 A_DECLARED_REPOSITORY = DeclaredRepository(service="dont-care",
                                            repository="dont-care/dont-care",
@@ -79,7 +88,7 @@ def test_the_index_catch_up_waits_out_what_it_cannot_reach_for_now(transient: Ex
     pytest.param(A_REFUSAL, id="the-database-refuses"),
     pytest.param(VectorStoreUnreadable("not an answer of the store's"),
                  id="a-store-not-understood"),
-    pytest.param(RepositoryUnreadable("bad credentials"), id="the-code-host-refuses")
+    pytest.param(THE_CODE_HOST_REFUSES, id="the-code-host-refuses")
 ])
 def test_the_index_catch_up_ends_of_what_no_wait_mends(lasting: Exception) -> None:
     # The same on every pass, and a process that went on would leave the index
@@ -92,6 +101,113 @@ def test_the_index_catch_up_ends_of_what_no_wait_mends(lasting: Exception) -> No
                                                   sleep=dont_care_sleep),
                          even=TheCaseIsOver)) \
         .then(an_error_was_raised(type(lasting)))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("failure", [
+    pytest.param(THE_CODE_HOST_REFUSES, id="a-refusal"),
+    pytest.param(ValueError("not a failure anybody named"), id="one-nobody-foresaw")
+])
+def test_a_repository_lost_for_good_does_not_end_the_catch_up_of_the_others(
+    failure: Exception
+) -> None:
+    # It fails on every pass, and a process that ended of it would leave the index
+    # of every other behind as well.
+    some_pause = 2.5
+    lost = [failure]
+    one_more_than_was_lost = len(lost) + 1
+    waited = Kept[float]()
+
+    Scenario() \
+        .given(catch_up := Mock(side_effect=passes_that_fail_with(
+            ExceptionGroup("dont-care", lost), times=MORE_THAN_THE_TRIES
+        ))) \
+        .when(attempting(
+            lambda: keep_catching_up(
+                lambda: the_pass_over_all(catch_up, declared=one_more_than_was_lost, once=False),
+                pause=some_pause,
+                sleep=waited.take
+            ),
+            even=TheCaseIsOver
+        )) \
+        .then(all_of(
+            an_error_was_raised(TheCaseIsOver),
+            these_were_collected(waited, [some_pause] * MORE_THAN_THE_TRIES)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("lost", [
+    pytest.param([THE_CODE_HOST_REFUSES, A_REFUSAL], id="each-of-two"),
+    pytest.param([THE_CODE_HOST_REFUSES], id="the-only-one")
+])
+def test_the_index_catch_up_ends_where_every_repository_is_lost_for_good(
+    lost: list[Exception]
+) -> None:
+    # No index is kept up to date by then, and a process that went on would look
+    # alive.
+    dont_care_pause = 2.5
+    the_first_of_them = lost[0]
+
+    Scenario() \
+        .given(catch_up := Mock(side_effect=passes_that_fail_with(
+            ExceptionGroup("dont-care", lost), times=MORE_THAN_THE_TRIES
+        ))) \
+        .when(attempting(
+            lambda: keep_catching_up(
+                lambda: the_pass_over_all(catch_up, declared=len(lost), once=False),
+                pause=dont_care_pause,
+                sleep=dont_care_sleep
+            ),
+            even=TheCaseIsOver
+        )) \
+        .then(the_same_error_reached_the_caller(the_first_of_them))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("lost", [
+    pytest.param([THE_CODE_HOST_REFUSES, THE_DATABASE_OUT_OF_REACH],
+                 id="a-refusal-then-an-outage"),
+    pytest.param([THE_DATABASE_OUT_OF_REACH, THE_CODE_HOST_REFUSES],
+                 id="an-outage-then-a-refusal")
+])
+def test_a_pass_no_repository_came_through_fails_with_an_outage_where_there_was_one(
+    lost: list[Exception]
+) -> None:
+    # An outage passes, and a process that ended of the refusal beside it would not
+    # be there when it did.
+    Scenario() \
+        .given(catch_up := Mock(side_effect=ExceptionGroup("dont-care", lost))) \
+        .when(attempting(
+            lambda: the_pass_over_all(catch_up, declared=len(lost), once=False)
+        )) \
+        .then(the_same_error_reached_the_caller(THE_DATABASE_OUT_OF_REACH))
+
+
+@pytest.mark.unit
+def test_the_one_pass_fails_where_any_repository_was_lost() -> None:
+    # What reads the index is started next, and would find one missing.
+    lost = [THE_CODE_HOST_REFUSES]
+    one_more_than_was_lost = len(lost) + 1
+    all_that_failed = ExceptionGroup("dont-care", lost)
+
+    Scenario() \
+        .given(catch_up := Mock(side_effect=all_that_failed)) \
+        .when(attempting(
+            lambda: the_pass_over_all(catch_up, declared=one_more_than_was_lost, once=True)
+        )) \
+        .then(the_same_error_reached_the_caller(all_that_failed))
+
+
+@pytest.mark.unit
+def test_a_pass_every_repository_came_through_is_not_made_again_at_once() -> None:
+    # It left nothing behind it, and a loop told to look again would never pause.
+    dont_care_how_many = 2
+
+    Scenario() \
+        .given(catch_up := Mock(return_value=None)) \
+        .when(lambda: the_pass_over_all(catch_up, declared=dont_care_how_many, once=False)) \
+        .then(the_answer_was(expected=False))
 
 
 @pytest.mark.unit
