@@ -1,8 +1,8 @@
-"""What the transport promises where no session is held: what crosses the wire,
-how a server serves a call, and how a list arrives in pages.
+"""How a server serves a call: inside its caller's trace, one at a time, and with
+its failures and its logging where a reader finds them.
 
-What a held session promises, against a real MCP server this suite can take away
-and put back, is `component/test_transport.py`'s.
+What a client is answered with, over a held session, is
+`component/test_transport.py`'s.
 """
 
 from __future__ import annotations
@@ -13,32 +13,16 @@ from contextlib import suppress
 from typing import Any, Final
 from unittest.mock import create_autospec
 
-import httpx2
 import pytest
 import uvicorn
-from argus_testkit.assertions import Assertion, the_answer_was
+from argus_testkit.assertions import Assertion
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting
 from core.telemetry import ARGUS_INCIDENT_ID
 from mcp.client import Client
 from mcp.server.mcpserver import Context
-from mcp.types import CallToolResult, InputRequiredResult, ListToolsResult, Tool
-from mcp_transport import (
-    SESSION_IDLE_SECONDS,
-    TracedMCPServer,
-    an_http_client_waiting,
-    every_tool_listed,
-    serving_a_tool_call,
-)
-from mitigation_contract import (
-    AcceleratorPinUndo,
-    ChangeRefusal,
-    DeploymentRef,
-    DeploymentRollbackUndo,
-    UndoDescriptor,
-    a_refusal_saying_what_it_left,
-    an_unreachable_platform,
-)
+from mcp.types import CallToolResult, InputRequiredResult
+from mcp_transport import SESSION_IDLE_SECONDS, TracedMCPServer, serving_a_tool_call
 from opentelemetry import baggage
 from opentelemetry.trace import SpanKind
 from starlette.applications import Starlette
@@ -70,99 +54,6 @@ LONG_PAST_ANY_ARRIVAL_SECONDS = 30.0
 # as `McpClient` opens one - its default speaks to a server in the same process
 # without one.
 LEGACY_HANDSHAKE: Final = "legacy"
-
-
-# The platform the double's refusal names. A value the test owns rather than the
-# production spelling imported, because what is asserted is that whatever the
-# tier names travels intact - not that both sides agree with one constant.
-PLATFORM = "some-deployment-platform"
-
-
-# What the double leaves behind when it loses the platform mid-action, and the
-# words it says about it. A real descriptor rather than an invented shape,
-# because what is asserted is that this exact value survives the crossing - and a
-# shape production never produces would prove nothing about the one it does.
-WHAT_THE_TIER_SAID = "stopped answering after reconciliation was suspended"
-WHAT_WAS_LEFT_BEHIND = DeploymentRollbackUndo(
-    application="some-application",
-    was_on=DeploymentRef(id="41", revision="0f1e2d3"),
-    rolled_back_to=DeploymentRef(id="40", revision="9e8d7c6"),
-    was_reconciling_itself=True
-)
-
-
-@pytest.mark.unit
-def test_a_list_of_tools_in_pages_is_read_to_its_last_page() -> None:
-    # MCP pages `tools/list`: an answer naming a next cursor has more to come,
-    # and a client stopping at the first page offers the model a part of what
-    # the server serves.
-    some_pages = {
-        None: ListToolsResult(tools=[_a_listed_tool("first"), _a_listed_tool("second")],
-                              next_cursor="after-second"),
-        "after-second": ListToolsResult(tools=[_a_listed_tool("third")])
-    }
-
-    async def page(cursor: str | None) -> ListToolsResult:
-        return some_pages[cursor]
-
-    Scenario() \
-        .when(
-            lambda: [tool.name for tool in asyncio.run(every_tool_listed(page))]
-        ) \
-        .then(
-            the_answer_was(["first", "second", "third"])
-        )
-
-
-@pytest.mark.unit
-def test_a_held_session_s_http_client_waits_to_read_as_long_as_an_answer_may() -> None:
-    # A tool written as a plain function says nothing on its stream until it
-    # returns. Read with httpx's own five seconds, or the SDK's five minutes,
-    # an answer the tier is still working on is dropped - and the SDK, which
-    # swallows a stream that ends, leaves the call waiting for it for ever.
-    some_bound = 690.0
-
-    Scenario() \
-        .when(
-            lambda: an_http_client_waiting(some_bound)
-        ) \
-        .then(
-            _it_waits_to_read_for(some_bound)
-        )
-
-
-@pytest.mark.unit
-def test_a_descriptor_recording_that_there_was_nothing_before_survives_the_crossing(
-) -> None:
-    # "There was no pin" is a fact a descriptor records, in a field with no
-    # default. Encoded as though it were absent, the descriptor stops parsing on
-    # the far side, and a suspension it records arrives as nothing left behind -
-    # an application sitting un-reconciled that no withdrawal will put back.
-    left_behind = AcceleratorPinUndo(
-        application="some-application",
-        was_pinned_to=None,
-        pinned_to="some-card",
-        was_reconciling_itself=True
-    )
-
-    Scenario() \
-        .given(left_behind) \
-        .when(lambda: _across_the_wire(
-            an_unreachable_platform(PLATFORM, WHAT_THE_TIER_SAID, left_behind)
-        ).left_behind) \
-        .then(_it_came_back_as(left_behind))
-
-
-@pytest.mark.unit
-def test_a_refusal_crosses_the_wire_whole() -> None:
-    # Read back on the far side as the value it was on this one: its kind, its
-    # words and what it left behind - the caller acts on all three.
-    refusal = a_refusal_saying_what_it_left(WHAT_THE_TIER_SAID, WHAT_WAS_LEFT_BEHIND)
-
-    Scenario() \
-        .given(refusal) \
-        .when(lambda: _across_the_wire(refusal)) \
-        .then(the_answer_was(refusal))
 
 
 @pytest.mark.unit
@@ -299,7 +190,7 @@ def test_a_tool_that_raised_is_logged_as_a_warning_by_the_server(
             attempting(lambda: _served_raising(observed, some_tool, RuntimeError("refused")))
         ) \
         .then(
-            one_record_was_logged(caplog, "mcp_transport.transport", logging.WARNING,
+            one_record_was_logged(caplog, "mcp_transport.server", logging.WARNING,
                                   "tool call failed",
                                   values={"tool": some_tool},
                                   failure=RuntimeError)
@@ -373,50 +264,10 @@ def _happened_in_order(happened: list[str], expected: list[str]) -> Assertion[ob
     return assertion
 
 
-def _a_listed_tool(name: str) -> Tool:
-    return Tool(name=name, description="dont care what it does",
-                input_schema={"type": "object", "properties": {}})
-
-
 def _served_raising(observed: Observed, tool: str, error: Exception) -> None:
     """The server's half alone: one tool call that raised while it was served."""
     with serving_a_tool_call(tool, None, tracer=observed.tracer):
         raise error
-
-
-def _it_waits_to_read_for(seconds: float) -> Assertion[httpx2.AsyncClient]:
-    def assertion(http_client: httpx2.AsyncClient) -> bool:
-        waits = http_client.timeout.read
-
-        if waits != seconds:
-            raise AssertionError(
-                f"Expected the HTTP client to wait [{seconds}]s to read, it waits [{waits}]s."
-            )
-
-        return True
-
-    return assertion
-
-
-def _across_the_wire(refusal: ChangeRefusal) -> ChangeRefusal:
-    """`refusal` as the far side reads it: written as JSON, as a server answers
-    with it, and read back from that."""
-    return ChangeRefusal.model_validate_json(refusal.model_dump_json())
-
-
-def _it_came_back_as(
-    expected: UndoDescriptor
-) -> Assertion[UndoDescriptor | None]:
-    def assertion(read_back: UndoDescriptor | None) -> bool:
-        if read_back != expected:
-            raise AssertionError(
-                f"Expected {expected!r} to be read back as itself, and it was read "
-                f"back as {read_back!r}."
-            )
-
-        return True
-
-    return assertion
 
 
 def _served_while_observed(observed: Observed, meta: dict[str, str] | None) -> None:

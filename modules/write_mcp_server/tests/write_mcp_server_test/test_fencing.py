@@ -347,7 +347,7 @@ def test_a_change_refused_for_a_lost_run_is_said_inside_the_call_it_refused(
             lambda: _asked(server, "make_a_change", _sent(SOME_FENCE))
         ) \
         .then(
-            one_record_was_logged(caplog, "mcp_transport.transport", logging.WARNING,
+            one_record_was_logged(caplog, "mcp_transport.server", logging.WARNING,
                                   "tool call failed", values={"tool": "make_a_change"})
         )
 

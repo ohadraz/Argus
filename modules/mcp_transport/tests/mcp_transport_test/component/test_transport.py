@@ -699,7 +699,7 @@ def test_a_call_not_to_be_asked_twice_turned_away_as_over_a_session_not_held_run
         ) \
         .then(all_of(
             _the_count_is(THE_FIRST_ASKING_A_SERVER_HEARD),
-            one_record_was_logged(caplog, "mcp_transport.transport", logging.WARNING,
+            one_record_was_logged(caplog, "mcp_transport.client", logging.WARNING,
                                   "tool call asked again over a new session",
                                   values={"tool": COUNTING_TOOL})
         ))
@@ -719,7 +719,7 @@ def test_a_call_not_to_be_asked_twice_is_asked_again_where_no_session_could_be_h
         ) \
         .then(all_of(
             an_error_was_raised(McpUnreachable),
-            one_record_was_logged(caplog, "mcp_transport.transport", logging.WARNING,
+            one_record_was_logged(caplog, "mcp_transport.client", logging.WARNING,
                                   "tool call asked again over a new session",
                                   values={"tool": DONT_CARE_TOOL},
                                   failure=McpUnreachable)
@@ -1460,7 +1460,7 @@ def test_a_refusal_no_client_can_read_is_one_nobody_accounted_for(
             _what_it_left_behind_is_known(expected=False),
             _it_left_nothing_behind(),
             _what_was_said_names(AN_UNREADABLE_REFUSAL_SAYS),
-            one_record_was_logged(caplog, "mcp_transport.transport", logging.WARNING,
+            one_record_was_logged(caplog, "mcp_transport.client", logging.WARNING,
                                   "a refusal could not be read",
                                   values={"tool": "refuse_unreadably"})
         ))
@@ -1707,7 +1707,7 @@ def test_a_call_asked_again_over_a_new_session_is_logged_as_a_warning(
             attempting(_asking_a_client_at(NOTHING_IS_LISTENING_HERE))
         ) \
         .then(
-            one_record_was_logged(caplog, "mcp_transport.transport", logging.WARNING,
+            one_record_was_logged(caplog, "mcp_transport.client", logging.WARNING,
                                   "tool call asked again over a new session",
                                   values={"tool": DONT_CARE_TOOL},
                                   failure=McpUnreachable)
@@ -1774,7 +1774,7 @@ def _every_attempt_to_open_a_session_was_logged(caplog: pytest.LogCaptureFixture
     def assertion(_raised: Any) -> bool:
         said = [
             record for record in caplog.records
-            if record.name == "mcp_transport.transport"
+            if record.name == "mcp_transport.session"
             and record.levelno == logging.WARNING
             and record.getMessage() == "session could not be opened"
         ]
