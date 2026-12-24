@@ -65,6 +65,15 @@ that installing the web process installs no agent - and import-linter cannot
 read an extra. So every module under `apps.<process>` imports only the
 workspace packages that extra, or the package's own dependencies, name.
 
+And it reports, and does not yet refuse, a vendor's client installed past its
+adapter. A port's package installs none: what an adapter is written in is an
+extra of that package, named for the vendor as the adapter is
+(`argus-code_host[github]`). A process that builds an adapter, or runs the module
+that chooses it, names that extra - one that names the package alone starts in the
+workspace, where another process's extra brings the client, and fails in its own
+image. And what such an extra installs is imported by its adapter, by no other
+module of the package, and is not among the package's own dependencies too.
+
 And it holds that a vendor is one adapter and one line that chooses it. An
 adapter that several roots build is chosen in `apps.adapters`, which is no
 process and has no extra: what a module there imports, every process that
@@ -2537,6 +2546,155 @@ def what_each_process_installs(configuration: Mapping[str, Any]) -> dict[str, se
     }
 
 
+def the_extras_each_process_installs(configuration: Mapping[str, Any]
+                                     ) -> dict[str, set[tuple[str, str]]]:
+    """The extras of workspace packages each process installs, by process, each
+    as the package and the extra: its own extra's and the base dependencies' -
+    read from the roots' `pyproject.toml`, as `configuration`."""
+    project = configuration.get("project", {})
+    base = project.get("dependencies", [])
+
+    return {
+        process: {(package, extra)
+                  for requirement in [*base, *requirements]
+                  for package in the_workspace_packages_named_by([requirement])
+                  for extra in _the_extras_named_by(requirement)}
+        for process, requirements in project.get("optional-dependencies", {}).items()
+    }
+
+
+def _the_extras_named_by(requirement: str) -> set[str]:
+    """The extras a requirement asks for, spelled as a module is: a
+    distribution's `target-service` and `target_service` are one extra."""
+    asked = re.search(r"\[([^\]]*)\]", requirement.partition(";")[0])
+    named = asked[1].split(",") if asked else []
+
+    return {_as_a_module(extra) for extra in named if extra.strip()}
+
+
+def _as_a_module(name: str) -> str:
+    """A distribution's or an extra's name, spelled as the module it names is."""
+    return name.strip().replace("-", "_")
+
+
+def the_adapters_run_without_their_extra(
+    graph: ImportGraph,
+    installed: Mapping[str, set[tuple[str, str]]],
+    ports: Mapping[str, Mapping[str, Any]]
+) -> list[tuple[str, str, str]]:
+    """Every adapter a root's process runs and does not install the client of, as
+    the root's module, the module that imports the adapter - itself, or one that
+    roots share - and the extra the process should name.
+
+    `ports` is each port package's `pyproject.toml`, and an adapter whose package
+    declares no extra for it brings no client. Without this a root would pass
+    wherever another process's extra installs the same client, and fail in its own
+    image. Empty where every process names the extra of every adapter it runs.
+    """
+    declared = {package: set(_what_each_extra_installs(configuration))
+                for package, configuration in ports.items()}
+
+    return sorted({
+        (module, importer, f"{package}[{extra}]")
+        for module in _the_roots_in(graph)
+        for importer in {module, *_what_runs_where_roots_share(module, graph)}
+        for imported in graph.find_modules_directly_imported_by(importer)
+        for package in [imported.partition(".")[0]]
+        for extra in [_the_extra_of(imported, declared.get(package, set()))]
+        if extra is not None and (package, extra) not in installed.get(module.split(".")[1], set())
+    })
+
+
+def the_clients_imported_past_their_adapter(
+    graph: ImportGraph,
+    ports: Mapping[str, Mapping[str, Any]]
+) -> list[tuple[str, str]]:
+    """Every module of a port's package that imports what an extra installs and
+    is not that extra's adapter, as the module and what it imports.
+
+    What the package's own dependencies install too is not one: it is there for
+    whoever imports it, and `what_an_extra_does_not_hold_back` says it is named
+    twice. Empty where each client is its adapter's alone.
+    """
+    past = set()
+
+    for package, configuration in ports.items():
+        extras = _what_each_extra_installs(configuration)
+        held_back = set().union(*extras.values()) - _what_the_base_installs(configuration)
+
+        for module in _the_modules_of_the_package(package, graph):
+            its_own = extras.get(_the_extra_of(module, extras) or "", set())
+            past |= {(module, client)
+                     for client in (_the_packages_imported_by(module, graph) & held_back) - its_own}
+
+    return sorted(past)
+
+
+def what_an_extra_does_not_hold_back(
+    graph: ImportGraph,
+    ports: Mapping[str, Mapping[str, Any]]
+) -> list[tuple[str, str]]:
+    """Everything a port's package names in an adapter's extra to no purpose, as
+    the extra and what it names: what the package's own dependencies install
+    already, and what the adapter does not import.
+
+    The second is also how a distribution imported under another name than its own
+    is said, since no rule here could follow it: it is reported, never passed.
+    """
+    idle = set()
+
+    for package, configuration in ports.items():
+        base = _what_the_base_installs(configuration)
+        extras = _what_each_extra_installs(configuration)
+
+        for extra, clients in extras.items():
+            imported = {name for module in _the_modules_of_the_package(package, graph)
+                        if _the_extra_of(module, extras) == extra
+                        for name in _the_packages_imported_by(module, graph)}
+            idle |= {(f"{package}[{extra}]", client)
+                     for client in clients if client in base or client not in imported}
+
+    return sorted(idle)
+
+
+def _the_extra_of(module: str, extras: Collection[str]) -> str | None:
+    """Which of a package's extras is for the adapter `module` is part of: the one
+    the module is named for, as `stripe`'s are `stripe_adapter` and
+    `stripe_settings`, or `None` for a module of no adapter."""
+    parts = module.split(".")
+
+    return next((extra for extra in sorted(extras, key=len, reverse=True)
+                 if len(parts) > 1 and (parts[1] == extra or parts[1].startswith(f"{extra}_"))),
+                None)
+
+
+def _what_each_extra_installs(configuration: Mapping[str, Any]) -> dict[str, set[str]]:
+    """What each extra a package declares names, by extra, as it is imported."""
+    declared = configuration.get("project", {}).get("optional-dependencies", {})
+
+    return {_as_a_module(extra): _the_names_imported_from(requirements)
+            for extra, requirements in declared.items()}
+
+
+def _what_the_base_installs(configuration: Mapping[str, Any]) -> set[str]:
+    """What a package's own dependencies name, as it is imported."""
+    return _the_names_imported_from(configuration.get("project", {}).get("dependencies", []))
+
+
+def _the_names_imported_from(requirements: Iterable[str]) -> set[str]:
+    """What each requirement is imported as, taken to be its distribution's own
+    name - which holds of every client an adapter here is written in."""
+    return {
+        _as_a_module(_the_distribution_named_by(requirement).removeprefix(WORKSPACE_DISTRIBUTION))
+        for requirement in requirements
+    }
+
+
+def _the_modules_of_the_package(package: str, graph: ImportGraph) -> set[str]:
+    """Every module of `package`, its front door with them."""
+    return {package, *graph.find_descendants(package)} if package in graph.modules else set()
+
+
 def the_processes_reaching_past_their_extra(
     graph: ImportGraph,
     installs: Mapping[str, set[str]],
@@ -2851,6 +3009,61 @@ def _every_root_imports_what_its_process_installs(graph: ImportGraph) -> None:
             file=sys.stderr
         )
         sys.exit(1)
+
+
+def _each_client_is_installed_with_its_adapter(graph: ImportGraph) -> None:
+    """Reports, and does not yet refuse, a vendor's client installed past its
+    adapter: a process that runs an adapter and does not name its extra, a module
+    of a port's package that imports another adapter's client, and an extra
+    naming what its package installs anyway or its adapter does not import."""
+    with APPS_CONFIGURATION.open("rb") as configuration:
+        installed = the_extras_each_process_installs(tomllib.load(configuration))
+
+    ports = _the_port_packages()
+    without = the_adapters_run_without_their_extra(graph, installed, ports)
+    past = the_clients_imported_past_their_adapter(graph, ports)
+    idle = what_an_extra_does_not_hold_back(graph, ports)
+
+    if without:
+        print(
+            "reported, not yet refused - these processes run an adapter and do not "
+            "install its client:\n"
+            + "\n".join(f"  {root} -> {importer} -> {WORKSPACE_DISTRIBUTION}{extra}"
+                        for root, importer, extra in without)
+            + f"\nName the package with that extra in the process's own, in "
+              f"{APPS_CONFIGURATION.relative_to(REPOSITORY).as_posix()}.",
+            file=sys.stderr
+        )
+
+    if past:
+        print(
+            "reported, not yet refused - these import a client that only another "
+            "module's extra installs:\n"
+            + "\n".join(f"  {module} -> {client}" for module, client in past)
+            + "\nMove what needs the client into its adapter, or name it in the package's "
+              "own dependencies if the port itself is written in it.",
+            file=sys.stderr
+        )
+
+    if idle:
+        print(
+            "reported, not yet refused - these extras name what their package installs "
+            "without them, or what their adapter does not import:\n"
+            + "\n".join(f"  {extra} -> {client}" for extra, client in idle)
+            + "\nName it once: in the extra where the adapter alone imports it, in the "
+              "package's dependencies where another module does.",
+            file=sys.stderr
+        )
+
+
+def _the_port_packages() -> dict[str, dict[str, Any]]:
+    """The `pyproject.toml` of each package that keeps a port, by package."""
+    return {
+        port.partition(".")[0]: tomllib.loads(
+            (MODULES / port.partition(".")[0] / "pyproject.toml").read_text(encoding="utf-8")
+        )
+        for port in _the_shipped_modules() if port.count(".") == 1 and port.endswith(f".{PORT}")
+    }
 
 
 def _what_the_processes_install() -> dict[str, set[str]]:
@@ -4564,7 +4777,8 @@ def main() -> None:
     no port carries its vendor's shape unexplained, the kernel installs its own
     two third parties alone, the walk reaches no unfenced store, only the walk
     admits, only the write tier writes, every root imports what its process
-    installs, only a root reads the environment and every environment variable
+    installs, each vendor's client is installed with its adapter alone - reported,
+    not yet refused - only a root reads the environment and every environment variable
     is declared by one settings class alone, by a name it can work out, nothing
     takes a lost run for a failure, every variable the configuration names is
     declared by a settings class, no caller can forget what it should hand over,
@@ -4588,7 +4802,7 @@ def main() -> None:
     _the_suites_keep_to_the_autonomy_contract()
     _no_repository_commits()
     # Built once: it is the whole workspace with every third party in it, and
-    # eight rules read it.
+    # nine rules read it.
     whole = _the_whole_graph()
     _every_vendor_is_spoken_by_its_adapter_alone(whole)
     _the_driver_is_spoken_to_by_the_store_alone(whole)
@@ -4599,6 +4813,7 @@ def main() -> None:
     _only_the_walk_admits()
     _only_the_write_tier_writes()
     _every_root_imports_what_its_process_installs(whole)
+    _each_client_is_installed_with_its_adapter(whole)
     _only_a_root_reads_the_environment()
     _every_variable_is_declared_once()
     _nothing_takes_a_lost_run_for_a_failure()

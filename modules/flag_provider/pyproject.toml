@@ -7,14 +7,23 @@ dependencies = [
     "argus-core",
     "argus-evidence_contract",
     "argus-mitigation_contract",
+]
+
+
+# What the adapter is written in, and no caller of the port installs: a process
+# that builds the adapter names this extra, as this package's own suite does.
+[project.optional-dependencies]
+unleash = [
     "argus-http_applying",
     "httpx2",
+    "pydantic>=2.0",
     "pydantic-settings>=2.0",
 ]
 
 
 [dependency-groups]
 dev = [
+    "argus-flag_provider[unleash]",
     "argus-argus_testkit",
     "argus-flag_provider_double",
     # The Unleash the port's suite asks the Unleash adapters of, served in-process

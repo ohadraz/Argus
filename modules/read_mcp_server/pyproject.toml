@@ -29,6 +29,10 @@ dependencies = [
 [dependency-groups]
 dev = [
     "argus-argus_testkit",
+    # The two adapters a rule's standing is read through end to end
+    # (`component/test_alert_rules.py`). The package itself names their ports.
+    "argus-alerting_platform[grafana]",
+    "argus-metrics_source[prometheus]",
     # The HTTP client's own responses, which the suite builds for the alerting
     # platform's adapter to read. Nothing the package ships imports it.
     "httpx2",

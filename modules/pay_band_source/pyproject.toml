@@ -5,12 +5,21 @@ requires-python = ">=3.14"
 
 dependencies = [
     "argus-core",
+    "pydantic>=2.0",
+]
+
+
+# What the adapter is written in, and no caller of the port installs: a process
+# that builds the adapter names this extra, as this package's own suite does.
+[project.optional-dependencies]
+bamboohr = [
     "httpx2>=2.12",
 ]
 
 
 [dependency-groups]
 dev = [
+    "argus-pay_band_source[bamboohr]",
     "argus-argus_testkit",
     "argus-pay_band_source_double",
 ]

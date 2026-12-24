@@ -5,8 +5,15 @@ requires-python = ">=3.14"
 
 dependencies = [
     "argus-core",
-    "pagerduty>=7.0",
     "pydantic>=2.0",
+]
+
+
+# What the adapter is written in, and no caller of the port installs: a process
+# that builds the adapter names this extra, as this package's own suite does.
+[project.optional-dependencies]
+pagerduty = [
+    "pagerduty>=7.0",
 ]
 
 
@@ -14,6 +21,7 @@ dependencies = [
 # `pagerduty_double`, served in-process over TLS for the length of the suite.
 [dependency-groups]
 dev = [
+    "argus-oncall_source[pagerduty]",
     "argus-argus_testkit",
     "argus-oncall_source_double",
     "argus-pagerduty_double",

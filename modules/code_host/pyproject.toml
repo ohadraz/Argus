@@ -7,12 +7,21 @@ dependencies = [
     "argus-core",
     "argus-evidence_contract",
     "argus-fix_contract",
+]
+
+
+# What the adapter is written in, and no caller of the port installs: a process
+# that builds the adapter names this extra, as this package's own suite does.
+[project.optional-dependencies]
+github = [
     "httpx2",
+    "pydantic>=2.0",
 ]
 
 
 [dependency-groups]
 dev = [
+    "argus-code_host[github]",
     "argus-argus_testkit",
     "argus-code_host_double",
     # The GitHub the port's suite asks the GitHub adapter of, served in-process

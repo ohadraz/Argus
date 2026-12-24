@@ -28,6 +28,8 @@ dev = [
     # here imports: the catch-up loop's root (`apps.indexer`) builds it and
     # hands each pass the port.
     "argus-vector_store_qdrant",
+    # What the suite asks a store it has just started whether it is ready with.
+    "httpx2",
 ]
 
 

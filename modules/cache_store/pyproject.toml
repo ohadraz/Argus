@@ -5,6 +5,13 @@ requires-python = ">=3.14"
 
 dependencies = [
     "argus-core",
+]
+
+
+# What the adapter is written in, and no caller of the port installs: a process
+# that builds the adapter names this extra, as this package's own suite does.
+[project.optional-dependencies]
+redis = [
     # The store the cache lives in, for the one action that reaches a datastore
     # rather than a control plane. Without `hiredis`: that extra is a compiled
     # wheel, and Smart App Control on this machine has refused those before.
@@ -14,6 +21,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "argus-cache_store[redis]",
     "argus-argus_testkit",
     "argus-cache_store_double",
 ]

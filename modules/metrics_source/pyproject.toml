@@ -6,12 +6,20 @@ requires-python = ">=3.14"
 dependencies = [
     "argus-core",
     "argus-evidence_contract",
+]
+
+
+# What the adapter is written in, and no caller of the port installs: a process
+# that builds the adapter names this extra, as this package's own suite does.
+[project.optional-dependencies]
+prometheus = [
     "httpx2",
 ]
 
 
 [dependency-groups]
 dev = [
+    "argus-metrics_source[prometheus]",
     "argus-argus_testkit",
     "argus-metrics_source_double",
 ]

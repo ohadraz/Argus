@@ -7,6 +7,13 @@ dependencies = [
     "argus-core",
     "argus-evidence_contract",
     "argus-mitigation_contract",
+]
+
+
+# What the adapter is written in, and no caller of the port installs: a process
+# that builds the adapter names this extra, as this package's own suite does.
+[project.optional-dependencies]
+argocd = [
     "argus-http_applying",
     "httpx2",
 ]
@@ -14,6 +21,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "argus-deployment_platform[argocd]",
     "argus-argus_testkit",
     # The Argo CD the port's suite asks the Argo CD adapters of, and the client's
     # suite its routes of, served in-process through Starlette's `TestClient` -

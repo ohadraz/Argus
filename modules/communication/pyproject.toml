@@ -17,6 +17,9 @@ dependencies = [
 dev = [
     "argus-postgres_testkit",
     "argus-argus_testkit",
+    # The adapter the component suite posts through, and its client. The
+    # package itself names the port.
+    "argus-chat_platform[slack]",
     "argus-conversation_contract",
     "argus-evidence_contract",
     "argus-fix_contract",

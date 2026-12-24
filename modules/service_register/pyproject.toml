@@ -3,18 +3,25 @@ name = "argus-service_register"
 version = "0.1.0"
 requires-python = ">=3.14"
 
-# The evidence's contract, for the type a dependency is answered in, the kernel,
-# for the base the adapter declares its settings on, and the HTTP client the
-# adapter asks the register with.
+# The evidence's contract, for the type a dependency is answered in, and the
+# kernel, for the base the adapter declares its settings on.
 dependencies = [
     "argus-core",
     "argus-evidence_contract",
+]
+
+
+# What the adapter is written in, and no caller of the port installs: a process
+# that builds the adapter names this extra, as this package's own suite does.
+[project.optional-dependencies]
+target_service = [
     "httpx2",
 ]
 
 
 [dependency-groups]
 dev = [
+    "argus-service_register[target_service]",
     "argus-argus_testkit",
     "argus-service_register_double",
 ]

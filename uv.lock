@@ -237,12 +237,17 @@ source = { editable = "modules/alerting_platform" }
 dependencies = [
     { name = "argus-core" },
     { name = "argus-evidence-contract" },
-    { name = "httpx2" },
     { name = "pydantic" },
+]
+
+[package.optional-dependencies]
+grafana = [
+    { name = "httpx2" },
 ]
 
 [package.dev-dependencies]
 dev = [
+    { name = "argus-alerting-platform", extra = ["grafana"] },
     { name = "argus-alerting-platform-double" },
     { name = "argus-argus-testkit" },
 ]
@@ -251,12 +256,14 @@ dev = [
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
-    { name = "httpx2" },
+    { name = "httpx2", marker = "extra == 'grafana'" },
     { name = "pydantic", specifier = ">=2.0" },
 ]
+provides-extras = ["grafana"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "argus-alerting-platform", extras = ["grafana"] },
     { name = "argus-alerting-platform-double", editable = "test_support/alerting_platform_double" },
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
 ]
@@ -335,7 +342,7 @@ deliverer = [
 ]
 indexer = [
     { name = "argus-background-loop" },
-    { name = "argus-code-host" },
+    { name = "argus-code-host", extra = ["github"] },
     { name = "argus-embedding-fastembed" },
     { name = "argus-repository-index" },
     { name = "argus-target-repository" },
@@ -344,30 +351,30 @@ indexer = [
 intent-reader = [
     { name = "argus-agent-runtime" },
     { name = "argus-background-loop" },
-    { name = "argus-chat-platform" },
+    { name = "argus-chat-platform", extra = ["slack"] },
     { name = "argus-llm-anthropic" },
     { name = "argus-message-intent" },
 ]
 read-mcp = [
-    { name = "argus-alerting-platform" },
+    { name = "argus-alerting-platform", extra = ["grafana"] },
     { name = "argus-background-loop" },
-    { name = "argus-code-host" },
-    { name = "argus-deployment-platform" },
+    { name = "argus-code-host", extra = ["github"] },
+    { name = "argus-deployment-platform", extra = ["argocd"] },
     { name = "argus-embedding-fastembed" },
     { name = "argus-evidence-contract" },
-    { name = "argus-flag-provider" },
-    { name = "argus-log-source" },
+    { name = "argus-flag-provider", extra = ["unleash"] },
+    { name = "argus-log-source", extra = ["target-service"] },
     { name = "argus-mcp-transport" },
-    { name = "argus-metrics-source" },
+    { name = "argus-metrics-source", extra = ["prometheus"] },
     { name = "argus-read-mcp-server" },
     { name = "argus-repository-index" },
-    { name = "argus-service-register" },
+    { name = "argus-service-register", extra = ["target-service"] },
     { name = "argus-target-repository" },
     { name = "argus-vector-store-qdrant" },
 ]
 relay = [
     { name = "argus-background-loop" },
-    { name = "argus-chat-platform" },
+    { name = "argus-chat-platform", extra = ["slack"] },
     { name = "argus-communication" },
     { name = "argus-incident-record" },
     { name = "argus-narration" },
@@ -378,9 +385,8 @@ schema = [
 web = [
     { name = "argus-alert-source" },
     { name = "argus-background-loop" },
-    { name = "argus-chat-platform" },
-    { name = "argus-code-host" },
-    { name = "argus-oncall-source" },
+    { name = "argus-chat-platform", extra = ["slack"] },
+    { name = "argus-oncall-source", extra = ["pagerduty"] },
     { name = "argus-push-source" },
     { name = "argus-target-repository" },
     { name = "argus-web-app" },
@@ -393,7 +399,7 @@ worker = [
     { name = "argus-codefix-agent" },
     { name = "argus-embedding-fastembed" },
     { name = "argus-evidence-contract" },
-    { name = "argus-exchange-rate-source" },
+    { name = "argus-exchange-rate-source", extra = ["frankfurter"] },
     { name = "argus-executive-synopsis" },
     { name = "argus-incident-cost" },
     { name = "argus-incident-events" },
@@ -404,12 +410,12 @@ worker = [
     { name = "argus-mcp-transport" },
     { name = "argus-mitigation" },
     { name = "argus-narration" },
-    { name = "argus-oncall-source" },
+    { name = "argus-oncall-source", extra = ["pagerduty"] },
     { name = "argus-orchestrator" },
-    { name = "argus-pay-band-source" },
+    { name = "argus-pay-band-source", extra = ["bamboohr"] },
     { name = "argus-postmortem-writing" },
     { name = "argus-read-mcp-client" },
-    { name = "argus-revenue-source" },
+    { name = "argus-revenue-source", extra = ["stripe"] },
     { name = "argus-target-repository" },
     { name = "argus-vector-store-qdrant" },
     { name = "argus-write-mcp-client" },
@@ -417,10 +423,10 @@ worker = [
 ]
 write-mcp = [
     { name = "argus-background-loop" },
-    { name = "argus-cache-store" },
-    { name = "argus-code-host" },
-    { name = "argus-deployment-platform" },
-    { name = "argus-flag-provider" },
+    { name = "argus-cache-store", extra = ["redis"] },
+    { name = "argus-code-host", extra = ["github"] },
+    { name = "argus-deployment-platform", extra = ["argocd"] },
+    { name = "argus-flag-provider", extra = ["unleash"] },
     { name = "argus-mcp-transport" },
     { name = "argus-target-repository" },
     { name = "argus-write-mcp-server" },
@@ -437,7 +443,7 @@ requires-dist = [
     { name = "argus-agent-runtime", marker = "extra == 'intent-reader'", editable = "modules/agent_runtime" },
     { name = "argus-agent-runtime", marker = "extra == 'worker'", editable = "modules/agent_runtime" },
     { name = "argus-alert-source", marker = "extra == 'web'", editable = "modules/alert_source" },
-    { name = "argus-alerting-platform", marker = "extra == 'read-mcp'", editable = "modules/alerting_platform" },
+    { name = "argus-alerting-platform", extras = ["grafana"], marker = "extra == 'read-mcp'", editable = "modules/alerting_platform" },
     { name = "argus-anomaly", marker = "extra == 'worker'", editable = "modules/anomaly" },
     { name = "argus-background-loop", marker = "extra == 'deliverer'", editable = "modules/background_loop" },
     { name = "argus-background-loop", marker = "extra == 'indexer'", editable = "modules/background_loop" },
@@ -447,29 +453,28 @@ requires-dist = [
     { name = "argus-background-loop", marker = "extra == 'web'", editable = "modules/background_loop" },
     { name = "argus-background-loop", marker = "extra == 'worker'", editable = "modules/background_loop" },
     { name = "argus-background-loop", marker = "extra == 'write-mcp'", editable = "modules/background_loop" },
-    { name = "argus-cache-store", marker = "extra == 'write-mcp'", editable = "modules/cache_store" },
-    { name = "argus-chat-platform", marker = "extra == 'intent-reader'", editable = "modules/chat_platform" },
-    { name = "argus-chat-platform", marker = "extra == 'relay'", editable = "modules/chat_platform" },
-    { name = "argus-chat-platform", marker = "extra == 'web'", editable = "modules/chat_platform" },
-    { name = "argus-code-host", marker = "extra == 'indexer'", editable = "modules/code_host" },
-    { name = "argus-code-host", marker = "extra == 'read-mcp'", editable = "modules/code_host" },
-    { name = "argus-code-host", marker = "extra == 'web'", editable = "modules/code_host" },
-    { name = "argus-code-host", marker = "extra == 'write-mcp'", editable = "modules/code_host" },
+    { name = "argus-cache-store", extras = ["redis"], marker = "extra == 'write-mcp'", editable = "modules/cache_store" },
+    { name = "argus-chat-platform", extras = ["slack"], marker = "extra == 'intent-reader'", editable = "modules/chat_platform" },
+    { name = "argus-chat-platform", extras = ["slack"], marker = "extra == 'relay'", editable = "modules/chat_platform" },
+    { name = "argus-chat-platform", extras = ["slack"], marker = "extra == 'web'", editable = "modules/chat_platform" },
+    { name = "argus-code-host", extras = ["github"], marker = "extra == 'indexer'", editable = "modules/code_host" },
+    { name = "argus-code-host", extras = ["github"], marker = "extra == 'read-mcp'", editable = "modules/code_host" },
+    { name = "argus-code-host", extras = ["github"], marker = "extra == 'write-mcp'", editable = "modules/code_host" },
     { name = "argus-codefix-agent", marker = "extra == 'worker'", editable = "modules/codefix_agent" },
     { name = "argus-communication", marker = "extra == 'relay'", editable = "modules/communication" },
     { name = "argus-core", editable = "modules/core" },
-    { name = "argus-deployment-platform", marker = "extra == 'read-mcp'", editable = "modules/deployment_platform" },
-    { name = "argus-deployment-platform", marker = "extra == 'write-mcp'", editable = "modules/deployment_platform" },
+    { name = "argus-deployment-platform", extras = ["argocd"], marker = "extra == 'read-mcp'", editable = "modules/deployment_platform" },
+    { name = "argus-deployment-platform", extras = ["argocd"], marker = "extra == 'write-mcp'", editable = "modules/deployment_platform" },
     { name = "argus-embedding-fastembed", marker = "extra == 'deliverer'", editable = "modules/embedding_fastembed" },
     { name = "argus-embedding-fastembed", marker = "extra == 'indexer'", editable = "modules/embedding_fastembed" },
     { name = "argus-embedding-fastembed", marker = "extra == 'read-mcp'", editable = "modules/embedding_fastembed" },
     { name = "argus-embedding-fastembed", marker = "extra == 'worker'", editable = "modules/embedding_fastembed" },
     { name = "argus-evidence-contract", marker = "extra == 'read-mcp'", editable = "modules/evidence_contract" },
     { name = "argus-evidence-contract", marker = "extra == 'worker'", editable = "modules/evidence_contract" },
-    { name = "argus-exchange-rate-source", marker = "extra == 'worker'", editable = "modules/exchange_rate_source" },
+    { name = "argus-exchange-rate-source", extras = ["frankfurter"], marker = "extra == 'worker'", editable = "modules/exchange_rate_source" },
     { name = "argus-executive-synopsis", marker = "extra == 'worker'", editable = "modules/executive_synopsis" },
-    { name = "argus-flag-provider", marker = "extra == 'read-mcp'", editable = "modules/flag_provider" },
-    { name = "argus-flag-provider", marker = "extra == 'write-mcp'", editable = "modules/flag_provider" },
+    { name = "argus-flag-provider", extras = ["unleash"], marker = "extra == 'read-mcp'", editable = "modules/flag_provider" },
+    { name = "argus-flag-provider", extras = ["unleash"], marker = "extra == 'write-mcp'", editable = "modules/flag_provider" },
     { name = "argus-incident-cost", marker = "extra == 'worker'", editable = "modules/incident_cost" },
     { name = "argus-incident-events", marker = "extra == 'worker'", editable = "modules/incident_events" },
     { name = "argus-incident-memory", marker = "extra == 'deliverer'", editable = "modules/incident_memory" },
@@ -479,19 +484,19 @@ requires-dist = [
     { name = "argus-investigation-agent", marker = "extra == 'worker'", editable = "modules/investigation_agent" },
     { name = "argus-llm-anthropic", marker = "extra == 'intent-reader'", editable = "modules/llm_anthropic" },
     { name = "argus-llm-anthropic", marker = "extra == 'worker'", editable = "modules/llm_anthropic" },
-    { name = "argus-log-source", marker = "extra == 'read-mcp'", editable = "modules/log_source" },
+    { name = "argus-log-source", extras = ["target-service"], marker = "extra == 'read-mcp'", editable = "modules/log_source" },
     { name = "argus-mcp-transport", marker = "extra == 'read-mcp'", editable = "modules/mcp_transport" },
     { name = "argus-mcp-transport", marker = "extra == 'worker'", editable = "modules/mcp_transport" },
     { name = "argus-mcp-transport", marker = "extra == 'write-mcp'", editable = "modules/mcp_transport" },
     { name = "argus-message-intent", marker = "extra == 'intent-reader'", editable = "modules/message_intent" },
-    { name = "argus-metrics-source", marker = "extra == 'read-mcp'", editable = "modules/metrics_source" },
+    { name = "argus-metrics-source", extras = ["prometheus"], marker = "extra == 'read-mcp'", editable = "modules/metrics_source" },
     { name = "argus-mitigation", marker = "extra == 'worker'", editable = "modules/mitigation" },
     { name = "argus-narration", marker = "extra == 'relay'", editable = "modules/narration" },
     { name = "argus-narration", marker = "extra == 'worker'", editable = "modules/narration" },
-    { name = "argus-oncall-source", marker = "extra == 'web'", editable = "modules/oncall_source" },
-    { name = "argus-oncall-source", marker = "extra == 'worker'", editable = "modules/oncall_source" },
+    { name = "argus-oncall-source", extras = ["pagerduty"], marker = "extra == 'web'", editable = "modules/oncall_source" },
+    { name = "argus-oncall-source", extras = ["pagerduty"], marker = "extra == 'worker'", editable = "modules/oncall_source" },
     { name = "argus-orchestrator", marker = "extra == 'worker'", editable = "modules/orchestrator" },
-    { name = "argus-pay-band-source", marker = "extra == 'worker'", editable = "modules/pay_band_source" },
+    { name = "argus-pay-band-source", extras = ["bamboohr"], marker = "extra == 'worker'", editable = "modules/pay_band_source" },
     { name = "argus-postgres", editable = "modules/postgres" },
     { name = "argus-postgres", extras = ["migrations"], marker = "extra == 'schema'", editable = "modules/postgres" },
     { name = "argus-postmortem-writing", marker = "extra == 'worker'", editable = "modules/postmortem_writing" },
@@ -500,8 +505,8 @@ requires-dist = [
     { name = "argus-read-mcp-server", marker = "extra == 'read-mcp'", editable = "modules/read_mcp_server" },
     { name = "argus-repository-index", marker = "extra == 'indexer'", editable = "modules/repository_index" },
     { name = "argus-repository-index", marker = "extra == 'read-mcp'", editable = "modules/repository_index" },
-    { name = "argus-revenue-source", marker = "extra == 'worker'", editable = "modules/revenue_source" },
-    { name = "argus-service-register", marker = "extra == 'read-mcp'", editable = "modules/service_register" },
+    { name = "argus-revenue-source", extras = ["stripe"], marker = "extra == 'worker'", editable = "modules/revenue_source" },
+    { name = "argus-service-register", extras = ["target-service"], marker = "extra == 'read-mcp'", editable = "modules/service_register" },
     { name = "argus-target-repository", marker = "extra == 'indexer'", editable = "modules/target_repository" },
     { name = "argus-target-repository", marker = "extra == 'read-mcp'", editable = "modules/target_repository" },
     { name = "argus-target-repository", marker = "extra == 'web'", editable = "modules/target_repository" },
@@ -573,24 +578,31 @@ version = "0.1.0"
 source = { editable = "modules/cache_store" }
 dependencies = [
     { name = "argus-core" },
+]
+
+[package.optional-dependencies]
+redis = [
     { name = "redis" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-cache-store", extra = ["redis"] },
     { name = "argus-cache-store-double" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
-    { name = "redis", specifier = ">=5.0" },
+    { name = "redis", marker = "extra == 'redis'", specifier = ">=5.0" },
 ]
+provides-extras = ["redis"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-cache-store", extras = ["redis"] },
     { name = "argus-cache-store-double", editable = "test_support/cache_store_double" },
 ]
 
@@ -611,12 +623,18 @@ version = "0.1.0"
 source = { editable = "modules/chat_platform" }
 dependencies = [
     { name = "argus-core" },
+    { name = "pydantic" },
+]
+
+[package.optional-dependencies]
+slack = [
     { name = "slack-sdk" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-chat-platform", extra = ["slack"] },
     { name = "argus-chat-platform-double" },
     { name = "argus-slack-double" },
     { name = "httpx2" },
@@ -626,12 +644,15 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
-    { name = "slack-sdk", specifier = ">=3.27" },
+    { name = "pydantic", specifier = ">=2.0" },
+    { name = "slack-sdk", marker = "extra == 'slack'", specifier = ">=3.27" },
 ]
+provides-extras = ["slack"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-chat-platform", extras = ["slack"] },
     { name = "argus-chat-platform-double", editable = "test_support/chat_platform_double" },
     { name = "argus-slack-double", editable = "test_support/slack_double" },
     { name = "httpx2" },
@@ -661,12 +682,18 @@ dependencies = [
     { name = "argus-core" },
     { name = "argus-evidence-contract" },
     { name = "argus-fix-contract" },
+]
+
+[package.optional-dependencies]
+github = [
     { name = "httpx2" },
+    { name = "pydantic" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-code-host", extra = ["github"] },
     { name = "argus-code-host-double" },
     { name = "argus-github-double" },
     { name = "httpx" },
@@ -677,12 +704,15 @@ requires-dist = [
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
     { name = "argus-fix-contract", editable = "modules/fix_contract" },
-    { name = "httpx2" },
+    { name = "httpx2", marker = "extra == 'github'" },
+    { name = "pydantic", marker = "extra == 'github'", specifier = ">=2.0" },
 ]
+provides-extras = ["github"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-code-host", extras = ["github"] },
     { name = "argus-code-host-double", editable = "test_support/code_host_double" },
     { name = "argus-github-double", editable = "test_support/github_double" },
     { name = "httpx" },
@@ -756,6 +786,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-chat-platform", extra = ["slack"] },
     { name = "argus-conversation-contract" },
     { name = "argus-evidence-contract" },
     { name = "argus-fix-contract" },
@@ -781,6 +812,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-chat-platform", extras = ["slack"], editable = "modules/chat_platform" },
     { name = "argus-conversation-contract", editable = "modules/conversation_contract" },
     { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
     { name = "argus-fix-contract", editable = "modules/fix_contract" },
@@ -846,8 +878,12 @@ source = { editable = "modules/deployment_platform" }
 dependencies = [
     { name = "argus-core" },
     { name = "argus-evidence-contract" },
-    { name = "argus-http-applying" },
     { name = "argus-mitigation-contract" },
+]
+
+[package.optional-dependencies]
+argocd = [
+    { name = "argus-http-applying" },
     { name = "httpx2" },
 ]
 
@@ -855,6 +891,7 @@ dependencies = [
 dev = [
     { name = "argus-argocd-double" },
     { name = "argus-argus-testkit" },
+    { name = "argus-deployment-platform", extra = ["argocd"] },
     { name = "fastapi" },
     { name = "httpx" },
 ]
@@ -863,15 +900,17 @@ dev = [
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
-    { name = "argus-http-applying", editable = "modules/http_applying" },
+    { name = "argus-http-applying", marker = "extra == 'argocd'", editable = "modules/http_applying" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
-    { name = "httpx2" },
+    { name = "httpx2", marker = "extra == 'argocd'" },
 ]
+provides-extras = ["argocd"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argocd-double", editable = "test_support/argocd_double" },
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-deployment-platform", extras = ["argocd"] },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx" },
 ]
@@ -942,12 +981,17 @@ source = { editable = "modules/exchange_rate_source" }
 dependencies = [
     { name = "argus-core" },
     { name = "argus-incident-cost" },
+]
+
+[package.optional-dependencies]
+frankfurter = [
     { name = "httpx2" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-exchange-rate-source", extra = ["frankfurter"] },
     { name = "argus-exchange-rate-source-double" },
 ]
 
@@ -955,12 +999,14 @@ dev = [
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-incident-cost", editable = "modules/incident_cost" },
-    { name = "httpx2", specifier = ">=2.12" },
+    { name = "httpx2", marker = "extra == 'frankfurter'", specifier = ">=2.12" },
 ]
+provides-extras = ["frankfurter"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-exchange-rate-source", extras = ["frankfurter"] },
     { name = "argus-exchange-rate-source-double", editable = "test_support/exchange_rate_source_double" },
 ]
 
@@ -1046,15 +1092,21 @@ source = { editable = "modules/flag_provider" }
 dependencies = [
     { name = "argus-core" },
     { name = "argus-evidence-contract" },
-    { name = "argus-http-applying" },
     { name = "argus-mitigation-contract" },
+]
+
+[package.optional-dependencies]
+unleash = [
+    { name = "argus-http-applying" },
     { name = "httpx2" },
+    { name = "pydantic" },
     { name = "pydantic-settings" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-flag-provider", extra = ["unleash"] },
     { name = "argus-flag-provider-double" },
     { name = "argus-unleash-double" },
     { name = "fastapi" },
@@ -1065,15 +1117,18 @@ dev = [
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
-    { name = "argus-http-applying", editable = "modules/http_applying" },
+    { name = "argus-http-applying", marker = "extra == 'unleash'", editable = "modules/http_applying" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
-    { name = "httpx2" },
-    { name = "pydantic-settings", specifier = ">=2.0" },
+    { name = "httpx2", marker = "extra == 'unleash'" },
+    { name = "pydantic", marker = "extra == 'unleash'", specifier = ">=2.0" },
+    { name = "pydantic-settings", marker = "extra == 'unleash'", specifier = ">=2.0" },
 ]
+provides-extras = ["unleash"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-flag-provider", extras = ["unleash"] },
     { name = "argus-flag-provider-double", editable = "test_support/flag_provider_double" },
     { name = "argus-unleash-double", editable = "test_support/unleash_double" },
     { name = "fastapi", specifier = ">=0.115" },
@@ -1407,24 +1462,31 @@ version = "0.1.0"
 source = { editable = "modules/log_source" }
 dependencies = [
     { name = "argus-core" },
+]
+
+[package.optional-dependencies]
+target-service = [
     { name = "httpx2" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-log-source", extra = ["target-service"] },
     { name = "argus-log-source-double" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
-    { name = "httpx2" },
+    { name = "httpx2", marker = "extra == 'target-service'" },
 ]
+provides-extras = ["target-service"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-log-source", extras = ["target-service"] },
     { name = "argus-log-source-double", editable = "test_support/log_source_double" },
 ]
 
@@ -1514,12 +1576,17 @@ source = { editable = "modules/metrics_source" }
 dependencies = [
     { name = "argus-core" },
     { name = "argus-evidence-contract" },
+]
+
+[package.optional-dependencies]
+prometheus = [
     { name = "httpx2" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-metrics-source", extra = ["prometheus"] },
     { name = "argus-metrics-source-double" },
 ]
 
@@ -1527,12 +1594,14 @@ dev = [
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
-    { name = "httpx2" },
+    { name = "httpx2", marker = "extra == 'prometheus'" },
 ]
+provides-extras = ["prometheus"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-metrics-source", extras = ["prometheus"] },
     { name = "argus-metrics-source-double", editable = "test_support/metrics_source_double" },
 ]
 
@@ -1669,13 +1738,18 @@ version = "0.1.0"
 source = { editable = "modules/oncall_source" }
 dependencies = [
     { name = "argus-core" },
-    { name = "pagerduty" },
     { name = "pydantic" },
+]
+
+[package.optional-dependencies]
+pagerduty = [
+    { name = "pagerduty" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-oncall-source", extra = ["pagerduty"] },
     { name = "argus-oncall-source-double" },
     { name = "argus-pagerduty-double" },
     { name = "httpx2" },
@@ -1685,13 +1759,15 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
-    { name = "pagerduty", specifier = ">=7.0" },
+    { name = "pagerduty", marker = "extra == 'pagerduty'", specifier = ">=7.0" },
     { name = "pydantic", specifier = ">=2.0" },
 ]
+provides-extras = ["pagerduty"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-oncall-source", extras = ["pagerduty"] },
     { name = "argus-oncall-source-double", editable = "test_support/oncall_source_double" },
     { name = "argus-pagerduty-double", editable = "test_support/pagerduty_double" },
     { name = "httpx2" },
@@ -1813,24 +1889,33 @@ version = "0.1.0"
 source = { editable = "modules/pay_band_source" }
 dependencies = [
     { name = "argus-core" },
+    { name = "pydantic" },
+]
+
+[package.optional-dependencies]
+bamboohr = [
     { name = "httpx2" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-pay-band-source", extra = ["bamboohr"] },
     { name = "argus-pay-band-source-double" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
-    { name = "httpx2", specifier = ">=2.12" },
+    { name = "httpx2", marker = "extra == 'bamboohr'", specifier = ">=2.12" },
+    { name = "pydantic", specifier = ">=2.0" },
 ]
+provides-extras = ["bamboohr"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-pay-band-source", extras = ["bamboohr"] },
     { name = "argus-pay-band-source-double", editable = "test_support/pay_band_source_double" },
 ]
 
@@ -2130,7 +2215,9 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "argus-alerting-platform", extra = ["grafana"] },
     { name = "argus-argus-testkit" },
+    { name = "argus-metrics-source", extra = ["prometheus"] },
     { name = "httpx2" },
 ]
 
@@ -2155,7 +2242,9 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "argus-alerting-platform", extras = ["grafana"], editable = "modules/alerting_platform" },
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-metrics-source", extras = ["prometheus"], editable = "modules/metrics_source" },
     { name = "httpx2" },
 ]
 
@@ -2175,6 +2264,7 @@ dev = [
     { name = "argus-argus-testkit" },
     { name = "argus-postgres-testkit" },
     { name = "argus-vector-store-qdrant" },
+    { name = "httpx2" },
 ]
 
 [package.metadata]
@@ -2190,6 +2280,7 @@ dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
     { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
     { name = "argus-vector-store-qdrant", editable = "modules/vector_store_qdrant" },
+    { name = "httpx2" },
 ]
 
 [[package]]
@@ -2198,24 +2289,33 @@ version = "0.1.0"
 source = { editable = "modules/revenue_source" }
 dependencies = [
     { name = "argus-core" },
+    { name = "pydantic" },
+]
+
+[package.optional-dependencies]
+stripe = [
     { name = "stripe" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-revenue-source", extra = ["stripe"] },
     { name = "argus-revenue-source-double" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
-    { name = "stripe", specifier = ">=12.0" },
+    { name = "pydantic", specifier = ">=2.0" },
+    { name = "stripe", marker = "extra == 'stripe'", specifier = ">=12.0" },
 ]
+provides-extras = ["stripe"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-revenue-source", extras = ["stripe"] },
     { name = "argus-revenue-source-double", editable = "test_support/revenue_source_double" },
 ]
 
@@ -2237,12 +2337,17 @@ source = { editable = "modules/service_register" }
 dependencies = [
     { name = "argus-core" },
     { name = "argus-evidence-contract" },
+]
+
+[package.optional-dependencies]
+target-service = [
     { name = "httpx2" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-service-register", extra = ["target-service"] },
     { name = "argus-service-register-double" },
 ]
 
@@ -2250,12 +2355,14 @@ dev = [
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
-    { name = "httpx2" },
+    { name = "httpx2", marker = "extra == 'target-service'" },
 ]
+provides-extras = ["target-service"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-service-register", extras = ["target-service"] },
     { name = "argus-service-register-double", editable = "test_support/service_register_double" },
 ]
 
@@ -2458,6 +2565,7 @@ dev = [
     { name = "argus-postgres", extra = ["migrations"] },
     { name = "argus-postgres-testkit" },
     { name = "html5lib" },
+    { name = "httpx2" },
     { name = "opentelemetry-sdk" },
     { name = "playwright" },
     { name = "types-html5lib" },
@@ -2497,6 +2605,7 @@ dev = [
     { name = "argus-postgres", extras = ["migrations"], editable = "modules/postgres" },
     { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
     { name = "html5lib", specifier = ">=1.1" },
+    { name = "httpx2" },
     { name = "opentelemetry-sdk", specifier = ">=1.45" },
     { name = "playwright", specifier = ">=1.66.1" },
     { name = "types-html5lib" },
@@ -2654,7 +2763,6 @@ dependencies = [
     { name = "argus-mitigation-contract" },
     { name = "argus-postgres" },
     { name = "argus-target-repository" },
-    { name = "httpx2" },
     { name = "mcp" },
 ]
 
@@ -2678,7 +2786,6 @@ requires-dist = [
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
     { name = "argus-postgres", editable = "modules/postgres" },
     { name = "argus-target-repository", editable = "modules/target_repository" },
-    { name = "httpx2" },
     { name = "mcp", specifier = ">=2.3.0" },
 ]
 

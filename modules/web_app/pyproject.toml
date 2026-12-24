@@ -53,6 +53,8 @@ dev = [
     "argus-postgres[migrations]",
     "argus-argus_testkit",
     "argus-fix_contract",
+    # What the component suite asks the app with.
+    "httpx2",
     # What the app's spans are asserted through: an SDK's in-memory exporter.
     # Never a runtime dependency - the process's root installs the SDK.
     "opentelemetry-sdk>=1.45",

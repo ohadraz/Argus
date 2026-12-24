@@ -17,7 +17,9 @@ dependencies = [
 # serves a page without LangGraph or an agent. `scripts/guard_layering.py`
 # holds each root to the workspace packages its own extra names. `apps.adapters`
 # and `apps.starting` are no process and have none: what a module there imports,
-# the extra of every process that reaches it names.
+# the extra of every process that reaches it names. A port's package installs no
+# vendor's client, so the extra of the adapter a process builds is named with it
+# (`argus-code_host[github]`).
 [project.optional-dependencies]
 worker = [
     "argus-background_loop",
@@ -43,10 +45,10 @@ worker = [
     "argus-postmortem_writing",
     "argus-executive_synopsis",
     "argus-incident_cost",
-    "argus-oncall_source",
-    "argus-pay_band_source",
-    "argus-revenue_source",
-    "argus-exchange_rate_source",
+    "argus-oncall_source[pagerduty]",
+    "argus-pay_band_source[bamboohr]",
+    "argus-revenue_source[stripe]",
+    "argus-exchange_rate_source[frankfurter]",
     "argus-read_mcp_client",
     "argus-write_mcp_client",
     # Where each tier is reached, and where Argus's pages are linked from
@@ -65,11 +67,8 @@ web = [
     "argus-target_repository",
     "argus-alert_source",
     "argus-push_source",
-    # Which repository a push must be news of, read from the code host's
-    # settings - the declaration that names it and no credential.
-    "argus-code_host",
-    "argus-oncall_source",
-    "argus-chat_platform",
+    "argus-oncall_source[pagerduty]",
+    "argus-chat_platform[slack]",
     "uvicorn[standard]>=0.30",
 ]
 read_mcp = [
@@ -79,14 +78,14 @@ read_mcp = [
     "argus-mcp_transport",
     "argus-repository_index",
     "argus-read_mcp_server",
-    "argus-alerting_platform",
-    "argus-code_host",
-    "argus-deployment_platform",
+    "argus-alerting_platform[grafana]",
+    "argus-code_host[github]",
+    "argus-deployment_platform[argocd]",
     "argus-embedding_fastembed",
-    "argus-flag_provider",
-    "argus-log_source",
-    "argus-metrics_source",
-    "argus-service_register",
+    "argus-flag_provider[unleash]",
+    "argus-log_source[target_service]",
+    "argus-metrics_source[prometheus]",
+    "argus-service_register[target_service]",
     "argus-vector_store_qdrant",
 ]
 write_mcp = [
@@ -94,10 +93,10 @@ write_mcp = [
     "argus-mcp_transport",
     "argus-write_mcp_server",
     "argus-target_repository",
-    "argus-cache_store",
-    "argus-code_host",
-    "argus-deployment_platform",
-    "argus-flag_provider",
+    "argus-cache_store[redis]",
+    "argus-code_host[github]",
+    "argus-deployment_platform[argocd]",
+    "argus-flag_provider[unleash]",
 ]
 deliverer = [
     "argus-background_loop",
@@ -110,14 +109,14 @@ indexer = [
     "argus-target_repository",
     "argus-repository_index",
     "argus-embedding_fastembed",
-    "argus-code_host",
+    "argus-code_host[github]",
     "argus-vector_store_qdrant",
 ]
 relay = [
     "argus-background_loop",
     "argus-narration",
     "argus-communication",
-    "argus-chat_platform",
+    "argus-chat_platform[slack]",
     "argus-incident_record",
 ]
 intent_reader = [
@@ -127,7 +126,7 @@ intent_reader = [
     "argus-agent_runtime",
     "argus-llm_anthropic",
     "argus-message_intent",
-    "argus-chat_platform",
+    "argus-chat_platform[slack]",
 ]
 schema = [
     "argus-postgres[migrations]",

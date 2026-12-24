@@ -5,12 +5,21 @@ requires-python = ">=3.14"
 
 dependencies = [
     "argus-core",
+    "pydantic>=2.0",
+]
+
+
+# What the adapter is written in, and no caller of the port installs: a process
+# that builds the adapter names this extra, as this package's own suite does.
+[project.optional-dependencies]
+stripe = [
     "stripe>=12.0",
 ]
 
 
 [dependency-groups]
 dev = [
+    "argus-revenue_source[stripe]",
     "argus-argus_testkit",
     "argus-revenue_source_double",
 ]

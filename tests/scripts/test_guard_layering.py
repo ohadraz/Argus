@@ -57,10 +57,14 @@ adapter may be named for a vendor the guard does not list, but for those that
 read the watched service; no root may name a vendor but those listed as its alone
 to build; and nothing roots share may read the environment. And no process may
 reach the database without the shared wait for one out of reach as it starts, but
-for the job that runs once - reported, not yet refused. Their failure is
-silent, like every guard's: a rule that stopped matching passes every build while
-the import it was written against comes back. So each case builds the graph or the
-source it is about, and asks the rule what it makes of it.
+for the job that runs once - reported, not yet refused. And three keep a vendor's
+client with its adapter, reported, not yet refused: a process that runs an adapter
+names the extra its package keeps the client in; no other module of that package
+imports the client; and the extra names nothing the package installs without it,
+nor anything the adapter does not import. Their failure is silent, like every
+guard's: a rule that stopped matching passes every build while the import it was
+written against comes back. So each case builds the graph or the source it is
+about, and asks the rule what it makes of it.
 
 Built by hand rather than read from the workspace, because the cases are about
 imports the workspace must not have.
@@ -69,6 +73,7 @@ imports the workspace must not have.
 from __future__ import annotations
 
 from pathlib import PurePosixPath
+from typing import Any
 
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
@@ -76,8 +81,10 @@ from grimp import ImportGraph
 
 from scripts.guard_layering import (
     the_adapters_of_no_listed_vendor,
+    the_adapters_run_without_their_extra,
     the_admissions_made_outside_the_walk,
     the_chains_to_a_store_the_fence_cannot_reach,
+    the_clients_imported_past_their_adapter,
     the_defaults_a_port_gives,
     the_defaults_that_do_nothing,
     the_doors_nobody_uses,
@@ -86,6 +93,7 @@ from scripts.guard_layering import (
     the_env_files_loaded_by,
     the_environment_read_outside_a_root,
     the_environment_read_where_roots_share,
+    the_extras_each_process_installs,
     the_extras_passed_where_roots_share,
     the_failures_caught_holding_a_connection,
     the_kernel_s_dependencies_past_its_own,
@@ -121,6 +129,7 @@ from scripts.guard_layering import (
     the_vendors_spoken_past_their_adapter,
     the_workspace_packages_named_by,
     the_write_sides_named_outside_the_write_tier,
+    what_an_extra_does_not_hold_back,
     what_catches_everything_and_keeps_it,
     what_each_process_installs,
 )
@@ -1971,6 +1980,197 @@ def test_what_roots_share_is_no_process(module: str, refused: list[tuple[str, ..
         .when(lambda: the_processes_reaching_past_their_extra(
             a_graph, what_each_process_installs(ROOTS), THE_WORKSPACE)) \
         .then(_these_are_refused(refused))
+
+
+# A port's package, its one adapter, and the extra that installs the adapter's
+# client, named for the vendor as the adapter is.
+A_PORT_S_PACKAGE = "chat_platform"
+ITS_ADAPTER = f"{A_PORT_S_PACKAGE}.slack"
+ITS_ADAPTER_S_EXTRA = ("chat_platform", "slack")
+THAT_EXTRA = "chat_platform[slack]"
+THE_CLIENT = "slack_sdk"
+THE_CLIENT_S_DISTRIBUTION = "slack-sdk>=3.27"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("requirement", "extras"), [
+    pytest.param("argus-chat_platform[slack]", {("chat_platform", "slack")}, id="one"),
+    pytest.param("argus-chat_platform[slack, teams]>=0.1",
+                 {("chat_platform", "slack"), ("chat_platform", "teams")}, id="two"),
+    pytest.param("argus-log_source[target-service]", {("log_source", "target_service")},
+                 id="spelled-as-a-distribution-is"),
+    pytest.param("argus-chat_platform", set(), id="none"),
+    pytest.param("argus-chat_platform ; extra == 'x[y]'", set(), id="only-in-its-marker"),
+    pytest.param("uvicorn[standard]>=0.30", set(), id="a-third-party-s")
+])
+def test_a_process_installs_the_extras_its_requirements_name(
+    requirement: str, extras: set[tuple[str, str]]
+) -> None:
+    Scenario() \
+        .given(roots := {"project": {"optional-dependencies": {"web": [requirement]}}}) \
+        .when(lambda: the_extras_each_process_installs(roots)) \
+        .then(the_answer_was({"web": extras}))
+
+
+@pytest.mark.unit
+def test_an_extra_every_root_takes_is_every_process_s() -> None:
+    Scenario() \
+        .given(roots := {"project": {"dependencies": ["argus-chat_platform[slack]"],
+                                     "optional-dependencies": {"web": [], "worker": []}}}) \
+        .when(lambda: the_extras_each_process_installs(roots)) \
+        .then(the_answer_was({"web": {ITS_ADAPTER_S_EXTRA}, "worker": {ITS_ADAPTER_S_EXTRA}}))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("imports", "reported"), [
+    pytest.param([("apps.web", ITS_ADAPTER)], ("apps.web", "apps.web", THAT_EXTRA),
+                 id="its-root-builds-it"),
+    pytest.param([("apps.web", ANOTHER_CHOICE), (ANOTHER_CHOICE, ITS_ADAPTER)],
+                 ("apps.web", ANOTHER_CHOICE, THAT_EXTRA), id="a-choice-builds-it"),
+    pytest.param([("apps.web", f"{ITS_ADAPTER}_settings")], ("apps.web", "apps.web", THAT_EXTRA),
+                 id="another-module-of-the-adapter-s"),
+    pytest.param([("apps.worker.assembling", ITS_ADAPTER)],
+                 ("apps.worker.assembling", "apps.worker.assembling", THAT_EXTRA),
+                 id="a-module-of-its-root-builds-it"),
+    pytest.param([("apps.relay", ITS_ADAPTER)], ("apps.relay", "apps.relay", THAT_EXTRA),
+                 id="a-process-that-installs-nothing")
+])
+def test_a_process_running_an_adapter_without_its_extra_is_reported(
+    imports: list[tuple[str, str]], reported: tuple[str, str, str]
+) -> None:
+    # It would start in the workspace, where another process's extra installs the
+    # client, and fail in its own image.
+    Scenario() \
+        .given(a_graph := _a_graph_with(*imports)) \
+        .when(lambda: the_adapters_run_without_their_extra(
+            a_graph, {"web": set(), "worker": set()}, _a_port_s_package())) \
+        .then(the_answer_was([reported]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("imports", "installed"), [
+    pytest.param([("apps.web", ITS_ADAPTER)], {ITS_ADAPTER_S_EXTRA}, id="its-extra-is-named"),
+    pytest.param([("apps.web", ANOTHER_CHOICE), (ANOTHER_CHOICE, ITS_ADAPTER)],
+                 {ITS_ADAPTER_S_EXTRA}, id="its-extra-is-named-for-a-choice"),
+    pytest.param([("apps.web", A_PORT_S_PACKAGE)], set(), id="the-port-alone"),
+    pytest.param([("apps.web", "alert_source.grafana")], set(), id="an-adapter-with-no-client"),
+    pytest.param([("apps.web", "core"), (ANOTHER_CHOICE, ITS_ADAPTER)], set(),
+                 id="a-choice-it-does-not-reach")
+])
+def test_a_process_installing_the_client_of_every_adapter_it_runs_passes(
+    imports: list[tuple[str, str]], installed: set[tuple[str, str]]
+) -> None:
+    Scenario() \
+        .given(a_graph := _a_graph_with(*imports)) \
+        .when(lambda: the_adapters_run_without_their_extra(
+            a_graph, {"web": installed}, {**_a_port_s_package(), "alert_source": {}})) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("module", [
+    pytest.param(f"{A_PORT_S_PACKAGE}.port", id="the-port"),
+    pytest.param(A_PORT_S_PACKAGE, id="the-front-door"),
+    pytest.param(f"{ITS_ADAPTER}ening", id="a-module-only-named-like-the-adapter"),
+    pytest.param(f"{A_PORT_S_PACKAGE}.teams", id="another-adapter")
+])
+def test_a_module_importing_a_client_that_is_not_its_adapter_s_is_reported(module: str) -> None:
+    # Whoever installs the port alone would fail on it, and nobody here would: the
+    # workspace installs every extra.
+    Scenario() \
+        .given(a_graph := _a_graph_with((module, THE_CLIENT))) \
+        .when(lambda: the_clients_imported_past_their_adapter(
+            a_graph, _a_port_s_package(teams=("teams-sdk",)))) \
+        .then(the_answer_was([(module, THE_CLIENT)]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("module", "imported"), [
+    pytest.param(ITS_ADAPTER, THE_CLIENT, id="the-adapter"),
+    pytest.param(f"{ITS_ADAPTER}_posting", THE_CLIENT, id="a-module-of-the-adapter-s"),
+    pytest.param(f"{ITS_ADAPTER}.posting", THE_CLIENT, id="a-module-beneath-the-adapter"),
+    pytest.param(f"{A_PORT_S_PACKAGE}.port", "pydantic", id="what-the-port-is-written-in"),
+    pytest.param("orchestrator", THE_CLIENT, id="a-module-of-another-package")
+])
+def test_a_client_imported_by_its_adapter_alone_passes(module: str, imported: str) -> None:
+    Scenario() \
+        .given(a_graph := _a_graph_with((module, imported))) \
+        .when(lambda: the_clients_imported_past_their_adapter(a_graph, _a_port_s_package())) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+def test_two_adapters_written_in_one_client_each_pass() -> None:
+    Scenario() \
+        .given(a_graph := _a_graph_with((ITS_ADAPTER, THE_CLIENT),
+                                        (f"{A_PORT_S_PACKAGE}.teams", THE_CLIENT))) \
+        .when(lambda: the_clients_imported_past_their_adapter(
+            a_graph, _a_port_s_package(teams=(THE_CLIENT_S_DISTRIBUTION,)))) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+def test_an_extra_naming_what_the_package_installs_anyway_is_reported() -> None:
+    # Named in both, the client is installed with the port, and the extra holds
+    # nothing back.
+    Scenario() \
+        .given(a_graph := _a_graph_with((ITS_ADAPTER, THE_CLIENT))) \
+        .when(lambda: what_an_extra_does_not_hold_back(
+            a_graph, _a_port_s_package(dependencies=(THE_CLIENT_S_DISTRIBUTION,)))) \
+        .then(the_answer_was([(THAT_EXTRA, THE_CLIENT)]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("importer", [
+    pytest.param(f"{A_PORT_S_PACKAGE}.port", id="only-the-port-does"),
+    pytest.param("orchestrator", id="only-another-package-does")
+])
+def test_an_extra_naming_what_its_adapter_does_not_import_is_reported(importer: str) -> None:
+    Scenario() \
+        .given(a_graph := _a_graph_with((ITS_ADAPTER, "core"), (importer, THE_CLIENT))) \
+        .when(lambda: what_an_extra_does_not_hold_back(a_graph, _a_port_s_package())) \
+        .then(the_answer_was([(THAT_EXTRA, THE_CLIENT)]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("importer", [
+    pytest.param(ITS_ADAPTER, id="the-adapter"),
+    pytest.param(f"{ITS_ADAPTER}_posting", id="a-module-of-the-adapter-s")
+])
+def test_an_extra_naming_what_its_adapter_alone_imports_passes(importer: str) -> None:
+    Scenario() \
+        .given(a_graph := _a_graph_with((importer, THE_CLIENT))) \
+        .when(lambda: what_an_extra_does_not_hold_back(a_graph, _a_port_s_package())) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+def test_a_package_of_the_workspace_s_in_an_extra_is_held_as_a_third_party_is() -> None:
+    # What two adapters share is a package of its own, and as much a client as a
+    # vendor's: a port that imported it would install an HTTP client.
+    Scenario() \
+        .given(a_graph := _a_graph_with((f"{A_PORT_S_PACKAGE}.port", "http_applying"))) \
+        .when(lambda: the_clients_imported_past_their_adapter(
+            a_graph, _a_port_s_package(teams=("argus-http_applying",)))) \
+        .then(the_answer_was([(f"{A_PORT_S_PACKAGE}.port", "http_applying")]))
+
+
+def _a_port_s_package(dependencies: tuple[str, ...] = (),
+                      teams: tuple[str, ...] = ()) -> dict[str, dict[str, Any]]:
+    """A port's package as its `pyproject.toml` declares it, by its name: a port
+    written in pydantic and an adapter written in the client - with more of its
+    own `dependencies`, and with a second adapter's extra where `teams` names
+    what that one is written in."""
+    extras = {"slack": [THE_CLIENT_S_DISTRIBUTION], **({"teams": [*teams]} if teams else {})}
+
+    return {
+        A_PORT_S_PACKAGE: {
+            "project": {
+                "dependencies": ["argus-core", "pydantic>=2.0", *dependencies],
+                "optional-dependencies": extras
+            }
+        }
+    }
 
 
 @pytest.mark.unit
