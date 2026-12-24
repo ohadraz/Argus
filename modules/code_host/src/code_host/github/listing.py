@@ -24,6 +24,7 @@ import httpx2
 
 from code_host.failures import RepositoryUnreadable
 from code_host.github.headers import headers_for
+from code_host.github.outages import unread
 from code_host.github.reading import HttpGet
 from code_host.github.settings import GitHubReadSettings
 
@@ -76,9 +77,10 @@ def list_repository_files(ref: str,
         response.raise_for_status()
         answered: dict[str, Any] = response.json()
     except Exception as error:
-        raise RepositoryUnreadable(
+        raise unread(
             f"could not list the files of [{settings.github_repository}] at "
-            f"[{ref}]: {error}"
+            f"[{ref}]: {error}",
+            error
         ) from error
 
     if answered.get(TRUNCATED_FIELD):
@@ -130,8 +132,9 @@ def read_repository_file(path: str,
         answered: dict[str, Any] | list[Any] = response.json()
         held = None if isinstance(answered, list) else base64.b64decode(answered[CONTENT_FIELD])
     except Exception as error:
-        raise RepositoryUnreadable(
-            f"could not read [{path}] at [{ref}]: {error}"
+        raise unread(
+            f"could not read [{path}] at [{ref}]: {error}",
+            error
         ) from error
 
     if held is None:

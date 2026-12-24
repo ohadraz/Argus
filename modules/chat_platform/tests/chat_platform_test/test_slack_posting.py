@@ -14,6 +14,8 @@ apart. Only the arguments do, which is why the client is stood in for here.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
+from http.client import IncompleteRead
 from typing import Any
 from unittest.mock import create_autospec
 
@@ -218,29 +220,41 @@ def test_a_rewrite_takes_every_block_away_by_naming_none() -> None:
 
 
 @pytest.mark.unit
-def test_a_rewrite_to_a_workspace_that_cannot_be_reached_is_survived_and_worth_another_go(
-        caplog: pytest.LogCaptureFixture) -> None:
-    # Nothing answered, which says nothing about the rewrite - so the button
-    # it was taking away is worth taking away on a later pass.
-    some_failure = "connection refused"
-    slack = _a_client(failing_with=OSError(some_failure))
+@pytest.mark.parametrize("write", [
+    pytest.param(lambda slack: post_message(SOME_CHANNEL, DONT_CARE_TEXT, thread_ts=None,
+                                            blocks=None, slack=slack), id="a post"),
+    pytest.param(lambda slack: update_message(SOME_CHANNEL, SOME_MESSAGE, DONT_CARE_TEXT,
+                                              slack=slack), id="a rewrite")
+])
+@pytest.mark.parametrize("failure", [
+    pytest.param(OSError("connection refused"), id="never reached"),
+    pytest.param(IncompleteRead(b"some of an answer"), id="an answer cut short")
+])
+def test_a_write_slack_gave_no_answer_to_is_survived_and_worth_another_go(
+        caplog: pytest.LogCaptureFixture, write: Callable[[WebClient], Posted],
+        failure: Exception) -> None:
+    # No answer to read, which says nothing about the message - so it is worth
+    # sending on a later pass. An answer cut short is no `OSError`, and let
+    # through it would be a fault of whichever process was talking.
+    slack = _a_client(failing_with=failure)
 
     Scenario() \
-        .when(lambda: update_message(SOME_CHANNEL, SOME_MESSAGE, DONT_CARE_TEXT, slack=slack)) \
+        .when(lambda: write(slack)) \
         .then(all_of(
-            _it_answered(Posted(None, refusal=some_failure, worth_another_go=True)),
+            _it_answered(Posted(None, refusal=str(failure), worth_another_go=True)),
             one_record_was_logged(caplog, "chat_platform.slack_posting", logging.WARNING,
                                   "slack could not be reached",
-                                  values={"channel": SOME_CHANNEL}, failure=OSError)
+                                  values={"channel": SOME_CHANNEL}, failure=type(failure))
         ))
 
 
 def _a_client(failing_with: Exception | None = None) -> Any:
     """A Slack client whose post and rewrite answer with the message's id, or
-    whose rewrite fails."""
+    each fail."""
     slack = create_autospec(WebClient, instance=True)
     slack.chat_postMessage.return_value = {"ts": SOME_MESSAGE}
     slack.chat_update.return_value = {"ts": SOME_MESSAGE}
+    slack.chat_postMessage.side_effect = failing_with
     slack.chat_update.side_effect = failing_with
 
     return slack

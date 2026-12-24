@@ -24,8 +24,8 @@ from typing import Any, Final
 
 import httpx2
 
-from code_host.failures import RepositoryUnreadable
 from code_host.github.headers import headers_for
+from code_host.github.outages import unread
 from code_host.github.reading import HttpGet
 from code_host.github.settings import GitHubReadSettings
 
@@ -147,9 +147,10 @@ def _compared(base: str,
         if (isinstance(error, httpx2.HTTPStatusError)
                 and error.response.status_code == HTTPStatus.NOT_FOUND):
             return None
-        raise RepositoryUnreadable(
+        raise unread(
             f"could not compare [{base}] with [{head}] in "
-            f"[{settings.github_repository}]: {error}"
+            f"[{settings.github_repository}]: {error}",
+            error
         ) from error
 
     return compared

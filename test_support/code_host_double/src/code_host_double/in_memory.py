@@ -27,6 +27,7 @@ from code_host import (
     ChangedFile,
     PullRequestNotOpened,
     Relation,
+    RepositoryUnavailable,
     RepositoryUnreadable,
     SourceDifference,
 )
@@ -68,7 +69,7 @@ class InMemoryCodeHost:
 
     `repository` is the one repository it holds, as `owner/name`. `unreachable`
     builds a host nothing reaches, every call to which fails as its port says
-    that call fails - a read as `RepositoryUnreadable`, a branch as
+    that call fails - a read as `RepositoryUnavailable`, a branch as
     `BranchNotWritten`, a proposal as `PullRequestNotOpened`.
     """
 
@@ -312,7 +313,7 @@ class InMemoryCodeHost:
 
     def _reached(self) -> None:
         if self._unreachable:
-            raise RepositoryUnreadable("the host is not reachable")
+            raise RepositoryUnavailable("the host is not reachable")
 
 
 def _patch_between(was: str, now: str) -> str:

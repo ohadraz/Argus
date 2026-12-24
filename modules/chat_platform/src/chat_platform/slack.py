@@ -29,6 +29,7 @@ from slack_sdk.errors import SlackApiError
 from chat_platform.platform import Delivery, Line, Offer, Posted
 from chat_platform.slack_deliveries import CONFIRM_ACTION, SLACK, parse_delivery
 from chat_platform.slack_posting import (
+    NOT_ANSWERED,
     a_line_with_a_button,
     as_slack_says_it,
     post_message,
@@ -170,7 +171,7 @@ class Slack:
         name, else `None` - including when Slack refuses or cannot be reached."""
         try:
             user = self._client.users_info(user=person_id)[USER]
-        except (SlackApiError, OSError):
+        except (SlackApiError, *NOT_ANSWERED):
             logger.warning("person unnamed", extra={"person_id": person_id}, exc_info=True)
 
             return None

@@ -25,8 +25,8 @@ from typing import Final
 
 import httpx2
 
-from code_host.failures import RepositoryUnreadable
 from code_host.github.headers import headers_for
+from code_host.github.outages import unread
 from code_host.github.settings import GitHubReadSettings
 
 HttpGet = Callable[..., httpx2.Response]
@@ -72,9 +72,10 @@ def the_source_at(ref: str,
                 if source is not None
             }
     except Exception as error:
-        raise RepositoryUnreadable(
+        raise unread(
             f"could not read the source of [{settings.github_repository}] at "
-            f"[{ref}]: {error}"
+            f"[{ref}]: {error}",
+            error
         ) from error
 
 

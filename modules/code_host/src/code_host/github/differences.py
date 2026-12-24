@@ -35,7 +35,6 @@ from typing import Any, Final
 
 import httpx2
 
-from code_host.failures import RepositoryUnreadable
 from code_host.github.comparing import (
     AHEAD,
     BEHIND,
@@ -51,6 +50,7 @@ from code_host.github.comparing import (
     SHA_FIELD,
 )
 from code_host.github.headers import headers_for
+from code_host.github.outages import unread
 from code_host.github.reading import HttpGet
 from code_host.github.settings import GitHubReadSettings
 from code_host.port import ChangedFile, Relation, SourceDifference
@@ -150,9 +150,10 @@ def _compared(base: str,
         response.raise_for_status()
         compared: dict[str, Any] = response.json()
     except Exception as error:
-        raise RepositoryUnreadable(
+        raise unread(
             f"could not read what changed between [{base}] and [{head}] in "
-            f"[{settings.github_repository}]: {error}"
+            f"[{settings.github_repository}]: {error}",
+            error
         ) from error
 
     return compared

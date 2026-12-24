@@ -20,8 +20,8 @@ from typing import Any, Final
 
 import httpx2
 
-from code_host.failures import RepositoryUnreadable
 from code_host.github.headers import headers_for
+from code_host.github.outages import unread
 from code_host.github.reading import HttpGet
 from code_host.github.settings import GitHubReadSettings
 
@@ -60,7 +60,8 @@ def the_head_of(branch: str,
 
         return str(answered[SHA_FIELD])
     except Exception as error:
-        raise RepositoryUnreadable(
+        raise unread(
             f"could not read where [{branch}] points in "
-            f"[{settings.github_repository}]: {error}"
+            f"[{settings.github_repository}]: {error}",
+            error
         ) from error

@@ -37,6 +37,7 @@ from code_host import (
     CodeHostWrites,
     PullRequestNotOpened,
     Relation,
+    RepositoryUnavailable,
     RepositoryUnreadable,
     SourceDifference,
 )
@@ -481,8 +482,6 @@ def test_a_revision_on_a_host_whose_pages_are_not_known_has_none(stand_up: _Stan
 @pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize(("ask", "failure"), [
-    pytest.param(lambda host: host.reads.files_at(THE_FIRST_COMMIT), RepositoryUnreadable,
-                 id="a read"),
     pytest.param(lambda host: host.writes.commit_to_new_branch(A_NEW_BRANCH, THE_FIRST_COMMIT,
                                                                A_FIX, SOME_MESSAGE),
                  BranchNotWritten, id="a branch"),
@@ -490,13 +489,39 @@ def test_a_revision_on_a_host_whose_pages_are_not_known_has_none(stand_up: _Stan
                                                   SOME_BODY),
                  PullRequestNotOpened, id="a proposal")
 ])
-def test_a_host_nothing_reaches_fails_each_call_as_its_port_says(
+def test_a_host_nothing_reaches_fails_each_write_as_its_port_says(
     stand_up: _StandsUp, ask: Callable[[_Host], Any], failure: type[Exception]
 ) -> None:
     Scenario() \
         .given(host := stand_up(THE_SEED, unreachable=True)) \
         .when(attempting(lambda: ask(host))) \
         .then(an_error_was_raised(failure))
+
+
+@pytest.mark.integration
+@EVERY_ADAPTER
+@pytest.mark.parametrize("ask", [
+    pytest.param(lambda reads: reads.files_at(THE_FIRST_COMMIT), id="the files at a commit"),
+    pytest.param(lambda reads: reads.file_at(A_FILE, THE_FIRST_COMMIT), id="a file"),
+    pytest.param(lambda reads: reads.source_at(THE_FIRST_COMMIT), id="the source at a commit"),
+    pytest.param(lambda reads: reads.head_of(SOME_BRANCH), id="a branch's head"),
+    pytest.param(lambda reads: reads.contains(SOME_BRANCH, THE_FIRST_COMMIT),
+                 id="whether a branch contains a commit"),
+    pytest.param(lambda reads: reads.difference_between(THE_FIRST_COMMIT, A_COMMIT_ON_IT),
+                 id="a difference"),
+    pytest.param(lambda reads: reads.paths_changed_between(THE_FIRST_COMMIT, A_COMMIT_ON_IT),
+                 id="the paths changed")
+])
+def test_every_read_of_a_host_nothing_reaches_says_it_is_out_of_reach_for_now(
+    stand_up: _StandsUp, ask: Callable[[CodeHostReads], Any]
+) -> None:
+    # Said apart from a read the host refused, which fails the same way for as
+    # long as it is asked: a process that asks again and again waits this one
+    # out, and has to hear of the other.
+    Scenario() \
+        .given(host := stand_up(THE_SEED, unreachable=True)) \
+        .when(attempting(lambda: ask(host.reads))) \
+        .then(an_error_was_raised(RepositoryUnavailable))
 
 
 def _as_read(

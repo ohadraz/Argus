@@ -9,18 +9,42 @@ client accepts, warns that it does nothing, and reports no schema for.
 What a real store cannot show is an index rebuilt to the same shape: it reads
 the same before and after. `ensure` runs on every write, so a field indexed
 again on every call is asked of a client that records what it was told to do.
+
+Nor will a real store limit how often it is asked, or answer in another version's
+words, on demand. Both are asked of a client that fails on cue, with the failures
+the vendor's own client raises for them.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from json import JSONDecodeError
 from typing import Any
 from unittest.mock import Mock, create_autospec
 from uuid import NAMESPACE_URL, uuid5
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, calling
-from core.vector_store import Equals, Held, StoredVector
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    calling,
+)
+from core.vector_store import (
+    Equals,
+    Held,
+    StoredVector,
+    VectorQueryRefused,
+    VectorStoreUnavailable,
+    VectorStoreUnreachable,
+    VectorStoreUnreadable,
+)
+from httpx import Headers
 from qdrant_client import QdrantClient
+from qdrant_client.common.client_exceptions import ResourceExhaustedResponse
+from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 from qdrant_client.models import (
     CollectionInfo,
     KeywordIndexParams,
@@ -52,6 +76,81 @@ INDEXED_FOR_PREFIXES = PayloadIndexInfo(
     params=KeywordIndexParams(type=KeywordIndexType.KEYWORD, prefix=True),
     points=0
 )
+
+DONT_CARE_WORDS = "dont care"
+DONT_CARE_SECONDS = 3
+
+
+def _the_store_answered(status: int) -> UnexpectedResponse:
+    """The vendor's client over an answer that is no success - here rather than
+    among the helpers below, since the cases' parameters are built from it."""
+    return UnexpectedResponse(status_code=status, reason_phrase="", content=b"",
+                              headers=Headers())
+
+
+# How the vendor's client says each failure, and what it is in the port's words.
+# A rate limit is said two ways, by whether the store said how long to wait. An
+# answer in another shape is wrapped as a store never reached is, and told from
+# it only by what is inside; one that is no JSON is not wrapped at all.
+EVERY_FAILURE = pytest.mark.parametrize(("failure", "said_as"), [
+    pytest.param(ResourceExhaustedResponse(DONT_CARE_WORDS, DONT_CARE_SECONDS),
+                 VectorStoreUnavailable, id="a rate limit saying how long"),
+    pytest.param(_the_store_answered(429), VectorStoreUnavailable,
+                 id="a rate limit not saying how long"),
+    pytest.param(_the_store_answered(503), VectorStoreUnavailable, id="its own failure"),
+    pytest.param(ResponseHandlingException(ConnectionError(DONT_CARE_WORDS)),
+                 VectorStoreUnreachable, id="never reached"),
+    pytest.param(ResponseHandlingException(ValueError(DONT_CARE_WORDS)), VectorStoreUnreadable,
+                 id="an answer in another shape"),
+    pytest.param(JSONDecodeError(DONT_CARE_WORDS, "<html>", 0), VectorStoreUnreadable,
+                 id="an answer that is no JSON"),
+    pytest.param(_the_store_answered(400), VectorQueryRefused, id="a refusal")
+])
+
+
+@pytest.mark.unit
+@EVERY_FAILURE
+@pytest.mark.parametrize("ask", [
+    pytest.param(lambda index: index.ensure(width=SOME_WIDTH, indexed_field=SOME_FIELD,
+                                            matched_by_prefix=False), id="made ready"),
+    pytest.param(lambda index: index.upsert([_a_point(SOME_PATH, SOME_TEXT)]), id="kept"),
+    pytest.param(lambda index: index.delete([_a_point(SOME_PATH, SOME_TEXT).id]), id="forgotten"),
+    pytest.param(lambda index: index.held((), with_payload=False), id="read back")
+])
+def test_a_failure_of_the_writing_side_says_whether_waiting_mends_it(
+    ask: Callable[[QdrantIndex], object], failure: Exception, said_as: type[Exception]
+) -> None:
+    # The processes that fill a store ask again for as long as it is out of
+    # reach, so what never passes has to be told from what does: a store
+    # upgraded past its client, slept off as an outage, is a corpus that stops
+    # growing with nothing but warnings to say so.
+    Scenario() \
+        .given(a_client := _a_client_failing_with(failure)) \
+        .when(attempting(lambda: ask(QdrantIndex(a_client, DONT_CARE_COLLECTION)))) \
+        .then(an_error_was_raised(said_as))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("failure", "raised"), [
+    pytest.param(ResponseHandlingException(ValueError(DONT_CARE_WORDS)), VectorStoreUnreachable,
+                 id="an answer in another shape"),
+    pytest.param(_the_store_answered(429), VectorQueryRefused,
+                 id="a rate limit not saying how long"),
+    pytest.param(ResourceExhaustedResponse(DONT_CARE_WORDS, DONT_CARE_SECONDS),
+                 ResourceExhaustedResponse, id="a rate limit saying how long")
+])
+def test_a_search_says_these_failures_as_every_search_does(failure: Exception,
+                                                           raised: type[Exception]) -> None:
+    # What a search says of a failure is told to a model, so the difference is
+    # drawn for the writes alone.
+    dont_care_limit = 1
+
+    Scenario() \
+        .given(a_client := _a_client_failing_with(failure)) \
+        .when(attempting(lambda: QdrantIndex(a_client, DONT_CARE_COLLECTION).nearest(
+            SOME_VECTOR, limit=dont_care_limit, where=(), floor=None
+        ))) \
+        .then(an_error_was_raised(raised))
 
 
 @pytest.mark.integration
@@ -139,6 +238,16 @@ def _kept(store: QdrantIndex, *points: StoredVector) -> list[StoredVector]:
     store.upsert(list(points))
 
     return list(points)
+
+
+def _a_client_failing_with(failure: Exception) -> Any:
+    """A client whose first request fails so, whichever request that is: a point
+    is kept without first asking whether the collection is there."""
+    client = create_autospec(QdrantClient, instance=True)
+    client.collection_exists.side_effect = failure
+    client.upsert.side_effect = failure
+
+    return client
 
 
 def _a_client_onto_a_collection_indexing(indexed: PayloadIndexInfo) -> Any:

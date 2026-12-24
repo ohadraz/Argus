@@ -16,6 +16,7 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Mapping
+from http.client import HTTPException
 from typing import Any, Final
 
 from slack_sdk import WebClient
@@ -63,6 +64,10 @@ _THROTTLED_STATUS: Final = 429
 # Where Slack's own trouble starts. Anything from here up is a workspace having
 # a bad minute rather than an opinion about the message.
 _SLACK_HAVING_TROUBLE: Final = 500
+
+# How the transport under the SDK says nothing usable came back. An answer cut
+# short, or one that is no HTTP, is `http.client`'s own failure and no `OSError`.
+NOT_ANSWERED: Final = (OSError, HTTPException)
 
 # Block Kit, as far as a line with a button needs it: a section that says the
 # line, and an actions block holding the one button (docs.slack.dev, "Block
@@ -223,10 +228,10 @@ def post_message(channel: str,
         # go is the one thing the caller cannot work out for itself, so it is
         # worked out here, where Slack's own answer is still in hand.
         return _the_refusal_in(refused, channel)
-    except OSError as unreachable:
-        # Nothing answered at all - the transport's own error, for a workspace
-        # never reached. It says nothing about the message, so the message is
-        # worth sending again.
+    except NOT_ANSWERED as unreachable:
+        # No answer to read - the transport's own error, for a workspace never
+        # reached or one whose answer was cut short. It says nothing about the
+        # message, so the message is worth sending again.
         logger.warning("slack could not be reached", exc_info=True, extra={"channel": channel})
 
         return Posted(None, refusal=str(unreachable), worth_another_go=True)
@@ -254,7 +259,7 @@ def update_message(channel: str,
         answered = slack.chat_update(channel=channel, ts=ts, text=text, blocks=[])
     except SlackApiError as refused:
         return _the_refusal_in(refused, channel)
-    except OSError as unreachable:
+    except NOT_ANSWERED as unreachable:
         logger.warning("slack could not be reached", exc_info=True, extra={"channel": channel})
 
         return Posted(None, refusal=str(unreachable), worth_another_go=True)

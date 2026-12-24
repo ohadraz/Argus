@@ -32,9 +32,20 @@ decision to embed locally is the thing to revisit.
 
 from __future__ import annotations
 
+from typing import Any
+from unittest.mock import Mock
+
 import pytest
-from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting, the_answer_was
-from embedding_fastembed import a_fit_check, an_embedder
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    the_answer_was,
+    the_error_mentioned,
+)
+from embedding_fastembed import ModelNotFetched, a_fit_check, an_embedder, load
 from repository_index import IndexSettings
 
 # The model this deployment indexes with, which is the one worth asking about.
@@ -126,6 +137,73 @@ def test_a_fit_for_a_model_nobody_has_is_refused_rather_than_quietly_answered() 
             attempting(lambda: a_fit_check(a_model_nobody_has)([SOME_TEXT]))
         ) \
         .then(an_error_was_raised(ValueError))
+
+
+@pytest.mark.integration
+def test_a_model_loaded_ahead_is_the_one_a_text_is_then_embedded_with() -> None:
+    # What a process that embeds in a loop does before its loop: the files are
+    # had and the model runs, so nothing is left for the first text to fail of.
+    def load_then_embed() -> list[list[float]]:
+        load(THE_CONFIGURED_MODEL)
+
+        return an_embedder(THE_CONFIGURED_MODEL)([SOME_TEXT])
+
+    Scenario() \
+        .when(load_then_embed) \
+        .then(the_answer_was(an_embedder(THE_CONFIGURED_MODEL)([SOME_TEXT])))
+
+
+@pytest.mark.integration
+def test_loading_a_model_nobody_has_is_refused_before_anything_is_downloaded() -> None:
+    # A wrong name is a setting's, and no waiting mends it. Said as a download
+    # that failed, the process would wait at its start for ever.
+    Scenario() \
+        .given(
+            a_model_nobody_has := "not-a-model/does-not-exist",
+            fetch := Mock(spec=_fetching)
+        ) \
+        .when(attempting(lambda: load(a_model_nobody_has, fetch=fetch))) \
+        .then(all_of(
+            an_error_was_raised(ValueError),
+            the_error_mentioned(a_model_nobody_has),
+            _nothing_was_fetched(fetch)
+        ))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("failure", [
+    # The library gives up on a host that answers with an error in a class of
+    # its own choosing, and lets the failure of one it cannot reach through as
+    # the client under it raised it.
+    pytest.param(ValueError("Could not load model from any source."), id="given up on"),
+    pytest.param(ConnectionError("no route to host"), id="never reached"),
+    pytest.param(OSError("no space left on device"), id="no room for it")
+])
+def test_a_model_that_could_not_be_downloaded_is_said_as_that(failure: Exception) -> None:
+    Scenario() \
+        .given(fetch := Mock(spec=_fetching, side_effect=failure)) \
+        .when(attempting(lambda: load(THE_CONFIGURED_MODEL, fetch=fetch))) \
+        .then(all_of(
+            an_error_was_raised(ModelNotFetched),
+            the_error_mentioned(THE_CONFIGURED_MODEL),
+            the_error_mentioned(str(failure))
+        ))
+
+
+def _fetching(model_name: str) -> None:
+    """The shape of what puts a model's files on the disk."""
+
+
+def _nothing_was_fetched(fetch: Any) -> Assertion[object]:
+    def assertion(dont_care_result: object) -> bool:
+        if fetch.call_count:
+            raise AssertionError(
+                f"Expected nothing downloaded, and it was asked for {fetch.call_args_list}."
+            )
+
+        return True
+
+    return assertion
 
 
 def _the_second_is_nearer_the_first_than_the_third_is(

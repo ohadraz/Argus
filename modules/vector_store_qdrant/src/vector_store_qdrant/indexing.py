@@ -13,12 +13,23 @@ nobody has.
 
 from __future__ import annotations
 
-from collections.abc import Generator, Sequence
+from collections.abc import Generator, Iterator, Sequence
 from contextlib import contextmanager
+from http import HTTPStatus
+from json import JSONDecodeError
 from typing import Final
 
-from core.vector_store import Condition, Held, Hit, StoredVector
+from core.vector_store import (
+    Condition,
+    Held,
+    Hit,
+    StoredVector,
+    VectorStoreUnavailable,
+    VectorStoreUnreadable,
+)
 from qdrant_client import QdrantClient
+from qdrant_client.common.client_exceptions import ResourceExhaustedResponse
+from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 from qdrant_client.models import (
     Distance,
     KeywordIndexParams,
@@ -92,7 +103,7 @@ class QdrantIndex:
         keyword index is still answered, by a scan, so nothing would ever say
         the collection needed it.
         """
-        with failures_translated():
+        with _failures_translated():
             if not self._writing_to.collection_exists(self._collection):
                 self._writing_to.create_collection(
                     collection_name=self._collection,
@@ -127,7 +138,7 @@ class QdrantIndex:
         if not vectors:
             return
 
-        with failures_translated():
+        with _failures_translated():
             self._writing_to.upsert(
                 collection_name=self._collection,
                 points=[
@@ -144,7 +155,7 @@ class QdrantIndex:
         if not ids:
             return
 
-        with failures_translated():
+        with _failures_translated():
             if not self._writing_to.collection_exists(self._collection):
                 return
 
@@ -156,7 +167,7 @@ class QdrantIndex:
     def held(self, where: Sequence[Condition], /, *, with_payload: bool) -> list[Held]:
         """See `VectorIndex.held`. Read a page at a time, and nothing from a
         collection never made ready."""
-        with failures_translated():
+        with _failures_translated():
             if not self._writing_to.collection_exists(self._collection):
                 return []
 
@@ -181,6 +192,40 @@ class QdrantIndex:
 def _matches_by_prefix(indexed: PayloadIndexInfo) -> bool:
     """Whether a field's index serves a prefix, as the store describes it."""
     return isinstance(indexed.params, KeywordIndexParams) and bool(indexed.params.prefix)
+
+
+@contextmanager
+def _failures_translated() -> Iterator[None]:
+    """The vendor's failure said as the port's, telling apart two that a search
+    says as one or not at all.
+
+    A rate limit is the store unavailable for now. The client raises a class of
+    its own for one that says how long to wait, and its ordinary refusal for one
+    that does not. And an answer that could not be read is `VectorStoreUnreadable`:
+    where the answer is JSON of another shape, the client wraps the `ValueError`
+    in the class it says an unreached store with, and where it is no JSON at all,
+    raises that error bare.
+
+    Here and not in the search's own translation, because what a search says of a
+    failure reaches a model.
+    """
+    with failures_translated():
+        try:
+            yield
+        except ResourceExhaustedResponse as failure:
+            raise VectorStoreUnavailable(str(failure)) from failure
+        except UnexpectedResponse as failure:
+            if failure.status_code == HTTPStatus.TOO_MANY_REQUESTS:
+                raise VectorStoreUnavailable(str(failure)) from failure
+
+            raise
+        except ResponseHandlingException as failure:
+            if isinstance(failure.source, ValueError):
+                raise VectorStoreUnreadable(str(failure)) from failure
+
+            raise
+        except JSONDecodeError as failure:
+            raise VectorStoreUnreadable(str(failure)) from failure
 
 
 @contextmanager

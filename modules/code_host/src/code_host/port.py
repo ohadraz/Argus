@@ -110,6 +110,9 @@ class CodeHostReads(Protocol):
     know what the code says, and each has an innocent-looking empty answer -
     no files, no matches, nothing changed - that would be read as a fact about
     the repository rather than about the attempt to read it.
+
+    Where the host was out of reach for now, what is raised is that failure's
+    kind `RepositoryUnavailable`, for a caller that will ask again later.
     """
 
     @property

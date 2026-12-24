@@ -20,6 +20,7 @@ import json
 import logging
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
+from http.client import IncompleteRead
 from typing import Any
 from unittest.mock import Mock
 
@@ -146,19 +147,23 @@ def test_a_person_slack_does_not_know_is_not_named() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("failure", [
+    pytest.param(OSError("connection refused"), id="never-reached"),
+    pytest.param(IncompleteRead(b"some of an answer"), id="an-answer-cut-short")
+])
 def test_a_workspace_that_cannot_be_reached_names_nobody_and_says_so(
-        caplog: pytest.LogCaptureFixture) -> None:
+        caplog: pytest.LogCaptureFixture, failure: Exception) -> None:
     # Nothing is raised, so the log is the one place an operator learns that
     # every offer this hour went out unnamed because Slack was down - with who
     # it was about, and what failed.
     Scenario() \
-        .given(platform := _a_platform(client_of=_a_workspace_unreachable())) \
+        .given(platform := _a_platform(client_of=_a_workspace_failing_with(failure))) \
         .when(lambda: platform.person_named(SOME_PERSON)) \
         .then(all_of(_it_answers(None),
                      one_record_was_logged(caplog, "chat_platform.slack", logging.WARNING,
                                            "person unnamed",
                                            values={"person_id": SOME_PERSON},
-                                           failure=OSError)))
+                                           failure=type(failure))))
 
 
 def _a_platform(signing_secret: str = "dont care",
@@ -220,8 +225,8 @@ class _Refused(SlackApiError):
         Exception.__init__(self, error)
 
 
-def _a_workspace_unreachable() -> Any:
-    client = Mock(users_info=Mock(side_effect=OSError("connection refused")))
+def _a_workspace_failing_with(failure: Exception) -> Any:
+    client = Mock(users_info=Mock(side_effect=failure))
 
     return lambda *dont_care_args, **dont_care_kwargs: client
 

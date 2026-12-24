@@ -15,10 +15,13 @@ process that embeds, and handed on as the port.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from functools import lru_cache
 from typing import TYPE_CHECKING, Final
 
 from core.embedding import Embedder, Fits
+
+from embedding_fastembed.failures import ModelNotFetched
 
 if TYPE_CHECKING:
     from fastembed import TextEmbedding
@@ -44,6 +47,45 @@ def _the_model(model_name: str) -> TextEmbedding:
     from fastembed import TextEmbedding
 
     return TextEmbedding(model_name=model_name)
+
+
+def _fetch(model_name: str) -> None:
+    """Puts the model's files on this disk, where they are not there already."""
+    from fastembed import TextEmbedding
+
+    TextEmbedding(model_name=model_name, lazy_load=True)
+
+
+def load(model_name: str, *, fetch: Callable[[str], None] = _fetch) -> None:
+    """Has the model ready, so that no text embedded afterwards waits for it or
+    fails of it.
+
+    For a process that embeds in a loop: left to the first text, a download that
+    fails would be a failure of the loop's work, and a wrong name one found out
+    only there.
+
+    Raises `ValueError` for a name the library knows no model by, before anything
+    is downloaded, and `ModelNotFetched` where the download failed. Any failure
+    of it: with the name known to be right, what is left is the network, the
+    host that serves the model, or this disk, and the library says those in as
+    many classes as the clients it downloads through. A model that is on the disk
+    and will not run is neither, and is raised as it came.
+    """
+    from fastembed import TextEmbedding
+
+    known = {str(model["model"]).casefold() for model in TextEmbedding.list_supported_models()}
+
+    if model_name.casefold() not in known:
+        raise ValueError(f"no embedding model is named [{model_name}]")
+
+    try:
+        fetch(model_name)
+    except Exception as error:
+        raise ModelNotFetched(
+            f"could not download the embedding model [{model_name}]: {error}"
+        ) from error
+
+    _the_model(model_name)
 
 
 def an_embedder(model_name: str) -> Embedder:

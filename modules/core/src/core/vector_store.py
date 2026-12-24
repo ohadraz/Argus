@@ -132,6 +132,17 @@ class VectorStoreUnreachable(Exception):
     asks again when the store failed for itself is not made to ask again here."""
 
 
+class VectorStoreUnreadable(Exception):
+    """The store answered, and nothing here can read what it said: a store and a
+    client a version apart, or something else answering at its address. The same
+    answer comes back however long anyone waits.
+
+    Said by the writing side alone, whose processes ask again for as long as a
+    store is out of reach and would otherwise do so without end. A search says
+    `VectorStoreUnreachable` of it, being asked once and having no use for the
+    difference."""
+
+
 class VectorSearch(Protocol):
     """The one question a walk may ask of the store: what is near this.
 
@@ -165,7 +176,14 @@ class VectorSearch(Protocol):
 
 
 class VectorIndex(VectorSearch, Protocol):
-    """The whole store, for a process that builds a corpus and walks no run."""
+    """The whole store, for a process that builds a corpus and walks no run.
+
+    `ensure`, `upsert`, `delete` and `held` each raise `VectorStoreUnavailable`
+    when the store failed for itself or put the request off over a rate limit,
+    `VectorStoreUnreachable` when it was not reached, `VectorQueryRefused` when
+    it refused what was asked, and `VectorStoreUnreadable` when what it answered
+    could not be read. The first two pass by themselves.
+    """
 
     def ensure(self, *, width: int, indexed_field: str, matched_by_prefix: bool) -> None:
         """Makes the store ready to hold vectors `width` wide, with `indexed_field`

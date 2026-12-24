@@ -94,6 +94,32 @@ def test_a_write_the_repository_refused_is_made_once(status_code: int) -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("status_code", "headers"), [
+    pytest.param(429, {}, id="a-429"),
+    pytest.param(403, {"retry-after": "60"}, id="a-403-saying-when-to-come-back"),
+    pytest.param(403, {"x-ratelimit-remaining": "0"}, id="a-403-with-no-requests-left")
+])
+def test_a_write_put_off_over_a_rate_limit_is_made_once(status_code: int,
+                                                        headers: dict[str, str]) -> None:
+    # It passes, and not within a second: "Continuing to make requests while you
+    # are rate limited may result in the banning of your integration"
+    # (docs.github.com, "Best practices for using the REST API"). A read says it
+    # as an outage, for whoever asks again much later.
+    write = _a_write(_github_answered(status_code, headers), SOME_ANSWER)
+
+    Scenario() \
+        .when(attempting(lambda: with_retries(write.attempt, retries=SOME_RETRIES,
+                                              wait_ms=DONT_CARE_WAIT_MS, sleep=write.sleep,
+                                              landed=None))) \
+        .then(
+            all_of(
+                an_error_was_raised(httpx2.HTTPStatusError),
+                _made(write, 1)
+            )
+        )
+
+
+@pytest.mark.unit
 def test_a_write_github_keeps_failing_is_made_once_more_per_retry_and_fails_as_github_did() -> None:
     # The count is of retries - tries after the first - so there is one try
     # more than there are retries. One failure more than that is staged, so the
@@ -340,13 +366,14 @@ def test_a_failed_write_is_said_as_github_answered_it(failure: Any, said: str) -
         )
 
 
-def _github_answered(status_code: int) -> httpx2.HTTPStatusError:
+def _github_answered(status_code: int,
+                     headers: dict[str, str] | None = None) -> httpx2.HTTPStatusError:
     request = httpx2.Request("POST", "https://api.github.invalid/repos/dont-care/dont-care/pulls")
 
     return httpx2.HTTPStatusError(
         f"dont care {status_code}",
         request=request,
-        response=httpx2.Response(status_code=status_code, request=request)
+        response=httpx2.Response(status_code=status_code, headers=headers, request=request)
     )
 
 

@@ -1,10 +1,11 @@
 """How the code host fails to do what was asked, in three kinds.
 
 One for every read, because a caller's next move is the same however a read
-failed: it does not know what the code says. And one for each of the two
-writes, because they fail differently and a caller has to tell them apart - a
-branch that was never written leaves nothing to propose, and a proposal that was
-never made leaves a fix on a branch nobody was sent to.
+failed: it does not know what the code says. A kind of it says the host was out
+of reach for now, for a caller whose next move is to ask again later. And one
+for each of the two writes, because they fail differently and a caller has to
+tell them apart - a branch that was never written leaves nothing to propose, and
+a proposal that was never made leaves a fix on a branch nobody was sent to.
 """
 
 from __future__ import annotations
@@ -20,6 +21,17 @@ class RepositoryUnreadable(Exception):
     - no files, no matches, nothing to index - and every one of those would be
     read as a fact about the repository rather than about the attempt to read
     it.
+    """
+
+
+class RepositoryUnavailable(RepositoryUnreadable):
+    """The source could not be read because the host was out of reach for now: it
+    did not answer, failed for itself, or put the request off over a rate limit.
+
+    Raised by every read, and a kind of `RepositoryUnreadable`, so a caller that
+    only needs to know that it does not know catches the one. What this adds is
+    for a loop: an outage passes by itself, where a credential the host refuses
+    is refused on every pass until somebody mends it.
     """
 
 

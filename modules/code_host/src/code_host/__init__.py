@@ -15,6 +15,7 @@ from __future__ import annotations
 from code_host.failures import (
     BranchNotWritten,
     PullRequestNotOpened,
+    RepositoryUnavailable,
     RepositoryUnreadable,
 )
 from code_host.naming import owner_and_name
@@ -33,6 +34,7 @@ __all__ = [
     "CodeHostWrites",
     "PullRequestNotOpened",
     "Relation",
+    "RepositoryUnavailable",
     "RepositoryUnreadable",
     "SourceDifference",
     "owner_and_name"
