@@ -33,7 +33,7 @@ from postgres.driver import driver_of
 from push_source import PushSource
 from target_repository import PYTEST_COLLECTS, CodeSearch, SuiteNaming, TargetRepository
 from web_app.app import a_moment_of, an_app, templates
-from web_app.pushes import WatchedRepository
+from web_app.pushes import WatchedRepositories
 
 from web_app_test.framework.senders import AlertsAsArgusWritesThem
 
@@ -41,11 +41,11 @@ SOME_SENDER = "some-sender"
 SOME_OTHER_SENDER = "some-other-sender"
 
 DONT_CARE_DATABASE = as_handed(DatabaseSettings)(database_host="dont-care")
-DONT_CARE_WATCHED = WatchedRepository(
-    repository=TargetRepository(name="dont-care/repository",
-                                deployed_branch="dont-care-branch",
-                                source_paths="",
-                                suite_naming=SuiteNaming(PYTEST_COLLECTS)),
+DONT_CARE_WATCHED = WatchedRepositories(
+    repositories=(TargetRepository(name="dont-care/repository",
+                                   deployed_branch="dont-care-branch",
+                                   source_paths="",
+                                   suite_naming=SuiteNaming(PYTEST_COLLECTS)),),
     code_search=CodeSearch.BOTH
 )
 

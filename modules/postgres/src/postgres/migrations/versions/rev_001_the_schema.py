@@ -850,10 +850,10 @@ CREATE TABLE IF NOT EXISTS repository_index (
 );
 
 -- Which commit each build of a repository's index describes. One row per
--- repository and recipe, because each recipe - the embedding model, the bounds
--- a file is cut by, the directories that are the service - is a collection of
--- its own (`core.embedding.collection_for`), and a mark shared between two
--- collections would describe one of them wrongly: going back to a recipe built
+-- repository and recipe, because each recipe - the repository, the embedding
+-- model, the bounds a file is cut by, the directories that are the service - is
+-- a collection of its own (`core.embedding.collection_for`), and a mark shared
+-- between two collections would describe one of them wrongly: going back to a recipe built
 -- before would read as never built, and a whole pass over what is there now
 -- would leave the passages of every file deleted since in that collection.
 -- No row is a recipe never built, which is a backfill; a row is a handful of

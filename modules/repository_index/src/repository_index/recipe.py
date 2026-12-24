@@ -1,12 +1,13 @@
 """What an index of the repository is built with.
 
 Everything the stored passages are derived from, apart from the commit: the
-model that embedded them, the way a file is cut and what each passage is
-embedded under (`CUT`), the bounds a file is cut by, and the directories that
-are the service. Change any one and the passages are different ones - other
-vectors, other cuts, other files - so each recipe is a collection of its own
-(`core.embedding.collection_for`) with a mark of its own (`records`). The
-commit is the one thing a collection follows rather than is named for.
+repository they are cut from, the model that embedded them, the way a file is
+cut and what each passage is embedded under (`CUT`), the bounds a file is cut
+by, and the directories that are the service. Change any one and the passages
+are different ones - other source, other vectors, other cuts, other files - so
+each recipe is a collection of its own (`core.embedding.collection_for`) with a
+mark of its own (`records`). The commit is the one thing a collection follows
+rather than is named for.
 
 Spelled once, here, because two processes have to arrive at the same recipe
 from the same settings: the catch-up loop that builds a collection and the read
@@ -28,6 +29,7 @@ CUT: Final = "cut=3"
 
 
 def built_with(*,
+               repository: str,
                embedding_model: str,
                service_source_paths: str,
                max_lines: int,
@@ -35,8 +37,10 @@ def built_with(*,
     """The recipe these settings build an index with, as one string.
 
     Readable, because it is what a collection is named for and what its mark
-    is filed under, and a person listing either is asking which model and
-    which cut.
+    is filed under, and a person listing either is asking whose source it is,
+    by which model and which cut. The repository comes first: a collection's
+    name keeps only the start of this, and whose each one is is asked before
+    how it was made.
 
     The scope as the index reads it (`target_repository.the_prefixes_of`),
     sorted, rather than as it was written: the same directories listed in
@@ -45,4 +49,5 @@ def built_with(*,
     """
     scope = SCOPE_SEPARATOR.join(sorted(the_prefixes_of(service_source_paths)))
 
-    return f"{embedding_model} {CUT} lines={max_lines} overlap={overlap} scope={scope}"
+    return (f"{repository} {embedding_model} {CUT} lines={max_lines} overlap={overlap} "
+            f"scope={scope}")

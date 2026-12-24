@@ -18,7 +18,7 @@ remembers the work is owed.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Iterable, Mapping
 
 from code_host import CodeHostReads
 from core import DeclaredSettings
@@ -41,12 +41,12 @@ class IndexSettings(DeclaredSettings):
     Declared here because both processes that read them install this package:
     the catch-up loop that builds a collection, and the read tier that searches
     it - and the two arrive at the same collection and the same mark only by
-    reading the same declaration. Which directories of the repository are the
-    service is part of the recipe too, and is the target repository's
-    (`target_repository.RepositorySettings`): handed to `recipe` and `collection` by
-    whoever asks. Where the repository is and the credential that reads it are
-    the code host's adapter's - a read credential alone, since building an index
-    changes a repository in no way.
+    reading the same declaration. Which repository it is and which of its
+    directories are the service are part of the recipe too, and are the target
+    repository's (`target_repository.TargetRepository`): handed to `recipe` and
+    `collection` by whoever asks. The credential that reads it is the code
+    host's adapter's - a read credential alone, since building an index changes
+    a repository in no way.
     """
 
     # Where that repository's source is kept as something searchable by
@@ -55,14 +55,14 @@ class IndexSettings(DeclaredSettings):
     # "which passages are nearest this one", and no amount of SQL makes that a
     # cheap question.
     #
-    # The corpus the index is kept as, named for what it holds rather than for
-    # the repository: the index describes the Target Service's source, and a
-    # deployment pointed at a different repository is a different index. The
-    # collection itself is named for this and for the recipe the index is built
-    # with - the embedding model, the bounds below and `service_source_paths`
-    # (`core.embedding.collection_for`) - so changing any of them builds a
-    # collection of its own beside the old one, which stays until somebody
-    # drops it. Whoever drops one deletes that recipe's row in
+    # The corpus the index is kept as, named for what it holds: source, beside
+    # the store's other corpora. The collection itself is named for this and for
+    # the recipe the index is built with - the repository, the embedding model,
+    # the bounds below and the directories that are the service
+    # (`core.embedding.collection_for`) - so each repository, and each service
+    # within one, has a collection of its own, and changing any of the rest
+    # builds another beside the old one, which stays until somebody drops it.
+    # Whoever drops one deletes that recipe's row in
     # `repository_index_build` with it: a collection gone with its mark left
     # reads as built, so going back to that recipe rebuilds nothing and every
     # search answers empty, with no notice saying why.
@@ -102,20 +102,33 @@ class IndexSettings(DeclaredSettings):
     repository_index_max_lines: int = Field(default=60, gt=0)
     repository_index_chunk_overlap: int = Field(default=10, ge=0)
 
-    def recipe(self, service_source_paths: str) -> str:
-        """What an index of the directories `service_source_paths` names is
-        built with (`recipe.built_with`)."""
+    def recipe(self, repository: TargetRepository) -> str:
+        """What an index of `repository`, of the directories it names as the
+        service's, is built with (`recipe.built_with`)."""
         return built_with(
+            repository=repository.name,
             embedding_model=self.repository_index_embedding_model,
-            service_source_paths=service_source_paths,
+            service_source_paths=repository.source_paths,
             max_lines=self.repository_index_max_lines,
             overlap=self.repository_index_chunk_overlap
         )
 
-    def collection(self, service_source_paths: str) -> str:
+    def collection(self, repository: TargetRepository) -> str:
         """The collection that recipe's passages are kept in."""
-        return collection_for(self.repository_index_collection,
-                              self.recipe(service_source_paths))
+        return collection_for(self.repository_index_collection, self.recipe(repository))
+
+    def opened_for_each[Store](self,
+                               repositories: Iterable[TargetRepository],
+                               opens: Callable[[str], Store]) -> dict[TargetRepository, Store]:
+        """What `opens` opens onto each repository's collection, by the
+        repository.
+
+        The one place a repository is paired with the store its passages are in,
+        for the process that fills them and the one that searches them alike: a
+        reader handed another collection than the one that was filled finds
+        nothing, and nothing would say so.
+        """
+        return {repository: opens(self.collection(repository)) for repository in repositories}
 
 
 def index_repository(sha: str,
@@ -145,7 +158,7 @@ def index_repository(sha: str,
         _bring_one_file_up_to_date(path, source, settings, repository.source_paths, store,
                                    embed, fits)
 
-    record_indexed(work, repository.name, sha, settings.recipe(repository.source_paths))
+    record_indexed(work, repository.name, sha, settings.recipe(repository))
 
 
 def _every_path_in(source: Mapping[str, str], store: VectorIndex) -> list[str]:

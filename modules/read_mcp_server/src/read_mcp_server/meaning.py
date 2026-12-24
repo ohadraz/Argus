@@ -144,6 +144,17 @@ class NearestPassages(Protocol):
                  source_paths: str) -> list[Found]: ...
 
 
+class PassagesOf(Protocol):
+    """Where a repository's passages are searched.
+
+    One search for each repository and no more, because each is a collection of
+    its own (`IndexSettings.opened_for_each`): which of them holds the answer is
+    settled by whose source is asked about, before anything is searched.
+    """
+
+    def __call__(self, repository: TargetRepository, /) -> VectorSearch: ...
+
+
 class IndexedSha(Protocol):
     """Which commit the stored passages describe, or nothing if none do.
 
@@ -166,7 +177,7 @@ class HeadOf(Protocol):
 
 
 def passages_in(search: VectorSearch) -> NearestPassages:
-    """The real query, asked of the store this deployment keeps its index in.
+    """The real query, asked of the store that holds one repository's index.
 
     Handed the store rather than an address: the adapter is built where the
     server is wired, and what reaches this module is the port. A function of

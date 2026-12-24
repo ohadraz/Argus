@@ -66,7 +66,7 @@ from web_app.assets_served import FreshAssets
 from web_app.chat import receive_chat_delivery
 from web_app.formatting import from_markdown, marked_up, with_references
 from web_app.oncall import receive_delivery
-from web_app.pushes import WatchedRepository, Watermark, receive_push
+from web_app.pushes import WatchedRepositories, Watermark, receive_push
 from web_app.views import IncidentDetail, LiveIncident, Story, a_version_of, the_rows_held
 
 logger = logging.getLogger(__name__)
@@ -92,7 +92,7 @@ router = APIRouter()
 
 def an_app(*,
            database: DatabaseSettings,
-           watched: WatchedRepository,
+           watched: WatchedRepositories,
            alert_sources: Mapping[str, AlertSource],
            the_unnamed_senders_name: str,
            push_sources: Mapping[str, PushSource],
@@ -142,8 +142,8 @@ def an_app(*,
         )
 
     _refuse_a_second("sender of pushes", push_sources,
-                     "one repository is watched, and its code host alone has the commits "
-                     "a push names")
+                     "the repositories watched are on one code host, which alone has the "
+                     "commits a push names")
     _refuse_a_second("chat platform", chat_platforms,
                      "the relay posts to one, and the Intent Reader asks one who a person is")
 
@@ -234,14 +234,14 @@ def a_moment_of(connections: Annotated[Connections, Depends(connections_of)]) ->
     return lambda: at_one_moment(connections)
 
 
-def watched_of(request: Request) -> WatchedRepository:
+def watched_of(request: Request) -> WatchedRepositories:
     """What the push webhook watches, read once at startup.
 
     A dependency for the reason the connections are one: the route says in its
     signature that it is configured, and a test can hand it a different
     deployment without an environment anywhere near it.
     """
-    watched: WatchedRepository = request.app.state.watched
+    watched: WatchedRepositories = request.app.state.watched
 
     return watched
 
@@ -354,7 +354,7 @@ def the_incident_asked_for(incident_id: str) -> str:
 type TheIncidentAskedFor = Annotated[str, Depends(the_incident_asked_for)]
 type UsingConnections = Annotated[Connections, Depends(connections_of)]
 type ReadingAtOneMoment = Annotated[Connections, Depends(a_moment_of)]
-type Watching = Annotated[WatchedRepository, Depends(watched_of)]
+type Watching = Annotated[WatchedRepositories, Depends(watched_of)]
 type UsingAlertSources = Annotated[Mapping[str, AlertSource], Depends(alert_sources_of)]
 type UsingTheUnnamedSender = Annotated[AlertSource, Depends(the_unnamed_sender_of)]
 type UsingPushSources = Annotated[Mapping[str, PushSource], Depends(push_sources_of)]
@@ -472,8 +472,8 @@ def receive_a_push(source: str,
                    connections: UsingConnections,
                    watched: Watching,
                    sources: UsingPushSources) -> dict[str, str | None]:
-    """Where the sender named `source` says that the Target Service's repository
-    has moved, which is recorded (spec §11).
+    """Where the sender named `source` says that a repository this deployment
+    indexes has moved, which is recorded (spec §11).
 
     The edge of an edge-triggered notification, level-triggered reconciliation
     pair: one row is written and nothing is indexed here. The catch-up pass

@@ -28,6 +28,7 @@ import json
 import re
 from pathlib import Path
 
+from code_host.github import GitHubRepositorySettings
 from core.embedding import Embedder
 from embedding_fastembed import an_embedder
 from llm_anthropic import CONTENT_KEY, INPUT_KEY, NAME_KEY, TOOL_USE_TYPE, TYPE_FIELD
@@ -39,7 +40,7 @@ from read_mcp_server import (
     passages_in,
 )
 from repository_index import Found, IndexSettings
-from target_repository import RepositorySettings
+from target_repository import PYTEST_COLLECTS, RepositorySettings, SuiteNaming
 from vector_store_qdrant import QdrantSettings, SearchOpenedOnFirstUse
 
 from tests.framework.measuring import the_measurement_of
@@ -220,7 +221,10 @@ def _swept(answered: list[float], unanswered: list[float], passages: int) -> Non
 def main() -> None:
     """Scores what the shop answers and what nothing answers, and compares them."""
     settings = IndexSettings()
-    collection = settings.collection(RepositorySettings().service_source_paths)
+    collection = settings.collection(RepositorySettings().the_repository(
+        name=GitHubRepositorySettings().github_repository,
+        suite_naming=SuiteNaming(PYTEST_COLLECTS)
+    ))
     store_at = QdrantSettings().qdrant_url
     embed = an_embedder(settings.repository_index_embedding_model)
     find = passages_in(

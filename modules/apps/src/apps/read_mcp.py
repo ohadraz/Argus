@@ -91,6 +91,15 @@ def main() -> None:
             name=the_repository_named_in(code_host),
             suite_naming=SuiteNaming(PYTEST_COLLECTS)
         )
+        store = VectorStoreSettings()
+        # The store's reading side, one for each repository's collection - the one
+        # the catch-up loop fills, which pairs a repository with its collection the
+        # same way, from the same settings. Each opens on first use, so a tier that
+        # never searches by meaning - or offers no such tool - reaches no store.
+        searches = index.opened_for_each(
+            (repository,),
+            lambda collection: a_search_opened_on_first_use(store, collection=collection)
+        )
 
         build_server(
             ReadMcpEndpoint(),
@@ -123,15 +132,9 @@ def main() -> None:
             lambda _: repository,
             repository_settings.code_search,
             index,
-            # The store's reading side, handed on as the port, which can only
-            # search. It opens on first use, so a tier that never searches by
-            # meaning - or offers no such tool - reaches no store.
-            # The collection is the one named for the recipe the index is built
-            # with, which the catch-up loop works out from the same settings.
-            a_search_opened_on_first_use(
-                VectorStoreSettings(),
-                collection=index.collection(repository.source_paths)
-            ),
+            # Where a repository's passages are searched, handed on as the port,
+            # which can only search.
+            lambda searched: searches[searched],
             # The model a question is embedded with, handed on as the port - the
             # one the index was built with. It loads on first use, so a tier that
             # never searches by meaning loads no model.

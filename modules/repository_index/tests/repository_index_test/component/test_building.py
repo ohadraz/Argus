@@ -35,16 +35,16 @@ from repository_index.building import index_repository
 from repository_index.chunking import Chunk
 from repository_index.records import get
 from repository_index.store import chunks_held_for, ids_held_for
-from target_repository import PYTEST_COLLECTS, SuiteNaming, TargetRepository
 from vector_store_qdrant.indexing import QdrantIndex
 
 from repository_index_test.framework.builders import (
     SOME_DIRECTORY,
+    SOME_REPOSITORY,
+    a_repository,
     everything_fits,
     some_build_settings,
 )
 
-SOME_REPOSITORY = "owner/some-service"
 SOME_PATH = f"{SOME_DIRECTORY}/summary.py"
 ANOTHER_PATH = f"{SOME_DIRECTORY}/accounts.py"
 SOME_PATH_OUT_OF_SCOPE = "harness/scenarios.py"
@@ -271,10 +271,7 @@ def _indexed(store: QdrantIndex,
     index_repository(
         sha,
         settings=some_build_settings(),
-        repository=TargetRepository(name=SOME_REPOSITORY,
-                                    deployed_branch="dont-care-branch",
-                                    source_paths=SOME_DIRECTORY,
-                                    suite_naming=SuiteNaming(PYTEST_COLLECTS)),
+        repository=a_repository(),
         work=records,
         store=store,
         embed=embed or _an_embedder(),
@@ -388,7 +385,7 @@ def _the_recorded_commit_is(records: psycopg.Connection,
     """The commit on record for the recipe the pass was built with - the only
     mark a later pass with the same settings reads."""
     def the_recorded_commit_is(_: object) -> bool:
-        found = get(records, SOME_REPOSITORY, some_build_settings().recipe(SOME_DIRECTORY))
+        found = get(records, SOME_REPOSITORY, some_build_settings().recipe(a_repository()))
         indexed = found.indexed_sha if found else None
 
         if indexed != expected:

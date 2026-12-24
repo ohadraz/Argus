@@ -13,8 +13,8 @@ the alert webhook already makes about walking an incident.
 
 Which host sent it, and how it proves so, is the push source's: this is handed
 a push already verified, in git's own terms, and decides only whether it is
-news - for a deployment that keeps an index, of the branch that is deployed,
-in the repository that is indexed.
+news - for a deployment that keeps an index, in a repository it indexes, of the
+branch of it that is deployed.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Final, Protocol
 
-from push_source import PushSource
+from push_source import Pushed, PushSource
 from target_repository import CodeSearch, TargetRepository
 
 logger = logging.getLogger(__name__)
@@ -37,11 +37,15 @@ BRANCH_REF_PREFIX: Final = "refs/heads/"
 
 
 @dataclass(frozen=True)
-class WatchedRepository:
-    """What this endpoint watches: the repository - its name, as its host's
-    pushes name it, and the branch that is deployed - and the ways this
-    deployment searches code, which say whether it keeps an index for a push to
-    be news to.
+class WatchedRepositories:
+    """What this endpoint watches: every repository this deployment declares -
+    its name, as its host's pushes name it, and the branch that is deployed -
+    and the ways this deployment searches code, which say whether it keeps an
+    index for a push to be news to.
+
+    One entry for each service, so a repository that holds two of them is here
+    twice. Its commit is recorded once all the same: where a repository is does
+    not depend on how many services are read in it.
 
     Neither is this endpoint's to declare, so both are handed over as their
     owners declared them, by the web process's root. No credential that reads
@@ -57,7 +61,7 @@ class WatchedRepository:
     for.
     """
 
-    repository: TargetRepository
+    repositories: tuple[TargetRepository, ...]
     code_search: CodeSearch
 
 
@@ -75,7 +79,7 @@ class Watermark(Protocol):
 def receive_push(body: bytes,
                  headers: Mapping[str, str],
                  *,
-                 watched: WatchedRepository,
+                 watched: WatchedRepositories,
                  source: PushSource,
                  record_pushed: Watermark) -> str | None:
     """Records the commit a verified push moved the deployed branch to.
@@ -98,38 +102,41 @@ def receive_push(body: bytes,
     if push is None or watched.code_search is CodeSearch.GREP:
         return None
 
-    if not _is_the_deployed_branch(push.ref, watched):
+    moved = _the_repository_whose_deployed_branch_moved(push, watched)
+
+    if moved is None:
         return None
 
-    if not _is_the_indexed_repository(push.repository, watched):
-        return None
+    # Under the name it was declared by, which is the one the index looks for.
+    record_pushed(moved.name, push.after)
 
-    record_pushed(watched.repository.name, push.after)
-
-    logger.info("push recorded", extra={"repository": push.repository, "sha": push.after})
+    logger.info("push recorded", extra={"repository": moved.name, "sha": push.after})
 
     return push.after
 
 
-def _is_the_deployed_branch(ref: str, watched: WatchedRepository) -> bool:
-    """Whether this push moved the branch that is actually running.
+def _the_repository_whose_deployed_branch_moved(
+        push: Pushed,
+        watched: WatchedRepositories
+) -> TargetRepository | None:
+    """The repository this deployment indexes whose running branch this push moved,
+    as it was declared, or `None` where it moved none.
 
-    A push to anything else changes nothing about what is deployed, and
-    recorded it would have the index chase a commit running nowhere while
-    reporting itself current.
+    The branch is asked of the repository that was pushed to: two repositories may
+    deploy from branches of different names, and one's is nothing to the other. A
+    push to any other branch changes nothing about what is deployed, and recorded
+    it would have the index chase a commit running nowhere while reporting itself
+    current.
+
+    A webhook pointed at the wrong deployment is answered as received and recorded
+    nowhere, so it is said, whichever branch moved: it would otherwise look exactly
+    like one that works.
     """
-    return ref == f"{BRANCH_REF_PREFIX}{watched.repository.deployed_branch}"
+    pushed_to = [one for one in watched.repositories if one.name == push.repository]
 
+    if not pushed_to:
+        logger.warning("push for another repository", extra={"repository": push.repository})
+        return None
 
-def _is_the_indexed_repository(repository: str, watched: WatchedRepository) -> bool:
-    """Whether this push is about the repository this deployment indexes.
-
-    A webhook pointed at the wrong deployment is answered as received and
-    recorded nowhere, so it is said: it would otherwise look exactly like one
-    that works.
-    """
-    if repository != watched.repository.name:
-        logger.warning("push for another repository", extra={"repository": repository})
-        return False
-
-    return True
+    return next((one for one in pushed_to
+                 if push.ref == f"{BRANCH_REF_PREFIX}{one.deployed_branch}"), None)

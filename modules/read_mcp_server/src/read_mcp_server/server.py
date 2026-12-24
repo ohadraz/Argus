@@ -20,7 +20,6 @@ from typing import Annotated
 from alerting_platform import AlertingPlatform, AlertRuleUnreadable
 from code_host import CodeHostReads, RepositoryUnreadable
 from core.embedding import Embedder
-from core.vector_store import VectorSearch
 from deployment_platform import DeploymentPlatformReads
 from evidence_contract import (
     AlertRuleStanding,
@@ -57,7 +56,7 @@ from read_mcp_server import (
 )
 from read_mcp_server.change_source import ChangeSource, ChangeSourceUnavailable
 from read_mcp_server.deploy_history import fetch_deploys
-from read_mcp_server.meaning import IndexUnreachable
+from read_mcp_server.meaning import IndexUnreachable, PassagesOf
 from read_mcp_server.placements import PlacementUnreadable
 from read_mcp_server.rollouts import RolloutUnreadable
 
@@ -92,7 +91,7 @@ def build_server(endpoint: ReadMcpEndpoint,
                  repository_of: RepositoryOf,
                  code_search: CodeSearch,
                  index_settings: IndexSettings,
-                 passages: VectorSearch,
+                 passages_of: PassagesOf,
                  embed: Embedder,
                  rules: AlertingPlatform,
                  classify: SeriesClassifier,
@@ -141,7 +140,7 @@ def build_server(endpoint: ReadMcpEndpoint,
 
         return mcp
 
-    _register_meaning(mcp, index_settings, repository_of, passages, embed, code,
+    _register_meaning(mcp, index_settings, repository_of, passages_of, embed, code,
                       connections)
 
     return mcp
@@ -535,7 +534,7 @@ def _register_rollouts_and_code(mcp: TracedMCPServer,
 def _register_meaning(mcp: TracedMCPServer,
                       index_settings: IndexSettings,
                       repository_of: RepositoryOf,
-                      passages: VectorSearch,
+                      passages_of: PassagesOf,
                       embed: Embedder,
                       code: CodeHostReads,
                       connections: Connections) -> None:
@@ -544,16 +543,12 @@ def _register_meaning(mcp: TracedMCPServer,
     # Bound once, like the fetchers above. The embedder and the store are the
     # odd ones: each opens on first use rather than here, so a server that is
     # started and never asked to search by meaning loads no model and reaches
-    # no store. Both arrive as ports: the store's can only search - in the one
-    # collection it was opened on, whichever service is asked about.
-    find_passages = meaning.passages_in(passages)
-
-    # The two reads the index's notice is worked out from, each of the repository
-    # the service asked about is held in.
+    # no store. Both arrive as ports: a store's can only search. Which store it
+    # is, and the two reads the index's notice is worked out from, wait for the
+    # call: each is of the repository the service asked about is held in.
     def indexed_in(target: TargetRepository) -> meaning.IndexedSha:
         return meaning.the_commit_indexed_for(
-            target.name, index_settings.recipe(target.source_paths),
-            connections
+            target.name, index_settings.recipe(target), connections
         )
 
     def heads_in(target: TargetRepository) -> meaning.HeadOf:
@@ -605,7 +600,7 @@ def _register_meaning(mcp: TracedMCPServer,
             ref,
             repository=target,
             embed=embed,
-            find=find_passages,
+            find=meaning.passages_in(passages_of(target)),
             head_of=heads_in(target),
             indexed_sha=indexed_in(target)
         )

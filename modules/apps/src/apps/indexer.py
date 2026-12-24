@@ -2,8 +2,8 @@
 commit (spec §11.5).
 
 `python -m apps.indexer`, and `--once` for the pass a stack makes before its
-services start. What a pass decides is `repository_index.catching_up`'s; this
-decides what it runs against - the code host, the store's writing side, the
+services start. What a pass decides is `repository_index`'s; this decides what it
+runs against - the repositories, the code host, the store's writing side, the
 pool and the embedder - and starts the loop.
 """
 
@@ -13,6 +13,7 @@ import logging
 import time
 from argparse import ArgumentParser
 from collections.abc import Callable
+from contextlib import ExitStack
 from typing import Final, NoReturn
 
 from background_loop import pass_forever
@@ -20,8 +21,7 @@ from code_host import RepositoryUnavailable
 from core import TelemetrySettings, the_clock
 from core.vector_store import VectorStoreUnavailable, VectorStoreUnreachable
 from postgres import DatabaseSettings, Pool, StoreUnavailable, open_pool
-from repository_index import IndexSettings, catch_up, index_repository
-from repository_index.records import get
+from repository_index import IndexSettings, catch_up_every
 from target_repository import PYTEST_COLLECTS, RepositorySettings, SuiteNaming
 from telemetry import start_telemetry
 
@@ -41,6 +41,12 @@ logger = logging.getLogger(__name__)
 # What this process is called in its telemetry, and the directory its runs are
 # written under.
 _SERVICE: Final = "argus-index"
+
+# What this process waits out, however long it lasts: the database, the vector
+# store and the code host out of reach. A pass over several repositories asks it
+# too, to know which of their failures to raise.
+_OUT_OF_REACH: Final = (StoreUnavailable, VectorStoreUnavailable, VectorStoreUnreachable,
+                        RepositoryUnavailable)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -99,26 +105,35 @@ def main(argv: list[str] | None = None) -> None:
         # changes a repository in no way.
         code_host = CodeHostReadSettings()
         code = the_code_host_read(code_host)
-        repository = repository_settings.the_repository(
-            name=the_repository_named_in(code_host),
-            suite_naming=SuiteNaming(PYTEST_COLLECTS)
+        repositories = (
+            repository_settings.the_repository(
+                name=the_repository_named_in(code_host),
+                suite_naming=SuiteNaming(PYTEST_COLLECTS)
+            ),
         )
         database = DatabaseSettings()
+        store = VectorStoreSettings()
         model = index_settings.repository_index_embedding_model
         pause = index_settings.repository_index_interval_seconds
 
-        # The store's writing side likewise: a pass writes through a
-        # `VectorIndex`. The collection is this recipe's (`repository_index.recipe`), and so is
-        # the mark a pass reads and writes. The model it embeds with is the one
-        # the read server embeds a question with, which is what makes the two
-        # comparable - and the read server names the collection by the same
-        # recipe, so it searches this one.
         with (
-            the_index_of(VectorStoreSettings(),
-                         collection=index_settings.collection(repository.source_paths)) as store,
+            ExitStack() as held_open,
             the_pool_to_start_with(lambda: open_pool(database, holding=None),
                                    once=once, pause=pause) as pool
         ):
+            # The store's writing side likewise, one for each repository's
+            # collection: a pass writes through a `VectorIndex`. Each is named for
+            # its recipe (`repository_index.recipe`), and so is the mark a pass
+            # reads and writes. The model it embeds with is the one the read server
+            # embeds a question with, which is what makes the two comparable - and
+            # the read server pairs a repository with its collection the same way,
+            # so it searches this one.
+            stores = index_settings.opened_for_each(
+                repositories,
+                lambda collection: held_open.enter_context(
+                    the_index_of(store, collection=collection)
+                )
+            )
             # The vectors and the window a passage is cut to fit, from the one
             # setting and so the one model - the adapter caches it by name, so
             # the two cannot come from two models.
@@ -126,48 +141,25 @@ def main(argv: list[str] | None = None) -> None:
             fits = the_fit_check_for(model)
 
             def catch_up_once() -> bool:
-                """One pass, with a connection of its own.
-
-                Per pass rather than held for the life of the loop: most passes
-                find nothing to do and end in seconds, and a connection kept
-                open between them is one the pool cannot give to anybody else
-                while this process sleeps.
+                """One pass, over every repository.
 
                 Never says to look again at once: a pass that caught up has left
                 nothing behind it.
                 """
-                built_with = index_settings.recipe(repository.source_paths)
-
-                with pool.connection() as work:
-                    catch_up(
-                        deployed_branch=repository.deployed_branch,
-                        # A lambda rather than a `partial`: mypy checks the call a
-                        # lambda makes, and says nothing of a `partial` that leaves
-                        # an argument out.
-                        recorded=lambda: get(work, repository=repository.name,
-                                             built_with=built_with),
-                        head_of=lambda branch: code.head_of(branch,
-                                                            repository=repository.name),
-                        changed_between=lambda base, head: code.paths_changed_between(
-                            base, head, repository=repository.name
-                        ),
-                        index=lambda sha, paths: index_repository(
-                            sha,
-                            settings=index_settings,
-                            repository=repository,
-                            work=work,
-                            store=store,
-                            embed=embed,
-                            fits=fits,
-                            code=code,
-                            paths=paths
-                        )
-                    )
+                catch_up_every(repositories,
+                               settings=index_settings,
+                               stores=stores,
+                               connections=pool.connection,
+                               code=code,
+                               embed=embed,
+                               fits=fits,
+                               out_of_reach=_OUT_OF_REACH)
 
                 return False
 
             logger.info("index catch-up started",
-                        extra={"repository": repository.name, "once": once})
+                        extra={"repositories": [repository.name for repository in repositories],
+                               "once": once})
 
             if once:
                 catch_up_once()
@@ -200,9 +192,7 @@ def keep_catching_up(pass_once: Callable[[], bool],
     told: a push only ever shortens the wait. The database, the vector store and
     the code host out of reach are waited out, and nothing else is: a credential
     the host refuses is refused on every pass."""
-    pass_forever(pass_once, called="catching up", pause=pause,
-                 transient=(StoreUnavailable, VectorStoreUnavailable, VectorStoreUnreachable,
-                            RepositoryUnavailable),
+    pass_forever(pass_once, called="catching up", pause=pause, transient=_OUT_OF_REACH,
                  sleep=sleep)
 
 

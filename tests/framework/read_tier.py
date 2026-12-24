@@ -95,7 +95,7 @@ def _a_read_tier(mode: CodeSearch) -> MCPServer:
                                  repository_index_embedding_model=DONT_CARE_EMBEDDING_MODEL,
                                  repository_index_max_lines=DONT_CARE_MAX_LINES,
                                  repository_index_chunk_overlap=DONT_CARE_OVERLAP),
-        create_autospec(VectorSearch, instance=True),
+        lambda dont_care_repository: create_autospec(VectorSearch, instance=True),
         create_autospec(Embedder, instance=True),
         create_autospec(AlertingPlatform, instance=True),
         create_autospec(SeriesClassifier, instance=True),

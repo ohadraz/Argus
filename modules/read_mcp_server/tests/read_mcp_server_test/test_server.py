@@ -54,7 +54,7 @@ from mcp_transport import ReadMcpEndpoint
 from metrics_source import MetricsSource, MetricsUnavailable, SeriesClassifier
 from postgres import Connections
 from read_mcp_server.change_source import ChangeSourceUnavailable
-from read_mcp_server.meaning import IndexUnreachable
+from read_mcp_server.meaning import IndexUnreachable, PassagesOf
 from read_mcp_server.placements import PlacementUnreadable
 from read_mcp_server.rollouts import RolloutUnreadable
 from read_mcp_server.server import build_server
@@ -625,6 +625,36 @@ def _the_code_host_was_asked(asked: Mock, expected: tuple[object, ...]) -> bool:
     return True
 
 
+@pytest.mark.unit
+def test_the_search_by_meaning_searches_the_passages_of_the_repository_it_answers_for() -> None:
+    # Each repository's passages are a collection of their own. Handed another's,
+    # the search answers from source that is not the service's, in exactly the
+    # shape a right answer has.
+    passages_of = _passages_searched_in(create_autospec(VectorSearch, instance=True))
+
+    Scenario() \
+        .given(read_tier := _a_read_tier(SEARCHING_BOTH_WAYS, embed=_an_embedder(),
+                                         passages_of=passages_of,
+                                         repository_of=_each_held_in({
+                                             SOME_SERVICE: SOME_REPOSITORY,
+                                             SOME_OTHER_SERVICE: SOME_OTHER_REPOSITORY}))) \
+        .when(lambda: _asked(read_tier, RETRIEVAL_BY_MEANING, description=DONT_CARE_DESCRIPTION,
+                             ref=SOME_REF, service=SOME_OTHER_SERVICE)) \
+        .then(lambda _: _the_passages_asked_for_were_those_of(passages_of, SOME_OTHER_REPOSITORY))
+
+
+def _the_passages_asked_for_were_those_of(passages_of: Mock, repository: str) -> bool:
+    asked = [each.args[0].name for each in passages_of.call_args_list]
+
+    if asked != [repository]:
+        raise AssertionError(
+            f"Expected the passages of [{repository}] alone to be searched, and those "
+            f"asked for were {asked}."
+        )
+
+    return True
+
+
 def _asked(server: MCPServer, tool: str, **arguments: object) -> CallToolResult:
     """One call over a real MCP session held in memory, opened by the handshake
     the tier's own client opens one with."""
@@ -744,6 +774,7 @@ def _a_read_tier(mode: CodeSearch,
                  platform: Mock | None = None,
                  register: Mock | None = None,
                  passages: Mock | None = None,
+                 passages_of: Mock | None = None,
                  embed: Mock | None = None,
                  rules: Mock | None = None,
                  repository_of: Mock | None = None) -> MCPServer:
@@ -773,7 +804,9 @@ def _a_read_tier(mode: CodeSearch,
                                  repository_index_embedding_model=DONT_CARE_EMBEDDING_MODEL,
                                  repository_index_max_lines=DONT_CARE_MAX_LINES,
                                  repository_index_chunk_overlap=DONT_CARE_OVERLAP),
-        passages if passages is not None else create_autospec(VectorSearch, instance=True),
+        passages_of if passages_of is not None else _passages_searched_in(
+            passages if passages is not None else create_autospec(VectorSearch, instance=True)
+        ),
         embed if embed is not None else create_autospec(Embedder, instance=True),
         rules if rules is not None else create_autospec(AlertingPlatform, instance=True),
         create_autospec(SeriesClassifier, instance=True),
@@ -783,6 +816,14 @@ def _a_read_tier(mode: CodeSearch,
 
 def _a_read_tier_searching(mode: CodeSearch) -> CodeSearch:
     return mode
+
+
+def _passages_searched_in(passages: Mock) -> Mock:
+    """Where every repository's passages are searched, for a case that is not
+    about whose they are."""
+    passages_of: Mock = create_autospec(PassagesOf, instance=True, return_value=passages)
+
+    return passages_of
 
 
 def _failing(port: object, failure: Exception, at: str | None = None) -> Mock:

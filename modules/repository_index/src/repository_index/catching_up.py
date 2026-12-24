@@ -25,11 +25,12 @@ one word. Catching up is also the truer verb for a single pass: most passes
 find the two commits equal and answer `None`, where a name promising work
 every call would describe the rare pass rather than the ordinary one.
 
-The process that repeats the pass, on a schedule and never because it was told
-to, is built by its root, `apps.indexer` - its pool, the code host, the store,
-the embedder - and every pass is handed what it reads as a port. How many may
-fail in a row before that process ends is its loop's to count (spec §19), and is
-nothing about the index.
+The pass here is over one repository. `every_repository` makes one over each a
+deployment declares. The process that repeats it, on a schedule and never because
+it was told to, is built by its root, `apps.indexer` - its pool, the code host,
+the stores, the embedder - and every pass is handed what it reads as a port. How
+many may fail in a row before that process ends is its loop's to count (spec
+§19), and is nothing about the index.
 """
 
 from __future__ import annotations

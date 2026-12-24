@@ -2,7 +2,8 @@
 deployment may set the loop's pace and a file's cutting to.
 
 A vector means something only beside vectors the same model made, so the
-collection is the embedding model's own.
+collection is the embedding model's own. And a passage is an answer only about the
+service it was cut from, so it is that service's own too.
 
 Each bound on the settings is asked from both sides: a value beyond it is
 refused, and the value at its edge - the bound itself where the bound admits
@@ -24,14 +25,18 @@ from argus_testkit import (
     an_error_was_raised,
     as_handed,
     attempting,
+    the_answer_was,
     the_error_mentioned,
 )
 from pydantic import ValidationError
 from repository_index.building import IndexSettings
+from target_repository import TargetRepository
 
-from repository_index_test.framework.builders import SOME_DIRECTORY, some_build_settings
+from repository_index_test.framework.builders import a_repository, some_build_settings
 
 ANOTHER_EMBEDDING_MODEL = "another-embedding-model"
+ANOTHER_REPOSITORY = "owner/another-service"
+ANOTHER_DIRECTORY = "src/payments"
 
 # Each bound as `IndexSettings` declares it, mirrored rather than read off the
 # field: where the line is drawn is the claim.
@@ -47,9 +52,47 @@ def test_another_embedding_model_keeps_its_passages_in_another_collection() -> N
     Scenario() \
         .when(
             lambda: some_build_settings(embedding_model=ANOTHER_EMBEDDING_MODEL
-                                        ).collection(SOME_DIRECTORY)
+                                        ).collection(a_repository())
         ) \
-        .then(_not(some_build_settings().collection(SOME_DIRECTORY)))
+        .then(_not(some_build_settings().collection(a_repository())))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("another", [
+    pytest.param(a_repository(name=ANOTHER_REPOSITORY), id="another-repository"),
+    # Two services in one repository, each in directories of its own.
+    pytest.param(a_repository(source_paths=ANOTHER_DIRECTORY), id="another-service-in-it")
+])
+def test_another_service_keeps_its_passages_in_another_collection(
+    another: TargetRepository
+) -> None:
+    # Kept in one, a question about either would be answered from the source of
+    # both, and a pass over one would forget every file of the other.
+    Scenario() \
+        .when(lambda: some_build_settings().collection(another)) \
+        .then(_not(some_build_settings().collection(a_repository())))
+
+
+@pytest.mark.unit
+def test_each_repository_is_paired_with_what_was_opened_on_its_own_collection() -> None:
+    # The pairing the process that fills the collections and the one that searches
+    # them both take: got the wrong way round, a search finds another service's
+    # source, or nothing.
+    settings = some_build_settings()
+    some_repository = a_repository()
+    some_other_repository = a_repository(name=ANOTHER_REPOSITORY)
+
+    Scenario() \
+        .when(
+            lambda: settings.opened_for_each((some_repository, some_other_repository),
+                                             lambda collection: f"opened on {collection}")
+        ) \
+        .then(
+            the_answer_was({
+                some_repository: f"opened on {settings.collection(some_repository)}",
+                some_other_repository: f"opened on {settings.collection(some_other_repository)}"
+            })
+        )
 
 
 @pytest.mark.unit

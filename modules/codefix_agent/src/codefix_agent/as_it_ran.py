@@ -66,7 +66,7 @@ def the_files_as_they_ran(reading: str | None,
 
     return [ran for path in files_named_in([reading], listing).held
             if (ran := _as_it_ran(path, read_at, deployed, read_file,
-                                     service=service)) is not None]
+                                service=service)) is not None]
 
 
 def the_uses_as_they_ran(uses: list[CodeUse],

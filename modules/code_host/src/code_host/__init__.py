@@ -1,7 +1,7 @@
 """The code host, as Argus needs it (spec §12.1, §13).
 
 A port and the one adapter behind it. The port is named for the role - what
-Argus asks of whatever hosts the Target Service's repository - and the adapter
+Argus asks of whatever hosts the repositories it works on - and the adapter
 for the vendor that answers today, in `code_host.github`. Nothing above the port
 sees a route, a token, an archive or a field of a response.
 

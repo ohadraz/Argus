@@ -26,7 +26,7 @@ from psycopg.errors import DeadlockDetected, LockNotAvailable
 from qdrant_client import QdrantClient
 from repository_index import IndexSettings
 from repository_index.records import get as the_index_recorded_for
-from target_repository import CodeSearch, RepositorySettings
+from target_repository import PYTEST_COLLECTS, CodeSearch, RepositorySettings, SuiteNaming
 from vector_store_qdrant import QdrantSettings
 
 from tests.e2e.framework.argus import INVESTIGATION_TIMEOUT_SECONDS, THE_INDEX_CATCHES_UP_SECONDS
@@ -248,7 +248,10 @@ def the_index_describes_what_is_deployed() -> None:
     code_host = GitHubReadSettings()
     repository = code_host.github_repository
     deployed = GitHubReads(code_host).head_of(settings.deployed_branch, repository=repository)
-    recipe = IndexSettings().recipe(settings.service_source_paths)
+    recipe = IndexSettings().recipe(settings.the_repository(
+        name=repository,
+        suite_naming=SuiteNaming(PYTEST_COLLECTS)
+    ))
     deadline = time.monotonic() + THE_INDEX_CATCHES_UP_SECONDS
 
     while True:

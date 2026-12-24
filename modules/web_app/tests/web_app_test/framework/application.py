@@ -16,7 +16,7 @@ from typing import Final
 from postgres import DatabaseSettings
 from target_repository import PYTEST_COLLECTS, CodeSearch, SuiteNaming, TargetRepository
 from web_app.app import an_app
-from web_app.pushes import WatchedRepository
+from web_app.pushes import WatchedRepositories
 
 from web_app_test.framework.senders import AlertsAsArgusWritesThem
 
@@ -29,11 +29,11 @@ SOME_REPOSITORY: Final = "some-owner/some-repository"
 
 app = an_app(
     database=DatabaseSettings(),
-    watched=WatchedRepository(
-        repository=TargetRepository(name=SOME_REPOSITORY,
-                                    deployed_branch="dont-care-branch",
-                                    source_paths="",
-                                    suite_naming=SuiteNaming(PYTEST_COLLECTS)),
+    watched=WatchedRepositories(
+        repositories=(TargetRepository(name=SOME_REPOSITORY,
+                                       deployed_branch="dont-care-branch",
+                                       source_paths="",
+                                       suite_naming=SuiteNaming(PYTEST_COLLECTS)),),
         code_search=CodeSearch.BOTH
     ),
     alert_sources={SOME_SENDER: AlertsAsArgusWritesThem()},

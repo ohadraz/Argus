@@ -51,7 +51,7 @@ from push_source.github import (
 from repository_index import IndexSettings
 from repository_index.records import RepositoryIndex
 from repository_index.records import get as the_index_recorded_for
-from target_repository import RepositorySettings
+from target_repository import PYTEST_COLLECTS, RepositorySettings, SuiteNaming
 from web_app import BRANCH_REF_PREFIX
 
 from tests.e2e.framework.argus import (
@@ -214,12 +214,13 @@ def _nothing_was_recorded_about(sha: str) -> Assertion[Any]:
 def _what_the_index_records() -> RepositoryIndex | None:
     """The repository's row, with the mark of the recipe the stack's catch-up
     loop builds with - worked out from the same settings it reads."""
+    repository = RepositorySettings().the_repository(
+        name=GitHubReadSettings().github_repository,
+        suite_naming=SuiteNaming(PYTEST_COLLECTS)
+    )
+
     with psycopg.connect(DATABASE_URL) as conn:
-        return the_index_recorded_for(
-            conn,
-            GitHubReadSettings().github_repository,
-            IndexSettings().recipe(RepositorySettings().service_source_paths)
-        )
+        return the_index_recorded_for(conn, repository.name, IndexSettings().recipe(repository))
 
 
 def _a_signed_push_of(sha: str) -> Callable[[], httpx2.Response]:

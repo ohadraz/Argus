@@ -11,7 +11,10 @@ from unittest.mock import Mock, create_autospec
 from argus_testkit import as_handed
 from core.embedding import Fits
 from repository_index.building import IndexSettings
+from target_repository import PYTEST_COLLECTS, SuiteNaming, TargetRepository
 
+# The repository an index is built of - the first thing its recipe says.
+SOME_REPOSITORY = "owner/some-service"
 # The directories the service lives in - the target repository's to say, and
 # part of the recipe a build's mark is filed under.
 SOME_DIRECTORY = "src/shop"
@@ -60,6 +63,17 @@ def fits_in_weighing(lines: int, heavy: str, as_lines: int) -> Fits:
     ]
 
     return fits
+
+
+def a_repository(name: str = SOME_REPOSITORY,
+                 source_paths: str = SOME_DIRECTORY,
+                 deployed_branch: str = "dont-care-branch") -> TargetRepository:
+    """One service's entry, as a root declares it: the repository that holds it
+    and the directories of it that are the service."""
+    return TargetRepository(name=name,
+                            deployed_branch=deployed_branch,
+                            source_paths=source_paths,
+                            suite_naming=SuiteNaming(PYTEST_COLLECTS))
 
 
 def some_build_settings(embedding_model: str = SOME_EMBEDDING_MODEL) -> IndexSettings:

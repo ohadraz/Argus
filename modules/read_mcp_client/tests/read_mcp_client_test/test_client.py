@@ -39,52 +39,6 @@ DONT_CARE_RULE = "dont-care-rule"
 DONT_CARE_TEXT = "dont care"
 DONT_CARE_PATH = "src/dont_care.py"
 
-# Every read the read tier serves, asked as a caller asks it.
-EVERY_READ = [
-    pytest.param(lambda read: read.get_log_lines(), id="log-lines"),
-    pytest.param(lambda read: read.get_metrics_summary(), id="metrics-summary"),
-    pytest.param(lambda read: read.get_change_events(DONT_CARE_SERVICE, DONT_CARE_TEXT,
-                                                     DONT_CARE_TEXT),
-                 id="change-events"),
-    pytest.param(lambda read: read.get_what_a_deployment_changed(DONT_CARE_SERVICE,
-                                                                 SOME_REVISION),
-                 id="what-a-deployment-changed"),
-    pytest.param(lambda read: read.get_rollout_state(DONT_CARE_SERVICE),
-                 id="rollout-state"),
-    pytest.param(lambda read: read.get_rollout_progress(DONT_CARE_SERVICE),
-                 id="rollout-progress"),
-    pytest.param(lambda read: read.get_alert_rule(DONT_CARE_RULE), id="alert-rule"),
-    pytest.param(lambda read: read.get_placements(DONT_CARE_SERVICE),
-                 id="placements"),
-    pytest.param(lambda read: read.branch_contains_revision(SOME_BRANCH, SOME_REVISION,
-                                                            service=DONT_CARE_SERVICE),
-                 id="branch-contains-revision"),
-    pytest.param(lambda read: read.get_branch_head(SOME_BRANCH,
-                                                   service=DONT_CARE_SERVICE), id="branch-head"),
-    pytest.param(lambda read: read.get_enabled_flags(), id="enabled-flags"),
-    pytest.param(lambda read: read.get_service_dependencies(DONT_CARE_SERVICE),
-                 id="service-dependencies"),
-    pytest.param(lambda read: read.search_repository(DONT_CARE_TEXT, SOME_BRANCH,
-                                                     service=DONT_CARE_SERVICE),
-                 id="search-repository"),
-    pytest.param(lambda read: read.get_repository_index_freshness(SOME_BRANCH,
-                                                                  service=DONT_CARE_SERVICE),
-                 id="index-freshness"),
-    pytest.param(lambda read: read.search_repository_by_meaning(DONT_CARE_TEXT, SOME_BRANCH,
-                                                                service=DONT_CARE_SERVICE),
-                 id="search-by-meaning"),
-    pytest.param(lambda read: read.get_code_outside_the_patch({DONT_CARE_PATH: DONT_CARE_TEXT},
-                                                              SOME_BRANCH,
-                                                              service=DONT_CARE_SERVICE),
-                 id="code-outside-the-patch"),
-    pytest.param(lambda read: read.list_repository_files(SOME_BRANCH, service=DONT_CARE_SERVICE),
-                 id="list-files"),
-    pytest.param(lambda read: read.read_repository_file(DONT_CARE_PATH, SOME_BRANCH,
-                                                        service=DONT_CARE_SERVICE),
-                 id="read-file")
-]
-
-
 # Every read of a repository, asked about a service: which repository holds it is the
 # server's to look up, so the service has to reach it.
 SOME_SERVICE = "payments"
@@ -112,6 +66,29 @@ EVERY_READ_OF_A_REPOSITORY = [
     pytest.param(lambda read: read.read_repository_file(DONT_CARE_PATH, SOME_BRANCH,
                                                         service=SOME_SERVICE),
                  id="read-file")
+]
+
+# Every read the read tier serves, asked as a caller asks it.
+EVERY_READ = [
+    pytest.param(lambda read: read.get_log_lines(), id="log-lines"),
+    pytest.param(lambda read: read.get_metrics_summary(), id="metrics-summary"),
+    pytest.param(lambda read: read.get_change_events(DONT_CARE_SERVICE, DONT_CARE_TEXT,
+                                                     DONT_CARE_TEXT),
+                 id="change-events"),
+    pytest.param(lambda read: read.get_what_a_deployment_changed(DONT_CARE_SERVICE,
+                                                                 SOME_REVISION),
+                 id="what-a-deployment-changed"),
+    pytest.param(lambda read: read.get_rollout_state(DONT_CARE_SERVICE),
+                 id="rollout-state"),
+    pytest.param(lambda read: read.get_rollout_progress(DONT_CARE_SERVICE),
+                 id="rollout-progress"),
+    pytest.param(lambda read: read.get_alert_rule(DONT_CARE_RULE), id="alert-rule"),
+    pytest.param(lambda read: read.get_placements(DONT_CARE_SERVICE),
+                 id="placements"),
+    pytest.param(lambda read: read.get_enabled_flags(), id="enabled-flags"),
+    pytest.param(lambda read: read.get_service_dependencies(DONT_CARE_SERVICE),
+                 id="service-dependencies"),
+    *EVERY_READ_OF_A_REPOSITORY
 ]
 
 

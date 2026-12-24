@@ -11,8 +11,8 @@ commit its chunks describe, and the difference between that and the commit the
 repository is at is the whole mechanism - the work list, the retry, and what a
 reader is told when what it searched is not what is deployed.
 
-Offered here are both sides. Writing: `index_repository` builds the index at a
-commit, and `catch_up` is one pass at bringing it to the deployed one.
+Offered here are both sides. Writing: `catch_up_every` is one pass at bringing
+the index of every declared repository to its deployed commit.
 Reading: `nearest` answers with the passages it `Found`, each a `Chunk`, and
 `Freshness` says whether they describe what is deployed. And the settings both
 are built from.
@@ -24,9 +24,9 @@ module.
 
 from __future__ import annotations
 
-from repository_index.building import IndexSettings, index_repository
-from repository_index.catching_up import catch_up
+from repository_index.building import IndexSettings
 from repository_index.chunking import Chunk
+from repository_index.every_repository import catch_up_every
 from repository_index.freshness import Freshness
 from repository_index.store import Found, nearest
 
@@ -35,7 +35,6 @@ __all__ = [
     "Found",
     "Freshness",
     "IndexSettings",
-    "catch_up",
-    "index_repository",
+    "catch_up_every",
     "nearest"
 ]

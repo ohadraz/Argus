@@ -26,7 +26,7 @@ from argus_testkit.scenario import Scenario, attempting, calling
 from push_source import Pushed, PushSource, PushUnverified
 from target_repository import PYTEST_COLLECTS, CodeSearch, SuiteNaming, TargetRepository
 from web_app.pushes import (
-    WatchedRepository,
+    WatchedRepositories,
     Watermark,
     receive_push,
 )
@@ -34,6 +34,12 @@ from web_app.pushes import (
 THE_REPOSITORY = "ohadraz/Argus-Demo-Target-App"
 THE_DEPLOYED_BRANCH = "main"
 THE_COMMIT_PUSHED = "77296acf1d2b4e5a6c7d8e9f0a1b2c3d4e5f6a7b"
+
+# A second repository the deployment declares, deployed from a branch of another
+# name.
+ANOTHER_REPOSITORY = "some-owner/another-service"
+ANOTHERS_DEPLOYED_BRANCH = "release"
+A_REPOSITORY_NOBODY_DECLARED = "someone-else/their-service"
 
 SOME_BODY = b'{"some": "delivery"}'
 SOME_HEADERS = {"some-header": "some-value"}
@@ -51,7 +57,7 @@ def test_a_verified_push_records_the_commit_it_names_as_the_one_to_catch_up_to()
             lambda: receive_push(
                 SOME_BODY,
                 SOME_HEADERS,
-                watched=a_watched_repository(),
+                watched=what_is_watched(),
                 source=a_source_saying(a_push(after=THE_COMMIT_PUSHED)),
                 record_pushed=watermark
             )
@@ -75,7 +81,7 @@ def test_the_source_is_handed_the_bytes_that_arrived_and_their_headers() -> None
             lambda: receive_push(
                 SOME_BODY,
                 SOME_HEADERS,
-                watched=a_watched_repository(),
+                watched=what_is_watched(),
                 source=source,
                 record_pushed=a_watermark()
             )
@@ -97,7 +103,7 @@ def test_a_delivery_the_source_cannot_vouch_for_is_refused_and_records_nothing()
                 lambda: receive_push(
                     SOME_BODY,
                     SOME_HEADERS,
-                    watched=a_watched_repository(),
+                    watched=what_is_watched(),
                     source=a_source_refusing(),
                     record_pushed=watermark
                 )
@@ -122,7 +128,7 @@ def test_a_delivery_that_is_no_push_records_nothing() -> None:
             lambda: receive_push(
                 SOME_BODY,
                 SOME_HEADERS,
-                watched=a_watched_repository(),
+                watched=what_is_watched(),
                 source=a_source_saying(None),
                 record_pushed=watermark
             )
@@ -147,7 +153,7 @@ def test_a_push_to_a_branch_nobody_deploys_records_nothing() -> None:
             lambda: receive_push(
                 SOME_BODY,
                 SOME_HEADERS,
-                watched=a_watched_repository(),
+                watched=what_is_watched(),
                 source=a_source_saying(a_push(ref="refs/heads/a-feature-branch")),
                 record_pushed=watermark
             )
@@ -171,7 +177,7 @@ def test_a_tag_or_anything_that_is_not_a_branch_records_nothing() -> None:
             lambda: receive_push(
                 SOME_BODY,
                 SOME_HEADERS,
-                watched=a_watched_repository(),
+                watched=what_is_watched(),
                 source=a_source_saying(a_push(ref=f"refs/tags/{THE_DEPLOYED_BRANCH}")),
                 record_pushed=watermark
             )
@@ -181,10 +187,9 @@ def test_a_tag_or_anything_that_is_not_a_branch_records_nothing() -> None:
 
 @pytest.mark.unit
 def test_a_push_to_a_repository_argus_does_not_index_records_nothing() -> None:
-    # One deployment indexes one repository. A row written for another is work
-    # the catch-up pass will pick up and a repository it has no credential to
-    # read - and a webhook pointed somewhere by mistake should be inert rather
-    # than quietly productive.
+    # A deployment indexes the repositories it declares. A row written for another
+    # is one no pass ever reads - and a webhook pointed somewhere by mistake should
+    # be inert rather than quietly productive.
     watermark = a_watermark()
 
     Scenario() \
@@ -192,12 +197,84 @@ def test_a_push_to_a_repository_argus_does_not_index_records_nothing() -> None:
             lambda: receive_push(
                 SOME_BODY,
                 SOME_HEADERS,
-                watched=a_watched_repository(),
-                source=a_source_saying(a_push(repository="someone-else/their-service")),
+                watched=what_is_watched(),
+                source=a_source_saying(a_push(repository=A_REPOSITORY_NOBODY_DECLARED)),
                 record_pushed=watermark
             )
         ) \
         .then(_nothing_was_recorded(watermark))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("repository", "branch"), [
+    pytest.param(THE_REPOSITORY, THE_DEPLOYED_BRANCH, id="the-first-declared"),
+    pytest.param(ANOTHER_REPOSITORY, ANOTHERS_DEPLOYED_BRANCH, id="the-second-declared")
+])
+def test_a_push_is_recorded_for_whichever_declared_repository_it_moved(
+    repository: str, branch: str
+) -> None:
+    watermark = a_watermark()
+
+    Scenario() \
+        .when(
+            lambda: receive_push(
+                SOME_BODY,
+                SOME_HEADERS,
+                watched=what_is_watched(
+                    a_repository(THE_REPOSITORY, THE_DEPLOYED_BRANCH),
+                    a_repository(ANOTHER_REPOSITORY, ANOTHERS_DEPLOYED_BRANCH)
+                ),
+                source=a_source_saying(a_push(repository=repository,
+                                              ref=f"refs/heads/{branch}")),
+                record_pushed=watermark
+            )
+        ) \
+        .then(_what_was_recorded_is(watermark, repository, THE_COMMIT_PUSHED))
+
+
+@pytest.mark.unit
+def test_a_push_to_the_branch_another_repository_deploys_records_nothing() -> None:
+    # The branch is asked of the repository that was pushed to. Matched against
+    # any that is declared, a feature branch of one would be chased because
+    # another deploys from a branch of that name.
+    watermark = a_watermark()
+
+    Scenario() \
+        .when(
+            lambda: receive_push(
+                SOME_BODY,
+                SOME_HEADERS,
+                watched=what_is_watched(
+                    a_repository(THE_REPOSITORY, THE_DEPLOYED_BRANCH),
+                    a_repository(ANOTHER_REPOSITORY, ANOTHERS_DEPLOYED_BRANCH)
+                ),
+                source=a_source_saying(a_push(repository=THE_REPOSITORY,
+                                              ref=f"refs/heads/{ANOTHERS_DEPLOYED_BRANCH}")),
+                record_pushed=watermark
+            )
+        ) \
+        .then(_nothing_was_recorded(watermark))
+
+
+@pytest.mark.unit
+def test_a_push_to_a_repository_that_holds_two_services_is_recorded_once() -> None:
+    # Where a repository is does not depend on how many services are read in it.
+    watermark = a_watermark()
+
+    Scenario() \
+        .when(
+            lambda: receive_push(
+                SOME_BODY,
+                SOME_HEADERS,
+                watched=what_is_watched(
+                    a_repository(source_paths="src/some-service"),
+                    a_repository(source_paths="src/another-service")
+                ),
+                source=a_source_saying(a_push()),
+                record_pushed=watermark
+            )
+        ) \
+        .then(_what_was_recorded_is(watermark, THE_REPOSITORY, THE_COMMIT_PUSHED))
 
 
 @pytest.mark.unit
@@ -214,7 +291,7 @@ def test_a_deployment_that_keeps_no_index_records_nothing() -> None:
             lambda: receive_push(
                 SOME_BODY,
                 SOME_HEADERS,
-                watched=a_watched_repository(code_search=CodeSearch.GREP),
+                watched=what_is_watched(code_search=CodeSearch.GREP),
                 source=a_source_saying(a_push()),
                 record_pushed=watermark
             )
@@ -237,7 +314,7 @@ def test_a_deployment_that_keeps_no_index_still_refuses_a_delivery_it_cannot_tru
                 lambda: receive_push(
                     SOME_BODY,
                     SOME_HEADERS,
-                    watched=a_watched_repository(code_search=CodeSearch.GREP),
+                    watched=what_is_watched(code_search=CodeSearch.GREP),
                     source=a_source_refusing(),
                     record_pushed=a_watermark()
                 )
@@ -258,7 +335,7 @@ def test_a_push_recorded_is_logged(caplog: pytest.LogCaptureFixture) -> None:
             lambda: receive_push(
                 SOME_BODY,
                 SOME_HEADERS,
-                watched=a_watched_repository(),
+                watched=what_is_watched(),
                 source=a_source_saying(a_push(after=THE_COMMIT_PUSHED)),
                 record_pushed=a_watermark()
             )
@@ -272,40 +349,44 @@ def test_a_push_recorded_is_logged(caplog: pytest.LogCaptureFixture) -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("branch", [
+    pytest.param(THE_DEPLOYED_BRANCH, id="a-branch-of-the-deployed-one-s-name"),
+    pytest.param("a-feature-branch", id="any-other-branch")
+])
 def test_a_push_to_a_repository_argus_does_not_index_is_logged_as_a_warning(
-    caplog: pytest.LogCaptureFixture
+    branch: str, caplog: pytest.LogCaptureFixture
 ) -> None:
     # Answered as received and recorded nowhere, so a webhook pointed at the
     # wrong deployment would otherwise look exactly like one that works.
-    some_other_repository = "someone-else/their-service"
-
     Scenario() \
         .when(
             lambda: receive_push(
                 SOME_BODY,
                 SOME_HEADERS,
-                watched=a_watched_repository(),
-                source=a_source_saying(a_push(repository=some_other_repository)),
+                watched=what_is_watched(),
+                source=a_source_saying(a_push(repository=A_REPOSITORY_NOBODY_DECLARED,
+                                              ref=f"refs/heads/{branch}")),
                 record_pushed=a_watermark()
             )
         ) \
         .then(
             one_record_was_logged(caplog, "web_app.pushes", logging.WARNING,
                                   "push for another repository",
-                                  values={"repository": some_other_repository})
+                                  values={"repository": A_REPOSITORY_NOBODY_DECLARED})
         )
 
 
 def _what_was_recorded_is(watermark: Any,
                           repository: str,
                           sha: str) -> Assertion[Any]:
-    """The repository and the commit it is now at, as the row is keyed."""
+    """The repository and the commit it is now at, as the row is keyed - written
+    once, and nothing else with it."""
     def assertion(dont_care_result: Any) -> bool:
-        recorded = watermark.call_args
+        recorded = [each.args for each in watermark.call_args_list]
 
-        if recorded is None or recorded.args != (repository, sha):
+        if recorded != [(repository, sha)]:
             raise AssertionError(
-                f"Expected [{repository}] recorded at [{sha}], got [{recorded}]."
+                f"Expected [{repository}] recorded once, at [{sha}], got {recorded}."
             )
 
         return True
@@ -373,19 +454,24 @@ def a_source_refusing() -> PushSource:
     return cast(PushSource, source)
 
 
-def a_watched_repository(repository: str = THE_REPOSITORY,
-                         base_branch: str = THE_DEPLOYED_BRANCH,
-                         code_search: CodeSearch = CodeSearch.BOTH) -> WatchedRepository:
-    """What the webhook is allowed to know: what it watches.
+def a_repository(name: str = THE_REPOSITORY,
+                 deployed_branch: str = THE_DEPLOYED_BRANCH,
+                 source_paths: str = "") -> TargetRepository:
+    """One service's entry, as the deployment declares it."""
+    return TargetRepository(name=name,
+                            deployed_branch=deployed_branch,
+                            source_paths=source_paths,
+                            suite_naming=SuiteNaming(PYTEST_COLLECTS))
+
+
+def what_is_watched(*repositories: TargetRepository,
+                    code_search: CodeSearch = CodeSearch.BOTH) -> WatchedRepositories:
+    """What the webhook is allowed to know: what it watches - `THE_REPOSITORY`
+    alone, for a case that names none.
 
     `code_search` is whether this deployment keeps an index at all. Both by
     default, because the tests that care say so and the rest are about which
     pushes are worth recording in the first place.
     """
-    return WatchedRepository(
-        repository=TargetRepository(name=repository,
-                                    deployed_branch=base_branch,
-                                    source_paths="",
-                                    suite_naming=SuiteNaming(PYTEST_COLLECTS)),
-        code_search=code_search
-    )
+    return WatchedRepositories(repositories=repositories or (a_repository(),),
+                               code_search=code_search)
