@@ -2105,10 +2105,15 @@ def _the_places_for(module: str, besides: Collection[str] = frozenset()) -> dict
     Ports drawn rather than written, for `_free_ports`' reason: a written port
     is every checkout's at once, and a WSL run's too through `wslrelay.exe`, so
     the second suite to bind dies on it. With the project this checkout's own,
-    a port drawn twice is a bind that fails loudly, never a suite talking to
-    another's database. Drawn when the suite starts rather than once for a
-    whole `test_all`, so the moments between finding a port free and docker
-    binding it are a suite's start rather than a queue's wait.
+    a port drawn for two containers is a bind that fails loudly, never a suite
+    talking to another's database. A port a process holds on 127.0.0.1 is not
+    refused on Windows: the container comes up beside it, and the suite reaches
+    the process. Publishing the stores on 127.0.0.1 alone would refuse that too,
+    and is not done, because `localhost` is tried as ::1 first and every
+    connection then takes two seconds (both measured 2026-12-24). Drawn when the
+    suite starts rather than once for a whole `test_all`, so the moments between
+    finding a port free and docker binding it are a suite's start rather than a
+    queue's wait.
 
     The stores' ports set for every module rather than for the few that open
     one, because which modules those are is a fact about their conftests rather
