@@ -53,6 +53,7 @@ from mitigation_contract import (
     ActionProgress,
     FlagUndo,
     Planned,
+    ReplicaUndo,
     TakenAction,
     UndoDescriptor,
     Undone,
@@ -60,7 +61,7 @@ from mitigation_contract import (
     Verdict,
 )
 from orchestrator import unwinding
-from orchestrator.unwinding import unwind_incident
+from orchestrator.unwinding import say_what_may_still_stand, unwind_incident
 
 from orchestrator_test.framework.assertions import happened_in_order
 
@@ -1774,3 +1775,128 @@ def test_a_refuted_change_whose_put_back_never_ran_is_put_back(
         .then(
             _the_changes_put_back(undo, some_change)
         )
+
+
+# What every change nobody tried to put back is said with, whatever it was.
+_NOT_TRIED = "this time Argus did not try to put it back"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("progress", "left_behind_known", "said"), [
+    pytest.param(ActionProgress.PERFORMED, True,
+                 "was changed, and the change may still stand", id="made"),
+    pytest.param(ActionProgress.CLAIMED, False,
+                 "may have been changed, and the change may still stand", id="claimed"),
+    # The provider took it and it was never seen in effect. A flag suspends
+    # nothing, so what its row keeps is the change itself.
+    pytest.param(ActionProgress.NOT_PERFORMED, True,
+                 "was changed, and the change may still stand", id="never-seen-in-effect")
+])
+def test_a_change_nobody_tried_to_put_back_is_said_as_one_that_may_still_stand(
+    progress: ActionProgress, said: str, published: list[IncidentEvent],
+    caplog: pytest.LogCaptureFixture, *, left_behind_known: bool
+) -> None:
+    # Not that it was not put back: an earlier claim may have put it back, and
+    # stopped before its row said so.
+    some_change = _an_undo_descriptor_for(_DONT_CARE_FLAG)
+
+    Scenario() \
+        .given(
+            a_change := _a_taken_action_carrying(
+                some_change, progress=progress, left_behind_known=left_behind_known,
+                planned=_a_plan_to_change(_DONT_CARE_FLAG))
+        ) \
+        .when(
+            lambda: say_what_may_still_stand(
+                _DONT_CARE_INCIDENT_ID,
+                taken_actions_of=_reading([a_change]),
+                record_undone=_saying_into(published)
+            )
+        ) \
+        .then(all_of(
+            _one_change_was_reported(published),
+            _the_report_names(published, Undone.NOT_ESTABLISHED),
+            _the_report_says(published, f"{said}: {_NOT_TRIED}"),
+            one_record_was_logged(caplog, _THE_UNWIND, logging.ERROR, "change may still stand",
+                                  values={"subject": _DONT_CARE_FLAG})
+        ))
+
+
+@pytest.mark.unit
+def test_an_action_never_performed_that_left_its_sync_suspended_is_said_as_that(
+    published: list[IncidentEvent]
+) -> None:
+    # The platform was lost after the suspension. The deployment is as it was, and
+    # receives nothing anybody ships to it, which is what somebody has to look at.
+    what_it_left = ReplicaUndo(application=_DONT_CARE_FLAG, was_replicas=1,
+                               was_reconciling_itself=True, replicas_asked_for=2)
+
+    Scenario() \
+        .given(
+            an_action_never_performed := _a_taken_action_carrying(
+                what_it_left, progress=ActionProgress.NOT_PERFORMED, left_behind_known=True)
+        ) \
+        .when(
+            lambda: say_what_may_still_stand(
+                _DONT_CARE_INCIDENT_ID,
+                taken_actions_of=_reading([an_action_never_performed]),
+                record_undone=_saying_into(published)
+            )
+        ) \
+        .then(all_of(
+            _the_report_names(published, Undone.NOT_ESTABLISHED),
+            _the_report_says(published, f"was not changed, but its automated sync may still be "
+                                        f"suspended: {_NOT_TRIED}")
+        ))
+
+
+@pytest.mark.unit
+def test_a_change_already_said_not_to_be_established_is_not_said_to_stand_again(
+    published: list[IncidentEvent]
+) -> None:
+    # The unwind tries it again, and here nothing is tried: each claim after this
+    # one would add the same line. One nothing was kept for is said by either, so
+    # it is asked here too.
+    some_change = _an_undo_descriptor_for(_DONT_CARE_FLAG)
+
+    Scenario() \
+        .given(
+            changes_already_said := _an_incident_of(
+                _a_taken_action_carrying(some_change, undone=Undone.NOT_ESTABLISHED),
+                _a_taken_action_carrying(None, undone=Undone.NOT_ESTABLISHED),
+                _an_unreadable_change_to(_DONT_CARE_FLAG, undone=Undone.NOT_ESTABLISHED)
+            )
+        ) \
+        .when(
+            lambda: say_what_may_still_stand(
+                _DONT_CARE_INCIDENT_ID,
+                taken_actions_of=_reading(changes_already_said),
+                record_undone=_saying_into(published)
+            )
+        ) \
+        .then(
+            _nothing_was_reported(published)
+        )
+
+
+@pytest.mark.unit
+def test_a_change_a_newer_argus_wrote_is_said_and_waited_for_by_nobody_once_nothing_is_put_back(
+    published: list[IncidentEvent]
+) -> None:
+    # A later try would put nothing back either, so the run is not kept waiting
+    # for the worker that could read it.
+    Scenario() \
+        .given(
+            a_newer_change := _an_unreadable_change_to(_DONT_CARE_FLAG, newer=True)
+        ) \
+        .when(
+            lambda: say_what_may_still_stand(
+                _DONT_CARE_INCIDENT_ID,
+                taken_actions_of=_reading([a_newer_change]),
+                record_undone=_saying_into(published)
+            )
+        ) \
+        .then(all_of(
+            _one_change_was_reported(published),
+            _the_report_names(published, Undone.NOT_ESTABLISHED)
+        ))

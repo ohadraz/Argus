@@ -855,6 +855,49 @@ def test_a_run_requeued_is_taken_again_once_its_wait_is_over() -> None:
 
 
 @pytest.mark.integration
+def test_a_run_never_claimed_before_says_it_was_never_taken_back() -> None:
+    # The claim that reads it is one of the claims its epoch counts.
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                _an_enqueued_run_for(conn, dont_care_alert)
+            ) \
+            .when(
+                lambda: runs.claim(conn, "worker-that-took-it", A_GENEROUS_LEASE)
+            ) \
+            .then(
+                _taken_back_before(times=0)
+            )
+
+
+@pytest.mark.integration
+def test_a_run_counts_the_claims_it_was_taken_back_from_and_none_that_requeued_it() -> None:
+    # A claim that asked for a later try ended as it meant to. Counted as one a
+    # worker stopped in, an outage of the model would use up what a run is given
+    # for its workers stopping.
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                held := _a_claimed_run_for(conn, dont_care_alert),
+                calling(lambda: runs.try_again_later(conn, held, A_WAIT_ALREADY_OVER,
+                                                     though_withdrawn=False)),
+                calling(conn.commit),
+                calling(lambda: _a_claim_by(conn, "worker-that-was-killed-mid-walk",
+                                            A_LEASE_ALREADY_OVER))
+            ) \
+            .when(
+                lambda: runs.claim(conn, "worker-that-started-next", A_GENEROUS_LEASE)
+            ) \
+            .then(
+                _taken_back_before(times=1)
+            )
+
+
+@pytest.mark.integration
 @pytest.mark.parametrize("ended", ["withdrawn", "resolved"])
 def test_a_run_waiting_to_be_tried_again_is_taken_at_once_only_once_its_incident_is_withdrawn(
     ended: str
@@ -1056,6 +1099,19 @@ def _claimed_after_retries(retries: int) -> Assertion[Any]:
             raise AssertionError(
                 f"Expected the run claimed after [{retries}] retries, got "
                 f"[{None if claimed is None else claimed.retries}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _taken_back_before(*, times: int) -> Assertion[Any]:
+    def assertion(claimed: Any) -> bool:
+        if claimed is None or claimed.taken_back != times:
+            raise AssertionError(
+                f"Expected the claimed run to say it was taken back [{times}] times before, "
+                f"got [{None if claimed is None else claimed.taken_back}]."
             )
 
         return True

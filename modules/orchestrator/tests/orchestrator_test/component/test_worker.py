@@ -24,7 +24,7 @@ from core import Fence, Holding, RunLost, utc_now
 from core.models import Alert, IncidentStatus
 from core.stored import ALERT, SHIPPED, NewerShape
 from core.telemetry import ARGUS_INCIDENT_ID, ARGUS_RUN_ID
-from incident_events import StatusChanged
+from incident_events import ChangeUndone, StatusChanged
 from incident_record import EndedByAPerson, ended_by_a_person_via
 from incident_record.repository import events, hypotheses, incidents, runs, taken_actions
 from mitigation_contract import (
@@ -36,6 +36,7 @@ from mitigation_contract import (
     Claimed,
     FlagUndo,
     SubjectOpen,
+    Undone,
 )
 from opentelemetry import baggage
 from orchestrator import worker
@@ -86,6 +87,9 @@ A_RUN_LOST = "AR001"
 # A lease already over by the time it is written: the state a worker that was
 # killed mid-walk leaves behind, arranged rather than waited for.
 A_LEASE_ALREADY_OVER = timedelta(seconds=-1)
+
+# A wait before a later try, over by the time it is written, for the same reason.
+A_WAIT_ALREADY_OVER = timedelta(seconds=-1)
 
 # Shorter than the walk that holds it, which is the whole point: with no
 # renewal the run is taken back part-way through, and the assertion fails for
@@ -1346,6 +1350,219 @@ def test_a_run_abandoned_mid_walk_is_taken_up_for_the_same_incident(a_clean_data
 
 
 @pytest.mark.component
+def test_a_run_taken_back_says_so_in_the_log(
+    a_clean_database: None, caplog: pytest.LogCaptureFixture
+) -> None:
+    # A worker killed outright writes nothing, so its end is nowhere in the log
+    # unless the claim that finds its run says it.
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := _a_queued_incident(conn),
+                calling(lambda: _taken_back(conn, incident_id, times=1))
+            ) \
+            .when(
+                lambda: _the_next_run_is_taken(conn)
+            ) \
+            .then(
+                one_record_was_logged(caplog, THE_WORKER, logging.WARNING, A_RUN_TAKEN_BACK,
+                                      values={"taken_back": 1})
+            )
+
+
+@pytest.mark.component
+def test_a_run_claimed_for_the_first_time_is_not_logged_as_taken_back(
+    a_clean_database: None, caplog: pytest.LogCaptureFixture
+) -> None:
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                _a_queued_incident(conn)
+            ) \
+            .when(
+                lambda: _the_next_run_is_taken(conn)
+            ) \
+            .then(
+                _it_was_never_logged(caplog, A_RUN_TAKEN_BACK)
+            )
+
+
+@pytest.mark.component
+def test_an_incident_whose_run_was_taken_back_twice_is_put_back_and_not_walked_again(
+    a_clean_database: None
+) -> None:
+    # The walk may be what stops the worker, or how it ended what cannot be
+    # written. Walked again without end, it would pay for the same step each time
+    # and use up every restart the worker is given, for every other incident too.
+    walked: list[str] = []
+    unwound: list[str] = []
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := _a_queued_incident(conn),
+                calling(lambda: _taken_back(conn, incident_id, times=2))
+            ) \
+            .when(
+                lambda: _the_next_run_is_taken(conn, walked, unwound)
+            ) \
+            .then(all_of(
+                _it_was_not_walked(walked),
+                _the_incident_unwound_was(unwound, incident_id),
+                _the_run_is_failed(conn, incident_id, NOT_WALKED_AGAIN.format(times=2)),
+                _the_incident_is(conn, incident_id, IncidentStatus.ESCALATED),
+                _it_was_escalated_saying(conn, incident_id, NOT_WALKED_AGAIN.format(times=2))
+            ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("times", [3, 5])
+def test_an_incident_whose_run_was_taken_back_three_times_or_more_is_left_as_it_stands_and_said(
+    times: int, a_clean_database: None
+) -> None:
+    # By then the putting back may be what stops the worker. Nothing comes later
+    # to put the change back, so it is said, and holds its subject until a person
+    # ends the incident. Five, because a settling refused leaves a run taken back
+    # more often than any limit, and it is not walked for that.
+    walked: list[str] = []
+    unwound: list[str] = []
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := _a_queued_incident(conn),
+                calling(lambda: _a_flag_was_changed_for(incident_id)),
+                calling(lambda: _taken_back(conn, incident_id, times=times))
+            ) \
+            .when(
+                lambda: _the_next_run_is_taken(conn, walked, unwound)
+            ) \
+            .then(all_of(
+                _it_was_not_walked(walked),
+                _nothing_was_put_back(unwound),
+                _its_changes_are_said_and_kept_as(conn, incident_id, [Undone.NOT_ESTABLISHED]),
+                _a_later_claim_on(REVERT_FEATURE_FLAG, SOME_FLAG, is_refused_for=incident_id),
+                _the_run_is_failed(conn, incident_id, NOTHING_PUT_BACK.format(times=times)),
+                _the_incident_is(conn, incident_id, IncidentStatus.ESCALATED),
+                _it_was_escalated_saying(conn, incident_id,
+                                         NOTHING_PUT_BACK.format(times=times))
+            ))
+
+
+@pytest.mark.component
+def test_a_run_requeued_as_often_as_one_given_up_on_is_taken_back_is_walked(
+    a_clean_database: None
+) -> None:
+    # A model out of reach is no worker stopping: the tries an outage is owed and
+    # the claims a run may lose are two counts.
+    walked: list[str] = []
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := _a_queued_incident(conn),
+                calling(lambda: _requeued_by_its_own_claims(conn, times=2))
+            ) \
+            .when(
+                lambda: _the_next_run_is_taken(conn, walked)
+            ) \
+            .then(all_of(
+                _the_incident_walked_was(walked, incident_id),
+                _the_run_is_done(conn, incident_id)
+            ))
+
+
+@pytest.mark.component
+def test_a_withdrawn_incident_whose_run_was_taken_back_twice_is_put_back_as_any_other(
+    a_clean_database: None
+) -> None:
+    # It is never walked, so there is no walk to give up on.
+    walked: list[str] = []
+    unwound: list[str] = []
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := _a_queued_incident(conn),
+                calling(lambda: _taken_back(conn, incident_id, times=2)),
+                calling(lambda: _withdrawn_by_a_person(incident_id))
+            ) \
+            .when(
+                lambda: _the_next_run_is_taken(conn, walked, unwound)
+            ) \
+            .then(all_of(
+                _it_was_not_walked(walked),
+                _the_incident_unwound_was(unwound, incident_id),
+                _the_run_is_done(conn, incident_id)
+            ))
+
+
+@pytest.mark.component
+def test_a_withdrawn_incident_whose_run_was_taken_back_three_times_is_left_as_it_stands_and_said(
+    a_clean_database: None
+) -> None:
+    # Its run never walks and is taken back all the same, so what stops the
+    # worker is the putting back. A withdrawn incident is ended by nobody again,
+    # so its change holds the flag from no other incident.
+    walked: list[str] = []
+    unwound: list[str] = []
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := _a_queued_incident(conn),
+                calling(lambda: _a_flag_was_changed_for(incident_id)),
+                calling(lambda: _taken_back(conn, incident_id, times=3)),
+                calling(lambda: _withdrawn_by_a_person(incident_id))
+            ) \
+            .when(
+                lambda: _the_next_run_is_taken(conn, walked, unwound)
+            ) \
+            .then(all_of(
+                _it_was_not_walked(walked),
+                _nothing_was_put_back(unwound),
+                _its_changes_are_said_and_kept_as(conn, incident_id, [Undone.NOT_ESTABLISHED]),
+                _a_later_claim_on(REVERT_FEATURE_FLAG, SOME_FLAG, is_refused_for=NOBODY),
+                _the_run_is_failed(conn, incident_id, NOTHING_PUT_BACK.format(times=3)),
+                _the_incident_is(conn, incident_id, IncidentStatus.WITHDRAWN),
+                _the_account_never_said_it_was(conn, incident_id, IncidentStatus.ESCALATED)
+            ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("times", [2, 3])
+@pytest.mark.parametrize("ending", [IncidentStatus.MITIGATED, IncidentStatus.RESOLVED])
+def test_an_incident_that_had_ended_keeps_its_ending_and_its_changes_once_its_run_is_given_up_on(
+    ending: IncidentStatus, times: int, a_clean_database: None
+) -> None:
+    # What is left of its walk is the write-up, and that is what stops the worker.
+    # The fix its walk confirmed, or the changes a person was promised would stay,
+    # are nothing to put back, nor to tell anybody to go and look at.
+    walked: list[str] = []
+    unwound: list[str] = []
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := _a_queued_incident(conn),
+                calling(lambda: _a_flag_was_changed_for(incident_id)),
+                calling(lambda: _it_ended(incident_id, ending)),
+                calling(lambda: _taken_back(conn, incident_id, times=times))
+            ) \
+            .when(
+                lambda: _the_next_run_is_taken(conn, walked, unwound)
+            ) \
+            .then(all_of(
+                _it_was_not_walked(walked),
+                _nothing_was_put_back(unwound),
+                _its_changes_are_said_and_kept_as(conn, incident_id, NOTHING_SAID),
+                _the_run_is_failed(conn, incident_id, NOT_WALKED_AGAIN.format(times=times)),
+                _the_incident_is(conn, incident_id, ending),
+                _the_account_never_said_it_was(conn, incident_id, IncidentStatus.ESCALATED)
+            ))
+
+
+@pytest.mark.component
 def test_a_run_still_being_walked_keeps_its_claim(a_clean_database: None) -> None:
     # The mirror of the test above, and the one that was missing. A lease says
     # how long before a *stopped* worker's run is taken back; it is not a budget
@@ -2589,6 +2806,127 @@ def _resolved_by_a_person(incident_id: str) -> None:
     committed before the worker next asks how the incident stands."""
     with connect_from_env() as resolving:
         incidents.resolve(resolving, incident_id, at=utc_now())
+
+
+# What the claim that finds a run taken back says in the log.
+A_RUN_TAKEN_BACK = "earlier claims of this run ended with nothing settled"
+
+# Why an incident is not walked, once its run was taken back too often - and what
+# is added once nothing is put back for it either.
+NOT_WALKED_AGAIN = (
+    "TakenBackTooOften: the worker stopped, or could not record how the run ended, {times} "
+    "times, so the incident was not walked again"
+)
+NOTHING_PUT_BACK = f"{NOT_WALKED_AGAIN}, and this time nothing was put back"
+
+# What the account says of an incident's changes where it says nothing of them.
+NOTHING_SAID: list[Undone] = []
+
+
+def _the_next_run_is_taken(conn: psycopg.Connection,
+                           walked: list[str] | None = None,
+                           unwound: list[str] | None = None) -> bool:
+    """One run taken by a worker whose walk and whose putting back only note the
+    incident they were given - in `walked` and `unwound`, for a case about them."""
+    dont_care_worker = "a-worker"
+
+    return worker.take_one_run(
+        conn,
+        dont_care_worker,
+        A_GENEROUS_LEASE,
+        walk=(walked if walked is not None else []).append,
+        unwind=(unwound if unwound is not None else []).append,
+        **_taken_with()
+    )
+
+
+def _taken_back(conn: psycopg.Connection, incident_id: str, *, times: int) -> None:
+    """The incident's run claimed `times` times by workers that stopped and settled
+    nothing: its next claim takes it back for the last of those times."""
+    for _ in range(times):
+        claimed = runs.claim(conn, "worker-that-was-killed", A_LEASE_ALREADY_OVER)
+        assert claimed is not None and claimed.incident_id == incident_id
+        conn.commit()
+
+
+def _requeued_by_its_own_claims(conn: psycopg.Connection, *, times: int) -> None:
+    """The oldest run waiting claimed `times` times, each claim having asked for a
+    later try whose wait is already over."""
+    for _ in range(times):
+        claimed = runs.claim(conn, "worker-whose-model-was-out-of-reach", A_GENEROUS_LEASE)
+        assert claimed is not None
+        assert runs.try_again_later(conn, claimed, A_WAIT_ALREADY_OVER, though_withdrawn=False)
+        conn.commit()
+
+
+def _a_flag_was_changed_for(incident_id: str) -> None:
+    """A change the incident's walk made and nobody has judged, committed."""
+    with connect_from_env() as walking:
+        _a_change_made_on(walking, incident_id, REVERT_FEATURE_FLAG, SOME_FLAG)
+
+
+def _it_ended(incident_id: str, ending: IncidentStatus) -> None:
+    """The incident ended: resolved as a person resolves one, or moved to an
+    ending of its own walk's."""
+    if ending is IncidentStatus.RESOLVED:
+        _resolved_by_a_person(incident_id)
+        return
+
+    with connect_from_env() as walking:
+        incidents.transition(walking, incident_id, ending, at=utc_now())
+
+
+def _it_was_not_walked(walked: list[str]) -> Assertion[bool]:
+    def assertion(_took_work: object) -> bool:
+        if walked:
+            raise AssertionError(f"Expected the incident not to be walked, got {walked}.")
+
+        return True
+
+    return assertion
+
+
+def _its_changes_are_said_and_kept_as(conn: psycopg.Connection,
+                                      incident_id: str,
+                                      expected: list[Undone]) -> Assertion[bool]:
+    """What the account says became of each of its changes, and that the rows keep
+    the same - one that keeps nothing being one nothing was said of."""
+    def assertion(_took_work: object) -> bool:
+        said = [event.outcome for event in events.get_by_incident(conn, incident_id)
+                if isinstance(event, ChangeUndone)]
+        kept = [taken.undone for taken in taken_actions.get_by_incident(conn, incident_id)
+                if taken.undone is not None]
+
+        if (said, kept) != (expected, expected):
+            raise AssertionError(
+                f"Expected its changes said and kept as {expected}, got them said as {said} "
+                f"and kept as {kept}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_was_escalated_saying(conn: psycopg.Connection,
+                             incident_id: str,
+                             reason: str) -> Assertion[bool]:
+    """The one line the channel gets, whole: which limit was reached is in how it
+    ends."""
+    def assertion(_took_work: object) -> bool:
+        said = [event.detail for event in events.get_by_incident(conn, incident_id)
+                if isinstance(event, StatusChanged)
+                and event.to_status == IncidentStatus.ESCALATED]
+        expected = f"the walk stopped without finishing: {reason}"
+
+        if said != [expected]:
+            raise AssertionError(
+                f"Expected one line escalating the incident, saying [{expected}], got {said}."
+            )
+
+        return True
+
+    return assertion
 
 
 def _nothing_was_put_back(unwound: list[str]) -> Assertion[bool]:

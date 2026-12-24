@@ -36,6 +36,17 @@ class Run(BaseModel):
     retries: int
     not_before: datetime | None
 
+    @property
+    def taken_back(self) -> int:
+        """How many earlier claims of this run ended with nothing settled: the
+        worker stopped, or could not write how the run ended.
+
+        Worked out, since the row holds it already. Every claim moves `epoch` on,
+        this one included, and every one that asked for a later try moved
+        `retries` on as well. A settled run is never claimed again.
+        """
+        return self.epoch - 1 - self.retries
+
 
 class ChangeInFlight(Exception):
     """A run another change is already being made for, so this one is not.

@@ -31,6 +31,7 @@ from incident_record import (
 )
 from mitigation import UndoAttempt
 from mitigation_contract import (
+    FlagUndo,
     Leaves,
     Planned,
     TakenAction,
@@ -222,6 +223,24 @@ def _a_newer_argus_may_put_it_back(taken_action: UnreadableAction) -> bool:
             and taken_action.keeps_a_put_back)
 
 
+# What would put a change back: what the row keeps as left behind, or - for a
+# change nobody can account for - the plan the estate is asked after it with.
+type _WayBack = Planned[UndoDescriptor] | UndoDescriptor
+
+# What became of one change that has a way back, for a pass over an incident's
+# changes to say. The one thing two passes differ in.
+type _WhatBecameOf = Callable[[TakenAction, _WayBack], UndoAttempt]
+
+
+def _the_way_back(taken_action: TakenAction) -> _WayBack | None:
+    """What would put the row's change back - its plan, where nobody can say
+    what became of it - or `None` where there is nothing to put back."""
+    if taken_action.planned is not None and taken_action.nobody_can_account_for_it():
+        return taken_action.planned
+
+    return taken_action.undo_descriptor if taken_action.has_a_way_back else None
+
+
 def taken_actions_from(connections: Connections) -> TakenActionsOf:
     """The incident's own changes, read through the connections given."""
 
@@ -340,9 +359,95 @@ def unwind_incident(incident_id: str,
     what a second pass asks: a change kept as settled here is passed over there.
     """
     replay = Replay(incident_id, recorder)
+
+    def put_back(taken_action: TakenAction, way_back: _WayBack) -> UndoAttempt:
+        with acting_for(taken_action.id):
+            if isinstance(way_back, Planned):
+                attempt = undo_unaccounted(way_back, taken_action.undo_descriptor,
+                                           replay=replay)
+            else:
+                attempt = undo(way_back, replay=replay)
+
+        _said_in_the_log(attempt)
+
+        return attempt
+
+    written_by_a_newer_argus = _say_what_became_of_each(
+        incident_id, taken_actions_of(incident_id), put_back, record_undone
+    )
+
+    if written_by_a_newer_argus:
+        raise NewerShape("changes a newer Argus recorded are still to be put back - "
+                         + "; ".join(written_by_a_newer_argus))
+
+
+def say_what_may_still_stand(incident_id: str,
+                             taken_actions_of: TakenActionsOf,
+                             record_undone: RecordUndone) -> None:
+    """Says which of the incident's changes may still stand, and puts none back.
+
+    For an incident whose putting back may be what ends the worker each time.
+    Nothing comes later to put its changes back, so they have to be said. The
+    platform is not asked and nothing is written to it: this is handed nothing
+    that could.
+
+    Which changes are spoken of is the unwind's own answer (`unwind_incident`),
+    since the two read each row alike. They differ in two things. Where the
+    unwind would act on a change, this says that it may still stand. And a change
+    already kept as not established is not said again: the unwind tries one
+    again, and here that would only repeat its line.
+
+    Nor is a change only a newer Argus can read waited for. It is said, as the
+    unwind says it, and the run is settled all the same.
+    """
+    unanswered = [taken_action for taken_action in taken_actions_of(incident_id)
+                  if taken_action.undone is not Undone.NOT_ESTABLISHED]
+
+    _say_what_became_of_each(incident_id, unanswered, _left_as_it_stands, record_undone)
+
+
+def _left_as_it_stands(taken_action: TakenAction, way_back: _WayBack) -> UndoAttempt:
+    """What a change came to where nobody tried to put it back this time.
+
+    Not that it was never put back, which nobody knows: an earlier claim may have
+    put it back, and stopped before the row said so.
+
+    A change to a deployment known not to have been made keeps a way back only
+    for the suspension that came before it, so that is all it is said to have
+    left. A flag's suspends nothing: kept, it was made and never seen in effect.
+    """
+    if taken_action.nobody_can_account_for_it():
+        said = "may have been changed, and the change may still stand"
+    elif taken_action.its_change_was_made() is False and not isinstance(way_back, FlagUndo):
+        said = "was not changed, but its automated sync may still be suspended"
+    else:
+        said = "was changed, and the change may still stand"
+
+    attempt = UndoAttempt(
+        subject=taken_action.subject or "",
+        outcome=Undone.NOT_ESTABLISHED,
+        detail=f"{said}: this time Argus did not try to put it back"
+    )
+    logger.error("change may still stand",
+                 extra={"subject": attempt.subject, "detail": attempt.detail})
+
+    return attempt
+
+
+def _say_what_became_of_each(incident_id: str,
+                             taken_actions: Sequence[TakenAction | UnreadableAction],
+                             what_became_of: _WhatBecameOf,
+                             record_undone: RecordUndone) -> list[str]:
+    """Keeps on its row, and says, what became of each change there is something
+    to say of, and answers the ones a worker of a newer release may still put
+    back, each with why it could not be read here.
+
+    The one reading of which changes are spoken of, for both passes over an
+    incident's changes. What to do about one that has a way back is
+    `what_became_of`'s, asked of no other row."""
     written_by_a_newer_argus: list[str] = []
 
-    for taken_action in taken_actions_of(incident_id):
+    for taken_action in taken_actions:
         if taken_action.undone in _SETTLED:
             continue
 
@@ -381,14 +486,9 @@ def unwind_incident(incident_id: str,
 
             continue
 
-        if taken_action.planned is not None and taken_action.nobody_can_account_for_it():
-            with acting_for(taken_action.id):
-                attempt = undo_unaccounted(taken_action.planned, taken_action.undo_descriptor,
-                                           replay=replay)
-        elif taken_action.has_a_way_back and taken_action.undo_descriptor is not None:
-            with acting_for(taken_action.id):
-                attempt = undo(taken_action.undo_descriptor, replay=replay)
-        else:
+        way_back = _the_way_back(taken_action)
+
+        if way_back is None:
             if _changed_something_and_owed_nothing_back(taken_action):
                 removed = ("what it removed" if taken_action.its_change_was_made()
                            else "what it may have removed")
@@ -405,7 +505,7 @@ def unwind_incident(incident_id: str,
 
             continue
 
-        _said_in_the_log(attempt)
+        attempt = what_became_of(taken_action, way_back)
         record_undone(taken_action.id, ChangeUndone(
             incident_id=incident_id,
             subject=attempt.subject,
@@ -413,9 +513,7 @@ def unwind_incident(incident_id: str,
             detail=attempt.detail
         ), reconciliation_put_back=attempt.reconciliation_put_back)
 
-    if written_by_a_newer_argus:
-        raise NewerShape("changes a newer Argus recorded are still to be put back - "
-                         + "; ".join(written_by_a_newer_argus))
+    return written_by_a_newer_argus
 
 
 def _said_in_the_log(attempt: UndoAttempt) -> None:

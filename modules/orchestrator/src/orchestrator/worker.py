@@ -48,6 +48,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from orchestrator.later_tries import A_LATER_TRY_MAY_PASS
 from orchestrator.renewing import between_renewals, keep_renewing
+from orchestrator.unwinding import (
+    say_what_may_still_stand,
+    taken_actions_from,
+    undone_recorded_through,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -70,8 +75,36 @@ RUN_SPAN: Final = "run"
 # not leave its incident sitting for an hour.
 _LEASES_PER_LONGEST_WAIT: Final = 4
 
+# How many claims of a run may end with nothing settled before the incident is
+# not walked again, and before nothing is put back for it either. What ended them
+# may be the walk itself, and after that the putting back. So one incident ends
+# its worker three times at most, of the five times a deployment starts a process
+# again (spec §19), and is given to a person with the worker still up.
+#
+# Two walks and not more: each is paid for, and uses one of the five. Two and not
+# one, because the common reason is no fault of the incident's - a redeployment, a
+# machine restarted. A worker stopped on purpose counts as one that died, though,
+# so two redeployments within one incident's walk hand it to a person.
+_TAKEN_BACK_TOO_OFTEN_TO_WALK: Final = 2
+_TAKEN_BACK_TOO_OFTEN_TO_PUT_BACK: Final = 3
+
 # How much longer each wait before trying again is than the one before.
 _EACH_WAIT_OVER_THE_LAST: Final = 5
+
+
+class TakenBackTooOften(Exception):
+    """A run whose claims ended `times` times with nothing settled, so its
+    incident is not walked again - nor, where `nothing_put_back`, are its changes
+    put back.
+
+    Its words are the reason a person is given for the incident being theirs."""
+
+    def __init__(self, times: int, *, nothing_put_back: bool) -> None:
+        super().__init__(
+            f"the worker stopped, or could not record how the run ended, {times} times, "
+            f"so the incident was not walked again"
+            f"{', and this time nothing was put back' if nothing_put_back else ''}"
+        )
 
 
 class RunSettings(DeclaredSettings):
@@ -208,6 +241,15 @@ def take_one_run(work: UnitOfWork,
     person rather than wait for ever. A put-back that meets such a row is
     requeued so too, and waits though its incident is withdrawn.
 
+    A run whose claims keep ending with nothing settled is not taken up without
+    end: the walk may be what ends the worker, or its end may be what cannot be
+    written, and each time the step it stopped at is paid for again. Taken back
+    twice, its incident is not walked: this claim fails it as a walk that raised
+    is failed, below. Taken back a third time, the putting back may be what ends
+    the worker, so nothing is put back either, and what may still stand is said
+    instead (`say_what_may_still_stand`). A withdrawn incident is never walked,
+    so only the second holds for it.
+
     Any other walk that raises settles the run as failed and does not re-raise:
     one incident Argus could not finish must not stop it working on the next,
     and the failure is recorded where the incident can be read beside it. An
@@ -290,6 +332,14 @@ def take_one_run(work: UnitOfWork,
     ):
         span.set_attribute(ARGUS_RUN_ID, claimed.id)
         logger.info("run claimed", extra={"worker": claimed_by})
+
+        if claimed.taken_back > 0:
+            # A worker killed outright wrote nothing, so this is the one line that
+            # says it ended.
+            logger.warning("earlier claims of this run ended with nothing settled",
+                           extra={"taken_back": claimed.taken_back})
+
+        nothing_put_back = claimed.taken_back >= _TAKEN_BACK_TOO_OFTEN_TO_PUT_BACK
         # Whether what fails is the putting back, whose wait a withdrawal does
         # not end: it is the withdrawal's own work that has to wait.
         putting_back = False
@@ -300,6 +350,11 @@ def take_one_run(work: UnitOfWork,
             try:
                 with _the_claim_kept_alive(claimed, lease, connections):
                     walked = ended_by_a_person(claimed.incident_id) is not IncidentStatus.WITHDRAWN
+
+                    if nothing_put_back or (
+                            walked and claimed.taken_back >= _TAKEN_BACK_TOO_OFTEN_TO_WALK):
+                        raise TakenBackTooOften(claimed.taken_back,
+                                                nothing_put_back=nothing_put_back)
 
                     if walked:
                         walk(claimed.incident_id)
@@ -314,8 +369,12 @@ def take_one_run(work: UnitOfWork,
                                           though_withdrawn=putting_back)
                 else:
                     logger.exception("run failed")
-                    _settle_the_failure(work, claimed, failure, unwind, ended_by_a_person,
-                                        connections)
+                    _settle_the_failure(
+                        work, claimed, failure,
+                        _saying_what_may_still_stand(connections) if nothing_put_back
+                        else unwind,
+                        ended_by_a_person, connections
+                    )
             else:
                 if _settled_as_finished(work, claimed):
                     logger.info("run finished")
@@ -337,6 +396,14 @@ def _fenced(work: UnitOfWork, held: Fence) -> Generator[None]:
         yield
     finally:
         fence(work, None)
+
+
+def _saying_what_may_still_stand(connections: Connections) -> Unwind:
+    """In place of the unwind, for a run whose putting back may be what ends the
+    worker: each change that may still stand, said and kept as such."""
+    return lambda incident_id: say_what_may_still_stand(
+        incident_id, taken_actions_from(connections), undone_recorded_through(connections)
+    )
 
 
 def _requeue_to_try_again(work: UnitOfWork,
