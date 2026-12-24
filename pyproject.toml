@@ -148,6 +148,13 @@ pythonpath = ["."]
 # `--strict-markers`, because a push selects each module's tests by marker: one
 # under a misspelled marker is passed over, and the run stays green.
 addopts = "-p no:langsmith_plugin --strict-markers"
+# A case that has run this long, its setup and teardown with it, has every
+# thread's stack printed, and goes on. One of `code_host`'s runs stood still once
+# (2026-12-24) and left nothing saying where, and a CI job its timeout kills never
+# reaches pytest's report. Seven times the slowest free case's 43 seconds,
+# measured on CI on 2026-12-24. The sessions over the stack and the paid eval
+# set their own, since an honest case there runs for minutes.
+faulthandler_timeout = 300
 markers = [
     "unit: one function or class, its collaborators doubled where it delegates",
     "component: Argus's own logic run whole, every collaborator real - one module through its own front door, or several joined in root `tests/integration/` - Fowler's sociable test, whatever infrastructure it needs behind it, Argus's own servers included",

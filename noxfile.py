@@ -1267,6 +1267,9 @@ def eval_(session: nox.Session) -> None:
     # read from the environment the session passes through.
     session.run(
         "uv", "run", "python", "-m", "pytest", *_by_default("tests/eval"),
+        # No limit on how long a case may run before its stack is printed: one
+        # case is several whole investigations by the real model.
+        "-o", "faulthandler_timeout=0",
         f"--ignore={_THE_FREE_EVAL}", "-v", *session.posargs, external=True
     )
 
@@ -2724,7 +2727,9 @@ def _run_against_the_stack(
     case, its setup and teardown with it, has run that long - and go on. A
     case stalled that long is waiting on something, and a CI job its timeout
     kills says nothing else about what: pytest's own report comes at the end,
-    which a killed run never reaches.
+    which a killed run never reaches. It stands in place of the workspace's own
+    limit, and left out there is none: a case that asks the real model runs for
+    as long as its answers take.
 
     `on_a_simulated_clock` runs every process of the stack - Argus's, the
     containers', and the pytest process - on one clock `_THE_SIMULATED_SPEED`
@@ -2885,8 +2890,7 @@ def _run_against_the_stack(
             os.environ[_THE_HOLD_VARIABLE] = "1"
         session.run(
             *(command or ["uv", "run", "python", "-m", "pytest", *test_paths, "-v",
-                          *(["-o", f"faulthandler_timeout={stalled_after_seconds}"]
-                            if stalled_after_seconds is not None else [])]),
+                          "-o", f"faulthandler_timeout={stalled_after_seconds or 0}"]),
             *("-s" if holds_the_suite and given == _HOLD else given for given in session.posargs),
             external=True
         )

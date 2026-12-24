@@ -1355,6 +1355,8 @@ def test_a_run_taken_back_says_so_in_the_log(
 ) -> None:
     # A worker killed outright writes nothing, so its end is nowhere in the log
     # unless the claim that finds its run says it.
+    dont_care_worker = "a-worker"
+
     with connect_from_env() as conn:
         Scenario() \
             .given(
@@ -1362,7 +1364,14 @@ def test_a_run_taken_back_says_so_in_the_log(
                 calling(lambda: _taken_back(conn, incident_id, times=1))
             ) \
             .when(
-                lambda: _the_next_run_is_taken(conn)
+                lambda: worker.take_one_run(
+                    conn,
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=lambda dont_care_incident_id: None,
+                    unwind=_an_unwind_that_must_not_be_called(),
+                    **_taken_with()
+                )
             ) \
             .then(
                 one_record_was_logged(caplog, THE_WORKER, logging.WARNING, A_RUN_TAKEN_BACK,
@@ -1374,13 +1383,22 @@ def test_a_run_taken_back_says_so_in_the_log(
 def test_a_run_claimed_for_the_first_time_is_not_logged_as_taken_back(
     a_clean_database: None, caplog: pytest.LogCaptureFixture
 ) -> None:
+    dont_care_worker = "a-worker"
+
     with connect_from_env() as conn:
         Scenario() \
             .given(
                 _a_queued_incident(conn)
             ) \
             .when(
-                lambda: _the_next_run_is_taken(conn)
+                lambda: worker.take_one_run(
+                    conn,
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=lambda dont_care_incident_id: None,
+                    unwind=_an_unwind_that_must_not_be_called(),
+                    **_taken_with()
+                )
             ) \
             .then(
                 _it_was_never_logged(caplog, A_RUN_TAKEN_BACK)
@@ -1394,6 +1412,7 @@ def test_an_incident_whose_run_was_taken_back_twice_is_put_back_and_not_walked_a
     # The walk may be what stops the worker, or how it ended what cannot be
     # written. Walked again without end, it would pay for the same step each time
     # and use up every restart the worker is given, for every other incident too.
+    dont_care_worker = "a-worker"
     walked: list[str] = []
     unwound: list[str] = []
 
@@ -1404,7 +1423,14 @@ def test_an_incident_whose_run_was_taken_back_twice_is_put_back_and_not_walked_a
                 calling(lambda: _taken_back(conn, incident_id, times=2))
             ) \
             .when(
-                lambda: _the_next_run_is_taken(conn, walked, unwound)
+                lambda: worker.take_one_run(
+                    conn,
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=walked.append,
+                    unwind=unwound.append,
+                    **_taken_with()
+                )
             ) \
             .then(all_of(
                 _it_was_not_walked(walked),
@@ -1424,6 +1450,7 @@ def test_an_incident_whose_run_was_taken_back_three_times_or_more_is_left_as_it_
     # to put the change back, so it is said, and holds its subject until a person
     # ends the incident. Five, because a settling refused leaves a run taken back
     # more often than any limit, and it is not walked for that.
+    dont_care_worker = "a-worker"
     walked: list[str] = []
     unwound: list[str] = []
 
@@ -1435,7 +1462,14 @@ def test_an_incident_whose_run_was_taken_back_three_times_or_more_is_left_as_it_
                 calling(lambda: _taken_back(conn, incident_id, times=times))
             ) \
             .when(
-                lambda: _the_next_run_is_taken(conn, walked, unwound)
+                lambda: worker.take_one_run(
+                    conn,
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=walked.append,
+                    unwind=unwound.append,
+                    **_taken_with()
+                )
             ) \
             .then(all_of(
                 _it_was_not_walked(walked),
@@ -1450,11 +1484,12 @@ def test_an_incident_whose_run_was_taken_back_three_times_or_more_is_left_as_it_
 
 
 @pytest.mark.component
-def test_a_run_requeued_as_often_as_one_given_up_on_is_taken_back_is_walked(
+def test_a_run_requeued_twice_by_its_own_claims_is_walked(
     a_clean_database: None
 ) -> None:
     # A model out of reach is no worker stopping: the tries an outage is owed and
     # the claims a run may lose are two counts.
+    dont_care_worker = "a-worker"
     walked: list[str] = []
 
     with connect_from_env() as conn:
@@ -1464,7 +1499,14 @@ def test_a_run_requeued_as_often_as_one_given_up_on_is_taken_back_is_walked(
                 calling(lambda: _requeued_by_its_own_claims(conn, times=2))
             ) \
             .when(
-                lambda: _the_next_run_is_taken(conn, walked)
+                lambda: worker.take_one_run(
+                    conn,
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=walked.append,
+                    unwind=_an_unwind_that_must_not_be_called(),
+                    **_taken_with()
+                )
             ) \
             .then(all_of(
                 _the_incident_walked_was(walked, incident_id),
@@ -1477,6 +1519,7 @@ def test_a_withdrawn_incident_whose_run_was_taken_back_twice_is_put_back_as_any_
     a_clean_database: None
 ) -> None:
     # It is never walked, so there is no walk to give up on.
+    dont_care_worker = "a-worker"
     walked: list[str] = []
     unwound: list[str] = []
 
@@ -1488,7 +1531,14 @@ def test_a_withdrawn_incident_whose_run_was_taken_back_twice_is_put_back_as_any_
                 calling(lambda: _withdrawn_by_a_person(incident_id))
             ) \
             .when(
-                lambda: _the_next_run_is_taken(conn, walked, unwound)
+                lambda: worker.take_one_run(
+                    conn,
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=walked.append,
+                    unwind=unwound.append,
+                    **_taken_with()
+                )
             ) \
             .then(all_of(
                 _it_was_not_walked(walked),
@@ -1504,6 +1554,7 @@ def test_a_withdrawn_incident_whose_run_was_taken_back_three_times_is_left_as_it
     # Its run never walks and is taken back all the same, so what stops the
     # worker is the putting back. A withdrawn incident is ended by nobody again,
     # so its change holds the flag from no other incident.
+    dont_care_worker = "a-worker"
     walked: list[str] = []
     unwound: list[str] = []
 
@@ -1516,7 +1567,14 @@ def test_a_withdrawn_incident_whose_run_was_taken_back_three_times_is_left_as_it
                 calling(lambda: _withdrawn_by_a_person(incident_id))
             ) \
             .when(
-                lambda: _the_next_run_is_taken(conn, walked, unwound)
+                lambda: worker.take_one_run(
+                    conn,
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=walked.append,
+                    unwind=unwound.append,
+                    **_taken_with()
+                )
             ) \
             .then(all_of(
                 _it_was_not_walked(walked),
@@ -1538,6 +1596,7 @@ def test_an_incident_that_had_ended_keeps_its_ending_and_its_changes_once_its_ru
     # What is left of its walk is the write-up, and that is what stops the worker.
     # The fix its walk confirmed, or the changes a person was promised would stay,
     # are nothing to put back, nor to tell anybody to go and look at.
+    dont_care_worker = "a-worker"
     walked: list[str] = []
     unwound: list[str] = []
 
@@ -1550,7 +1609,14 @@ def test_an_incident_that_had_ended_keeps_its_ending_and_its_changes_once_its_ru
                 calling(lambda: _taken_back(conn, incident_id, times=times))
             ) \
             .when(
-                lambda: _the_next_run_is_taken(conn, walked, unwound)
+                lambda: worker.take_one_run(
+                    conn,
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=walked.append,
+                    unwind=unwound.append,
+                    **_taken_with()
+                )
             ) \
             .then(all_of(
                 _it_was_not_walked(walked),
@@ -2821,23 +2887,6 @@ NOTHING_PUT_BACK = f"{NOT_WALKED_AGAIN}, and this time nothing was put back"
 
 # What the account says of an incident's changes where it says nothing of them.
 NOTHING_SAID: list[Undone] = []
-
-
-def _the_next_run_is_taken(conn: psycopg.Connection,
-                           walked: list[str] | None = None,
-                           unwound: list[str] | None = None) -> bool:
-    """One run taken by a worker whose walk and whose putting back only note the
-    incident they were given - in `walked` and `unwound`, for a case about them."""
-    dont_care_worker = "a-worker"
-
-    return worker.take_one_run(
-        conn,
-        dont_care_worker,
-        A_GENEROUS_LEASE,
-        walk=(walked if walked is not None else []).append,
-        unwind=(unwound if unwound is not None else []).append,
-        **_taken_with()
-    )
 
 
 def _taken_back(conn: psycopg.Connection, incident_id: str, *, times: int) -> None:
