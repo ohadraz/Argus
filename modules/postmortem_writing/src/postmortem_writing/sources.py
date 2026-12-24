@@ -8,10 +8,11 @@ them. The money is asked through `incident_cost`'s own sources, which `Sources`
 carries whole.
 
 They are ports rather than clients, so that the question is the Postmortem
-Writer's and the answer is a vendor's: each is answered by an adapter in a
-package of its own, wired in by the process that writes the document, and
-nothing here knows which one answered. Defining them here rather than in `core`
-is deliberate: nothing else consumes them, and a shared abstraction with one
+Writer's and the answer is a vendor's. What answers them is `orchestrator`'s
+`sources`: who responded over `oncall_source`'s port, and the metrics and the
+rule over the two reads of the service the process's root hands it. Nothing here
+knows which vendor is behind one. Defining them here rather than in `core` is
+deliberate: nothing else consumes them, and a shared abstraction with one
 consumer is a guess about the second.
 
 `None` from any of them is "could not be read", never "there was nothing". The
@@ -21,28 +22,44 @@ must not become a postmortem reporting that nobody responded.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Protocol
 
 from anomaly import AnomalyThresholds
 from evidence_contract import AlertRuleStanding, MetricBucket
 from incident_cost import MoneySources
 from pydantic import BaseModel
 
-# Pre-aggregated service metrics over a window - the same channel the
-# Investigator reads, asked for a wider window than it ever had reason to, and
-# for the same rule: the one that paged, whose own series each minute then
-# carries beside the five. `None` for an incident paged by no rule. Empty where
-# it could not be read, which is what an empty read already says on the page -
-# no minute of the metrics read - and never raised.
-type Metrics = Callable[[datetime, datetime, str | None], list[MetricBucket]]
 
-# The paging rule as the read tier reads it - how long its condition has to hold
-# before it fires, and the query of the series it watches - or `None` if nobody
-# could say. The rule as it is defined when the document is written, minutes
-# after it paged - the same rule the metrics are read for.
-type AlertRule = Callable[[str], AlertRuleStanding | None]
+class Metrics(Protocol):
+    """Pre-aggregated service metrics over a window.
+
+    The same channel the Investigator reads, asked for a wider window than it
+    ever had reason to, and for the same rule: the one that paged, whose own
+    series each minute then carries beside the five. `None` for an incident
+    paged by no rule. Empty where it could not be read, which is what an empty
+    read already says on the page - no minute of the metrics read - and never
+    raised.
+    """
+
+    def __call__(self,
+                 window_start: datetime,
+                 window_end: datetime,
+                 rule: str | None,
+                 /) -> list[MetricBucket]: ...
+
+
+class AlertRule(Protocol):
+    """The paging rule as the read tier reads it - how long its condition has to
+    hold before it fires, and the query of the series it watches - or `None` if
+    nobody could say.
+
+    The rule as it is defined when the document is written, minutes after it
+    paged - the same rule the metrics are read for.
+    """
+
+    def __call__(self, rule: str, /) -> AlertRuleStanding | None: ...
 
 
 class EngagedResponder(BaseModel):
@@ -81,10 +98,10 @@ class EngagementAnswer(BaseModel):
     Fewer titles than responders means one could not be read, which is a gap in
     the description rather than in the measurement.
 
-    A type of its own rather than a member of the port below: a port that is a
-    plain callable can be satisfied by any function, and a function carries no
-    nested class - so hanging the answer off the port would mean no test double
-    could ever be one.
+    A type of its own rather than a member of `Engagement`, the port below: any
+    function of that port's shape satisfies it, and a function carries no nested
+    class - so an answer nested in the port would shut every function out, the
+    test doubles among them.
     """
 
     minutes: int
@@ -113,9 +130,11 @@ class NotPaged(BaseModel):
     """
 
 
-# Who responded to one incident and for how long; `NotPaged` where nobody was
-# asked to; or `None` if nobody could say.
-type Engagement = Callable[[str], EngagementAnswer | NotPaged | None]
+class Engagement(Protocol):
+    """Who responded to one incident and for how long; `NotPaged` where nobody
+    was asked to; or `None` if nobody could say."""
+
+    def __call__(self, incident_id: str, /) -> EngagementAnswer | NotPaged | None: ...
 
 
 @dataclass(frozen=True)

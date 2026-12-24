@@ -12,7 +12,7 @@ exercised only against a fake written by the same hand proves the fake.
 
 from revenue_source.port import (
     Charge,
-    Charges,
+    RevenueSource,
     RevenueUnavailable,
 )
 from revenue_source.takings import (
@@ -22,7 +22,7 @@ from revenue_source.takings import (
 
 __all__ = [
     "Charge",
-    "Charges",
+    "RevenueSource",
     "RevenueUnavailable",
     "Takings",
     "taken_between"

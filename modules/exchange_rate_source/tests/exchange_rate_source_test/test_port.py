@@ -20,7 +20,7 @@ from functools import partial
 
 import pytest
 from argus_testkit import Scenario, an_error_was_raised, as_handed, attempting, the_answer_was
-from exchange_rate_source import PublishedRatesRead
+from exchange_rate_source import ExchangeRateSource
 from exchange_rate_source.frankfurter import FrankfurterSettings, rates_published_for
 from exchange_rate_source_double import HeldRate, HeldTable, InMemoryRates, RatesState
 from incident_cost import PublishedRates, RatesUnavailable
@@ -42,18 +42,18 @@ NO_RATE = Decimal(0)
 DONT_CARE_URL = "https://rates.invalid"
 
 
-def _in_memory(state: RatesState, *, unreachable: bool = False) -> PublishedRatesRead:
+def _in_memory(state: RatesState, *, unreachable: bool = False) -> ExchangeRateSource:
     return InMemoryRates(state, unreachable=unreachable)
 
 
-def _frankfurter(state: RatesState, *, unreachable: bool = False) -> PublishedRatesRead:
+def _frankfurter(state: RatesState, *, unreachable: bool = False) -> ExchangeRateSource:
     return partial(rates_published_for,
                    settings=as_handed(FrankfurterSettings)(exchange_rate_base_url=DONT_CARE_URL),
                    asking=frankfurter_nothing_reaches() if unreachable
                    else frankfurter_holding(state))
 
 
-type _StandsUp = Callable[..., PublishedRatesRead]
+type _StandsUp = Callable[..., ExchangeRateSource]
 
 EVERY_ADAPTER = pytest.mark.parametrize("stand_up", [
     pytest.param(_in_memory, id="in-memory"),

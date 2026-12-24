@@ -17,7 +17,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel
 
-from revenue_source.port import Charges, RevenueUnavailable
+from revenue_source.port import RevenueSource, RevenueUnavailable
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +36,7 @@ class Takings(BaseModel):
 
 def taken_between(started_at: datetime,
                   ended_at: datetime,
-                  charges: Charges) -> Takings | None:
+                  charges: RevenueSource) -> Takings | None:
     """What the shop took between two instants, per currency.
 
     `None` where the provider could not be read at all. That distinction is

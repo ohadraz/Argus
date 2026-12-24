@@ -1,7 +1,7 @@
 """What a job title is worth, in Argus's own terms.
 
-A band and the failure to read one. No vendor's field names, no wire shapes,
-nothing that changes when the HR system does - a title, three figures and a
+The port, a band and the failure to read one. No vendor's field names, no wire
+shapes, nothing that changes when the HR system does - a title, three figures and a
 currency are what the rest of Argus asks about, and they are all that lives
 here.
 
@@ -11,8 +11,9 @@ adapter is the only thing that ever knows which vendor it was.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from decimal import Decimal
+from typing import Protocol
 
 from pydantic import BaseModel
 
@@ -52,7 +53,13 @@ class PayBand(BaseModel):
 # prices several titles from one read.
 type PayBandsByTitle = Mapping[str, PayBand]
 
-# Reading them, as a caller holds it: an adapter already bound to where the
-# source is and what it is asked with, raising `PayBandsUnavailable` where it
-# could not be read. Which adapter is the process's root's to choose.
-type PayBandsRead = Callable[[], PayBandsByTitle]
+
+class PayBandSource(Protocol):
+    """Every band the HR source publishes, by the job title it prices.
+
+    A caller holds an adapter already bound to where the source is and what it is
+    asked with; which one is the process's root's to choose. Raises
+    `PayBandsUnavailable` where the source could not be read.
+    """
+
+    def __call__(self) -> PayBandsByTitle: ...

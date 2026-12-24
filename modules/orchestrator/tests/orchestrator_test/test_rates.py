@@ -24,7 +24,7 @@ from decimal import Decimal
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, one_record_was_logged
 from argus_testkit.collecting import Kept
-from exchange_rate_source import PublishedRatesRead
+from exchange_rate_source import ExchangeRateSource
 from incident_cost import PublishedRates, RatesUnavailable, RateTable
 from orchestrator.rates import HeldRates, todays_rates
 
@@ -219,7 +219,7 @@ def _nothing_is_held() -> HeldRates:
     return held_rates
 
 
-def _a_provider_publishing(rates: PublishedRates, asked: Kept[str]) -> PublishedRatesRead:
+def _a_provider_publishing(rates: PublishedRates, asked: Kept[str]) -> ExchangeRateSource:
     def published(base: str) -> PublishedRates:
         asked.take(base)
 
@@ -228,7 +228,7 @@ def _a_provider_publishing(rates: PublishedRates, asked: Kept[str]) -> Published
     return published
 
 
-def _a_provider_that_cannot_be_read() -> PublishedRatesRead:
+def _a_provider_that_cannot_be_read() -> ExchangeRateSource:
     def published(dont_care_base: str) -> PublishedRates:
         raise RatesUnavailable("dont care")
 

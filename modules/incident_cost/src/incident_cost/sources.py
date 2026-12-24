@@ -6,9 +6,10 @@ title's time worth* - and none of them names a payment processor, a rate
 provider, an HR system or any other vendor, nor does anything above them.
 
 They are ports rather than clients, so that the question is Argus's and the
-answer is a vendor's: each is answered by an adapter in a package of its own,
-wired in by the process that writes the document, and nothing here knows which
-one answered.
+answer is a vendor's. What answers them is `orchestrator`'s `sources`, over the
+port each provider is reached through in a package of its own (`revenue_source`,
+`exchange_rate_source`, `pay_band_source`), and nothing here knows which vendor
+is behind one.
 
 `None` from any of them is "could not be read", never "there was nothing". The
 difference is the whole point of the type: a revenue source that is down must
@@ -17,19 +18,29 @@ not become a postmortem reporting that the incident cost nothing.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Protocol
 
 from pydantic import BaseModel
 
-# What the service took between two instants, per currency, or `None` if
-# nobody could say. A mapping rather than an amount because a shop paid in two
-# currencies has two figures and no total: producing one needs a rate, a rate
-# has a date, and both are disclosures this document has to make rather than
-# something a source may fold in on the way past.
-type Revenue = Callable[[datetime, datetime], Mapping[str, Decimal] | None]
+
+class Revenue(Protocol):
+    """What the service took between two instants, per currency, or `None` if
+    nobody could say.
+
+    A mapping rather than an amount because a shop paid in two currencies has
+    two figures and no total: producing one needs a rate, a rate has a date, and
+    both are disclosures this document has to make rather than something a source
+    may fold in on the way past.
+    """
+
+    def __call__(self,
+                 started_at: datetime,
+                 ended_at: datetime,
+                 /) -> Mapping[str, Decimal] | None: ...
 
 
 class RateTable(BaseModel):
@@ -51,9 +62,11 @@ class RateTable(BaseModel):
     per_unit: Mapping[str, Decimal]
 
 
-# The rates to convert with, or `None` if none could be had - neither fetched
-# now nor held from an earlier day.
-type Rates = Callable[[], RateTable | None]
+class Rates(Protocol):
+    """The rates to convert with, or `None` if none could be had - neither
+    fetched now nor held from an earlier day."""
+
+    def __call__(self) -> RateTable | None: ...
 
 
 class PayBand(BaseModel):
@@ -74,10 +87,15 @@ class PayBand(BaseModel):
     currency: str
 
 
-# What every job title an HR source prices is worth, or `None` if nobody could
-# say. The whole table at once, because a source publishes it that way and an
-# incident prices several titles from one read.
-type PayBands = Callable[[], Mapping[str, PayBand] | None]
+class PayBands(Protocol):
+    """What every job title an HR source prices is worth, or `None` if nobody
+    could say.
+
+    The whole table at once, because a source publishes it that way and an
+    incident prices several titles from one read.
+    """
+
+    def __call__(self) -> Mapping[str, PayBand] | None: ...
 
 
 @dataclass(frozen=True)

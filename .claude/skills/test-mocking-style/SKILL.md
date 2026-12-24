@@ -28,9 +28,17 @@ inside a `partial`, whose missing arguments mypy does not report.
   directly: patching a module attribute after a function using it as a default
   arg is defined does not change what that function calls.
 
-**Use a `Protocol` instead of a `Callable[[...], ...]` alias when either:**
-1. the collaborator is called with keyword arguments (a `Callable[...]` alias can
-   only express positional parameter types), or
+**A port is always a `Protocol`, never a `Callable[[...], ...]` alias.** Its name
+is the role, and it is what every adapter, double and root is written against, so
+it is the same kind of thing whichever port a reader opens. Where the port asks
+one question and its adapter is a function whose settings are bound at the root,
+that is `__call__`, with its arguments positional-only: a function, a `partial`
+and a lambda are then each an adapter as they stand. Where it asks several
+questions, or its adapter is an object, each question is a named method.
+
+**Any other collaborator is a `Callable` alias, and a `Protocol` when either:**
+1. it is called with keyword arguments (a `Callable[...]` alias can only express
+   positional parameter types), or
 2. a test needs `create_autospec` to target it directly (a `Callable[...]` alias
    isn't introspectable at runtime - `create_autospec` needs a real class or
    function to inspect; a `Protocol`'s `__call__` method gives it one).

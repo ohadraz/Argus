@@ -20,7 +20,7 @@ from functools import partial
 
 import pytest
 from argus_testkit import Scenario, an_error_was_raised, as_handed, attempting, the_answer_was
-from pay_band_source import PayBand, PayBandsRead, PayBandsUnavailable
+from pay_band_source import PayBand, PayBandSource, PayBandsUnavailable
 from pay_band_source.bamboohr_adapter import pay_bands
 from pay_band_source.bamboohr_settings import BambooHrSettings
 from pay_band_source_double import HeldLevel, InMemoryPayBands, PayBandsState
@@ -48,11 +48,11 @@ DONT_CARE_KEY = "dont-care"
 DONT_CARE_TIMEOUT_SECONDS = 10.0
 
 
-def _in_memory(state: PayBandsState, *, unreachable: bool = False) -> PayBandsRead:
+def _in_memory(state: PayBandsState, *, unreachable: bool = False) -> PayBandSource:
     return InMemoryPayBands(state, unreachable=unreachable)
 
 
-def _bamboohr(state: PayBandsState, *, unreachable: bool = False) -> PayBandsRead:
+def _bamboohr(state: PayBandsState, *, unreachable: bool = False) -> PayBandSource:
     return partial(pay_bands,
                    as_handed(BambooHrSettings)(hr_api_key=DONT_CARE_KEY,
                                                hr_base_url=DONT_CARE_URL,
@@ -61,7 +61,7 @@ def _bamboohr(state: PayBandsState, *, unreachable: bool = False) -> PayBandsRea
                    else bamboohr_holding(state))
 
 
-type _StandsUp = Callable[..., PayBandsRead]
+type _StandsUp = Callable[..., PayBandSource]
 
 EVERY_ADAPTER = pytest.mark.parametrize("stand_up", [
     pytest.param(_in_memory, id="in-memory"),

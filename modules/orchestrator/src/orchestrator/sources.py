@@ -24,15 +24,15 @@ from anomaly import AnomalyThresholds
 from core import DeclaredSettings, to_iso
 from core.models import NOTIFICATION_KEY, ON_CALL_INCIDENT, Reference
 from evidence_contract import AlertRuleStanding, MetricBucket
-from exchange_rate_source import PublishedRatesRead
+from exchange_rate_source import ExchangeRateSource
 from incident_cost import MoneySources, PayBand, RateTable
 from incident_record import incident_names_on, incident_reads_on, rates_cache_on
 from oncall_source import OnCallPlatform, OnCallUnavailable, engagement_with
-from pay_band_source import PayBandsRead, PayBandsUnavailable
+from pay_band_source import PayBandSource, PayBandsUnavailable
 from postgres import Connections
 from postmortem_writing import EngagedResponder, EngagementAnswer, NotPaged, Sources
 from pydantic import Field, field_validator
-from revenue_source import Charges, taken_between
+from revenue_source import RevenueSource, taken_between
 
 from orchestrator.rates import todays_rates
 
@@ -106,9 +106,9 @@ def the_real_sources(settings: CostSettings,
                      metrics_window_minutes: int,
                      metrics_reporting_lag_minutes: int,
                      oncall: OnCallPlatform | None,
-                     charges: Charges,
-                     published: PublishedRatesRead,
-                     bands: PayBandsRead) -> Sources:
+                     charges: RevenueSource,
+                     published: ExchangeRateSource,
+                     bands: PayBandSource) -> Sources:
     """Every port answered by the provider this deployment is configured for.
 
     Each provider arrives already built and bound to its own vendor's settings
@@ -171,7 +171,7 @@ def the_real_sources(settings: CostSettings,
 def _the_services_takings(started_at: datetime,
                           ended_at: datetime,
                           *,
-                          charges: Charges) -> Mapping[str, Decimal] | None:
+                          charges: RevenueSource) -> Mapping[str, Decimal] | None:
     """What the service took over the incident, read from the payment provider.
 
     A provider that cannot be read - or a deployment holding no credential -
@@ -186,7 +186,7 @@ def _the_services_takings(started_at: datetime,
 def _todays_rates(connections: Connections,
                   *,
                   base: str,
-                  published: PublishedRatesRead) -> RateTable | None:
+                  published: ExchangeRateSource) -> RateTable | None:
     """The day's rates, fetched once and held against the day nobody answers.
 
     On a connection of its own, held no longer than the reads need it.
@@ -318,7 +318,7 @@ def _the_platform_incidents_of(incident_id: str,
     return found
 
 
-def _what_a_title_is_worth(*, read: PayBandsRead) -> Mapping[str, PayBand] | None:
+def _what_a_title_is_worth(*, read: PayBandSource) -> Mapping[str, PayBand] | None:
     """What each job title the HR source prices is worth a year.
 
     Bands rather than anybody's pay: a band belongs to a level that titles are

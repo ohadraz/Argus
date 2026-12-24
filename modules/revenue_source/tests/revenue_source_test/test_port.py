@@ -29,7 +29,7 @@ from argus_testkit import (
     attempting,
     the_answer_was,
 )
-from revenue_source import Charge, Charges, RevenueUnavailable
+from revenue_source import Charge, RevenueSource, RevenueUnavailable
 from revenue_source.stripe_adapter import charges_between
 from revenue_source.stripe_settings import StripeSettings
 from revenue_source_double import HeldCharge, InMemoryRevenue, RevenueState
@@ -73,7 +73,7 @@ class _StandsUp(Protocol):
                  world: StripeWorld,
                  stripe: str,
                  *,
-                 unreachable: bool = ...) -> Charges:
+                 unreachable: bool = ...) -> RevenueSource:
         ...
 
 
@@ -81,7 +81,7 @@ def _in_memory(state: RevenueState,
                world: StripeWorld,
                stripe: str,
                *,
-               unreachable: bool = False) -> Charges:
+               unreachable: bool = False) -> RevenueSource:
     return InMemoryRevenue(state, unreachable=unreachable)
 
 
@@ -89,7 +89,7 @@ def _stripe(state: RevenueState,
             world: StripeWorld,
             stripe: str,
             *,
-            unreachable: bool = False) -> Charges:
+            unreachable: bool = False) -> RevenueSource:
     """Stripe over the stand-in, with the seed's charges held on it. A provider
     nothing reaches is said at once - no retries, a short wait - so no case
     waits on it; one the stand-in answers keeps the SDK's own patience."""
@@ -128,7 +128,7 @@ def _the_nth_amount(n: int) -> Decimal:
     return SOME_AMOUNT * n
 
 
-def _listed(charges: Charges) -> Callable[[], list[Charge]]:
+def _listed(charges: RevenueSource) -> Callable[[], list[Charge]]:
     """The window's listing, drawn whole - where either adapter fails, if it
     fails at all."""
     return lambda: list(charges(THE_WINDOW_STARTS, THE_WINDOW_ENDS))

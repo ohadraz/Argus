@@ -25,7 +25,7 @@ import logging
 from collections.abc import Callable
 from datetime import date
 
-from exchange_rate_source import PublishedRatesRead
+from exchange_rate_source import ExchangeRateSource
 from incident_cost import PublishedRates, RatesUnavailable, RateTable
 
 logger = logging.getLogger(__name__)
@@ -43,7 +43,7 @@ def todays_rates(base: str,
                  *,
                  held_rates: HeldRates,
                  hold_rates: HoldRates,
-                 published: PublishedRatesRead,
+                 published: ExchangeRateSource,
                  today: Callable[[], date] = date.today) -> RateTable | None:
     """The rates to convert with, or `None` if there are none to be had.
 

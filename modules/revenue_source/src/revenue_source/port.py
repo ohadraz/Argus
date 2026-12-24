@@ -7,9 +7,10 @@ provider.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from datetime import datetime
 from decimal import Decimal
+from typing import Protocol
 
 from pydantic import BaseModel
 
@@ -48,7 +49,15 @@ class Charge(BaseModel):
     refunded: Decimal = Decimal(0)
 
 
-# One window's charges. The port: whatever reads a provider satisfies this,
-# and does so in Argus's vocabulary - no vendor's object, and no mapping of
-# its field names, reaches anything above the adapter that built it.
-type Charges = Callable[[datetime, datetime], Iterable[Charge]]
+class RevenueSource(Protocol):
+    """Every charge recorded between two instants.
+
+    Whatever reads a provider satisfies this, and does so in Argus's vocabulary -
+    no vendor's object, and no mapping of its field names, reaches anything above
+    the adapter that built it.
+
+    Raises `RevenueUnavailable` where the provider could not be read, at the call or
+    while the listing is drawn: an adapter may fetch it a page at a time.
+    """
+
+    def __call__(self, started_at: datetime, ended_at: datetime, /) -> Iterable[Charge]: ...
