@@ -169,7 +169,7 @@ def metrics_that_show_an_onset(*,
 def logs_that_say_little(*,
                          window_start: str,
                          window_end: str,
-                         containing: str | None = None) -> list[str]:
+                         containing: str | None) -> list[str]:
     """One failure and no explanation - enough to read, not enough to conclude
     from, which is what keeps these suites off the model's judgement. Whatever
     the window and whatever the text, each named because the channel is asked

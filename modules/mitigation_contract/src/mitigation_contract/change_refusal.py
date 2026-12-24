@@ -62,15 +62,20 @@ class ChangeRefusal(BaseModel):
     that did not answer and whether the action's own change had landed.
 
     `words` is what a person reads, in the timeline, the postmortem and a
-    Slack line; the rest is what the caller acts on."""
+    Slack line; the rest is what the caller acts on.
+
+    `left_behind` and `performed` are said by every refusal, `None` and `False`
+    included. `performed` is `False` on every kind but a change somebody
+    overtook: only there does a caller act on it, and what landed under any
+    other refusal is `left_behind`'s to say."""
 
     model_config = ConfigDict(frozen=True)
 
     kind: ChangeRefusalKind
     said: str
-    left_behind: UndoDescriptor | None = None
+    left_behind: UndoDescriptor | None
     platform: str | None = None
-    performed: bool = False
+    performed: bool
 
     @model_validator(mode="after")
     def _says_only_what_its_kind_can(self) -> ChangeRefusal:
@@ -168,18 +173,20 @@ def an_exhausted_action(said: str) -> ChangeRefusal:
     the action was merely unavailable would be told nothing about the state it
     is now in.
     """
-    return ChangeRefusal(kind=ChangeRefusalKind.EXHAUSTED, said=said)
+    return ChangeRefusal(kind=ChangeRefusalKind.EXHAUSTED, said=said, left_behind=None,
+                         performed=False)
 
 
 def an_unreachable_platform(platform: str, said: str,
-                            undo_descriptor: UndoDescriptor | None = None) -> ChangeRefusal:
+                            undo_descriptor: UndoDescriptor | None) -> ChangeRefusal:
     """A refusal saying the platform the action acts through was not there.
 
     Unlike `an_exhausted_action`, this is *not* restricted to a failure that
     changed nothing: an action that suspended reconciliation and then lost the
-    platform passes what it left behind as `undo_descriptor`, and the caller is
-    told both facts. Restricting it would mean the walk narrowed itself or not
-    depending on which call the outage happened to land on.
+    platform passes what it left behind as `undo_descriptor`, `None` where it
+    left nothing, and the caller is told both facts. Restricting it would mean
+    the walk narrowed itself or not depending on which call the outage happened
+    to land on.
 
     Two clauses replace that restriction, and the second is the load-bearing one.
     A refusal of this kind **says what it left behind**. And an action that may
@@ -195,11 +202,11 @@ def an_unreachable_platform(platform: str, said: str,
     what a person reads.
     """
     return ChangeRefusal(kind=ChangeRefusalKind.PLATFORM_UNREACHABLE, said=said,
-                         platform=platform, left_behind=undo_descriptor)
+                         platform=platform, left_behind=undo_descriptor, performed=False)
 
 
 def a_refusal_saying_what_it_left(said: str,
-                                  left_behind: UndoDescriptor | None = None) -> ChangeRefusal:
+                                  left_behind: UndoDescriptor | None) -> ChangeRefusal:
     """A refusal that says the whole of what it left behind.
 
     For a write tool's own refusal where it can say so: one raised before any
@@ -208,9 +215,13 @@ def a_refusal_saying_what_it_left(said: str,
     answered for. Not for a change request whose answer was lost - that one may
     have changed more, and `with_what_it_left` carries what it knows without
     saying it is all.
+
+    `left_behind` is said by every caller, `None` included: this refusal vouches
+    for the estate, and one that left something and said nothing of it would be
+    recorded as having left nothing.
     """
     return ChangeRefusal(kind=ChangeRefusalKind.LEFT_BEHIND_KNOWN, said=said,
-                         left_behind=left_behind)
+                         left_behind=left_behind, performed=False)
 
 
 def with_what_it_left(said: str, left_behind: UndoDescriptor | None) -> ChangeRefusal:
@@ -220,13 +231,14 @@ def with_what_it_left(said: str, left_behind: UndoDescriptor | None) -> ChangeRe
     A change request whose answer was lost after an earlier change landed has
     that change to report, and no more it can vouch for.
     """
-    return ChangeRefusal(kind=ChangeRefusalKind.UNACCOUNTED, said=said, left_behind=left_behind)
+    return ChangeRefusal(kind=ChangeRefusalKind.UNACCOUNTED, said=said, left_behind=left_behind,
+                         performed=False)
 
 
 def a_change_made_since(said: str,
-                        left_behind: UndoDescriptor | None = None,
+                        left_behind: UndoDescriptor | None,
                         *,
-                        performed: bool = False) -> ChangeRefusal:
+                        performed: bool) -> ChangeRefusal:
     """A refusal of a change somebody else made since the plan.
 
     For a write tool to refuse with *before writing anything*, when the estate
@@ -248,4 +260,5 @@ def a_lost_run(said: str) -> ChangeRefusal:
     refusal that says it left nothing - neither says the run was lost, and a
     walk told it was would stop where it should have reached a human.
     """
-    return ChangeRefusal(kind=ChangeRefusalKind.RUN_LOST, said=said)
+    return ChangeRefusal(kind=ChangeRefusalKind.RUN_LOST, said=said, left_behind=None,
+                         performed=False)

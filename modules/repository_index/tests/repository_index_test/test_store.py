@@ -213,7 +213,7 @@ def test_the_passage_nearest_a_query_comes_back_first(
 
     Scenario() \
         .given(_stored(store, [near, far])) \
-        .when(lambda: nearest(store, [1.0, 0.0, 0.0, 0.0], limit=2)) \
+        .when(lambda: nearest(store, [1.0, 0.0, 0.0, 0.0], limit=2, floor=None, source_paths="")) \
         .then(
             all_of(
                 _the_nearest_passage_reads(SOME_TEXT),
@@ -235,7 +235,7 @@ def test_no_more_passages_come_back_than_were_asked_for(
                 _a_point(ANOTHER_PATH, ANOTHER_TEXT, vector=[0.9, 0.1, 0.0, 0.0])
             ])
         ) \
-        .when(lambda: nearest(store, [1.0, 0.0, 0.0, 0.0], limit=1)) \
+        .when(lambda: nearest(store, [1.0, 0.0, 0.0, 0.0], limit=1, floor=None, source_paths="")) \
         .then(_at_most_this_many_came_back(1))
 
 
@@ -246,7 +246,7 @@ def test_a_store_that_has_never_been_written_to_finds_nothing(
     # Answered rather than raised. Before the first index there is nothing to
     # find, which is a fact about the index and not a failure of the store.
     Scenario() \
-        .when(lambda: nearest(store, [1.0, 0.0, 0.0, 0.0], limit=5)) \
+        .when(lambda: nearest(store, [1.0, 0.0, 0.0, 0.0], limit=5, floor=None, source_paths="")) \
         .then(_nothing_came_back())
 
 
@@ -270,7 +270,7 @@ def test_a_passage_outside_the_service_is_not_answered_even_when_it_is_the_neare
     Scenario() \
         .given(_stored(store, [indexed_wider, the_services_own])) \
         .when(lambda: nearest(store, [1.0, 0.0, 0.0, 0.0], limit=room_for_one,
-                              source_paths=the_service_lives_in)) \
+                              source_paths=the_service_lives_in, floor=None)) \
         .then(_the_nearest_passage_reads(SOME_TEXT))
 
 
@@ -287,7 +287,7 @@ def test_a_passage_further_off_than_the_floor_is_not_answered(
     Scenario() \
         .given(_stored(store, [near, far])) \
         .when(lambda: nearest(store, [1.0, 0.0, 0.0, 0.0], limit=2,
-                              floor=a_floor_only_the_near_one_clears)) \
+                              floor=a_floor_only_the_near_one_clears, source_paths="")) \
         .then(all_of(
             _the_nearest_passage_reads(SOME_TEXT),
             _at_most_this_many_came_back(1)

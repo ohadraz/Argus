@@ -153,7 +153,8 @@ class AttemptsOnRecord:
         is written, there being no change anybody can date."""
         with unit_of_work(self._connections) as work:
             taken_actions.advance(driver_of(work), incident_id, hypothesis_id=hypothesis_id,
-                                  to=ActionProgress.UNKNOWN, undo_descriptor=undo_descriptor)
+                                  to=ActionProgress.UNKNOWN,
+                                  undo_descriptor=undo_descriptor, performed_at=None)
 
     def owe_a_put_back(self, incident_id: str, hypothesis_id: str, because: str) -> None:
         """Records a refuted change as owed back, with what the wait found, and

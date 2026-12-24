@@ -1211,7 +1211,9 @@ def test_whether_a_platform_change_was_made_refused_by_the_port_comes_back_refus
     # the refusal crosses the wire of its own kind, which is what the walk
     # escalates on.
     a_platform = _a_platform()
-    getattr(a_platform, tool).side_effect = ChangeRefused(a_change_made_since(SOME_FINDING))
+    getattr(a_platform, tool).side_effect = ChangeRefused(
+        a_change_made_since(SOME_FINDING, left_behind=None, performed=False)
+    )
 
     Scenario() \
         .given(

@@ -508,12 +508,12 @@ def _a_revert_reaching(incident_id: str,
     with connect_from_env() as conn:
         hypotheses.record(conn, candidate)
         taken_actions.claim(conn, incident_id, hypothesis_id=candidate.id,
-                            action_type=REVERT_FEATURE_FLAG, subject=flag, at=at)
+                            action_type=REVERT_FEATURE_FLAG, subject=flag, at=at, planned=None)
         taken_actions.complete(conn, incident_id, hypothesis_id=candidate.id,
                                outcome=verdict,
                                undo_descriptor=FlagUndo(flag=flag, was_enabled=True),
                                left_behind_known=True,
-                               undone=undone)
+                               undone=undone, reconciliation_put_back=None, performed=True)
 
 
 def _argus_did(expected: list[WhatArgusDid]) -> Assertion[list[WhatArgusDid]]:

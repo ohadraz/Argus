@@ -664,7 +664,7 @@ def test_an_attempt_with_no_verdict_says_whether_one_is_still_coming(
                                               rank=1)
         taken_actions.claim(conn, incident_id, hypothesis_id=candidate,
                             action_type=DONT_CARE_ACTION, subject=DONT_CARE_SUBJECT,
-                            at=utc_now())
+                            at=utc_now(), planned=None)
         incidents.transition(conn, incident_id, status, at=utc_now())
 
     Scenario() \

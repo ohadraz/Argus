@@ -160,7 +160,7 @@ def _register_telemetry(mcp: TracedMCPServer,
                 *,
                 window_start: str,
                 window_end: str,
-                excluding_argus_s_own: bool = False) -> list[ChangeEvent]:
+                excluding_argus_s_own: bool) -> list[ChangeEvent]:
         return fetch_deploys(
             application,
             window_start=window_start,

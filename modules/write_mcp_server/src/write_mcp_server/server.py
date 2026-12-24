@@ -146,7 +146,7 @@ def build_server(endpoint: WriteMcpEndpoint,
         this is registration only."""
         return flag_state.plan_flag(flag, enabled=enabled, flags=flags)
 
-    @mcp.change()
+    @mcp.change(marked=False)
     def set_feature_flag(planned: Planned[FlagUndo], *, enabled: bool) -> FlagUndo:
         """Sets the planned feature flag on or off in the configured
         environment, where nobody has changed it since the plan.
@@ -171,7 +171,7 @@ def build_server(endpoint: WriteMcpEndpoint,
         is registration only."""
         return flag_state.set_flag(planned, enabled=enabled, flags=flags)
 
-    @mcp.change()
+    @mcp.change(marked=False)
     def restart_service(service: str) -> RestartedService:
         """Restarts a service and returns the start time of the process now
         serving it.
@@ -373,7 +373,7 @@ def build_server(endpoint: WriteMcpEndpoint,
         only."""
         return platform.pin_autoscaler(planned, _the_mark_of(ctx))
 
-    @mcp.change()
+    @mcp.change(marked=False)
     def discard_cache_entries(keys: list[str]) -> CacheEntriesDiscarded:
         """Removes the named entries from the service's cache and reports how
         many of them were there.
@@ -669,7 +669,7 @@ def build_server(endpoint: WriteMcpEndpoint,
         flag provider's port; this is registration only."""
         return flags.others_changed_since(flag, parse_iso(since))
 
-    @mcp.change()
+    @mcp.change(marked=False)
     def commit_to_new_branch(branch: str,
                              base_commit: str,
                              files: dict[str, str],
@@ -688,7 +688,7 @@ def build_server(endpoint: WriteMcpEndpoint,
         registration only."""
         return code.commit_to_new_branch(branch, base_commit, files, message)
 
-    @mcp.change()
+    @mcp.change(marked=False)
     def open_pull_request(head_branch: str,
                           base_branch: str,
                           title: str,

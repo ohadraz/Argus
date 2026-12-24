@@ -147,7 +147,7 @@ def test_every_question_is_put_to_prometheus_range_query_api() -> None:
             lambda: buckets_between(
                 some_window_start, some_window_end,
                 settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
-                get=_a_prometheus_answering({}, asked=asked))
+                get=_a_prometheus_answering({}, asked=asked), rule_series=None)
         ) \
         .then(
             _every_request_went_to(f"{SOME_BASE_URL}{RANGE_QUERY_PATH}", asked),
@@ -186,7 +186,7 @@ def test_a_minutes_samples_become_that_minutes_bucket() -> None:
             lambda: buckets_between(
                 some_minute, some_minute,
                 settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
-                get=prometheus)
+                get=prometheus, rule_series=None)
         ) \
         .then(
             the_answer_was([
@@ -232,7 +232,7 @@ def test_a_minute_missing_a_reading_every_bucket_needs_is_not_reported() -> None
             lambda: buckets_between(
                 some_minute, the_next_minute,
                 settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
-                get=_a_prometheus_answering(samples))
+                get=_a_prometheus_answering(samples), rule_series=None)
         ) \
         .then(
             _the_buckets_were_for([to_iso(some_minute)])
@@ -260,7 +260,7 @@ def test_a_series_a_service_does_not_expose_is_reported_as_absent() -> None:
             lambda: buckets_between(
                 some_minute, some_minute,
                 settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
-                get=prometheus)
+                get=prometheus, rule_series=None)
         ) \
         .then(
             _the_only_bucket_left_absent(not_exposed)
@@ -297,7 +297,7 @@ def test_a_minute_a_needed_reading_of_which_is_no_number_is_not_reported(field: 
             lambda: buckets_between(
                 some_minute, the_next_minute,
                 settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
-                get=_a_prometheus_answering(samples))
+                get=_a_prometheus_answering(samples), rule_series=None)
         ) \
         .then(
             _the_buckets_were_for([to_iso(some_minute)])
@@ -321,7 +321,7 @@ def test_a_reading_that_is_no_number_where_a_series_may_be_absent_is_absent() ->
             lambda: buckets_between(
                 some_minute, some_minute,
                 settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
-                get=prometheus)
+                get=prometheus, rule_series=None)
         ) \
         .then(
             _the_only_bucket_left_absent(["cache_hit_ratio"])
@@ -363,7 +363,7 @@ def test_the_window_is_asked_for_by_the_ends_of_its_minutes() -> None:
             lambda: buckets_between(
                 some_window_start, some_window_end,
                 settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
-                get=_a_prometheus_answering({}, asked=asked))
+                get=_a_prometheus_answering({}, asked=asked), rule_series=None)
         ) \
         .then(
             _every_request_asked_from(
@@ -388,7 +388,7 @@ def test_an_error_prometheus_reports_is_unavailability() -> None:
             attempting(lambda: buckets_between(
                 some_window_start, some_window_end,
                 settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
-                get=_a_prometheus_refusing_with(400, BAD_DATA, some_reason)))
+                get=_a_prometheus_refusing_with(400, BAD_DATA, some_reason), rule_series=None))
         ) \
         .then(
             all_of(
@@ -410,7 +410,7 @@ def test_a_prometheus_nobody_can_reach_is_unavailability() -> None:
             attempting(lambda: buckets_between(
                 some_window_start, some_window_end,
                 settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
-                get=_a_prometheus_nobody_can_reach()))
+                get=_a_prometheus_nobody_can_reach(), rule_series=None))
         ) \
         .then(
             an_error_was_raised(MetricsUnavailable)
@@ -430,7 +430,7 @@ def test_a_base_url_that_is_no_url_is_unavailability() -> None:
         ) \
         .when(
             attempting(lambda: buckets_between(some_window_start, some_window_end,
-                                               settings=settings))
+                                               settings=settings, rule_series=None))
         ) \
         .then(
             an_error_was_raised(MetricsUnavailable)
@@ -451,7 +451,7 @@ def test_an_answer_in_a_shape_this_cannot_read_is_unavailability(answered: dict[
             attempting(lambda: buckets_between(
                 some_window_start, some_window_end,
                 settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
-                get=_a_prometheus_answering_every_query(**answered)))
+                get=_a_prometheus_answering_every_query(**answered), rule_series=None))
         ) \
         .then(
             an_error_was_raised(MetricsUnavailable)
@@ -470,7 +470,7 @@ def test_an_answer_in_a_shape_this_cannot_read_is_said_with_the_type_of_what_fai
             attempting(lambda: buckets_between(
                 some_window_start, some_window_end,
                 settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
-                get=_a_prometheus_answering_every_query(json={STATUS: SUCCESS})))
+                get=_a_prometheus_answering_every_query(json={STATUS: SUCCESS}), rule_series=None))
         ) \
         .then(
             _it_said(

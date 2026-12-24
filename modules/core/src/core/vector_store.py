@@ -146,10 +146,10 @@ class VectorSearch(Protocol):
                 /,
                 *,
                 limit: int,
-                where: Sequence[Condition] = (),
-                floor: float | None = None) -> list[Hit]:
+                where: Sequence[Condition],
+                floor: float | None) -> list[Hit]:
         """At most `limit` points meeting every one of `where` and scoring at
-        least `floor`, nearest first.
+        least `floor`, nearest first. An empty `where` is every point.
 
         A store that holds nothing yet finds nothing, which is an answer rather
         than a failure. `floor` of `None` admits everything the ranking reaches -
@@ -167,7 +167,7 @@ class VectorSearch(Protocol):
 class VectorIndex(VectorSearch, Protocol):
     """The whole store, for a process that builds a corpus and walks no run."""
 
-    def ensure(self, *, width: int, indexed_field: str, matched_by_prefix: bool = False) -> None:
+    def ensure(self, *, width: int, indexed_field: str, matched_by_prefix: bool) -> None:
         """Makes the store ready to hold vectors `width` wide, with `indexed_field`
         indexed for the conditions every search narrows by.
 

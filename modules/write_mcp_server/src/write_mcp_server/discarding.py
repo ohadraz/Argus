@@ -114,7 +114,8 @@ def discard_cache_entries(keys: Sequence[str], store: CacheStore) -> CacheEntrie
         logger.warning("no cache entries named")
         raise EntriesNotDiscarded(a_refusal_saying_what_it_left(
             f"no cache entries were named to discard at [{store.endpoint}], "
-            f"so nothing was asked of it"
+            f"so nothing was asked of it",
+            left_behind=None
         ))
 
     try:
@@ -122,9 +123,10 @@ def discard_cache_entries(keys: Sequence[str], store: CacheStore) -> CacheEntrie
     except StoreNotReached as error:
         raise EntriesNotDiscarded(
             an_unreachable_platform(
-                CACHE,
-                f"could not discard {len(keys)} cache entries at "
-                f"[{store.endpoint}]: {error}"
+                platform=CACHE,
+                said=f"could not discard {len(keys)} cache entries at "
+                     f"[{store.endpoint}]: {error}",
+                undo_descriptor=None
             )
         ) from error
     except DiscardUnaccounted as error:

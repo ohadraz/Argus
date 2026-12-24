@@ -84,7 +84,8 @@ def _not_restarted(said: str, error: DeploymentPlatformError, *,
     after that point raise `ServiceNotRestarted` plainly and escalate, which is
     the honest report of a state Argus cannot describe.
     """
-    return ServiceNotRestarted(a_platform_refusal(said, error, asked_to_change=asked_to_change))
+    return ServiceNotRestarted(a_platform_refusal(said, error, asked_to_change=asked_to_change,
+                                                  left_behind=None))
 
 
 def restart_service(service: str,

@@ -59,7 +59,7 @@ def claim(
     subject: str | None,
     at: datetime,
     *,
-    planned: Planned[Any] | None = None
+    planned: Planned[Any] | None
 ) -> ClaimAnswer:
     """Takes the right to act on one candidate, and answers with the claim's id
     where it got it (spec §11.1, §13); `AlreadyClaimed` where an earlier
@@ -142,7 +142,8 @@ def claim(
     held candidate writes nothing, its plan included: the plan belongs to the
     claim that holds the candidate. Never into `undo_descriptor`, which says
     something of Argus's is out there and would send a withdrawal to put back a
-    change never made. `None` for a kind that plans nothing.
+    change never made. `None` for a kind that plans nothing, and for a claim
+    whose plan was refused.
 
     The realm the subject is a name in is the kind's platform
     (`ActionKind.platform`), written beside it: a flag and an application can be
@@ -222,13 +223,16 @@ def complete(
     outcome: Verdict,
     undo_descriptor: UndoDescriptor | None,
     *,
-    performed: bool = True,
+    performed: bool,
     left_behind_known: bool,
-    undone: Undone | None = None,
-    reconciliation_put_back: bool | None = None
+    undone: Undone | None,
+    reconciliation_put_back: bool | None
 ) -> None:
     """Records what came of an action already claimed (spec §11.1, §13), and
     whether it was performed at all.
+
+    Everything the attempt says of itself is required, `None` included: a row
+    that assumed any of it would be an account the attempt never gave.
 
     A `Verdict` going in, for the reason `claim` takes an `ActionType`: every
     caller is holding the verdict its own attempt just reached, so nothing is
@@ -253,12 +257,11 @@ def complete(
     And whether the descriptor is the whole of what the attempt left behind:
     what tells a refusal that asked for no change from one whose change
     request's answer was lost, which neither the verdict nor the progress
-    can. Required, so a caller that forgot it cannot claim to know the estate.
+    can.
 
     And what the attempt's own putting back did, where it put the change back
     after a refutation. `None` where it attempted none, which leaves the change
-    to the cleanup after the incident - the safe reading for a caller that
-    forgot to say.
+    to the cleanup after the incident.
 
     And whether that putting back left the reconciliation Argus suspended as
     Argus found it, as the write tier answered: a put-back with two halves is
@@ -303,7 +306,7 @@ def advance(
     to: ActionProgress,
     undo_descriptor: UndoDescriptor | None,
     *,
-    performed_at: datetime | None = None
+    performed_at: datetime | None
 ) -> None:
     """Moves a claim on to what has since been learnt about it, and leaves any
     row that already says more alone.
@@ -325,9 +328,11 @@ def advance(
 
     `performed_at` is when the walk recorded the change made, on the walk's own
     clock - what a resumed walk dates the action by (its `acted_at`) where the
-    walk that made it is gone. `None` for a resumed walk's answer that a dead
-    worker's change landed: it was not there when the change was made, and its
-    own clock now is no stand-in.
+    walk that made it is gone, or when the estate says it was made. `None` for
+    a resumed walk's answer that a dead worker's change landed at no moment the
+    estate gives - it was not there when the change was made, and its own clock
+    now is no stand-in - and for a claim moved to `unknown`, which has no change
+    anybody can date.
 
     Committing is the caller's, as `complete`'s is.
     """
@@ -417,7 +422,7 @@ def record_undone(conn: psycopg.Connection,
                   action_id: str,
                   undone: Undone,
                   *,
-                  reconciliation_put_back: bool | None = None) -> None:
+                  reconciliation_put_back: bool | None) -> None:
     """What the cleanup after an incident did with one change, on the change's
     own row.
 
@@ -526,11 +531,14 @@ def record(
 ) -> None:
     """One action, claimed and completed in a single step.
 
-    For a caller holding the whole story at once - which the walk does not: it
-    claims before acting precisely so that a crash in between is visible. Kept
-    because writing a finished action is a real thing to want, and expressing
-    it as the two halves at every call site would spread the ordering rule
-    across everything that writes one.
+    Called by the suites alone, which put a finished action on record to read it
+    back. The walk does not hold the whole story at once: it claims before
+    acting precisely so that a crash in between is visible. Kept because
+    expressing a finished action as the two halves at every call site would
+    spread the ordering rule across everything that writes one - and it keeps
+    defaults where `claim` and `complete` have none because no shipped code
+    calls it: a suite says what its case is about, and the ordinary action
+    stands for the rest.
 
     Raises `ValueError` where the claim writes nothing - the candidate already
     claimed, or another change open on the subject: a caller writing a

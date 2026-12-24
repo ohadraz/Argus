@@ -202,7 +202,7 @@ def _mitigating(state: IncidentState,
 def _put_back(action_id: str) -> None:
     """What a withdrawal's cleanup writes once it has put the change back."""
     with connect_from_env() as conn:
-        taken_actions.record_undone(conn, action_id, Undone.RESTORED)
+        taken_actions.record_undone(conn, action_id, Undone.RESTORED, reconciliation_put_back=None)
 
 
 def _nothing_is_taken() -> MagicMock:

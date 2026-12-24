@@ -136,8 +136,8 @@ def nearest(search: VectorSearch,
             vector: list[float],
             limit: int,
             *,
-            floor: float | None = None,
-            source_paths: str = "") -> list[Found]:
+            floor: float | None,
+            source_paths: str) -> list[Found]:
     """The passages nearest `vector` inside `source_paths` and no further off
     than `floor`, nearest first, at most `limit` of them.
 

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from functools import partial
-from typing import Any, Final, Literal
+from typing import Any, Final
 
 from core.models import AlarmClaim, Alert
 from core.replay import Replay
@@ -198,15 +198,17 @@ def nobody_can_say_whether_it_was_carried_out(attempt: AttemptFor,
     again. No verdict is written - there is no outcome, and a settled row
     would say the attempt ended in one - and nothing is announced, since
     nothing is known to have been done. A claim that cannot be moved on is
-    logged and the incident handed over all the same (`the_claim_is_told`).
+    logged and the incident handed over all the same
+    (`the_claim_is_told_nobody_can_say`).
 
     The claim keeps its plan's descriptor as what may be left behind, where
     the action had a plan: a suspension before its write may have landed, and
     the unwind's put-back reads the estate before it writes, so it puts back
     only what is Argus's. A restart or a discard has no plan, and keeps nothing.
     """
-    the_claim_is_told(attempt, ledger, ActionProgress.UNKNOWN,
-                      undo_descriptor=planned.descriptor if planned is not None else None)
+    the_claim_is_told_nobody_can_say(
+        attempt, ledger, undo_descriptor=planned.descriptor if planned is not None else None
+    )
 
     return HandedOver(course=Course.ATTEMPTED, detail=_A_CHANGE_LOST_AFTER_IT_WAS_ASKED_FOR)
 
@@ -493,29 +495,45 @@ class AttemptCollaborators:
     replay: Replay
 
 
-def the_claim_is_told(attempt: AttemptFor,
-                      ledger: AttemptLedger,
-                      to: Literal[ActionProgress.PERFORMED, ActionProgress.UNKNOWN],
-                      *,
-                      undo_descriptor: UndoDescriptor | None = None,
-                      performed_at: datetime | None = None) -> None:
-    """Moves the claim on to what a resumed attempt learnt of it, so the next
-    walk to find it reads the answer rather than asking again.
+def the_claim_is_told_made(attempt: AttemptFor,
+                           ledger: AttemptLedger,
+                           *,
+                           undo_descriptor: UndoDescriptor | None,
+                           performed_at: datetime | None) -> None:
+    """Moves the claim on to its change made, as a resumed attempt found it, so
+    the next walk to find it reads the answer rather than asking again.
 
-    Made is told with when the estate says it was made, and told outright -
-    `None` included - so a change the estate dates nowhere is never dated by
-    this attempt's clock. A write that fails is logged and the attempt goes on,
-    for `the_change_was_made`'s reason; all but a write refused for a lost run.
+    Told with when the estate says it was made, and told outright - `None`
+    included - so a change the estate dates nowhere is never dated by this
+    attempt's clock. A write that fails is logged and the attempt goes on, for
+    `the_change_was_made`'s reason; all but a write refused for a lost run.
     """
-    hypothesis = attempt.hypothesis
-
     try:
-        if to is ActionProgress.PERFORMED:
-            ledger.mark_performed(attempt.incident_id, hypothesis_id=hypothesis.id,
-                                  undo_descriptor=undo_descriptor, performed_at=performed_at)
-        else:
-            ledger.mark_unaccounted(attempt.incident_id, hypothesis_id=hypothesis.id,
-                                    undo_descriptor=undo_descriptor)
+        ledger.mark_performed(attempt.incident_id, hypothesis_id=attempt.hypothesis.id,
+                              undo_descriptor=undo_descriptor, performed_at=performed_at)
     except Exception:
-        logger.warning("a resumed claim could not be moved on", exc_info=True,
-                       extra={"incident_id": attempt.incident_id, "to": to})
+        _the_claim_could_not_be_moved_on(attempt, ActionProgress.PERFORMED)
+
+
+def the_claim_is_told_nobody_can_say(attempt: AttemptFor,
+                                     ledger: AttemptLedger,
+                                     *,
+                                     undo_descriptor: UndoDescriptor | None) -> None:
+    """Moves the claim on to nobody can say whether its change was made, with
+    what may have been left behind - `None` where nothing can have been, or
+    where nobody said - so the next walk to find it reads the answer rather than
+    asking again.
+
+    A write that fails is survived as `the_claim_is_told_made`'s is.
+    """
+    try:
+        ledger.mark_unaccounted(attempt.incident_id, hypothesis_id=attempt.hypothesis.id,
+                                undo_descriptor=undo_descriptor)
+    except Exception:
+        _the_claim_could_not_be_moved_on(attempt, ActionProgress.UNKNOWN)
+
+
+def _the_claim_could_not_be_moved_on(attempt: AttemptFor, to: ActionProgress) -> None:
+    """Logs the failure being handled as a claim that stayed where it was."""
+    logger.warning("a resumed claim could not be moved on", exc_info=True,
+                   extra={"incident_id": attempt.incident_id, "to": to})

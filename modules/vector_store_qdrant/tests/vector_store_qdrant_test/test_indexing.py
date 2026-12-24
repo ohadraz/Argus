@@ -62,7 +62,8 @@ def test_the_field_every_search_narrows_by_is_indexed_as_a_keyword(
     # was chosen, and without the index the narrowing is a scan - correct, and
     # slower with every point, which surfaces as a search that used to be quick.
     Scenario() \
-        .given(calling(lambda: store.ensure(width=SOME_WIDTH, indexed_field=SOME_FIELD))) \
+        .given(calling(lambda: store.ensure(width=SOME_WIDTH, indexed_field=SOME_FIELD,
+                                            matched_by_prefix=False))) \
         .when(lambda: client.get_collection(THE_COLLECTION)) \
         .then(_the_payload_field_indexed_is(SOME_FIELD))
 
@@ -121,7 +122,7 @@ def test_a_field_matched_exactly_keeps_the_index_it_has() -> None:
     Scenario() \
         .given(a_client := _a_client_onto_a_collection_indexing(INDEXED_FOR_EXACT_MATCHES)) \
         .when(lambda: QdrantIndex(a_client, DONT_CARE_COLLECTION).ensure(
-            width=SOME_WIDTH, indexed_field=SOME_FIELD
+            width=SOME_WIDTH, indexed_field=SOME_FIELD, matched_by_prefix=False
         )) \
         .then(_the_index_was_left_alone(a_client))
 
@@ -134,7 +135,7 @@ def _a_point(path: str, text: str) -> StoredVector:
 
 
 def _kept(store: QdrantIndex, *points: StoredVector) -> list[StoredVector]:
-    store.ensure(width=SOME_WIDTH, indexed_field=SOME_FIELD)
+    store.ensure(width=SOME_WIDTH, indexed_field=SOME_FIELD, matched_by_prefix=False)
     store.upsert(list(points))
 
     return list(points)

@@ -113,7 +113,7 @@ class PinRefused(ChangeRefused):
 
 def _refusing(said: str, error: DeploymentPlatformError, *,
               asked_to_change: bool,
-              left_behind: AutoscalerUndo | None = None) -> PinRefused:
+              left_behind: AutoscalerUndo | None) -> PinRefused:
     """This module's refusal, of the kind `a_platform_refusal` decides.
 
     `left_behind` is what the failure cost, where it cost anything. Where the
@@ -147,7 +147,7 @@ def plan_autoscaler_pin(application: str,
     except DeploymentPlatformError as error:
         raise _refusing(
             f"could not read [{application}]'s autoscaler: {error}", error,
-            asked_to_change=False
+            asked_to_change=False, left_behind=None
         ) from error
 
     the_floor_to_ask_for = _the_highest_floor_within(bounds)
@@ -168,7 +168,7 @@ def plan_autoscaler_pin(application: str,
     except DeploymentPlatformError as error:
         raise _refusing(
             f"could not read whether [{application}] syncs itself: {error}", error,
-            asked_to_change=False
+            asked_to_change=False, left_behind=None
         ) from error
 
     return Planned(
@@ -254,7 +254,7 @@ def _the_highest_floor_within(bounds: AutoscalerBounds) -> int:
 def _refusing_a_change(said: str, error: DeploymentPlatformError) -> PinRefused:
     """This module's refusal of a change it asked for, with nothing before it
     left behind."""
-    return _refusing(said, error, asked_to_change=True)
+    return _refusing(said, error, asked_to_change=True, left_behind=None)
 
 
 def whether_it_was_made(planned: Planned[AutoscalerUndo],
@@ -407,7 +407,7 @@ def _compared_with_the_plan(planned: Planned[AutoscalerUndo],
     except DeploymentPlatformError as error:
         raise _refusing(
             f"could not read what [{application}]'s autoscaler is now: {error}", error,
-            asked_to_change=False
+            asked_to_change=False, left_behind=None
         ) from error
 
     compared = _compared(descriptor, found, claim)

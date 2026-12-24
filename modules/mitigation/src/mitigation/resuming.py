@@ -44,7 +44,8 @@ from mitigation.attempt_steps import (
     nobody_can_say_whether_it_was_carried_out,
     taken,
     the_attempt_recorded,
-    the_claim_is_told,
+    the_claim_is_told_made,
+    the_claim_is_told_nobody_can_say,
     the_platform_found_unreachable,
     the_put_back_is_owed,
     what_the_wait_is_handed,
@@ -276,7 +277,7 @@ def _the_claim_resumed(attempt: AttemptFor,
             return the_attempt_recorded(attempt, result, None, resumption.ledger,
                                         resumption.publisher)
 
-        the_claim_is_told(attempt, resumption.ledger, ActionProgress.UNKNOWN)
+        the_claim_is_told_nobody_can_say(attempt, resumption.ledger, undo_descriptor=None)
 
         return _the_resumed_attempt_stops(_A_CHANGE_NOBODY_CAN_ACCOUNT_FOR)
 
@@ -292,8 +293,8 @@ def _the_claim_resumed(attempt: AttemptFor,
         )
 
         if isinstance(answer, NobodyCanSay):
-            the_claim_is_told(attempt, resumption.ledger, ActionProgress.UNKNOWN,
-                              undo_descriptor=answer.left_behind)
+            the_claim_is_told_nobody_can_say(attempt, resumption.ledger,
+                                             undo_descriptor=answer.left_behind)
 
             return _the_resumed_attempt_stops(_A_CHANGE_NOBODY_CAN_ACCOUNT_FOR)
 
@@ -320,8 +321,8 @@ def _the_found_made_carried_on(attempt: AttemptFor,
     nothing is on file, and watched as a change told as made is, from its
     claim: when the estate says it was made is when it was said, and can be a
     minute after the service acted."""
-    the_claim_is_told(attempt, resumption.ledger, ActionProgress.PERFORMED,
-                      undo_descriptor=made.descriptor, performed_at=made.made_at)
+    the_claim_is_told_made(attempt, resumption.ledger,
+                           undo_descriptor=made.descriptor, performed_at=made.made_at)
     acted_at = made.made_at if made.made_at is not None else claimed.claimed_at
     _announced_where_none_is_on_file(attempt, acted_at, resumption)
 
@@ -550,8 +551,8 @@ def _the_change_was_found_made(resumption: Resumption,
     no moment, since the refusal gives none and this attempt's clock would date
     it minutes after it happened - and announced where no line for the claim is
     on file, dated by the claim, the nearest moment the row has."""
-    the_claim_is_told(attempt, resumption.ledger, ActionProgress.PERFORMED,
-                      undo_descriptor=undo_descriptor, performed_at=None)
+    the_claim_is_told_made(attempt, resumption.ledger,
+                           undo_descriptor=undo_descriptor, performed_at=None)
     _announced_where_none_is_on_file(attempt, claimed.claimed_at, resumption)
 
 

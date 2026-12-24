@@ -47,7 +47,7 @@ class RunQueue(Protocol):
         ...
 
     def try_again_later(self, held: Run, wait: timedelta, /, *,
-                        though_withdrawn: bool = False) -> bool:
+                        though_withdrawn: bool) -> bool:
         """Puts the run back to be taken again after `wait`, where the claim
         still holds it - or at once where its incident is withdrawn, unless
         `though_withdrawn`."""
@@ -92,7 +92,7 @@ class _OnAConnection:
         return runs.fail(self._conn, held, reason)
 
     def try_again_later(self, held: Run, wait: timedelta, /, *,
-                        though_withdrawn: bool = False) -> bool:
+                        though_withdrawn: bool) -> bool:
         return runs.try_again_later(self._conn, held, wait, though_withdrawn=though_withdrawn)
 
     @contextmanager

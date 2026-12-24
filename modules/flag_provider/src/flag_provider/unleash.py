@@ -311,7 +311,8 @@ class Unleash:
             raise FlagWriteFailed(
                 f"could not set flag [{flag}] {flag_state_name(enabled=enabled)} at "
                 f"[{self._settings.base_url}{path}]: {error}",
-                known_not_applied=known_not_applied(_THE_WRITE, error)
+                known_not_applied=known_not_applied(_THE_WRITE, error),
+                left_behind=None
             ) from error
 
         undo = FlagUndo(

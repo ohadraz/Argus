@@ -32,6 +32,7 @@ from mitigation_test.framework.builders import receipts_nobody_reads
 
 RESTORE_CONFIGURATION_TOOL = "restore_deployment"
 RESTORE_ACCELERATOR_PIN_TOOL = "restore_accelerator_pin"
+PLAN_FLAG_TOOL = "plan_flag"
 OTHERS_CHANGED_FLAG_TOOL = "was_flag_changed_by_others_since"
 
 SOME_APPLICATION = "io-shop"
@@ -124,9 +125,10 @@ def test_an_undo_puts_a_pin_to_a_card_back_over_the_write_tier() -> None:
 @pytest.mark.unit
 def test_an_undo_asks_the_write_tier_whether_anybody_else_changed_a_flag() -> None:
     # Asked before a flag is put back, and asked of the tier holding the
-    # provider's history - the read tier has no such tool. The tier answering
-    # that nobody can say is what keeps this case to that one question: the
-    # flag is then left as it is, and nothing is written.
+    # provider's history - the read tier has no such tool. After its plan is
+    # read, so that a change made while it was being read is one the question
+    # sees. The tier answering that nobody can say is what keeps this case to
+    # those two: the flag is then left as it is, and nothing is written.
     Scenario() \
         .given(
             write := _a_session_answering(None)
@@ -137,7 +139,7 @@ def test_an_undo_asks_the_write_tier_whether_anybody_else_changed_a_flag() -> No
             ))
         ) \
         .then(
-            _the_write_tier_was_asked_for(OTHERS_CHANGED_FLAG_TOOL)
+            _the_write_tier_was_asked_for(PLAN_FLAG_TOOL, OTHERS_CHANGED_FLAG_TOOL)
         )
 
 

@@ -129,7 +129,7 @@ class ScaleRefused(ChangeRefused):
 
 def _refusing(said: str, error: DeploymentPlatformError, *,
               asked_to_change: bool,
-              left_behind: ReplicaUndo | None = None) -> ScaleRefused:
+              left_behind: ReplicaUndo | None) -> ScaleRefused:
     """This module's refusal, of the kind `a_platform_refusal` decides.
 
     `left_behind` is what the failure cost, where it cost anything. This is the
@@ -166,7 +166,7 @@ def plan_scale_out(application: str, platform: ArgoCdServer) -> Planned[ReplicaU
     except DeploymentPlatformError as error:
         raise _refusing(
             f"could not read what [{application}] is running: {error}", error,
-            asked_to_change=False
+            asked_to_change=False, left_behind=None
         ) from error
 
     _refuse_where_it_is_as_large_as_it_may_be(application, running)
@@ -176,7 +176,7 @@ def plan_scale_out(application: str, platform: ArgoCdServer) -> Planned[ReplicaU
     except DeploymentPlatformError as error:
         raise _refusing(
             f"could not read whether [{application}] syncs itself: {error}", error,
-            asked_to_change=False
+            asked_to_change=False, left_behind=None
         ) from error
 
     return Planned(
@@ -295,7 +295,7 @@ def _refuse_where_it_is_as_large_as_it_may_be(application: str, running: int) ->
 def _refusing_a_change(said: str, error: DeploymentPlatformError) -> ScaleRefused:
     """This module's refusal of a change it asked for, with nothing before it
     left behind."""
-    return _refusing(said, error, asked_to_change=True)
+    return _refusing(said, error, asked_to_change=True, left_behind=None)
 
 
 def whether_it_was_made(planned: Planned[ReplicaUndo],
@@ -462,7 +462,8 @@ def _compared_with_the_plan(planned: Planned[ReplicaUndo],
         raise ScaleRefused(a_refusal_saying_what_it_left(
             f"the scale-out of [{application}] asks for [{asked_for}] replicas from "
             f"[{descriptor.was_replicas}], which is not twice that within the "
-            f"[{THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR}] Argus may ask for"
+            f"[{THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR}] Argus may ask for",
+            left_behind=None
         ))
 
     try:
@@ -470,7 +471,7 @@ def _compared_with_the_plan(planned: Planned[ReplicaUndo],
     except DeploymentPlatformError as error:
         raise _refusing(
             f"could not read what [{application}] is now: {error}", error,
-            asked_to_change=False
+            asked_to_change=False, left_behind=None
         ) from error
 
     compared = _compared(descriptor, asked_for, found, claim)

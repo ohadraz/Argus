@@ -272,10 +272,10 @@ def _a_flag_change_made_in(conn: psycopg.Connection, incident_id: str, flag: str
                            supporting_evidence=[], subject=flag)
     hypotheses.record(conn, candidate)
     taken_actions.claim(conn, incident_id, hypothesis_id=candidate.id,
-                        action_type=REVERT_FEATURE_FLAG, subject=flag, at=utc_now())
+                        action_type=REVERT_FEATURE_FLAG, subject=flag, at=utc_now(), planned=None)
     taken_actions.advance(conn, incident_id, hypothesis_id=candidate.id,
                           to=ActionProgress.PERFORMED,
-                          undo_descriptor=FlagUndo(flag=flag, was_enabled=True))
+                          undo_descriptor=FlagUndo(flag=flag, was_enabled=True), performed_at=None)
 
 
 def _a_later_claim_on(flag: str, *, is_refused_for: str | None) -> Assertion[bool]:
@@ -294,7 +294,7 @@ def _a_later_claim_on(flag: str, *, is_refused_for: str | None) -> Assertion[boo
             answered = taken_actions.claim(conn, a_later_incident,
                                            hypothesis_id=candidate.id,
                                            action_type=REVERT_FEATURE_FLAG, subject=flag,
-                                           at=utc_now())
+                                           at=utc_now(), planned=None)
 
         found = (isinstance(answered, Claimed) if is_refused_for is NOBODY
                  else answered == SubjectOpen(open_in=is_refused_for))

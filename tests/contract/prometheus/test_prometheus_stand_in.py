@@ -115,11 +115,12 @@ def test_a_window_prometheus_watched_reads_as_the_stand_in_reads_it(
     # Prometheus would leave empty, and that the figures which hold still are
     # the same figures.
     Scenario() \
-        .when(lambda: buckets_between(*_the_last_few_minutes(), _settings_for(THE_REAL_ONE))) \
+        .when(lambda: buckets_between(*_the_last_few_minutes(), _settings_for(THE_REAL_ONE),
+                                      rule_series=None)) \
         .then(all_of(
             _some_minute_came_back(),
             _it_reads_as(at_the_stand_in := buckets_between(
-                *_the_last_few_minutes(), _settings_for(THE_STAND_IN)
+                *_the_last_few_minutes(), _settings_for(THE_STAND_IN), rule_series=None
             )),
             _its_still_figures_are_the_stand_ins(at_the_stand_in)
         ))

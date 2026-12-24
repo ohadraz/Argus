@@ -1727,7 +1727,9 @@ def test_a_plan_whose_platform_was_not_there_narrows_the_walk_as_a_write_s_did()
             the_platform_was_not_answering := _a_collaborator_raising(
                 RollbackPlanner,
                 ChangeRefused(
-                    an_unreachable_platform(DEPLOYMENT_PLATFORM, THE_PLATFORM_DID_NOT_ANSWER)
+                    an_unreachable_platform(platform=DEPLOYMENT_PLATFORM,
+                                            said=THE_PLATFORM_DID_NOT_ANSWER,
+                                            undo_descriptor=None)
                 )
             )
         ) \
@@ -2328,7 +2330,9 @@ def _a_roller_that_cannot_reach_the_platform(failure: str) -> MagicMock:
     written out here, so this stays true if how those words are said changes.
     """
     roll_back: MagicMock = create_autospec(DeploymentRoller, instance=True)
-    roll_back.side_effect = ChangeRefused(an_unreachable_platform(DEPLOYMENT_PLATFORM, failure))
+    roll_back.side_effect = ChangeRefused(an_unreachable_platform(
+        platform=DEPLOYMENT_PLATFORM, said=failure, undo_descriptor=None
+    ))
 
     return roll_back
 
@@ -2349,7 +2353,9 @@ def _a_roller_that_cannot(failure: str) -> MagicMock:
 def _a_pinner_that_cannot_reach_the_platform(failure: str) -> MagicMock:
     """The pin's version of `_a_roller_that_cannot_reach_the_platform`."""
     pin: MagicMock = create_autospec(AutoscalerPinner, instance=True)
-    pin.side_effect = ChangeRefused(an_unreachable_platform(DEPLOYMENT_PLATFORM, failure))
+    pin.side_effect = ChangeRefused(an_unreachable_platform(
+        platform=DEPLOYMENT_PLATFORM, said=failure, undo_descriptor=None
+    ))
 
     return pin
 
@@ -3504,9 +3510,9 @@ def test_a_claim_s_change_made_since_is_answered_as_the_live_write_s_refusal_is(
 @pytest.mark.parametrize("a_refusal", [
     pytest.param(lambda: ChangeRefused(with_what_it_left(SOME_READ_NOBODY_COULD_ANSWER, None)),
                  id="refused"),
-    pytest.param(lambda: ChangeRefused(an_unreachable_platform(DEPLOYMENT_PLATFORM,
-                                                               SOME_READ_NOBODY_COULD_ANSWER)),
-                 id="platform-unreachable"),
+    pytest.param(lambda: ChangeRefused(an_unreachable_platform(
+        platform=DEPLOYMENT_PLATFORM, said=SOME_READ_NOBODY_COULD_ANSWER, undo_descriptor=None
+    )), id="platform-unreachable"),
     pytest.param(lambda: RuntimeError(SOME_READ_NOBODY_COULD_ANSWER), id="unexpected")
 ])
 def test_a_read_that_could_not_say_whether_a_claim_s_change_was_made_says_nobody_can(
@@ -3533,7 +3539,7 @@ def test_a_read_that_could_not_say_whether_a_claim_s_change_was_made_says_nobody
             )
         ) \
         .then(all_of(
-            _it_answered(NobodyCanSay(because=str(refused))),
+            _it_answered(NobodyCanSay(because=str(refused), left_behind=None)),
             _no_change_was_told(happened)
         ))
 

@@ -12,7 +12,9 @@ everything that needs the driver to say it.
 
 from postgres.atomicity import Atomic, atomic
 from postgres.db import (
+    CheckpointPool,
     Connections,
+    Pool,
     at_one_moment,
     connect,
     connect_from_env,
@@ -37,8 +39,10 @@ from postgres.store import StoreError, StoreUnavailable, UnitOfWork
 
 __all__ = [
     "Atomic",
+    "CheckpointPool",
     "Connections",
     "DatabaseSettings",
+    "Pool",
     "ProcessRole",
     "RunState",
     "SchemaNotApplied",

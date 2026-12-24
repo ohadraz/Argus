@@ -147,6 +147,7 @@ from mitigation_test.framework.builders import (
     ACTION_TIME,
     a_capacity_restorer_nobody_calls,
     a_discard_removing,
+    a_flag_planner,
     a_plan_of,
     a_restorer_nobody_calls,
     an_action_restarting,
@@ -1130,7 +1131,8 @@ def test_a_change_made_since_the_plan_reaches_whoever_took_the_action_as_the_tie
     # by the refusal's kind - so a kind that caught it, or wrapped it, would
     # have Argus act on the next candidate beside a person already acting.
     dont_care_finding = "the count is [5], and the plan found [3]"
-    changed_since = ChangeRefused(a_change_made_since(dont_care_finding))
+    changed_since = ChangeRefused(a_change_made_since(dont_care_finding,
+                                                      left_behind=None, performed=False))
 
     Scenario() \
         .given(
@@ -3490,7 +3492,8 @@ AN_ANSWER_NOBODY_COULD_READ = "the platform's answer could not be read"
 # there.
 EVERY_REFUSAL_OF_A_READ = [
     pytest.param(lambda: ChangeRefused(
-        a_change_made_since(SOMEBODY_CHANGED_IT_SINCE_THE_PLAN, None)
+        a_change_made_since(SOMEBODY_CHANGED_IT_SINCE_THE_PLAN, left_behind=None,
+                            performed=False)
     ), id="changed-since"),
     pytest.param(lambda: ChangeRefused(with_what_it_left(AN_ANSWER_NOBODY_COULD_READ, None)),
                  id="nobody-can-say")
@@ -3581,16 +3584,18 @@ def test_a_read_refused_reaches_whoever_asked_whether_it_was_made_as_the_tier_ra
 # ---- receipts (spec §4 principle 6) ----
 
 # What each kind's put-back asks of the write tier, as its receipts are filed:
-# a flag asks whether anybody changed it since before it is set back, and every
-# other kind's restore asks and writes in one call of its own.
+# a flag's plan is read, then whether anybody changed it since is asked, then it
+# is set back; every other kind's restore asks and writes in one call of its own.
 THE_CALLS_EACH_PUT_BACK_MAKES = {
     "restore_deployment": [RESTORE_DEPLOYMENT_TOOL],
     "restore_capacity": [RESTORE_REPLICA_COUNT_TOOL],
     "restore_autoscaling": [RESTORE_AUTOSCALER_FLOOR_TOOL],
     "restore_accelerator_pin": [RESTORE_ACCELERATOR_PIN_TOOL],
-    "set_state": [FLAG_CHANGED_BY_OTHERS_TOOL, PLAN_FLAG_TOOL, SET_FEATURE_FLAG_TOOL]
+    "set_state": [PLAN_FLAG_TOOL, FLAG_CHANGED_BY_OTHERS_TOOL, SET_FEATURE_FLAG_TOOL]
 }
 SOME_INCIDENT_ID = "6c0e8f3a-2d41-4b7e-9a15-8f3c2d7e1b60"
+# What stopped the write tier planning a flag, in the failure's own words.
+WHY_THE_PLAN_FAILED = "the write tier is down"
 
 
 @pytest.mark.unit
@@ -3658,12 +3663,12 @@ def test_a_rollout_waited_on_for_an_incident_leaves_a_receipt_for_each_read() ->
 
 @pytest.mark.unit
 def test_a_flag_the_plan_finds_already_back_is_put_back_with_nothing_written() -> None:
-    # A put-back whose answer was lost, asked again. The undo has just found
-    # nobody but Argus has changed the flag since Argus set it, so a flag the
-    # plan finds already in the state asked for is Argus's own put-back having
-    # landed: put back, as asked, and writing it a second time is a write
-    # nothing asked for. Refused as spent, it would report a change that is
-    # back where Argus found it as one nobody can account for.
+    # A put-back whose answer was lost, asked again. Nobody but Argus has changed
+    # the flag since Argus set it, so a flag the plan found already in the state
+    # asked for is Argus's own put-back having landed: put back, as asked, and
+    # writing it a second time is a write nothing asked for. Refused as spent, it
+    # would report a change that is back where Argus found it as one nobody can
+    # account for.
     set_state = _a_flag_setter()
 
     Scenario() \
@@ -3677,6 +3682,63 @@ def test_a_flag_the_plan_finds_already_back_is_put_back_with_nothing_written() -
         .then(all_of(
             _it_reports(Undone.RESTORED),
             _nothing_was_written(set_state)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("a_planner", [
+    pytest.param(lambda: _a_flag_plan_refused_as_already_as_asked(), id="switched-back"),
+    pytest.param(a_flag_planner, id="switched-back-and-over-again"),
+    pytest.param(lambda: _a_flag_plan_that_failed(), id="and-the-plan-failed")
+])
+def test_a_flag_somebody_changed_while_its_plan_was_being_read_is_left_as_found(
+    a_planner: Callable[[], FlagPlanner]
+) -> None:
+    # The write refuses a change made since the plan was read, so one made
+    # before it has to be seen by the question - which therefore comes after
+    # the plan. Asked first, it would miss this one: a flag somebody switched
+    # back would be reported as put back by Argus, one they then switched over
+    # again would be written over, and one whose plan failed would be escalated
+    # as a change of Argus's nobody can account for.
+    set_state = _a_flag_setter()
+
+    Scenario() \
+        .given(
+            descriptor := an_undo_descriptor_for(SOME_FLAG, was_enabled=True),
+            the_flag := _AFlagChangedWhileItIsPlanned(a_planner())
+        ) \
+        .when(
+            lambda: RevertFeatureFlagKind().undo(descriptor, the_way_back(
+                plan_flag=the_flag.plan, changed_from_outside=the_flag.changed_from_outside,
+                set_state=set_state))
+        ) \
+        .then(all_of(
+            _it_reports(Undone.LEFT_AS_FOUND),
+            _nothing_was_written(set_state),
+            _it_says_exactly("was left as found: it has been changed from outside since "
+                             "Argus set it")
+        ))
+
+
+@pytest.mark.unit
+def test_a_flag_whose_plan_failed_is_not_put_back_and_says_why() -> None:
+    # The tier writes a flag only from a plan, so with none there is nothing to
+    # write - and nobody else having changed the flag, the change left standing
+    # is Argus's, in the words of what stopped the plan.
+    set_state = _a_flag_setter()
+
+    Scenario() \
+        .given(
+            descriptor := an_undo_descriptor_for(SOME_FLAG, was_enabled=True)
+        ) \
+        .when(
+            lambda: RevertFeatureFlagKind().undo(descriptor, the_way_back(
+                plan_flag=_a_flag_plan_that_failed(), set_state=set_state))
+        ) \
+        .then(all_of(
+            _it_reports(Undone.NOT_ESTABLISHED),
+            _nothing_was_written(set_state),
+            _it_says_exactly(f"could not be put back ON: {WHY_THE_PLAN_FAILED}")
         ))
 
 
@@ -3727,7 +3789,7 @@ def test_a_flag_history_that_could_not_be_read_is_logged(
     pytest.param(lambda: the_way_back(plan_flag=_a_flag_plan_refused_as_already_as_asked()),
                  [FLAG_CHANGED_BY_OTHERS_TOOL], id="plan-refused-as-spent"),
     pytest.param(lambda: the_way_back(changed_from_outside=_a_flag_history_nobody_can_read()),
-                 [], id="history-unread")
+                 [PLAN_FLAG_TOOL], id="history-unread")
 ])
 def test_a_flag_s_call_that_raised_leaves_no_receipt(
     the_way_back_handed: Callable[[], PuttingBack], tools: list[str]
@@ -3755,6 +3817,29 @@ def _a_flag_plan_refused_as_already_as_asked() -> MagicMock:
     return _a_collaborator_raising(FlagPlanner, ChangeRefused(
         an_exhausted_action(f"flag [{SOME_FLAG}] is already ON")
     ))
+
+
+def _a_flag_plan_that_failed() -> MagicMock:
+    """The write tier answering neither with a plan nor with a refusal."""
+    return _a_collaborator_raising(FlagPlanner, ConnectionError(WHY_THE_PLAN_FAILED))
+
+
+class _AFlagChangedWhileItIsPlanned:
+    """A flag somebody changes while the write tier reads it to plan from: the
+    provider's history holds nothing of theirs until the plan is asked for, and
+    their change from then on."""
+
+    def __init__(self, planner: FlagPlanner) -> None:
+        self._planner = planner
+        self._changed = False
+
+    def plan(self, flag: str, /, *, enabled: bool) -> Planned[FlagUndo]:
+        self._changed = True
+
+        return self._planner(flag, enabled=enabled)
+
+    def changed_from_outside(self, dont_care_flag: str, dont_care_since: datetime, /) -> bool:
+        return self._changed
 
 
 def _a_flag_history_nobody_can_read() -> ChangedFromOutside:

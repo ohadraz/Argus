@@ -86,9 +86,9 @@ def _prometheus(state: MetricsState, *, unreachable: bool = False) -> MetricsSou
 
     def source(started_at: datetime,
                ended_at: datetime,
-               rule_series: RuleSeries | None = None) -> list[MetricBucket]:
+               rule_series: RuleSeries | None) -> list[MetricBucket]:
         return buckets_between(started_at, ended_at, prometheus_settings(), world.get,
-                               rule_series)
+                               rule_series=rule_series)
 
     return source
 
@@ -126,7 +126,7 @@ def test_the_minutes_of_a_window_are_those_the_source_holds_in_it_in_order(
     # would be caught.
     Scenario() \
         .given(source := stand_up(_a_source_holding(2, 0, 1))) \
-        .when(lambda: source(MINUTES[0], MINUTES[2] + PART_OF_A_MINUTE)) \
+        .when(lambda: source(MINUTES[0], MINUTES[2] + PART_OF_A_MINUTE, rule_series=None)) \
         .then(the_answer_was([_a_minute(0), _a_minute(1), _a_minute(2)]))
 
 
@@ -144,7 +144,7 @@ def test_a_window_runs_from_the_first_minute_begun_in_it_to_the_one_it_ends_in(
     # falls in is, finished or not.
     Scenario() \
         .given(source := stand_up(_a_source_holding(0, 1, 2, 3, 4))) \
-        .when(lambda: source(started_at, ended_at)) \
+        .when(lambda: source(started_at, ended_at, rule_series=None)) \
         .then(the_answer_was([_a_minute(at) for at in minutes]))
 
 
@@ -153,7 +153,7 @@ def test_a_window_runs_from_the_first_minute_begun_in_it_to_the_one_it_ends_in(
 def test_a_window_nobody_heard_from_is_empty(stand_up: _StandsUp) -> None:
     Scenario() \
         .given(source := stand_up(_a_source_holding(0, 1))) \
-        .when(lambda: source(MINUTES[3], MINUTES[4])) \
+        .when(lambda: source(MINUTES[3], MINUTES[4], rule_series=None)) \
         .then(the_answer_was([]))
 
 
@@ -171,7 +171,7 @@ def test_a_window_with_no_whole_minute_in_it_is_empty(
     # in, so none is in it - an answer, not a source that could not give one.
     Scenario() \
         .given(source := stand_up(_a_source_holding(0, 1, 2))) \
-        .when(lambda: source(started_at, ended_at)) \
+        .when(lambda: source(started_at, ended_at, rule_series=None)) \
         .then(the_answer_was([]))
 
 
@@ -180,7 +180,7 @@ def test_a_window_with_no_whole_minute_in_it_is_empty(
 def test_a_source_nothing_reaches_is_unavailable_rather_than_empty(stand_up: _StandsUp) -> None:
     Scenario() \
         .given(source := stand_up(_a_source_holding(0, 1), unreachable=True)) \
-        .when(attempting(lambda: source(MINUTES[0], MINUTES[1]))) \
+        .when(attempting(lambda: source(MINUTES[0], MINUTES[1], rule_series=None))) \
         .then(an_error_was_raised(MetricsUnavailable))
 
 

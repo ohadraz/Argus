@@ -218,7 +218,7 @@ def try_again_later(conn: psycopg.Connection,
                     held: Run,
                     wait: timedelta,
                     *,
-                    though_withdrawn: bool = False) -> bool:
+                    though_withdrawn: bool) -> bool:
     """Requeues a run to be taken again once `wait` is over, counted as one
     more try, and answers whether this claim still held it to requeue.
 

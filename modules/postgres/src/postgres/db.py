@@ -42,6 +42,11 @@ from postgres.store import TranslatingPool, UnitOfWork, translated
 # single connection.
 type Connections = Callable[[], AbstractContextManager[UnitOfWork]]
 
+# What the two openers below hand back, by name: a root that opens one can say
+# what it holds without naming the driver.
+type Pool = ConnectionPool
+type CheckpointPool = ConnectionPool[psycopg.Connection[DictRow]]
+
 # One connection is the resting state - a worker between runs, a web process
 # nobody is asking anything of - and the ceiling is what a single walk holds at
 # once: the run's own connection, the repository call inside a node, and the
@@ -66,7 +71,7 @@ _CHECKPOINT_CONNECTIONS: Final[Mapping[str, Any]] = {
 def open_pool(settings: DatabaseSettings,
               *,
               holding: Holding | None,
-              connection: Mapping[str, Any] | None = None) -> ConnectionPool:
+              connection: Mapping[str, Any] | None = None) -> Pool:
     """A pool, open and ready, for a process that will own it.
 
     Returned open rather than left to the caller, so that a process holding one
@@ -117,7 +122,7 @@ def open_checkpoint_pool(
     settings: DatabaseSettings,
     *,
     holding: Holding
-) -> ConnectionPool[psycopg.Connection[DictRow]]:
+) -> CheckpointPool:
     """A pool for a walk's checkpointer, open and ready, as `open_pool` opens
     one.
 
@@ -129,7 +134,7 @@ def open_checkpoint_pool(
     """
     opened = open_pool(settings, holding=holding, connection=_CHECKPOINT_CONNECTIONS)
 
-    return cast(ConnectionPool[psycopg.Connection[DictRow]], opened)
+    return cast(CheckpointPool, opened)
 
 
 def translating(connect: Callable[[], AbstractContextManager[psycopg.Connection]]) -> Connections:

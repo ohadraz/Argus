@@ -536,7 +536,8 @@ def test_a_run_requeued_while_held_for_a_change_is_not_taken_again_until_the_cha
                 calling(lambda: the_change.enter_context(runs.hold_for_a_change(
                     the_tiers_conn, Fence(run_id=held.id, epoch=held.epoch)
                 ))),
-                calling(lambda: runs.try_again_later(conn, held, A_WAIT_ALREADY_OVER)),
+                calling(lambda: runs.try_again_later(conn, held, A_WAIT_ALREADY_OVER,
+                                                     though_withdrawn=False)),
                 calling(conn.commit),
                 calling(the_change.close if change == "done" else lambda: None)
             ) \
@@ -660,7 +661,8 @@ def test_a_second_change_for_a_run_held_for_one_is_refused_within_its_lock_timeo
     lambda conn, held: runs.renew(conn, held, A_GENEROUS_LEASE),
     lambda conn, held: runs.finish(conn, held),
     lambda conn, held: runs.fail(conn, held, DONT_CARE_REASON),
-    lambda conn, held: runs.try_again_later(conn, held, A_WAIT_NOTHING_OUTLASTS)
+    lambda conn, held: runs.try_again_later(conn, held, A_WAIT_NOTHING_OUTLASTS,
+                                            though_withdrawn=False)
 ], ids=["renew", "finish", "fail", "try_again_later"])
 def test_a_run_held_for_a_change_is_renewed_or_settled_by_its_claim_without_waiting(
     asking: Callable[[psycopg.Connection, Run], bool]
@@ -794,7 +796,8 @@ def test_a_run_requeued_by_the_claim_holding_it_waits_unheld_and_says_so() -> No
                 held := _a_claimed_run_for(conn, dont_care_alert)
             ) \
             .when(
-                lambda: runs.try_again_later(conn, held, A_WAIT_NOTHING_OUTLASTS)
+                lambda: runs.try_again_later(conn, held, A_WAIT_NOTHING_OUTLASTS,
+                                             though_withdrawn=False)
             ) \
             .then(all_of(
                 _it_says_the_run_was_requeued(expected=True),
@@ -812,7 +815,8 @@ def test_a_run_requeued_is_not_taken_before_its_wait_is_over() -> None:
         Scenario() \
             .given(
                 held := _a_claimed_run_for(conn, dont_care_alert),
-                calling(lambda: runs.try_again_later(conn, held, A_WAIT_NOTHING_OUTLASTS)),
+                calling(lambda: runs.try_again_later(conn, held, A_WAIT_NOTHING_OUTLASTS,
+                                                     though_withdrawn=False)),
                 calling(conn.commit)
             ) \
             .when(
@@ -835,7 +839,8 @@ def test_a_run_requeued_is_taken_again_once_its_wait_is_over() -> None:
         Scenario() \
             .given(
                 held := _a_claimed_run_for(conn, dont_care_alert),
-                calling(lambda: runs.try_again_later(conn, held, A_WAIT_ALREADY_OVER)),
+                calling(lambda: runs.try_again_later(conn, held, A_WAIT_ALREADY_OVER,
+                                                     though_withdrawn=False)),
                 calling(conn.commit)
             ) \
             .when(
@@ -864,7 +869,8 @@ def test_a_run_waiting_to_be_tried_again_is_taken_at_once_only_once_its_incident
         Scenario() \
             .given(
                 held := _a_claimed_run_for(conn, dont_care_alert),
-                calling(lambda: runs.try_again_later(conn, held, A_WAIT_NOTHING_OUTLASTS)),
+                calling(lambda: runs.try_again_later(conn, held, A_WAIT_NOTHING_OUTLASTS,
+                                                     though_withdrawn=False)),
                 calling(conn.commit),
                 calling(lambda: incidents.withdraw(conn, held.incident_id, at=utc_now())
                         if ended == "withdrawn"
@@ -913,7 +919,8 @@ def test_a_run_waiting_to_be_tried_again_holds_up_no_run_behind_it() -> None:
         Scenario() \
             .given(
                 held := _a_claimed_run_for(conn, dont_care_alert),
-                calling(lambda: runs.try_again_later(conn, held, A_WAIT_NOTHING_OUTLASTS)),
+                calling(lambda: runs.try_again_later(conn, held, A_WAIT_NOTHING_OUTLASTS,
+                                                     though_withdrawn=False)),
                 calling(conn.commit),
                 the_next_incident_id := _an_enqueued_run_for(conn, dont_care_alert)
             ) \
@@ -942,7 +949,8 @@ def test_a_run_taken_back_is_not_requeued_by_the_claim_it_replaced() -> None:
                                              A_GENEROUS_LEASE)
             ) \
             .when(
-                lambda: runs.try_again_later(conn, the_lost_claim, A_WAIT_ALREADY_OVER)
+                lambda: runs.try_again_later(conn, the_lost_claim, A_WAIT_ALREADY_OVER,
+                                             though_withdrawn=False)
             ) \
             .then(all_of(
                 _it_says_the_run_was_requeued(expected=False),
@@ -958,7 +966,8 @@ def test_requeueing_a_run_leaves_committing_it_to_the_caller() -> None:
         Scenario() \
             .given(
                 held := _a_claimed_run_for(conn, dont_care_alert),
-                calling(lambda: runs.try_again_later(conn, held, A_WAIT_ALREADY_OVER)),
+                calling(lambda: runs.try_again_later(conn, held, A_WAIT_ALREADY_OVER,
+                                                     though_withdrawn=False)),
                 calling(conn.rollback)
             ) \
             .when(

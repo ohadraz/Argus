@@ -204,7 +204,7 @@ class NobodyCanSay:
     """
 
     because: str
-    left_behind: UndoDescriptor | None = None
+    left_behind: UndoDescriptor | None
 
 
 @dataclass(frozen=True, kw_only=True)

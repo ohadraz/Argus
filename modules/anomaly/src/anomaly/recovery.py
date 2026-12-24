@@ -164,7 +164,7 @@ def minutes_a_recovery_must_hold(buckets: Sequence[MetricBucket],
 
 def find_recovery(buckets: Sequence[MetricBucket],
                   thresholds: AnomalyThresholds,
-                  since: str | None = None) -> str | None:
+                  since: str | None) -> str | None:
     """The `bucket_id` of the minute the incident ended, or `None` when the
     window ends with the service still in it (spec §16).
 
@@ -226,8 +226,8 @@ def find_recovery(buckets: Sequence[MetricBucket],
     the clear stretch a recovery is itself accruing happens once, so it cannot
     inflate the number it is being judged against.
 
-    `since` is the incident's onset, where the caller holds it, and no end is
-    dated before it. Where the incident began was decided once, by the
+    `since` is the incident's onset, `None` from a caller that holds none, and
+    no end is dated before it. Where the incident began was decided once, by the
     investigation, and a window re-read for its start finds whichever persisted
     run it opens on - on a service that flaps, an earlier episode, whose end then
     dates a recovery from an incident that had not yet begun. The levels are

@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Generator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Protocol
@@ -91,7 +91,14 @@ from orchestrator import (
 )
 from pay_band_source.bamboohr_adapter import pay_bands
 from pay_band_source.bamboohr_settings import BambooHrSettings
-from postgres import Connections
+from postgres import (
+    CheckpointPool,
+    Connections,
+    DatabaseSettings,
+    Pool,
+    open_checkpoint_pool,
+    open_pool,
+)
 from postmortem_writing import (
     PostmortemSettings,
     PostmortemWriter,
@@ -220,6 +227,54 @@ def bounds_within_their_windows(investigation: InvestigationSettings,
                 f"{agent} may spend {bound} tokens with {room} more for an answer, past "
                 f"the {window} tokens {model} reads in one request - lower its token bound"
             )
+
+
+@dataclass(frozen=True)
+class Pools:
+    """What this process writes the record through: the pool every node, every
+    agent and the run itself take a connection from, and the checkpointer's."""
+
+    record: Pool
+    checkpoints: CheckpointPool
+
+
+class OpensAPool[P](Protocol):
+    """How a pool is opened over a database for a process that walks runs:
+    fenced with what the process is `holding`, which is never `None` here."""
+
+    def __call__(self,
+                 settings: DatabaseSettings,
+                 /,
+                 *,
+                 holding: Holding) -> AbstractContextManager[P]: ...
+
+
+@contextmanager
+def the_pools_for(database: DatabaseSettings,
+                  holding: Holding,
+                  *,
+                  opens_the_record: OpensAPool[Pool] = open_pool,
+                  opens_the_checkpoints: OpensAPool[CheckpointPool] = open_checkpoint_pool
+                  ) -> Generator[Pools]:
+    """This process's pools onto `database`, both fenced by what it is
+    `holding`, for as long as it runs - each closed when they are let go.
+
+    Opened here rather than at the root's own line because `open_pool` takes a
+    `holding` of `None`, for a process that walks no run, and a `None` from this
+    process would be silent everywhere: its connections would not be named a
+    worker's, so the database would let by a write naming no run, and what a
+    lost run wrote would land. Here the type refuses it, for both.
+
+    Each refuses a database with no schema, which is before anything is claimed:
+    a worker that took a run and then found no table to record it in would have
+    marked an incident as being worked on by a process that is about to die.
+
+    The openers are parameters so that a case can say what each was handed
+    without a database.
+    """
+    with (opens_the_record(database, holding=holding) as record,
+          opens_the_checkpoints(database, holding=holding) as checkpoints):
+        yield Pools(record=record, checkpoints=checkpoints)
 
 
 @contextmanager

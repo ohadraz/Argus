@@ -93,7 +93,7 @@ class AcceleratorPinRefused(ChangeRefused):
 
 def _refusing(said: str, error: DeploymentPlatformError, *,
               asked_to_change: bool,
-              left_behind: AcceleratorPinUndo | None = None) -> AcceleratorPinRefused:
+              left_behind: AcceleratorPinUndo | None) -> AcceleratorPinRefused:
     """This module's refusal, of the kind `a_platform_refusal` decides.
 
     `left_behind` is what the failure cost, where it cost anything: a suspension
@@ -120,7 +120,7 @@ def plan_accelerator_pin(application: str,
     except DeploymentPlatformError as error:
         raise _refusing(
             f"could not read which card [{application}] is held to: {error}", error,
-            asked_to_change=False
+            asked_to_change=False, left_behind=None
         ) from error
 
     if was_pinned_to == accelerator:
@@ -136,7 +136,7 @@ def plan_accelerator_pin(application: str,
     except DeploymentPlatformError as error:
         raise _refusing(
             f"could not read whether [{application}] syncs itself: {error}", error,
-            asked_to_change=False
+            asked_to_change=False, left_behind=None
         ) from error
 
     return Planned(
@@ -213,7 +213,7 @@ def pin_to_accelerator(planned: Planned[AcceleratorPinUndo],
 def _refusing_a_change(said: str, error: DeploymentPlatformError) -> AcceleratorPinRefused:
     """This module's refusal of a change it asked for, with nothing before it
     left behind."""
-    return _refusing(said, error, asked_to_change=True)
+    return _refusing(said, error, asked_to_change=True, left_behind=None)
 
 
 def whether_it_was_made(planned: Planned[AcceleratorPinUndo],
@@ -356,7 +356,8 @@ def _compared_with_the_plan(planned: Planned[AcceleratorPinUndo],
     if accelerator == descriptor.was_pinned_to:
         raise AcceleratorPinRefused(a_refusal_saying_what_it_left(
             f"the pin of [{application}] asks to hold its pods to [{accelerator}], "
-            f"where it found them held already"
+            f"where it found them held already",
+            left_behind=None
         ))
 
     try:
@@ -364,7 +365,7 @@ def _compared_with_the_plan(planned: Planned[AcceleratorPinUndo],
     except DeploymentPlatformError as error:
         raise _refusing(
             f"could not read which card [{application}] is held to now: {error}", error,
-            asked_to_change=False
+            asked_to_change=False, left_behind=None
         ) from error
 
     compared = _compared(descriptor, found, claim)

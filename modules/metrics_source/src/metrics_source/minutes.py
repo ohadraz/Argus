@@ -17,7 +17,8 @@ from evidence_contract import MetricBucket, RuleSeries, SeriesQuery, Unit
 class MetricsSource(Protocol):
     """What Argus needs from whatever monitors a service: its minute buckets
     between two instants, chronological, one per minute - and, where a rule's
-    series is named, that series' reading on each minute it answers for.
+    series is named, that series' reading on each minute it answers for. `None`
+    names none.
 
     A `Protocol` so that a test doubling it has something introspectable, and
     so that the read tier names the port rather than any vendor behind it.
@@ -30,7 +31,7 @@ class MetricsSource(Protocol):
     def __call__(self,
                  started_at: datetime,
                  ended_at: datetime,
-                 rule_series: RuleSeries | None = None) -> list[MetricBucket]: ...
+                 rule_series: RuleSeries | None) -> list[MetricBucket]: ...
 
 
 class Measure(StrEnum):

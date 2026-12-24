@@ -306,7 +306,7 @@ def test_recovery_is_judged_on_the_tail_too() -> None:
 
     Scenario() \
         .given(a_window) \
-        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS)) \
+        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS, since=None)) \
         .then(_the_recovery_is(first_calm_minute_after_it.bucket_id))
 
 
@@ -674,7 +674,7 @@ def test_find_recovery_reports_the_minute_the_incident_fell_away_and_stayed_away
 
     Scenario() \
         .given(a_window) \
-        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS)) \
+        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS, since=None)) \
         .then(_the_recovery_is(first_calm_minute_after_it.bucket_id))
 
 
@@ -908,7 +908,7 @@ def test_a_signal_departing_every_other_minute_has_no_recovery_to_report() -> No
 
     Scenario() \
         .given(a_window) \
-        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS)) \
+        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS, since=None)) \
         .then(_it_never_recovered())
 
 
@@ -1115,7 +1115,7 @@ def test_an_incident_that_half_subsided_is_recovered_from_where_it_fell() -> Non
 
     Scenario() \
         .given(a_window) \
-        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS)) \
+        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS, since=None)) \
         .then(_the_recovery_is(the_minute_it_fell))
 
 
@@ -1133,7 +1133,7 @@ def test_a_window_still_at_the_incidents_level_when_it_ends_never_recovered() ->
 
     Scenario() \
         .given(a_window) \
-        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS)) \
+        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS, since=None)) \
         .then(_it_never_recovered())
 
 
@@ -1148,7 +1148,7 @@ def test_a_window_with_no_incident_in_it_has_no_recovery_to_report() -> None:
 
     Scenario() \
         .given(a_window) \
-        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS)) \
+        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS, since=None)) \
         .then(_it_never_recovered())
 
 
@@ -1175,7 +1175,7 @@ def test_a_single_minute_falling_back_mid_incident_is_not_the_recovery() -> None
 
     Scenario() \
         .given(a_window) \
-        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS)) \
+        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS, since=None)) \
         .then(_the_recovery_is(first_calm_minute_after_it.bucket_id))
 
 
@@ -1195,7 +1195,7 @@ def test_a_running_cycle_has_no_recovery_to_report() -> None:
 
     Scenario() \
         .given(a_window) \
-        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS)) \
+        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS, since=None)) \
         .then(_it_never_recovered())
 
 
@@ -1218,7 +1218,7 @@ def test_recovery_is_dated_after_a_cycle_stops_and_not_inside_a_lull() -> None:
 
     Scenario() \
         .given(a_window) \
-        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS)) \
+        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS, since=None)) \
         .then(_the_recovery_is(the_minute_the_cycle_stopped.bucket_id))
 
 
@@ -1242,7 +1242,7 @@ def test_recovery_is_not_held_open_by_utilisation_that_stayed_high() -> None:
 
     Scenario() \
         .given(a_window) \
-        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS)) \
+        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS, since=None)) \
         .then(_the_recovery_is(first_calm_minute_after_it.bucket_id))
 
 
@@ -1399,7 +1399,7 @@ def test_recovery_waits_for_the_rules_series_to_come_back() -> None:
 
     Scenario() \
         .given(a_window) \
-        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS)) \
+        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS, since=None)) \
         .then(_the_recovery_is(first_confident_minute_after_it.bucket_id))
 
 

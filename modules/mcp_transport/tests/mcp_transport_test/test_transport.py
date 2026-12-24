@@ -251,7 +251,8 @@ def test_a_server_is_served_with_its_logging_left_to_the_root() -> None:
     # without it, its records go wherever every other record goes.
     Scenario() \
         .given(
-            a_server := TracedMCPServer("some-server", host=SOME_HOST, port=SOME_PORT),
+            a_server := TracedMCPServer("some-server", host=SOME_HOST, port=SOME_PORT,
+                                        anticipated=()),
             run := create_autospec(uvicorn.run)
         ) \
         .when(
@@ -270,7 +271,8 @@ def test_a_session_with_nothing_in_flight_is_let_go_after_the_idle_bound() -> No
     # asked again over a new one.
     Scenario() \
         .given(
-            a_server := TracedMCPServer("some-server", host=DONT_CARE_HOST, port=DONT_CARE_PORT),
+            a_server := TracedMCPServer("some-server", host=DONT_CARE_HOST, port=DONT_CARE_PORT,
+                                        anticipated=()),
             run := create_autospec(uvicorn.run)
         ) \
         .when(
@@ -309,7 +311,7 @@ class _CountingArrivals(TracedMCPServer):
     - and says when a second has."""
 
     def __init__(self) -> None:
-        super().__init__("some-server", host=DONT_CARE_HOST, port=DONT_CARE_PORT)
+        super().__init__("some-server", host=DONT_CARE_HOST, port=DONT_CARE_PORT, anticipated=())
         self.a_second_arrived = asyncio.Event()
         self._arrived = 0
 

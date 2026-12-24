@@ -163,7 +163,7 @@ class RollbackRefused(ChangeRefused):
 
 def _refusing(said: str, error: DeploymentPlatformError, *,
               asked_to_change: bool,
-              left_behind: DeploymentRollbackUndo | None = None
+              left_behind: DeploymentRollbackUndo | None
               ) -> RollbackRefused:
     """This module's refusal, of the kind `a_platform_refusal` decides.
 
@@ -205,7 +205,7 @@ def plan_rollback(application: str,
         history = platform.history_of(application)
     except DeploymentPlatformError as error:
         raise _refusing(f"could not read [{application}]: {error}", error,
-                        asked_to_change=False) from error
+                        asked_to_change=False, left_behind=None) from error
 
     previous = _the_entry_to_return_to(history)
 
@@ -224,7 +224,7 @@ def plan_rollback(application: str,
     except DeploymentPlatformError as error:
         raise _refusing(
             f"could not read whether [{application}] syncs itself: {error}", error,
-            asked_to_change=False
+            asked_to_change=False, left_behind=None
         ) from error
 
     return Planned(
@@ -412,7 +412,8 @@ def _compared_with_the_plan(planned: Planned[DeploymentRollbackUndo],
                        else (descriptor.was_on, "found running"))
         raise RollbackRefused(a_refusal_saying_what_it_left(
             f"the rollback of [{application}] {what} [{named.id}], which "
-            f"names no entry of the platform's history"
+            f"names no entry of the platform's history",
+            left_behind=None
         ))
 
     # The syncs before the history, as the put-back's check reads them: a sync
@@ -429,7 +430,7 @@ def _compared_with_the_plan(planned: Planned[DeploymentRollbackUndo],
     except DeploymentPlatformError as error:
         raise _refusing(
             f"could not read what [{application}] is now: {error}", error,
-            asked_to_change=False
+            asked_to_change=False, left_behind=None
         ) from error
 
     # What of this claim's is out there is worked out before any refusal that
@@ -777,7 +778,7 @@ def _whose(entry: HistoryEntry) -> str:
 def _refusing_a_change(said: str, error: DeploymentPlatformError) -> RollbackRefused:
     """This module's refusal of a change it asked for, with nothing before it
     left behind."""
-    return _refusing(said, error, asked_to_change=True)
+    return _refusing(said, error, asked_to_change=True, left_behind=None)
 
 
 def restore_deployment(descriptor: DeploymentRollbackUndo,

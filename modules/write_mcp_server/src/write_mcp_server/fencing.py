@@ -112,6 +112,9 @@ class FencedMCPServer(TracedMCPServer):
     once `hold_for_a_change` says the claim the call names still holds its run,
     and inside that hold. Asked inside the call's span, so a refusal is said in
     the trace of the walk it refused.
+
+    `anticipated` is the traced server's own, taken by name so that a tier that
+    leaves it out is a type error at its own line.
     """
 
     def __init__(self,
@@ -120,8 +123,9 @@ class FencedMCPServer(TracedMCPServer):
                  *,
                  host: str,
                  port: int,
+                 anticipated: tuple[type[Exception], ...],
                  **settings: Any) -> None:
-        super().__init__(name, host=host, port=port, **settings)
+        super().__init__(name, host=host, port=port, anticipated=anticipated, **settings)
         self._hold_for_a_change = hold_for_a_change
         self._changes: set[str] = set()
         self._marked: set[str] = set()
@@ -137,9 +141,11 @@ class FencedMCPServer(TracedMCPServer):
         for, by name."""
         return frozenset(self._marked)
 
-    def change[F: Callable[..., Any]](self, *, marked: bool = False) -> Callable[[F], F]:
+    def change[F: Callable[..., Any]](self, *, marked: bool) -> Callable[[F], F]:
         """Registers a tool, as `tool()` does, as one that changes the world -
-        and, `marked`, as one made only for a call naming the action it is for."""
+        and, `marked`, as one made only for a call naming the action it is for.
+        Said by every change, so that one whose writes carry a mark cannot be
+        registered as one that needs none by saying nothing."""
         register = self.tool()
 
         def registered(tool: F) -> F:
@@ -169,7 +175,8 @@ class FencedMCPServer(TracedMCPServer):
         # anything was changed.
         if held is None:
             raise ChangeRefused(a_refusal_saying_what_it_left(
-                f"[{name}] changes the world, and the call named no run to change it for"
+                f"[{name}] changes the world, and the call named no run to change it for",
+                left_behind=None
             ))
 
         # Before the hold is asked for, as the fence is: a write nobody could
@@ -177,7 +184,8 @@ class FencedMCPServer(TracedMCPServer):
         if name in self._marked and the_action_in(meta) is None:
             raise ChangeRefused(a_refusal_saying_what_it_left(
                 f"[{name}] marks what it writes with the action it is made for, and "
-                f"the call named none"
+                f"the call named none",
+                left_behind=None
             ))
 
         held_for_now = ExitStack()
@@ -203,7 +211,8 @@ class FencedMCPServer(TracedMCPServer):
             except Exception as unasked:
                 raise ChangeRefused(a_refusal_saying_what_it_left(
                     f"whether run [{held.run_id}] is still held for [{name}] could not be "
-                    f"asked: {unasked}"
+                    f"asked: {unasked}",
+                    left_behind=None
                 )) from unasked
 
             if not still_held:

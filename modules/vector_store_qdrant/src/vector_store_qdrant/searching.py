@@ -61,8 +61,8 @@ class QdrantSearch:
                 /,
                 *,
                 limit: int,
-                where: Sequence[Condition] = (),
-                floor: float | None = None) -> list[Hit]:
+                where: Sequence[Condition],
+                floor: float | None) -> list[Hit]:
         """See `VectorSearch.nearest`. A collection never made ready is a store
         holding nothing, and finds nothing."""
         with failures_translated():
@@ -113,8 +113,8 @@ class SearchOpenedOnFirstUse:
                 /,
                 *,
                 limit: int,
-                where: Sequence[Condition] = (),
-                floor: float | None = None) -> list[Hit]:
+                where: Sequence[Condition],
+                floor: float | None) -> list[Hit]:
         """See `VectorSearch.nearest`."""
         return self._the_search().nearest(vector, limit=limit, where=where, floor=floor)
 

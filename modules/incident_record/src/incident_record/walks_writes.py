@@ -68,9 +68,10 @@ class TheWalksWrites(Protocol):
         ...
 
     def record_undone(self, action_id: str, undone: Undone, /, *,
-                      reconciliation_put_back: bool | None = None) -> None:
+                      reconciliation_put_back: bool | None) -> None:
         """Records what putting an action's change back did, and whether it
-        left the reconciliation Argus suspended as Argus found it."""
+        left the reconciliation Argus suspended as Argus found it - `None`
+        where nobody could say."""
         ...
 
     def claim_fix(self, incident_id: str, fix: ClaimedFix, /, *,
@@ -120,7 +121,7 @@ class _OnAConnection:
         return lines_said + hypotheses.delete_by_step(self._conn, incident_id, step)
 
     def record_undone(self, action_id: str, undone: Undone, /, *,
-                      reconciliation_put_back: bool | None = None) -> None:
+                      reconciliation_put_back: bool | None) -> None:
         taken_actions.record_undone(self._conn, action_id, undone,
                                     reconciliation_put_back=reconciliation_put_back)
 

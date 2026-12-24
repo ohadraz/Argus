@@ -23,7 +23,7 @@ from orchestrator import (
     unwind_incident,
     work_forever,
 )
-from postgres import DatabaseSettings, open_checkpoint_pool, open_pool
+from postgres import DatabaseSettings
 from read_mcp_client import read_mcp
 from telemetry import start_telemetry
 from telemetry.langfuse import LangfuseSettings, to_langfuse
@@ -35,6 +35,7 @@ from apps.worker.assembling import (
     against,
     bounds_within_their_windows,
     the_models_for,
+    the_pools_for,
     the_store_for,
 )
 
@@ -66,9 +67,10 @@ def main() -> None:
     at its own address, opened here and closed here, and shared by every agent
     of every incident this process walks rather than one per agent.
 
-    Both pools are fenced by what the process is holding, so every connection
-    this process opens writes for the run it is walking or for none - the
-    checkpointer's as much as a node's. Nothing here opens one any other way.
+    Both pools are fenced by what the process is holding (`the_pools_for`), so
+    every connection this process opens writes for the run it is walking or for
+    none - the checkpointer's as much as a node's. Nothing here opens one any
+    other way.
     The checkpointer is built here as well, on its own pool: which store a walk
     is saved in is the process's to say, not the graph's.
 
@@ -89,22 +91,18 @@ def main() -> None:
         start_telemetry(TelemetrySettings(), _SERVICE,
                         also=to_langfuse(LangfuseSettings())),
         the_models_for(vendors.model_settings) as models,
-        # Each refuses a database with no schema, which is before anything is
-        # claimed: a worker that took a run and then found no table to record
-        # it in would have marked an incident as being worked on by a process
-        # that is about to die.
-        open_pool(database, holding=holding) as pool,
-        open_checkpoint_pool(database, holding=holding) as checkpoints,
+        # Before anything is claimed: each refuses a database with no schema.
+        the_pools_for(database, holding) as pools,
         read_mcp(ReadMcpEndpoint()) as read,
         # Only the write tier is told what is held: it makes changes, and a
         # change is made only for the claim that holds its run.
         write_mcp(WriteMcpEndpoint(), holding=holding) as write,
         the_store_for(settings.memory) as store
     ):
-        connections = pool.connection
+        connections = pools.record.connection
 
         graph_of = graph_for(
-            PostgresSaver(checkpoints),
+            PostgresSaver(pools.checkpoints),
             against(connections, read, write, store, holding,
                     settings=settings, vendors=vendors, models=models)
         )

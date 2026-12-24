@@ -66,7 +66,7 @@ def test_a_write_github_failed_for_a_moment_is_made_again(failure: Any) -> None:
 
     Scenario() \
         .when(lambda: with_retries(write.attempt, retries=SOME_RETRIES,
-                                   wait_ms=DONT_CARE_WAIT_MS, sleep=write.sleep)) \
+                                   wait_ms=DONT_CARE_WAIT_MS, sleep=write.sleep, landed=None)) \
         .then(
             all_of(
                 the_answer_was(SOME_ANSWER),
@@ -83,7 +83,8 @@ def test_a_write_the_repository_refused_is_made_once(status_code: int) -> None:
 
     Scenario() \
         .when(attempting(lambda: with_retries(write.attempt, retries=SOME_RETRIES,
-                                              wait_ms=DONT_CARE_WAIT_MS, sleep=write.sleep))) \
+                                              wait_ms=DONT_CARE_WAIT_MS, sleep=write.sleep,
+                                              landed=None))) \
         .then(
             all_of(
                 an_error_was_raised(httpx2.HTTPStatusError),
@@ -101,7 +102,8 @@ def test_a_write_github_keeps_failing_is_made_once_more_per_retry_and_fails_as_g
 
     Scenario() \
         .when(attempting(lambda: with_retries(write.attempt, retries=SOME_RETRIES,
-                                              wait_ms=DONT_CARE_WAIT_MS, sleep=write.sleep))) \
+                                              wait_ms=DONT_CARE_WAIT_MS, sleep=write.sleep,
+                                              landed=None))) \
         .then(
             all_of(
                 an_error_was_raised(httpx2.HTTPStatusError),
@@ -116,7 +118,8 @@ def test_a_write_with_no_retries_configured_is_made_once() -> None:
 
     Scenario() \
         .when(attempting(lambda: with_retries(write.attempt, retries=0,
-                                              wait_ms=DONT_CARE_WAIT_MS, sleep=write.sleep))) \
+                                              wait_ms=DONT_CARE_WAIT_MS, sleep=write.sleep,
+                                              landed=None))) \
         .then(
             all_of(
                 an_error_was_raised(httpx2.HTTPStatusError),
@@ -131,7 +134,8 @@ def test_each_retry_waits_the_time_configured_before_it() -> None:
 
     Scenario() \
         .when(attempting(lambda: with_retries(write.attempt, retries=SOME_RETRIES,
-                                              wait_ms=SOME_WAIT_MS, sleep=write.sleep))) \
+                                              wait_ms=SOME_WAIT_MS, sleep=write.sleep,
+                                              landed=None))) \
         .then(
             _waited(write, [SOME_WAIT_SECONDS] * SOME_RETRIES)
         )

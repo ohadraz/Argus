@@ -550,7 +550,7 @@ def _a_tier_making(made: list[str], hold: HoldForAChange) -> FencedMCPServer:
     marked, a change whose platform is not there, and a read."""
     server = _a_tier(hold)
 
-    @server.change()
+    @server.change(marked=False)
     def make_a_change() -> list[str]:
         made.append("changed")
 
@@ -562,9 +562,11 @@ def _a_tier_making(made: list[str], hold: HoldForAChange) -> FencedMCPServer:
 
         return WHAT_THE_CHANGE_ANSWERS
 
-    @server.change()
+    @server.change(marked=False)
     def make_a_change_the_platform_misses() -> list[str]:
-        raise ChangeRefused(an_unreachable_platform("some-platform", "did not answer"))
+        raise ChangeRefused(an_unreachable_platform(
+            platform="some-platform", said="did not answer", undo_descriptor=None
+        ))
 
     @server.tool()
     def read_something() -> list[str]:
@@ -575,7 +577,7 @@ def _a_tier_making(made: list[str], hold: HoldForAChange) -> FencedMCPServer:
 
 def _a_tier(hold: HoldForAChange) -> FencedMCPServer:
     return FencedMCPServer("some-tier", hold_for_a_change=hold,
-                           host=DONT_CARE_HOST, port=DONT_CARE_PORT)
+                           host=DONT_CARE_HOST, port=DONT_CARE_PORT, anticipated=())
 
 
 def _cancelled_while_being_made(hold: HoldForAChange) -> None:
@@ -584,7 +586,7 @@ def _cancelled_while_being_made(hold: HoldForAChange) -> None:
         server = _a_tier(hold)
         being_made = Event()
 
-        @server.change()
+        @server.change(marked=False)
         async def make_a_change_that_never_ends() -> None:
             being_made.set()
             await Event().wait()
@@ -605,7 +607,7 @@ def _cancelled_just_as_it_was_made(hold: HoldForAChange, made: list[str]) -> Non
         server = _a_tier(hold)
 
         with CancelScope() as asking:
-            @server.change()
+            @server.change(marked=False)
             def make_a_change_and_be_cancelled() -> None:
                 made.append("changed")
                 from_thread.run_sync(asking.cancel)
@@ -621,7 +623,7 @@ class _CountingArrivals(FencedMCPServer):
 
     def __init__(self, hold: HoldForAChange) -> None:
         super().__init__("some-tier", hold_for_a_change=hold,
-                         host=DONT_CARE_HOST, port=DONT_CARE_PORT)
+                         host=DONT_CARE_HOST, port=DONT_CARE_PORT, anticipated=())
         self.a_second_arrived = threading.Event()
         self._arrived = 0
 
@@ -644,7 +646,7 @@ def _a_tier_answering_once_both_are_asked(made: list[str],
     has arrived - and says it was made into `made`."""
     server = _CountingArrivals(hold)
 
-    @server.change()
+    @server.change(marked=False)
     def make_a_change_once_both_are_asked() -> list[str]:
         server.a_second_arrived.wait(LONG_PAST_ANY_ARRIVAL_SECONDS)
         made.append("changed")

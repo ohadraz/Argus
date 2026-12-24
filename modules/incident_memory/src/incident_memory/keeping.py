@@ -53,7 +53,7 @@ def remember(index: VectorIndex,
     Kept in the shape this release writes, whatever shape its row was filed
     in: the record handed in was brought up to it when the row was read.
     """
-    index.ensure(width=len(vector), indexed_field=SERVICE_FIELD)
+    index.ensure(width=len(vector), indexed_field=SERVICE_FIELD, matched_by_prefix=False)
     index.upsert([
         StoredVector(
             id=str(uuid5(POINT_NAMESPACE, record.incident_id)),

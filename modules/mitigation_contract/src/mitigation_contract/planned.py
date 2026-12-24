@@ -68,7 +68,9 @@ class NotMade[D](BaseModel):
 
     Carried so that a walk which stops before it writes still has what puts the
     suspension back: an answer saying only that nothing landed would leave a
-    suspension of Argus's standing that nothing records.
+    suspension of Argus's standing that nothing records. Without a default, so
+    an answer that does not say is no answer rather than one saying nothing is
+    out there.
 
     Extra fields are refused, so a made answer on the wire is never read as
     this one.
@@ -76,7 +78,7 @@ class NotMade[D](BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    left_behind: D | None = None
+    left_behind: D | None
 
 
 class ChangeFound(BaseModel):

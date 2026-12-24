@@ -42,14 +42,15 @@ class FlagWriteFailed(FlagProviderError):
     `left_behind` is the undo of a write the provider *took* and nobody saw
     evaluating: the flag is flipped whatever evaluation says yet, and recorded
     nowhere else it is a flag no withdrawal would ever put back. `None` where
-    the provider never took the write.
+    the provider never took the write, and where its answer was lost - which of
+    the two is `known_not_applied`'s to say.
     """
 
     def __init__(self,
                  said: str,
                  *,
                  known_not_applied: bool = False,
-                 left_behind: FlagUndo | None = None) -> None:
+                 left_behind: FlagUndo | None) -> None:
         super().__init__(said)
         self.known_not_applied = known_not_applied
         self.left_behind = left_behind

@@ -130,15 +130,16 @@ def commit_to_new_branch(branch: str,
     it; found at any other, it is work nobody reviewed as this fix, and the
     branch is refused and left as it is.
     """
-    def again[T](step: Callable[[], T], landed: Callable[[], T | None] | None = None) -> T:
+    def again[T](step: Callable[[], T], landed: Callable[[], T | None] | None) -> T:
         return with_retries(step, retries=settings.github_write_retries,
                             wait_ms=settings.github_write_retry_wait_ms,
                             landed=landed, sleep=sleep)
 
-    base_tree = again(lambda: _tree_of(base_commit, settings, get))
+    base_tree = again(lambda: _tree_of(base_commit, settings, get), landed=None)
 
-    tree = again(lambda: _write_tree(files, base_tree, settings, post))
-    commit = again(lambda: _write_commit(tree, base_commit, message, settings, post))
+    tree = again(lambda: _write_tree(files, base_tree, settings, post), landed=None)
+    commit = again(lambda: _write_commit(tree, base_commit, message, settings, post),
+                   landed=None)
 
     try:
         on = again(lambda: _create_branch(branch, commit, settings, post),

@@ -43,7 +43,7 @@ def the_minutes_at(settings: PrometheusSettings) -> MetricsSource:
     from, so that what the tool is handed names a window and nothing else."""
     def minutes(started_at: datetime,
                 ended_at: datetime,
-                rule_series: RuleSeries | None = None) -> list[MetricBucket]:
+                rule_series: RuleSeries | None) -> list[MetricBucket]:
         return buckets_between(started_at, ended_at, settings, rule_series=rule_series)
 
     return minutes

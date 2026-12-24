@@ -38,5 +38,5 @@ class ChangeSource(Protocol):
         *,
         window_start: str,
         window_end: str,
-        excluding_argus_s_own: bool = False
+        excluding_argus_s_own: bool
     ) -> list[ChangeEvent]: ...

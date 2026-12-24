@@ -307,13 +307,21 @@ class RevertFeatureFlagKind:
 
         Put back as an action sets a flag: planned, and the plan written. The
         tier writes a flag only from a plan, and a put-back has no claim to have
-        carried one, so the plan is read here, immediately before the write it
-        is for. A flag the plan finds already in the state asked for is put
-        back, with nothing written: the check above has just established nobody
-        but Argus has changed it since Argus set it, so a flag already back can
-        only be Argus's own put-back having landed - one whose answer was lost,
-        asked again - and refusing it as spent would report a change that is
-        back where Argus found it as one nobody can account for.
+        carried one, so the plan is read here - before the event log is asked,
+        and its answer held until the log has answered. In that order no change
+        falls between the two reads: one made before the question is one the
+        question sees, and one made since the plan's read is one the write
+        refuses. The other way about, a flag somebody changed after the question
+        and before the plan is planned from as though Argus had left it so.
+
+        What the plan answered is looked at only once nobody but Argus is known
+        to have changed the flag, whichever answer it was: a plan that failed
+        says nothing of a flag that is somebody else's by then. A flag the plan
+        found already in the state asked for is put back, with nothing written:
+        nobody but Argus has changed it since Argus set it, so a flag already
+        back can only be Argus's own put-back having landed - one whose answer
+        was lost, asked again - and refusing it as spent would report a change
+        that is back where Argus found it as one nobody can account for.
         """
         flag = descriptor.flag
         was_enabled = descriptor.was_enabled
@@ -330,6 +338,16 @@ class RevertFeatureFlagKind:
                     "so whether anybody has changed it since cannot be asked"
                 )
             )
+
+        planned: Planned[FlagUndo] | Exception | None
+
+        try:
+            planned = putting_back.plan_flag(flag, enabled=was_enabled)
+        except ChangeRefused as refused:
+            # Spent is already back, which is as asked if nobody else did it.
+            planned = None if refused.kind is ChangeRefusalKind.EXHAUSTED else refused
+        except Exception as failed:
+            planned = failed
 
         try:
             changed = putting_back.changed_from_outside(flag, written_at)
@@ -363,14 +381,8 @@ class RevertFeatureFlagKind:
             )
 
         try:
-            try:
-                planned = putting_back.plan_flag(flag, enabled=was_enabled)
-            except ChangeRefused as refused:
-                if refused.kind is not ChangeRefusalKind.EXHAUSTED:
-                    raise
-
-                # Already back, and by nobody but Argus: put back, as asked.
-                planned = None
+            if isinstance(planned, Exception):
+                raise planned
 
             if planned is not None:
                 putting_back.set_state(planned, enabled=was_enabled)

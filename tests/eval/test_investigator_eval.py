@@ -3922,7 +3922,7 @@ def _the_logs_of(incident: Incident) -> LogFetcher:
     here too.
     """
     def fetch(*, window_start: str, window_end: str,
-              containing: str | None = None) -> list[str]:
+              containing: str | None) -> list[str]:
         start = parse_iso(window_start)
         end = parse_iso(window_end)
 

@@ -56,7 +56,7 @@ def fetch_deploys(
     window_end: str,
     platform: DeploymentPlatformReads,
     code: CodeHostReads,
-    excluding_argus_s_own: bool = False
+    excluding_argus_s_own: bool
 ) -> list[ChangeEvent]:
     """The deploys of one application within one window, as `ChangeEvent`s.
 

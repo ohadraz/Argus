@@ -56,7 +56,7 @@ def with_retries[T](attempt: Callable[[], T],
                     *,
                     retries: int,
                     wait_ms: int,
-                    landed: Callable[[], T | None] | None = None,
+                    landed: Callable[[], T | None] | None,
                     sleep: Sleep = time.sleep) -> T:
     """What `attempt` answers, made again up to `retries` times - tries after
     the first - where GitHub failed it for a moment, `wait_ms` before each.
@@ -66,7 +66,9 @@ def with_retries[T](attempt: Callable[[], T],
     what it answers, where it answers anything, is returned instead. And once
     more before a failure is raised: a write refused as one that exists may be
     refused over itself, found by a look that failed the first time, and a
-    last try GitHub answered with a 5xx may have landed all the same.
+    last try GitHub answered with a 5xx may have landed all the same. `None`
+    says that asking twice is harmless and there is nothing to look for: a read,
+    or an object nothing points at.
 
     Raises the failure as it came for anything else, and for the last try,
     where that look finds nothing - and `TakenByOtherWork` where a look raised

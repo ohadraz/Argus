@@ -52,7 +52,8 @@ def test_a_platform_gone_before_any_change_was_asked_for_is_unreachable_and_left
 ) -> None:
     # Nothing has been asked to change, so however the read failed, nothing did.
     Scenario() \
-        .when(lambda: a_platform_refusal(SOME_REFUSAL, error, asked_to_change=False)) \
+        .when(lambda: a_platform_refusal(SOME_REFUSAL, error, asked_to_change=False,
+                                         left_behind=None)) \
         .then(all_of(
             it_is_refused_as_unreachable(expected=True),
             what_it_left_is_known(expected=True),
@@ -75,7 +76,8 @@ def test_a_platform_that_said_no_before_any_change_was_asked_for_left_nothing(
     # "Could not read [io-shop]" is no reason to write up nobody knowing
     # whether anything was changed: nothing had been asked to change.
     Scenario() \
-        .when(lambda: a_platform_refusal(SOME_REFUSAL, error, asked_to_change=False)) \
+        .when(lambda: a_platform_refusal(SOME_REFUSAL, error, asked_to_change=False,
+                                         left_behind=None)) \
         .then(all_of(
             it_is_refused_as_unreachable(expected=False),
             what_it_left_is_known(expected=True),
@@ -149,7 +151,8 @@ def test_a_first_change_whose_answer_was_lost_carries_nothing_and_is_not_known()
     error = PlatformUnreachable("timed out", known_not_applied=False)
 
     Scenario() \
-        .when(lambda: a_platform_refusal(SOME_REFUSAL, error, asked_to_change=True)) \
+        .when(lambda: a_platform_refusal(SOME_REFUSAL, error, asked_to_change=True,
+                                         left_behind=None)) \
         .then(all_of(
             it_is_refused_as_unreachable(expected=False),
             what_it_left_is_known(expected=False),

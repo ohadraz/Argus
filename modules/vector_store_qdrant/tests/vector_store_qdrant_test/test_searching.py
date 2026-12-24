@@ -88,7 +88,7 @@ def test_a_prefix_asked_of_a_field_not_indexed_for_one_is_still_answered(
         )) \
         .when(lambda: store.nearest(
             WHAT_IS_SEARCHED_FOR, limit=ROOM_FOR_ONE,
-            where=[StartsWithAnyOf(field=SOME_FIELD, prefixes=(SOME_PREFIX,))]
+            where=[StartsWithAnyOf(field=SOME_FIELD, prefixes=(SOME_PREFIX,))], floor=None
         )) \
         .then(_these_came_back([the_services_own]))
 
@@ -104,7 +104,7 @@ def test_the_reading_side_finds_what_the_writing_side_kept(store: QdrantIndex,
     Scenario() \
         .given(_kept(store, _a_point(the_one_kept, ALMOST_WHAT_IS_SEARCHED_FOR))) \
         .when(lambda: QdrantSearch(client, THE_COLLECTION).nearest(
-            WHAT_IS_SEARCHED_FOR, limit=ENOUGH_ROOM_FOR_THEM_ALL
+            WHAT_IS_SEARCHED_FOR, limit=ENOUGH_ROOM_FOR_THEM_ALL, where=(), floor=None
         )) \
         .then(_these_came_back([the_one_kept]))
 
@@ -117,7 +117,8 @@ def test_a_search_the_store_failed_for_itself_is_said_as_the_store_unavailable()
     Scenario() \
         .given(a_store := QdrantSearch(_a_client_failing_with(THE_STORE_FAILED),
                                        DONT_CARE_COLLECTION)) \
-        .when(attempting(lambda: a_store.nearest(DONT_CARE_VECTOR, limit=DONT_CARE_LIMIT))) \
+        .when(attempting(lambda: a_store.nearest(DONT_CARE_VECTOR, limit=DONT_CARE_LIMIT,
+                                                 where=(), floor=None))) \
         .then(an_error_was_raised(VectorStoreUnavailable))
 
 
@@ -127,7 +128,8 @@ def test_a_question_the_store_refused_is_said_as_refused() -> None:
     Scenario() \
         .given(a_store := QdrantSearch(_a_client_failing_with(THE_QUESTION_WAS_REFUSED),
                                        DONT_CARE_COLLECTION)) \
-        .when(attempting(lambda: a_store.nearest(DONT_CARE_VECTOR, limit=DONT_CARE_LIMIT))) \
+        .when(attempting(lambda: a_store.nearest(DONT_CARE_VECTOR, limit=DONT_CARE_LIMIT,
+                                                 where=(), floor=None))) \
         .then(an_error_was_raised(VectorQueryRefused))
 
 
@@ -139,7 +141,8 @@ def test_a_store_that_gave_no_answer_is_said_as_unreachable() -> None:
     # store that is not there.
     Scenario() \
         .given(a_store := QdrantSearch(_a_client_that_reaches_nothing(), DONT_CARE_COLLECTION)) \
-        .when(attempting(lambda: a_store.nearest(DONT_CARE_VECTOR, limit=DONT_CARE_LIMIT))) \
+        .when(attempting(lambda: a_store.nearest(DONT_CARE_VECTOR, limit=DONT_CARE_LIMIT,
+                                                 where=(), floor=None))) \
         .then(an_error_was_raised(VectorStoreUnreachable))
 
 
@@ -165,8 +168,10 @@ def test_a_store_searched_twice_reaches_for_one_client() -> None:
     a_store = SearchOpenedOnFirstUse(DONT_CARE_URL, DONT_CARE_COLLECTION, client_for=client_for)
 
     Scenario() \
-        .when(lambda: [a_store.nearest(DONT_CARE_VECTOR, limit=DONT_CARE_LIMIT),
-                       a_store.nearest(DONT_CARE_VECTOR, limit=DONT_CARE_LIMIT)]) \
+        .when(lambda: [a_store.nearest(DONT_CARE_VECTOR, limit=DONT_CARE_LIMIT,
+                                       where=(), floor=None),
+                       a_store.nearest(DONT_CARE_VECTOR, limit=DONT_CARE_LIMIT,
+                                       where=(), floor=None)]) \
         .then(_clients_reached_for(client_for, 1))
 
 
@@ -201,7 +206,7 @@ def _kept(store: QdrantIndex, *points: StoredVector) -> list[StoredVector]:
 def _kept_under_an_exact_index(store: QdrantIndex, *points: StoredVector) -> list[StoredVector]:
     """Kept in a collection whose field is indexed for exact matches alone - as
     a repository index's path was before a reader scoped it by prefix."""
-    store.ensure(width=SOME_WIDTH, indexed_field=SOME_FIELD)
+    store.ensure(width=SOME_WIDTH, indexed_field=SOME_FIELD, matched_by_prefix=False)
     store.upsert(list(points))
 
     return list(points)
@@ -234,9 +239,9 @@ def _a_client_onto_an_empty_store() -> Mock:
 
 def _searched_again_after_a_failure(a_store: SearchOpenedOnFirstUse) -> list[Hit]:
     with contextlib.suppress(ConnectionError):
-        a_store.nearest(DONT_CARE_VECTOR, limit=DONT_CARE_LIMIT)
+        a_store.nearest(DONT_CARE_VECTOR, limit=DONT_CARE_LIMIT, where=(), floor=None)
 
-    return a_store.nearest(DONT_CARE_VECTOR, limit=DONT_CARE_LIMIT)
+    return a_store.nearest(DONT_CARE_VECTOR, limit=DONT_CARE_LIMIT, where=(), floor=None)
 
 
 def _these_came_back(expected: list[str]) -> Assertion[list[Hit]]:

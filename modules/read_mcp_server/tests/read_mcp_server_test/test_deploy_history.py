@@ -64,7 +64,8 @@ def test_a_recorded_deployment_becomes_a_deploy_event() -> None:
             window_start=a_while_before(A_DEPLOY_MINUTE),
             window_end=a_while_after(A_DEPLOY_MINUTE),
             platform=platform,
-            code=a_code_host()
+            code=a_code_host(),
+            excluding_argus_s_own=False
         )) \
         .then(all_of(
             _the_deploys_are(some_revision),
@@ -90,7 +91,8 @@ def test_a_deploy_event_carries_who_deployed_it() -> None:
             window_start=a_while_before(A_DEPLOY_MINUTE),
             window_end=a_while_after(A_DEPLOY_MINUTE),
             platform=platform,
-            code=a_code_host()
+            code=a_code_host(),
+            excluding_argus_s_own=False
         )) \
         .then(_the_first_deploy_was_made_by(some_username))
 
@@ -132,7 +134,8 @@ def test_argus_s_own_deployments_are_kept_where_not_asked() -> None:
             window_start=a_while_before(A_DEPLOY_MINUTE),
             window_end=a_while_after(A_DEPLOY_MINUTE),
             platform=platform,
-            code=a_code_host()
+            code=a_code_host(),
+            excluding_argus_s_own=False
         )) \
         .then(_the_deploys_are(ARGUS_S_ROLLBACK))
 
@@ -162,7 +165,8 @@ def test_a_deploy_says_what_it_shipped_and_not_only_that_it_happened() -> None:
             window_start=a_while_before(A_DEPLOY_MINUTE),
             window_end=a_while_after(A_DEPLOY_MINUTE),
             platform=platform,
-            code=a_code_host()
+            code=a_code_host(),
+            excluding_argus_s_own=False
         )) \
         .then(_the_first_deploy_says_it_shipped(some_path))
 
@@ -196,7 +200,8 @@ def test_a_deploy_says_its_revision_and_which_repository_and_directory_it_came_f
             window_start=a_while_before(A_DEPLOY_MINUTE),
             window_end=a_while_after(A_DEPLOY_MINUTE),
             platform=platform,
-            code=a_code_host()
+            code=a_code_host(),
+            excluding_argus_s_own=False
         )[0].summary) \
         .then(the_answer_was(said))
 
@@ -222,7 +227,8 @@ def test_a_deploy_carries_where_the_code_host_says_its_revision_can_be_opened() 
             window_start=a_while_before(A_DEPLOY_MINUTE),
             window_end=a_while_after(A_DEPLOY_MINUTE),
             platform=platform,
-            code=code
+            code=code,
+            excluding_argus_s_own=False
         )[0].revision_source) \
         .then(all_of(
             the_answer_was(SOME_PAGES),
@@ -243,7 +249,8 @@ def test_a_deploy_from_no_repository_said_has_no_revision_to_open() -> None:
             window_start=a_while_before(A_DEPLOY_MINUTE),
             window_end=a_while_after(A_DEPLOY_MINUTE),
             platform=platform,
-            code=code
+            code=code,
+            excluding_argus_s_own=False
         )[0].revision_source) \
         .then(the_answer_was(None))
 
@@ -267,7 +274,8 @@ def test_deploys_outside_the_window_are_discarded() -> None:
             window_start=window_start,
             window_end=window_end,
             platform=platform,
-            code=a_code_host()
+            code=a_code_host(),
+            excluding_argus_s_own=False
         )) \
         .then(_the_deploys_are(the_revision_deployed_inside_the_window))
 
@@ -281,7 +289,8 @@ def test_an_application_that_never_deployed_yields_no_events() -> None:
             window_start=a_while_before(A_DEPLOY_MINUTE),
             window_end=a_while_after(A_DEPLOY_MINUTE),
             platform=platform,
-            code=a_code_host()
+            code=a_code_host(),
+            excluding_argus_s_own=False
         )) \
         .then(_no_deploys_were_returned())
 
@@ -304,7 +313,8 @@ def test_a_platform_that_did_not_answer_raises_rather_than_reporting_no_changes(
             window_start=a_while_before(A_DEPLOY_MINUTE),
             window_end=a_while_after(A_DEPLOY_MINUTE),
             platform=platform,
-            code=a_code_host()
+            code=a_code_host(),
+            excluding_argus_s_own=False
         ))) \
         .then(an_error_was_raised(ChangeSourceUnavailable))
 

@@ -69,12 +69,12 @@ class QdrantIndex:
                 /,
                 *,
                 limit: int,
-                where: Sequence[Condition] = (),
-                floor: float | None = None) -> list[Hit]:
+                where: Sequence[Condition],
+                floor: float | None) -> list[Hit]:
         """See `VectorSearch.nearest`."""
         return self._search.nearest(vector, limit=limit, where=where, floor=floor)
 
-    def ensure(self, *, width: int, indexed_field: str, matched_by_prefix: bool = False) -> None:
+    def ensure(self, *, width: int, indexed_field: str, matched_by_prefix: bool) -> None:
         """Makes the collection if it is not there, with an index on one field.
 
         The payload index is not an optimisation to add later. Every search

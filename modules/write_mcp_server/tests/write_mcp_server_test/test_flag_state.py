@@ -511,7 +511,7 @@ def test_a_write_the_provider_never_took_is_refused_as_having_changed_nothing() 
     # the refusal says so.
     Scenario() \
         .given(flags := _a_provider_whose_write_fails(
-            FlagWriteFailed(SOME_PROVIDER_WORDS, known_not_applied=True)
+            FlagWriteFailed(SOME_PROVIDER_WORDS, known_not_applied=True, left_behind=None)
         )) \
         .when(attempting(lambda: set_flag(
             _a_plan(DONT_CARE_FLAG, was_enabled=not DONT_CARE_ENABLED), enabled=DONT_CARE_ENABLED,
@@ -530,7 +530,7 @@ def test_a_write_whose_answer_was_lost_is_not_said_to_have_changed_nothing() -> 
     # have the record say the flag is as it was.
     Scenario() \
         .given(flags := _a_provider_whose_write_fails(
-            FlagWriteFailed(SOME_PROVIDER_WORDS, known_not_applied=False)
+            FlagWriteFailed(SOME_PROVIDER_WORDS, known_not_applied=False, left_behind=None)
         )) \
         .when(attempting(lambda: set_flag(
             _a_plan(DONT_CARE_FLAG, was_enabled=not DONT_CARE_ENABLED), enabled=DONT_CARE_ENABLED,
@@ -565,7 +565,8 @@ def test_a_refusal_carries_what_the_provider_said() -> None:
     # The reason is the provider's, and it is what a person reading the
     # incident has to go on.
     Scenario() \
-        .given(flags := _a_provider_whose_write_fails(FlagWriteFailed(SOME_PROVIDER_WORDS))) \
+        .given(flags := _a_provider_whose_write_fails(FlagWriteFailed(SOME_PROVIDER_WORDS,
+                                                                      left_behind=None))) \
         .when(attempting(lambda: set_flag(
             _a_plan(DONT_CARE_FLAG, was_enabled=not DONT_CARE_ENABLED), enabled=DONT_CARE_ENABLED,
             flags=flags

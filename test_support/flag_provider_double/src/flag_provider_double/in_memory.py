@@ -73,10 +73,12 @@ class InMemoryFlagProvider:
         """Recorded only where the flag moved: the provider stores a change of
         a flag's state and nothing for a write that left it as it was."""
         if self._unreachable:
-            raise FlagWriteFailed("the provider is not reachable", known_not_applied=True)
+            raise FlagWriteFailed("the provider is not reachable", known_not_applied=True,
+                                  left_behind=None)
 
         if flag not in self._held:
-            raise FlagWriteFailed(f"the provider holds no flag [{flag}]", known_not_applied=True)
+            raise FlagWriteFailed(f"the provider holds no flag [{flag}]", known_not_applied=True,
+                                  left_behind=None)
 
         if self._held[flag] != enabled:
             self._held[flag] = enabled

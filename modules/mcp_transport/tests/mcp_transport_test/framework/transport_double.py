@@ -241,7 +241,7 @@ def build_double(port: int) -> TracedMCPServer:
         left it out would let a transport that dropped the name pass.
         """
         raise ChangeRefused(an_unreachable_platform(
-            "some-deployment-platform", "did not answer"
+            platform="some-deployment-platform", said="did not answer", undo_descriptor=None
         ))
 
     @server.tool()
@@ -264,7 +264,8 @@ def build_double(port: int) -> TracedMCPServer:
         """Refuses the way a tier refuses before it has asked for any change -
         a read the platform answered with a no."""
         raise ChangeRefused(a_refusal_saying_what_it_left(
-            "could not read some-application"
+            "could not read some-application",
+            left_behind=None
         ))
 
     @server.tool()
@@ -310,7 +311,8 @@ def build_double(port: int) -> TracedMCPServer:
         """
         raise ChangeRefused(a_change_made_since(
             "some-application was changed by somebody else since it was planned",
-            _A_SUSPENSION
+            _A_SUSPENSION,
+            performed=False
         ))
 
     @server.tool()
@@ -385,7 +387,8 @@ def build_double(port: int) -> TracedMCPServer:
         await _stalling_at_the_first_asking(seconds)
 
         raise ChangeRefused(a_refusal_saying_what_it_left(
-            "could not read some-application"
+            "could not read some-application",
+            left_behind=None
         ))
 
     @server.tool()
@@ -397,7 +400,8 @@ def build_double(port: int) -> TracedMCPServer:
 
         raise ChangeRefused(a_change_made_since(
             "some-application was changed by somebody else since it was planned",
-            _A_SUSPENSION
+            _A_SUSPENSION,
+            performed=False
         ))
 
     @server.tool()

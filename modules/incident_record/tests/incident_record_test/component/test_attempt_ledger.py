@@ -87,9 +87,7 @@ def test_a_verdict_is_not_durable_before_the_line_that_narrates_it() -> None:
         incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
         a_candidate = _a_candidate_of(incident_id)
         hypotheses.record(conn, a_candidate)
-        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
-                            at=utc_now())
+        _claimed_with_no_plan(conn, incident_id, a_candidate, subject=DONT_CARE_FLAG)
 
     seen_mid_write: list[str | None] = []
 
@@ -142,9 +140,7 @@ def test_what_a_candidate_learnt_is_written_in_the_commit_that_settles_its_actio
         incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
         a_candidate = _a_candidate_of(incident_id)
         hypotheses.record(conn, a_candidate)
-        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
-                            at=utc_now())
+        _claimed_with_no_plan(conn, incident_id, a_candidate, subject=DONT_CARE_FLAG)
 
     seen = _SeenMidWrite()
     ledger = AttemptsOnRecord(connect_from_env,
@@ -188,9 +184,7 @@ def test_a_settlement_that_judged_nothing_leaves_its_candidate_as_it_was() -> No
         incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
         a_candidate = _a_candidate_of(incident_id)
         hypotheses.record(conn, a_candidate)
-        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
-                            at=utc_now())
+        _claimed_with_no_plan(conn, incident_id, a_candidate, subject=DONT_CARE_FLAG)
 
     ledger = AttemptsOnRecord(connect_from_env, publisher_for=events_into_connection)
 
@@ -289,9 +283,7 @@ def test_a_verdict_survives_a_narration_that_could_not_be_written() -> None:
         incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
         a_candidate = _a_candidate_of(incident_id)
         hypotheses.record(conn, a_candidate)
-        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
-                            at=utc_now())
+        _claimed_with_no_plan(conn, incident_id, a_candidate, subject=DONT_CARE_FLAG)
 
     ledger = AttemptsOnRecord(connect_from_env,
                               publisher_for=lambda dont_care_work: _nobody_can_write)
@@ -334,9 +326,7 @@ def test_a_verdict_keeps_whether_its_put_back_restored_the_reconciliation() -> N
         incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
         a_candidate = _a_candidate_of(incident_id)
         hypotheses.record(conn, a_candidate)
-        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
-                            at=utc_now())
+        _claimed_with_no_plan(conn, incident_id, a_candidate, subject=DONT_CARE_FLAG)
 
     ledger = AttemptsOnRecord(connect_from_env, publisher_for=events_into_connection)
 
@@ -380,9 +370,7 @@ def test_a_change_made_is_on_the_claim_for_anybody_who_reads_it_next() -> None:
         incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
         a_candidate = _a_candidate_of(incident_id)
         hypotheses.record(conn, a_candidate)
-        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=some_flag,
-                            at=utc_now())
+        _claimed_with_no_plan(conn, incident_id, a_candidate, subject=some_flag)
 
     ledger = AttemptsOnRecord(connect_from_env, publisher_for=events_into_connection)
 
@@ -413,9 +401,7 @@ def test_a_change_made_is_on_the_claim_with_the_moment_it_was_made() -> None:
         incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
         a_candidate = _a_candidate_of(incident_id)
         hypotheses.record(conn, a_candidate)
-        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=some_flag,
-                            at=utc_now())
+        _claimed_with_no_plan(conn, incident_id, a_candidate, subject=some_flag)
 
     ledger = AttemptsOnRecord(connect_from_env, publisher_for=events_into_connection)
 
@@ -446,9 +432,7 @@ def test_a_claim_nobody_can_account_for_is_on_it_for_anybody_who_reads_it_next()
         incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
         a_candidate = _a_candidate_of(incident_id)
         hypotheses.record(conn, a_candidate)
-        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=some_flag,
-                            at=utc_now())
+        _claimed_with_no_plan(conn, incident_id, a_candidate, subject=some_flag)
 
     ledger = AttemptsOnRecord(connect_from_env, publisher_for=events_into_connection)
 
@@ -479,9 +463,7 @@ def test_a_change_owed_back_is_on_the_claim_for_anybody_who_reads_it_next() -> N
         incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
         a_candidate = _a_candidate_of(incident_id)
         hypotheses.record(conn, a_candidate)
-        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=some_flag,
-                            at=utc_now())
+        _claimed_with_no_plan(conn, incident_id, a_candidate, subject=some_flag)
         taken_actions.advance(conn, incident_id, hypothesis_id=a_candidate.id,
                               to=ActionProgress.PERFORMED, undo_descriptor=some_way_back,
                               performed_at=utc_now())
@@ -535,9 +517,7 @@ def test_a_claim_lost_to_an_earlier_attempt_answers_with_no_row() -> None:
         incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
         a_candidate = _a_candidate_of(incident_id)
         hypotheses.record(conn, a_candidate)
-        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
-                            at=utc_now())
+        _claimed_with_no_plan(conn, incident_id, a_candidate, subject=DONT_CARE_FLAG)
 
     ledger = AttemptsOnRecord(connect_from_env, publisher_for=events_into_connection)
 
@@ -563,9 +543,7 @@ def test_a_claim_on_a_subject_another_incident_holds_open_answers_naming_it() ->
         holding_incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
         its_candidate = _a_candidate_of(holding_incident_id)
         hypotheses.record(conn, its_candidate)
-        taken_actions.claim(conn, holding_incident_id, hypothesis_id=its_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
-                            at=utc_now())
+        _claimed_with_no_plan(conn, holding_incident_id, its_candidate, subject=DONT_CARE_FLAG)
         incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
         a_candidate = _a_candidate_of(incident_id)
         hypotheses.record(conn, a_candidate)
@@ -596,9 +574,7 @@ def test_a_plan_is_put_on_a_claim_written_with_none_for_anybody_who_reads_it_nex
         incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
         a_candidate = _a_candidate_of(incident_id)
         hypotheses.record(conn, a_candidate)
-        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
-                            at=utc_now())
+        _claimed_with_no_plan(conn, incident_id, a_candidate, subject=DONT_CARE_FLAG)
 
     ledger = AttemptsOnRecord(connect_from_env, publisher_for=events_into_connection)
 
@@ -639,7 +615,8 @@ def test_this_attempt_s_plan_leaves_a_planned_or_moved_on_row_as_it_was(
                             at=utc_now(), planned=a_plan_already_on_it)
         if moved_on:
             taken_actions.advance(conn, incident_id, hypothesis_id=a_candidate.id,
-                                  to=ActionProgress.UNKNOWN, undo_descriptor=None)
+                                  to=ActionProgress.UNKNOWN, undo_descriptor=None,
+                                  performed_at=None)
 
     ledger = AttemptsOnRecord(connect_from_env, publisher_for=events_into_connection)
 
@@ -669,11 +646,9 @@ def test_a_claim_found_by_a_resumed_attempt_says_how_far_it_got() -> None:
         incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
         a_candidate = _a_candidate_of(incident_id)
         hypotheses.record(conn, a_candidate)
-        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
-                            at=utc_now())
+        _claimed_with_no_plan(conn, incident_id, a_candidate, subject=DONT_CARE_FLAG)
         taken_actions.advance(conn, incident_id, hypothesis_id=a_candidate.id,
-                              to=ActionProgress.PERFORMED, undo_descriptor=None)
+                              to=ActionProgress.PERFORMED, undo_descriptor=None, performed_at=None)
 
     ledger = AttemptsOnRecord(connect_from_env, publisher_for=events_into_connection)
 
@@ -697,9 +672,7 @@ def test_a_claim_found_by_a_resumed_attempt_names_its_row() -> None:
         incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
         a_candidate = _a_candidate_of(incident_id)
         hypotheses.record(conn, a_candidate)
-        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
-                            at=utc_now())
+        _claimed_with_no_plan(conn, incident_id, a_candidate, subject=DONT_CARE_FLAG)
 
     ledger = AttemptsOnRecord(connect_from_env, publisher_for=events_into_connection)
 
@@ -728,9 +701,7 @@ def test_a_claim_owed_back_comes_back_with_its_way_back_when_it_was_made_and_why
         incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
         a_candidate = _a_candidate_of(incident_id)
         hypotheses.record(conn, a_candidate)
-        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=some_flag,
-                            at=utc_now())
+        _claimed_with_no_plan(conn, incident_id, a_candidate, subject=some_flag)
         taken_actions.advance(conn, incident_id, hypothesis_id=a_candidate.id,
                               to=ActionProgress.PERFORMED, undo_descriptor=some_way_back,
                               performed_at=some_moment_it_was_made)
@@ -761,9 +732,7 @@ def test_a_claim_and_nothing_more_comes_back_carrying_nothing_of_a_change() -> N
         incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
         a_candidate = _a_candidate_of(incident_id)
         hypotheses.record(conn, a_candidate)
-        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
-                            at=utc_now())
+        _claimed_with_no_plan(conn, incident_id, a_candidate, subject=DONT_CARE_FLAG)
 
     ledger = AttemptsOnRecord(connect_from_env, publisher_for=events_into_connection)
 
@@ -848,6 +817,17 @@ def _a_candidate_of(incident_id: str) -> Hypothesis:
                       failure_mode=FailureMode.FEATURE_FLAG_TOGGLE,
                       confidence=DONT_CARE_CONFIDENCE,
                       supporting_evidence=[])
+
+
+def _claimed_with_no_plan(conn: psycopg.Connection,
+                          incident_id: str,
+                          candidate: Hypothesis,
+                          *, subject: str) -> None:
+    """The claim an attempt left on its candidate before it made anything, with
+    no plan on it - what every case about the row afterwards starts from."""
+    taken_actions.claim(conn, incident_id, hypothesis_id=candidate.id,
+                        action_type=DONT_CARE_ACTION, subject=subject,
+                        at=utc_now(), planned=None)
 
 
 def _a_refusal_of(candidate: Hypothesis) -> ActionRefused:

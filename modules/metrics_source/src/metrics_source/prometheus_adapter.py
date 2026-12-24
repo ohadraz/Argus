@@ -156,7 +156,8 @@ def buckets_between(started_at: datetime,
                     ended_at: datetime,
                     settings: PrometheusSettings,
                     get: Get = httpx2.get,
-                    rule_series: RuleSeries | None = None) -> list[MetricBucket]:
+                    *,
+                    rule_series: RuleSeries | None) -> list[MetricBucket]:
     """The service's minute buckets between two instants, as Prometheus
     reports them.
 

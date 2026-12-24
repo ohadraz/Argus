@@ -11,8 +11,10 @@ learns of it, and what the change is announced as.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import cast
 from unittest.mock import MagicMock, create_autospec
 
@@ -33,7 +35,8 @@ from investigation_contract import Hypothesis
 from mitigation import AttemptFor, AttemptLedger, IncidentWaitedOn
 from mitigation.attempt_steps import (
     the_change_was_made,
-    the_claim_is_told,
+    the_claim_is_told_made,
+    the_claim_is_told_nobody_can_say,
     the_put_back_is_owed,
     what_the_wait_is_handed,
 )
@@ -307,7 +310,15 @@ def test_a_put_back_that_could_not_be_put_on_the_claim_of_a_lost_run_is_raised_t
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("the_claim_is_told", "to"), [
+    pytest.param(partial(the_claim_is_told_made, undo_descriptor=None, performed_at=None),
+                 ActionProgress.PERFORMED, id="made"),
+    pytest.param(partial(the_claim_is_told_nobody_can_say, undo_descriptor=None),
+                 ActionProgress.UNKNOWN, id="nobody-can-say")
+])
 def test_a_resumed_claim_that_could_not_be_moved_on_is_logged_and_the_attempt_goes_on(
+    the_claim_is_told: Callable[[AttemptFor, AttemptLedger], None],
+    to: ActionProgress,
     ledger: MagicMock,
     caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -324,14 +335,13 @@ def test_a_resumed_claim_that_could_not_be_moved_on_is_logged_and_the_attempt_go
                 proposing=an_action_with_an_undo_descriptor()
             )
         ) \
-        .when(attempting(lambda: the_claim_is_told(an_attempt_picked_up, ledger,
-                                                   ActionProgress.UNKNOWN))) \
+        .when(attempting(lambda: the_claim_is_told(an_attempt_picked_up, ledger))) \
         .then(all_of(
             _nothing_was_raised(),
             one_record_was_logged(caplog, "mitigation.attempt_steps", logging.WARNING,
                                   "a resumed claim could not be moved on",
                                   values={"incident_id": an_attempt_picked_up.incident_id,
-                                          "to": ActionProgress.UNKNOWN},
+                                          "to": to},
                                   failure=RuntimeError)
         ))
 

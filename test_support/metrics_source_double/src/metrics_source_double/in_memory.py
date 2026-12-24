@@ -46,7 +46,7 @@ class InMemoryMetrics:
     def __call__(self,
                  started_at: datetime,
                  ended_at: datetime,
-                 rule_series: RuleSeries | None = None) -> list[MetricBucket]:
+                 rule_series: RuleSeries | None) -> list[MetricBucket]:
         if self._unreachable:
             raise MetricsUnavailable("the source is not reachable")
 

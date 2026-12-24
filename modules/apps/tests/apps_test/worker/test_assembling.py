@@ -19,10 +19,10 @@ from __future__ import annotations
 import dataclasses
 import logging
 from collections.abc import Callable, Generator
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import replace
 from typing import Any, cast
-from unittest.mock import MagicMock, call, create_autospec
+from unittest.mock import MagicMock, call, create_autospec, sentinel
 
 import psycopg
 import pytest
@@ -30,10 +30,12 @@ from agent_runtime import Conversations, LLMClient, ModelPolicy, ModelProvider, 
 from apps.worker.assembling import (
     Configuration,
     Models,
+    Pools,
     Vendors,
     against,
     bounds_within_their_windows,
     the_models_for,
+    the_pools_for,
     the_store_for,
 )
 from argus_testkit import (
@@ -60,7 +62,7 @@ from llm_anthropic import AnthropicProvider, context_window_of
 from mitigation import Attempts, Mitigator
 from narration import ArgusAddressSettings
 from orchestrator import Collaborators
-from postgres import Connections
+from postgres import Connections, DatabaseSettings, open_checkpoint_pool, open_pool
 from postmortem_writing import PostmortemWriter, judge_policy, postmortem_policy
 from read_mcp_client import ReadTier
 from write_mcp_client import WriteTier
@@ -472,6 +474,34 @@ def test_the_action_a_walk_acts_for_is_held_by_the_process_holding_its_run() -> 
 
 
 @pytest.mark.unit
+def test_every_connection_this_process_opens_is_fenced_by_what_it_is_holding() -> None:
+    # Both kinds, the checkpointer's as much as a node's: a pool opened for no
+    # run hands out connections the database lets write whatever they like, so
+    # what a lost run wrote through one would land. And each comes back as
+    # itself, since the checkpointer's commits as it goes and a node's does not.
+    some_database = as_handed(DatabaseSettings)()
+    holding = Holding()
+
+    Scenario() \
+        .given(
+            opens_the_record := _an_opener_like(open_pool, answering=sentinel.record),
+            opens_the_checkpoints := _an_opener_like(open_checkpoint_pool,
+                                                     answering=sentinel.checkpoints)
+        ) \
+        .when(
+            lambda: _what_is_held_inside(the_pools_for(
+                some_database, holding,
+                opens_the_record=opens_the_record, opens_the_checkpoints=opens_the_checkpoints
+            ))
+        ) \
+        .then(all_of(
+            the_answer_was(Pools(record=sentinel.record, checkpoints=sentinel.checkpoints)),
+            _it_was_opened_once_over(opens_the_record, some_database, holding),
+            _it_was_opened_once_over(opens_the_checkpoints, some_database, holding)
+        ))
+
+
+@pytest.mark.unit
 def test_the_investigation_and_an_attempt_at_a_mitigation_publish_where_the_walk_does() -> None:
     # Handed to four parts of the walk, and the one publisher: an attempt bound to
     # one of its own, the Mitigator it watches the service with, or the
@@ -695,6 +725,29 @@ def _the_synopsis_writer_asked_by(asking: object) -> SynopsisWriter:
 def _what_is_held_inside(held: AbstractContextManager[Any]) -> Any:
     with held as inside:
         return inside
+
+
+def _an_opener_like(opener: Callable[..., object], *, answering: object) -> Any:
+    """Opens `answering` as `opener` would open a pool, with no database."""
+    opening = create_autospec(opener)
+    opening.return_value = nullcontext(answering)
+
+    return opening
+
+
+def _it_was_opened_once_over(opener: Any, database: DatabaseSettings,
+                             holding: Holding) -> Assertion[object]:
+    def assertion(_: object) -> bool:
+        wanted = [call(database, holding=holding)]
+
+        if opener.call_args_list != wanted:
+            raise AssertionError(
+                f"Expected the pool to be opened with {wanted}, got {opener.call_args_list}"
+            )
+
+        return True
+
+    return assertion
 
 
 def _a_read_tier_that_must_not_be_reached() -> ReadTier:

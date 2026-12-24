@@ -1131,7 +1131,7 @@ class TracedMCPServer(MCPServer):
     words written for whoever reads them: a crash of one of those is answered
     with its words alone, and any other crash with its type beside them, since
     a failure nobody foresaw - a `KeyError` naming nothing but a key - says
-    little or nothing without it.
+    little or nothing without it. `()` for a server whose tools raise none.
     """
 
     def __init__(self,
@@ -1139,7 +1139,7 @@ class TracedMCPServer(MCPServer):
                  *,
                  host: str,
                  port: int,
-                 anticipated: tuple[type[Exception], ...] = (),
+                 anticipated: tuple[type[Exception], ...],
                  **settings: Any) -> None:
         super().__init__(name, **settings)
         self._host = host

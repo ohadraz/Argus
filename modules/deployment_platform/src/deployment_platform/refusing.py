@@ -38,12 +38,12 @@ def a_platform_refusal(said: str,
                        error: DeploymentPlatformError,
                        *,
                        asked_to_change: bool,
-                       left_behind: UndoDescriptor | None = None) -> ChangeRefusal:
+                       left_behind: UndoDescriptor | None) -> ChangeRefusal:
     """`said`, as the refusal the failure leaves known about the estate.
 
     `asked_to_change` is whether the call that failed was a change request
     rather than a read; `left_behind` is what the calls before it changed, as
-    they answered for it.
+    they answered for it, and `None` where they changed nothing.
 
     The kind is what lets a caller tell every action through the platform
     being unavailable from this one being refused, and a refusal that changed
@@ -55,6 +55,7 @@ def a_platform_refusal(said: str,
         return with_what_it_left(said, left_behind)
 
     if isinstance(error, PlatformUnreachable):
-        return an_unreachable_platform(DEPLOYMENT_PLATFORM, said, left_behind)
+        return an_unreachable_platform(platform=DEPLOYMENT_PLATFORM, said=said,
+                                       undo_descriptor=left_behind)
 
     return a_refusal_saying_what_it_left(said, left_behind)

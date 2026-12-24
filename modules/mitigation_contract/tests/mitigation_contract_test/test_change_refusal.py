@@ -50,7 +50,8 @@ RAISED_BEFORE_ANYTHING_WAS_TOUCHED = [ChangeRefusalKind.RUN_LOST, ChangeRefusalK
 def test_a_refusal_not_about_a_platform_names_none(kind: ChangeRefusalKind) -> None:
     Scenario() \
         .when(attempting(lambda: ChangeRefusal(kind=kind, said=SOME_WORDS,
-                                               platform=SOME_PLATFORM))) \
+                                               platform=SOME_PLATFORM,
+                                               left_behind=None, performed=False))) \
         .then(an_error_was_raised(ValidationError))
 
 
@@ -58,7 +59,8 @@ def test_a_refusal_not_about_a_platform_names_none(kind: ChangeRefusalKind) -> N
 def test_a_platform_that_did_not_answer_is_named() -> None:
     Scenario() \
         .when(attempting(lambda: ChangeRefusal(kind=ChangeRefusalKind.PLATFORM_UNREACHABLE,
-                                               said=SOME_WORDS))) \
+                                               said=SOME_WORDS, left_behind=None,
+                                               performed=False))) \
         .then(an_error_was_raised(ValidationError))
 
 
@@ -67,7 +69,7 @@ def test_a_platform_that_did_not_answer_is_named() -> None:
 def test_only_a_change_somebody_overtook_says_it_was_performed(kind: ChangeRefusalKind) -> None:
     Scenario() \
         .when(attempting(lambda: ChangeRefusal(
-            kind=kind, said=SOME_WORDS, performed=True,
+            kind=kind, said=SOME_WORDS, left_behind=None, performed=True,
             platform=SOME_PLATFORM if kind is ChangeRefusalKind.PLATFORM_UNREACHABLE else None
         ))) \
         .then(an_error_was_raised(ValidationError))
@@ -80,7 +82,8 @@ def test_a_refusal_raised_before_anything_was_touched_leaves_nothing_behind(
 ) -> None:
     Scenario() \
         .when(attempting(lambda: ChangeRefusal(kind=kind, said=SOME_WORDS,
-                                               left_behind=SOME_SUSPENSION))) \
+                                               left_behind=SOME_SUSPENSION,
+                                               performed=False))) \
         .then(an_error_was_raised(ValidationError))
 
 
@@ -100,7 +103,8 @@ def test_a_platform_that_did_not_answer_is_said_before_the_words() -> None:
     # What a person reads names the platform first, as the tier always said it.
     Scenario() \
         .given(refusal := ChangeRefusal(kind=ChangeRefusalKind.PLATFORM_UNREACHABLE,
-                                        said=SOME_WORDS, platform=SOME_PLATFORM)) \
+                                        said=SOME_WORDS, platform=SOME_PLATFORM,
+                                        left_behind=None, performed=False)) \
         .when(lambda: refusal.words) \
         .then(the_answer_was(f"{SOME_PLATFORM} {SOME_WORDS}"))
 
@@ -109,7 +113,8 @@ def test_a_platform_that_did_not_answer_is_said_before_the_words() -> None:
 def test_the_words_are_said_without_the_space_around_them() -> None:
     Scenario() \
         .given(refusal := ChangeRefusal(kind=ChangeRefusalKind.LEFT_BEHIND_KNOWN,
-                                        said=f"  {SOME_WORDS} ")) \
+                                        said=f"  {SOME_WORDS} ", left_behind=None,
+                                        performed=False)) \
         .when(lambda: refusal.words) \
         .then(the_answer_was(SOME_WORDS))
 
@@ -120,7 +125,7 @@ def test_a_refusal_raised_says_its_words_and_carries_the_refusal_whole() -> None
     Scenario() \
         .given(refusal := ChangeRefusal(kind=ChangeRefusalKind.PLATFORM_UNREACHABLE,
                                         said=SOME_WORDS, platform=SOME_PLATFORM,
-                                        left_behind=SOME_SUSPENSION)) \
+                                        left_behind=SOME_SUSPENSION, performed=False)) \
         .when(lambda: ChangeRefused(refusal)) \
         .then(all_of(
             _it_says(f"{SOME_PLATFORM} {SOME_WORDS}"),
@@ -153,7 +158,8 @@ def test_a_refusal_raised_says_when_it_cannot_vouch_for_what_it_left() -> None:
 def test_an_exhausted_action_is_refused_as_spent() -> None:
     Scenario() \
         .when(lambda: an_exhausted_action(SOME_WORDS)) \
-        .then(the_answer_was(ChangeRefusal(kind=ChangeRefusalKind.EXHAUSTED, said=SOME_WORDS)))
+        .then(the_answer_was(ChangeRefusal(kind=ChangeRefusalKind.EXHAUSTED, said=SOME_WORDS,
+                                           left_behind=None, performed=False)))
 
 
 @pytest.mark.unit
@@ -162,7 +168,7 @@ def test_an_unreachable_platform_is_named_with_what_was_left_behind() -> None:
         .when(lambda: an_unreachable_platform(SOME_PLATFORM, SOME_WORDS, SOME_SUSPENSION)) \
         .then(the_answer_was(ChangeRefusal(kind=ChangeRefusalKind.PLATFORM_UNREACHABLE,
                                          said=SOME_WORDS, platform=SOME_PLATFORM,
-                                         left_behind=SOME_SUSPENSION)))
+                                         left_behind=SOME_SUSPENSION, performed=False)))
 
 
 @pytest.mark.unit
@@ -170,7 +176,8 @@ def test_a_refusal_saying_what_it_left_is_known_to_say_all_of_it() -> None:
     Scenario() \
         .when(lambda: a_refusal_saying_what_it_left(SOME_WORDS, SOME_SUSPENSION)) \
         .then(the_answer_was(ChangeRefusal(kind=ChangeRefusalKind.LEFT_BEHIND_KNOWN,
-                                         said=SOME_WORDS, left_behind=SOME_SUSPENSION)))
+                                         said=SOME_WORDS, left_behind=SOME_SUSPENSION,
+                                         performed=False)))
 
 
 @pytest.mark.unit
@@ -178,7 +185,8 @@ def test_a_refusal_with_what_it_left_does_not_vouch_for_the_rest() -> None:
     Scenario() \
         .when(lambda: with_what_it_left(SOME_WORDS, SOME_SUSPENSION)) \
         .then(the_answer_was(ChangeRefusal(kind=ChangeRefusalKind.UNACCOUNTED,
-                                         said=SOME_WORDS, left_behind=SOME_SUSPENSION)))
+                                         said=SOME_WORDS, left_behind=SOME_SUSPENSION,
+                                         performed=False)))
 
 
 @pytest.mark.unit
@@ -194,13 +202,14 @@ def test_a_change_made_since_carries_what_it_left_and_whether_it_was_performed()
 def test_a_lost_run_is_refused_as_lost() -> None:
     Scenario() \
         .when(lambda: a_lost_run(SOME_WORDS)) \
-        .then(the_answer_was(ChangeRefusal(kind=ChangeRefusalKind.RUN_LOST, said=SOME_WORDS)))
+        .then(the_answer_was(ChangeRefusal(kind=ChangeRefusalKind.RUN_LOST, said=SOME_WORDS,
+                                           left_behind=None, performed=False)))
 
 
 def _a_refusal_of(kind: ChangeRefusalKind) -> ChangeRefusal:
     """A refusal of `kind` saying only what every kind may say."""
     return ChangeRefusal(
-        kind=kind, said=SOME_WORDS,
+        kind=kind, said=SOME_WORDS, left_behind=None, performed=False,
         platform=SOME_PLATFORM if kind is ChangeRefusalKind.PLATFORM_UNREACHABLE else None
     )
 

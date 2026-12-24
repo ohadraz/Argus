@@ -2112,7 +2112,7 @@ def test_a_claimed_change_nobody_can_say_was_made_is_handed_over_as_unknown(
                 nothing_recorded=None,
                 planned=a_plan_for(an_action)),
             calling(lambda: _the_read_answered(
-                estate, NobodyCanSay(because=SOME_FINDING_ON_THE_ESTATE))),
+                estate, NobodyCanSay(because=SOME_FINDING_ON_THE_ESTATE, left_behind=None))),
             an_attempt := a_resumed_attempt(proposing=an_action)
         ) \
         .when(lambda: the_earlier_attempt_resumed(

@@ -209,7 +209,8 @@ def test_the_nearest_comes_back_first_and_no_more_than_were_asked_for(
         .given(store := stand_up(_a_store(_a_point(THE_FARTHEST, NOTHING_LIKE_IT),
                                           _a_point(THE_NEAREST, ALMOST_IT),
                                           _a_point(THE_NEXT, SOMEWHAT_LIKE_IT)), client)) \
-        .when(lambda: store.nearest(WHAT_IS_SEARCHED_FOR, limit=ROOM_FOR_TWO)) \
+        .when(lambda: store.nearest(WHAT_IS_SEARCHED_FOR, limit=ROOM_FOR_TWO,
+                                    where=(), floor=None)) \
         .then(_found_in_order(THE_NEAREST, THE_NEXT))
 
 
@@ -230,7 +231,8 @@ def test_a_point_meeting_the_condition_is_not_crowded_out_by_a_nearer_one_that_d
     Scenario() \
         .given(store := stand_up(_a_store(_a_point(THEIRS, ALMOST_IT, **theirs),
                                           _a_point(OURS, SOMEWHAT_LIKE_IT, **ours)), client)) \
-        .when(lambda: store.nearest(WHAT_IS_SEARCHED_FOR, limit=ROOM_FOR_ONE, where=[condition])) \
+        .when(lambda: store.nearest(WHAT_IS_SEARCHED_FOR, limit=ROOM_FOR_ONE, where=[condition],
+                                    floor=None)) \
         .then(_found_in_order(OURS))
 
 
@@ -247,7 +249,8 @@ def test_a_point_under_any_one_of_the_prefixes_is_found_and_none_outside_them(
         ), client)) \
         .when(lambda: store.nearest(
             WHAT_IS_SEARCHED_FOR, limit=ENOUGH_ROOM,
-            where=[StartsWithAnyOf(field=PATH_FIELD, prefixes=(SOME_PREFIX, ANOTHER_PREFIX))]
+            where=[StartsWithAnyOf(field=PATH_FIELD, prefixes=(SOME_PREFIX, ANOTHER_PREFIX))],
+            floor=None
         )) \
         .then(_found_in_order(THE_SOURCE, THE_TEST))
 
@@ -265,7 +268,7 @@ def test_every_condition_is_met_at_once(stand_up: _StandsUp, client: QdrantClien
         .when(lambda: store.nearest(
             WHAT_IS_SEARCHED_FOR, limit=ENOUGH_ROOM,
             where=[Equals(field=SOME_FIELD, value=SOME_VALUE),
-                   StartsWithAnyOf(field=PATH_FIELD, prefixes=(SOME_PREFIX,))]
+                   StartsWithAnyOf(field=PATH_FIELD, prefixes=(SOME_PREFIX,))], floor=None
         )) \
         .then(_found_in_order(MEETING_BOTH))
 
@@ -286,7 +289,8 @@ def test_a_field_holding_a_list_meets_a_condition_any_one_of_its_items_meets(
         .given(store := stand_up(_a_store(_a_point(DONT_CARE_UNLISTED, ALMOST_IT, **unlisted),
                                           _a_point(LISTED, SOMEWHAT_LIKE_IT, **listed)),
                                  client)) \
-        .when(lambda: store.nearest(WHAT_IS_SEARCHED_FOR, limit=ENOUGH_ROOM, where=[condition])) \
+        .when(lambda: store.nearest(WHAT_IS_SEARCHED_FOR, limit=ENOUGH_ROOM, where=[condition],
+                                    floor=None)) \
         .then(_found_in_order(LISTED))
 
 
@@ -303,7 +307,8 @@ def test_a_floor_leaves_out_what_scores_below_it(stand_up: _StandsUp, client: Qd
         .given(store := stand_up(_a_store(_a_point(THE_NEAREST, ALMOST_IT),
                                           _a_point(THE_NEXT, SOMEWHAT_LIKE_IT),
                                           _a_point(THE_FARTHEST, NOTHING_LIKE_IT)), client)) \
-        .when(lambda: store.nearest(WHAT_IS_SEARCHED_FOR, limit=ENOUGH_ROOM, floor=floor)) \
+        .when(lambda: store.nearest(WHAT_IS_SEARCHED_FOR, limit=ENOUGH_ROOM, floor=floor,
+                                    where=())) \
         .then(_found_in_order(*expected))
 
 
@@ -316,7 +321,7 @@ def test_a_point_kept_with_a_vector_of_no_length_is_near_nothing(
         .given(store := stand_up(_a_store(_a_point(DONT_CARE_OF_NO_LENGTH, OF_NO_LENGTH),
                                           _a_point(THE_NEAREST, ALMOST_IT)), client)) \
         .when(lambda: store.nearest(WHAT_IS_SEARCHED_FOR, limit=ENOUGH_ROOM,
-                                    floor=A_FLOOR_BETWEEN_THEM)) \
+                                    floor=A_FLOOR_BETWEEN_THEM, where=())) \
         .then(_found_in_order(THE_NEAREST))
 
 
@@ -327,7 +332,7 @@ def test_a_question_of_no_length_is_near_nothing(stand_up: _StandsUp,
     Scenario() \
         .given(store := stand_up(_a_store(_a_point(SOME_POINT, ALMOST_IT)), client)) \
         .when(lambda: store.nearest(OF_NO_LENGTH, limit=ENOUGH_ROOM,
-                                    floor=A_FLOOR_BETWEEN_THEM)) \
+                                    floor=A_FLOOR_BETWEEN_THEM, where=())) \
         .then(_found_in_order())
 
 
@@ -341,7 +346,8 @@ def test_what_a_point_carried_comes_back_with_it_as_json(stand_up: _StandsUp,
                            FOUND_FIELD: SOME_FINDING, PAIR_FIELD: SOME_PAIR},
                store := stand_up(_a_store(HeldPoint(id=_an_id(CARRYING), vector=ALMOST_IT,
                                                     payload=carried)), client)) \
-        .when(lambda: (store.nearest(WHAT_IS_SEARCHED_FOR, limit=ROOM_FOR_ONE)[0].payload,
+        .when(lambda: (store.nearest(WHAT_IS_SEARCHED_FOR, limit=ROOM_FOR_ONE,
+                                     where=(), floor=None)[0].payload,
                        store.held([], with_payload=True)[0].payload)) \
         .then(_both_carried(_as_json(carried)))
 
@@ -352,7 +358,8 @@ def test_a_collection_never_made_ready_finds_and_holds_nothing(stand_up: _Stands
                                                                client: QdrantClient) -> None:
     Scenario() \
         .given(store := stand_up(NEVER_MADE_READY, client)) \
-        .when(lambda: (store.nearest(WHAT_IS_SEARCHED_FOR, limit=ENOUGH_ROOM),
+        .when(lambda: (store.nearest(WHAT_IS_SEARCHED_FOR, limit=ENOUGH_ROOM,
+                                     where=(), floor=None),
                        store.held([], with_payload=True))) \
         .then(the_answer_was(([], [])))
 
@@ -514,7 +521,8 @@ def test_a_collection_made_ready_again_keeps_its_points_and_its_width(
                                                           vector=OF_ANOTHER_WIDTH,
                                                           payload={})]),
                  id="upsert"),
-    pytest.param(lambda store: store.nearest(OF_ANOTHER_WIDTH, limit=ENOUGH_ROOM),
+    pytest.param(lambda store: store.nearest(OF_ANOTHER_WIDTH, limit=ENOUGH_ROOM,
+                                             where=(), floor=None),
                  id="nearest")
 ])
 def test_a_vector_of_another_width_is_refused(stand_up: _StandsUp, client: QdrantClient,
@@ -526,9 +534,11 @@ def test_a_vector_of_another_width_is_refused(stand_up: _StandsUp, client: Qdran
 
 
 EVERY_QUESTION: Final = pytest.mark.parametrize("asked", [
-    pytest.param(lambda store: store.nearest(WHAT_IS_SEARCHED_FOR, limit=ENOUGH_ROOM),
+    pytest.param(lambda store: store.nearest(WHAT_IS_SEARCHED_FOR, limit=ENOUGH_ROOM,
+                                             where=(), floor=None),
                  id="nearest"),
-    pytest.param(lambda store: store.ensure(width=SOME_WIDTH, indexed_field=SOME_FIELD),
+    pytest.param(lambda store: store.ensure(width=SOME_WIDTH, indexed_field=SOME_FIELD,
+                                            matched_by_prefix=False),
                  id="ensure"),
     pytest.param(lambda store: store.upsert([StoredVector(id=_an_id(SOME_POINT),
                                                           vector=ALMOST_IT, payload={})]),
@@ -591,7 +601,8 @@ def _deleted_then_asked(store: VectorIndex, forgotten: str) -> tuple[list[object
     store.delete([forgotten])
 
     return ([hit.payload[NAME_FIELD]
-             for hit in store.nearest(WHAT_IS_SEARCHED_FOR, limit=ENOUGH_ROOM)],
+             for hit in store.nearest(WHAT_IS_SEARCHED_FOR, limit=ENOUGH_ROOM,
+                                      where=(), floor=None)],
             [held.id for held in store.held([], with_payload=False)])
 
 
@@ -609,11 +620,12 @@ def _keeping_and_forgetting_nothing(store: VectorIndex) -> None:
 
 
 def _ensured_again_then_found(store: VectorIndex) -> tuple[list[str], list[str]]:
-    store.ensure(width=SOME_WIDTH, indexed_field=SOME_FIELD)
-    store.ensure(width=SOME_OTHER_WIDTH, indexed_field=SOME_FIELD)
+    store.ensure(width=SOME_WIDTH, indexed_field=SOME_FIELD, matched_by_prefix=False)
+    store.ensure(width=SOME_OTHER_WIDTH, indexed_field=SOME_FIELD, matched_by_prefix=False)
 
     return ([held.id for held in store.held([], with_payload=False)],
-            [hit.id for hit in store.nearest(WHAT_IS_SEARCHED_FOR, limit=ENOUGH_ROOM)])
+            [hit.id for hit in store.nearest(WHAT_IS_SEARCHED_FOR, limit=ENOUGH_ROOM,
+                                             where=(), floor=None)])
 
 
 def _both_carried(expected: Payload) -> Assertion[tuple[Payload, Payload]]:

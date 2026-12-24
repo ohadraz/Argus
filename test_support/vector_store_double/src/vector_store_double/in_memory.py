@@ -93,8 +93,8 @@ class InMemoryVectorIndex:
                 /,
                 *,
                 limit: int,
-                where: Sequence[Condition] = (),
-                floor: float | None = None) -> list[Hit]:
+                where: Sequence[Condition],
+                floor: float | None) -> list[Hit]:
         self._refuse_when_unreached()
 
         if self._width is None:
@@ -114,7 +114,7 @@ class InMemoryVectorIndex:
             reverse=True
         )[:limit]
 
-    def ensure(self, *, width: int, indexed_field: str, matched_by_prefix: bool = False) -> None:
+    def ensure(self, *, width: int, indexed_field: str, matched_by_prefix: bool) -> None:
         """Makes the collection ready once. A collection already ready keeps the
         width it was made with, as the store keeps its collection's size."""
         self._refuse_when_unreached()

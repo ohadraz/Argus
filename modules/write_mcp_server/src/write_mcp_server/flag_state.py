@@ -74,7 +74,9 @@ def plan_flag(flag: str, *, enabled: bool, flags: FlagProviderWrites) -> Planned
     try:
         state = flags.state_of(flag)
     except FlagProviderUnavailable as failure:
-        raise FlagNotSet(a_refusal_saying_what_it_left(str(failure))) from failure
+        raise FlagNotSet(
+            a_refusal_saying_what_it_left(str(failure), left_behind=None)
+        ) from failure
 
     if state.enabled == enabled:
         raise FlagNotSet(
@@ -129,7 +131,8 @@ def set_flag(planned: Planned[FlagUndo], *, enabled: bool, flags: FlagProviderWr
     if enabled == planned.descriptor.was_enabled:
         raise FlagNotSet(a_refusal_saying_what_it_left(
             f"flag [{flag}] was planned from {flag_state_name(enabled=enabled)}, so setting it "
-            f"{flag_state_name(enabled=enabled)} would change nothing"
+            f"{flag_state_name(enabled=enabled)} would change nothing",
+            left_behind=None
         ))
 
     made = _made_since_the_plan(planned, flags)
@@ -174,7 +177,7 @@ def whether_it_was_made(planned: Planned[FlagUndo],
     made = _made_since_the_plan(planned, flags)
 
     if made is None:
-        return NotMade[FlagUndo]()
+        return NotMade[FlagUndo](left_behind=None)
 
     return Made[FlagUndo](descriptor=made, made_at=made.written_at)
 
@@ -259,7 +262,8 @@ def _made_since_the_plan(planned: Planned[FlagUndo],
         history = flags.changes_since(planned.since)
     except FlagProviderUnavailable as failure:
         raise FlagNotSet(a_refusal_saying_what_it_left(
-            f"could not read what changed to flag [{flag}] since it was planned: {failure}"
+            f"could not read what changed to flag [{flag}] since it was planned: {failure}",
+            left_behind=None
         )) from failure
 
     changes = _after_the_read(history, planned.descriptor)
@@ -275,7 +279,8 @@ def _made_since_the_plan(planned: Planned[FlagUndo],
 
     if any(change.made_by_argus is None for change in changes):
         raise FlagNotSet(a_refusal_saying_what_it_left(
-            f"flag [{flag}] was changed since it was planned, and nobody can say by whom"
+            f"flag [{flag}] was changed since it was planned, and nobody can say by whom",
+            left_behind=None
         ))
 
     if not changes or changes[-1].enabled == found:
