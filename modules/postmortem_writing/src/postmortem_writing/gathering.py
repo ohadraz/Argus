@@ -762,34 +762,39 @@ def _where_each_is_said(announced: list[ActionTaken],
 
 
 def _as_it_was_found(taken_action: TakenAction) -> TakenAction:
-    """The row as it reads once the estate has answered for it: a change nobody
-    could account for, asked after when its incident was unwound and not found.
-    Every other row as it is.
+    """The row as it reads once the cleanup has answered for it: a change nobody
+    could account for, asked after when its incident was unwound. Every other
+    row as it is, one the cleanup never answered for included.
 
-    What that says of whether it was made is its kind's
+    Not found, what that says of whether it was made is its kind's
     (`_would_show_it_was_undone`). A change to a deployment was never made, and
     left nothing: the row keeps how far its attempt got, which is as much as
     that attempt could say, and read by it alone the document says nobody knows,
     and that there is something to put back. A flag's change may have been made
-    and put back by a cleanup that stopped before writing so, and stays in doubt
-    - a refusal nobody could account for with it, whose row says not performed.
+    and put back by a cleanup that stopped before writing so, and stays in doubt.
+
+    On every other answer it stays in doubt too, and is read as that alone,
+    however its attempt ended. A write whose answer was lost says not performed
+    on its row, and read by it the document says the change was not made, beside
+    what the cleanup did with a change that may have been.
 
     Only a kind with a way back. A discard owes no undo either, and what it may
     have removed is still in doubt."""
-    if (taken_action.undone is not Undone.NO_UNDO_WAS_OWED
+    if (taken_action.undone is None
             or not taken_action.has_a_way_back
-            or taken_action.planned is None
             or not taken_action.nobody_can_account_for_it()):
         return taken_action
 
-    if not _would_show_it_was_undone(taken_action.planned.descriptor):
-        return taken_action.model_copy(update={"progress": ActionProgress.UNKNOWN})
+    if (taken_action.undone is Undone.NO_UNDO_WAS_OWED
+            and taken_action.planned is not None
+            and _would_show_it_was_undone(taken_action.planned.descriptor)):
+        return taken_action.model_copy(update={
+            "progress": ActionProgress.NOT_PERFORMED,
+            "left_behind_known": True,
+            "undo_descriptor": None
+        })
 
-    return taken_action.model_copy(update={
-        "progress": ActionProgress.NOT_PERFORMED,
-        "left_behind_known": True,
-        "undo_descriptor": None
-    })
+    return taken_action.model_copy(update={"progress": ActionProgress.UNKNOWN})
 
 
 def _would_show_it_was_undone(change: UndoDescriptor) -> bool:
@@ -816,8 +821,10 @@ def _whether_it_left_a_way_back(taken_action: TakenAction) -> bool:
     leaves, for an action performed, and what it left on the way, for one that
     never was: a rollback the platform refused has nothing to put back, unless
     it suspended reconciliation first. Nothing either for one the cleanup asked
-    after and did not find, whether or not it was ever made."""
-    if taken_action.undone is Undone.NO_UNDO_WAS_OWED:
+    after and did not find, whether or not it was ever made, and nothing known
+    of for one it could not read (`_nobody_can_say_what_is_left`)."""
+    if (taken_action.undone is Undone.NO_UNDO_WAS_OWED
+            or _nobody_can_say_what_is_left(taken_action)):
         return False
 
     if taken_action.its_change_was_made() is False:
@@ -831,11 +838,25 @@ def _whether_what_it_left_is_known(taken_action: TakenAction) -> bool:
 
     Only for an action never performed, whose way back is what it left on the
     way: one performed has its kind's way back, and how far it got already
-    says what is in doubt about it."""
+    says what is in doubt about it. And for one the cleanup asked after and
+    could not read (`_nobody_can_say_what_is_left`)."""
     if taken_action.its_change_was_made() is False:
         return taken_action.left_behind_known
 
-    return True
+    return not _nobody_can_say_what_is_left(taken_action)
+
+
+def _nobody_can_say_what_is_left(taken_action: TakenAction) -> bool:
+    """Whether the cleanup asked after a change nobody could account for, and
+    could not say what of it is out there: not established, with nothing kept as
+    left behind, and nothing saying that the reconciliation Argus suspended is
+    still stopped - which would be something to put back. Only of a kind with a
+    way back: any other leaves nothing to put back, established or not."""
+    return (taken_action.has_a_way_back
+            and taken_action.undone is Undone.NOT_ESTABLISHED
+            and taken_action.its_change_was_made() is None
+            and taken_action.undo_descriptor is None
+            and taken_action.reconciliation_put_back is not False)
 
 
 def _whose_sync_it_left_stopped(taken_action: TakenAction) -> str | None:
@@ -1137,6 +1158,10 @@ def what_became_of(taken_action: TakenAction) -> str:
     before it, so a flag revert carrying one was taken by the provider and
     never seen evaluating - made, not "not made".
 
+    One the cleanup has answered for is said by that answer, and stays in doubt
+    where the answer leaves it so (`_as_it_was_found`): never as not made, and
+    never as still in place, whatever verdict its attempt ended on.
+
     Whether a refuted change is back is read off what put it back, never off
     how far the walk got: one the walk's own put-back never ran for - a person
     ended the incident first - is still in place, and says why.
@@ -1199,14 +1224,11 @@ def what_became_of(taken_action: TakenAction) -> str:
         return ("did not help, and was not put back: the incident was ended before "
                 "it could be, so it is still in place")
 
+    if taken_action.its_change_was_made() is None:
+        return "not known whether it was made"
+
     if taken_action.outcome is None:
-        made = taken_action.its_change_was_made()
-
-        if made is True:
-            return "may still be in place"
-
-        if made is None:
-            return "not known whether it was made"
+        return "may still be in place"
 
     return "still in place"
 

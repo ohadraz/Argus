@@ -49,8 +49,8 @@ class Attempt(BaseModel):
     action_type: str
     outcome: str | None
     # What putting the change back did, as the row records it - the walk's own
-    # undo or the cleanup after the incident: restored, or left as somebody
-    # else had since set it, with the reconciliation Argus suspended still
+    # undo or the cleanup after the incident: restored, or left as it was
+    # found, changed since, with the reconciliation Argus suspended still
     # suspended or not - and `None` where nothing put it back.
     undone: Undone | None
     # Refuted, with something to put back, and nothing ever put it back: a
@@ -223,8 +223,8 @@ def _an_attempt(taken_action: TakenAction,
 
     What putting it back did is the row's own record of it - the walk's undo
     or the cleanup's - not an inference from the verdict: a refuted restart put
-    nothing back, and a refuted flag somebody changed since was left as they
-    set it - both `REFUTED`, and neither put back. Nor from the verdict the
+    nothing back, and a refuted flag changed since was left as it was found -
+    both `REFUTED`, and neither put back. Nor from the verdict the
     other way: a change a withdrawal put back is `STOPPED`, and was put back.
     And a refuted change with a way back that nothing put back is said to be
     not put back: shown as refuted alone, it read as one put back. Never for
