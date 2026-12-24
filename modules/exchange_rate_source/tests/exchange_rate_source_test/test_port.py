@@ -20,10 +20,10 @@ from functools import partial
 
 import pytest
 from argus_testkit import Scenario, an_error_was_raised, as_handed, attempting, the_answer_was
-from exchange_rate_source import ExchangeRateSource
+from exchange_rate_source import ExchangeRateSource, ExchangeRateSourceUnavailable
 from exchange_rate_source.frankfurter import FrankfurterSettings, rates_published_for
 from exchange_rate_source_double import HeldRate, HeldTable, InMemoryRates, RatesState
-from incident_cost import PublishedRates, RatesUnavailable
+from incident_cost import PublishedRates
 
 from exchange_rate_source_test.framework.frankfurter_world import (
     frankfurter_holding,
@@ -99,7 +99,7 @@ def test_a_base_the_source_does_not_quote_is_unavailable(stand_up: _StandsUp) ->
             SOME_BASE, HeldRate(currency=SOME_CURRENCY, per_unit=SOME_RATE)
         )))) \
         .when(attempting(lambda: answers(A_BASE_NONE_QUOTES))) \
-        .then(an_error_was_raised(RatesUnavailable))
+        .then(an_error_was_raised(ExchangeRateSourceUnavailable))
 
 
 @pytest.mark.unit
@@ -110,7 +110,7 @@ def test_a_source_nothing_reaches_is_unavailable(stand_up: _StandsUp) -> None:
             SOME_BASE, HeldRate(currency=SOME_CURRENCY, per_unit=SOME_RATE)
         )), unreachable=True)) \
         .when(attempting(lambda: answers(SOME_BASE))) \
-        .then(an_error_was_raised(RatesUnavailable))
+        .then(an_error_was_raised(ExchangeRateSourceUnavailable))
 
 
 @pytest.mark.unit

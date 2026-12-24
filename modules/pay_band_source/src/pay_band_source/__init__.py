@@ -20,12 +20,12 @@ from pay_band_source.port import (
     PayBand,
     PayBandsByTitle,
     PayBandSource,
-    PayBandsUnavailable,
+    PayBandSourceUnavailable,
 )
 
 __all__ = [
     "PayBand",
     "PayBandSource",
-    "PayBandsByTitle",
-    "PayBandsUnavailable"
+    "PayBandSourceUnavailable",
+    "PayBandsByTitle"
 ]

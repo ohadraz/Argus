@@ -38,7 +38,7 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from core.models import Lifespan
-from oncall_source import OnCallUnavailable
+from oncall_source import OnCallPlatformUnavailable
 from oncall_source.pagerduty_adapter import (
     A_USER,
     ACKNOWLEDGE_LOG_ENTRY,
@@ -1042,7 +1042,7 @@ def _a_provider_holding(incident: Mapping[str, Any],
 
 def _the_source_said_it_could_not_be_read() -> Assertion[Any]:
     def assertion(error: Any) -> bool:
-        if not isinstance(error, OnCallUnavailable):
+        if not isinstance(error, OnCallPlatformUnavailable):
             raise AssertionError(
                 f"Expected the source to report that it could not be read, but "
                 f"what came back was {error!r}."

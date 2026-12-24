@@ -24,8 +24,8 @@ from decimal import Decimal
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, one_record_was_logged
 from argus_testkit.collecting import Kept
-from exchange_rate_source import ExchangeRateSource
-from incident_cost import PublishedRates, RatesUnavailable, RateTable
+from exchange_rate_source import ExchangeRateSource, ExchangeRateSourceUnavailable
+from incident_cost import PublishedRates, RateTable
 from orchestrator.rates import HeldRates, todays_rates
 
 SOME_BASE_CURRENCY = "usd"
@@ -197,7 +197,7 @@ def test_an_unreachable_provider_is_logged_as_a_warning(
                                   "rates could not be fetched",
                                   values={"base": SOME_BASE_CURRENCY,
                                           "held_from": the_day_held},
-                                  failure=RatesUnavailable)
+                                  failure=ExchangeRateSourceUnavailable)
         )
 
 
@@ -230,7 +230,7 @@ def _a_provider_publishing(rates: PublishedRates, asked: Kept[str]) -> ExchangeR
 
 def _a_provider_that_cannot_be_read() -> ExchangeRateSource:
     def published(dont_care_base: str) -> PublishedRates:
-        raise RatesUnavailable("dont care")
+        raise ExchangeRateSourceUnavailable("dont care")
 
     return published
 

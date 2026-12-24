@@ -44,7 +44,7 @@ from oncall_source import (
     OnCallDeliveryUnreadable,
     OnCallDeliveryUnverified,
     OnCallPlatform,
-    OnCallUnavailable,
+    OnCallPlatformUnavailable,
 )
 from opentelemetry import propagate, trace
 from opentelemetry.trace import SpanKind, Tracer
@@ -569,7 +569,7 @@ def receive_oncall_delivery(request: Request,
         raise HTTPException(
             status_code=422, detail=f"the delivery could not be read: {unreadable}"
         ) from unreadable
-    except OnCallUnavailable as unavailable:
+    except OnCallPlatformUnavailable as unavailable:
         logger.warning("on-call platform unreadable", exc_info=True)
         raise HTTPException(status_code=503, detail=str(unavailable)) from unavailable
 

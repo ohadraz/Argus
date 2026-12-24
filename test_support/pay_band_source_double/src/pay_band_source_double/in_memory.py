@@ -3,12 +3,12 @@
 Built from a `PayBandsState`, and changed by nothing: the port only reads.
 Everything it says is what the port promises and the port's suite pins over
 both adapters - each title against the band of the first level listing it, and
-`PayBandsUnavailable` for a source nothing reaches.
+`PayBandSourceUnavailable` for a source nothing reaches.
 """
 
 from __future__ import annotations
 
-from pay_band_source import PayBand, PayBandsByTitle, PayBandsUnavailable
+from pay_band_source import PayBand, PayBandsByTitle, PayBandSourceUnavailable
 
 from pay_band_source_double.state import HeldLevel, PayBandsState
 
@@ -32,7 +32,7 @@ class InMemoryPayBands:
 
     def __call__(self) -> PayBandsByTitle:
         if self._unreachable:
-            raise PayBandsUnavailable("the HR source is not reachable")
+            raise PayBandSourceUnavailable("the HR source is not reachable")
 
         bands: dict[str, PayBand] = {}
 

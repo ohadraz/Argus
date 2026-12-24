@@ -23,19 +23,6 @@ from decimal import Decimal
 from pydantic import BaseModel
 
 
-class RatesUnavailable(Exception):
-    """No rates could be had - neither fetched now nor held from an earlier day.
-
-    Raised by whatever tried to obtain them, which is where a provider's own
-    failures are known by their names. Everything above answers in this
-    vocabulary instead, so an HTTP client stops at the module that imports it.
-
-    An exception rather than an empty table, because an empty table would read
-    as "every currency is worth nothing" - and a conversion at that rate is
-    the kind of silent wrong figure this whole channel exists to avoid.
-    """
-
-
 class PublishedRates(BaseModel):
     """One day's rates against one base currency.
 

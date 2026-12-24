@@ -20,7 +20,7 @@ from functools import partial
 
 import pytest
 from argus_testkit import Scenario, an_error_was_raised, as_handed, attempting, the_answer_was
-from pay_band_source import PayBand, PayBandSource, PayBandsUnavailable
+from pay_band_source import PayBand, PayBandSource, PayBandSourceUnavailable
 from pay_band_source.bamboohr_adapter import pay_bands
 from pay_band_source.bamboohr_settings import BambooHrSettings
 from pay_band_source_double import HeldLevel, InMemoryPayBands, PayBandsState
@@ -122,7 +122,7 @@ def test_a_source_nothing_reaches_is_unavailable(stand_up: _StandsUp) -> None:
         .given(answers := stand_up(_a_source(HeldLevel(band=SOME_BAND, titles=(SOME_TITLE,))),
                                    unreachable=True)) \
         .when(attempting(lambda: answers())) \
-        .then(an_error_was_raised(PayBandsUnavailable))
+        .then(an_error_was_raised(PayBandSourceUnavailable))
 
 
 @pytest.mark.unit

@@ -45,7 +45,7 @@ from orchestrator.sources import (
     RuleAsDefined,
     the_real_sources,
 )
-from pay_band_source import PayBandsByTitle, PayBandsUnavailable
+from pay_band_source import PayBandsByTitle, PayBandSourceUnavailable
 from postgres import Connections
 from postmortem_writing import Sources
 from pydantic import ValidationError
@@ -208,7 +208,7 @@ def test_pay_bands_that_cannot_be_read_are_logged_as_a_warning(
         .then(
             one_record_was_logged(caplog, "orchestrator.sources", logging.WARNING,
                                   "pay bands could not be read",
-                                  failure=PayBandsUnavailable)
+                                  failure=PayBandSourceUnavailable)
         )
 
 
@@ -341,7 +341,7 @@ def _the_sources_over(*,
 def _the_sources_whose_bands_cannot_be_read() -> Sources:
     """Every source, the HR source among them refusing as an unreadable one does."""
     def unreadable() -> PayBandsByTitle:
-        raise PayBandsUnavailable(SOME_FAILURE)
+        raise PayBandSourceUnavailable(SOME_FAILURE)
 
     return the_real_sources(
         as_handed(CostSettings)(),

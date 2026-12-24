@@ -27,8 +27,8 @@ from evidence_contract import AlertRuleStanding, MetricBucket
 from exchange_rate_source import ExchangeRateSource
 from incident_cost import MoneySources, PayBand, RateTable
 from incident_record import incident_names_on, incident_reads_on, rates_cache_on
-from oncall_source import OnCallPlatform, OnCallUnavailable, engagement_with
-from pay_band_source import PayBandSource, PayBandsUnavailable
+from oncall_source import OnCallPlatform, OnCallPlatformUnavailable, engagement_with
+from pay_band_source import PayBandSource, PayBandSourceUnavailable
 from postgres import Connections
 from postmortem_writing import EngagedResponder, EngagementAnswer, NotPaged, Sources
 from pydantic import Field, field_validator
@@ -228,7 +228,7 @@ def _who_responded(incident_id: str,
 
     try:
         platform_incidents = _the_platform_incidents_of(incident_id, platform, connections)
-    except OnCallUnavailable:
+    except OnCallPlatformUnavailable:
         logger.warning("engagement could not be read", exc_info=True)
 
         return None
@@ -331,7 +331,7 @@ def _what_a_title_is_worth(*, read: PayBandSource) -> Mapping[str, PayBand] | No
     """
     try:
         priced = read()
-    except PayBandsUnavailable:
+    except PayBandSourceUnavailable:
         logger.warning("pay bands could not be read", exc_info=True)
 
         return None

@@ -9,7 +9,7 @@ than a second implementation.
 
 Nothing above this module imports `pagerduty`, and nothing above it sees a
 PagerDuty error: a provider that cannot be read leaves here as
-`OnCallUnavailable`, which is the vocabulary the rest of Argus answers in.
+`OnCallPlatformUnavailable`, which is the vocabulary the rest of Argus answers in.
 
 One thing the SDK will not do is speak plain HTTP - it refuses any base URL
 that is not `https://`. That is right for a real account and is why the double
@@ -36,7 +36,7 @@ from oncall_source.pagerduty_webhooks import parse_delivery
 from oncall_source.port import (
     Acknowledgement,
     Delivery,
-    OnCallUnavailable,
+    OnCallPlatformUnavailable,
     PagedIncident,
     ReportedIncident,
 )
@@ -118,7 +118,7 @@ RESOLUTION_NOTE_PREFIX: Final = "Resolution Note: "
 
 # What reading an answer in a shape other than the ones above raises: a field
 # missing, a value of another kind than the field holds, a moment that is no
-# moment. Where an answer is read, each is `OnCallUnavailable` - never a raw
+# moment. Where an answer is read, each is `OnCallPlatformUnavailable` - never a raw
 # error, which no caller catches: reading an incident, it fails the postmortem's
 # step and with it the whole write-up, and reading what a person's resolution
 # needs, it answers the platform's delivery with a fault of Argus's own. Where
@@ -259,7 +259,7 @@ def keys_of(incident_id: str,
     a person's resolution should reach. `list_all` is the SDK's own read of
     every page.
 
-    Raises `OnCallUnavailable` when the alerts cannot be read, which is a
+    Raises `OnCallPlatformUnavailable` when the alerts cannot be read, which is a
     different answer from an incident carrying none.
     """
     try:
@@ -273,7 +273,9 @@ def keys_of(incident_id: str,
                 if (key := _Alert.model_validate(alert).alert_key)
             ]
     except PagerDutyError as error:
-        raise OnCallUnavailable(f"the on-call provider could not be read: {error}") from error
+        raise OnCallPlatformUnavailable(
+            f"the on-call provider could not be read: {error}"
+        ) from error
 
 
 def incidents_for(keys: Iterable[str],
@@ -314,7 +316,7 @@ def incidents_for(keys: Iterable[str],
                             )
                         ))
             except PagerDutyError as error:
-                raise OnCallUnavailable(
+                raise OnCallPlatformUnavailable(
                     f"the on-call provider could not be read: {error}"
                 ) from error
 
@@ -358,7 +360,7 @@ def resolution_note(incident_id: str,
 
 @contextmanager
 def _in_a_shape_this_reads(what: str, one: str) -> Iterator[None]:
-    """Reading `what` from an answer the provider gave, or `OnCallUnavailable`
+    """Reading `what` from an answer the provider gave, or `OnCallPlatformUnavailable`
     where the answer is in a shape this cannot read - said, where one of the
     `_PagerDutysShape` models refused it, by where in the answer, and `one` is
     what each of them reads: "incident", "alert", "note".
@@ -373,12 +375,12 @@ def _in_a_shape_this_reads(what: str, one: str) -> Iterator[None]:
     try:
         yield
     except ValidationError as error:
-        raise OnCallUnavailable(
+        raise OnCallPlatformUnavailable(
             f"the on-call provider reported {what} in a shape this cannot read: at "
             f"{where_out_of_shape(error, one)}"
         ) from error
     except _A_SHAPE_THIS_CANNOT_READ as error:
-        raise OnCallUnavailable(
+        raise OnCallPlatformUnavailable(
             f"the on-call provider reported {what} in a shape this cannot read: "
             f"{said_with_its_type(error)}"
         ) from error
@@ -412,11 +414,13 @@ def _the_client(settings: PagerDutySettings, client_of: ClientOf) -> RestApiV2Cl
 
 
 def _read(client: RestApiV2Client, path: str, **request: Any) -> Any:
-    """One resource, or `OnCallUnavailable` in Argus's words."""
+    """One resource, or `OnCallPlatformUnavailable` in Argus's words."""
     try:
         return client.rget(path, **request)
     except PagerDutyError as error:
-        raise OnCallUnavailable(f"the on-call provider could not be read: {error}") from error
+        raise OnCallPlatformUnavailable(
+            f"the on-call provider could not be read: {error}"
+        ) from error
 
 
 def reported_incident(incident_id: str,
@@ -424,14 +428,14 @@ def reported_incident(incident_id: str,
                       client_of: ClientOf = RestApiV2Client) -> ReportedIncident:
     """One incident as the on-call provider holds it.
 
-    Raises `OnCallUnavailable` for anything the provider fails to answer, and
+    Raises `OnCallPlatformUnavailable` for anything the provider fails to answer, and
     for a deployment holding no credential at all. The distinction the caller
     needs is between "nobody acknowledged it" and "nobody could say", and an
     exception is the only way a reading can say the second.
     """
 
     if not settings.pagerduty_api_key:
-        raise OnCallUnavailable(
+        raise OnCallPlatformUnavailable(
             "no on-call credential is configured, so who responded cannot be "
             "read"
         )
@@ -486,7 +490,9 @@ def _acknowledgements_of(incident_id: str, client: RestApiV2Client) -> list[Ackn
                 and (responder_id := entry.agent.id)
             ]
     except PagerDutyError as error:
-        raise OnCallUnavailable(f"the on-call provider could not be read: {error}") from error
+        raise OnCallPlatformUnavailable(
+            f"the on-call provider could not be read: {error}"
+        ) from error
 
 
 def _acknowledged_at(acknowledgement: _LogEntry) -> datetime:
@@ -497,7 +503,7 @@ def _acknowledged_at(acknowledgement: _LogEntry) -> datetime:
     measured - which is "nobody could say", not a responder taken at no time.
     """
     if not acknowledgement.created_at:
-        raise OnCallUnavailable(
+        raise OnCallPlatformUnavailable(
             "the on-call provider reported an acknowledgement with no moment, so "
             "when its responder took the incident cannot be read"
         )
@@ -535,7 +541,7 @@ def _began_at(reported: _Dated) -> datetime:
     acknowledged legible to whoever reads a reported incident.
     """
     if not reported.created_at:
-        raise OnCallUnavailable(
+        raise OnCallPlatformUnavailable(
             "the on-call provider reported an incident with no start, so what "
             "it says about the response cannot be placed against it"
         )
@@ -559,7 +565,7 @@ def _ended_at(reported: _Incident) -> datetime:
     from now.
     """
     if reported.status != RESOLVED:
-        raise OnCallUnavailable(
+        raise OnCallPlatformUnavailable(
             "the on-call provider holds the incident as not yet resolved, so there "
             "is no end to measure a response against"
         )
@@ -567,7 +573,7 @@ def _ended_at(reported: _Incident) -> datetime:
     ended_at = reported.resolved_at or reported.last_status_change_at
 
     if not ended_at:
-        raise OnCallUnavailable(
+        raise OnCallPlatformUnavailable(
             "the on-call provider reported an incident with no end, so how "
             "long anyone was on it cannot be read"
         )

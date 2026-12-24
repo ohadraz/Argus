@@ -35,7 +35,7 @@ from argus_testkit import (
     attempting,
     nothing_was_collected,
 )
-from revenue_source import Charge, RevenueUnavailable
+from revenue_source import Charge, RevenueSourceUnavailable
 from revenue_source.stripe_adapter import (
     A_FULL_PAGE,
     AMOUNT,
@@ -265,8 +265,8 @@ def test_a_charge_in_a_shape_this_cannot_read_is_a_source_that_could_not_be_read
     reported: Callable[[], Mapping[str, Any]]
 ) -> None:
     # Not a raw error out of the middle of the listing: the caller folds on
-    # `RevenueUnavailable` alone, and anything else fails the whole write-up
-    # over one charge.
+    # `RevenueSourceUnavailable` alone, and anything else fails the whole
+    # write-up over one charge.
     Scenario() \
         .given(provider := _a_provider_reporting(reported())) \
         .when(
@@ -377,7 +377,7 @@ def _drop_after_one(listing: Iterator[Charge]) -> None:
 
 def _the_source_said_it_could_not_be_read() -> Assertion[Any]:
     def assertion(error: Any) -> bool:
-        if not isinstance(error, RevenueUnavailable):
+        if not isinstance(error, RevenueSourceUnavailable):
             raise AssertionError(
                 f"Expected the source to report that it could not be read, but "
                 f"what came back was {error!r}."

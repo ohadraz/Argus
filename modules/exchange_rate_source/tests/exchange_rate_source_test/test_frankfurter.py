@@ -24,6 +24,7 @@ import httpx2
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, as_handed, attempting
 from argus_testkit.collecting import Kept
+from exchange_rate_source import ExchangeRateSourceUnavailable
 from exchange_rate_source.frankfurter import (
     BASE,
     PUBLISHED_ON,
@@ -32,7 +33,7 @@ from exchange_rate_source.frankfurter import (
     FrankfurterSettings,
     rates_published_for,
 )
-from incident_cost import PublishedRates, RatesUnavailable
+from incident_cost import PublishedRates
 
 from exchange_rate_source_test.framework.frankfurter_world import a_published_table
 
@@ -180,8 +181,8 @@ def test_the_latest_table_is_asked_for_at_the_providers_own_path() -> None:
 ])
 def test_every_body_in_a_shape_argus_cannot_read_is_no_rates(body: Callable[[], bytes]) -> None:
     # Not a raw error out of the middle of the reading: the caller falls back
-    # to an earlier day's table on `RatesUnavailable` alone, and anything else
-    # fails the write-up the table was wanted for.
+    # to an earlier day's table on `ExchangeRateSourceUnavailable` alone, and
+    # anything else fails the write-up the table was wanted for.
     Scenario() \
         .given(answering := _a_provider_answering_bytes(body())) \
         .when(
@@ -332,10 +333,10 @@ def _the_base_asked_for_was(expected: str,
 
 def _it_was_reported_as_no_rates_at_all() -> Assertion[Exception | None]:
     def assertion(raised: Exception | None) -> bool:
-        if not isinstance(raised, RatesUnavailable):
+        if not isinstance(raised, ExchangeRateSourceUnavailable):
             raise AssertionError(
                 f"Expected the provider's failure to be reported as "
-                f"RatesUnavailable, but what came back was [{raised!r}].")
+                f"ExchangeRateSourceUnavailable, but what came back was [{raised!r}].")
 
         return True
 

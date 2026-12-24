@@ -17,7 +17,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel
 
-from revenue_source.port import RevenueSource, RevenueUnavailable
+from revenue_source.port import RevenueSource, RevenueSourceUnavailable
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +68,7 @@ def taken_between(started_at: datetime,
 
             kept = charge.amount - charge.refunded
             taken[charge.currency] = taken.get(charge.currency, Decimal(0)) + kept
-    except RevenueUnavailable:
+    except RevenueSourceUnavailable:
         logger.warning("revenue provider unreadable", exc_info=True)
         return None
 

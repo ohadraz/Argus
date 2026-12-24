@@ -22,8 +22,13 @@ from core.models import Lifespan
 from pydantic import BaseModel
 
 
-class OnCallUnavailable(Exception):
-    """The on-call provider could not be read.
+class OnCallPlatformUnavailable(Exception):
+    """The on-call platform gave no answer, whatever the reason.
+
+    A refusal is among its causes - no credential held, one the platform turns
+    away, an incident it does not hold - beside a platform nothing reaches and an
+    answer that cannot be read. So it never says that asking again would fare
+    better, and no loop may wait it out.
 
     Raised by whatever fetches the incident, which is where a vendor's failures
     are known by their own names. Everything above the fetch answers in this
@@ -161,7 +166,7 @@ type Delivery = ResolvedByAPerson | ResolvedWithoutAPerson | Merged | Reopened |
 class OnCallPlatform(Protocol):
     """The on-call platform, for the questions Argus asks it.
 
-    Every question that reaches the platform's API raises `OnCallUnavailable`
+    Every question that reaches the platform's API raises `OnCallPlatformUnavailable`
     when it cannot be answered, so a caller can tell "the platform said no"
     from "the platform could not be asked".
     """

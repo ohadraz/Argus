@@ -8,8 +8,8 @@ adapters:
   no secret, it refuses every delivery;
 - an incident it holds answers with its keys, its resolution note and itself as
   reported; one it does not hold, or every one where nothing reaches it, is
-  `OnCallUnavailable`, and so is one still open asked for as reported, which has
-  no end to measure a response against;
+  `OnCallPlatformUnavailable`, and so is one still open asked for as reported,
+  which has no end to measure a response against;
 - incidents are found by any key they carry, each once, with when it was open.
 """
 
@@ -28,7 +28,7 @@ from oncall_source import (
     Merged,
     OnCallDeliveryUnreadable,
     OnCallDeliveryUnverified,
-    OnCallUnavailable,
+    OnCallPlatformUnavailable,
     PagedIncident,
     Reopened,
     ReportedIncident,
@@ -50,7 +50,7 @@ class InMemoryOnCall:
 
     `secret` is what a delivery must be signed with to be believed.
     `unreachable` builds a platform nothing reaches: every question of its
-    incidents is `OnCallUnavailable`.
+    incidents is `OnCallPlatformUnavailable`.
 
     Refuses, as it is built, a seed no platform could hold: two incidents under
     one id, or two people - the platform would hold one, and which would be a
@@ -105,7 +105,7 @@ class InMemoryOnCall:
         incident = self._held(platform_incident)
 
         if incident.ended_at is None:
-            raise OnCallUnavailable(
+            raise OnCallPlatformUnavailable(
                 f"{platform_incident} is still open, so there is no end to measure a "
                 f"response against"
             )
@@ -121,18 +121,18 @@ class InMemoryOnCall:
         )
 
     def _held(self, platform_incident: str) -> HeldIncident:
-        """The incident, or `OnCallUnavailable` for one it does not hold."""
+        """The incident, or `OnCallPlatformUnavailable` for one it does not hold."""
         self._reached()
         incident = self._incidents.get(platform_incident)
 
         if incident is None:
-            raise OnCallUnavailable(f"no incident {platform_incident} is held")
+            raise OnCallPlatformUnavailable(f"no incident {platform_incident} is held")
 
         return incident
 
     def _reached(self) -> None:
         if self._unreachable:
-            raise OnCallUnavailable("the platform is not reachable")
+            raise OnCallPlatformUnavailable("the platform is not reachable")
 
     def _verify(self, body: bytes, headers: Mapping[str, str]) -> None:
         # An empty secret refuses everything: anybody can sign under it.

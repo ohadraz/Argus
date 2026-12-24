@@ -12,7 +12,7 @@ request.
 
 Nothing above this module imports `httpx2`, and nothing above it sees a
 transport error: a provider that cannot be read leaves here as
-`RatesUnavailable`.
+`ExchangeRateSourceUnavailable`.
 """
 
 from __future__ import annotations
@@ -24,7 +24,9 @@ from typing import Any, Final
 
 import httpx2
 from core import AdapterSettings
-from incident_cost import PublishedRates, RatesUnavailable
+from incident_cost import PublishedRates
+
+from exchange_rate_source.port import ExchangeRateSourceUnavailable
 
 
 class FrankfurterSettings(AdapterSettings):
@@ -57,7 +59,7 @@ THE_LATEST_RATES: Final = "/v1/latest"
 
 # What reading a body in a shape other than the one above raises: not JSON, a
 # field missing, a value of another kind than the field holds, a rate that is no
-# number. Each is `RatesUnavailable` - never a raw error out of the middle of
+# number. Each is `ExchangeRateSourceUnavailable` - never a raw error out of the middle of
 # the reading, which every caller lets through to fail the whole write-up.
 _A_SHAPE_THIS_CANNOT_READ: Final = (AttributeError, LookupError, TypeError, ValueError,
                                     ArithmeticError)
@@ -76,7 +78,7 @@ def rates_published_for(base: str,
     The whole table, because it is one request either way and a postmortem
     cannot know in advance which currencies a shop was paid in.
 
-    Raises `RatesUnavailable` for anything the provider fails to answer -
+    Raises `ExchangeRateSourceUnavailable` for anything the provider fails to answer -
     unreachable, slow, or answering in a shape this does not recognise. The
     caller's fallback is an earlier day's rates, and it can only reach for
     them if this says plainly that today's could not be had.
@@ -93,14 +95,14 @@ def rates_published_for(base: str,
     # cannot parse is refused before anything is sent, and is as much a
     # provider that could not be read as one that did not answer.
     except (httpx2.HTTPError, httpx2.InvalidURL) as error:
-        raise RatesUnavailable(
+        raise ExchangeRateSourceUnavailable(
             f"the exchange rate provider could not be read: {error}"
         ) from error
 
     try:
         return _the_table_in(answered.json(), asked_for=base)
     except _A_SHAPE_THIS_CANNOT_READ as error:
-        raise RatesUnavailable(
+        raise ExchangeRateSourceUnavailable(
             f"the exchange rate provider answered in a shape this cannot "
             f"read: {error!r}"
         ) from error

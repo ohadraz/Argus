@@ -3,13 +3,14 @@
 Built from a `RatesState`, and changed by nothing: the port only reads.
 Everything it says is what the port promises and the port's suite pins over
 both adapters - the table against the base asked, its currencies in lower case
-and the day it was published, and `RatesUnavailable` for a base it does not
-quote and for a source nothing reaches.
+and the day it was published, and `ExchangeRateSourceUnavailable` for a base it
+does not quote and for a source nothing reaches.
 """
 
 from __future__ import annotations
 
-from incident_cost import PublishedRates, RatesUnavailable
+from exchange_rate_source import ExchangeRateSourceUnavailable
+from incident_cost import PublishedRates
 
 from exchange_rate_source_double.state import HeldTable, RatesState
 
@@ -39,12 +40,12 @@ class InMemoryRates:
 
     def __call__(self, base: str, /) -> PublishedRates:
         if self._unreachable:
-            raise RatesUnavailable("the rate source is not reachable")
+            raise ExchangeRateSourceUnavailable("the rate source is not reachable")
 
         table = self._tables.get(base.lower())
 
         if table is None:
-            raise RatesUnavailable(f"the rate source quotes nothing against [{base}]")
+            raise ExchangeRateSourceUnavailable(f"the rate source quotes nothing against [{base}]")
 
         return PublishedRates(base=base.lower(),
                               on=self._published_on,

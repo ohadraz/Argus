@@ -15,8 +15,13 @@ from typing import Protocol
 from pydantic import BaseModel
 
 
-class RevenueUnavailable(Exception):
-    """The payment provider could not be read.
+class RevenueSourceUnavailable(Exception):
+    """The payment provider gave no answer, whatever the reason.
+
+    A refusal is among its causes - no credential held, or one the provider turns
+    away - beside a provider nothing reaches and an answer that cannot be read. So
+    it never says that asking again would fare better, and no loop may wait it
+    out.
 
     Raised by whatever fetches the listing, which is where a vendor's failures
     are known by their own names. Everything above the fetch answers in this
@@ -56,7 +61,7 @@ class RevenueSource(Protocol):
     no vendor's object, and no mapping of its field names, reaches anything above
     the adapter that built it.
 
-    Raises `RevenueUnavailable` where the provider could not be read, at the call or
+    Raises `RevenueSourceUnavailable` where the provider could not be read, at the call or
     while the listing is drawn: an adapter may fetch it a page at a time.
     """
 

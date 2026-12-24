@@ -25,7 +25,7 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, one_record_was_logged
 from oncall_source import (
     Acknowledgement,
-    OnCallUnavailable,
+    OnCallPlatformUnavailable,
     ReportedIncident,
     engagement_with,
 )
@@ -193,7 +193,7 @@ def test_a_provider_that_cannot_be_reached_is_said_with_why(
                                   "the on-call provider could not say what attention "
                                   "the incident took",
                                   values={"incident_id": SOME_INCIDENT},
-                                  failure=OnCallUnavailable)
+                                  failure=OnCallPlatformUnavailable)
         )
 
 
@@ -398,7 +398,7 @@ def _a_provider_reporting(
 
 def _a_provider_that_cannot_be_read() -> Callable[[str], ReportedIncident]:
     def reported(dont_care_incident_id: str) -> ReportedIncident:
-        raise OnCallUnavailable("the on-call provider could not be reached")
+        raise OnCallPlatformUnavailable("the on-call provider could not be reached")
 
     return reported
 

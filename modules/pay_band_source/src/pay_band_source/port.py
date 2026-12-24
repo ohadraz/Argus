@@ -18,8 +18,13 @@ from typing import Protocol
 from pydantic import BaseModel
 
 
-class PayBandsUnavailable(Exception):
-    """The HR source could not be read.
+class PayBandSourceUnavailable(Exception):
+    """The HR source gave no answer, whatever the reason.
+
+    A refusal is among its causes - no credential held, or one the source turns
+    away - beside a source nothing reaches and an answer that cannot be read. So
+    it never says that asking again would fare better, and no loop may wait it
+    out.
 
     Raised by the adapter, which is where a vendor's failures are known by
     their own names. Everything above answers in this vocabulary instead, so
@@ -59,7 +64,7 @@ class PayBandSource(Protocol):
 
     A caller holds an adapter already bound to where the source is and what it is
     asked with; which one is the process's root's to choose. Raises
-    `PayBandsUnavailable` where the source could not be read.
+    `PayBandSourceUnavailable` where the source could not be read.
     """
 
     def __call__(self) -> PayBandsByTitle: ...

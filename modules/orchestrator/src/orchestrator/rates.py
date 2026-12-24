@@ -25,8 +25,8 @@ import logging
 from collections.abc import Callable
 from datetime import date
 
-from exchange_rate_source import ExchangeRateSource
-from incident_cost import PublishedRates, RatesUnavailable, RateTable
+from exchange_rate_source import ExchangeRateSource, ExchangeRateSourceUnavailable
+from incident_cost import PublishedRates, RateTable
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +68,7 @@ def todays_rates(base: str,
 
     try:
         fetched = published(base)
-    except RatesUnavailable:
+    except ExchangeRateSourceUnavailable:
         logger.warning("rates could not be fetched", exc_info=True, extra={
             "base": base, "held_from": held.on if held is not None else None
         })

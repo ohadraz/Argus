@@ -31,11 +31,12 @@ from argus_testkit import (
     as_handed,
     attempting,
 )
+from exchange_rate_source import ExchangeRateSourceUnavailable
 from exchange_rate_source.frankfurter import (
     FrankfurterSettings,
     rates_published_for,
 )
-from incident_cost import PublishedRates, RatesUnavailable
+from incident_cost import PublishedRates
 
 # Where each half answers. The real one is the public service; the stand-in is
 # wherever Argus itself is configured to read rates from.
@@ -67,14 +68,15 @@ def test_a_table_frankfurter_publishes_reads_as_the_stand_in_reads_one() -> None
 def test_a_base_frankfurter_does_not_quote_is_refused_as_the_stand_in_refuses_it() -> None:
     # The refusal the adapter reads: a postmortem whose rates could not be had
     # falls back to an earlier day's, and it can only do that if this comes
-    # back as `RatesUnavailable` rather than as a table of nothing.
+    # back as `ExchangeRateSourceUnavailable` rather than as a table of
+    # nothing.
     Scenario() \
         .given(NO_SUCH_CURRENCY) \
         .when(attempting(
             lambda: rates_published_for(NO_SUCH_CURRENCY, _settings_for(FRANKFURTER_ITSELF))
         )) \
         .then(all_of(
-            an_error_was_raised(RatesUnavailable),
+            an_error_was_raised(ExchangeRateSourceUnavailable),
             _it_was_refused_as(attempting(
                 lambda: rates_published_for(NO_SUCH_CURRENCY, _settings_for(THE_STAND_IN))
             )())

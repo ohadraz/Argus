@@ -42,7 +42,7 @@ from oncall_source import (
     OnCallDeliveryUnreadable,
     OnCallDeliveryUnverified,
     OnCallPlatform,
-    OnCallUnavailable,
+    OnCallPlatformUnavailable,
     Reopened,
     ReportedIncident,
     ResolvedByAPerson,
@@ -242,14 +242,14 @@ def test_a_platform_that_cannot_be_read_mid_match_resolves_nothing_and_says_so(
     platform = _a_platform(saying=ResolvedByAPerson(platform_incident=SOME_PLATFORM_INCIDENT,
                                                     by=DONT_CARE_PERSON),
                            keys=[SOME_KEY])
-    getattr(platform, unreadable).side_effect = OnCallUnavailable("unreachable")
+    getattr(platform, unreadable).side_effect = OnCallPlatformUnavailable("unreachable")
     record = _a_record(about=[SOME_ARGUS_INCIDENT])
 
     Scenario() \
         .when(attempting(lambda: receive_delivery(DONT_CARE_BODY, DONT_CARE_HEADERS,
                                                   platform=platform, record=record))) \
         .then(all_of(
-            an_error_was_raised(OnCallUnavailable),
+            an_error_was_raised(OnCallPlatformUnavailable),
             _nothing_was_resolved(record)
         ))
 

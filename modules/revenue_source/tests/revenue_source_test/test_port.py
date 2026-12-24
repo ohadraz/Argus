@@ -29,7 +29,7 @@ from argus_testkit import (
     attempting,
     the_answer_was,
 )
-from revenue_source import Charge, RevenueSource, RevenueUnavailable
+from revenue_source import Charge, RevenueSource, RevenueSourceUnavailable
 from revenue_source.stripe_adapter import charges_between
 from revenue_source.stripe_settings import StripeSettings
 from revenue_source_double import HeldCharge, InMemoryRevenue, RevenueState
@@ -229,7 +229,7 @@ def test_a_provider_nothing_reaches_is_unavailable(
         .given(charges := stand_up(RevenueState(charges=(_a_charge(),)), stripe_world, stripe,
                                    unreachable=True)) \
         .when(attempting(_listed(charges))) \
-        .then(an_error_was_raised(RevenueUnavailable))
+        .then(an_error_was_raised(RevenueSourceUnavailable))
 
 
 @pytest.mark.unit

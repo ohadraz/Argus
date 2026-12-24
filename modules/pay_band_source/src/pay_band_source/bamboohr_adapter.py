@@ -4,7 +4,7 @@ Everything the vendor decides lives here: what the endpoint is called, how it
 authenticates, what its fields are spelled, and which direction it answers in.
 What leaves is Argus's own - a title against a band - so nothing above this
 module changes when the HR system does, and nothing above it sees a transport
-error: a source that cannot be read leaves as `PayBandsUnavailable`.
+error: a source that cannot be read leaves as `PayBandSourceUnavailable`.
 
 The provider answers levels carrying their titles - "this rung is worth this
 much, and these titles sit on it" - and every caller wants that sentence the
@@ -35,7 +35,7 @@ from pay_band_source.bamboohr_settings import BambooHrSettings
 from pay_band_source.port import (
     PayBand,
     PayBandsByTitle,
-    PayBandsUnavailable,
+    PayBandSourceUnavailable,
 )
 
 # How the request is made. Injected rather than called outright so a test can
@@ -70,7 +70,7 @@ CURRENCY_CODE: Final = "currencyCode"
 # What reading an answer in a shape other than the one above raises: a field
 # missing, a value of another kind than the field holds, a figure that is no
 # number. Each is the source answering something this cannot read, which is
-# `PayBandsUnavailable` - never a raw error out of the middle of the reading,
+# `PayBandSourceUnavailable` - never a raw error out of the middle of the reading,
 # which every caller lets through to fail the whole write-up.
 _A_SHAPE_THIS_CANNOT_READ: Final = (AttributeError, LookupError, TypeError, ValueError,
                                     ArithmeticError)
@@ -80,7 +80,7 @@ def pay_bands(settings: BambooHrSettings,
               asking: AskHrSource = httpx2.get) -> PayBandsByTitle:
     """Every job title the HR source prices, against its own level's band.
 
-    Raises `PayBandsUnavailable` for anything the source fails to answer, and
+    Raises `PayBandSourceUnavailable` for anything the source fails to answer, and
     for a deployment holding no credential at all. The distinction the caller
     needs is between "no bands are configured" and "nobody could say", and an
     exception is the only way a reading can say the second.
@@ -92,7 +92,7 @@ def pay_bands(settings: BambooHrSettings,
     """
 
     if not settings.hr_api_key:
-        raise PayBandsUnavailable(
+        raise PayBandSourceUnavailable(
             "no HR credential is configured, so what a title is worth cannot "
             "be read"
         )
@@ -102,7 +102,7 @@ def pay_bands(settings: BambooHrSettings,
     try:
         return _as_bands_by_title(answered)
     except _A_SHAPE_THIS_CANNOT_READ as error:
-        raise PayBandsUnavailable(
+        raise PayBandSourceUnavailable(
             f"the HR source answered in a shape this cannot read: {error!r}"
         ) from error
 
@@ -119,7 +119,7 @@ def _read(settings: BambooHrSettings, asking: AskHrSource) -> Any:
     # `InvalidURL` too, since it is neither an `HTTPError` nor a `ValueError`:
     # a base URL the client cannot parse is refused before anything is sent.
     except (httpx2.HTTPError, httpx2.InvalidURL, ValueError) as error:
-        raise PayBandsUnavailable(
+        raise PayBandSourceUnavailable(
             f"the HR source could not be read: {error}"
         ) from error
 

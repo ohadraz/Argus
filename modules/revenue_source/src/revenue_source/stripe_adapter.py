@@ -9,7 +9,7 @@ implementation.
 
 Nothing above this module imports `stripe`, and nothing above it sees a
 `StripeError`: a provider that cannot be read leaves here as
-`RevenueUnavailable`, which is the vocabulary the rest of Argus answers in.
+`RevenueSourceUnavailable`, which is the vocabulary the rest of Argus answers in.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from typing import Any, Final
 
 from stripe import HTTPClient, RequestsClient, StripeClient, StripeError
 
-from revenue_source.port import Charge, RevenueUnavailable
+from revenue_source.port import Charge, RevenueSourceUnavailable
 from revenue_source.stripe_settings import StripeSettings
 
 # How a client is built. Injected rather than constructed outright so that a
@@ -62,7 +62,7 @@ MINOR_UNITS_IN_A_MAJOR_ONE: Final = Decimal(100)
 
 # What reading a charge in a shape other than the one above raises: a field
 # missing, a value of another kind than the field holds, an amount that is no
-# number. Each is `RevenueUnavailable` - never a raw error out of the middle of
+# number. Each is `RevenueSourceUnavailable` - never a raw error out of the middle of
 # the listing, which every caller lets through to fail the whole write-up.
 # Pydantic's refusal of a `Charge` is a `ValueError`, and so among them.
 _A_SHAPE_THIS_CANNOT_READ: Final = (AttributeError, LookupError, TypeError, ValueError,
@@ -107,7 +107,7 @@ def charges_between(started_at: datetime,
     units all stop here, and what travels on is money with a currency and a
     fact about whether it arrived.
 
-    Raises `RevenueUnavailable` for anything the provider fails to answer, for
+    Raises `RevenueSourceUnavailable` for anything the provider fails to answer, for
     a charge in a shape this cannot read, and for a deployment holding no
     credential at all. The distinction the caller needs is between "there were
     no charges" and "nobody could say", and an exception is the only way a
@@ -118,7 +118,7 @@ def charges_between(started_at: datetime,
     # that never drew would neither be told the credential is missing nor be
     # stopped from having a client built under one nobody chose.
     if not settings.stripe_api_key:
-        raise RevenueUnavailable(
+        raise RevenueSourceUnavailable(
             "no payment credential is configured, so what the shop took cannot "
             "be read"
         )
@@ -147,7 +147,7 @@ def _drawn_from(client: StripeClient,
     A failure mid-listing leaves here in the same vocabulary as one on the
     first page: the provider fetches the next page as it is asked for, so a
     window can be half-read and then unreadable, and the caller that is folding
-    it has to hear about that as `RevenueUnavailable` rather than as a vendor's
+    it has to hear about that as `RevenueSourceUnavailable` rather than as a vendor's
     error escaping from under a `for`. A charge this cannot read is the same
     predicament, and leaves the same way.
 
@@ -169,13 +169,13 @@ def _drawn_from(client: StripeClient,
             ).auto_paging_iter():
                 yield _a_charge_read_from(charge.to_dict())
         except StripeError as error:
-            raise RevenueUnavailable(
+            raise RevenueSourceUnavailable(
                 f"the payment provider could not be read: {error}"
             ) from error
 
 
 def _a_charge_read_from(reported: Mapping[str, Any]) -> Charge:
-    """One charge, or `RevenueUnavailable` where it is in a shape this cannot
+    """One charge, or `RevenueSourceUnavailable` where it is in a shape this cannot
     read.
 
     Its own function rather than a clause of the listing's `try`, so that only
@@ -185,7 +185,7 @@ def _a_charge_read_from(reported: Mapping[str, Any]) -> Charge:
     try:
         return _as_a_charge(reported)
     except _A_SHAPE_THIS_CANNOT_READ as error:
-        raise RevenueUnavailable(
+        raise RevenueSourceUnavailable(
             f"the payment provider reported a charge in a shape this cannot "
             f"read: {error!r}"
         ) from error

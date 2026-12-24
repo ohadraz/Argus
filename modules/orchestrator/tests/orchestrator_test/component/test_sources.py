@@ -40,7 +40,7 @@ from incident_record.repository import incidents, references
 from oncall_source import (
     Acknowledgement,
     OnCallPlatform,
-    OnCallUnavailable,
+    OnCallPlatformUnavailable,
     PagedIncident,
     ReportedIncident,
 )
@@ -276,7 +276,7 @@ def test_a_platform_that_cannot_be_read_while_finding_its_incident_cannot_say(
         Reference(source="grafana", kind=NOTIFICATION_KEY, value=SOME_KEY)
     )
     platform = _a_platform_holding(SOME_PLATFORM_INCIDENT, acknowledged_after=timedelta(minutes=20))
-    platform.incidents_for.side_effect = OnCallUnavailable("unreachable")
+    platform.incidents_for.side_effect = OnCallPlatformUnavailable("unreachable")
 
     Scenario() \
         .given(calling(lambda: caplog.set_level(logging.INFO))) \
@@ -285,7 +285,7 @@ def test_a_platform_that_cannot_be_read_while_finding_its_incident_cannot_say(
             _the_answer_is(None),
             one_record_was_logged(caplog, "orchestrator.sources", logging.WARNING,
                                   "engagement could not be read",
-                                  failure=OnCallUnavailable)
+                                  failure=OnCallPlatformUnavailable)
         ))
 
 

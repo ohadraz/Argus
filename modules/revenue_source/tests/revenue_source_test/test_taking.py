@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, one_record_was_logged
-from revenue_source import Charge, RevenueUnavailable, taken_between
+from revenue_source import Charge, RevenueSourceUnavailable, taken_between
 
 SOME_CURRENCY = "usd"
 SOME_OTHER_CURRENCY = "eur"
@@ -183,7 +183,7 @@ def test_a_provider_that_cannot_be_reached_is_logged_as_a_warning(
         .then(
             one_record_was_logged(caplog, "revenue_source.takings", logging.WARNING,
                                   "revenue provider unreadable",
-                                  failure=RevenueUnavailable)
+                                  failure=RevenueSourceUnavailable)
         )
 
 
@@ -211,7 +211,7 @@ def _the_currencies_reported_were(*expected: str) -> Assertion[Any]:
 
 def _a_listing_that_fails() -> Callable[[datetime, datetime], Iterable[Charge]]:
     def listing(dont_care_from: datetime, dont_care_until: datetime) -> Iterable[Charge]:
-        raise RevenueUnavailable("the payment provider could not be reached")
+        raise RevenueSourceUnavailable("the payment provider could not be reached")
 
     return listing
 

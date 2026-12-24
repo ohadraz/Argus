@@ -41,7 +41,7 @@ from oncall_source import (
     OnCallDeliveryUnreadable,
     OnCallDeliveryUnverified,
     OnCallPlatform,
-    OnCallUnavailable,
+    OnCallPlatformUnavailable,
     ReportedIncident,
     ResolvedByAPerson,
 )
@@ -190,7 +190,7 @@ def test_a_platform_that_cannot_be_read_is_answered_as_unavailable() -> None:
     # back, rather than Argus never hearing it.
     with _the_platform_saying(ResolvedByAPerson(platform_incident=_a_platform_incident(),
                                                 by="dont care"),
-                              keys=OnCallUnavailable("unreachable")), \
+                              keys=OnCallPlatformUnavailable("unreachable")), \
             TestClient(app) as client:
         Scenario() \
             .when(lambda: client.post(ONCALL_WEBHOOK, content=DONT_CARE_BODY)) \

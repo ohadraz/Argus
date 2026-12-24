@@ -39,7 +39,7 @@ from pay_band_source.bamboohr_adapter import (
     pay_bands,
 )
 from pay_band_source.bamboohr_settings import BambooHrSettings
-from pay_band_source.port import PayBandsByTitle, PayBandsUnavailable
+from pay_band_source.port import PayBandsByTitle, PayBandSourceUnavailable
 
 from pay_band_source_test.framework.bamboohr_world import (
     a_document_as_bamboohr_writes,
@@ -288,8 +288,9 @@ def test_an_answer_in_a_shape_this_cannot_read_is_a_source_that_could_not_be_rea
     answer: Callable[[], bytes]
 ) -> None:
     # Not a raw error out of the middle of the reading: everything above
-    # catches `PayBandsUnavailable` and writes the document without the figure,
-    # and anything else fails the whole write-up over one source's answer.
+    # catches `PayBandSourceUnavailable` and writes the document without the
+    # figure, and anything else fails the whole write-up over one source's
+    # answer.
     Scenario() \
         .given(a_source := _a_source_answering_bytes(answer())) \
         .when(
@@ -433,7 +434,7 @@ def _nothing_was_priced() -> Assertion[PayBandsByTitle]:
 
 def _the_source_said_it_could_not_be_read() -> Assertion[Exception | None]:
     def assertion(error: Exception | None) -> bool:
-        if not isinstance(error, PayBandsUnavailable):
+        if not isinstance(error, PayBandSourceUnavailable):
             raise AssertionError(
                 f"Expected the source to report that it could not be read, got "
                 f"[{error!r}].")

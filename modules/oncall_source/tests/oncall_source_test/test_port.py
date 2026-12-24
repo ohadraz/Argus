@@ -33,7 +33,7 @@ from argus_testkit import (
     the_answer_was,
 )
 from core.models import Lifespan
-from oncall_source import Acknowledgement, OnCallUnavailable, ReportedIncident
+from oncall_source import Acknowledgement, OnCallPlatformUnavailable, ReportedIncident
 from oncall_source.pagerduty_adapter import PagerDuty
 from oncall_source.pagerduty_settings import PagerDutySettings
 from oncall_source.port import (
@@ -438,7 +438,7 @@ def test_an_incident_not_yet_resolved_is_not_reported(stand_up: _StandsUp,
                                                   responder_id=SOME_RESPONDER),)
         )), pagerduty)) \
         .when(attempting(lambda: platform.answers.reported_incident(SOME_INCIDENT))) \
-        .then(an_error_was_raised(OnCallUnavailable))
+        .then(an_error_was_raised(OnCallPlatformUnavailable))
 
 
 @pytest.mark.integration
@@ -477,7 +477,7 @@ def test_a_question_of_an_incident_the_platform_does_not_hold_is_unavailable(
             _a_platform(_a_resolved_incident(incident_id=SOME_OTHER_INCIDENT)), pagerduty
         )) \
         .when(attempting(lambda: asked(platform.answers))) \
-        .then(an_error_was_raised(OnCallUnavailable))
+        .then(an_error_was_raised(OnCallPlatformUnavailable))
 
 
 @pytest.mark.integration
@@ -495,7 +495,7 @@ def test_every_question_of_a_platform_nothing_reaches_is_unavailable(
         .given(platform := stand_up(_a_platform(_a_resolved_incident(keys=(SOME_KEY,))),
                                     pagerduty, unreachable=True)) \
         .when(attempting(lambda: asked(platform.answers))) \
-        .then(an_error_was_raised(OnCallUnavailable))
+        .then(an_error_was_raised(OnCallPlatformUnavailable))
 
 
 @pytest.mark.unit

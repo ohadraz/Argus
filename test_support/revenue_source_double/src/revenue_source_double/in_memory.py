@@ -3,9 +3,9 @@
 Built from a `RevenueState`, and changed by nothing: the port only reads.
 Everything it says is what the port promises and the port's suite pins over
 both adapters - every charge created inside the window, both ends inclusive,
-each as Argus's `Charge`, and `RevenueUnavailable` for a provider nothing
-reaches. It fails whole or not at all: a listing failing part way is a wire
-question, the vendor adapter's alone.
+each as Argus's `Charge`, and `RevenueSourceUnavailable` for a provider
+nothing reaches. It fails whole or not at all: a listing failing part way is a
+wire question, the vendor adapter's alone.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Final
 
-from revenue_source import Charge, RevenueUnavailable
+from revenue_source import Charge, RevenueSourceUnavailable
 
 from revenue_source_double.state import HeldCharge, RevenueState
 
@@ -48,7 +48,7 @@ class InMemoryRevenue:
         fall in - as a provider dating charges to the second reads them - so a
         window starting inside a second includes the charges of that second."""
         if self._unreachable:
-            raise RevenueUnavailable("the payment provider is not reachable")
+            raise RevenueSourceUnavailable("the payment provider is not reachable")
 
         from_second, to_second = _the_second_of(started_at), _the_second_of(ended_at)
 

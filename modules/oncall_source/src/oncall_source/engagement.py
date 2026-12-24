@@ -28,7 +28,7 @@ from datetime import timedelta
 
 from pydantic import BaseModel
 
-from oncall_source.port import Acknowledgement, OnCallUnavailable, ReportedIncident
+from oncall_source.port import Acknowledgement, OnCallPlatformUnavailable, ReportedIncident
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +99,7 @@ def engagement_with(incident_id: str,
     """
     try:
         incident = reported(incident_id)
-    except OnCallUnavailable:
+    except OnCallPlatformUnavailable:
         logger.warning("the on-call provider could not say what attention the incident took",
                        extra={"incident_id": incident_id}, exc_info=True)
 
