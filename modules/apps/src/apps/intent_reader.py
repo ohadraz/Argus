@@ -14,15 +14,16 @@ from collections.abc import Callable
 from typing import Final, NoReturn
 
 from agent_runtime import ModelPolicy, ModelProvider, build_llm_client
-from background_loop import once_it_answers, pass_forever, side_by_side
+from background_loop import pass_forever, side_by_side
 from core import TelemetrySettings, the_clock
 from message_intent import IntentReader, IntentSettings, ModelFor, answering_policy
-from postgres import DatabaseSettings, Pool, StoreUnavailable, open_pool
+from postgres import DatabaseSettings, StoreUnavailable, open_pool
 from telemetry import start_telemetry
 
 from apps.adapters.chat import ChatSettings, the_chat_platform_read
 from apps.adapters.model_provider import ModelSettings, the_model_provider_at
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
+from apps.starting.database import once_the_database_answers
 
 logger = logging.getLogger(__name__)
 
@@ -88,8 +89,8 @@ def main() -> None:
 
         database = DatabaseSettings()
 
-        with (the_pool_once_it_opens(lambda: open_pool(database, holding=None),
-                                     pause=settings.intent_poll_seconds) as pool,
+        with (once_the_database_answers(lambda: open_pool(database, holding=None),
+                                        pause=settings.intent_poll_seconds) as pool,
               the_model_provider_at(models) as provider):
             logger.info("intent reader started")
 
@@ -105,17 +106,6 @@ def main() -> None:
                 lambda: keep_looking(reader.answer, called="answering",
                                      pause=settings.intent_poll_seconds)
             )
-
-
-def the_pool_once_it_opens(opens: Callable[[], Pool],
-                           *,
-                           pause: float,
-                           sleep: Callable[[float], None] = time.sleep) -> Pool:
-    """The process's pool, asked of `opens` again every `pause` seconds while the
-    database is out of reach. Nothing else is waited for: a database with no
-    schema ends the process as it starts."""
-    return once_it_answers(opens, called="opening the database", pause=pause,
-                           transient=(StoreUnavailable,), sleep=sleep)
 
 
 def keep_looking(pass_once: Callable[[], bool],

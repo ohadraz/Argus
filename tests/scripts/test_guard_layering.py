@@ -1,7 +1,7 @@
 """The layering guard's own rules that import-linter cannot hold, asked of
 graphs and sources built here.
 
-Twenty-five rules. No package that walks an incident may reach a store the fence cannot
+Twenty-six rules. No package that walks an incident may reach a store the fence cannot
 reach - a vector store, a chat platform's SDK - except recall's one read. No
 module but a vendor's adapter may import that vendor's SDK. No module but the
 database's own, the incident record's and the two repositories that write
@@ -39,24 +39,26 @@ No package may lack an entry in the workspace map, nor an entry its package. No
 module but the worker may catch a lost run by name, none may catch everything
 and keep it unless it is listed with who raises it instead, and none may catch
 every failure inside a block that holds a connection - reported, not yet
-refused - since each is a walk going on for a run another claim holds. No
-parameter may default to a function that does nothing, nor be given a default by
-a port unless it is listed with what takes its place - reported, not yet
-refused - since each is something a caller forgets with nothing said. Nor may a
+refused - since each is a walk going on for a run another claim holds. No module
+may keep a process's loop inside such a block, itself or by a function of its own
+that does, since an outage there is counted as a fault. No parameter may default
+to a function that does nothing, nor be given a default by a port unless it is
+listed with what takes its place - reported, not yet refused - since each is
+something a caller forgets with nothing said. Nor may a
 root, or what chooses its adapters, make a `functools.partial` - reported, not yet
 refused - since mypy says nothing of an argument missing inside one. No
 process's root may import a workspace package its process does not install,
 which is an extra of `apps` - something import-linter cannot read at all. And
 five that keep a vendor one adapter and one line that chooses it, reported, not
-yet refused: no process may run, through `apps.adapters`, a package it does not
-install; no two vendors may be chosen for one port, but for one listed as heard
-from several; no adapter may be named for a vendor the guard does not list, but
-for those that read the watched service; no root may name a vendor but those
-listed as its alone to build; and nothing in `apps.adapters` may read the
-environment. Their failure is silent, like every guard's: a rule that stopped
-matching passes every build while the import it was written against comes back.
-So each case builds the graph or the source it is about, and asks the rule what
-it makes of it.
+yet refused: no process may run, through what roots share (`apps.adapters` and
+`apps.starting`, which are no process), a package it does not install; no two
+vendors may be chosen for one port, but for one listed as heard from several; no
+adapter may be named for a vendor the guard does not list, but for those that
+read the watched service; no root may name a vendor but those listed as its alone
+to build; and nothing roots share may read the environment. Their failure is
+silent, like every guard's: a rule that stopped matching passes every build while
+the import it was written against comes back. So each case builds the graph or the
+source it is about, and asks the rule what it makes of it.
 
 Built by hand rather than read from the workspace, because the cases are about
 imports the workspace must not have.
@@ -81,8 +83,8 @@ from scripts.guard_layering import (
     the_entries_without_a_package,
     the_env_files_loaded_by,
     the_environment_read_outside_a_root,
-    the_environment_read_where_adapters_are_chosen,
-    the_extras_passed_where_adapters_are_chosen,
+    the_environment_read_where_roots_share,
+    the_extras_passed_where_roots_share,
     the_failures_caught_holding_a_connection,
     the_kernel_s_dependencies_past_its_own,
     the_kernel_s_imports_past_its_third_parties,
@@ -1713,6 +1715,10 @@ THE_CHAT_S_CHOICE = "apps.adapters.chat"
 THE_SETTINGS_RENAMED = "from chat_platform.slack import SlackSettings as ChatSettings"
 ANOTHER_S_CHOICE = "apps.adapters.oncall"
 
+# What several processes wait for as they start, which chooses no vendor and is no
+# root either.
+A_SHARED_START = "apps.starting.database"
+
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("choosing", "reported_on"), [
@@ -1728,15 +1734,24 @@ ANOTHER_S_CHOICE = "apps.adapters.oncall"
     pytest.param(("from postgres import connect_from_env", "held = connect_from_env()"), [1, 2],
                  id="a-connection")
 ])
-def test_the_environment_read_where_adapters_are_chosen_is_reported(
+def test_the_environment_read_where_roots_share_is_reported(
     choosing: tuple[str, ...], reported_on: list[int]
 ) -> None:
     # Beneath `apps`, and no root: what it read, nobody reading the root that
     # runs it would find.
     Scenario() \
         .given(sources := _a_choice_of_the_chat_platform(*choosing)) \
-        .when(lambda: the_environment_read_where_adapters_are_chosen(sources)) \
+        .when(lambda: the_environment_read_where_roots_share(sources)) \
         .then(_the_reads_refused_are_on_lines(reported_on))
+
+
+@pytest.mark.unit
+def test_the_environment_read_where_starts_are_shared_is_reported() -> None:
+    Scenario() \
+        .given(sources := {A_SHARED_START: _a_module_reading(
+            "import os", "pause = os.environ['POLL_SECONDS']")}) \
+        .when(lambda: the_environment_read_where_roots_share(sources)) \
+        .then(_the_reads_refused_are_on_lines([2]))
 
 
 @pytest.mark.unit
@@ -1746,7 +1761,7 @@ def test_settings_one_choice_takes_from_another_are_known_by_the_name_it_gave_th
                            ANOTHER_S_CHOICE: _a_module_reading(
                                f"from {THE_CHAT_S_CHOICE} import ChatSettings",
                                "settings = ChatSettings()")}) \
-        .when(lambda: the_environment_read_where_adapters_are_chosen(sources)) \
+        .when(lambda: the_environment_read_where_roots_share(sources)) \
         .then(the_answer_was([(ANOTHER_S_CHOICE, 2, "ChatSettings")]))
 
 
@@ -1764,7 +1779,7 @@ def test_a_choice_handed_its_settings_passes() -> None:
                            "apps.web": _a_module_reading(
                                f"from {THE_CHAT_S_CHOICE} import ChatSettings, the_platform",
                                "chat = the_platform(ChatSettings())")}) \
-        .when(lambda: the_environment_read_where_adapters_are_chosen(sources)) \
+        .when(lambda: the_environment_read_where_roots_share(sources)) \
         .then(_the_reads_refused_are_on_lines([]))
 
 
@@ -1881,16 +1896,35 @@ def test_a_process_running_a_choice_it_does_not_install_is_reported(
     # installed, and fail in its image on an import its extra does not name.
     Scenario() \
         .given(a_graph := _a_graph_with(*reaching, (A_CHOICE_OF_THE_WALK_S, "orchestrator"))) \
-        .when(lambda: the_extras_passed_where_adapters_are_chosen(
+        .when(lambda: the_extras_passed_where_roots_share(
             a_graph, what_each_process_installs(ROOTS), THE_WORKSPACE)) \
         .then(the_answer_was([("apps.web", A_CHOICE_OF_THE_WALK_S, "orchestrator")]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("imports", "reported"), [
+    pytest.param([("apps.web", A_SHARED_START), (A_SHARED_START, "orchestrator")],
+                 ("apps.web", A_SHARED_START, "orchestrator"), id="itself"),
+    pytest.param([("apps.web", A_SHARED_START), (A_SHARED_START, A_CHOICE_OF_THE_WALK_S),
+                  (A_CHOICE_OF_THE_WALK_S, "orchestrator")],
+                 ("apps.web", A_CHOICE_OF_THE_WALK_S, "orchestrator"),
+                 id="through-the-choice-it-takes")
+])
+def test_a_process_sharing_a_start_it_does_not_install_is_reported(
+    imports: list[tuple[str, str]], reported: tuple[str, str, str]
+) -> None:
+    Scenario() \
+        .given(a_graph := _a_graph_with(*imports)) \
+        .when(lambda: the_extras_passed_where_roots_share(
+            a_graph, what_each_process_installs(ROOTS), THE_WORKSPACE)) \
+        .then(the_answer_was([reported]))
 
 
 @pytest.mark.unit
 def test_a_root_with_no_extra_is_reported_for_everything_a_choice_imports() -> None:
     Scenario() \
         .given(a_graph := _a_graph_with(("apps.relay", ANOTHER_CHOICE), (ANOTHER_CHOICE, "core"))) \
-        .when(lambda: the_extras_passed_where_adapters_are_chosen(
+        .when(lambda: the_extras_passed_where_roots_share(
             a_graph, what_each_process_installs(ROOTS), THE_WORKSPACE)) \
         .then(the_answer_was([("apps.relay", ANOTHER_CHOICE, "core")]))
 
@@ -1911,20 +1945,21 @@ def test_a_root_with_no_extra_is_reported_for_everything_a_choice_imports() -> N
 def test_a_process_installing_every_choice_it_runs_passes(imports: list[tuple[str, str]]) -> None:
     Scenario() \
         .given(a_graph := _a_graph_with(*imports)) \
-        .when(lambda: the_extras_passed_where_adapters_are_chosen(
+        .when(lambda: the_extras_passed_where_roots_share(
             a_graph, what_each_process_installs(ROOTS), THE_WORKSPACE)) \
         .then(the_answer_was([]))
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("module", "refused"), [
-    pytest.param("apps.adapters", [], id="the-package"),
-    pytest.param(A_CHOICE_OF_THE_WALK_S, [], id="a-module-of-it"),
+    pytest.param("apps.adapters", [], id="where-adapters-are-chosen"),
+    pytest.param(A_CHOICE_OF_THE_WALK_S, [], id="a-choice"),
+    pytest.param("apps.starting", [], id="where-starts-are-shared"),
+    pytest.param(A_SHARED_START, [], id="a-shared-start"),
     pytest.param("apps.adapters_of_ours", [("apps.adapters_of_ours", "orchestrator")],
-                 id="a-root-only-named-like-it")
+                 id="a-root-only-named-like-one")
 ])
-def test_where_adapters_are_chosen_is_no_process(module: str,
-                                                 refused: list[tuple[str, ...]]) -> None:
+def test_what_roots_share_is_no_process(module: str, refused: list[tuple[str, ...]]) -> None:
     # It has no extra and never will: what it imports is held to each process
     # that runs it instead.
     Scenario() \
@@ -2405,7 +2440,10 @@ BUILT_THERE_ALONE = {THE_COST_S_WIRING: frozenset({"stripe"})}
     pytest.param(THE_COST_S_WIRING, "from telemetry.langfuse import build", "langfuse",
                  "telemetry.langfuse", id="beside-one-it-builds-alone"),
     pytest.param("apps.worker.process", "from revenue_source.stripe_adapter import build",
-                 "stripe", "revenue_source.stripe_adapter", id="beside-the-module-that-may")
+                 "stripe", "revenue_source.stripe_adapter", id="beside-the-module-that-may"),
+    # What roots share, and chooses no vendor.
+    pytest.param(A_SHARED_START, "from chat_platform.slack import build", "slack",
+                 "chat_platform.slack", id="where-starts-are-shared")
 ])
 def test_a_root_naming_a_vendor_it_does_not_build_alone_is_reported(
     module: str, naming: str, vendor: str, named: str
@@ -3519,6 +3557,68 @@ def test_a_pass_repeated_where_a_connection_is_held_is_reported(holding: str, im
                                                      f"    {repeating}")}) \
         .when(lambda: the_loops_inside_a_connection(sources)) \
         .then(the_answer_was([(A_ROOT, 3)]))
+
+
+# A root's own loop, as each root keeps one, in three lines: what a case writes under
+# it starts on the fourth.
+A_LOOP_OF_ITS_OWN = ("from background_loop import pass_forever, side_by_side",
+                     "def keep_looking(look) -> NoReturn:",
+                     "    pass_forever(look, pause=1.0)")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("asking", "reported_on"), [
+    pytest.param(("with connections() as work:",
+                  "    keep_looking(take)"), [5], id="there"),
+    pytest.param(("def start() -> NoReturn:",
+                  "    keep_looking(take)",
+                  "with connections() as work:",
+                  "    start()"), [7], id="through-another-of-its-own"),
+    pytest.param(("def begin() -> NoReturn: start()",
+                  "def start() -> NoReturn: keep_looking(take)",
+                  "with connections() as work:",
+                  "    begin()"), [7], id="through-one-written-below-its-caller"),
+    pytest.param(("with connections() as work:",
+                  "    side_by_side(lambda: keep_looking(understand),",
+                  "                 lambda: keep_looking(answer))"), [5, 6],
+                 id="in-lambdas-handed-on"),
+    pytest.param(("with connections() as work:",
+                  "    side_by_side(keep_looking)"), [5], id="handed-on-itself"),
+    pytest.param(("class Reader:",
+                  "    def keep(self) -> NoReturn: keep_looking(self.look)",
+                  "    def start(self) -> NoReturn:",
+                  "        with connections() as work: self.keep()"), [7],
+                 id="a-method-of-its-own")
+])
+def test_a_loop_of_the_module_s_own_kept_where_a_connection_is_held_is_reported(
+    asking: tuple[str, ...], reported_on: list[int]
+) -> None:
+    # Every root keeps its loop in a function of its own, so a rule that knew
+    # `pass_forever` alone could be broken in none of them.
+    Scenario() \
+        .given(sources := {A_ROOT: _a_module_reading(*A_LOOP_OF_ITS_OWN, *asking)}) \
+        .when(lambda: the_loops_inside_a_connection(sources)) \
+        .then(the_answer_was([(A_ROOT, line) for line in reported_on]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("asking", [
+    pytest.param(("def look() -> bool:",
+                  "    with connections() as work: return take(work)",
+                  "keep_looking(look)"), id="over-a-pass-that-takes-its-own"),
+    pytest.param(("with connections() as work:",
+                  "    read(work)",
+                  "keep_looking(take)"), id="after-the-block"),
+    pytest.param(("with connections() as work:",
+                  "    mirror.keep_looking(work)"), id="another-s-of-the-same-name")
+])
+def test_a_loop_of_the_module_s_own_kept_where_no_connection_is_held_is_not_reported(
+    asking: tuple[str, ...]
+) -> None:
+    Scenario() \
+        .given(sources := {A_ROOT: _a_module_reading(*A_LOOP_OF_ITS_OWN, *asking)}) \
+        .when(lambda: the_loops_inside_a_connection(sources)) \
+        .then(the_answer_was([]))
 
 
 @pytest.mark.unit

@@ -74,7 +74,9 @@ vendor for each port, or a swap made in one tier alone would have Argus read
 one platform and change another - and every adapter is named for a vendor
 `VENDORS` lists, since one that is not is a vendor none of these rules can see.
 And that place is handed its settings, never reading them, so a root still
-shows every setting its process reads.
+shows every setting its process reads. What several processes do alike as they
+start is once in `apps.starting`, held the same two ways: no process and no
+extra, and nothing read there.
 
 And it holds that only a process's root reads the environment, which is a name
 rather than an import: a connection to the database the environment names,
@@ -114,7 +116,8 @@ and refused, is a handler written for it anywhere but in the worker, which
 alone answers it; one that catches everything and does not raise it again; and
 one that catches every failure inside a block holding a connection, where the
 refusal is still the driver's own error and an ordinary one. For the same reason
-a process's loop (`background_loop.pass_forever`) is refused inside such a block.
+a process's loop (`background_loop.pass_forever`, or a function of the module's
+own that reaches it) is refused inside such a block.
 
 And it refuses what a caller can forget to hand over with nothing said: a
 parameter or a field that defaults to a function which does nothing, a
@@ -283,6 +286,13 @@ WORKSPACE_DISTRIBUTION = "argus-"
 # the roots' package and no root: it is no process, has no extra, and runs in
 # whichever process imports it.
 WHERE_ADAPTERS_ARE_CHOSEN = f"{APPS}.adapters"
+
+# Where what several processes do alike as they start is, once for all of them. No
+# root either, for the same reasons, and it chooses no vendor.
+WHERE_STARTS_ARE_SHARED = f"{APPS}.starting"
+
+# The two of them: what is beneath `apps` and is no process's root.
+WHERE_ROOTS_SHARE = frozenset({WHERE_ADAPTERS_ARE_CHOSEN, WHERE_STARTS_ARE_SHARED})
 
 # What a run taken back is raised as, and the one module that catches it.
 RUN_LOST = "RunLost"
@@ -2522,8 +2532,8 @@ def the_processes_reaching_past_their_extra(
     `apps.worker.assembling`. A root whose process has no extra is a process
     nobody can install, and everything it imports is refused. Direct imports
     only: what a package imports in turn is that package's own dependencies'
-    to install, and what a root reaches through `apps.adapters`, which is no
-    process, is `the_extras_passed_where_adapters_are_chosen`'s to say. Only
+    to install, and what a root reaches through a place roots share, which is no
+    process, is `the_extras_passed_where_roots_share`'s to say. Only
     `workspace`'s packages are held to it - the packages `root_packages` names; a
     third party's distribution name is not its import name. Empty where every
     root imports what its process installs.
@@ -2536,14 +2546,14 @@ def the_processes_reaching_past_their_extra(
     )
 
 
-def the_extras_passed_where_adapters_are_chosen(
+def the_extras_passed_where_roots_share(
     graph: ImportGraph,
     installs: Mapping[str, set[str]],
     workspace: Collection[str]
 ) -> list[tuple[str, str, str]]:
-    """Every workspace package a root's process runs through `apps.adapters` and
-    does not install, as the root's module, the module there that imports the
-    package, and the package.
+    """Every workspace package a root's process runs through what roots share -
+    `apps.adapters` or `apps.starting` - and does not install, as the root's module,
+    the module there that imports the package, and the package.
 
     A module there has no extra to be held to, so each process that reaches it
     is: through as many of them as it takes, and through the `__init__` of every
@@ -2553,21 +2563,21 @@ def the_extras_passed_where_adapters_are_chosen(
     process installs what it reaches there.
     """
     return sorted(
-        (module, chosen_in, package)
+        (module, shared, package)
         for module in _the_roots_in(graph)
-        for chosen_in in _what_runs_where_adapters_are_chosen(module, graph)
-        for package in _the_packages_imported_by(chosen_in, graph)
+        for shared in _what_runs_where_roots_share(module, graph)
+        for package in _the_packages_imported_by(shared, graph)
         if package in workspace and package not in _installed_by_the_process_of(module, installs)
     )
 
 
 def _the_roots_in(graph: ImportGraph) -> set[str]:
-    """Every module of a process's root: those beneath `apps`, but where adapters
-    are chosen, which is no process."""
+    """Every module of a process's root: those beneath `apps`, but for what roots
+    share, which is no process."""
     beneath = graph.find_descendants(APPS) if APPS in graph.modules else set()
 
     return {module for module in beneath
-            if not _is_within(module, {WHERE_ADAPTERS_ARE_CHOSEN})}
+            if not _is_within(module, WHERE_ROOTS_SHARE)}
 
 
 def _the_packages_imported_by(module: str, graph: ImportGraph) -> set[str]:
@@ -2582,9 +2592,9 @@ def _installed_by_the_process_of(module: str, installs: Mapping[str, set[str]]) 
     return installs.get(module.split(".")[1], {APPS})
 
 
-def _what_runs_where_adapters_are_chosen(module: str, graph: ImportGraph) -> set[str]:
-    """Every module of `apps.adapters` that importing `module` runs, those one of
-    them imports included."""
+def _what_runs_where_roots_share(module: str, graph: ImportGraph) -> set[str]:
+    """Every module roots share that importing `module` runs, those one of them
+    imports included."""
     ran: set[str] = set()
     waiting = [module]
 
@@ -2593,7 +2603,7 @@ def _what_runs_where_adapters_are_chosen(module: str, graph: ImportGraph) -> set
             parts = imported.split(".")
             ran_by_it = {".".join(parts[:depth]) for depth in range(1, len(parts) + 1)}
             new = {each for each in ran_by_it
-                   if _is_within(each, {WHERE_ADAPTERS_ARE_CHOSEN})} - ran
+                   if _is_within(each, WHERE_ROOTS_SHARE)} - ran
             ran |= new
             waiting.extend(new)
 
@@ -2767,9 +2777,9 @@ def _what_the_processes_install() -> dict[str, set[str]]:
 
 def _an_adapter_is_chosen_in_one_place(graph: ImportGraph) -> None:
     """Refuses what keeps a vendor from being one adapter and one line that chooses
-    it: a process reaching through `apps.adapters` past what it installs, a port
+    it: a process reaching through what roots share past what it installs, a port
     two vendors answer, an adapter of a vendor nobody listed, a root naming a vendor
-    it does not build alone, the environment read where adapters are chosen, and an
+    it does not build alone, the environment read in what roots share, and an
     allowance nothing needs any more. Every one of them is said before the build
     fails.
     """
@@ -2779,7 +2789,7 @@ def _an_adapter_is_chosen_in_one_place(graph: ImportGraph) -> None:
     def where(module: str) -> str:
         return modules[module].relative_to(REPOSITORY).as_posix()
 
-    passed = the_extras_passed_where_adapters_are_chosen(
+    passed = the_extras_passed_where_roots_share(
         graph, _what_the_processes_install(), _the_modules_the_contracts_see()
     )
     several = the_ports_answered_by_several_vendors(graph)
@@ -2789,16 +2799,16 @@ def _an_adapter_is_chosen_in_one_place(graph: ImportGraph) -> None:
     named = the_vendors_named_by_a_root(sources)
     # The roots' allowances alone: that place names whatever vendors it chooses.
     named_stale = the_stale_allowances(sources, wiring=(), allowed=VENDORS_OF_ONE_ROOT)
-    read = the_environment_read_where_adapters_are_chosen(sources)
+    read = the_environment_read_where_roots_share(sources)
 
     if passed:
         print(
             "these processes run, through the module between, a workspace package "
             "they do not install:\n"
-            + "\n".join(f"  {root} -> {chosen_in} -> {package}"
-                        for root, chosen_in, package in passed)
+            + "\n".join(f"  {root} -> {shared} -> {package}"
+                        for root, shared, package in passed)
             + f"\nAdd the package to the process's extra in "
-              f"{APPS_CONFIGURATION.relative_to(REPOSITORY).as_posix()}, or choose the adapter "
+              f"{APPS_CONFIGURATION.relative_to(REPOSITORY).as_posix()}, or put what needs it "
               "in a module the process does not reach.",
             file=sys.stderr
         )
@@ -2867,7 +2877,7 @@ def _an_adapter_is_chosen_in_one_place(graph: ImportGraph) -> None:
 
     if read:
         print(
-            "these read the environment where adapters are chosen:\n"
+            "these read the environment beneath `apps` and in no root:\n"
             + "\n".join(f"  {where(module)}:{line} -> {said}" for module, line, said in read)
             + "\nLet the root build the settings and hand them over. A class given its port's "
               "name is renamed where it is imported (`import ... as ...`): an assignment uses it.",
@@ -3382,7 +3392,7 @@ def the_environment_read_outside_a_root(
     read from `sources` themselves, so a class declared on another settings
     class is found however far down it sits, and under whatever name a module
     imported it as. `allowed` is where the readers are defined. What is under
-    `apps` and no root, `the_environment_read_where_adapters_are_chosen` holds.
+    `apps` and no root, `the_environment_read_where_roots_share` holds.
     Empty where only roots read it.
     """
     trees = _the_trees_of(sources)
@@ -3394,13 +3404,13 @@ def the_environment_read_outside_a_root(
     )
 
 
-def the_environment_read_where_adapters_are_chosen(
+def the_environment_read_where_roots_share(
     sources: Mapping[str, str]
 ) -> list[tuple[str, int, str]]:
-    """Every place a module of `apps.adapters` reads the environment, as
+    """Every place a module roots share reads the environment, as
     `the_environment_read_outside_a_root` says it.
 
-    What is chosen there is handed its settings by the root that runs it, so that
+    What is there is handed its settings by the root that runs it, so that
     a process's variables are found by reading its root, and a suite may hand its
     own. An assignment is a use, so a settings class is given its port's name where
     it is imported - and is known by that name in every module there, so one that
@@ -3408,14 +3418,14 @@ def the_environment_read_where_adapters_are_chosen(
     """
     trees = _the_trees_of(sources)
     settings_classes = the_settings_classes_in(trees.values())
-    choosing = {module: tree for module, tree in trees.items()
-                if _is_within(module, {WHERE_ADAPTERS_ARE_CHOSEN})}
+    shared = {module: tree for module, tree in trees.items()
+              if _is_within(module, WHERE_ROOTS_SHARE)}
     renamed = {asname
-               for tree in choosing.values()
+               for tree in shared.values()
                for asname, name in _the_names_imported_as(tree).items()
                if name in settings_classes}
 
-    return _the_environment_read_in(choosing, settings_classes | renamed)
+    return _the_environment_read_in(shared, settings_classes | renamed)
 
 
 def _the_environment_read_in(trees: Mapping[str, ast.AST],
@@ -3927,34 +3937,72 @@ def the_loops_inside_a_connection(sources: Mapping[str, str]) -> list[tuple[str,
     """Every place that repeats a pass inside a block that holds a connection, as
     the module and the line.
 
-    Written in the block, a function's body or a lambda's among it: one defined
-    there is called there. What is called from the block, and repeats a pass
-    itself, it does not see.
+    What repeats a pass is `pass_forever`, and every function of the module that
+    reaches it, itself or through another of them - which is how each root keeps its
+    loop. Named in the block counts, called there or handed on to be: a function's
+    body or a lambda's is in the block it is written in.
+
+    What it does not see is a loop that another module keeps in a function of its
+    own, a method reached through anything but `self` or `cls`, or a loop given
+    another name by an assignment.
     """
-    return sorted(
+    return sorted({
         (module, line)
         for module, tree in _the_trees_of(sources).items()
-        for line in _the_loops_beneath(tree, _where_each_name_is_from(tree), holding=False)
-    )
+        for line in _the_loops_beneath(tree, _what_repeats_a_pass_in(tree), holding=False)
+    })
 
 
-def _the_loops_beneath(node: ast.AST, imported: Mapping[str, str], *,
+def _what_repeats_a_pass_in(tree: ast.AST) -> frozenset[str]:
+    """The names `tree`'s module repeats a pass by: `pass_forever` under whatever
+    name it was imported, and each function there that reaches it."""
+    functions = [node for node in ast.walk(tree)
+                 if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)]
+    repeating = frozenset({REPEATS_A_PASS}) | {
+        name for name, origin in _where_each_name_is_from(tree).items()
+        if origin.rpartition(".")[2] == REPEATS_A_PASS
+    }
+
+    while True:
+        reaching = repeating | {
+            function.name for function in functions
+            if any(_repeats_a_pass(node, repeating) for node in ast.walk(function))
+        }
+
+        if reaching == repeating:
+            return repeating
+
+        repeating = reaching
+
+
+def _repeats_a_pass(node: ast.AST, repeating: Collection[str]) -> bool:
+    """Whether `node` names something that repeats a pass: `pass_forever` on
+    anything it is reached through, one of `repeating` by itself, or a method of
+    them on the object it is a method of."""
+    match node:
+        case ast.Attribute(value=ast.Name(id="self" | "cls"), attr=name):
+            return name in repeating
+        case ast.Attribute(attr=name):
+            return name == REPEATS_A_PASS
+        case ast.Name(id=name):
+            return name in repeating
+
+    return False
+
+
+def _the_loops_beneath(node: ast.AST, repeating: Collection[str], *,
                        holding: bool) -> Iterator[int]:
-    """The lines in `node` that repeat a pass where a connection is held, which
-    it is from the start where `holding`."""
+    """The lines in `node` that name one of `repeating` where a connection is held,
+    which it is from the start where `holding`."""
     for child in ast.iter_child_nodes(node):
         held = holding
 
         if isinstance(child, ast.With | ast.AsyncWith):
             held = holding or any(_takes_a_connection(item.context_expr) for item in child.items)
-        elif holding and isinstance(child, ast.Call):
-            called = _the_name_referred_to(child.func)
+        elif holding and isinstance(child, ast.expr) and _repeats_a_pass(child, repeating):
+            yield child.lineno
 
-            if called is not None and (imported.get(called, called).rpartition(".")[2]
-                                       == REPEATS_A_PASS):
-                yield child.lineno
-
-        yield from _the_loops_beneath(child, imported, holding=held)
+        yield from _the_loops_beneath(child, repeating, holding=held)
 
 
 def _the_catches_in(sources: Mapping[str, str]) -> Iterator[tuple[str, _Catch]]:

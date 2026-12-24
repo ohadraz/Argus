@@ -78,8 +78,8 @@ class RunSettings(DeclaredSettings):
     """How a worker takes runs: how long a claim holds, how long it waits on an
     empty queue, and how a run a later try may finish is tried again.
 
-    Read by the worker's root and handed to `Worker`, but for the wait on an
-    empty queue, which is the root's own to spend.
+    Built by the worker's root and handed whole to `Worker`, which reads all of it
+    but the wait on an empty queue: that the root alone reads, for its loop.
     """
 
     # How long a claim holds a run before another worker may take it back. A

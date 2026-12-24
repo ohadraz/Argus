@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable
 from typing import Final, NoReturn
 
-from background_loop import once_it_answers, pass_forever
+from background_loop import pass_forever
 from chat_platform import ChatPlatformWrites
 from communication import (
     Destination,
@@ -24,7 +24,7 @@ from communication import (
 from core import TelemetrySettings, the_clock
 from incident_record import CHAT_RELAY, events_since, place_for
 from narration import ArgusAddressSettings
-from postgres import Connections, DatabaseSettings, Pool, StoreUnavailable, open_pool
+from postgres import Connections, DatabaseSettings, StoreUnavailable, open_pool
 from telemetry import start_telemetry
 
 from apps.adapters.chat import (
@@ -34,6 +34,7 @@ from apps.adapters.chat import (
     where_argus_posts,
 )
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
+from apps.starting.database import once_the_database_answers
 
 logger = logging.getLogger(__name__)
 
@@ -83,8 +84,8 @@ def main() -> None:
 
         database = DatabaseSettings()
 
-        with the_pool_once_it_opens(lambda: open_pool(database, holding=None),
-                                    pause=posts.pause) as pool:
+        with once_the_database_answers(lambda: open_pool(database, holding=None),
+                                       pause=posts.pause) as pool:
             connections: Connections = pool.connection
 
             logger.info("relay started", extra={"channel": posts.war_room})
@@ -98,17 +99,6 @@ def main() -> None:
             )
 
             keep_relaying(relay.say_what_is_new, pause=posts.pause)
-
-
-def the_pool_once_it_opens(opens: Callable[[], Pool],
-                           *,
-                           pause: float,
-                           sleep: Callable[[float], None] = time.sleep) -> Pool:
-    """The process's pool, asked of `opens` again every `pause` seconds while the
-    database is out of reach. Nothing else is waited for: a database with no
-    schema ends the process as it starts."""
-    return once_it_answers(opens, called="opening the database", pause=pause,
-                           transient=(StoreUnavailable,), sleep=sleep)
 
 
 def keep_relaying(pass_once: Callable[[], bool],

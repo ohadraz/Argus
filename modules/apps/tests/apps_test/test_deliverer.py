@@ -1,18 +1,14 @@
-"""What the deliverer's process waits out, as it starts and after, and what it ends
-of.
+"""What the deliverer's process waits out once it is started, and what it ends of.
 
 What a pass delivers is `incident_memory.delivering`'s, and tested there; how
-often one is made is `background_loop`'s.
+often one is made is `background_loop`'s; what a process waits for as it starts is
+`apps.starting`'s.
 """
 
 from __future__ import annotations
 
-from contextlib import nullcontext
-from unittest.mock import Mock, sentinel
-
 import pytest
-from apps.adapters.embedding import ModelNotFetched
-from apps.deliverer import keep_delivering, the_model_once_it_loads, the_pool_once_it_opens
+from apps.deliverer import keep_delivering
 from argus_testkit import (
     Kept,
     Scenario,
@@ -20,8 +16,6 @@ from argus_testkit import (
     an_error_was_raised,
     attempting,
     dont_care_sleep,
-    nothing_was_collected,
-    the_answer_was,
     these_were_collected,
 )
 from core.vector_store import (
@@ -29,7 +23,6 @@ from core.vector_store import (
     VectorStoreUnreachable,
     VectorStoreUnreadable,
 )
-from postgres import SchemaNotApplied
 
 from apps_test.framework.passes import (
     A_REFUSAL,
@@ -80,68 +73,3 @@ def test_the_deliverer_ends_of_what_no_wait_mends(lasting: Exception) -> None:
                                                  sleep=dont_care_sleep),
                          even=TheCaseIsOver)) \
         .then(an_error_was_raised(type(lasting)))
-
-
-@pytest.mark.unit
-def test_a_database_out_of_reach_as_the_deliverer_starts_is_waited_for() -> None:
-    # Ended instead, the process would be started again only so many times, and an
-    # outage would leave it down once the database was back.
-    some_pause = 2.5
-    a_pool = nullcontext(sentinel.pool)
-    waited = Kept[float]()
-
-    Scenario() \
-        .given(opens := Mock(side_effect=[THE_DATABASE_OUT_OF_REACH, a_pool])) \
-        .when(lambda: the_pool_once_it_opens(opens, pause=some_pause, sleep=waited.take)) \
-        .then(all_of(
-            the_answer_was(a_pool),
-            these_were_collected(waited, [some_pause])
-        ))
-
-
-@pytest.mark.unit
-def test_a_database_with_no_schema_ends_the_deliverer_as_it_starts() -> None:
-    # It holds none a minute later, and a deliverer that waited would look like one
-    # sitting out an outage.
-    dont_care_pause = 2.5
-    dont_care_pool = nullcontext(sentinel.pool)
-    waited = Kept[float]()
-
-    Scenario() \
-        .given(opens := Mock(side_effect=[SchemaNotApplied(), dont_care_pool])) \
-        .when(attempting(lambda: the_pool_once_it_opens(opens, pause=dont_care_pause,
-                                                        sleep=waited.take))) \
-        .then(all_of(
-            an_error_was_raised(SchemaNotApplied),
-            nothing_was_collected(waited)
-        ))
-
-
-@pytest.mark.unit
-def test_a_model_that_could_not_be_downloaded_as_the_deliverer_starts_is_waited_for() -> None:
-    some_pause = 2.5
-    loaded = None
-    waited = Kept[float]()
-
-    Scenario() \
-        .given(loads := Mock(side_effect=[ModelNotFetched("no route to host"), loaded])) \
-        .when(lambda: the_model_once_it_loads(loads, pause=some_pause, sleep=waited.take)) \
-        .then(these_were_collected(waited, [some_pause]))
-
-
-@pytest.mark.unit
-def test_a_model_nobody_knows_ends_the_deliverer_as_it_starts() -> None:
-    # A name mistyped in the settings, which no wait mends.
-    dont_care_pause = 2.5
-    dont_care_loaded = None
-    waited = Kept[float]()
-
-    Scenario() \
-        .given(loads := Mock(side_effect=[ValueError("no embedding model is named [x]"),
-                                          dont_care_loaded])) \
-        .when(attempting(lambda: the_model_once_it_loads(loads, pause=dont_care_pause,
-                                                         sleep=waited.take))) \
-        .then(all_of(
-            an_error_was_raised(ValueError),
-            nothing_was_collected(waited)
-        ))

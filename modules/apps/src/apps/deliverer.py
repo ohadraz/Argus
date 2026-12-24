@@ -12,19 +12,21 @@ import time
 from collections.abc import Callable
 from typing import Final, NoReturn
 
-from background_loop import once_it_answers, pass_forever
+from background_loop import pass_forever
 from core import TelemetrySettings, new_id, the_clock
 from core.embedding import collection_for
 from core.vector_store import VectorStoreUnavailable, VectorStoreUnreachable
 from incident_memory import IncidentMemorySettings
 from incident_memory.delivering import deliver_on
 from incident_memory.keeping import kept_in
-from postgres import DatabaseSettings, Pool, StoreUnavailable, open_pool
+from postgres import DatabaseSettings, StoreUnavailable, open_pool
 from telemetry import start_telemetry
 
-from apps.adapters.embedding import ModelNotFetched, load_the_model, the_embedder_for
+from apps.adapters.embedding import the_embedder_for
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
 from apps.adapters.vector_index import VectorStoreSettings, the_index_of
+from apps.starting.database import once_the_database_answers
+from apps.starting.embedding import the_model_once_it_loads
 
 logger = logging.getLogger(__name__)
 
@@ -73,8 +75,8 @@ def main() -> None:
         pause = delivery.incident_memory_delivery_interval_seconds
 
         with (
-            the_pool_once_it_opens(lambda: open_pool(database, holding=None),
-                                   pause=pause) as pool,
+            once_the_database_answers(lambda: open_pool(database, holding=None),
+                                      pause=pause) as pool,
             # The store's writing side, opened here and nowhere else in this
             # process: what `keeping` writes through is a `VectorIndex`.
             # The collection the model builds, so the vectors kept there are
@@ -83,7 +85,7 @@ def main() -> None:
                          collection=collection_for(delivery.incident_memory_collection,
                                                    model)) as store
         ):
-            the_model_once_it_loads(lambda: load_the_model(model), pause=pause)
+            the_model_once_it_loads(model, pause=pause)
 
             keep = kept_in(store, the_embedder_for(model))
             deliverer = new_id()
@@ -102,28 +104,6 @@ def main() -> None:
 
             logger.info("delivery started")
             keep_delivering(deliver_a_batch, pause=pause)
-
-
-def the_pool_once_it_opens(opens: Callable[[], Pool],
-                           *,
-                           pause: float,
-                           sleep: Callable[[float], None] = time.sleep) -> Pool:
-    """The process's pool, asked of `opens` again every `pause` seconds while the
-    database is out of reach. Nothing else is waited for: a database with no
-    schema ends the process as it starts."""
-    return once_it_answers(opens, called="opening the database", pause=pause,
-                           transient=(StoreUnavailable,), sleep=sleep)
-
-
-def the_model_once_it_loads(loads: Callable[[], None],
-                            *,
-                            pause: float,
-                            sleep: Callable[[float], None] = time.sleep) -> None:
-    """Has the model ready, asked of `loads` again every `pause` seconds while it
-    cannot be downloaded. Nothing else is waited for: a name no model has ends
-    the process as it starts."""
-    once_it_answers(loads, called="loading the embedding model", pause=pause,
-                    transient=(ModelNotFetched,), sleep=sleep)
 
 
 def keep_delivering(pass_once: Callable[[], bool],

@@ -1,0 +1,26 @@
+"""The database, waited for by a process that cannot start without it."""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable
+
+from background_loop import once_it_answers
+from postgres import StoreUnavailable
+
+
+def once_the_database_answers[T](ask: Callable[[], T],
+                                 *,
+                                 pause: float,
+                                 called: str = "opening the database",
+                                 sleep: Callable[[float], None] = time.sleep) -> T:
+    """What `ask` answers of the database - a pool opened over it, or nothing but
+    that its schema is there - asked again every `pause` seconds while the database
+    is out of reach.
+
+    Nothing else is waited for: a database with no schema ends the process as it
+    starts. `called` says on the log what is waited for, where it is not a process's
+    one pool.
+    """
+    return once_it_answers(ask, called=called, pause=pause, transient=(StoreUnavailable,),
+                           sleep=sleep)

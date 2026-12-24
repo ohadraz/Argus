@@ -10,7 +10,8 @@ root.
 What belongs here is which vendor answers, and how it is built from its settings.
 The settings are the root's to build and hand over: a process's variables are
 found by reading its root. A loop, a pool, or anything that ties one part of Argus
-to another, is not a choice of vendor and is not here.
+to another, is not a choice of vendor and is not here. What several processes
+wait for as they start is `apps.starting`'s.
 
 No process: nothing here is started and nothing here has an extra. A module here
 runs in whichever process imports it, and each such process installs what it

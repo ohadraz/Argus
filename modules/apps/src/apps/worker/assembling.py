@@ -33,7 +33,6 @@ from agent_runtime import (
     conversations_through,
 )
 from anomaly import AnomalySettings, AnomalyThresholds
-from background_loop import once_it_answers
 from codefix_agent import FixSettings, explanation_judge_over
 from core import DeclaredSettings, Holding
 from core.embedding import collection_for
@@ -89,7 +88,6 @@ from postgres import (
     Connections,
     DatabaseSettings,
     Pool,
-    StoreUnavailable,
     open_checkpoint_pool,
     open_pool,
 )
@@ -113,6 +111,7 @@ from apps.adapters.model_provider import (
     the_model_provider_at,
 )
 from apps.adapters.oncall import OnCallSettings, the_oncall_platform_read
+from apps.starting.database import once_the_database_answers
 from apps.worker.tiers import fixes_over
 
 _logger = logging.getLogger(__name__)
@@ -279,12 +278,11 @@ def the_pools_for(database: DatabaseSettings,
     The openers are parameters so that a case can say what each was handed
     without a database.
     """
-    with (once_it_answers(lambda: opens_the_record(database, holding=holding),
-                          called="opening the database", pause=pause,
-                          transient=(StoreUnavailable,), sleep=sleep) as record,
-          once_it_answers(lambda: opens_the_checkpoints(database, holding=holding),
-                          called="opening the checkpoints' database", pause=pause,
-                          transient=(StoreUnavailable,), sleep=sleep) as checkpoints):
+    with (once_the_database_answers(lambda: opens_the_record(database, holding=holding),
+                                    pause=pause, sleep=sleep) as record,
+          once_the_database_answers(lambda: opens_the_checkpoints(database, holding=holding),
+                                    called="opening the checkpoints' database",
+                                    pause=pause, sleep=sleep) as checkpoints):
         yield Pools(record=record, checkpoints=checkpoints)
 
 

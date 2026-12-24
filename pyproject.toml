@@ -874,7 +874,8 @@ type = "independence"
 # would run the other process's packages where they are not installed, and the
 # script's check of each root against its extra reads direct imports alone. So
 # no chain at all from one root to another; what two roots share is a library's,
-# or, where it is the choice of a vendor, `apps.adapters`'s, which reaches no root.
+# or, where it is the choice of a vendor, `apps.adapters`'s, or, where it is how a
+# process starts, `apps.starting`'s, and neither of those reaches a root.
 modules = [
     "apps.deliverer",
     "apps.indexer",

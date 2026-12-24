@@ -1,22 +1,20 @@
 """What the Intent Reader's root asks its model provider under, for each of the
-process's two calls, and what the process waits out and ends of, as it starts and
-in its two loops.
+process's two calls, and what the process waits out and ends of in its two loops.
 
 Which vendor that is, is chosen in `apps.adapters.model_provider`. What a message
 means is `message_intent`'s, and tested there; how often a look is taken is
-`background_loop`'s.
+`background_loop`'s; what a process waits for as it starts is `apps.starting`'s.
 """
 
 from __future__ import annotations
 
-from contextlib import nullcontext
 from typing import cast
-from unittest.mock import MagicMock, Mock, call, create_autospec, sentinel
+from unittest.mock import MagicMock, call, create_autospec
 
 import pytest
 from agent_runtime import LLMClient, ModelPolicy, ModelProvider, Reasoning
 from apps.adapters.model_provider import ModelSettings
-from apps.intent_reader import keep_looking, the_models_for, the_pool_once_it_opens
+from apps.intent_reader import keep_looking, the_models_for
 from argus_testkit import (
     Assertion,
     Kept,
@@ -26,13 +24,11 @@ from argus_testkit import (
     as_handed,
     attempting,
     dont_care_sleep,
-    nothing_was_collected,
-    the_answer_was,
     these_were_collected,
 )
 from core.replay import Recorder, Replay
 from message_intent import IntentSettings, ModelFor, answering_policy
-from postgres import SchemaNotApplied, StoreError
+from postgres import StoreError
 
 from apps_test.framework.passes import (
     A_REFUSAL,
@@ -112,41 +108,6 @@ def test_the_intent_reader_ends_of_a_database_that_keeps_refusing_it() -> None:
                                               pause=dont_care_pause, sleep=dont_care_sleep),
                          even=TheCaseIsOver)) \
         .then(an_error_was_raised(StoreError))
-
-
-@pytest.mark.unit
-def test_a_database_out_of_reach_as_the_intent_reader_starts_is_waited_for() -> None:
-    # Ended instead, the process would be started again only so many times, and an
-    # outage would leave it down once the database was back.
-    some_pause = 2.5
-    a_pool = nullcontext(sentinel.pool)
-    waited = Kept[float]()
-
-    Scenario() \
-        .given(opens := Mock(side_effect=[THE_DATABASE_OUT_OF_REACH, a_pool])) \
-        .when(lambda: the_pool_once_it_opens(opens, pause=some_pause, sleep=waited.take)) \
-        .then(all_of(
-            the_answer_was(a_pool),
-            these_were_collected(waited, [some_pause])
-        ))
-
-
-@pytest.mark.unit
-def test_a_database_with_no_schema_ends_the_intent_reader_as_it_starts() -> None:
-    # It holds none a minute later, and a reader that waited would look like one
-    # sitting out an outage.
-    dont_care_pause = 2.5
-    dont_care_pool = nullcontext(sentinel.pool)
-    waited = Kept[float]()
-
-    Scenario() \
-        .given(opens := Mock(side_effect=[SchemaNotApplied(), dont_care_pool])) \
-        .when(attempting(lambda: the_pool_once_it_opens(opens, pause=dont_care_pause,
-                                                        sleep=waited.take))) \
-        .then(all_of(
-            an_error_was_raised(SchemaNotApplied),
-            nothing_was_collected(waited)
-        ))
 
 
 def _a_provider_keeping_what_it_is_asked() -> ModelProvider:

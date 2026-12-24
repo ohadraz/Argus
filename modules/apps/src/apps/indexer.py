@@ -15,7 +15,7 @@ from argparse import ArgumentParser
 from collections.abc import Callable
 from typing import Final, NoReturn
 
-from background_loop import once_it_answers, pass_forever
+from background_loop import pass_forever
 from code_host import RepositoryUnavailable
 from core import TelemetrySettings, the_clock
 from core.vector_store import VectorStoreUnavailable, VectorStoreUnreachable
@@ -26,14 +26,11 @@ from target_repository import RepositorySettings
 from telemetry import start_telemetry
 
 from apps.adapters.code_host import CodeHostReadSettings, the_code_host_read
-from apps.adapters.embedding import (
-    ModelNotFetched,
-    load_the_model,
-    the_embedder_for,
-    the_fit_check_for,
-)
+from apps.adapters.embedding import the_embedder_for, the_fit_check_for
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
 from apps.adapters.vector_index import VectorStoreSettings, the_index_of
+from apps.starting.database import once_the_database_answers
+from apps.starting.embedding import the_model_once_it_loads
 
 logger = logging.getLogger(__name__)
 
@@ -166,7 +163,7 @@ def main(argv: list[str] | None = None) -> None:
                 return
 
             # Before the first pass and not by it, so that no pass can fail of it.
-            the_model_once_it_loads(lambda: load_the_model(model), pause=pause)
+            the_model_once_it_loads(model, pause=pause)
             keep_catching_up(catch_up_once, pause=pause)
 
 
@@ -175,26 +172,12 @@ def the_pool_to_start_with(opens: Callable[[], Pool],
                            once: bool,
                            pause: float,
                            sleep: Callable[[float], None] = time.sleep) -> Pool:
-    """The process's pool, asked of `opens` again every `pause` seconds while the
-    database is out of reach. Nothing else is waited for: a database with no
-    schema ends the process as it starts. And a process making its one pass,
-    `once`, asks one time and fails with what it was told."""
+    """The process's pool, waited for while the database is out of reach. A process
+    making its one pass, `once`, asks one time and fails with what it was told."""
     if once:
         return opens()
 
-    return once_it_answers(opens, called="opening the database", pause=pause,
-                           transient=(StoreUnavailable,), sleep=sleep)
-
-
-def the_model_once_it_loads(loads: Callable[[], None],
-                            *,
-                            pause: float,
-                            sleep: Callable[[float], None] = time.sleep) -> None:
-    """Has the model ready, asked of `loads` again every `pause` seconds while it
-    cannot be downloaded. Nothing else is waited for: a name no model has ends
-    the process as it starts."""
-    once_it_answers(loads, called="loading the embedding model", pause=pause,
-                    transient=(ModelNotFetched,), sleep=sleep)
+    return once_the_database_answers(opens, pause=pause, sleep=sleep)
 
 
 def keep_catching_up(pass_once: Callable[[], bool],

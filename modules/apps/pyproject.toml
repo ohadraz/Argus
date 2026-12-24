@@ -16,8 +16,8 @@ dependencies = [
 # process installs what that process runs and nothing more: `argus-apps[web]`
 # serves a page without LangGraph or an agent. `scripts/guard_layering.py`
 # holds each root to the workspace packages its own extra names. `apps.adapters`
-# is no process and has none: what a module there imports, the extra of every
-# process that reaches it names.
+# and `apps.starting` are no process and have none: what a module there imports,
+# the extra of every process that reaches it names.
 [project.optional-dependencies]
 worker = [
     "argus-background_loop",

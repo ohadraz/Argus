@@ -47,7 +47,6 @@ from argus_testkit import (
     as_handed,
     attempting,
     calling,
-    nothing_was_collected,
     one_record_was_logged,
     the_answer_was,
     the_error_mentioned,
@@ -67,7 +66,6 @@ from orchestrator import Collaborators
 from postgres import (
     Connections,
     DatabaseSettings,
-    SchemaNotApplied,
     open_checkpoint_pool,
     open_pool,
 )
@@ -517,8 +515,8 @@ def test_every_connection_this_process_opens_is_fenced_by_what_it_is_holding() -
 @pytest.mark.unit
 @pytest.mark.parametrize("out_of_reach_for", ["the-record", "the-checkpoints"])
 def test_a_database_out_of_reach_as_the_worker_starts_is_waited_for(out_of_reach_for: str) -> None:
-    # Ended instead, the process would be started again only so many times, and an
-    # outage would leave it down once the database was back.
+    # Two pools, and an outage may begin between them. What waiting is, is
+    # `apps.starting.database`'s.
     some_pause = 2.5
     waited = Kept[float]()
     opens_the_record = _an_opener_like(open_pool, answering=sentinel.record)
@@ -537,31 +535,6 @@ def test_a_database_out_of_reach_as_the_worker_starts_is_waited_for(out_of_reach
         .then(all_of(
             the_answer_was(Pools(record=sentinel.record, checkpoints=sentinel.checkpoints)),
             these_were_collected(waited, [some_pause])
-        ))
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("not_prepared_for", ["the-record", "the-checkpoints"])
-def test_a_database_with_no_schema_ends_the_worker_as_it_starts(not_prepared_for: str) -> None:
-    # It holds none a minute later, and a worker that waited would look like one
-    # sitting out an outage.
-    waited = Kept[float]()
-    opens_the_record = _an_opener_like(open_pool, answering=sentinel.record)
-    opens_the_checkpoints = _an_opener_like(open_checkpoint_pool, answering=sentinel.checkpoints)
-    refused = opens_the_record if not_prepared_for == "the-record" else opens_the_checkpoints
-
-    Scenario() \
-        .given(calling(lambda: _it_opens_after_failing_with(SchemaNotApplied(), refused))) \
-        .when(attempting(
-            lambda: _what_is_held_inside(the_pools_for(
-                as_handed(DatabaseSettings)(), Holding(), pause=DONT_CARE_PAUSE,
-                opens_the_record=opens_the_record, opens_the_checkpoints=opens_the_checkpoints,
-                sleep=waited.take
-            ))
-        )) \
-        .then(all_of(
-            an_error_was_raised(SchemaNotApplied),
-            nothing_was_collected(waited)
         ))
 
 

@@ -1,8 +1,9 @@
-"""What the index catch-up's process waits out, as it starts and after, and what it
-ends of.
+"""What the index catch-up's process waits out once it is started, what it ends of,
+and which of its two runs waits for the database as it starts.
 
 What a pass decides is `repository_index.catching_up`'s, and tested there; how
-often one is made is `background_loop`'s.
+often one is made is `background_loop`'s; what waiting for the database is, is
+`apps.starting`'s.
 """
 
 from __future__ import annotations
@@ -11,8 +12,7 @@ from contextlib import nullcontext
 from unittest.mock import Mock, sentinel
 
 import pytest
-from apps.adapters.embedding import ModelNotFetched
-from apps.indexer import keep_catching_up, the_model_once_it_loads, the_pool_to_start_with
+from apps.indexer import keep_catching_up, the_pool_to_start_with
 from argus_testkit import (
     Kept,
     Scenario,
@@ -30,7 +30,7 @@ from core.vector_store import (
     VectorStoreUnreachable,
     VectorStoreUnreadable,
 )
-from postgres import SchemaNotApplied, StoreUnavailable
+from postgres import StoreUnavailable
 
 from apps_test.framework.passes import (
     A_REFUSAL,
@@ -87,9 +87,7 @@ def test_the_index_catch_up_ends_of_what_no_wait_mends(lasting: Exception) -> No
 
 
 @pytest.mark.unit
-def test_a_database_out_of_reach_as_the_index_catch_up_starts_is_waited_for() -> None:
-    # Ended instead, the process would be started again only so many times, and an
-    # outage would leave it down once the database was back.
+def test_the_index_catch_up_that_goes_on_waits_for_a_database_out_of_reach() -> None:
     some_pause = 2.5
     a_pool = nullcontext(sentinel.pool)
     waited = Kept[float]()
@@ -118,55 +116,5 @@ def test_the_one_pass_does_not_wait_for_a_database_out_of_reach() -> None:
                                                         sleep=waited.take))) \
         .then(all_of(
             an_error_was_raised(StoreUnavailable),
-            nothing_was_collected(waited)
-        ))
-
-
-@pytest.mark.unit
-def test_a_database_with_no_schema_ends_the_index_catch_up_as_it_starts() -> None:
-    # It holds none a minute later, and a process that waited would look like one
-    # sitting out an outage.
-    dont_care_pause = 2.5
-    dont_care_pool = nullcontext(sentinel.pool)
-    waited = Kept[float]()
-
-    Scenario() \
-        .given(opens := Mock(side_effect=[SchemaNotApplied(), dont_care_pool])) \
-        .when(attempting(lambda: the_pool_to_start_with(opens, once=False,
-                                                        pause=dont_care_pause,
-                                                        sleep=waited.take))) \
-        .then(all_of(
-            an_error_was_raised(SchemaNotApplied),
-            nothing_was_collected(waited)
-        ))
-
-
-@pytest.mark.unit
-def test_a_model_that_could_not_be_downloaded_as_the_index_catch_up_starts_is_waited_for(
-) -> None:
-    some_pause = 2.5
-    loaded = None
-    waited = Kept[float]()
-
-    Scenario() \
-        .given(loads := Mock(side_effect=[ModelNotFetched("no route to host"), loaded])) \
-        .when(lambda: the_model_once_it_loads(loads, pause=some_pause, sleep=waited.take)) \
-        .then(these_were_collected(waited, [some_pause]))
-
-
-@pytest.mark.unit
-def test_a_model_nobody_knows_ends_the_index_catch_up_as_it_starts() -> None:
-    # A name mistyped in the settings, which no wait mends.
-    dont_care_pause = 2.5
-    dont_care_loaded = None
-    waited = Kept[float]()
-
-    Scenario() \
-        .given(loads := Mock(side_effect=[ValueError("no embedding model is named [x]"),
-                                          dont_care_loaded])) \
-        .when(attempting(lambda: the_model_once_it_loads(loads, pause=dont_care_pause,
-                                                         sleep=waited.take))) \
-        .then(all_of(
-            an_error_was_raised(ValueError),
             nothing_was_collected(waited)
         ))
