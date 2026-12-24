@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, assert_never
 
 from pydantic import BaseModel, Field, TypeAdapter
 
@@ -239,6 +239,31 @@ type UndoDescriptor = Annotated[
 type PlatformUndo = DeploymentRollbackUndo | ReplicaUndo | AutoscalerUndo | AcceleratorPinUndo
 
 _descriptors = TypeAdapter[UndoDescriptor](UndoDescriptor)
+
+
+def whose_sync_is_stopped_for(change: UndoDescriptor | None) -> str | None:
+    """The application whose reconciliation making `change` stops - `None` for
+    one nobody had reconciling, and for a flag, which has none."""
+    match change:
+        case (DeploymentRollbackUndo() | ReplicaUndo() | AutoscalerUndo()
+              | AcceleratorPinUndo()):
+            return change.application if change.was_reconciling_itself else None
+        case FlagUndo() | None:
+            return None
+        case _:
+            assert_never(change)
+
+
+def said_of_its_sync(change: UndoDescriptor | None) -> str:
+    """What follows the words for a `change` that may still stand: that the sync
+    stopped to make it may be suspended still - nothing, where none was stopped.
+
+    Said wherever nobody can say, because whoever puts the change alone back by
+    hand sees it fixed, and nothing shipped afterwards arrives."""
+    if whose_sync_is_stopped_for(change) is None:
+        return ""
+
+    return ", and its automated sync may still be suspended"
 
 
 def parse_undo_descriptor(stored: Mapping[str, Any]) -> UndoDescriptor:

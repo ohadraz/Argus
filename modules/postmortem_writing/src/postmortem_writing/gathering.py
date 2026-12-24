@@ -76,6 +76,7 @@ from mitigation_contract import (
     Undone,
     Verdict,
     the_identity_recorded,
+    whose_sync_is_stopped_for,
 )
 from narration import (
     NarrationLine,
@@ -891,9 +892,9 @@ def _whose_sync_it_left_stopped(taken_action: TakenAction) -> str | None:
 
     if (taken_action.undo_descriptor is None and taken_action.planned is not None
             and taken_action.reconciliation_put_back is False):
-        return _whose_sync_is_stopped_for(taken_action.planned.descriptor)
+        return whose_sync_is_stopped_for(taken_action.planned.descriptor)
 
-    return _whose_sync_is_stopped_for(taken_action.undo_descriptor)
+    return whose_sync_is_stopped_for(taken_action.undo_descriptor)
 
 
 def _whose_sync_it_may_have_left_stopped(taken_action: TakenAction) -> str | None:
@@ -915,20 +916,7 @@ def _whose_sync_it_may_have_left_stopped(taken_action: TakenAction) -> str | Non
             or taken_action.reconciliation_put_back is not None):
         return None
 
-    return _whose_sync_is_stopped_for(taken_action.planned.descriptor)
-
-
-def _whose_sync_is_stopped_for(change: UndoDescriptor | None) -> str | None:
-    """The application whose reconciliation making `change` stops - `None` for
-    one nobody had reconciling, and for a flag, which has none."""
-    match change:
-        case (DeploymentRollbackUndo() | ReplicaUndo() | AutoscalerUndo()
-              | AcceleratorPinUndo()):
-            return change.application if change.was_reconciling_itself else None
-        case FlagUndo() | None:
-            return None
-        case _:
-            assert_never(change)
+    return whose_sync_is_stopped_for(taken_action.planned.descriptor)
 
 
 def _what_it_did(taken_action: TakenAction, said: Mapping[str, ActionTaken]) -> str:

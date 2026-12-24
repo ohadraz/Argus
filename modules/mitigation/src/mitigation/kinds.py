@@ -66,6 +66,7 @@ from mitigation_contract import (
     RollBackDeployment,
     ScaleOut,
     UndoDescriptor,
+    said_of_its_sync,
 )
 from pydantic import BaseModel
 
@@ -374,6 +375,10 @@ class _PutBackByOneTool[Act, Asked: BaseModel, Record: PlatformUndo, Answer: Put
         already as Argus found it is counted as put back, with nothing written;
         anything else is somebody's change, and nothing is written. See
         `_left_as_somebody_set_it` for what that is reported as.
+
+        Where the tier did not answer, neither half is known to be back, so both
+        are said: a deployment that receives nothing anybody ships to it looks
+        right to whoever puts only the kind's half back by hand.
         """
         application = descriptor.application
 
@@ -385,7 +390,8 @@ class _PutBackByOneTool[Act, Asked: BaseModel, Record: PlatformUndo, Answer: Put
             return UndoAttempt(
                 subject=application,
                 outcome=Undone.NOT_ESTABLISHED,
-                detail=f"{self.could_not(descriptor)}: {said_in_its_words(error)}"
+                detail=f"{self.could_not(descriptor)}{said_of_its_sync(descriptor)}: "
+                       f"{said_in_its_words(error)}"
             )
 
         if answer.left_because is not None:

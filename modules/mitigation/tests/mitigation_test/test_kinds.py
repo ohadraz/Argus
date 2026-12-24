@@ -1827,10 +1827,9 @@ def test_a_restorer_that_raises_leaves_the_rollback_not_established() -> None:
         ) \
         .then(all_of(
             _it_reports(Undone.NOT_ESTABLISHED),
-            _it_says_what_is_still_changed(some_failure),
-            _it_says_what_is_still_changed(
-                f"put back on revision [{descriptor.was_on.revision}]:"
-            )
+            _it_says_exactly(f"could not be put back on revision "
+                             f"[{descriptor.was_on.revision}], and its automated sync may "
+                             f"still be suspended: {some_failure}")
         ))
 
 
@@ -1966,7 +1965,7 @@ def test_a_scale_out_from_one_replica_that_could_not_be_put_back_says_one_replic
                 the_way_back(put_back=_a_call_not_answered(SCALE_OUTS))
             )
         ) \
-        .then(_it_says_what_is_still_changed(f"put back to [{ONE_REPLICA}] replica:"))
+        .then(_it_says_what_is_still_changed(f"put back to [{ONE_REPLICA}] replica,"))
 
 
 @pytest.mark.unit
@@ -2128,6 +2127,33 @@ def test_an_accelerator_pin_restorer_that_raises_leaves_the_pin_not_established(
         .then(all_of(
             _it_reports(Undone.NOT_ESTABLISHED),
             _it_says_what_is_still_changed(some_failure)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("kind", "a_descriptor", "its", "dont_care_answer"),
+                         EVERY_CHANGE_SOMEBODY_COULD_MAKE_THEIR_OWN)
+@pytest.mark.parametrize("was_reconciling_itself", [True, False],
+                         ids=["argus-suspended-sync", "sync-was-off-before-argus"])
+def test_a_put_back_that_raised_says_the_sync_may_be_suspended_only_where_argus_had_stopped_it(
+    kind: UndoableKind[Any], a_descriptor: _ADescriptorFoundSyncing,
+    its: ChangeKind[Any, Any], dont_care_answer: _AnAnswerLeavingIt,
+    *, was_reconciling_itself: bool
+) -> None:
+    # Whoever puts the change back by hand sees it fixed, and nothing shipped
+    # afterwards arrives. This line is the only place they could learn why.
+    Scenario() \
+        .given(
+            the_restore_raises := _a_call_not_answered(its)
+        ) \
+        .when(
+            lambda: kind.undo(a_descriptor(syncing=was_reconciling_itself),
+                              the_way_back(put_back=the_restore_raises))
+        ) \
+        .then(all_of(
+            _it_reports(Undone.NOT_ESTABLISHED),
+            _it_speaks_of_the_sync(expected=was_reconciling_itself),
+            _its_reconciliation_was_put_back(expected=None)
         ))
 
 

@@ -1823,6 +1823,47 @@ def test_a_change_nobody_tried_to_put_back_is_said_as_one_that_may_still_stand(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("progress", "left_behind_known", "said"), [
+    pytest.param(ActionProgress.PERFORMED, True,
+                 "was changed, and the change may still stand", id="made"),
+    pytest.param(ActionProgress.CLAIMED, False,
+                 "may have been changed, and the change may still stand", id="claimed")
+])
+@pytest.mark.parametrize(("was_reconciling_itself", "of_its_sync"), [
+    pytest.param(True, ", and its automated sync may still be suspended", id="syncing-itself"),
+    # Stopped by somebody else, before Argus came.
+    pytest.param(False, "", id="stopped-already")
+])
+def test_a_change_to_a_deployment_that_may_still_stand_is_said_with_the_sync_stopped_for_it(
+    progress: ActionProgress, said: str, of_its_sync: str, published: list[IncidentEvent],
+    *, left_behind_known: bool, was_reconciling_itself: bool
+) -> None:
+    # Whoever puts the change back by hand sees it fixed, and nothing shipped
+    # afterwards arrives. No write-up follows, so nothing else tells them why.
+    some_change = ReplicaUndo(application=_DONT_CARE_FLAG, was_replicas=1,
+                              was_reconciling_itself=was_reconciling_itself,
+                              replicas_asked_for=2)
+
+    Scenario() \
+        .given(
+            a_change := _a_taken_action_carrying(
+                some_change, progress=progress, left_behind_known=left_behind_known,
+                planned=Planned(descriptor=some_change, since=datetime.now(UTC)))
+        ) \
+        .when(
+            lambda: say_what_may_still_stand(
+                _DONT_CARE_INCIDENT_ID,
+                taken_actions_of=_reading([a_change]),
+                record_undone=_saying_into(published)
+            )
+        ) \
+        .then(all_of(
+            _the_report_names(published, Undone.NOT_ESTABLISHED),
+            _the_report_says(published, f"{said}{of_its_sync}: {_NOT_TRIED}")
+        ))
+
+
+@pytest.mark.unit
 def test_an_action_never_performed_that_left_its_sync_suspended_is_said_as_that(
     published: list[IncidentEvent]
 ) -> None:

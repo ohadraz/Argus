@@ -1,4 +1,6 @@
-"""Putting back everything an incident changed, once nobody wants it walked.
+"""Putting back everything an incident changed, once nobody wants it walked -
+or, where putting it back may be what ends the worker, saying what may still
+stand.
 
 The other half of a withdrawal. Marking the incident stops the walk; this makes
 stopping honest - a walk halted mid-flight has production in a state it chose
@@ -10,6 +12,10 @@ a flag back belongs. What lives here is the process: which changes, in what
 order, and where the answers are written down - none of which an agent can
 decide, because all three need the records and the single writer that holds
 them.
+
+The pass that only says (`say_what_may_still_stand`) is here beside it because
+the two read an incident's changes alike, and differ in what they do about one
+that has a way back.
 """
 
 from __future__ import annotations
@@ -38,6 +44,7 @@ from mitigation_contract import (
     UndoDescriptor,
     Undone,
     UnreadableAction,
+    said_of_its_sync,
     the_identity_recorded,
     the_kind,
 )
@@ -415,13 +422,20 @@ def _left_as_it_stands(taken_action: TakenAction, way_back: _WayBack) -> UndoAtt
     A change to a deployment known not to have been made keeps a way back only
     for the suspension that came before it, so that is all it is said to have
     left. A flag's suspends nothing: kept, it was made and never seen in effect.
+
+    A change whose making suspends the sync may have left that too, and it is
+    said beside the change: whoever puts the change back by hand sees it fixed,
+    and nothing shipped afterwards arrives.
     """
+    change = way_back.descriptor if isinstance(way_back, Planned) else way_back
+    its_sync = said_of_its_sync(change)
+
     if taken_action.nobody_can_account_for_it():
-        said = "may have been changed, and the change may still stand"
-    elif taken_action.its_change_was_made() is False and not isinstance(way_back, FlagUndo):
+        said = f"may have been changed, and the change may still stand{its_sync}"
+    elif taken_action.its_change_was_made() is False and not isinstance(change, FlagUndo):
         said = "was not changed, but its automated sync may still be suspended"
     else:
-        said = "was changed, and the change may still stand"
+        said = f"was changed, and the change may still stand{its_sync}"
 
     attempt = UndoAttempt(
         subject=taken_action.subject or "",

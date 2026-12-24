@@ -140,6 +140,8 @@ from mitigation_contract.undo_descriptor import (
     ReplicaUndo,
     UndoDescriptor,
     parse_undo_descriptor,
+    said_of_its_sync,
+    whose_sync_is_stopped_for,
 )
 from mitigation_contract.undone import (
     Undone,
@@ -237,12 +239,14 @@ __all__ = [
     "leaves_something_to_put_back",
     "nobody_can_account_for",
     "parse_undo_descriptor",
+    "said_of_its_sync",
     "the_actions_through",
     "the_identity_of",
     "the_identity_recorded",
     "the_kind",
     "the_tools_of",
     "whose_open_change",
+    "whose_sync_is_stopped_for",
     "why_it_was_refused",
     "with_what_it_left"
 ]

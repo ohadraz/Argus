@@ -440,16 +440,22 @@ def test_what_the_row_keeps_left_as_somebody_set_it_is_said_in_the_put_back_s_wo
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("its", "as_planned", "subject", "dont_care_sync"), A_CHANGE_OF_EACH_SORT)
+@pytest.mark.parametrize(("its", "as_planned", "subject", "of_its_sync"), [
+    pytest.param(SCALE_OUTS, lambda: a_scale_out(), SOME_APPLICATION,
+                 ", and its automated sync may still be suspended", id="syncing-itself"),
+    # Stopped by somebody else, before Argus came.
+    pytest.param(SCALE_OUTS, lambda: a_scale_out(was_reconciling_itself=False),
+                 SOME_APPLICATION, "", id="stopped-already"),
+    pytest.param(FLAG_CHANGES, lambda: a_flag_change(), SOME_FLAG, "", id="flag")
+])
 def test_a_change_nobody_can_say_was_made_with_nothing_known_left_is_not_put_back(
     its: ChangeKind[Any, Any],
     as_planned: Callable[[], UndoDescriptor],
     subject: str,
-    *,
-    dont_care_sync: bool | None
+    of_its_sync: str
 ) -> None:
-    # The plan is all there is, and it is not put back. Nothing is said of the
-    # sync either: Argus may have stopped it, and nobody can say.
+    # The plan is all there is, and it is not put back. Nor is anybody told that
+    # the sync is back: Argus may have stopped it, and nobody can say.
     Scenario() \
         .given(
             way_back := the_way_back()
@@ -466,7 +472,7 @@ def test_a_change_nobody_can_say_was_made_with_nothing_known_left_is_not_put_bac
             _it_came_to(Undone.NOT_ESTABLISHED),
             _it_is_about(subject),
             _it_says(f"may have been changed: whether it was could not be read "
-                     f"({WHY_NOBODY_CAN_SAY})"),
+                     f"({WHY_NOBODY_CAN_SAY}){of_its_sync}"),
             _its_sync_was_said_to_be_back(expected=None),
             _nothing_was_put_back(way_back)
         ))
@@ -523,9 +529,10 @@ def test_the_question_and_the_put_back_each_leave_a_receipt_under_the_incident()
         )
 
 
-def a_scale_out(*, was_replicas: int = THE_COUNT_IT_WAS_RUNNING) -> ReplicaUndo:
+def a_scale_out(*, was_replicas: int = THE_COUNT_IT_WAS_RUNNING,
+                was_reconciling_itself: bool = True) -> ReplicaUndo:
     return ReplicaUndo(application=SOME_APPLICATION, was_replicas=was_replicas,
-                       was_reconciling_itself=True,
+                       was_reconciling_itself=was_reconciling_itself,
                        replicas_asked_for=THE_COUNT_ARGUS_ASKED_FOR)
 
 

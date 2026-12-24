@@ -31,6 +31,7 @@ from mitigation_contract import (
     ReplicaUndo,
     UndoDescriptor,
     Undone,
+    said_of_its_sync,
 )
 
 from mitigation.actions import UndoAttempt
@@ -105,8 +106,8 @@ def undo_unaccounted_change(planned: Planned[UndoDescriptor],
                        exc_info=True, extra={"subject": subject.name})
 
         return _where_nobody_can_say(
-            subject, said_in_its_words(error), carried if carried is not None else kept,
-            putting_back, replay
+            subject, planned.descriptor, said_in_its_words(error),
+            carried if carried is not None else kept, putting_back, replay
         )
 
     match answer:
@@ -151,18 +152,25 @@ def _where_it_was_not_made(subject: _Subject,
 
 
 def _where_nobody_can_say(subject: _Subject,
+                          change: UndoDescriptor,
                           because: str,
                           left_behind: UndoDescriptor | None,
                           putting_back: PuttingBack,
                           replay: Replay) -> UndoAttempt:
     """What is known to have been left put back, though whether the change was
     made could not be read - `because`, in the tier's own words - and nothing
-    written where nothing is known to have been."""
+    written where nothing is known to have been.
+
+    The suspension comes before the change, so where nobody can say whether the
+    change was made, nobody can say of the suspension either, and that is said
+    too: a deployment left with its sync suspended receives nothing anybody
+    ships to it, whatever became of the change."""
     if left_behind is None:
         return UndoAttempt(
             subject=subject.name,
             outcome=Undone.NOT_ESTABLISHED,
             detail=f"may have been changed: whether it was could not be read ({because})"
+                   f"{said_of_its_sync(change)}"
         )
 
     attempt = undo_change(left_behind, putting_back, replay=replay)

@@ -20,6 +20,7 @@ with any change to it.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -28,12 +29,15 @@ from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, atte
 from core import to_iso
 from mitigation_contract import (
     AcceleratorPinUndo,
+    AutoscalerUndo,
     DeploymentRef,
     DeploymentRollbackUndo,
     FlagUndo,
     ReplicaUndo,
     UndoDescriptor,
     parse_undo_descriptor,
+    said_of_its_sync,
+    whose_sync_is_stopped_for,
 )
 from pydantic import ValidationError
 
@@ -550,6 +554,115 @@ def test_an_accelerator_pin_descriptor_goes_back_to_the_wire_as_it_came_off_it()
         .then(
             _it_is_the_wire_shape(a_pin)
         )
+
+
+# Every change to the deployment platform, Argus having found it syncing itself
+# or not.
+EVERY_CHANGE_TO_THE_PLATFORM = [
+    pytest.param(lambda syncing: DeploymentRollbackUndo(
+        application=SOME_APPLICATION,
+        was_on=DeploymentRef(id=THE_DEPLOYMENT_IT_WAS_ON, revision=THE_REVISION_IT_WAS_ON),
+        rolled_back_to=DeploymentRef(id=THE_DEPLOYMENT_IT_ROLLED_BACK_TO,
+                                     revision=THE_REVISION_IT_ROLLED_BACK_TO),
+        was_reconciling_itself=syncing
+    ), id="rollback"),
+    pytest.param(lambda syncing: ReplicaUndo(
+        application=SOME_APPLICATION, was_replicas=THE_COUNT_IT_WAS_RUNNING,
+        was_reconciling_itself=syncing
+    ), id="scale-out"),
+    pytest.param(lambda syncing: AutoscalerUndo(
+        application=SOME_APPLICATION, was_min_replicas=THE_COUNT_IT_WAS_RUNNING,
+        min_replicas_asked_for=THE_COUNT_IT_WAS_RUNNING + 1, was_reconciling_itself=syncing
+    ), id="autoscaler-pin"),
+    pytest.param(lambda syncing: AcceleratorPinUndo(
+        application=SOME_APPLICATION, was_pinned_to=None, pinned_to=SOME_CARD,
+        was_reconciling_itself=syncing
+    ), id="card-pin")
+]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("a_change", EVERY_CHANGE_TO_THE_PLATFORM)
+@pytest.mark.parametrize(("syncing", "whose"), [
+    pytest.param(True, SOME_APPLICATION, id="syncing-itself"),
+    # Somebody else stopped it, before Argus came.
+    pytest.param(False, None, id="stopped-already")
+])
+def test_a_change_to_a_deployment_stops_the_sync_of_one_that_was_syncing_itself(
+    a_change: Callable[[bool], UndoDescriptor], whose: str | None, *, syncing: bool
+) -> None:
+    Scenario() \
+        .given(
+            the_change := a_change(syncing)
+        ) \
+        .when(
+            lambda: whose_sync_is_stopped_for(the_change)
+        ) \
+        .then(
+            _the_sync_stopped_is(whose)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("no_deployment_changed", [
+    pytest.param(FlagUndo(flag=SOME_FLAG, was_enabled=True), id="flag"),
+    pytest.param(None, id="nothing-to-put-back")
+])
+def test_a_change_to_no_deployment_stops_no_sync(
+    no_deployment_changed: UndoDescriptor | None
+) -> None:
+    Scenario() \
+        .when(
+            lambda: whose_sync_is_stopped_for(no_deployment_changed)
+        ) \
+        .then(
+            _the_sync_stopped_is(None)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("change", "of_its_sync"), [
+    pytest.param(ReplicaUndo(application=SOME_APPLICATION, was_replicas=THE_COUNT_IT_WAS_RUNNING,
+                             was_reconciling_itself=True),
+                 ", and its automated sync may still be suspended", id="syncing-itself"),
+    # Somebody else stopped it, before Argus came.
+    pytest.param(ReplicaUndo(application=SOME_APPLICATION, was_replicas=THE_COUNT_IT_WAS_RUNNING,
+                             was_reconciling_itself=False), "", id="stopped-already"),
+    pytest.param(FlagUndo(flag=SOME_FLAG, was_enabled=True), "", id="flag"),
+    pytest.param(None, "", id="nothing-to-put-back")
+])
+def test_a_change_that_stopped_a_sync_is_said_with_it_and_any_other_without(
+    change: UndoDescriptor | None, of_its_sync: str
+) -> None:
+    Scenario() \
+        .when(
+            lambda: said_of_its_sync(change)
+        ) \
+        .then(
+            _it_reads(of_its_sync)
+        )
+
+
+def _it_reads(expected: str) -> Assertion[str]:
+    def assertion(said: str) -> bool:
+        if said != expected:
+            raise AssertionError(f"Expected the words to be [{expected}], got [{said}].")
+
+        return True
+
+    return assertion
+
+
+def _the_sync_stopped_is(expected: str | None) -> Assertion[str | None]:
+    def assertion(whose: str | None) -> bool:
+        if whose != expected:
+            raise AssertionError(
+                f"Expected the change to stop the sync of [{expected}], got [{whose}]."
+            )
+
+        return True
+
+    return assertion
 
 
 def _the_wire_shape_of_an_accelerator_pin(was_pinned_to: str | None) -> dict[str, Any]:
