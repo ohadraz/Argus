@@ -80,7 +80,8 @@ class OpeningMessage(Protocol):
     the message makes of them is tested against the message itself; that the
     loop hands over what it measured, and not something near it, is tested
     against this. A `Protocol` rather than a `Callable` because most of it is
-    handed by keyword.
+    handed by keyword, and none of it is defaulted: a value left out would be a
+    message that says something else, with nothing saying so.
     """
 
     def __call__(self,
@@ -92,10 +93,10 @@ class OpeningMessage(Protocol):
                  *,
                  opened_already_elevated: bool,
                  how_the_minute_is_known: HowTheMinuteIsKnown,
-                 rows_stop_at: str | None = None,
-                 placement: RecordedPlacement | None = None,
-                 leads: Sequence[ThreadMessage] = (),
-                 metrics_answered: bool = True) -> str: ...
+                 rows_stop_at: str | None,
+                 placement: RecordedPlacement | None,
+                 leads: Sequence[ThreadMessage],
+                 metrics_answered: bool) -> str: ...
 
 
 def the_opening_message(alert: Alert,
@@ -106,10 +107,10 @@ def the_opening_message(alert: Alert,
                         *,
                         opened_already_elevated: bool,
                         how_the_minute_is_known: HowTheMinuteIsKnown,
-                        rows_stop_at: str | None = None,
-                        placement: RecordedPlacement | None = None,
-                        leads: Sequence[ThreadMessage] = (),
-                        metrics_answered: bool = True) -> str:
+                        rows_stop_at: str | None,
+                        placement: RecordedPlacement | None,
+                        leads: Sequence[ThreadMessage],
+                        metrics_answered: bool) -> str:
     """Everything about *this incident* the model is told before it decides.
 
     This incident, and nothing standing. What the Investigator is and what its

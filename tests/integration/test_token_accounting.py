@@ -24,30 +24,17 @@ from collections.abc import Iterator
 import httpx2
 import psycopg
 import pytest
-from agent_runtime import Budget, conversations_through
+from agent_runtime import Budget
 from anthropic_double.server import DEFAULT_BASE_URL
 from argus_testkit import Assertion, Scenario, all_of, calling
 from core import utc_now
 from core.models import Alert
-from evidence_contract import EvidenceWindows
 from incident_record import calls_into
 from incident_record.repository import incidents, replay
-from investigation_agent import InvestigationSettings, a_budget_for, investigate
-from llm_anthropic import AnthropicSettings
+from investigation_agent import InvestigationSettings, a_budget_for
 from postgres import DatabaseSettings, connect_from_env
 
-from tests.framework.investigating import (
-    logs_that_say_little,
-    metrics_that_show_an_onset,
-    no_changes,
-    no_dependencies,
-    no_deployment_was_read,
-    no_rollout_was_read,
-    pods_that_never_moved,
-    the_configured_thresholds,
-    what_the_read_tier_offers_the_investigator,
-)
-from tests.framework.models import the_configured_models
+from tests.framework.investigating import an_investigator, asked_with
 from tests.framework.recordings import RECORDED_TOOL_USE_TURN, the_double_is_answering
 
 DATABASE_URL = DatabaseSettings().database_url
@@ -80,28 +67,14 @@ def test_the_budget_charged_what_the_incident_is_shown_to_have_spent(
 
         Scenario() \
             .given(
+                the_investigator := an_investigator(
+                    recorder=calls_into(connect_from_env),
+                    budget_for=lambda dont_care_settings: the_budget
+                ),
                 calling(lambda: the_double_is_answering(double))
             ) \
             .when(
-                lambda: investigate(
-                    alert=_an_alert(),
-                    incident_id=incident_id,
-                    fetch_metrics=metrics_that_show_an_onset,
-                    fetch_logs=logs_that_say_little,
-                    fetch_change_events=no_changes,
-                    fetch_dependencies=no_dependencies,
-                    fetch_what_a_deployment_changed=no_deployment_was_read,
-                    fetch_rollout=no_rollout_was_read,
-                    fetch_placements=pods_that_never_moved,
-                    settings=InvestigationSettings(),
-                    windows=EvidenceWindows(),
-                    model=AnthropicSettings().investigation_model,
-                    thresholds=the_configured_thresholds(),
-                    read_tier_tools=what_the_read_tier_offers_the_investigator,
-                    conversations=conversations_through(the_configured_models()),
-                    budget=the_budget,
-                    recorder=calls_into(connect_from_env)
-                )
+                lambda: the_investigator.investigate(_an_alert(), incident_id, **asked_with())
             ) \
             .then(
                 all_of(

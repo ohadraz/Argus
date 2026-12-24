@@ -42,16 +42,8 @@ from incident_events import (
     Narrator,
     ResultWithheld,
     RetrievalRequested,
-    nobody,
 )
-from investigation_agent.retrieval import (
-    ChangeFetcher,
-    DependencyFetcher,
-    DeploymentDiffFetcher,
-    LogFetcher,
-    MetricsFetcher,
-    RolloutFetcher,
-)
+from investigation_agent.retrieval import DeploymentDiffFetcher, LogFetcher
 from investigation_agent.tools import DEPLOYMENT_DIFF_TOOL, LOGS_TOOL, METRICS_TOOL, Dispatcher
 from investigation_contract import RetrievalChannel
 
@@ -59,17 +51,7 @@ from investigation_agent_test.framework.assertions.tool_results import (
     the_result_answers,
     the_result_failed,
 )
-from investigation_agent_test.framework.builders.configuration import (
-    some_evidence_windows,
-    some_investigation_settings,
-)
-from investigation_agent_test.framework.builders.dispatcher import (
-    A_SERVICE,
-    AN_ALERT_TIME,
-    AN_ONSET,
-    a_call_to,
-    a_dispatcher,
-)
+from investigation_agent_test.framework.builders.dispatcher import a_call_to, a_dispatcher
 from investigation_agent_test.framework.failures import ChannelFailed
 from investigation_agent_test.framework.recording import a_recorder_that_keeps_what_it_is_given
 
@@ -442,34 +424,10 @@ def _a_dispatcher_recording_to(recorded: Kept[ReplayEntry],
                                reads_logs: Any = None,
                                published: list[IncidentEvent] | None = None) -> Dispatcher:
     """A dispatcher whose retrievals reach this test's recorder, and whose
-    account reaches `published` where a test keeps one.
-
-    Built here rather than through the shared builder because the recorder is
-    what these tests are about; every other channel answers with nothing, so a
-    test that meant to read logs cannot pass on somebody else's evidence.
-    """
-    return Dispatcher(
-        service=A_SERVICE,
-        onset=AN_ONSET,
-        alert_time=AN_ALERT_TIME,
-        settings=some_investigation_settings(),
-        windows=some_evidence_windows(),
-        fetch_metrics=create_autospec(MetricsFetcher, instance=True, return_value=[]),
-        fetch_logs=reads_logs or create_autospec(
-            LogFetcher, instance=True, return_value=[]
-        ),
-        fetch_change_events=create_autospec(
-            ChangeFetcher, instance=True, return_value=[]
-        ),
-        fetch_dependencies=create_autospec(
-            DependencyFetcher, instance=True, return_value=[]
-        ),
-        fetch_what_a_deployment_changed=create_autospec(
-            DeploymentDiffFetcher, instance=True, return_value=[]
-        ),
-        fetch_rollout=create_autospec(RolloutFetcher, instance=True, return_value=[]),
-        narrator=Narrator(SOME_INCIDENT_ID,
-                          published.append if published is not None else nobody),
+    account reaches `published` where a test keeps one."""
+    return a_dispatcher(
+        reads_logs=reads_logs,
+        narrator=Narrator(SOME_INCIDENT_ID, published.append) if published is not None else None,
         replay=Replay(SOME_INCIDENT_ID, recorded.take)
     )
 

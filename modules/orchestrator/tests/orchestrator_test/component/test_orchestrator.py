@@ -24,12 +24,12 @@ from unittest.mock import MagicMock, create_autospec
 
 import pytest
 from argus_testkit import Assertion, Kept, Scenario, all_of, an_error_was_raised, attempting
-from conversation_contract import Leads, Standing, ThreadMessage, Weighing, no_leads
+from conversation_contract import Leads, Standing, ThreadMessage, Weighing
 from core import RunLost
 from core.models import Alert, IncidentStatus
-from core.replay import CallType, Recorder, Replay, ReplayEntry
+from core.replay import CallType, Replay, ReplayEntry
 from core.replay import nobody as records_nothing
-from core.still_wanted import StillWanted, wanted_throughout
+from core.still_wanted import StillWanted
 from core.stored import NewerShape
 from evidence_contract import FlagChange, FlagHistory
 from fix_contract import (
@@ -38,7 +38,7 @@ from fix_contract import (
     FixClaimed,
     ProposedFix,
 )
-from incident_events import IncidentEvent, Publisher, StepRunAgain, nobody
+from incident_events import IncidentEvent, StepRunAgain, nobody
 from incident_record import EndedByAPerson, WaitForPeople, the_current_step
 from investigation_agent import Findings
 from investigation_contract import EstablishedOnset, Evidence, FailureMode, Hypothesis, Reading
@@ -476,8 +476,8 @@ def test_the_investigation_is_handed_the_walks_own_question(
     collaborators: Collaborators
 ) -> None:
     # The investigator stops between turns only if the question it holds is the
-    # walk's. Any other - the default nobody can answer "no" to - would leave it
-    # reading for minutes after a person said stop.
+    # walk's. Any other would leave it reading for minutes after a person said
+    # stop.
     asked: list[str] = []
     reached: list[bool] = []
 
@@ -544,8 +544,8 @@ def test_the_investigation_is_handed_what_people_told_the_incident(
     collaborators: Collaborators
 ) -> None:
     # The thread is read through the walk, so a lead reaches the investigation
-    # only if the graph hands the node the walk's own reader. Any other - the
-    # default that says nobody wrote - would leave the model never told.
+    # only if the graph hands the node the walk's own reader. Any other would
+    # leave the model never told.
     some_leads = [a_lead(DONT_CARE_WORDS)]
     told: list[list[ThreadMessage]] = []
 
@@ -1360,14 +1360,12 @@ def _an_investigation_asking_between_its_turns() -> ports.Investigate:
     def investigate(alert: Alert,
                     incident_id: str,
                     *,
-                    already_read: Sequence[Reading] | None = None,
-                    already_refuted: Sequence[Attempt] | None = None,
-                    publisher: Publisher = nobody,
-                    recorder: Recorder = records_nothing,
-                    still_wanted: StillWanted = wanted_throughout,
-                    leads: Leads = no_leads,
-                    established_onset: EstablishedOnset | None = None,
-                    earlier_candidates: int = 0) -> Findings:
+                    already_read: Sequence[Reading],
+                    already_refuted: Sequence[Attempt],
+                    still_wanted: StillWanted,
+                    leads: Leads,
+                    established_onset: EstablishedOnset | None,
+                    earlier_candidates: int) -> Findings:
         still_wanted()
 
         return Findings(candidates=[], already_read=[])
@@ -1379,14 +1377,12 @@ def _an_investigation_offering(*candidates: Hypothesis) -> ports.Investigate:
     def investigate(alert: Alert,
                     incident_id: str,
                     *,
-                    already_read: Sequence[Reading] | None = None,
-                    already_refuted: Sequence[Attempt] | None = None,
-                    publisher: Publisher = nobody,
-                    recorder: Recorder = records_nothing,
-                    still_wanted: StillWanted = wanted_throughout,
-                    leads: Leads = no_leads,
-                    established_onset: EstablishedOnset | None = None,
-                    earlier_candidates: int = 0) -> Findings:
+                    already_read: Sequence[Reading],
+                    already_refuted: Sequence[Attempt],
+                    still_wanted: StillWanted,
+                    leads: Leads,
+                    established_onset: EstablishedOnset | None,
+                    earlier_candidates: int) -> Findings:
         return Findings(
             candidates=[candidate.model_copy(update={"incident_id": incident_id})
                         for candidate in candidates],
@@ -1725,14 +1721,12 @@ def _an_investigation_resolved_between_its_turns(pressed: list[bool],
     def investigate(alert: Alert,
                     incident_id: str,
                     *,
-                    already_read: Sequence[Reading] | None = None,
-                    already_refuted: Sequence[Attempt] | None = None,
-                    publisher: Publisher = nobody,
-                    recorder: Recorder = records_nothing,
-                    still_wanted: StillWanted = wanted_throughout,
-                    leads: Leads = no_leads,
-                    established_onset: EstablishedOnset | None = None,
-                    earlier_candidates: int = 0) -> Findings:
+                    already_read: Sequence[Reading],
+                    already_refuted: Sequence[Attempt],
+                    still_wanted: StillWanted,
+                    leads: Leads,
+                    established_onset: EstablishedOnset | None,
+                    earlier_candidates: int) -> Findings:
         pressed.append(True)
         went_on.append(still_wanted())
 
@@ -1872,14 +1866,12 @@ def _an_investigation_whose_question_is_traced(asked: list[str],
     def investigate(alert: Alert,
                     incident_id: str,
                     *,
-                    already_read: Sequence[Reading] | None = None,
-                    already_refuted: Sequence[Attempt] | None = None,
-                    publisher: Publisher = nobody,
-                    recorder: Recorder = records_nothing,
-                    still_wanted: StillWanted = wanted_throughout,
-                    leads: Leads = no_leads,
-                    established_onset: EstablishedOnset | None = None,
-                    earlier_candidates: int = 0) -> Findings:
+                    already_read: Sequence[Reading],
+                    already_refuted: Sequence[Attempt],
+                    still_wanted: StillWanted,
+                    leads: Leads,
+                    established_onset: EstablishedOnset | None,
+                    earlier_candidates: int) -> Findings:
         before = len(asked)
         still_wanted()
         reached.append(len(asked) > before)
@@ -1901,14 +1893,12 @@ def _an_investigation_noting_what_it_was_told(told: list[list[ThreadMessage]]
     def investigate(alert: Alert,
                     incident_id: str,
                     *,
-                    already_read: Sequence[Reading] | None = None,
-                    already_refuted: Sequence[Attempt] | None = None,
-                    publisher: Publisher = nobody,
-                    recorder: Recorder = records_nothing,
-                    still_wanted: StillWanted = wanted_throughout,
-                    leads: Leads = no_leads,
-                    established_onset: EstablishedOnset | None = None,
-                    earlier_candidates: int = 0) -> Findings:
+                    already_read: Sequence[Reading],
+                    already_refuted: Sequence[Attempt],
+                    still_wanted: StillWanted,
+                    leads: Leads,
+                    established_onset: EstablishedOnset | None,
+                    earlier_candidates: int) -> Findings:
         told.append(leads())
 
         return Findings(
@@ -1926,14 +1916,12 @@ def _an_investigation_weighing(weighed: list[ThreadMessage]) -> ports.Investigat
     def investigate(alert: Alert,
                     incident_id: str,
                     *,
-                    already_read: Sequence[Reading] | None = None,
-                    already_refuted: Sequence[Attempt] | None = None,
-                    publisher: Publisher = nobody,
-                    recorder: Recorder = records_nothing,
-                    still_wanted: StillWanted = wanted_throughout,
-                    leads: Leads = no_leads,
-                    established_onset: EstablishedOnset | None = None,
-                    earlier_candidates: int = 0) -> Findings:
+                    already_read: Sequence[Reading],
+                    already_refuted: Sequence[Attempt],
+                    still_wanted: StillWanted,
+                    leads: Leads,
+                    established_onset: EstablishedOnset | None,
+                    earlier_candidates: int) -> Findings:
         return Findings(
             candidates=[a_candidate_blaming(SOME_FLAG).model_copy(
                 update={"incident_id": incident_id}

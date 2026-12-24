@@ -127,12 +127,6 @@ class Leads(Protocol):
     def __call__(self) -> list[ThreadMessage]: ...
 
 
-def no_leads() -> list[ThreadMessage]:
-    """Nobody has told the incident anything - the default wherever an agent
-    is run without a thread to listen to."""
-    return []
-
-
 def not_yet_shown(leads: Sequence[ThreadMessage],
                   shown: Sequence[ThreadMessage]) -> list[ThreadMessage]:
     """The leads written since an agent was last shown any, in the order they

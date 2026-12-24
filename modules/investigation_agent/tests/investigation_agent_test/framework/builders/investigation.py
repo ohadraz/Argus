@@ -9,26 +9,25 @@ than hiding in a fixture.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import NamedTuple
+from collections.abc import Callable, Sequence
+from typing import NamedTuple, TypedDict, Unpack
 from unittest.mock import Mock, create_autospec
 
 from agent_runtime import Budget, Conversation, Conversations, ModelPolicy, ToolDefinition
 from argus_testkit import dont_care_sleep, raising, returning
-from conversation_contract import Leads, no_leads
+from conversation_contract import Leads
 from core import new_id
 from core.models import Alert
 from core.replay import Recorder
-from core.still_wanted import StillWanted, wanted_throughout
+from core.still_wanted import StillWanted
 from evidence_contract import (
     ChangeEvent,
-    EvidenceWindows,
     MetricBucket,
     PodPlacement,
     ServiceDependency,
 )
-from incident_events import Publisher, nobody
-from investigation_agent import Findings, Reading, investigate
+from incident_events import Publisher
+from investigation_agent import Findings, Investigator, Reading
 from investigation_agent.budget import InvestigationSettings
 from investigation_agent.opening import OpeningMessage, the_opening_message
 from investigation_agent.retrieval import (
@@ -56,6 +55,28 @@ from investigation_agent_test.framework.builders.incident import an_alert
 NO_LOGS: list[str] = []
 
 
+class _AskedWith(TypedDict):
+    """What an investigation is asked with, beside the alert and the incident."""
+
+    already_read: Sequence[Reading]
+    already_refuted: Sequence[Attempt]
+    still_wanted: StillWanted
+    leads: Leads
+    established_onset: EstablishedOnset | None
+    earlier_candidates: int
+
+
+class _Instead(TypedDict, total=False):
+    """Any of `_AskedWith`, named by a test that asks with it instead."""
+
+    already_read: Sequence[Reading]
+    already_refuted: Sequence[Attempt]
+    still_wanted: StillWanted
+    leads: Leads
+    established_onset: EstablishedOnset | None
+    earlier_candidates: int
+
+
 class Investigation(NamedTuple):
     metrics_fetcher: Mock
     log_fetcher: Mock
@@ -71,20 +92,38 @@ class Investigation(NamedTuple):
     def investigate(self,
                     alert: Alert | None = None,
                     incident_id: str | None = None,
-                    already_refuted: list[Attempt] | None = None,
-                    already_read: list[Reading] | None = None,
-                    publisher: Publisher = nobody,
+                    publisher: Publisher | None = None,
+                    recorder: Recorder | None = None,
                     settings: InvestigationSettings | None = None,
-                    windows: EvidenceWindows | None = None,
                     model: str = SOME_MODEL,
                     conversations: Conversations | None = None,
-                    still_wanted: StillWanted = wanted_throughout,
-                    leads: Leads = no_leads,
-                    established_onset: EstablishedOnset | None = None,
-                    earlier_candidates: int = 0,
                     sleep: Callable[[float], None] = dont_care_sleep,
-                    open_with: OpeningMessage = the_opening_message) -> Findings:
-        """The loop, run with whatever this investigation was built around.
+                    open_with: OpeningMessage = the_opening_message,
+                    **asked: Unpack[_Instead]) -> Findings:
+        """The loop, run once with whatever this investigation was built around,
+        and asked with whatever `asked_with` is told instead."""
+        return self.investigator(
+            publisher=publisher,
+            recorder=recorder,
+            settings=settings,
+            model=model,
+            conversations=conversations,
+            sleep=sleep,
+            open_with=open_with
+        ).investigate(alert or an_alert(), incident_id or new_id(), **asked_with(**asked))
+
+    def investigator(self,
+                     publisher: Publisher | None = None,
+                     recorder: Recorder | None = None,
+                     settings: InvestigationSettings | None = None,
+                     model: str = SOME_MODEL,
+                     conversations: Conversations | None = None,
+                     sleep: Callable[[float], None] = dont_care_sleep,
+                     open_with: OpeningMessage = the_opening_message,
+                     budget_for: Callable[[InvestigationSettings], Budget] | None = None
+                     ) -> Investigator:
+        """The Investigator over these seams, for a test that asks one more than
+        once. Left out, the account and the receipts are ones nobody reads.
 
         `conversations` changes what is observed rather than what it answers.
         Left out, the factory hands over the scripted model whatever it is
@@ -95,11 +134,19 @@ class Investigation(NamedTuple):
         `open_with` does the same for the opening message: left out, the model
         is opened with the real message; named, the test sees what the loop
         handed it.
-        """
 
-        return investigate(
-            alert or an_alert(),
-            incident_id=incident_id or new_id(),
+        `budget_for` left out hands every investigation this one's own budget;
+        named, each is held to what it makes.
+        """
+        return Investigator(
+            settings=settings or some_investigation_settings(),
+            windows=some_evidence_windows(),
+            model=model,
+            thresholds=some_thresholds(),
+            conversations=conversations or a_factory_handing_over(self.model),
+            publisher=publisher or create_autospec(Publisher, instance=True),
+            recorder=recorder or create_autospec(Recorder, instance=True),
+            read_tier_tools=self.read_tier_tools,
             fetch_metrics=self.metrics_fetcher,
             fetch_logs=self.log_fetcher,
             fetch_change_events=self.change_fetcher,
@@ -107,22 +154,9 @@ class Investigation(NamedTuple):
             fetch_what_a_deployment_changed=self.deployment_diff_fetcher,
             fetch_rollout=self.rollout_fetcher,
             fetch_placements=self.placement_fetcher,
-            settings=settings or some_investigation_settings(),
-            windows=windows or some_evidence_windows(),
-            model=model,
-            thresholds=some_thresholds(),
-            read_tier_tools=self.read_tier_tools,
-            conversations=conversations or a_factory_handing_over(self.model),
-            budget=self.budget,
-            already_refuted=already_refuted,
-            already_read=already_read,
-            publisher=publisher,
-            still_wanted=still_wanted,
-            leads=leads,
-            established_onset=established_onset,
-            earlier_candidates=earlier_candidates,
             sleep=sleep,
-            open_with=open_with
+            open_with=open_with,
+            budget_for=budget_for or (lambda dont_care_settings: self.budget)
         )
 
     def metrics_showed(self, buckets: list[MetricBucket]) -> Callable[[], None]:
@@ -166,6 +200,23 @@ class Investigation(NamedTuple):
 
     def the_read_tier_served(self, tools: list[ToolDefinition]) -> Callable[[], None]:
         return returning(self.read_tier_tools, tools)
+
+
+def asked_with(**instead: Unpack[_Instead]) -> _AskedWith:
+    """What a first round is asked with: nothing read or tried before it, no
+    onset established, an incident still wanted, and a thread nobody wrote in. A
+    test names what it asks with instead."""
+    built = _AskedWith(
+        already_read=[],
+        already_refuted=[],
+        still_wanted=create_autospec(StillWanted, instance=True, return_value=True),
+        leads=create_autospec(Leads, instance=True, return_value=[]),
+        established_onset=None,
+        earlier_candidates=0
+    )
+    built.update(instead)
+
+    return built
 
 
 def a_factory_handing_over(model: Conversation) -> Conversations:

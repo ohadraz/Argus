@@ -22,6 +22,7 @@ import logging
 import re
 import time
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from typing import Any, Final, NamedTuple, NoReturn
 
 from agent_runtime import (
@@ -57,18 +58,12 @@ from conversation_contract import (
     ThreadMessage,
     Weighing,
     labelled,
-    no_leads,
     not_yet_shown,
 )
 from core import parse_iso, said_in_its_words, to_iso
 from core.models import Alert
-
-# `records_nothing` is aliased because `events` and `replay` each call their
-# no-op sink `nobody`, correctly and for the same reason - and this module
-# holds both, where one of the two names has to say which it is.
 from core.replay import CallType, Recorder, Replay
-from core.replay import nobody as records_nothing
-from core.still_wanted import StillWanted, wanted_throughout
+from core.still_wanted import StillWanted
 from evidence_contract import EvidenceWindows, MetricBucket, RecordedPlacement
 from incident_events import (
     ChannelsUnread,
@@ -78,7 +73,6 @@ from incident_events import (
     Publisher,
     RetrievalRequested,
     RetrievalUnanswered,
-    nobody,
 )
 from investigation_contract import (
     EstablishedOnset,
@@ -270,258 +264,275 @@ _WEIGH_AGAIN_BESIDE_THE_ANSWER: Final = (
 )
 
 
-def investigate(
-    alert: Alert,
-    incident_id: str,
-    fetch_metrics: MetricsFetcher,
-    fetch_logs: LogFetcher,
-    fetch_change_events: ChangeFetcher,
-    fetch_dependencies: DependencyFetcher,
-    fetch_what_a_deployment_changed: DeploymentDiffFetcher,
-    fetch_rollout: RolloutFetcher,
-    fetch_placements: PlacementFetcher,
-    *,
-    settings: InvestigationSettings,
-    windows: EvidenceWindows,
-    model: str,
-    thresholds: AnomalyThresholds,
-    read_tier_tools: ReadTierTools,
-    conversations: Conversations,
-    budget: Budget | None = None,
-    already_read: Sequence[Reading] | None = None,
-    already_refuted: Sequence[Attempt] | None = None,
-    publisher: Publisher = nobody,
-    recorder: Recorder = records_nothing,
-    still_wanted: StillWanted = wanted_throughout,
-    leads: Leads = no_leads,
-    established_onset: EstablishedOnset | None = None,
-    earlier_candidates: int = 0,
-    sleep: Callable[[float], None] = time.sleep,
-    open_with: OpeningMessage = the_opening_message
-) -> Findings:
-    """Investigates one incident as a tool-use conversation (spec §9),
-    returning what it concluded - including that it concluded nothing.
+@dataclass(frozen=True, kw_only=True)
+class Investigator:
+    """What finds the cause of an incident - built once, by the worker's root,
+    from everything it needs, and asked with an incident.
 
-    The metrics are read first and the onset located from them, before the
-    model has seen anything. That is not a retrieval the model was denied: it
-    may read the metrics again itself. It is that the anchor every window is
-    measured from must be the same on every run of the same incident.
+    Every field but the last three is required, so that one left out is a type
+    error where this is built rather than a collaborator that does nothing; the
+    three default to the real thing. What is known of the incident is no field
+    here: it comes with each call of `investigate`. The collaborators are the
+    real retrieval calls and the real model in production and doubles in a test,
+    with no monkeypatching either way.
 
-    From there the model decides. Each turn it asks for evidence, gets it, and
-    asks again; the loop ends when it calls the answer tool, or when a bound
-    binds and it is reported as having run out - naming which bound, because "I
-    ran out of time" and "I read everything I was allowed to and still could
-    not tell" call for different things from the human who reads it.
-
-    `already_refuted` and `already_read` are how a later round differs from a
-    first. The refutations are the valuable half: a cause was named, acted on,
-    and the service stayed broken, which is evidence no amount of reading would
-    have produced.
-
-    `established_onset` is the third, and the one a later round must not work
-    out for itself. An incident has one beginning, and the window a later round
-    reads is one Argus has since acted on: a departure found there is what
-    followed the action - a flap after a revert - rather than a better reading
-    of when the incident began. Handed one, the round works from it, grade and
-    all, and announces no onset of its own.
-
-    `earlier_candidates` is how many candidates the incident's earlier rounds
-    formed, and what this round numbers its own from (`Hypothesis.number`): a
-    candidate is said by its number the moment it is formed, so the count has
-    to be in hand then.
-
-    The collaborators are seams: the real retrieval calls and the real model in
-    production, doubles in a test, and no monkeypatching either way.
-    `publisher` and `recorder` are two with defaults, and the only two whose
-    absence changes nothing - the investigation reaches the same conclusion
-    whether or not anybody is listening or filing the receipts (spec §4
-    principles 8 and 6).
-
-    `conversations` is how the model is reached, and it has no default: which
-    provider answers is the composition root's to choose, and a default here
-    was a vendor every caller got without choosing one. It is a factory rather
-    than a conversation because the conversation has to be built from this
-    incident, this recorder and this agent's policy, which are not known until
-    here; a test hands over one that returns its script. `model` is the one it
-    asks, named in that provider's catalogue - the provider's to configure,
+    `conversations` is how the model is reached: which provider answers is the
+    composition root's to choose. It is a factory rather than a conversation
+    because the conversation has to be built from the incident, the recorder and
+    this agent's policy, and the incident is not known until an investigation is
+    asked for; a test hands over one that returns its script. `model` is the one
+    it asks, named in that provider's catalogue - the provider's to configure,
     and so handed in rather than read off `settings`, which are this agent's.
+
+    `publisher` and `recorder` are the process's, one of each for every
+    incident. They change nothing about the conclusion, which is the same
+    whether or not anybody is listening or filing the receipts, and everything
+    about what can be said of it afterwards (spec §4 principles 8 and 6).
 
     `windows` is how wide a channel's default window is and how wide any may
     be: the read tier serves the same windows, and both read them from the one
     declaration (`evidence_contract.EvidenceWindows`).
 
-    `still_wanted` is asked before every turn, which is the one place a
-    withdrawn incident can be noticed without discarding an answer already paid
-    for. A turn in flight comes back and is recorded; the next is not asked for.
-
-    `leads` is what people have told the incident in its thread so far, asked
-    before each turn. The opening message carries every lead there is when the
-    investigation starts, each labelled and with whatever an earlier round made
-    of it; one written since rides on the next tool result. `final_answer` is
-    refused while a lead shown is unweighed and a turn remains to weigh it in.
+    `read_tier_tools` is the three reads the read tier serves, as it declares
+    them. Asked once an investigation, where the model is first asked anything,
+    and never by one that ends before then: nothing is offered to a model that
+    is never asked.
 
     `sleep` is the wait between reads of the metrics while the minute the alert
     fired in has not been reported yet - real time in production, nothing at all
     in a test.
 
-    `read_tier_tools` is the three reads the read tier serves, as it declares
-    them. Asked once, where the model is first asked anything, and never by an
-    investigation that ends before then: nothing is offered to a model that is
-    never asked.
-
     `open_with` writes the opening message, and is a seam for what the loop
     hands it rather than for what it writes: every value it is handed is one
     the loop measured or was given, and a test of the loop asserts those, where
     a test of the message asserts the prose.
+
+    `budget_for` makes the budget one investigation is held to, from `settings`.
+    What makes one rather than one, because a budget is spent by the
+    investigation it bounds and this outlives every investigation it is asked
+    for.
     """
-    alert_time = to_iso(alert.started_at) if alert.started_at is not None else None
-    narrator = Narrator(incident_id, publisher)
-    # Built here for the same reason the narrator beside it is: both bind this
-    # incident to a collaborator the caller supplied, and both would otherwise
-    # have to thread an incident id through every call that uses them.
-    replay = Replay(incident_id, recorder)
-    speak = conversations(
-        incident_id,
-        recorder,
-        policy=ModelPolicy(
-            model=model,
-            effort=settings.investigation_effort,
-            brief=BRIEF
+
+    settings: InvestigationSettings
+    windows: EvidenceWindows
+    model: str
+    thresholds: AnomalyThresholds
+    conversations: Conversations
+    publisher: Publisher
+    recorder: Recorder
+    read_tier_tools: ReadTierTools
+    fetch_metrics: MetricsFetcher
+    fetch_logs: LogFetcher
+    fetch_change_events: ChangeFetcher
+    fetch_dependencies: DependencyFetcher
+    fetch_what_a_deployment_changed: DeploymentDiffFetcher
+    fetch_rollout: RolloutFetcher
+    fetch_placements: PlacementFetcher
+    sleep: Callable[[float], None] = time.sleep
+    open_with: OpeningMessage = the_opening_message
+    budget_for: Callable[[InvestigationSettings], Budget] = a_budget_for
+
+    def investigate(self,
+                    alert: Alert,
+                    incident_id: str,
+                    *,
+                    already_read: Sequence[Reading],
+                    already_refuted: Sequence[Attempt],
+                    still_wanted: StillWanted,
+                    leads: Leads,
+                    established_onset: EstablishedOnset | None,
+                    earlier_candidates: int) -> Findings:
+        """Investigates one incident as a tool-use conversation (spec §9),
+        returning what it concluded - including that it concluded nothing.
+
+        The metrics are read first and the onset located from them, before the
+        model has seen anything. That is not a retrieval the model was denied: it
+        may read the metrics again itself. It is that the anchor every window is
+        measured from must be the same on every run of the same incident.
+
+        From there the model decides. Each turn it asks for evidence, gets it, and
+        asks again; the loop ends when it calls the answer tool, or when a bound
+        binds and it is reported as having run out - naming which bound, because "I
+        ran out of time" and "I read everything I was allowed to and still could
+        not tell" call for different things from the human who reads it.
+
+        `already_refuted` and `already_read` are how a later round differs from a
+        first, which hands both over empty. The refutations are the valuable half:
+        a cause was named, acted on, and the service stayed broken, which is
+        evidence no amount of reading would have produced.
+
+        `established_onset` is the third, and the one a later round must not work
+        out for itself. An incident has one beginning, and the window a later round
+        reads is one Argus has since acted on: a departure found there is what
+        followed the action - a flap after a revert - rather than a better reading
+        of when the incident began. Handed one, the round works from it, grade and
+        all, and announces no onset of its own. `None` is a first round's, which
+        measures one.
+
+        `earlier_candidates` is how many candidates the incident's earlier rounds
+        formed, and what this round numbers its own from (`Hypothesis.number`): a
+        candidate is said by its number the moment it is formed, so the count has
+        to be in hand then.
+
+        `still_wanted` is asked before every turn, which is the one place a
+        withdrawn incident can be noticed without discarding an answer already paid
+        for. A turn in flight comes back and is recorded; the next is not asked for.
+
+        `leads` is what people have told the incident in its thread so far, asked
+        before each turn. The opening message carries every lead there is when the
+        investigation starts, each labelled and with whatever an earlier round made
+        of it; one written since rides on the next tool result. `final_answer` is
+        refused while a lead shown is unweighed and a turn remains to weigh it in.
+        """
+        alert_time = to_iso(alert.started_at) if alert.started_at is not None else None
+        narrator = Narrator(incident_id, self.publisher)
+        # Built here for the same reason the narrator beside it is: both bind this
+        # incident to a collaborator this was built with, and both would otherwise
+        # have to thread an incident id through every call that uses them.
+        replay = Replay(incident_id, self.recorder)
+        speak = self.conversations(
+            incident_id,
+            self.recorder,
+            policy=ModelPolicy(
+                model=self.model,
+                effort=self.settings.investigation_effort,
+                brief=BRIEF
+            )
         )
-    )
 
-    metric_buckets, metrics_answered = _the_metrics_read(
-        alert, alert_time, fetch_metrics, settings, thresholds, established_onset,
-        narrator, replay, sleep
-    )
-    the_onset = the_onset_or_an_ending(
-        alert, incident_id, earlier_candidates, metric_buckets, metrics_answered=metrics_answered,
-        thresholds=thresholds, established_onset=established_onset, narrator=narrator
-    )
+        metric_buckets, metrics_answered = _the_metrics_read(
+            alert, alert_time, self.fetch_metrics, self.settings, self.thresholds,
+            established_onset, narrator, replay, self.sleep
+        )
+        the_onset = the_onset_or_an_ending(
+            alert, incident_id, earlier_candidates, metric_buckets,
+            metrics_answered=metrics_answered, thresholds=self.thresholds,
+            established_onset=established_onset, narrator=narrator
+        )
 
-    if isinstance(the_onset, Findings):
-        return the_onset
+        if isinstance(the_onset, Findings):
+            return the_onset
 
-    established, stated_onset = the_onset
-    onset = established.minute
-    how_the_minute_is_known = established.how_known
+        established, stated_onset = the_onset
+        onset = established.minute
+        how_the_minute_is_known = established.how_known
 
-    # Read here, after the onset and before the model is asked anything, for the
-    # reason the metrics are read above: a pin to a card is decided from it, and
-    # what a later node acts on cannot depend on whether the model thought to
-    # ask. Against the onset, because which pods started at it is what makes a
-    # card a suspect - and said to be against the alarm's minute where that is
-    # all the minute is, since a pod placed then is not one placed as the
-    # incident began.
-    placement = _the_placement_recorded(
-        alert.service, onset, fetch_placements, narrator, replay,
-        against_the_alarm=how_the_minute_is_known is HowTheMinuteIsKnown.NOTHING_DATES_IT
-    )
+        # Read here, after the onset and before the model is asked anything, for the
+        # reason the metrics are read above: a pin to a card is decided from it, and
+        # what a later node acts on cannot depend on whether the model thought to
+        # ask. Against the onset, because which pods started at it is what makes a
+        # card a suspect - and said to be against the alarm's minute where that is
+        # all the minute is, since a pod placed then is not one placed as the
+        # incident began.
+        placement = _the_placement_recorded(
+            alert.service, onset, self.fetch_placements, narrator, replay,
+            against_the_alarm=how_the_minute_is_known is HowTheMinuteIsKnown.NOTHING_DATES_IT
+        )
 
-    # Whether the window says anything at all about the incident's own minutes.
-    # Measured here because here is the only place holding both the onset and the
-    # buckets, and carried out on the findings because what reads it - the gate
-    # deciding whether an action could ever be confirmed - has the onset alone.
-    #
-    # Asked of the stated minute wherever the alert states one, because the
-    # question is about the alert's claim: whether the minutes it dates were ever
-    # read. A measured onset cannot answer it - it is a minute of this very window,
-    # so asked of that one the answer is yes whatever came after - and the gate
-    # pairs this with the stated onset, so the two have to be about one minute.
-    the_incident_was_read = has_a_reading_since(metric_buckets, stated_onset or onset)
+        # Whether the window says anything at all about the incident's own minutes.
+        # Measured here because here is the only place holding both the onset and the
+        # buckets, and carried out on the findings because what reads it - the gate
+        # deciding whether an action could ever be confirmed - has the onset alone.
+        #
+        # Asked of the stated minute wherever the alert states one, because the
+        # question is about the alert's claim: whether the minutes it dates were ever
+        # read. A measured onset cannot answer it - it is a minute of this very window,
+        # so asked of that one the answer is yes whatever came after - and the gate
+        # pairs this with the stated onset, so the two have to be about one minute.
+        the_incident_was_read = has_a_reading_since(metric_buckets, stated_onset or onset)
 
-    dispatcher = Dispatcher(
-        service=alert.service,
-        onset=onset,
-        alert_time=alert_time,
-        # The rule the read above was made for, so the model's own re-read
-        # comes back with the same columns rather than without the one this
-        # alarm fired on.
-        rule=alert.rule,
-        settings=settings,
-        windows=windows,
-        # The same measurement the findings carry, handed here because it decides
-        # a window as well as a gate: where no reading covers the incident's
-        # minutes the onset is the last one before the evidence stopped, and what
-        # stopped it lies at or after it.
-        readings_cover_the_incident=the_incident_was_read,
-        narrator=narrator,
-        # The same `Replay` the metrics read above went through, so that every
-        # call one investigation made reaches one place: what the model was
-        # asked and what the tools answered are two halves of one run.
-        replay=replay,
-        # The metrics are read above, before the model's first turn, and their
-        # buckets go into the opening message - so they are read, and asking
-        # for the same fixed span again would return what is already in front
-        # of it. Not where that read went unanswered: nothing is in front of it,
-        # and asking again is the one way it might be.
-        having_read=([Reading(RetrievalChannel.METRICS, window_start=alert_time)]
-                     if metrics_answered else []),
-        fetch_metrics=fetch_metrics,
-        fetch_logs=fetch_logs,
-        fetch_change_events=fetch_change_events,
-        fetch_dependencies=fetch_dependencies,
-        fetch_what_a_deployment_changed=fetch_what_a_deployment_changed,
-        fetch_rollout=fetch_rollout
-    )
-    spend = budget if budget is not None else a_budget_for(settings)
-    tools = investigator_tools(read_tier_tools())
-    # Every lead the model has been shown, in the order it was shown them -
-    # which is the order they were written, and what their labels count by.
-    shown = leads()
-    weighed: dict[str, Weighing] = {}
-    transcript: list[Exchange] = [
-        Ask(text=open_with(
-            alert,
-            onset,
-            metric_buckets,
-            already_refuted or [],
-            already_read or [],
-            # Asked once, here, where the thresholds are: the message says
-            # whether the window opened already elevated, and whether it did is
-            # a measurement rather than a thing prose can work out.
-            opened_already_elevated=earliest_bucket_is_anomalous(
-                metric_buckets, thresholds
-            ),
-            # Whether the minute above came out of the buckets or out of the
-            # alert. The message says which, because the two ask the model for
-            # different readings of the same flat rows: evidence it has already
-            # seen, or evidence it does not have.
-            how_the_minute_is_known=how_the_minute_is_known,
-            # The last minute the window carries, where it carries none as late as
-            # the alert. A measurement rather than prose for the reason the
-            # elevation above is one: the model is told when the alert fired and
-            # never what time it is now, so rows that stop early are invisible to
-            # it and the gap is Argus's to state.
-            rows_stop_at=where_the_rows_stop(metric_buckets, alert),
-            placement=placement,
-            leads=shown,
-            metrics_answered=metrics_answered
-        ))
-    ]
-
-    return converse_until(
-        _Investigating(
-            alert=alert,
-            incident_id=incident_id,
-            earlier_candidates=earlier_candidates,
-            most_candidates=settings.investigation_max_candidates,
-            dispatcher=dispatcher,
-            narrator=narrator,
+        dispatcher = Dispatcher(
+            service=alert.service,
+            onset=onset,
+            alert_time=alert_time,
+            # The rule the read above was made for, so the model's own re-read
+            # comes back with the same columns rather than without the one this
+            # alarm fired on.
+            rule=alert.rule,
+            settings=self.settings,
+            windows=self.windows,
+            # The same measurement the findings carry, handed here because it decides
+            # a window as well as a gate: where no reading covers the incident's
+            # minutes the onset is the last one before the evidence stopped, and what
+            # stopped it lies at or after it.
             readings_cover_the_incident=the_incident_was_read,
-            placement=placement,
-            onset=established,
-            tools=tools,
-            shown=shown,
-            weighed=weighed,
-            spend=spend,
-            leads=leads
-        ),
-        converse=speak,
-        transcript=transcript,
-        record=spend.record,
-        still_wanted=still_wanted
-    )
+            narrator=narrator,
+            # The same `Replay` the metrics read above went through, so that every
+            # call one investigation made reaches one place: what the model was
+            # asked and what the tools answered are two halves of one run.
+            replay=replay,
+            # The metrics are read above, before the model's first turn, and their
+            # buckets go into the opening message - so they are read, and asking
+            # for the same fixed span again would return what is already in front
+            # of it. Not where that read went unanswered: nothing is in front of it,
+            # and asking again is the one way it might be.
+            having_read=([Reading(RetrievalChannel.METRICS, window_start=alert_time)]
+                         if metrics_answered else []),
+            fetch_metrics=self.fetch_metrics,
+            fetch_logs=self.fetch_logs,
+            fetch_change_events=self.fetch_change_events,
+            fetch_dependencies=self.fetch_dependencies,
+            fetch_what_a_deployment_changed=self.fetch_what_a_deployment_changed,
+            fetch_rollout=self.fetch_rollout
+        )
+        spend = self.budget_for(self.settings)
+        tools = investigator_tools(self.read_tier_tools())
+        # Every lead the model has been shown, in the order it was shown them -
+        # which is the order they were written, and what their labels count by.
+        shown = leads()
+        weighed: dict[str, Weighing] = {}
+        transcript: list[Exchange] = [
+            Ask(text=self.open_with(
+                alert,
+                onset,
+                metric_buckets,
+                already_refuted,
+                already_read,
+                # Asked once, here, where the thresholds are: the message says
+                # whether the window opened already elevated, and whether it did is
+                # a measurement rather than a thing prose can work out.
+                opened_already_elevated=earliest_bucket_is_anomalous(
+                    metric_buckets, self.thresholds
+                ),
+                # Whether the minute above came out of the buckets or out of the
+                # alert. The message says which, because the two ask the model for
+                # different readings of the same flat rows: evidence it has already
+                # seen, or evidence it does not have.
+                how_the_minute_is_known=how_the_minute_is_known,
+                # The last minute the window carries, where it carries none as late as
+                # the alert. A measurement rather than prose for the reason the
+                # elevation above is one: the model is told when the alert fired and
+                # never what time it is now, so rows that stop early are invisible to
+                # it and the gap is Argus's to state.
+                rows_stop_at=where_the_rows_stop(metric_buckets, alert),
+                placement=placement,
+                leads=shown,
+                metrics_answered=metrics_answered
+            ))
+        ]
+
+        return converse_until(
+            _Investigating(
+                alert=alert,
+                incident_id=incident_id,
+                earlier_candidates=earlier_candidates,
+                most_candidates=self.settings.investigation_max_candidates,
+                dispatcher=dispatcher,
+                narrator=narrator,
+                readings_cover_the_incident=the_incident_was_read,
+                placement=placement,
+                onset=established,
+                tools=tools,
+                shown=shown,
+                weighed=weighed,
+                spend=spend,
+                leads=leads
+            ),
+            converse=speak,
+            transcript=transcript,
+            record=spend.record,
+            still_wanted=still_wanted
+        )
 
 
 class _Investigating:
@@ -1485,9 +1496,9 @@ def _the_metrics_read(alert: Alert,
         # the other - and so one it cannot write down. Recorded here and now
         # rather than at the end of the investigation: where the window disproves
         # the alarm, or nothing dates the incident and the alert gives no start,
-        # `the_onset_or_an_ending` ends it and `investigate` returns that ending
-        # without a model ever being asked - and that is exactly the run someone
-        # later asks what it actually had in front of it.
+        # `the_onset_or_an_ending` ends it and `Investigator.investigate` returns
+        # that ending without a model ever being asked - and that is exactly the
+        # run someone later asks what it actually had in front of it.
         #
         # Filed under the model's own name for this channel, because it is the
         # same channel read by a different caller - a reader counting what an

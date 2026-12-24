@@ -8,8 +8,8 @@ bound *whole*. That nothing on the records has a default a forgetful test could
 fall through to is the records' own, and is held where they are declared
 (`test_collaborators`).
 
-The second is the one no type checker does for us. A collaborator is bound with
-`functools.partial`, and a partial that leaves a required keyword unsupplied is
+The second is the one no type checker does for us, where a collaborator is bound
+with `functools.partial`: a partial that leaves a required keyword unsupplied is
 a perfectly well-typed object that raises `TypeError` the first time a node
 calls it - which is in the middle of an incident, after the model has been paid
 for. So what is asserted below is not that the field is present but that what is
@@ -54,6 +54,7 @@ from argus_testkit import (
 from codefix_agent import CodeFix, explanation_judge_policy
 from core import DeclaredSettings, Holding
 from incident_memory import IncidentMemorySettings, RememberedIncident
+from investigation_agent import Investigator
 from llm_anthropic import AnthropicProvider, context_window_of
 from mitigation import Attempts, Mitigator
 from orchestrator import Collaborators
@@ -71,10 +72,6 @@ WHAT_THE_INVESTIGATION_NODE_ASKS = frozenset({"service", "onset", "replay"})
 SOME_SERVICE = "io-shop"
 SOME_WINDOW_START = "2026-08-29T20:00:00Z"
 SOME_WINDOW_END = "2026-08-29T22:15:00Z"
-
-# What the investigation node hands the Investigator positionally: the alert and
-# the incident. Every channel it reads is the binding's.
-WHAT_AN_INVESTIGATION_IS_GIVEN = frozenset({"alert", "incident_id"})
 
 # Where the agents' model is reached, and where the grounding judge's is - two
 # addresses, so that a binding handing one the other's provider cannot pass as
@@ -130,27 +127,6 @@ def test_the_deploy_history_is_bound_with_everything_but_the_question() -> None:
                               models=_models_that_must_not_be_asked())) \
         .then(
             _reading_the_deploy_history_needs_only(WHAT_THE_INVESTIGATION_NODE_ASKS)
-        )
-
-
-@pytest.mark.unit
-def test_the_investigation_is_bound_with_every_channel_it_reads() -> None:
-    # Bound whole for the reason taking an action is. A channel the Investigator
-    # gains and nobody binds here leaves a partial one argument short, well-typed
-    # until the first round calls it - after the alert has paged and before
-    # anything at all was read.
-    Scenario() \
-        .given(no_connections := _connections_that_must_not_be_opened()) \
-        .when(lambda: against(no_connections,
-                              _a_read_tier_that_must_not_be_reached(),
-                              _a_write_tier_that_must_not_be_reached(),
-                              None,
-                              Holding(),
-                              settings=Configuration.read(as_handed),
-                              vendors=Vendors.read(as_handed),
-                              models=_models_that_must_not_be_asked())) \
-        .then(
-            _investigating_needs_only(WHAT_AN_INVESTIGATION_IS_GIVEN)
         )
 
 
@@ -383,10 +359,11 @@ def test_the_action_a_walk_acts_for_is_held_by_the_process_holding_its_run() -> 
 
 
 @pytest.mark.unit
-def test_an_attempt_at_a_mitigation_publishes_where_the_walk_does() -> None:
-    # Handed to three parts of the walk, and the one publisher: an attempt bound
-    # to one of its own, or the Mitigator it watches the service with, could tell
-    # its part of the incident somewhere the rest of the account is not.
+def test_the_investigation_and_an_attempt_at_a_mitigation_publish_where_the_walk_does() -> None:
+    # Handed to four parts of the walk, and the one publisher: an attempt bound to
+    # one of its own, the Mitigator it watches the service with, or the
+    # Investigator before either, could tell its part of the incident somewhere
+    # the rest of the account is not.
     Scenario() \
         .given(no_connections := _connections_that_must_not_be_opened()) \
         .when(lambda: against(no_connections,
@@ -397,7 +374,7 @@ def test_an_attempt_at_a_mitigation_publishes_where_the_walk_does() -> None:
                               settings=Configuration.read(as_handed),
                               vendors=Vendors.read(as_handed),
                               models=_models_that_must_not_be_asked())) \
-        .then(_an_attempt_publishes_where_the_walk_does())
+        .then(_every_part_publishes_where_the_walk_does())
 
 
 @pytest.mark.unit
@@ -550,6 +527,16 @@ def _the_mitigator_asked_by(asking: object) -> Mitigator:
     return mitigator
 
 
+def _the_investigator_asked_by(asking: object) -> Investigator:
+    """The Investigator the walk's port is a method of."""
+    investigator = getattr(asking, "__self__", None)
+
+    if not isinstance(investigator, Investigator):
+        raise AssertionError(f"Expected a method of an Investigator, got [{asking}].")
+
+    return investigator
+
+
 def _the_code_fix_asked_by(asking: object) -> CodeFix:
     """The Code-Fix the walk's port is a method of."""
     code_fix = getattr(asking, "__self__", None)
@@ -614,9 +601,8 @@ def _a_write_tier_answering_nothing_changed() -> Any:
 
 def _the_changes_read_through(collaborators: Collaborators) -> None:
     """The Investigator's change channel, as assembled, asked about one window."""
-    investigate = collaborators.investigation.investigate
-    fetch_change_events = getattr(investigate, "keywords", {})["fetch_change_events"]
-    fetch_change_events(SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END)
+    investigator = _the_investigator_asked_by(collaborators.investigation.investigate)
+    investigator.fetch_change_events(SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END)
 
 
 def _the_tier_was_asked_only(tier: Any, history: str) -> Assertion[None]:
@@ -696,16 +682,18 @@ def _every_collaborator_was_supplied() -> Assertion[Collaborators]:
     return assertion
 
 
-def _an_attempt_publishes_where_the_walk_does() -> Assertion[Collaborators]:
-    """The attempt, and the Mitigator that watches for a change it takes and for
-    one an earlier worker made. By identity: two publishers built alike are
-    still two."""
+def _every_part_publishes_where_the_walk_does() -> Assertion[Collaborators]:
+    """The Investigator, the attempt, and the Mitigator that watches for a change
+    it takes and for one an earlier worker made. By identity: two publishers
+    built alike are still two."""
     def assertion(collaborators: Collaborators) -> bool:
         attempts = _the_attempts_of(collaborators)
         walks_publisher = collaborators.walk.publisher
         elsewhere = {
             who: publisher
             for who, publisher in {
+                "the Investigator": _the_investigator_asked_by(
+                    collaborators.investigation.investigate).publisher,
                 "the attempt": attempts.publisher,
                 "the Mitigator that takes": _the_mitigator_asked_by(attempts.take).publisher,
                 "the Mitigator that watches": _the_mitigator_asked_by(
@@ -716,7 +704,7 @@ def _an_attempt_publishes_where_the_walk_does() -> Assertion[Collaborators]:
 
         if elsewhere:
             raise AssertionError(
-                f"Expected an attempt to publish through the walk's own publisher "
+                f"Expected every part to publish through the walk's own publisher "
                 f"[{walks_publisher}], and these publish elsewhere: {elsewhere}")
 
         return True
@@ -732,6 +720,8 @@ def _every_agent_s_recorder_is_the_walk_s() -> Assertion[Collaborators]:
         elsewhere = {
             who: recorder
             for who, recorder in {
+                "the Investigator": _the_investigator_asked_by(
+                    collaborators.investigation.investigate).recorder,
                 "Code-Fix": _the_code_fix_asked_by(collaborators.fix.propose_fix).recorder
             }.items()
             if recorder is not walks_recorder
@@ -755,19 +745,6 @@ def _reading_the_deploy_history_needs_only(
             supplied,
             _still_required_of(collaborators.investigation.fetch_deployments),
             "read what was deployed"
-        )
-
-        return True
-
-    return assertion
-
-
-def _investigating_needs_only(supplied: frozenset[str]) -> Assertion[Collaborators]:
-    def assertion(collaborators: Collaborators) -> bool:
-        _nothing_beyond(
-            supplied,
-            _still_required_of(collaborators.investigation.investigate),
-            "investigate"
         )
 
         return True
@@ -866,19 +843,21 @@ def _the_explanation_judged_under(policy: ModelPolicy,
 def _answered_by(record: str, agent: str,
                  provider: ModelProvider) -> Assertion[Collaborators]:
     """The provider the model of `agent`, a field of `record`, is built over,
-    read off the binding - or, for Code-Fix, off the object built with it.
+    read off what the agent was given it with.
 
-    The two agents with a loop are handed a factory of conversations, whose
-    client comes from a factory bound to the provider; the two writers are
-    handed the client factory itself.
+    The two agents with a loop are objects built with a factory of
+    conversations, whose client comes from a factory bound to the provider; the
+    two writers are bound to the client factory itself.
     """
+    built_with_conversations: dict[str, Callable[[object], CodeFix | Investigator]] = {
+        "investigation": _the_investigator_asked_by, "fix": _the_code_fix_asked_by
+    }
+
     def assertion(collaborators: Collaborators) -> bool:
         asking = getattr(getattr(collaborators, record), agent)
-        bound = ({"conversations": _the_code_fix_asked_by(asking).conversations}
-                 if record == "fix" else getattr(asking, "keywords", {}))
-        conversations = bound.get("conversations")
-        client_for = (getattr(conversations, "keywords", {}).get("client_for")
-                      if conversations is not None else bound.get("client_for"))
+        the_agent_of = built_with_conversations.get(record)
+        bound = the_agent_of(asking).conversations if the_agent_of is not None else asking
+        client_for = getattr(bound, "keywords", {}).get("client_for")
         reached = next(iter(getattr(client_for, "args", ())), None)
 
         if reached is not provider:

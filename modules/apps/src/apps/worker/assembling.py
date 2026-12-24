@@ -54,8 +54,12 @@ from incident_record import (
     still_held_via,
     waiting_for_people_via,
 )
-from investigation_agent import InvestigationSettings, changes_from, read_tier_tools_over
-from investigation_agent import investigate as _investigate
+from investigation_agent import (
+    InvestigationSettings,
+    Investigator,
+    changes_from,
+    read_tier_tools_over,
+)
 from llm_anthropic import AnthropicSettings, a_provider_at, context_window_of
 from mitigation import (
     Attempts,
@@ -358,13 +362,14 @@ def against(connections: Connections,
     )
     records = Records(connections, events_into_connection)
     recorder = calls_into(connections)
-    # Where the walk's events go, and the attempt's: one incident, told in one
-    # place.
+    # Where the walk's events go, the Investigator's, and the attempt's: one
+    # incident, told in one place.
     publisher = events_into(connections)
 
     return Collaborators(
-        investigation=_the_investigation(read, write, store, thresholds, records,
-                                         settings=settings, vendors=vendors, models=models),
+        investigation=_the_investigation(read, write, store, thresholds, records, recorder,
+                                         publisher, settings=settings, vendors=vendors,
+                                         models=models),
         mitigation=_the_mitigation(connections, read, write, holding, thresholds, records,
                                    publisher, settings=settings),
         fix=_the_fix(read, write, holding, records, recorder,
@@ -380,6 +385,8 @@ def _the_investigation(read: ReadTier,
                        store: VectorSearch | None,
                        thresholds: AnomalyThresholds,
                        records: Records,
+                       recorder: Recorder,
+                       publisher: Publisher,
                        *,
                        settings: Configuration,
                        vendors: Vendors,
@@ -395,40 +402,45 @@ def _the_investigation(read: ReadTier,
     # never heard of.
     register = read.get_service_dependencies
 
+    # Built here because this is where a deployment's configuration meets the
+    # agents it configures: an investigation that read its own budget would be a
+    # default in everything but name.
+    investigator = Investigator(
+        settings=settings.investigation,
+        # The windows the read tier serves, and the model the provider answers
+        # the investigation with: neither is the agent's to declare.
+        windows=settings.windows,
+        model=vendors.model_settings.investigation_model,
+        thresholds=thresholds,
+        # The model, over the process's provider. The agent builds its
+        # conversation from it per incident, under its own policy.
+        conversations=conversations_through(models.agents),
+        # The walk's own two, so the Investigator's account of what it read and
+        # the walk's of what it did are one narration, and their receipts are
+        # filed in one place.
+        publisher=publisher,
+        recorder=recorder,
+        # The three channels below that are the read tier's, offered to the model
+        # as that tier declares them.
+        read_tier_tools=read_tier_tools_over(read),
+        # The six channels, each over the tier that answers it. The change
+        # channel takes both, because a deploy and a flag flip are recorded by
+        # two systems and the Investigator reads one history - the flags off the
+        # write tier, which the Investigator never holds.
+        fetch_metrics=read.get_metrics_summary,
+        fetch_logs=read.get_log_lines,
+        fetch_change_events=changes_from(read.get_change_events,
+                                         write.get_recent_flag_changes),
+        fetch_dependencies=register,
+        fetch_what_a_deployment_changed=read.get_what_a_deployment_changed,
+        fetch_rollout=read.get_rollout_state,
+        # And the one the loop reads for itself after the onset, which no model
+        # is offered: where each replica runs, over the read tier.
+        fetch_placements=read.get_placements
+    )
+
     return InvestigationPorts(
-        # Bound here because this is where a deployment's configuration meets
-        # the agents it configures. `Collaborators` says nothing is defaulted,
-        # and an investigation that read its own budget would be a default in
-        # everything but name.
-        investigate=partial(
-            _investigate,
-            settings=settings.investigation,
-            # The windows the read tier serves, and the model the provider
-            # answers the investigation with: neither is the agent's to declare.
-            windows=settings.windows,
-            model=vendors.model_settings.investigation_model,
-            thresholds=thresholds,
-            # The six channels, each over the tier that answers it. The change
-            # channel takes both, because a deploy and a flag flip are recorded
-            # by two systems and the Investigator reads one history - the flags
-            # off the write tier, which the Investigator never holds.
-            fetch_metrics=read.get_metrics_summary,
-            fetch_logs=read.get_log_lines,
-            fetch_change_events=changes_from(read.get_change_events,
-                                             write.get_recent_flag_changes),
-            fetch_dependencies=register,
-            fetch_what_a_deployment_changed=read.get_what_a_deployment_changed,
-            fetch_rollout=read.get_rollout_state,
-            # And the one the loop reads for itself after the onset, which no
-            # model is offered: where each replica runs, over the read tier.
-            fetch_placements=read.get_placements,
-            # The three channels above that are the read tier's, offered to the
-            # model as that tier declares them.
-            read_tier_tools=read_tier_tools_over(read),
-            # The model, over the process's provider. The agent builds its
-            # conversation from it per incident, under its own policy.
-            conversations=conversations_through(models.agents)
-        ),
+        investigate=investigator.investigate,
         record_hypothesis=records.hypothesis,
         # The same channel the investigation reads, asked again by the walk -
         # this time about the service that was paged, and for the gate rather

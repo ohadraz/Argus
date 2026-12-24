@@ -15,15 +15,9 @@ from datetime import datetime
 from functools import partial
 from typing import Final
 
-from conversation_contract import ThreadMessage
 from core import said_in_its_words, to_iso
 from core.models import IncidentStatus
-
-# `records_nothing` is aliased because `events` and `replay` each call their
-# no-op sink `nobody`, correctly and for the same reason - and this module
-# holds both.
 from core.replay import Recorder, Replay, receipted
-from core.replay import nobody as records_nothing
 from evidence_contract import ChangeEvent, FlagChange, ServiceDependency
 from incident_events import (
     ASKING_THE_FLAG_PROVIDER,
@@ -37,7 +31,6 @@ from incident_events import (
     RecalledIncident,
     RetrievalUnanswered,
     SimilarIncidentsRecalled,
-    nobody,
     publish,
 )
 from incident_memory import demoting_what_was_refuted, what_it_looked_like
@@ -72,22 +65,6 @@ GET_SERVICE_DEPENDENCIES_TOOL: Final = "get_service_dependencies"
 SERVICE_ARGUMENT: Final = "service"
 
 
-def _nobody_stops_it(incident_id: str, /) -> bool:
-    """The answer for a caller with no walk to stop - a test about something
-    else - whose investigation runs to its own end as it always did."""
-    return True
-
-
-def _nobody_wrote(incident_id: str, /) -> list[ThreadMessage]:
-    """The thread for a caller with no thread to read - a test about something
-    else - whose investigation is told nothing, as it always was."""
-    return []
-
-
-def _keeps_nothing(lead: ThreadMessage, /) -> None:
-    """Where a weighing goes for a caller with no record to keep it in."""
-
-
 def investigator_node(
     state: IncidentState,
     record_hypothesis: RecordHypothesis,
@@ -95,12 +72,12 @@ def investigator_node(
     recall_similar: RecallSimilar,
     fetch_flag_changes: FetchFlagChanges,
     fetch_dependencies: FetchDependencies,
-    fetch_deployments: FetchDeployments | None = None,
-    publisher: Publisher = nobody,
-    recorder: Recorder = records_nothing,
-    still_wanted: IsStillWanted = _nobody_stops_it,
-    leads_of: LeadsOf = _nobody_wrote,
-    record_weighing: RecordWeighing = _keeps_nothing
+    fetch_deployments: FetchDeployments,
+    publisher: Publisher,
+    recorder: Recorder,
+    still_wanted: IsStillWanted,
+    leads_of: LeadsOf,
+    record_weighing: RecordWeighing
 ) -> StateDelta:
     """Forms a hypothesis, records every candidate it considered, and reports
     whether any of them is worth acting on (spec §7.2, §10).
@@ -110,15 +87,12 @@ def investigator_node(
     nothing worth trying - is what the status is derived from, one place
     further out.
 
-    `record_hypothesis` defaults to the real recorder, and
-    repository write, injectable so this node's logic can be unit tested without
-    a live Target Service or database - mirroring the seams
-    `investigation_agent.investigate()` establishes for its own retrieval and
-    model calls.
+    `record_hypothesis` is the repository write. It is handed in, as every
+    collaborator here is, so this node's logic can be unit tested without a live
+    Target Service or database.
 
-    `fetch_deployments` is the one collaborator that may be absent, and absent
-    means the history was never read rather than that nothing was deployed: it
-    is carried as `None`, which is what an unreadable history is carried as. One
+    `fetch_deployments` reads what was deployed to the service. One that could
+    not be read is carried as `None` rather than as nothing deployed, and one
     mode reads it, so a walk without it loses that mode's rollback and nothing
     else.
 
@@ -134,23 +108,16 @@ def investigator_node(
     record is where the next round, Code-Fix, the postmortem and the person
     who wrote it read the standing from.
 
-    `recorder` is where the receipts go: the Investigator's own, handed down,
-    and the round's three reads of its own - the two change histories, which
-    each file theirs where their tier is called, and the register, which is the
-    read tier's call itself and so is receipted here (spec §4 principle 6)."""
+    `recorder` is where the receipts of the round's three reads of its own go -
+    the two change histories, which each file theirs where their tier is called,
+    and the register, which is the read tier's call itself and so is receipted
+    here (spec §4 principle 6). The Investigator publishes and files its own,
+    through what it was built with."""
     publish(AgentInvoked(incident_id=state.incident_id, agent=Actor.INVESTIGATOR), publisher)
 
     findings = investigate(
         alert=state.alert,
         incident_id=state.incident_id,
-        # Handed down rather than left to the agent's own default, so the
-        # Investigator's account of what it read and this node's account of
-        # what it did are one narration instead of two.
-        publisher=publisher,
-        # The same handing-down for the receipts. The agent's own default
-        # records nowhere, which is right for a unit test and wrong for a run
-        # nobody can afford to repeat.
-        recorder=recorder,
         # Both empty on a first round. On a later one they are what makes the
         # round worth paying for: what earlier rounds already read, and what has
         # already been tried and did not help.
@@ -286,7 +253,8 @@ def investigator_node(
     # over and over until the round budget ran out - a flag moved back and
     # forth, or a service restarted once per round, which is the same loop
     # wearing a different word.
-    next_up = the_next_worth_trying(reordered.candidates, state.history.attempts, start=0)
+    next_up = the_next_worth_trying(reordered.candidates, state.history.attempts, start=0,
+                                    unreachable_platforms=state.history.unreachable_platforms)
     hypothesis = next_up[1] if next_up is not None else candidates[0]
     # A named cause is enough to start the walk. Confidence used to gate this,
     # and gating it here was answering the wrong question: a mitigation that is
@@ -301,13 +269,15 @@ def investigator_node(
     # investigation with nothing to offer apart from a walk that has worked
     # through everything it was offered - the two leave the same list behind.
     #
-    # Asked with nothing tried, because a round whose every cause the walk has
-    # already tried is the second of those and not the first. It named causes;
-    # the walk has answered each of them already, so the list is spent - and a
-    # spent list goes where the walk sends one out of candidates, to a fix.
+    # Asked with nothing tried and no platform down, because the question is what
+    # the round named and not what is left of it: a round whose every cause the
+    # walk has already tried is the second of those and not the first. It named
+    # causes; the walk has answered each of them already, so the list is spent -
+    # and a spent list goes where the walk sends one out of candidates, to a fix.
     # Counted as finding nothing, it escalated past Code-Fix with "hypothesis
     # formed" as the reason.
-    nothing_worth_trying = the_next_worth_trying(reordered.candidates, [], start=0) is None
+    nothing_worth_trying = the_next_worth_trying(reordered.candidates, [], start=0,
+                                                 unreachable_platforms=()) is None
     the_list_is_spent = next_up is None and not nothing_worth_trying
     # Every candidate, not only the one about to be tried. The incident's
     # record should say what was considered as well as what was acted on - a
@@ -425,11 +395,11 @@ def _what_the_provider_recorded(state: IncidentState,
 def _what_the_platform_recorded(state: IncidentState,
                                 *,
                                 readings_cover_the_incident: bool,
-                                fetch_deployments: FetchDeployments | None,
+                                fetch_deployments: FetchDeployments,
                                 publisher: Publisher,
                                 replay: Replay) -> list[ChangeEvent] | None:
     """What the platform says was deployed to the alerting service, or `None`
-    where it would not say or nobody wired it.
+    where it would not say.
 
     The flag history's twin, over the same window and failing the same way: an
     unreadable history is `None` and is said to have gone unanswered, never an
@@ -440,9 +410,6 @@ def _what_the_platform_recorded(state: IncidentState,
     over the flag history's window rather than the Investigator's, held for the
     one mode whose action it decides.
     """
-    if fetch_deployments is None:
-        return None
-
     try:
         return fetch_deployments(
             service=state.alert.service,

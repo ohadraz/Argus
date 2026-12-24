@@ -16,7 +16,7 @@ from typing import NamedTuple
 from agent_runtime import ToolCall, ToolResult, served_by_name
 from core.replay import CallType, Replay
 from evidence_contract import DeploymentChanges, EvidenceWindows
-from incident_events import Narrator, ResultWithheld, RetrievalUnanswered, nobody
+from incident_events import Narrator, ResultWithheld, RetrievalUnanswered
 from investigation_contract import Reading, RetrievalChannel
 
 from investigation_agent.budget import InvestigationSettings
@@ -68,14 +68,14 @@ class Dispatcher:
     again - the evidence is not in *its* transcript, and re-reading is how it
     gets there.
 
-    The fetchers are named, never defaulted. Each one is a channel asked over a
-    connection somebody opened, so a default here would be this class deciding
-    where a deployment's servers are - and a test that forgot to name one would
-    reach the real read tier rather than failing.
+    Nothing here is defaulted. Each fetcher is a channel asked over a connection
+    somebody opened, so a default would be this class deciding where a
+    deployment's servers are. A fact about the incident left out would be
+    another read than the one meant, and a narrator or a `replay` left out a
+    read nobody hears of and nothing records.
 
     `replay` is where a served retrieval leaves its receipt (spec §4 principle
-    6), and defaults to one that reaches nobody, exactly as the narrator beside
-    it does. Kept here rather than in each channel because this is the one place
+    6). Kept here rather than in each channel because this is the one place
     every call passes through: three channels each keeping their own receipt
     would be three chances to forget, and a fourth added later would arrive
     silent.
@@ -97,19 +97,17 @@ class Dispatcher:
                  fetch_dependencies: DependencyFetcher,
                  fetch_what_a_deployment_changed: DeploymentDiffFetcher,
                  fetch_rollout: RolloutFetcher,
-                 # Whether any reading covers the minutes from the onset on.
-                 # Defaulted to the covered case so that every construction which
-                 # does not say otherwise keeps the window it had.
                  *,
                  windows: EvidenceWindows,
-                 readings_cover_the_incident: bool = True,
+                 # Whether any reading covers the minutes from the onset on.
+                 readings_cover_the_incident: bool,
                  # The rule that paged, whose series a metrics read carries
                  # beside the five. `None` for an alert naming no rule, which is
                  # read for the five alone.
-                 rule: str | None = None,
-                 narrator: Narrator | None = None,
-                 replay: Replay | None = None,
-                 having_read: Sequence[Reading] = ()) -> None:
+                 rule: str | None,
+                 narrator: Narrator,
+                 replay: Replay,
+                 having_read: Sequence[Reading]) -> None:
         self._service = service
         self._onset = onset
         self._settings = settings
@@ -117,8 +115,8 @@ class Dispatcher:
         self._alert_time = alert_time
         self._rule = rule
         self._readings_cover_the_incident = readings_cover_the_incident
-        self._narrator = narrator if narrator is not None else Narrator("", nobody)
-        self._replay = replay if replay is not None else Replay("")
+        self._narrator = narrator
+        self._replay = replay
         self._fetch_metrics = fetch_metrics
         self._fetch_logs = fetch_logs
         self._fetch_change_events = fetch_change_events

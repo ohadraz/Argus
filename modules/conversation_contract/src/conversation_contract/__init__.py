@@ -26,7 +26,6 @@ from conversation_contract.thread_message import (
     ThreadMessage,
     Weighing,
     labelled,
-    no_leads,
     not_yet_shown,
 )
 
@@ -42,6 +41,5 @@ __all__ = [
     "ThreadMessage",
     "Weighing",
     "labelled",
-    "no_leads",
     "not_yet_shown"
 ]

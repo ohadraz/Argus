@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime, timedelta
-from typing import cast
+from typing import TypedDict, Unpack, cast
 from unittest.mock import ANY, MagicMock, create_autospec
 
 import investigation_agent
@@ -44,7 +44,7 @@ from argus_testkit import (
 from conversation_contract import Standing, ThreadMessage, Weighing
 from core import parse_iso, to_iso
 from core.models import Alert, IncidentStatus
-from core.replay import CallType, ReplayEntry
+from core.replay import CallType, Recorder, ReplayEntry
 from evidence_contract import (
     DeploymentChanges,
     FileRead,
@@ -61,6 +61,7 @@ from incident_events import (
     CandidatesReordered,
     FlagChangesRetrieved,
     IncidentEvent,
+    Publisher,
     RecalledIncident,
     RetrievalUnanswered,
     SimilarIncidentsRecalled,
@@ -186,34 +187,22 @@ def record_weighing() -> MagicMock:
 
 @pytest.fixture
 def fetch_flag_changes() -> MagicMock:
-    fetch = cast(MagicMock, create_autospec(ports.FetchFlagChanges, instance=True))
-    fetch.return_value = FlagHistory(changes=list(WHAT_THE_PROVIDER_RECORDED),
-                                     since=SOME_HISTORY_START,
-                                     until=SOME_HISTORY_END)
-
-    return fetch
+    return _a_provider_that_answers()
 
 
 @pytest.fixture
 def fetch_dependencies() -> MagicMock:
-    fetch = cast(MagicMock, create_autospec(ports.FetchDependencies, instance=True))
-    fetch.return_value = list(WHAT_THE_REGISTER_LISTS)
-
-    return fetch
+    return _a_register_that_answers()
 
 
 @pytest.fixture
 def fetch_deployments() -> MagicMock:
-    fetch = cast(MagicMock, create_autospec(ports.FetchDeployments, instance=True))
-    fetch.return_value = list(WHAT_THE_PLATFORM_RECORDED)
-
-    return fetch
+    return _a_platform_that_answers()
 
 
 @pytest.mark.unit
 def test_investigator_node_offers_the_cause_it_named_as_the_one_to_try(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock, record_hypothesis: MagicMock
 ) -> None:
     an_investigating_incident = _an_investigating_incident()
     some_hypothesis = a_determined_hypothesis(an_investigating_incident.incident_id)
@@ -223,12 +212,8 @@ def test_investigator_node_offers_the_cause_it_named_as_the_one_to_try(
             calling(lambda: _the_investigation_returned(investigate, some_hypothesis))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(record_hypothesis=record_hypothesis))
         ) \
         .then(all_of(
             the_result_is(
@@ -237,6 +222,7 @@ def test_investigator_node_offers_the_cause_it_named_as_the_one_to_try(
                     candidates=[some_hypothesis],
                     candidate_index=0,
                     flag_changes=WHAT_THE_PROVIDER_RECORDED,
+                    deployments=WHAT_THE_PLATFORM_RECORDED,
                     dependencies=WHAT_THE_REGISTER_LISTS,
                     deployment_changes={},
                     already_read=[],
@@ -254,8 +240,7 @@ def test_investigator_node_offers_the_cause_it_named_as_the_one_to_try(
 
 @pytest.mark.unit
 def test_whether_the_incident_was_read_at_all_is_carried_to_the_gate(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock
 ) -> None:
     # The gate decides whether an action on this incident could ever be confirmed,
     # and it holds the onset and never the window - so a fact measured where both
@@ -272,12 +257,8 @@ def test_whether_the_incident_was_read_at_all_is_carried_to_the_gate(
             ))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with())
         ) \
         .then(
             the_result_is(
@@ -286,6 +267,7 @@ def test_whether_the_incident_was_read_at_all_is_carried_to_the_gate(
                     candidates=[some_hypothesis],
                     candidate_index=0,
                     flag_changes=WHAT_THE_PROVIDER_RECORDED,
+                    deployments=WHAT_THE_PLATFORM_RECORDED,
                     dependencies=WHAT_THE_REGISTER_LISTS,
                     deployment_changes={},
                     already_read=[],
@@ -302,8 +284,7 @@ def test_whether_the_incident_was_read_at_all_is_carried_to_the_gate(
 
 @pytest.mark.unit
 def test_the_flag_history_is_asked_at_an_onset_the_alert_stated(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock, fetch_flag_changes: MagicMock
 ) -> None:
     # The history the gate's action is chosen from, asked about the minute the
     # incident began rather than about the present. For an alert raised by a
@@ -330,12 +311,8 @@ def test_the_flag_history_is_asked_at_an_onset_the_alert_stated(
             ))
         ) \
         .when(
-            lambda: investigator_node(an_incident_found_by_a_check,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(an_incident_found_by_a_check, investigate=investigate,
+                                      **_run_with(fetch_flag_changes=fetch_flag_changes))
         ) \
         .then(
             assert_that(fetch_flag_changes).was_called_with(onset=a_stated_onset, replay=ANY)
@@ -344,8 +321,7 @@ def test_the_flag_history_is_asked_at_an_onset_the_alert_stated(
 
 @pytest.mark.unit
 def test_an_alert_that_states_no_onset_asks_the_flag_history_for_the_present(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock, fetch_flag_changes: MagicMock
 ) -> None:
     # The branch every existing incident takes. An alert that measured its own
     # onset says nothing here, and the history is asked the question it has
@@ -359,12 +335,8 @@ def test_an_alert_that_states_no_onset_asks_the_flag_history_for_the_present(
             ))
         ) \
         .when(
-            lambda: investigator_node(an_ordinary_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(an_ordinary_incident, investigate=investigate,
+                                      **_run_with(fetch_flag_changes=fetch_flag_changes))
         ) \
         .then(
             assert_that(fetch_flag_changes).was_called_with(onset=None, replay=ANY)
@@ -373,8 +345,7 @@ def test_an_alert_that_states_no_onset_asks_the_flag_history_for_the_present(
 
 @pytest.mark.unit
 def test_an_incident_whose_minutes_nothing_read_asks_the_flag_history_for_the_present(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock, fetch_flag_changes: MagicMock
 ) -> None:
     # A stated onset is ordinarily the minute the incident began, and the history
     # is asked about it. Where no reading covers the incident's own minutes it is
@@ -402,12 +373,8 @@ def test_an_incident_whose_minutes_nothing_read_asks_the_flag_history_for_the_pr
             ))
         ) \
         .when(
-            lambda: investigator_node(an_incident_nothing_saw,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(an_incident_nothing_saw, investigate=investigate,
+                                      **_run_with(fetch_flag_changes=fetch_flag_changes))
         ) \
         .then(
             assert_that(fetch_flag_changes).was_called_with(onset=None, replay=ANY)
@@ -415,10 +382,7 @@ def test_an_incident_whose_minutes_nothing_read_asks_the_flag_history_for_the_pr
 
 
 @pytest.mark.unit
-def test_a_doubtful_cause_is_still_offered_as_the_one_to_try(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
-) -> None:
+def test_a_doubtful_cause_is_still_offered_as_the_one_to_try(investigate: MagicMock) -> None:
     # A cause was named, and that is the whole admission test for a reversible
     # mitigation. The ambiguous incident, where the model splits its confidence
     # across two explanations, is exactly the one this used to abandon and the
@@ -435,12 +399,8 @@ def test_a_doubtful_cause_is_still_offered_as_the_one_to_try(
                                                         a_doubtful_hypothesis))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with())
         ) \
         .then(all_of(
             the_result_at("hypothesis", a_doubtful_hypothesis),
@@ -450,8 +410,7 @@ def test_a_doubtful_cause_is_still_offered_as_the_one_to_try(
 
 @pytest.mark.unit
 def test_investigator_node_reports_a_round_that_named_no_cause_at_all(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock, record_hypothesis: MagicMock
 ) -> None:
     # The loop reached the end of what it could read and named nothing. The
     # timeline has to say *that*, not "hypothesis formed" - a human picking
@@ -472,12 +431,8 @@ def test_investigator_node_reports_a_round_that_named_no_cause_at_all(
                                                         a_hypothesis_with_no_cause))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(record_hypothesis=record_hypothesis))
         ) \
         .then(all_of(
             the_result_is(
@@ -486,6 +441,7 @@ def test_investigator_node_reports_a_round_that_named_no_cause_at_all(
                     candidates=[a_hypothesis_with_no_cause],
                     candidate_index=0,
                     flag_changes=WHAT_THE_PROVIDER_RECORDED,
+                    deployments=WHAT_THE_PLATFORM_RECORDED,
                     dependencies=WHAT_THE_REGISTER_LISTS,
                     deployment_changes={},
                     already_read=[],
@@ -503,8 +459,7 @@ def test_investigator_node_reports_a_round_that_named_no_cause_at_all(
 
 @pytest.mark.unit
 def test_a_round_that_disproved_the_alarm_carries_the_window_that_did_it(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock, record_hypothesis: MagicMock
 ) -> None:
     # The round that found there was nothing to investigate, and the one thing
     # it leaves behind. The disproof travels with its own evidence because
@@ -531,12 +486,8 @@ def test_a_round_that_disproved_the_alarm_carries_the_window_that_did_it(
             ))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(record_hypothesis=record_hypothesis))
         ) \
         .then(all_of(
             the_result_is(
@@ -554,8 +505,7 @@ def test_a_round_that_disproved_the_alarm_carries_the_window_that_did_it(
 
 @pytest.mark.unit
 def test_a_disproved_alarm_reads_no_channel_and_searches_no_memory(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock, fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
 ) -> None:
     # What the short-circuit is for. Every read this round would otherwise make
     # asks what changed around a fault that did not happen, and memory would be
@@ -578,13 +528,10 @@ def test_a_disproved_alarm_reads_no_channel_and_searches_no_memory(
             ))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies,
-                                      publisher=published.take)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(fetch_flag_changes=fetch_flag_changes,
+                                                  fetch_dependencies=fetch_dependencies,
+                                                  publisher=published.take))
         ) \
         .then(all_of(
             _no_channel_was_read(fetch_flag_changes, fetch_dependencies),
@@ -610,12 +557,10 @@ def test_a_stopped_investigation_records_nothing_and_reads_nothing(
             ))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(record_hypothesis=record_hypothesis,
+                                                  fetch_flag_changes=fetch_flag_changes,
+                                                  fetch_dependencies=fetch_dependencies))
         ) \
         .then(all_of(
             the_result_is(StateDelta()),
@@ -627,8 +572,7 @@ def test_a_stopped_investigation_records_nothing_and_reads_nothing(
 
 @pytest.mark.unit
 def test_the_investigation_asks_whether_this_incident_is_still_wanted(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock
 ) -> None:
     # The agent asks without knowing which incident it is working on, so the
     # node binds it: a question handed down about any other incident would
@@ -644,13 +588,12 @@ def test_the_investigation_asks_whether_this_incident_is_still_wanted(
             ))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies,
-                                      still_wanted=_a_question_recording_who_it_asks_about(asked))
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(
+                                          still_wanted=_a_question_recording_who_it_asks_about(
+                                              asked
+                                          )
+                                      ))
         ) \
         .then(
             _the_question_handed_down_asks_about(
@@ -660,10 +603,7 @@ def test_the_investigation_asks_whether_this_incident_is_still_wanted(
 
 
 @pytest.mark.unit
-def test_the_investigation_is_handed_what_people_told_this_incident(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
-) -> None:
+def test_the_investigation_is_handed_what_people_told_this_incident(investigate: MagicMock) -> None:
     # Handed as a question rather than an answer, because a person can write
     # while the agent is reading - and bound here, because the agent asks it
     # without knowing which incident it is working on.
@@ -679,14 +619,12 @@ def test_the_investigation_is_handed_what_people_told_this_incident(
             ))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies,
-                                      leads_of=_a_thread_noting_who_it_is_asked_about(
-                                          asked, some_leads))
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(
+                                          leads_of=_a_thread_noting_who_it_is_asked_about(
+                                              asked, some_leads
+                                          )
+                                      ))
         ) \
         .then(
             _the_leads_handed_down_are(
@@ -697,8 +635,7 @@ def test_the_investigation_is_handed_what_people_told_this_incident(
 
 @pytest.mark.unit
 def test_every_lead_the_investigation_weighed_is_recorded(
-    investigate: MagicMock, record_hypothesis: MagicMock, record_weighing: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock, record_weighing: MagicMock
 ) -> None:
     # Kept by the walk, because the record is where everything after the
     # investigation reads a lead's standing from: a later round, Code-Fix, the
@@ -722,13 +659,8 @@ def test_every_lead_the_investigation_weighed_is_recorded(
             ))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies,
-                                      record_weighing=record_weighing)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(record_weighing=record_weighing))
         ) \
         .then(_the_weighings_recorded_were(some_weighed, record_weighing))
 
@@ -754,8 +686,7 @@ def test_an_investigation_that_named_a_cause_is_routed_to_the_proposal() -> None
 
 @pytest.mark.unit
 def test_every_candidate_the_investigation_offered_is_recorded(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock, record_hypothesis: MagicMock
 ) -> None:
     # The incident's record should say what was considered, not only what was
     # acted on. A runner-up that never reached the table is a finding a human
@@ -773,12 +704,8 @@ def test_every_candidate_the_investigation_offered_is_recorded(
                                                         a_runner_up))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(record_hypothesis=record_hypothesis))
         ) \
         .then(all_of(
             _every_candidate_was_recorded([the_best_answer, a_runner_up],
@@ -790,8 +717,7 @@ def test_every_candidate_the_investigation_offered_is_recorded(
 
 @pytest.mark.unit
 def test_a_resumed_investigation_is_told_what_was_read_and_what_failed(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock
 ) -> None:
     # Both halves of what makes a second round worth paying for. Without what
     # was already read it cannot tell a fresh window from one it has seen;
@@ -812,12 +738,7 @@ def test_a_resumed_investigation_is_told_what_was_read_and_what_failed(
                 investigate, a_determined_hypothesis(a_second_round.incident_id)))
         ) \
         .when(
-            lambda: investigator_node(a_second_round,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(a_second_round, investigate=investigate, **_run_with())
         ) \
         .then(all_of(
             _the_investigation_was_told("already_read", [a_window_already_read],
@@ -827,10 +748,7 @@ def test_a_resumed_investigation_is_told_what_was_read_and_what_failed(
 
 
 @pytest.mark.unit
-def test_a_round_keeps_how_many_attempts_it_was_handed(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
-) -> None:
+def test_a_round_keeps_how_many_attempts_it_was_handed(investigate: MagicMock) -> None:
     # What says, once this round's candidates are spent, whether anything was
     # refuted after it began - and so whether another round would be handed
     # anything this one was not.
@@ -844,12 +762,7 @@ def test_a_round_keeps_how_many_attempts_it_was_handed(
                 investigate, a_determined_hypothesis(a_second_round.incident_id)))
         ) \
         .when(
-            lambda: investigator_node(a_second_round,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(a_second_round, investigate=investigate, **_run_with())
         ) \
         .then(
             _the_round_was_handed(1)
@@ -858,8 +771,7 @@ def test_a_round_keeps_how_many_attempts_it_was_handed(
 
 @pytest.mark.unit
 def test_a_later_round_is_handed_the_onset_the_first_round_established(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock
 ) -> None:
     # An incident has one beginning. A later round reads a window Argus has since
     # acted on, so it is told when the incident began rather than left to find a
@@ -876,12 +788,7 @@ def test_a_later_round_is_handed_the_onset_the_first_round_established(
                 investigate, a_determined_hypothesis(a_second_round.incident_id)))
         ) \
         .when(
-            lambda: investigator_node(a_second_round,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(a_second_round, investigate=investigate, **_run_with())
         ) \
         .then(
             _the_investigation_was_told("established_onset", some_onset, investigate)
@@ -889,10 +796,7 @@ def test_a_later_round_is_handed_the_onset_the_first_round_established(
 
 
 @pytest.mark.unit
-def test_the_round_that_dates_the_incident_keeps_its_onset(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
-) -> None:
+def test_the_round_that_dates_the_incident_keeps_its_onset(investigate: MagicMock) -> None:
     # What every later step is dated from: the next round is handed it, the gate
     # and the Mitigator judge by it, and a resumed walk asks whether the metrics
     # still reach back to it.
@@ -907,12 +811,8 @@ def test_the_round_that_dates_the_incident_keeps_its_onset(
                 a_determined_hypothesis(an_investigating_incident.incident_id)))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with())
         ) \
         .then(
             the_result_at("onset", some_onset)
@@ -921,9 +821,7 @@ def test_the_round_that_dates_the_incident_keeps_its_onset(
 
 @pytest.mark.unit
 def test_a_round_blames_no_deploy_made_after_the_onset_it_found(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock,
-    fetch_deployments: MagicMock
+    investigate: MagicMock, fetch_deployments: MagicMock
 ) -> None:
     # The state holds no onset until this round returns, so its candidates are
     # judged by the one it just found. The deploy that changed the file the first
@@ -948,23 +846,19 @@ def test_a_round_blames_no_deploy_made_after_the_onset_it_found(
                 deployment_changes={the_deploy.reference: what_the_deploy_changed}))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_an_earlier_incident_that_refuted(
-                                          rolling_back(SOME_SERVICE)),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies,
-                                      fetch_deployments=fetch_deployments)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(
+                                          recall_similar=_an_earlier_incident_that_refuted(
+                                              rolling_back(SOME_SERVICE)
+                                          ),
+                                          fetch_deployments=fetch_deployments
+                                      ))
         ) \
         .then(_the_candidates_are_about([some_changed_file, ANOTHER_FLAG]))
 
 
 @pytest.mark.unit
-def test_a_later_round_keeps_the_onset_the_first_round_established(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
-) -> None:
+def test_a_later_round_keeps_the_onset_the_first_round_established(investigate: MagicMock) -> None:
     # The walk's own hold on it, whatever an investigation hands back. The
     # Investigator hands back the onset it was handed; one measured again, off a
     # window Argus has since acted on, would be what followed the action, and
@@ -984,12 +878,7 @@ def test_a_later_round_keeps_the_onset_the_first_round_established(
                 a_determined_hypothesis(a_second_round.incident_id)))
         ) \
         .when(
-            lambda: investigator_node(a_second_round,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(a_second_round, investigate=investigate, **_run_with())
         ) \
         .then(
             the_result_at("onset", the_first_rounds_onset)
@@ -998,8 +887,7 @@ def test_a_later_round_keeps_the_onset_the_first_round_established(
 
 @pytest.mark.unit
 def test_a_later_round_numbers_on_from_the_candidates_earlier_rounds_formed(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock
 ) -> None:
     # A candidate is said by its number the moment it is formed, so a round is
     # told how many came before it - and leaves the count, its own added, for
@@ -1016,12 +904,7 @@ def test_a_later_round_numbers_on_from_the_candidates_earlier_rounds_formed(
                 a_determined_hypothesis(a_second_round.incident_id)))
         ) \
         .when(
-            lambda: investigator_node(a_second_round,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(a_second_round, investigate=investigate, **_run_with())
         ) \
         .then(all_of(
             _the_investigation_was_told("earlier_candidates", 2, investigate),
@@ -1031,8 +914,7 @@ def test_a_later_round_numbers_on_from_the_candidates_earlier_rounds_formed(
 
 @pytest.mark.unit
 def test_a_later_round_does_not_act_on_an_explanation_already_refuted(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock
 ) -> None:
     # A second investigation is told what was tried, and is free to conclude the
     # same thing anyway - being told does not oblige it to change its mind. What
@@ -1056,20 +938,15 @@ def test_a_later_round_does_not_act_on_an_explanation_already_refuted(
                                                         the_same_explanation_again))
         ) \
         .when(
-            lambda: investigator_node(a_round_after_that_flag_was_tried,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(a_round_after_that_flag_was_tried, investigate=investigate,
+                                      **_run_with())
         ) \
         .then(_the_round_spent_the_list())
 
 
 @pytest.mark.unit
 def test_a_later_round_does_not_restart_a_service_it_already_restarted(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock
 ) -> None:
     # The same guard, for the kind of action it never used to cover. A leak is
     # described in fresh prose every round, so comparing the candidates found
@@ -1088,21 +965,14 @@ def test_a_later_round_does_not_restart_a_service_it_already_restarted(
                                                         the_same_leak_in_other_words))
         ) \
         .when(
-            lambda: investigator_node(a_round_after_the_restart,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(a_round_after_the_restart, investigate=investigate,
+                                      **_run_with())
         ) \
         .then(_the_round_spent_the_list())
 
 
 @pytest.mark.unit
-def test_a_round_that_spent_the_list_says_so_in_the_walks_words(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
-) -> None:
+def test_a_round_that_spent_the_list_says_so_in_the_walks_words(investigate: MagicMock) -> None:
     # The move it leads to is the one the walk makes when it runs out of
     # candidates, for the same reason, so it is said in the same words. Said as
     # "hypothesis formed", it reached the timeline, Slack and the postmortem as
@@ -1120,12 +990,8 @@ def test_a_round_that_spent_the_list_says_so_in_the_walks_words(
                                     SOME_FLAG)))
         ) \
         .when(
-            lambda: investigator_node(a_round_after_that_flag_was_tried,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(a_round_after_that_flag_was_tried, investigate=investigate,
+                                      **_run_with())
         ) \
         .then(the_result_at("narration", nothing_left_to_try(the_attempts)))
 
@@ -1147,10 +1013,7 @@ def test_an_investigation_that_named_none_reaches_a_human() -> None:
 
 
 @pytest.mark.unit
-def test_an_action_an_earlier_incident_refuted_is_tried_last(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
-) -> None:
+def test_an_action_an_earlier_incident_refuted_is_tried_last(investigate: MagicMock) -> None:
     # The one thing memory is allowed to do to a walk. The model believed the
     # first candidate more, and an earlier incident says taking that action did
     # not help - which is evidence the model had no way to weigh, because it is
@@ -1167,23 +1030,19 @@ def test_an_action_an_earlier_incident_refuted_is_tried_last(
             ))
         ) \
         .when(
-            lambda: investigator_node(
-                an_investigating_incident,
-                investigate=investigate,
-                recall_similar=_an_earlier_incident_that_refuted(
-                    reverting(SOME_FLAG)
-                ),
-                record_hypothesis=record_hypothesis,
-                fetch_flag_changes=fetch_flag_changes,
-                fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(
+                                          recall_similar=_an_earlier_incident_that_refuted(
+                                              reverting(SOME_FLAG)
+                                          )
+                                      ))
         ) \
         .then(_the_candidates_are_about([ANOTHER_FLAG, SOME_FLAG]))
 
 
 @pytest.mark.unit
 def test_a_restart_an_earlier_incident_refuted_demotes_a_leak_worded_otherwise(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock
 ) -> None:
     # What the identity bought across incidents. Two incidents describe one
     # leak in two sets of words, and a restart addressed to the alert's service
@@ -1203,15 +1062,12 @@ def test_a_restart_an_earlier_incident_refuted_demotes_a_leak_worded_otherwise(
             ))
         ) \
         .when(
-            lambda: investigator_node(
-                an_investigating_incident,
-                investigate=investigate,
-                recall_similar=_an_earlier_incident_that_refuted(
-                    restarting(SOME_SERVICE)
-                ),
-                record_hypothesis=record_hypothesis,
-                fetch_flag_changes=fetch_flag_changes,
-                fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(
+                                          recall_similar=_an_earlier_incident_that_refuted(
+                                              restarting(SOME_SERVICE)
+                                          )
+                                      ))
         ) \
         .then(_the_candidates_are_about([ANOTHER_FLAG,
                                          the_leak_nobody_worded_the_same_way]))
@@ -1219,8 +1075,7 @@ def test_a_restart_an_earlier_incident_refuted_demotes_a_leak_worded_otherwise(
 
 @pytest.mark.unit
 def test_a_discard_an_earlier_incident_refuted_demotes_a_divergence_worded_otherwise(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock
 ) -> None:
     # The same thing the restart case says, for the cause whose action this
     # round has to supply the address of. Two incidents describe one stale
@@ -1242,25 +1097,19 @@ def test_a_discard_an_earlier_incident_refuted_demotes_a_divergence_worded_other
             ))
         ) \
         .when(
-            lambda: investigator_node(
-                a_diverging_incident,
-                investigate=investigate,
-                recall_similar=_an_earlier_incident_that_refuted(
-                    discarding(SOME_SERVICE)
-                ),
-                record_hypothesis=record_hypothesis,
-                fetch_flag_changes=fetch_flag_changes,
-                fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(a_diverging_incident, investigate=investigate,
+                                      **_run_with(
+                                          recall_similar=_an_earlier_incident_that_refuted(
+                                              discarding(SOME_SERVICE)
+                                          )
+                                      ))
         ) \
         .then(_the_candidates_are_about(
             [ANOTHER_FLAG, the_divergence_nobody_worded_the_same_way]))
 
 
 @pytest.mark.unit
-def test_an_order_memory_changed_is_said_on_the_timeline(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
-) -> None:
+def test_an_order_memory_changed_is_said_on_the_timeline(investigate: MagicMock) -> None:
     # A walk that tried its second-best candidate first, with nothing saying
     # why, is a walk a human reading the incident back cannot account for. What
     # is said is the action, because "moved kuki-service down the list" is true
@@ -1279,16 +1128,14 @@ def test_an_order_memory_changed_is_said_on_the_timeline(
             ))
         ) \
         .when(
-            lambda: investigator_node(
-                an_investigating_incident,
-                investigate=investigate,
-                recall_similar=_an_earlier_incident_that_refuted(
-                    reverting(SOME_FLAG), incident_id=the_incident_that_moved_it
-                ),
-                record_hypothesis=record_hypothesis,
-                fetch_flag_changes=fetch_flag_changes,
-                fetch_dependencies=fetch_dependencies,
-                publisher=published.take)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(
+                                          recall_similar=_an_earlier_incident_that_refuted(
+                                              reverting(SOME_FLAG),
+                                              incident_id=the_incident_that_moved_it
+                                          ),
+                                          publisher=published.take
+                                      ))
         ) \
         .then(_it_was_said_that(published,
                                 reverting(SOME_FLAG),
@@ -1296,10 +1143,7 @@ def test_an_order_memory_changed_is_said_on_the_timeline(
 
 
 @pytest.mark.unit
-def test_an_order_memory_left_alone_is_not_said(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
-) -> None:
+def test_an_order_memory_left_alone_is_not_said(investigate: MagicMock) -> None:
     # The ordinary incident, and the one that has to stay silent. A line on
     # every walk saying the order did not change is a timeline nobody reads.
     an_investigating_incident = _an_investigating_incident()
@@ -1313,23 +1157,14 @@ def test_an_order_memory_left_alone_is_not_said(
             ))
         ) \
         .when(
-            lambda: investigator_node(
-                an_investigating_incident,
-                investigate=investigate,
-                recall_similar=_nothing_like_it_has_happened(),
-                record_hypothesis=record_hypothesis,
-                fetch_flag_changes=fetch_flag_changes,
-                fetch_dependencies=fetch_dependencies,
-                publisher=published.take)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(publisher=published.take))
         ) \
         .then(_no_reordering_was_said(published))
 
 
 @pytest.mark.unit
-def test_what_memory_recalled_is_said_on_the_timeline(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
-) -> None:
+def test_what_memory_recalled_is_said_on_the_timeline(investigate: MagicMock) -> None:
     # Said whether or not anything moved, which is the whole reason it is a line
     # of its own. A reordering is visible only where a round offered something to
     # move a candidate behind, and how many candidates a round offers is the
@@ -1351,16 +1186,13 @@ def test_what_memory_recalled_is_said_on_the_timeline(
             ))
         ) \
         .when(
-            lambda: investigator_node(
-                an_investigating_incident,
-                investigate=investigate,
-                recall_similar=_earlier_incidents_nearest_first(
-                    the_nearest, the_one_behind_it
-                ),
-                record_hypothesis=record_hypothesis,
-                fetch_flag_changes=fetch_flag_changes,
-                fetch_dependencies=fetch_dependencies,
-                publisher=published.take)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(
+                                          recall_similar=_earlier_incidents_nearest_first(
+                                              the_nearest, the_one_behind_it
+                                          ),
+                                          publisher=published.take
+                                      ))
         ) \
         .then(_the_recall_said(published, [
             RecalledIncident(incident_id=the_nearest, tried=[
@@ -1370,10 +1202,7 @@ def test_what_memory_recalled_is_said_on_the_timeline(
 
 
 @pytest.mark.unit
-def test_a_recall_that_found_nothing_is_not_said(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
-) -> None:
+def test_a_recall_that_found_nothing_is_not_said(investigate: MagicMock) -> None:
     # Silent on an empty search, for the reason a reordering that moved nothing is
     # silent: a line on every walk saying memory held nothing is a timeline nobody
     # reads.
@@ -1388,23 +1217,14 @@ def test_a_recall_that_found_nothing_is_not_said(
             ))
         ) \
         .when(
-            lambda: investigator_node(
-                an_investigating_incident,
-                investigate=investigate,
-                recall_similar=_nothing_like_it_has_happened(),
-                record_hypothesis=record_hypothesis,
-                fetch_flag_changes=fetch_flag_changes,
-                fetch_dependencies=fetch_dependencies,
-                publisher=published.take)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(publisher=published.take))
         ) \
         .then(_no_recall_was_said(published))
 
 
 @pytest.mark.unit
-def test_the_round_says_what_flag_history_it_reasoned_from(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
-) -> None:
+def test_the_round_says_what_flag_history_it_reasoned_from(investigate: MagicMock) -> None:
     # Every action this round might propose rests on this and nothing else:
     # which flag moved, which way, and when. Published from the node that reads
     # it, because by the time an action exists the history has already been
@@ -1419,22 +1239,14 @@ def test_the_round_says_what_flag_history_it_reasoned_from(
                 a_determined_hypothesis(an_investigating_incident.incident_id)))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies,
-                                      publisher=published.take)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(publisher=published.take))
         ) \
         .then(_the_history_published_is(WHAT_THE_PROVIDER_RECORDED, published))
 
 
 @pytest.mark.unit
-def test_the_round_says_the_window_its_flag_history_was_read_over(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
-) -> None:
+def test_the_round_says_the_window_its_flag_history_was_read_over(investigate: MagicMock) -> None:
     # A history with no window says no flag moved "lately", and a write-up
     # ruling flags out rules out a stretch nobody can see. The walk's window,
     # which is not the Investigator's.
@@ -1448,13 +1260,8 @@ def test_the_round_says_the_window_its_flag_history_was_read_over(
                 a_determined_hypothesis(an_investigating_incident.incident_id)))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies,
-                                      publisher=published.take)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(publisher=published.take))
         ) \
         .then(_the_history_published_over(to_iso(SOME_HISTORY_START), to_iso(SOME_HISTORY_END),
                                           published))
@@ -1462,8 +1269,7 @@ def test_the_round_says_the_window_its_flag_history_was_read_over(
 
 @pytest.mark.unit
 def test_a_flag_history_that_could_not_be_read_is_not_published_as_an_empty_one(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock, fetch_flag_changes: MagicMock
 ) -> None:
     # "Nothing changed" and "the provider did not answer" lead to the same
     # place - no action - and are not the same fact. A page showing an empty
@@ -1480,13 +1286,9 @@ def test_a_flag_history_that_could_not_be_read_is_not_published_as_an_empty_one(
                 a_determined_hypothesis(an_investigating_incident.incident_id)))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies,
-                                      publisher=published.take)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(fetch_flag_changes=fetch_flag_changes,
+                                                  publisher=published.take))
         ) \
         .then(all_of(
             _no_history_was_published(published),
@@ -1495,8 +1297,7 @@ def test_a_flag_history_that_could_not_be_read_is_not_published_as_an_empty_one(
 
 @pytest.mark.unit
 def test_a_flag_history_that_could_not_be_read_is_said_to_have_gone_unanswered(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock, fetch_flag_changes: MagicMock
 ) -> None:
     # The other half of the test above it. That one refuses the wrong line - an
     # empty history, which would state that nothing changed - and refusing it
@@ -1519,13 +1320,9 @@ def test_a_flag_history_that_could_not_be_read_is_said_to_have_gone_unanswered(
                 a_determined_hypothesis(an_investigating_incident.incident_id)))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies,
-                                      publisher=published.take)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(fetch_flag_changes=fetch_flag_changes,
+                                                  publisher=published.take))
         ) \
         .then(all_of(
             _the_retrieval_was_said_to_have_not_answered(published, FLAG_PROVIDER_UNREACHABLE),
@@ -1535,9 +1332,7 @@ def test_a_flag_history_that_could_not_be_read_is_said_to_have_gone_unanswered(
 
 @pytest.mark.unit
 def test_the_deploy_history_is_asked_at_an_onset_the_alert_stated(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock,
-    fetch_deployments: MagicMock
+    investigate: MagicMock, fetch_deployments: MagicMock
 ) -> None:
     # The flag history's question, asked of the other change a service has. A
     # mode that names the damage rather than the change is answered by undoing
@@ -1562,13 +1357,8 @@ def test_the_deploy_history_is_asked_at_an_onset_the_alert_stated(
             ))
         ) \
         .when(
-            lambda: investigator_node(an_incident_found_by_a_check,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies,
-                                      fetch_deployments=fetch_deployments)
+            lambda: investigator_node(an_incident_found_by_a_check, investigate=investigate,
+                                      **_run_with(fetch_deployments=fetch_deployments))
         ) \
         .then(
             assert_that(fetch_deployments).was_called_with(
@@ -1579,9 +1369,7 @@ def test_the_deploy_history_is_asked_at_an_onset_the_alert_stated(
 
 @pytest.mark.unit
 def test_the_round_carries_the_deploy_history_it_read(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock,
-    fetch_deployments: MagicMock
+    investigate: MagicMock, fetch_deployments: MagicMock
 ) -> None:
     # Carried for the reason the flag history is: the candidate the round chose
     # and the action proposed for it later must be reasoned from one account of
@@ -1595,13 +1383,8 @@ def test_the_round_carries_the_deploy_history_it_read(
                 a_determined_hypothesis(an_investigating_incident.incident_id)))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies,
-                                      fetch_deployments=fetch_deployments)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(fetch_deployments=fetch_deployments))
         ) \
         .then(
             the_result_at("deployments", WHAT_THE_PLATFORM_RECORDED)
@@ -1609,10 +1392,7 @@ def test_the_round_carries_the_deploy_history_it_read(
 
 
 @pytest.mark.unit
-def test_the_round_carries_the_placement_the_investigation_recorded(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
-) -> None:
+def test_the_round_carries_the_placement_the_investigation_recorded(investigate: MagicMock) -> None:
     # Carried rather than read again where it is used. A pin to a card is
     # decided from it, and a placement read when acting is read after whatever
     # the walk did first has moved the pods - which is reading the remedy as the
@@ -1629,12 +1409,8 @@ def test_the_round_carries_the_placement_the_investigation_recorded(
             ))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with())
         ) \
         .then(
             the_result_at("placement", the_placement_recorded)
@@ -1643,8 +1419,7 @@ def test_the_round_carries_the_placement_the_investigation_recorded(
 
 @pytest.mark.unit
 def test_the_round_keeps_what_each_deployment_changed_beside_what_earlier_rounds_read(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock
 ) -> None:
     # Kept across rounds, as what was read is. What a deploy changed is a fact
     # about its commit, and a later round blaming the file again without
@@ -1673,12 +1448,8 @@ def test_the_round_keeps_what_each_deployment_changed_beside_what_earlier_rounds
             ))
         ) \
         .when(
-            lambda: investigator_node(an_incident_an_earlier_round_read,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(an_incident_an_earlier_round_read, investigate=investigate,
+                                      **_run_with())
         ) \
         .then(
             the_result_at("deployment_changes", {some_revision: earlier, another_revision: later})
@@ -1687,8 +1458,7 @@ def test_the_round_keeps_what_each_deployment_changed_beside_what_earlier_rounds
 
 @pytest.mark.unit
 def test_a_round_that_could_not_read_the_placement_does_not_keep_the_last_one(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock
 ) -> None:
     # Every round re-reads, as the flag history is re-read, and what a round
     # could not read reaches the state as unread. An earlier round's placement
@@ -1706,12 +1476,8 @@ def test_a_round_that_could_not_read_the_placement_does_not_keep_the_last_one(
             ))
         ) \
         .when(
-            lambda: investigator_node(an_incident_an_earlier_round_placed,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(an_incident_an_earlier_round_placed, investigate=investigate,
+                                      **_run_with())
         ) \
         .then(
             _the_placement_is_sent_on_as_unread(an_incident_an_earlier_round_placed)
@@ -1720,9 +1486,7 @@ def test_a_round_that_could_not_read_the_placement_does_not_keep_the_last_one(
 
 @pytest.mark.unit
 def test_a_deploy_history_that_could_not_be_read_is_carried_as_unread(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock,
-    fetch_deployments: MagicMock
+    investigate: MagicMock, fetch_deployments: MagicMock
 ) -> None:
     # `None` rather than an empty history, as the flag history's failure is: an
     # empty one says nothing was deployed, and a corruption whose cause was a
@@ -1738,14 +1502,9 @@ def test_a_deploy_history_that_could_not_be_read_is_carried_as_unread(
                 a_determined_hypothesis(an_investigating_incident.incident_id)))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies,
-                                      fetch_deployments=fetch_deployments,
-                                      publisher=published.take)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(fetch_deployments=fetch_deployments,
+                                                  publisher=published.take))
         ) \
         .then(all_of(
             _the_retrieval_was_said_to_have_not_answered(published, PLATFORM_UNREACHABLE),
@@ -1754,9 +1513,7 @@ def test_a_deploy_history_that_could_not_be_read_is_carried_as_unread(
 
 @pytest.mark.unit
 def test_a_later_round_does_not_roll_back_a_deployment_it_already_rolled_back(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock,
-    fetch_deployments: MagicMock
+    investigate: MagicMock, fetch_deployments: MagicMock
 ) -> None:
     # The guard once more, for the candidate whose answer is checked against the
     # deploy history. The round asks each candidate which action would answer
@@ -1776,21 +1533,15 @@ def test_a_later_round_does_not_roll_back_a_deployment_it_already_rolled_back(
                                        a_deployment().reference)))
         ) \
         .when(
-            lambda: investigator_node(a_round_after_the_rollback,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies,
-                                      fetch_deployments=fetch_deployments)
+            lambda: investigator_node(a_round_after_the_rollback, investigate=investigate,
+                                      **_run_with(fetch_deployments=fetch_deployments))
         ) \
         .then(_the_round_spent_the_list())
 
 
 @pytest.mark.unit
 def test_a_later_round_does_not_hold_the_fleet_to_a_card_it_already_held_it_to(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock
 ) -> None:
     # The guard once more, for the candidate whose answer is read off the
     # placement. The round asks each candidate which action would answer it, and
@@ -1813,20 +1564,14 @@ def test_a_later_round_does_not_hold_the_fleet_to_a_card_it_already_held_it_to(
                                          "one replica holds far more for review")))
         ) \
         .when(
-            lambda: investigator_node(a_round_after_the_pin,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(a_round_after_the_pin, investigate=investigate, **_run_with())
         ) \
         .then(_the_round_spent_the_list())
 
 
 @pytest.mark.unit
 def test_the_round_carries_what_the_register_says_this_service_calls(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock, fetch_dependencies: MagicMock
 ) -> None:
     # Read at the top of the round, beside the flag history, and asked about
     # the service that was paged - which is the service whose dependencies
@@ -1842,12 +1587,8 @@ def test_the_round_carries_what_the_register_says_this_service_calls(
                 a_determined_hypothesis(an_investigating_incident.incident_id)))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(fetch_dependencies=fetch_dependencies))
         ) \
         .then(all_of(
             the_result_at("dependencies", WHAT_THE_REGISTER_LISTS),
@@ -1856,8 +1597,7 @@ def test_the_round_carries_what_the_register_says_this_service_calls(
 
 @pytest.mark.unit
 def test_a_register_that_could_not_be_read_leaves_nothing_else_within_reach(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock, fetch_dependencies: MagicMock
 ) -> None:
     # Unlike the flag history, an unreadable register is not carried as its own
     # fact. Every mitigation addressed to the alerting service stays available -
@@ -1875,20 +1615,15 @@ def test_a_register_that_could_not_be_read_leaves_nothing_else_within_reach(
                 a_determined_hypothesis(an_investigating_incident.incident_id)))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(fetch_dependencies=fetch_dependencies))
         ) \
         .then(the_result_at("dependencies", []))
 
 
 @pytest.mark.unit
 def test_a_register_that_could_not_be_read_is_said_to_have_gone_unanswered(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock, fetch_dependencies: MagicMock
 ) -> None:
     # The decision stays as it is - nothing but the alerting service within
     # reach - and the timeline says why. Unsaid, the gate later refuses an
@@ -1906,13 +1641,9 @@ def test_a_register_that_could_not_be_read_is_said_to_have_gone_unanswered(
                 a_determined_hypothesis(an_investigating_incident.incident_id)))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies,
-                                      publisher=published.take)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(fetch_dependencies=fetch_dependencies,
+                                                  publisher=published.take))
         ) \
         .then(all_of(
             _the_retrieval_was_said_to_have_not_answered(published, REGISTER_UNREACHABLE),
@@ -1921,9 +1652,7 @@ def test_a_register_that_could_not_be_read_is_said_to_have_gone_unanswered(
 
 @pytest.mark.unit
 def test_a_flag_history_that_could_not_be_read_is_logged_as_a_warning(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock,
-    caplog: pytest.LogCaptureFixture
+    investigate: MagicMock, fetch_flag_changes: MagicMock, caplog: pytest.LogCaptureFixture
 ) -> None:
     # Degraded rather than lost: the round carries on without it, and no flag
     # this round blames can be acted on - which is worth a line of its own
@@ -1938,12 +1667,8 @@ def test_a_flag_history_that_could_not_be_read_is_logged_as_a_warning(
                 a_determined_hypothesis(an_investigating_incident.incident_id)))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(fetch_flag_changes=fetch_flag_changes))
         ) \
         .then(
             one_record_was_logged(caplog, "orchestrator.walk.investigating", logging.WARNING,
@@ -1953,9 +1678,7 @@ def test_a_flag_history_that_could_not_be_read_is_logged_as_a_warning(
 
 @pytest.mark.unit
 def test_a_deploy_history_that_could_not_be_read_is_logged_as_a_warning(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock,
-    fetch_deployments: MagicMock, caplog: pytest.LogCaptureFixture
+    investigate: MagicMock, fetch_deployments: MagicMock, caplog: pytest.LogCaptureFixture
 ) -> None:
     an_investigating_incident = _an_investigating_incident()
 
@@ -1967,13 +1690,8 @@ def test_a_deploy_history_that_could_not_be_read_is_logged_as_a_warning(
                 a_determined_hypothesis(an_investigating_incident.incident_id)))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies,
-                                      fetch_deployments=fetch_deployments)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(fetch_deployments=fetch_deployments))
         ) \
         .then(
             one_record_was_logged(caplog, "orchestrator.walk.investigating", logging.WARNING,
@@ -1984,9 +1702,7 @@ def test_a_deploy_history_that_could_not_be_read_is_logged_as_a_warning(
 
 @pytest.mark.unit
 def test_a_register_that_could_not_be_read_is_logged_as_a_warning(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock,
-    caplog: pytest.LogCaptureFixture
+    investigate: MagicMock, fetch_dependencies: MagicMock, caplog: pytest.LogCaptureFixture
 ) -> None:
     # Nothing but the alerting service is within reach for the rest of the
     # round, which is the line saying why a dependency was never restarted.
@@ -2000,12 +1716,8 @@ def test_a_register_that_could_not_be_read_is_logged_as_a_warning(
                 a_determined_hypothesis(an_investigating_incident.incident_id)))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(fetch_dependencies=fetch_dependencies))
         ) \
         .then(
             one_record_was_logged(caplog, "orchestrator.walk.investigating", logging.WARNING,
@@ -2016,10 +1728,7 @@ def test_a_register_that_could_not_be_read_is_logged_as_a_warning(
 
 
 @pytest.mark.unit
-def test_the_graph_says_when_it_invokes_the_investigator(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
-) -> None:
+def test_the_graph_says_when_it_invokes_the_investigator(investigate: MagicMock) -> None:
     # A narration that begins at the first retrieval starts mid-sentence: the
     # Orchestrator handing the incident over is the thing that caused it.
     published: list[IncidentEvent] = []
@@ -2031,43 +1740,10 @@ def test_the_graph_says_when_it_invokes_the_investigator(
                 investigate, a_determined_hypothesis(an_investigating_incident.incident_id)))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies,
-                                      publisher=published.append)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(publisher=published.append))
         ) \
         .then(the_agents_invoked_were([Actor.INVESTIGATOR], published))
-
-
-@pytest.mark.unit
-def test_the_investigation_publishes_to_the_same_place_the_graph_does(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
-) -> None:
-    # The Investigator's own account and the graph's are one narration, and
-    # they are only one if the node hands its publisher down rather than
-    # letting the agent publish somewhere of its own.
-    published: list[IncidentEvent] = []
-    an_investigating_incident = _an_investigating_incident()
-
-    Scenario() \
-        .given(
-            calling(lambda: _the_investigation_returned(
-                investigate, a_determined_hypothesis(an_investigating_incident.incident_id)))
-        ) \
-        .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies,
-                                      publisher=published.append)
-        ) \
-        .then(_the_investigation_was_told("publisher", published.append, investigate))
 
 
 # ---- receipts (spec §4 principle 6) ----
@@ -2079,9 +1755,7 @@ REGISTER_TOOL = "get_service_dependencies"
 
 @pytest.mark.unit
 def test_the_change_histories_are_read_under_the_incident_s_receipts(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock,
-    fetch_deployments: MagicMock
+    investigate: MagicMock, fetch_flag_changes: MagicMock, fetch_deployments: MagicMock
 ) -> None:
     # The round's own reads of what changed are calls out of the process, and
     # each history files its receipt where its tier is called - so the node
@@ -2097,14 +1771,10 @@ def test_the_change_histories_are_read_under_the_incident_s_receipts(
                 a_determined_hypothesis(an_investigating_incident.incident_id)))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies,
-                                      fetch_deployments=fetch_deployments,
-                                      recorder=receipts.take)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(fetch_flag_changes=fetch_flag_changes,
+                                                  fetch_deployments=fetch_deployments,
+                                                  recorder=receipts.take))
         ) \
         .then(all_of(
             it_was_handed_the_receipts_of(an_investigating_incident, fetch_flag_changes,
@@ -2116,8 +1786,7 @@ def test_the_change_histories_are_read_under_the_incident_s_receipts(
 
 @pytest.mark.unit
 def test_the_register_read_leaves_a_receipt_under_the_read_tier_s_name(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock
 ) -> None:
     # The register is the read tier's call itself, handed to the round as it is
     # handed to the Investigator - so the round keeps the receipt around it, for
@@ -2132,13 +1801,8 @@ def test_the_register_read_leaves_a_receipt_under_the_read_tier_s_name(
                 a_determined_hypothesis(an_investigating_incident.incident_id)))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies,
-                                      recorder=receipts.take)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(recorder=receipts.take))
         ) \
         .then(
             _the_register_read_was_receipted(an_investigating_incident, receipts)
@@ -2147,8 +1811,7 @@ def test_the_register_read_leaves_a_receipt_under_the_read_tier_s_name(
 
 @pytest.mark.unit
 def test_a_register_that_could_not_be_read_leaves_no_receipt(
-    investigate: MagicMock, record_hypothesis: MagicMock,
-    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+    investigate: MagicMock, fetch_dependencies: MagicMock
 ) -> None:
     # Nothing came back, so there is nothing to keep: a receipt of an answer
     # nobody gave would read as one in the log.
@@ -2163,17 +1826,93 @@ def test_a_register_that_could_not_be_read_leaves_no_receipt(
                 a_determined_hypothesis(an_investigating_incident.incident_id)))
         ) \
         .when(
-            lambda: investigator_node(an_investigating_incident,
-                                      investigate=investigate,
-                                      recall_similar=_nothing_like_it_has_happened(),
-                                      record_hypothesis=record_hypothesis,
-                                      fetch_flag_changes=fetch_flag_changes,
-                                      fetch_dependencies=fetch_dependencies,
-                                      recorder=receipts.take)
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(fetch_dependencies=fetch_dependencies,
+                                                  recorder=receipts.take))
         ) \
         .then(
             nothing_was_collected(receipts)
         )
+
+
+class _RunWith(TypedDict):
+    """What the node is run with, beside the incident and its investigation."""
+
+    record_hypothesis: ports.RecordHypothesis
+    recall_similar: ports.RecallSimilar
+    fetch_flag_changes: ports.FetchFlagChanges
+    fetch_dependencies: ports.FetchDependencies
+    fetch_deployments: ports.FetchDeployments
+    publisher: Publisher
+    recorder: Recorder
+    still_wanted: IsStillWanted
+    leads_of: ports.LeadsOf
+    record_weighing: ports.RecordWeighing
+
+
+class _Instead(TypedDict, total=False):
+    """Any of `_RunWith`, named by a case that runs the node with it instead."""
+
+    record_hypothesis: ports.RecordHypothesis
+    recall_similar: ports.RecallSimilar
+    fetch_flag_changes: ports.FetchFlagChanges
+    fetch_dependencies: ports.FetchDependencies
+    fetch_deployments: ports.FetchDeployments
+    publisher: Publisher
+    recorder: Recorder
+    still_wanted: IsStillWanted
+    leads_of: ports.LeadsOf
+    record_weighing: ports.RecordWeighing
+
+
+def _run_with(**instead: Unpack[_Instead]) -> _RunWith:
+    """What the node is run with, as a case about something else needs it: a
+    record that takes what it is given, sources that answer, an account and
+    receipts nobody reads, and an incident still wanted that nobody wrote about.
+    A case names what it runs the node with instead.
+
+    Memory holds nothing. What an earlier incident was done about is a different
+    subject with a file of its own, and a recall answering here would put a
+    second reason behind every order these cases assert.
+    """
+    built = _RunWith(record_hypothesis=create_autospec(ports.RecordHypothesis, instance=True),
+                     recall_similar=create_autospec(ports.RecallSimilar, instance=True,
+                                                    return_value=[]),
+                     fetch_flag_changes=_a_provider_that_answers(),
+                     fetch_dependencies=_a_register_that_answers(),
+                     fetch_deployments=_a_platform_that_answers(),
+                     publisher=create_autospec(Publisher, instance=True),
+                     recorder=create_autospec(Recorder, instance=True),
+                     still_wanted=create_autospec(IsStillWanted, instance=True,
+                                                  return_value=True),
+                     leads_of=create_autospec(ports.LeadsOf, instance=True, return_value=[]),
+                     record_weighing=create_autospec(ports.RecordWeighing, instance=True))
+    built.update(instead)
+
+    return built
+
+
+def _a_provider_that_answers() -> MagicMock:
+    fetch = cast(MagicMock, create_autospec(ports.FetchFlagChanges, instance=True))
+    fetch.return_value = FlagHistory(changes=list(WHAT_THE_PROVIDER_RECORDED),
+                                     since=SOME_HISTORY_START,
+                                     until=SOME_HISTORY_END)
+
+    return fetch
+
+
+def _a_register_that_answers() -> MagicMock:
+    fetch = cast(MagicMock, create_autospec(ports.FetchDependencies, instance=True))
+    fetch.return_value = list(WHAT_THE_REGISTER_LISTS)
+
+    return fetch
+
+
+def _a_platform_that_answers() -> MagicMock:
+    fetch = cast(MagicMock, create_autospec(ports.FetchDeployments, instance=True))
+    fetch.return_value = list(WHAT_THE_PLATFORM_RECORDED)
+
+    return fetch
 
 
 def _the_register_read_was_receipted(state: IncidentState,
@@ -2890,18 +2629,3 @@ def _the_investigation_was_told(field: str,
         return True
 
     return assertion
-
-
-def _nothing_like_it_has_happened() -> ports.RecallSimilar:
-    """Memory with nothing in it, which is what most cases here assume.
-
-    These are cases about what an investigation found and what the walk does
-    with it. What an earlier incident was done about is a different subject with
-    a file of its own, and a recall answering here would put a second reason
-    behind every order these cases assert.
-    """
-    def recall(dont_care_description: str,
-               dont_care_service: str) -> list[RememberedIncident]:
-        return []
-
-    return recall

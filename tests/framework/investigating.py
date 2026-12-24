@@ -1,5 +1,5 @@
-"""What a cross-module suite hands `investigate()` when the evidence is not
-the subject.
+"""What a cross-module suite builds an `Investigator` from, and asks it with,
+when the evidence is not the subject.
 
 Three suites drive a real investigation to watch something *around* it - what it
 recorded, what it was charged, how the model behaved - and each needs evidence
@@ -18,20 +18,38 @@ that named its own thresholds would be testing an algorithm nobody runs.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
+from typing import TypedDict, Unpack
+from unittest.mock import create_autospec
 
-from agent_runtime import ToolDefinition
+from agent_runtime import Budget, ToolDefinition, conversations_through
 from anomaly import AnomalySettings, AnomalyThresholds
+from conversation_contract import Leads
+from core.replay import Recorder
+from core.still_wanted import StillWanted
 from evidence_contract import (
     ChangeEvent,
     DeploymentChanges,
+    EvidenceWindows,
     MetricBucket,
     PodPlacement,
     RolloutAccount,
     ServiceDependency,
 )
-from investigation_agent import READ_TIER_HELD
+from incident_events import Publisher
+from investigation_agent import (
+    READ_TIER_HELD,
+    InvestigationSettings,
+    Investigator,
+    Reading,
+    a_budget_for,
+)
+from investigation_contract import EstablishedOnset
+from llm_anthropic import AnthropicSettings
+from mitigation_contract import Attempt
 
+from tests.framework.models import the_configured_models
 from tests.framework.read_tier import what_the_read_tier_offers
 
 # The minute the departure lands in, and so the onset every one of these suites
@@ -43,6 +61,71 @@ A_STEADY_HEAP_BYTES = 440 * 1024**2
 A_STEADY_START_TIME = 1_756_000_000.0
 A_MINUTES_SAMPLE = 200
 LONG_BEFORE_THE_ONSET = datetime(2026, 8, 26, 9, 0, tzinfo=UTC)
+
+
+def an_investigator(recorder: Recorder,
+                    budget_for: Callable[[InvestigationSettings], Budget] = a_budget_for
+                    ) -> Investigator:
+    """The Investigator over the evidence below, asking the configured model
+    within the configured bounds, whose receipts go to `recorder` and whose
+    account nobody reads."""
+    return Investigator(
+        settings=InvestigationSettings(),
+        windows=EvidenceWindows(),
+        model=AnthropicSettings().investigation_model,
+        thresholds=the_configured_thresholds(),
+        conversations=conversations_through(the_configured_models()),
+        publisher=create_autospec(Publisher, instance=True),
+        recorder=recorder,
+        read_tier_tools=what_the_read_tier_offers_the_investigator,
+        fetch_metrics=metrics_that_show_an_onset,
+        fetch_logs=logs_that_say_little,
+        fetch_change_events=no_changes,
+        fetch_dependencies=no_dependencies,
+        fetch_what_a_deployment_changed=no_deployment_was_read,
+        fetch_rollout=no_rollout_was_read,
+        fetch_placements=pods_that_never_moved,
+        budget_for=budget_for
+    )
+
+
+class _AskedWith(TypedDict):
+    """What an investigation is asked with, beside the alert and the incident."""
+
+    already_read: Sequence[Reading]
+    already_refuted: Sequence[Attempt]
+    still_wanted: StillWanted
+    leads: Leads
+    established_onset: EstablishedOnset | None
+    earlier_candidates: int
+
+
+class _Instead(TypedDict, total=False):
+    """Any of `_AskedWith`, named by a suite that asks with it instead."""
+
+    already_read: Sequence[Reading]
+    already_refuted: Sequence[Attempt]
+    still_wanted: StillWanted
+    leads: Leads
+    established_onset: EstablishedOnset | None
+    earlier_candidates: int
+
+
+def asked_with(**instead: Unpack[_Instead]) -> _AskedWith:
+    """What a first round is asked with: nothing read or tried before it, no
+    onset established, an incident still wanted, and a thread nobody wrote in. A
+    suite names what it asks with instead."""
+    built = _AskedWith(
+        already_read=[],
+        already_refuted=[],
+        still_wanted=create_autospec(StillWanted, instance=True, return_value=True),
+        leads=create_autospec(Leads, instance=True, return_value=[]),
+        established_onset=None,
+        earlier_candidates=0
+    )
+    built.update(instead)
+
+    return built
 
 
 def metrics_that_show_an_onset(*,

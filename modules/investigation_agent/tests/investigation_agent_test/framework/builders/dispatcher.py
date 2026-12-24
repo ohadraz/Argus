@@ -11,6 +11,9 @@ from __future__ import annotations
 from unittest.mock import Mock, create_autospec
 
 from agent_runtime import ToolCall
+from core import new_id
+from core.replay import Recorder, Replay
+from incident_events import Narrator, Publisher
 from investigation_agent.retrieval import (
     ChangeFetcher,
     DependencyFetcher,
@@ -42,7 +45,9 @@ def a_dispatcher(reads_metrics: Mock | None = None,
                  reads_the_rollout: Mock | None = None,
                  alert_time: str | None = AN_ALERT_TIME,
                  *, readings_cover_the_incident: bool = True,
-                 rule: str | None = None) -> Dispatcher:
+                 rule: str | None = None,
+                 narrator: Narrator | None = None,
+                 replay: Replay | None = None) -> Dispatcher:
     """A dispatcher whose unnamed channels answer with nothing.
 
     Each test names the one channel it is about; the others must not be the
@@ -65,7 +70,12 @@ def a_dispatcher(reads_metrics: Mock | None = None,
     rule has nothing to do with. It is a parameter because the metrics channel
     reads the paging rule's series as well as the five, and has to be handed
     which rule that is.
+
+    `narrator` and `replay` are named by a test about what a call says or what
+    it leaves behind. Left out, each is one nobody reads.
     """
+    dont_care_incident_id = new_id()
+
     return Dispatcher(
         service=A_SERVICE,
         onset=AN_ONSET,
@@ -91,7 +101,11 @@ def a_dispatcher(reads_metrics: Mock | None = None,
         ),
         fetch_rollout=reads_the_rollout or create_autospec(
             RolloutFetcher, instance=True, return_value=[]
-        )
+        ),
+        narrator=narrator or Narrator(dont_care_incident_id,
+                                      create_autospec(Publisher, instance=True)),
+        replay=replay or Replay(dont_care_incident_id, create_autospec(Recorder, instance=True)),
+        having_read=[]
     )
 
 

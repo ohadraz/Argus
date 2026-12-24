@@ -13,16 +13,11 @@ from typing import Protocol
 
 from conversation_contract import Leads, ThreadMessage
 from core.models import Alert, IncidentStatus
-
-# `records_nothing` is aliased because `events` and `replay` each call their
-# no-op sink `nobody`, correctly and for the same reason - and this module
-# holds both.
-from core.replay import Recorder, Replay
-from core.replay import nobody as records_nothing
+from core.replay import Replay
 from core.still_wanted import StillWanted
 from evidence_contract import ChangeEvent, FlagHistory, ServiceDependency
 from fix_contract import ClaimedFix, ClaimFix, FixClaimed, ProposedFix
-from incident_events import IncidentEvent, Publisher, nobody
+from incident_events import IncidentEvent
 from incident_memory import RememberedIncident
 from investigation_contract import EstablishedOnset, Findings, Hypothesis, Reading
 from mitigation import Action, AttemptAnswer, AttemptFor
@@ -37,23 +32,28 @@ from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument
 
 
 class Investigate(Protocol):
-    def __call__(
-        self,
-        alert: Alert,
-        incident_id: str,
-        # Keyword-only, because the real `investigate` carries its retrieval
-        # seams between these and `incident_id`. A protocol that allowed them
-        # positionally would be describing a call nothing can make.
-        *,
-        already_read: Sequence[Reading] | None = None,
-        already_refuted: Sequence[Attempt] | None = None,
-        publisher: Publisher = nobody,
-        recorder: Recorder = records_nothing,
-        still_wanted: StillWanted = ...,
-        leads: Leads = ...,
-        established_onset: EstablishedOnset | None = None,
-        earlier_candidates: int = 0
-    ) -> Findings: ...
+    """One round of investigating an incident, answered with what it found.
+
+    All but the alert and the incident are keyword-only, and none is defaulted:
+    what a port defaults is what a caller can leave out with nothing saying so.
+    `still_wanted` and `leads` are the walk's own questions, bound to the
+    incident.
+
+    `already_read`, `already_refuted`, `established_onset` and
+    `earlier_candidates` are what earlier rounds left: nothing read, nothing
+    refuted, `None` and none formed on a first.
+    """
+
+    def __call__(self,
+                 alert: Alert,
+                 incident_id: str,
+                 *,
+                 already_read: Sequence[Reading],
+                 already_refuted: Sequence[Attempt],
+                 still_wanted: StillWanted,
+                 leads: Leads,
+                 established_onset: EstablishedOnset | None,
+                 earlier_candidates: int) -> Findings: ...
 
 
 class LeadsOf(Protocol):

@@ -9,7 +9,9 @@ found is `test_investigation.py`'s.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import timedelta
+from typing import TypedDict, Unpack
 
 import pytest
 from agent_runtime import RETRIEVED_TAG, fenced
@@ -60,10 +62,6 @@ from investigation_agent_test.framework.builders.placement import (
     a_pair_of_pods_either_side_of,
 )
 
-# An incident with no earlier round: nothing tried, nothing read before.
-NOTHING_TRIED: list[Attempt] = []
-NOTHING_READ: list[Reading] = []
-
 # The share of answers given confidently while nothing is wrong - the series a
 # quality rule watches, and one that is worse falling.
 SOME_CALM_SHARE = 0.9
@@ -90,8 +88,7 @@ def test_the_model_is_told_when_no_series_corroborates_the_onset() -> None:
         .when(
             lambda: the_opening_message(
                 an_alert(stated_onset=A_STATED_ONSET), to_iso(A_STATED_ONSET), a_window,
-                NOTHING_TRIED, NOTHING_READ, opened_already_elevated=False,
-                how_the_minute_is_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT
+                how_the_minute_is_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT, **_told_with()
             )
         ) \
         .then(
@@ -120,9 +117,8 @@ def test_the_model_is_told_the_rows_stop_and_when_they_stopped() -> None:
             lambda: the_opening_message(
                 an_alert(stated_onset=A_STATED_ONSET_OF_AN_ABSENCE),
                 to_iso(A_STATED_ONSET_OF_AN_ABSENCE), the_window_that_stops,
-                NOTHING_TRIED, NOTHING_READ, opened_already_elevated=False,
                 how_the_minute_is_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT,
-                rows_stop_at=the_window_that_stops[-1].bucket_id
+                **_told_with(rows_stop_at=the_window_that_stops[-1].bucket_id)
             )
         ) \
         .then(
@@ -149,9 +145,8 @@ def test_the_model_is_not_told_a_window_that_stops_is_all_there_is_to_ask_for() 
             lambda: the_opening_message(
                 an_alert(stated_onset=A_STATED_ONSET_OF_AN_ABSENCE),
                 to_iso(A_STATED_ONSET_OF_AN_ABSENCE), the_window_that_stops,
-                NOTHING_TRIED, NOTHING_READ, opened_already_elevated=False,
                 how_the_minute_is_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT,
-                rows_stop_at=the_window_that_stops[-1].bucket_id
+                **_told_with(rows_stop_at=the_window_that_stops[-1].bucket_id)
             )
         ) \
         .then(
@@ -174,8 +169,7 @@ def test_a_window_that_was_read_throughout_is_described_exactly_as_it_was() -> N
         .when(
             lambda: the_opening_message(
                 an_alert(stated_onset=A_STATED_ONSET), to_iso(A_STATED_ONSET), a_window,
-                NOTHING_TRIED, NOTHING_READ, opened_already_elevated=False,
-                how_the_minute_is_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT
+                how_the_minute_is_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT, **_told_with()
             )
         ) \
         .then(
@@ -202,8 +196,7 @@ def test_the_metrics_are_not_described_as_what_the_onset_was_measured_from() -> 
         .when(
             lambda: the_opening_message(
                 an_alert(stated_onset=A_STATED_ONSET), to_iso(A_STATED_ONSET), a_window,
-                NOTHING_TRIED, NOTHING_READ, opened_already_elevated=False,
-                how_the_minute_is_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT
+                how_the_minute_is_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT, **_told_with()
             )
         ) \
         .then(
@@ -222,8 +215,7 @@ def test_a_measured_onset_is_still_described_as_measured() -> None:
         .when(
             lambda: the_opening_message(
                 an_alert(), the_onset_of(a_window), a_window,
-                NOTHING_TRIED, NOTHING_READ, opened_already_elevated=False,
-                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED
+                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED, **_told_with()
             )
         ) \
         .then(
@@ -247,9 +239,8 @@ def test_the_model_is_told_the_alerts_minute_had_not_been_reported_yet() -> None
         .when(
             lambda: the_opening_message(
                 an_alert(stated_onset=None), to_iso_minute(AN_ALERT_TIME), a_window,
-                NOTHING_TRIED, NOTHING_READ, opened_already_elevated=False,
                 how_the_minute_is_known=HowTheMinuteIsKnown.NOTHING_DATES_IT,
-                rows_stop_at=a_window[-1].bucket_id
+                **_told_with(rows_stop_at=a_window[-1].bucket_id)
             )
         ) \
         .then(
@@ -279,9 +270,8 @@ def test_the_model_is_told_the_rules_series_could_not_be_read() -> None:
         .given(a_window) \
         .when(
             lambda: the_opening_message(
-                an_alert(stated_onset=None, rule=some_rule), to_iso_minute(AN_ALERT_TIME),
-                a_window, NOTHING_TRIED, NOTHING_READ, opened_already_elevated=False,
-                how_the_minute_is_known=HowTheMinuteIsKnown.NOTHING_DATES_IT
+                an_alert(stated_onset=None, rule=some_rule), to_iso_minute(AN_ALERT_TIME), a_window,
+                how_the_minute_is_known=HowTheMinuteIsKnown.NOTHING_DATES_IT, **_told_with()
             )
         ) \
         .then(
@@ -305,9 +295,8 @@ def test_an_undated_finding_is_not_told_its_rule_watches_a_series() -> None:
         .when(
             lambda: the_opening_message(
                 an_alert(stated_onset=None, claim=AlarmClaim.ITS_OWN_FINDING, rule=some_rule),
-                to_iso_minute(AN_ALERT_TIME), a_window, NOTHING_TRIED, NOTHING_READ,
-                opened_already_elevated=False,
-                how_the_minute_is_known=HowTheMinuteIsKnown.NOTHING_DATES_IT
+                to_iso_minute(AN_ALERT_TIME), a_window,
+                how_the_minute_is_known=HowTheMinuteIsKnown.NOTHING_DATES_IT, **_told_with()
             )
         ) \
         .then(
@@ -338,9 +327,8 @@ def test_a_model_with_no_minute_of_metrics_is_told_why_and_never_of_a_flat_windo
         .when(
             lambda: the_opening_message(
                 an_alert(stated_onset=None), to_iso_minute(AN_ALERT_TIME), no_minutes,
-                NOTHING_TRIED, NOTHING_READ, opened_already_elevated=False,
                 how_the_minute_is_known=HowTheMinuteIsKnown.NOTHING_DATES_IT,
-                metrics_answered=metrics_answered
+                **_told_with(metrics_answered=metrics_answered)
             )
         ) \
         .then(
@@ -365,8 +353,7 @@ def test_a_stated_onset_over_no_minute_of_metrics_is_never_told_of_a_flat_window
         .when(
             lambda: the_opening_message(
                 an_alert(stated_onset=A_STATED_ONSET), to_iso(A_STATED_ONSET), no_minutes,
-                NOTHING_TRIED, NOTHING_READ, opened_already_elevated=False,
-                how_the_minute_is_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT
+                how_the_minute_is_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT, **_told_with()
             )
         ) \
         .then(
@@ -392,8 +379,8 @@ def test_a_later_round_reading_no_minute_is_told_its_onset_was_measured_by_an_ea
         .given(earlier_onset) \
         .when(
             lambda: the_opening_message(
-                an_alert(), earlier_onset.minute, no_minutes, NOTHING_TRIED, NOTHING_READ,
-                opened_already_elevated=False, how_the_minute_is_known=earlier_onset.how_known
+                an_alert(), earlier_onset.minute, no_minutes,
+                how_the_minute_is_known=earlier_onset.how_known, **_told_with()
             )
         ) \
         .then(
@@ -417,8 +404,7 @@ def test_the_minutes_are_carried_as_rows_rather_than_as_an_object_each() -> None
         .when(
             lambda: the_opening_message(
                 an_alert(), the_onset_of(a_window), a_window,
-                NOTHING_TRIED, NOTHING_READ, opened_already_elevated=False,
-                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED
+                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED, **_told_with()
             )
         ) \
         .then(
@@ -453,9 +439,8 @@ def test_a_reading_the_service_does_not_have_is_not_a_reading_of_zero() -> None:
         .when(
             lambda: the_opening_message(
                 an_alert(), the_onset_of(a_window), a_window,
-                NOTHING_TRIED, NOTHING_READ, opened_already_elevated=False,
                 how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED,
-                rows_stop_at=a_window[-1].bucket_id
+                **_told_with(rows_stop_at=a_window[-1].bucket_id)
             )
         ) \
         .then(
@@ -488,8 +473,7 @@ def test_the_rules_reading_is_carried_as_its_value() -> None:
         .when(
             lambda: the_opening_message(
                 an_alert(rule="dont-care-rule"), the_onset_of(a_window), a_window,
-                NOTHING_TRIED, NOTHING_READ, opened_already_elevated=False,
-                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED
+                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED, **_told_with()
             )
         ) \
         .then(
@@ -521,8 +505,7 @@ def test_the_model_is_told_which_rule_the_column_is_and_which_way_is_worse(
         .when(
             lambda: the_opening_message(
                 an_alert(rule=some_rule), the_onset_of(a_window), a_window,
-                NOTHING_TRIED, NOTHING_READ, opened_already_elevated=False,
-                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED
+                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED, **_told_with()
             )
         ) \
         .then(
@@ -550,8 +533,7 @@ def test_the_rule_is_told_as_the_one_that_fired_never_as_one_that_paged() -> Non
         .when(
             lambda: the_opening_message(
                 an_alert(rule=some_rule), the_onset_of(a_window), a_window,
-                NOTHING_TRIED, NOTHING_READ, opened_already_elevated=False,
-                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED
+                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED, **_told_with()
             )
         ) \
         .then(
@@ -579,8 +561,7 @@ def test_the_rules_column_is_explained_before_the_rows_rather_than_after_them() 
         .when(
             lambda: the_opening_message(
                 an_alert(rule=some_rule), the_onset_of(a_window), a_window,
-                NOTHING_TRIED, NOTHING_READ, opened_already_elevated=False,
-                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED
+                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED, **_told_with()
             )
         ) \
         .then(
@@ -618,9 +599,9 @@ def test_a_later_round_is_shown_what_was_tried_and_what_was_read() -> None:
         .when(
             lambda: the_opening_message(
                 an_alert(), the_onset_of(a_window), a_window,
-                [an_attempt_that_did_not_help], [a_reading_already_made],
-                opened_already_elevated=False,
-                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED
+                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED,
+                **_told_with(already_refuted=[an_attempt_that_did_not_help],
+                             already_read=[a_reading_already_made])
             )
         ) \
         .then(
@@ -659,8 +640,8 @@ def test_a_restart_already_tried_is_described_as_a_restart() -> None:
         .when(
             lambda: the_opening_message(
                 an_alert(), the_onset_of(a_window), a_window,
-                [a_restart_that_did_not_help], NOTHING_READ, opened_already_elevated=False,
-                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED
+                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED,
+                **_told_with(already_refuted=[a_restart_that_did_not_help])
             )
         ) \
         .then(all_of(
@@ -698,8 +679,8 @@ def test_an_attempt_already_tried_says_why_it_did_not_help() -> None:
         .when(
             lambda: the_opening_message(
                 an_alert(), the_onset_of(a_window), a_window,
-                [a_restart_that_did_not_help], NOTHING_READ, opened_already_elevated=False,
-                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED
+                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED,
+                **_told_with(already_refuted=[a_restart_that_did_not_help])
             )
         ) \
         .then(all_of(
@@ -731,8 +712,8 @@ def test_a_rollback_already_tried_is_described_as_a_rollback() -> None:
         .when(
             lambda: the_opening_message(
                 an_alert(), the_onset_of(a_window), a_window,
-                [a_rollback_that_did_not_help], NOTHING_READ, opened_already_elevated=False,
-                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED
+                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED,
+                **_told_with(already_refuted=[a_rollback_that_did_not_help])
             )
         ) \
         .then(all_of(
@@ -766,8 +747,8 @@ def test_a_scale_out_already_tried_is_described_as_a_scale_out() -> None:
         .when(
             lambda: the_opening_message(
                 an_alert(), the_onset_of(a_window), a_window,
-                [a_scale_out_that_did_not_help], NOTHING_READ, opened_already_elevated=False,
-                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED
+                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED,
+                **_told_with(already_refuted=[a_scale_out_that_did_not_help])
             )
         ) \
         .then(all_of(
@@ -804,8 +785,8 @@ def test_a_pin_already_tried_is_described_as_a_pin() -> None:
         .when(
             lambda: the_opening_message(
                 an_alert(), the_onset_of(a_window), a_window,
-                [a_pin_that_did_not_help], NOTHING_READ, opened_already_elevated=False,
-                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED
+                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED,
+                **_told_with(already_refuted=[a_pin_that_did_not_help])
             )
         ) \
         .then(all_of(
@@ -850,8 +831,8 @@ def test_a_discard_already_tried_is_described_as_copies_thrown_away() -> None:
         .when(
             lambda: the_opening_message(
                 an_alert(), the_onset_of(a_window), a_window,
-                [a_discard_that_did_not_help], NOTHING_READ, opened_already_elevated=False,
-                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED
+                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED,
+                **_told_with(already_refuted=[a_discard_that_did_not_help])
             )
         ) \
         .then(all_of(
@@ -888,8 +869,8 @@ def test_a_pin_to_a_card_already_tried_is_described_as_a_pin_to_a_card() -> None
         .when(
             lambda: the_opening_message(
                 an_alert(), the_onset_of(a_window), a_window,
-                [a_pin_to_a_card_that_did_not_help], NOTHING_READ, opened_already_elevated=False,
-                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED
+                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED,
+                **_told_with(already_refuted=[a_pin_to_a_card_that_did_not_help])
             )
         ) \
         .then(all_of(
@@ -929,8 +910,8 @@ def test_the_model_is_shown_which_replica_started_at_the_onset() -> None:
         .when(
             lambda: the_opening_message(
                 an_alert(), the_onset_of(a_window), a_window,
-                NOTHING_TRIED, NOTHING_READ, opened_already_elevated=False,
-                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED, placement=a_placement
+                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED,
+                **_told_with(placement=a_placement)
             )
         ) \
         .then(all_of(
@@ -980,8 +961,8 @@ def test_the_model_is_told_a_replica_placed_long_after_the_onset_started_after_i
         .when(
             lambda: the_opening_message(
                 an_alert(), the_onset_of(a_window), a_window,
-                NOTHING_TRIED, NOTHING_READ, opened_already_elevated=False,
-                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED, placement=a_placement
+                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED,
+                **_told_with(placement=a_placement)
             )
         ) \
         .then(
@@ -1019,9 +1000,8 @@ def test_a_platform_that_reported_no_pods_is_said_to_have_and_no_pod_is_describe
         .given(no_pods) \
         .when(
             lambda: the_opening_message(
-                an_alert(stated_onset=None), the_minute, metrics, NOTHING_TRIED, NOTHING_READ,
-                opened_already_elevated=False, how_the_minute_is_known=how_the_minute_is_known,
-                placement=no_pods
+                an_alert(stated_onset=None), the_minute, metrics,
+                how_the_minute_is_known=how_the_minute_is_known, **_told_with(placement=no_pods)
             )
         ) \
         .then(all_of(
@@ -1041,9 +1021,9 @@ def test_the_model_is_shown_what_people_in_the_thread_told_it() -> None:
     Scenario() \
         .given(some_words) \
         .when(lambda: the_opening_message(
-            an_alert(), the_onset_of(a_window), a_window, NOTHING_TRIED,
-            NOTHING_READ, opened_already_elevated=False,
-            how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED, leads=[a_lead(some_words)]
+            an_alert(), the_onset_of(a_window), a_window,
+            how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED,
+            **_told_with(leads=[a_lead(some_words)])
         )) \
         .then(_the_message_mentions(some_words, "L1"))
 
@@ -1062,9 +1042,9 @@ def test_a_lead_weighed_before_is_shown_with_what_was_made_of_it() -> None:
     Scenario() \
         .given(a_lead_weighed_before) \
         .when(lambda: the_opening_message(
-            an_alert(), the_onset_of(a_window), a_window, NOTHING_TRIED,
-            NOTHING_READ, opened_already_elevated=False,
-            how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED, leads=[a_lead_weighed_before]
+            an_alert(), the_onset_of(a_window), a_window,
+            how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED,
+            **_told_with(leads=[a_lead_weighed_before])
         )) \
         .then(_the_message_mentions(Standing.REFUTED.value, some_reason))
 
@@ -1083,9 +1063,9 @@ def test_a_lead_s_words_are_fenced_after_what_an_earlier_round_made_of_it() -> N
     Scenario() \
         .given(a_refuted_lead) \
         .when(lambda: the_opening_message(
-            an_alert(), the_onset_of(a_window), a_window, NOTHING_TRIED,
-            NOTHING_READ, opened_already_elevated=False,
-            how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED, leads=[a_refuted_lead]
+            an_alert(), the_onset_of(a_window), a_window,
+            how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED,
+            **_told_with(leads=[a_refuted_lead])
         )) \
         .then(_the_message_mentions(
             f"- L1, written at {to_iso(a_refuted_lead.written_at)} - an earlier round "
@@ -1104,8 +1084,7 @@ def test_what_the_alert_said_is_fenced() -> None:
         .given(an_alert_saying_it) \
         .when(lambda: the_opening_message(
             an_alert_saying_it, the_onset_of(a_window), a_window,
-            NOTHING_TRIED, NOTHING_READ, opened_already_elevated=False,
-            how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED
+            how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED, **_told_with()
         )) \
         .then(_the_message_mentions(f"summary:\n{fenced(some_summary)}"))
 
@@ -1119,8 +1098,7 @@ def test_an_alert_that_said_nothing_is_said_to_have_given_none() -> None:
         .given(an_alert_saying_nothing) \
         .when(lambda: the_opening_message(
             an_alert_saying_nothing, the_onset_of(a_window), a_window,
-            NOTHING_TRIED, NOTHING_READ, opened_already_elevated=False,
-            how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED
+            how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED, **_told_with()
         )) \
         .then(all_of(_the_message_mentions("summary: none given"),
                      _the_message_avoids(f"<{RETRIEVED_TAG}>")))
@@ -1136,11 +1114,48 @@ def test_an_incident_nobody_told_anything_opens_without_a_word_about_leads() -> 
     Scenario() \
         .given(nobody_wrote) \
         .when(lambda: the_opening_message(
-            an_alert(), the_onset_of(a_window), a_window, NOTHING_TRIED,
-            NOTHING_READ, opened_already_elevated=False,
-            how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED, leads=nobody_wrote
+            an_alert(), the_onset_of(a_window), a_window,
+            how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED, **_told_with(leads=nobody_wrote)
         )) \
         .then(_the_message_avoids("L1"))
+
+
+class _ToldWith(TypedDict):
+    """What the message is written from, beside the alert, the minute, how the
+    minute is known and the window."""
+
+    already_refuted: Sequence[Attempt]
+    already_read: Sequence[Reading]
+    opened_already_elevated: bool
+    rows_stop_at: str | None
+    placement: RecordedPlacement | None
+    leads: Sequence[ThreadMessage]
+    metrics_answered: bool
+
+
+class _Instead(TypedDict, total=False):
+    """Any of `_ToldWith`, named by a case that writes the message from it
+    instead."""
+
+    already_refuted: Sequence[Attempt]
+    already_read: Sequence[Reading]
+    opened_already_elevated: bool
+    rows_stop_at: str | None
+    placement: RecordedPlacement | None
+    leads: Sequence[ThreadMessage]
+    metrics_answered: bool
+
+
+def _told_with(**instead: Unpack[_Instead]) -> _ToldWith:
+    """What the message is written from, as a case about something else needs it:
+    an incident with no earlier round, that nobody wrote about, whose metrics
+    were read, open calm and go on to the end, and whose placement was not
+    recorded. A case names what it writes the message from instead."""
+    built = _ToldWith(already_refuted=[], already_read=[], opened_already_elevated=False,
+                      rows_stop_at=None, placement=None, leads=[], metrics_answered=True)
+    built.update(instead)
+
+    return built
 
 
 def _the_message_mentions(*expected: str) -> Assertion[str]:

@@ -54,7 +54,6 @@ from evidence_contract import (
     DeploymentChanges,
     FileRead,
     MetricBucket,
-    PodPlacement,
     RecordedPlacement,
     RuleReading,
     Side,
@@ -71,21 +70,12 @@ from incident_events import (
     RetrievalRequested,
     RetrievalUnanswered,
 )
-from investigation_agent import Findings, investigate
+from investigation_agent import Findings
+from investigation_agent.budget import a_budget_for
 from investigation_agent.investigation import BRIEF
 from investigation_agent.opening import OpeningMessage
-from investigation_agent.retrieval import (
-    ChangeFetcher,
-    DependencyFetcher,
-    DeploymentDiffFetcher,
-    LogFetcher,
-    MetricsFetcher,
-    PlacementFetcher,
-    RolloutFetcher,
-)
 from investigation_agent.tools import DEPENDENCIES_TOOL, DEPLOYMENT_DIFF_TOOL
 from investigation_agent.tools.deployments import REVISION_ARG
-from investigation_agent.tools.offer import ReadTierTools
 from investigation_contract import (
     EstablishedOnset,
     Evidence,
@@ -110,11 +100,8 @@ from investigation_agent_test.framework.builders.budget import (
     a_clock_that_runs_out_after_one_look,
 )
 from investigation_agent_test.framework.builders.configuration import (
-    SOME_MODEL,
     SOME_RECHECK_INTERVAL_IN_SECONDS,
-    some_evidence_windows,
     some_investigation_settings,
-    some_thresholds,
 )
 from investigation_agent_test.framework.builders.incident import (
     A_SERVICE,
@@ -135,8 +122,8 @@ from investigation_agent_test.framework.builders.incident import (
 )
 from investigation_agent_test.framework.builders.investigation import (
     Investigation,
-    a_factory_handing_over,
     an_investigation,
+    asked_with,
 )
 from investigation_agent_test.framework.builders.leads import a_lead
 from investigation_agent_test.framework.builders.model import (
@@ -549,6 +536,45 @@ def test_the_investigation_stops_at_the_calls_it_was_allowed() -> None:
                 _the_channel_was_read(investigation.log_fetcher, times=two_calls),
                 _no_cause_was_determined(),
                 _the_summary_mentions(THE_TOOL_CALL_BOUND)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_one_investigator_holds_each_investigation_to_a_budget_of_its_own() -> None:
+    # Built once and asked for as long as the process runs. A budget made with
+    # the object would be spent by the first incident, and every one after it
+    # would end before its model was asked anything.
+    two_calls = 2
+    some_window, another_window = some_windows(2)
+    the_answer = "the payments flag was switched on at 11:10"
+    investigation = an_investigation(
+        a_model_that_says(
+            a_turn_calling(LOGS_TOOL, {WINDOW_START_ARG: some_window}),
+            a_turn_calling(LOGS_TOOL, {WINDOW_START_ARG: another_window}),
+            a_turn_calling(LOGS_TOOL),
+            a_turn_answering(an_explanation(summary=the_answer))
+        )
+    )
+
+    Scenario() \
+        .given(
+            calling(investigation.metrics_showed(a_window_that_starts_calm())),
+            the_investigator := investigation.investigator(
+                settings=some_investigation_settings(tool_calls=two_calls),
+                budget_for=a_budget_for
+            )
+        ) \
+        .when(
+            lambda: (
+                the_investigator.investigate(an_alert(), new_id(), **asked_with()),
+                the_investigator.investigate(an_alert(), new_id(), **asked_with())
+            )
+        ) \
+        .then(
+            all_of(
+                _the_first_of_them(_the_summary_mentions(THE_TOOL_CALL_BOUND)),
+                _the_second_of_them(_the_summary_mentions(the_answer))
             )
         )
 
@@ -3233,6 +3259,14 @@ def _no_cause_was_determined() -> Assertion[Findings]:
     return assertion
 
 
+def _the_first_of_them(holds: Assertion[Findings]) -> Assertion[tuple[Findings, Findings]]:
+    return lambda concluded: holds(concluded[0])
+
+
+def _the_second_of_them(holds: Assertion[Findings]) -> Assertion[tuple[Findings, Findings]]:
+    return lambda concluded: holds(concluded[1])
+
+
 def _the_summary_mentions(*expected: str) -> Assertion[Findings]:
     """Which bound was reached. "I ran out of time" and "I read everything I
     was allowed to and still could not tell" call for different next steps."""
@@ -4303,31 +4337,6 @@ def test_pods_placed_at_the_alarms_minute_are_marked_as_that_and_never_as_at_the
 
 
 @pytest.mark.unit
-def test_an_investigation_nobody_is_listening_to_concludes_the_same_thing() -> None:
-    # Narration is an account of the work, never a participant in it. The
-    # investigation with a publisher and the one without must reach the same
-    # answer, or the account is changing what it describes.
-    the_answer = "the payments flag was switched on at 11:10"
-    heard = _an_investigation_answering(the_answer)
-    unheard = _an_investigation_answering(the_answer)
-
-    Scenario() \
-        .given(
-            calling(heard.metrics_showed(a_window_that_starts_calm())),
-            calling(unheard.metrics_showed(a_window_that_starts_calm()))
-        ) \
-        .when(
-            lambda: (
-                heard.investigate(publisher=lambda dont_care_event: None),
-                unheard.investigate()
-            )
-        ) \
-        .then(
-            _both_concluded_the_same()
-        )
-
-
-@pytest.mark.unit
 def test_the_placement_is_published_with_the_onset_it_was_read_against() -> None:
     # The basis of an action, and the one reading nothing else in the record
     # holds - so it is on the timeline before anything is done, with the minute
@@ -4442,17 +4451,6 @@ def _no_placement_was_published(published: list[IncidentEvent]) -> Assertion[Fin
         return True
 
     return assertion
-
-
-def _an_investigation_answering(summary: str) -> Investigation:
-    """One incident, arranged twice - so the only difference between the two
-    runs is whether anybody is listening."""
-    return an_investigation(
-        a_model_that_says(
-            a_turn_calling(LOGS_TOOL),
-            a_turn_answering(an_explanation(summary=summary))
-        )
-    )
 
 
 def _the_windows_asked_about_were(published: list[IncidentEvent],
@@ -4657,28 +4655,6 @@ def _the_channels_published_as_unread_were(published: list[IncidentEvent],
         if unread_channels != list(channels):
             raise AssertionError(
                 f"Expected {list(channels)} to be reported unread, got {unread_channels}."
-            )
-
-        return True
-
-    return assertion
-
-
-def _both_concluded_the_same() -> Assertion[tuple[Findings, Findings]]:
-    """The account is not a participant: it changes nothing about the answer."""
-    def assertion(concluded: tuple[Findings, Findings]) -> bool:
-        heard, unheard = concluded
-        said = [candidate.summary for candidate in heard.candidates]
-        said_unheard = [candidate.summary for candidate in unheard.candidates]
-        if said != said_unheard:
-            raise AssertionError(
-                f"Expected the same conclusion either way, got {said} and {said_unheard}."
-            )
-
-        if heard.already_read != unheard.already_read:
-            raise AssertionError(
-                f"Expected the same evidence to be read either way, got "
-                f"{heard.already_read} and {unheard.already_read}."
             )
 
         return True
@@ -4905,13 +4881,15 @@ def test_the_metrics_the_loop_reads_for_itself_are_written_down() -> None:
     # measured from and what the opening message carried, so an entry without
     # them stands in for nothing.
     some_buckets = a_window_that_starts_calm()
+    investigation = an_investigation(a_model_that_says(a_turn_answering(an_explanation())))
 
     Scenario() \
         .given(
-            recorded := a_recorder_that_keeps_what_it_is_given()
+            recorded := a_recorder_that_keeps_what_it_is_given(),
+            calling(investigation.metrics_showed(some_buckets))
         ) \
         .when(
-            lambda: _an_investigation_recording_to(recorded, saw=some_buckets)
+            lambda: investigation.investigate(incident_id=SOME_INCIDENT_ID, recorder=recorded.take)
         ) \
         .then(
             all_of(
@@ -4928,15 +4906,15 @@ def test_an_investigation_that_stops_at_the_metrics_still_writes_the_read_down()
     # run most likely to be re-examined - "it said it found nothing; what did it
     # have in front of it".
     a_window_with_no_incident_in_it = a_steady_window()
+    investigation = an_investigation(a_model_that_says(a_turn_answering(an_explanation())))
 
     Scenario() \
         .given(
-            recorded := a_recorder_that_keeps_what_it_is_given()
+            recorded := a_recorder_that_keeps_what_it_is_given(),
+            calling(investigation.metrics_showed(a_window_with_no_incident_in_it))
         ) \
         .when(
-            lambda: _an_investigation_recording_to(
-                recorded, saw=a_window_with_no_incident_in_it
-            )
+            lambda: investigation.investigate(incident_id=SOME_INCIDENT_ID, recorder=recorded.take)
         ) \
         .then(
             _a_metrics_read_was_recorded_for(recorded, SOME_INCIDENT_ID)
@@ -4951,59 +4929,22 @@ def test_the_placement_the_loop_reads_for_itself_is_written_down() -> None:
     # it found where.
     some_buckets = a_window_that_starts_calm()
     a_pair_of_pods = a_pair_of_pods_either_side_of(the_onset_of(some_buckets))
+    investigation = an_investigation(a_model_that_says(a_turn_answering(an_explanation())))
 
     Scenario() \
         .given(
-            recorded := a_recorder_that_keeps_what_it_is_given()
+            recorded := a_recorder_that_keeps_what_it_is_given(),
+            calling(investigation.metrics_showed(some_buckets)),
+            calling(investigation.the_platform_placed(a_pair_of_pods))
         ) \
         .when(
-            lambda: _an_investigation_recording_to(
-                recorded, saw=some_buckets, placed=a_pair_of_pods
-            )
+            lambda: investigation.investigate(incident_id=SOME_INCIDENT_ID, recorder=recorded.take)
         ) \
         .then(
             _a_placement_read_was_recorded_naming(
                 recorded, [pod.pod for pod in a_pair_of_pods]
             )
         )
-
-
-def _an_investigation_recording_to(recorded: Kept[ReplayEntry],
-                                   saw: list[MetricBucket],
-                                   placed: list[PodPlacement] | None = None) -> Any:
-    """One whole investigation, whose model answers on its first turn.
-
-    The model is scripted to answer immediately because what these tests are
-    about happens before it speaks - a longer conversation would add entries
-    the dispatcher wrote, which have their own tests.
-    """
-    return investigate(
-        an_alert(),
-        incident_id=SOME_INCIDENT_ID,
-        fetch_metrics=create_autospec(MetricsFetcher, instance=True, return_value=saw),
-        fetch_logs=create_autospec(LogFetcher, instance=True, return_value=[]),
-        fetch_change_events=create_autospec(ChangeFetcher, instance=True, return_value=[]),
-        fetch_dependencies=create_autospec(
-            DependencyFetcher, instance=True, return_value=[]
-        ),
-        fetch_what_a_deployment_changed=create_autospec(
-            DeploymentDiffFetcher, instance=True, return_value=[]
-        ),
-        fetch_rollout=create_autospec(RolloutFetcher, instance=True, return_value=[]),
-        fetch_placements=create_autospec(
-            PlacementFetcher, instance=True, return_value=placed or []
-        ),
-        settings=some_investigation_settings(),
-        windows=some_evidence_windows(),
-        model=SOME_MODEL,
-        thresholds=some_thresholds(),
-        read_tier_tools=create_autospec(ReadTierTools, instance=True, return_value=[]),
-        conversations=a_factory_handing_over(
-            a_model_that_says(a_turn_answering(an_explanation()))
-        ),
-        budget=a_budget(),
-        recorder=recorded.take
-    )
 
 
 def _the_metrics_reads_in(recorded: Kept[ReplayEntry]) -> list[ReplayEntry]:

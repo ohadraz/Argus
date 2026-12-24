@@ -1,9 +1,10 @@
 """The Investigator: what caused this incident, and what it read to say so.
 
-The package's front door is `investigate`, which runs one investigation as a
-conversation with the model. `Findings`, which is what it hands back, and
-`Reading`, which is what it read to get there, are named here as well - but
-both are `investigation_contract`'s, because the walk that calls this names them too.
+The package's front door is `Investigator`, built once by the worker's root,
+whose `investigate` runs one investigation as a conversation with the model.
+`Findings`, which is what it hands back, and `Reading`, which is what it read to
+get there, are named here as well - but both are `investigation_contract`'s,
+because the walk that calls this names them too.
 
 None of the retrieval channels is defaulted, and each is a `Protocol`. Every
 one but the change channel is a single tool's call, which the read tier's own
@@ -26,7 +27,7 @@ an old prompt's under one digest - which is a rate for a configuration that neve
 ran. `ONE_TURN_LEFT` and `WEIGH_IN_THE_LAST_TURN` are doors for the same
 reason: the notice's cases measure where those words go, so a rewording is a
 new pool. Nothing may read these to reproduce what the loop sends;
-`investigate` is still the only way to run one.
+`Investigator.investigate` is still the only way to run one.
 
 The names of the tools are doors for whoever reads or stages a call: a recorded
 turn is found by the tool it called (`ANSWER_TOOL`, `LOGS_TOOL` and the rest), and
@@ -44,7 +45,7 @@ from investigation_agent.investigation import (
     BRIEF,
     ONE_TURN_LEFT,
     WEIGH_IN_THE_LAST_TURN,
-    investigate,
+    Investigator,
 )
 from investigation_agent.retrieval import LogFetcher, MetricsFetcher, changes_from
 from investigation_agent.tools import (
@@ -77,12 +78,12 @@ __all__ = [
     "WEIGH_IN_THE_LAST_TURN",
     "Findings",
     "InvestigationSettings",
+    "Investigator",
     "LogFetcher",
     "MetricsFetcher",
     "Reading",
     "a_budget_for",
     "changes_from",
-    "investigate",
     "investigator_tools",
     "read_tier_tools_over",
     "weigh_lead_tool"

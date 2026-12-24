@@ -6,12 +6,14 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from fractions import Fraction
+from unittest.mock import create_autospec
 
 import pytest
 from agent_runtime import (
     Bound,
     Budget,
     Conversation,
+    Conversations,
     ModelPolicy,
     ToolCall,
     ToolDefinition,
@@ -42,6 +44,7 @@ from evidence_contract import (
     as_a_change,
     the_changed_file_it_names,
 )
+from incident_events import Publisher
 from investigation_agent import (
     ANSWER_TOOL,
     BRIEF,
@@ -50,9 +53,9 @@ from investigation_agent import (
     WEIGH_IN_THE_LAST_TURN,
     Findings,
     InvestigationSettings,
+    Investigator,
     LogFetcher,
     MetricsFetcher,
-    investigate,
     investigator_tools,
 )
 from investigation_contract import (
@@ -73,6 +76,7 @@ from mitigation_contract import REVERT_FEATURE_FLAG, ActionIdentity, Attempt
 
 from tests.framework.assertions import the_cause_was_identified_as
 from tests.framework.investigating import (
+    asked_with,
     the_configured_thresholds,
     what_the_read_tier_offers_the_investigator,
 )
@@ -3727,31 +3731,19 @@ def _the_real_model_investigates_repeatedly(incident: Incident,
             return speak
 
         rounds = incident.rounds_before
-        findings = investigate(
+        findings = _an_investigator_over(incident, tallied, spend).investigate(
             incident.alert,
             new_id(),
-            fetch_metrics=_the_metrics_of(incident),
-            fetch_logs=_the_logs_of(incident),
-            fetch_change_events=_the_changes_of(incident),
-            fetch_dependencies=_the_register_for(incident),
-            fetch_what_a_deployment_changed=_what_a_deployment_changed_for(incident),
-            fetch_rollout=_the_rollout_of(incident),
-            fetch_placements=_the_placement_of(incident),
-            # Its own thread per run, for the reason it has its own budget: a
-            # lead written later is written once per investigation, not once for
-            # whichever run asked first.
-            leads=_the_thread_of(incident),
-            settings=InvestigationSettings(),
-            windows=EvidenceWindows(),
-            model=AnthropicSettings().investigation_model,
-            thresholds=the_configured_thresholds(),
-            read_tier_tools=what_the_read_tier_offers_the_investigator,
-            conversations=tallied,
-            budget=spend,
-            already_read=rounds.read if rounds is not None else None,
-            already_refuted=rounds.tried if rounds is not None else None,
-            established_onset=rounds.onset if rounds is not None else None,
-            earlier_candidates=rounds.candidates if rounds is not None else 0
+            **asked_with(
+                # Its own thread per run, for the reason it has its own budget: a
+                # lead written later is written once per investigation, not once
+                # for whichever run asked first.
+                leads=_the_thread_of(incident),
+                already_read=rounds.read if rounds is not None else [],
+                already_refuted=rounds.tried if rounds is not None else [],
+                established_onset=rounds.onset if rounds is not None else None,
+                earlier_candidates=rounds.candidates if rounds is not None else 0
+            )
         )
         # One conversation per investigation, built before anything is read.
         [tally] = tallies
@@ -3761,6 +3753,31 @@ def _the_real_model_investigates_repeatedly(incident: Incident,
 
     with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:
         return list(pool.map(investigate_once, range(RUNS_PER_CASE)))
+
+
+def _an_investigator_over(incident: Incident,
+                          conversations: Conversations,
+                          spend: Budget) -> Investigator:
+    """The Investigator a deployment runs, reading `incident`'s fixtures and held
+    to `spend`, with an account and receipts nobody reads."""
+    return Investigator(
+        settings=InvestigationSettings(),
+        windows=EvidenceWindows(),
+        model=AnthropicSettings().investigation_model,
+        thresholds=the_configured_thresholds(),
+        conversations=conversations,
+        publisher=create_autospec(Publisher, instance=True),
+        recorder=create_autospec(Recorder, instance=True),
+        read_tier_tools=what_the_read_tier_offers_the_investigator,
+        fetch_metrics=_the_metrics_of(incident),
+        fetch_logs=_the_logs_of(incident),
+        fetch_change_events=_the_changes_of(incident),
+        fetch_dependencies=_the_register_for(incident),
+        fetch_what_a_deployment_changed=_what_a_deployment_changed_for(incident),
+        fetch_rollout=_the_rollout_of(incident),
+        fetch_placements=_the_placement_of(incident),
+        budget_for=lambda dont_care_settings: spend
+    )
 
 
 def _the_real_model_answers_its_last_call(incident: Incident) -> list[LastCalled]:
@@ -3805,24 +3822,8 @@ def _the_real_model_answers_its_last_call(incident: Incident) -> list[LastCalled
 
             return speak
 
-        findings = investigate(
-            incident.alert,
-            new_id(),
-            fetch_metrics=_the_metrics_of(incident),
-            fetch_logs=_the_logs_of(incident),
-            fetch_change_events=_the_changes_of(incident),
-            fetch_dependencies=_the_register_for(incident),
-            fetch_what_a_deployment_changed=_what_a_deployment_changed_for(incident),
-            fetch_rollout=_the_rollout_of(incident),
-            fetch_placements=_the_placement_of(incident),
-            leads=_the_thread_of(incident),
-            settings=InvestigationSettings(),
-            windows=EvidenceWindows(),
-            model=AnthropicSettings().investigation_model,
-            thresholds=the_configured_thresholds(),
-            read_tier_tools=what_the_read_tier_offers_the_investigator,
-            conversations=scripted_then_live,
-            budget=spend
+        findings = _an_investigator_over(incident, scripted_then_live, spend).investigate(
+            incident.alert, new_id(), **asked_with(leads=_the_thread_of(incident))
         )
         [tally] = tallies
         # The first live turn is the one the notice was sent on; a turn that
