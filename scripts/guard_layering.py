@@ -40,8 +40,7 @@ with what clears each.
 And it holds every port to Argus's shape, which no vendor's name gives away: a
 type a port declares whose fields or enum members are two or more of the
 strings its own adapter puts on its vendor's wire is that vendor's API arriving
-under neutral names, and is said unless it is listed with why. Said and not
-refused until a run of CI has shown what it finds.
+under neutral names, and is refused unless it is listed with why.
 
 And it holds who may make an admission, which import-linter cannot say either.
 The Mitigator's write names the autonomy policy (`mitigation.autonomy`)
@@ -66,17 +65,16 @@ that installing the web process installs no agent - and import-linter cannot
 read an extra. So every module under `apps.<process>` imports only the
 workspace packages that extra, or the package's own dependencies, name.
 
-And it says, without refusing anything yet, what keeps a vendor one adapter and
-one line that chooses it. An adapter that several roots build is chosen in
-`apps.adapters`, which is no process and has no extra: what a module there
-imports, every process that reaches it must install. A root names no vendor
-itself but those whose adapter it alone builds, listed with what for. The roots
-and that place choose one vendor for each port, or a swap made in one tier alone
-would have Argus read one platform and change another - and every adapter is
-named for a vendor `VENDORS` lists, since one that is not is a vendor none of
-these rules can see. And that place is handed
-its settings, never reading them, so a root still shows every setting its
-process reads. Said and not refused until a run of CI has shown what they find.
+And it holds that a vendor is one adapter and one line that chooses it. An
+adapter that several roots build is chosen in `apps.adapters`, which is no
+process and has no extra: what a module there imports, every process that
+reaches it must install. A root names no vendor itself but those whose adapter
+it alone builds, listed with what for. The roots and that place choose one
+vendor for each port, or a swap made in one tier alone would have Argus read
+one platform and change another - and every adapter is named for a vendor
+`VENDORS` lists, since one that is not is a vendor none of these rules can see.
+And that place is handed its settings, never reading them, so a root still
+shows every setting its process reads.
 
 And it holds that only a process's root reads the environment, which is a name
 rather than an import: a connection to the database the environment names,
@@ -87,17 +85,16 @@ read for itself would read what the root that started its process cannot see,
 and a test wanting another value would have to change the environment to say
 so. Where each reader is defined is allowed, with its reason, and an allowance
 that no longer reads anything is reported. And no environment variable is
-declared by two settings classes, by the name pydantic-settings reads it under -
-a vendor's setting a module's settings declare too as much as two modules'
+declared by two settings classes, by the name pydantic-settings reads it under
+- a vendor's setting a module's settings declare too as much as two modules'
 own - since which one a deployment set is then a guess: each is declared once,
 by the package that owns it. A name it cannot work out is refused too, rather
 than guessed, since a check passing what it cannot read would pass anything.
-And it says, without refusing anything yet, each variable that the
-configuration a deployment is written from names and no settings class
-declares - `.env.example`, the compose files' `environment:` and each env file
-they load - unless it is listed with what reads it instead: pydantic-settings
-ignores a variable nobody declares, so a misspelt one is a setting silently left
-at its default. Said and not refused until a run of CI has shown what it finds.
+And it refuses each variable that the configuration a deployment is written
+from names and no settings class declares - `.env.example`, the compose files'
+`environment:` and each env file they load - unless it is listed with what
+reads it instead: pydantic-settings ignores a variable nobody declares, so a
+misspelt one is a setting silently left at its default.
 
 And it refuses each module of another package that a source file, a suite, a
 double or a script names by its path, where that is not one of the doors
@@ -118,13 +115,12 @@ alone answers it; one that catches everything and does not raise it again; and
 one that catches every failure inside a block holding a connection, where the
 refusal is still the driver's own error and an ordinary one.
 
-And it says, without refusing anything yet, what a caller can forget to hand
-over with nothing said: a parameter or a field that defaults to a function which
-does nothing, a parameter that a port gives any default, and a `functools.partial`
-made in a process's root or where its adapters are chosen, whose missing argument
-mypy says nothing of. An option may default only where something real takes its
-place when it is left out, and `LEFT_TO_THE_PORT` says what that is. Said and not
-refused until none is left.
+And it refuses what a caller can forget to hand over with nothing said: a
+parameter or a field that defaults to a function which does nothing, a
+parameter that a port gives any default, and a `functools.partial` made in a
+process's root or where its adapters are chosen, whose missing argument mypy
+says nothing of. An option may default only where something real takes its
+place when it is left out, and `LEFT_TO_THE_PORT` says what that is.
 
 And it holds the kernel to the two third parties it is written in - pydantic
 and its settings - both in what it imports and in what its configuration
@@ -2764,14 +2760,12 @@ def _what_the_processes_install() -> dict[str, set[str]]:
 
 
 def _an_adapter_is_chosen_in_one_place(graph: ImportGraph) -> None:
-    """Says what keeps a vendor from being one adapter and one line that chooses
+    """Refuses what keeps a vendor from being one adapter and one line that chooses
     it: a process reaching through `apps.adapters` past what it installs, a port
     two vendors answer, an adapter of a vendor nobody listed, a root naming a vendor
     it does not build alone, the environment read where adapters are chosen, and an
-    allowance nothing needs any more.
-
-    Reported and never refused, until a run has shown what it finds: a gate that
-    fails the build lands only once it is known to pass.
+    allowance nothing needs any more. Every one of them is said before the build
+    fails.
     """
     modules = _the_shipped_modules()
     sources = {module: path.read_text(encoding="utf-8") for module, path in modules.items()}
@@ -2793,45 +2787,50 @@ def _an_adapter_is_chosen_in_one_place(graph: ImportGraph) -> None:
 
     if passed:
         print(
-            "report only - these processes run, through the module between, a workspace package "
+            "these processes run, through the module between, a workspace package "
             "they do not install:\n"
             + "\n".join(f"  {root} -> {chosen_in} -> {package}"
                         for root, chosen_in, package in passed)
             + f"\nAdd the package to the process's extra in "
               f"{APPS_CONFIGURATION.relative_to(REPOSITORY).as_posix()}, or choose the adapter "
-              "in a module the process does not reach."
+              "in a module the process does not reach.",
+            file=sys.stderr
         )
 
     if several:
         print(
-            "report only - more than one vendor answers these ports:\n"
+            "more than one vendor answers these ports:\n"
             + "\n".join(f"  {port}: {vendor}, chosen by {module}"
                         for port, vendor, module in several)
             + "\nChoose one vendor everywhere, or say in `ANSWERED_BY_SEVERAL` in "
-              "scripts/guard_layering.py why several may answer it."
+              "scripts/guard_layering.py why several may answer it.",
+            file=sys.stderr
         )
 
     if several_stale:
         print(
-            "report only - several vendors may answer these ports, and no root chooses an "
+            "several vendors may answer these ports, and no root chooses an "
             "adapter of them:\n"
             + "\n".join(f"  {port}" for port in several_stale)
-            + "\nTake them out of `ANSWERED_BY_SEVERAL` in scripts/guard_layering.py."
+            + "\nTake them out of `ANSWERED_BY_SEVERAL` in scripts/guard_layering.py.",
+            file=sys.stderr
         )
 
     if unlisted:
         print(
-            "report only - these adapters are named for no vendor in `VENDORS`:\n"
+            "these adapters are named for no vendor in `VENDORS`:\n"
             + "\n".join(f"  {adapter}" for adapter in unlisted)
             + "\nName the module for its vendor and list the vendor there, or say in "
-              "`OF_NO_VENDOR` in scripts/guard_layering.py why there is none."
+              "`OF_NO_VENDOR` in scripts/guard_layering.py why there is none.",
+            file=sys.stderr
         )
 
     if unlisted_stale:
         print(
-            "report only - these may be adapters of no vendor, and are not, or are not there:\n"
+            "these may be adapters of no vendor, and are not, or are not there:\n"
             + "\n".join(f"  {adapter}" for adapter in unlisted_stale)
-            + "\nTake them out of `OF_NO_VENDOR` in scripts/guard_layering.py."
+            + "\nTake them out of `OF_NO_VENDOR` in scripts/guard_layering.py.",
+            file=sys.stderr
         )
 
     if named:
@@ -2842,29 +2841,35 @@ def _an_adapter_is_chosen_in_one_place(graph: ImportGraph) -> None:
                 on.append(line)
 
         print(
-            f"report only - these {len(lines)} name a vendor in a root that does not build it "
+            f"these {len(lines)} name a vendor in a root that does not build it "
             "alone:\n"
             + "\n".join(f"  {where(module)} -> {vendor}, on {', '.join(map(str, on))}"
                         for (module, vendor), on in lines.items())
             + f"\nChoose the adapter in `{WHERE_ADAPTERS_ARE_CHOSEN}` and take it from there under "
               "its port's name, or say in `BUILT_BY_ONE_ROOT` in scripts/guard_layering.py what "
-              "that root alone builds it for."
+              "that root alone builds it for.",
+            file=sys.stderr
         )
 
     if named_stale:
         print(
-            "report only - these roots may name a vendor they name no more, or are not there:\n"
+            "these roots may name a vendor they name no more, or are not there:\n"
             + "\n".join(f"  {allowance}" for allowance in named_stale)
-            + "\nTake them out of `BUILT_BY_ONE_ROOT` in scripts/guard_layering.py."
+            + "\nTake them out of `BUILT_BY_ONE_ROOT` in scripts/guard_layering.py.",
+            file=sys.stderr
         )
 
     if read:
         print(
-            "report only - these read the environment where adapters are chosen:\n"
+            "these read the environment where adapters are chosen:\n"
             + "\n".join(f"  {where(module)}:{line} -> {said}" for module, line, said in read)
             + "\nLet the root build the settings and hand them over. A class given its port's "
-              "name is renamed where it is imported (`import ... as ...`): an assignment uses it."
+              "name is renamed where it is imported (`import ... as ...`): an assignment uses it.",
+            file=sys.stderr
         )
+
+    if any((passed, several, several_stale, unlisted, unlisted_stale, named, named_stale, read)):
+        sys.exit(1)
 
 
 def the_settings_classes_in(trees: Iterable[ast.AST]) -> set[str]:
@@ -3588,9 +3593,7 @@ def _every_configured_variable_is_declared() -> None:
     and no settings class declares, unless `READ_BY_ANOTHER` says what reads it,
     each env file a compose file loads that is not in the checkout, unless
     `NOT_CHECKED_IN` says why, and each allowance nothing needs any more.
-
-    Reported and never refused, until a run has shown what it finds: a gate
-    that fails the build lands only once it is known to pass.
+    Every one of them is said before the build fails.
     """
     sources = {module: path.read_text(encoding="utf-8")
                for module, path in _the_shipped_modules().items()}
@@ -3600,28 +3603,34 @@ def _every_configured_variable_is_declared() -> None:
 
     if undeclared:
         print(
-            "report only - the configuration names these variables, and no settings class "
+            "the configuration names these variables, and no settings class "
             "declares them:\n"
             + "\n".join(f"  {path}:{line} -> {variable}" for path, line, variable in undeclared)
             + "\npydantic-settings ignores a variable nobody declares: correct the name, "
-              "or say what reads it in `READ_BY_ANOTHER` in scripts/guard_layering.py."
+              "or say what reads it in `READ_BY_ANOTHER` in scripts/guard_layering.py.",
+            file=sys.stderr
         )
 
     if missing:
         print(
-            "report only - compose files load these env files, which are not in the "
+            "compose files load these env files, which are not in the "
             "checkout:\n"
             + "\n".join(f"  {path}" for path in missing)
-            + "\nSay why in `NOT_CHECKED_IN` in scripts/guard_layering.py."
+            + "\nSay why in `NOT_CHECKED_IN` in scripts/guard_layering.py.",
+            file=sys.stderr
         )
 
     if stale:
         print(
-            "report only - these variables are named by no configuration any more, or "
+            "these variables are named by no configuration any more, or "
             "are declared by a settings class:\n"
             + "\n".join(f"  {variable}" for variable in stale)
-            + "\nTake them out of `READ_BY_ANOTHER` in scripts/guard_layering.py."
+            + "\nTake them out of `READ_BY_ANOTHER` in scripts/guard_layering.py.",
+            file=sys.stderr
         )
+
+    if undeclared or missing or stale:
+        sys.exit(1)
 
 
 def the_variables_configured(configured: Mapping[str, str]) -> list[tuple[str, int, str]]:
@@ -3676,8 +3685,9 @@ def the_stale_configured_allowances(
 def _the_configuration() -> tuple[dict[str, str], list[str]]:
     """Every configuration file of this checkout's, by its path from the root -
     the example environment, the compose files and each env file one of them
-    loads - and each env file a compose file loads that is not in the checkout
-    and not `NOT_CHECKED_IN`."""
+    loads - and each env file a compose file loads that is not in the checkout. One
+    in `NOT_CHECKED_IN` is passed over whether or not it is there, so that this
+    says the same in every checkout."""
     configured = {THE_EXAMPLE_ENVIRONMENT:
                   (REPOSITORY / THE_EXAMPLE_ENVIRONMENT).read_text(encoding="utf-8")}
     missing: set[str] = set()
@@ -3688,6 +3698,9 @@ def _the_configuration() -> tuple[dict[str, str], list[str]]:
         configured[compose.relative_to(REPOSITORY).as_posix()] = text
 
         for loaded in the_env_files_loaded_by(text):
+            if loaded in NOT_CHECKED_IN:
+                continue
+
             # Compose reads a path from the directory the project was started
             # in, which is the root for every stack here, or else from the file's.
             found = next((candidate for candidate in (REPOSITORY / loaded, compose.parent / loaded)
@@ -3696,7 +3709,7 @@ def _the_configuration() -> tuple[dict[str, str], list[str]]:
             if found is not None:
                 configured[found.resolve().relative_to(REPOSITORY).as_posix()] = \
                     found.read_text(encoding="utf-8")
-            elif loaded not in NOT_CHECKED_IN:
+            else:
                 missing.add(loaded)
 
     return configured, sorted(missing)
@@ -4268,12 +4281,10 @@ def _is_a_protocol(declared: ast.ClassDef) -> bool:
 
 
 def _nothing_needed_can_be_left_out() -> None:
-    """Says what lets a caller forget what it should hand over: a default that does
+    """Refuses what lets a caller forget what it should hand over: a default that does
     nothing, one a port gives, an allowance for a port's that nothing needs any
-    more, and a `partial` made in a root.
-
-    Reported and never refused, until every one it finds is gone: what it says is
-    what is still owed.
+    more, and a `partial` made in a root. Every one of them is said before the build
+    fails.
     """
     modules = _the_shipped_modules()
     sources = {module: path.read_text(encoding="utf-8") for module, path in modules.items()}
@@ -4288,26 +4299,33 @@ def _nothing_needed_can_be_left_out() -> None:
     unchecked = the_partials_made_in_a_root(sources)
 
     if idle:
-        print(f"report only - these {len(idle)} default to a function that does nothing:\n"
+        print(f"these {len(idle)} default to a function that does nothing:\n"
               f"{where(idle)}\n"
-              "Require it, and let the caller that means nothing say so.")
+              "Require it, and let the caller that means nothing say so.",
+              file=sys.stderr)
 
     if given:
-        print(f"report only - these {len(given)} are given a default by a port:\n"
+        print(f"these {len(given)} are given a default by a port:\n"
               f"{where(given)}\n"
               "Require it, or say in `LEFT_TO_THE_PORT` in scripts/guard_layering.py what "
-              "takes its place when it is left out.")
+              "takes its place when it is left out.",
+              file=sys.stderr)
 
     if stale:
-        print("report only - these may be given a default by a port, and are given none:\n"
+        print("these may be given a default by a port, and are given none:\n"
               + "\n".join(f"  {parameter}" for parameter in stale)
-              + "\nTake them out of `LEFT_TO_THE_PORT` in scripts/guard_layering.py.")
+              + "\nTake them out of `LEFT_TO_THE_PORT` in scripts/guard_layering.py.",
+              file=sys.stderr)
 
     if unchecked:
-        print(f"report only - these {len(unchecked)} make a `partial` in a root:\n"
+        print(f"these {len(unchecked)} make a `partial` in a root:\n"
               f"{where(unchecked)}\n"
               "Write a lambda: mypy checks the call it makes, and says nothing of an argument "
-              "a `partial` leaves out.")
+              "a `partial` leaves out.",
+              file=sys.stderr)
+
+    if idle or given or stale or unchecked:
+        sys.exit(1)
 
 
 def the_roots_reading_the_clock_late(sources: Mapping[str, str]) -> list[str]:
@@ -4365,12 +4383,11 @@ def main() -> None:
     two third parties alone, the walk reaches no unfenced store, only the walk
     admits, only the write tier writes, every root imports what its process
     installs, only a root reads the environment and every environment variable
-    is declared by one settings class alone, by a name it can work out, and nothing
-    takes a lost run for a failure - then says, without refusing anything, each
-    variable the configuration names and no settings class declares, each default or
-    `partial` that lets a caller forget what it should hand over and each adapter
-    chosen in more places than one, or chosen wrongly in that one - then checks
-    every root asks for the clock first, and runs every contract.
+    is declared by one settings class alone, by a name it can work out, nothing
+    takes a lost run for a failure, every variable the configuration names is
+    declared by a settings class, no caller can forget what it should hand over, and
+    each adapter is chosen in one place - then checks every root asks for the clock
+    first, and runs every contract.
 
     Those are checked before import-linter rather than after, because
     import-linter exits the process with its own status and anything after it
