@@ -159,11 +159,10 @@ class Answered(NamedTuple):
 def answer_worth_writing(llm: LLMClient,
                          evidence: IncidentEvidence,
                          measured: Measurements,
-                         judge: LLMClient | None = None,
+                         judge: LLMClient,
                          *,
                          grounding_for: GroundingFor = Grounding,
-                         outage_ends_it: bool = False
-                         ) -> Answered:
+                         outage_ends_it: bool) -> Answered:
     """The model's answer, whatever is still wrong with it, and why the asking
     stopped where it did not end on an answer read through.
 
@@ -179,9 +178,9 @@ def answer_worth_writing(llm: LLMClient,
     Returns the faults rather than acting on them, because the caller is the
     one writing the document that has to admit to them.
 
-    An answer the checks pass is read by `judge`, where there is one, against
-    the brief it was written from (`grounding`): a claim the record does not
-    support is sent back as a fault like any other, once. On the answer kept
+    An answer the checks pass is read by `judge` against the brief it was
+    written from (`grounding`): a claim the record does not support is sent
+    back as a fault like any other, once. On the answer kept
     a flag withholds nothing: it is a doubt, said in the log with the judge's
     reason and returned apart from the faults, for the review to leave to a
     person - nothing has measured how often the judge is right.
@@ -342,7 +341,7 @@ class _Reading(NamedTuple):
     shown: dict[str, str]
 
 
-def _the_grounding(grounding_for: GroundingFor, judge: LLMClient | None, asked: Transcript,
+def _the_grounding(grounding_for: GroundingFor, judge: LLMClient, asked: Transcript,
                    given: Given, incident_id: str) -> Flagging:
     """The grounding judge as the write-up's attempts call on it: once an
     answer the checks passed, with its flags as faults - or, on the answer

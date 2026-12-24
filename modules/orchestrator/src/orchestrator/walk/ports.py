@@ -283,8 +283,8 @@ class ProposeFix(Protocol):
 
 
 class WritePostmortem(Protocol):
-    # Positional-only: the incident is all this is called with, and the real
-    # one carries a recorder behind it that a stand-in has no use for.
+    # Positional-only: the incident is all this is called with, whatever a writer
+    # calls it.
     def __call__(self, incident_id: str, /) -> PostmortemDocument: ...
 
 

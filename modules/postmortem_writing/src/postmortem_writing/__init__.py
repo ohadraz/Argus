@@ -13,13 +13,19 @@ The executive synopsis is written from the stored document elsewhere
 (`executive_synopsis`), with the figure engine and the judge exported here for
 it.
 
-Offered here are the write-up itself (`write_postmortem_for`, and
-`write_postmortem` over evidence in hand), the port and the sources it reads
-through, its settings and policies, and the words a finished document says its
-assumptions and its review in. Beside them, for whoever measures or records them,
-the calls it makes of a model: the names a submitted answer is read by, the
-grounding judge's (`flags_on`, under `JUDGE_BRIEF`) and the one that orders the
-causal chain (`put_in_order`, asking `ordering_asked`).
+`PostmortemWriter` is built once, by the worker's root, from everything it needs:
+the record and the sources it reads, the wait for people to have been told, how
+its model and its judge are reached, where its receipts go and what it asks of the
+run it writes in. None of them is defaulted, so one the root leaves out is a type
+error at the root's own line. What it is asked with is the incident.
+
+Offered here are the write-up itself (`PostmortemWriter`, and `write_postmortem`
+over evidence in hand), the port and the sources it reads through, its settings
+and policies, and the words a finished document says its assumptions and its
+review in. Beside them, for whoever measures or records them, the calls it makes
+of a model: the names a submitted answer is read by, the grounding judge's
+(`flags_on`, under `JUDGE_BRIEF`) and the one that orders the causal chain
+(`put_in_order`, asking `ordering_asked`).
 """
 
 from __future__ import annotations
@@ -84,7 +90,7 @@ from postmortem_writing.sources import (
 )
 from postmortem_writing.summary import said_off_the_page
 from postmortem_writing.writing import write_postmortem
-from postmortem_writing.writing_up import write_postmortem_for
+from postmortem_writing.writing_up import PostmortemWriter
 
 __all__ = [
     "ANALYSIS_COMPLETE",
@@ -122,6 +128,7 @@ __all__ = [
     "IncidentHistory",
     "NotPaged",
     "PostmortemSettings",
+    "PostmortemWriter",
     "RefusalRecord",
     "ResolutionRecord",
     "Sources",
@@ -138,6 +145,5 @@ __all__ = [
     "the_pull_request_named",
     "what_became_of",
     "write_postmortem",
-    "write_postmortem_for",
     "written_in"
 ]

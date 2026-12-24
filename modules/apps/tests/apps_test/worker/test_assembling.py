@@ -25,7 +25,7 @@ from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import replace
 from typing import Any, cast
-from unittest.mock import create_autospec
+from unittest.mock import MagicMock, create_autospec
 
 import psycopg
 import pytest
@@ -41,6 +41,7 @@ from apps.worker.assembling import (
 )
 from argus_testkit import (
     Assertion,
+    Kept,
     Scenario,
     all_of,
     an_error_was_raised,
@@ -52,14 +53,16 @@ from argus_testkit import (
     the_error_mentioned,
 )
 from codefix_agent import CodeFix, explanation_judge_policy
-from core import DeclaredSettings, Holding
+from core import DeclaredSettings, Fence, Holding
+from executive_synopsis import SynopsisWriter
 from incident_memory import IncidentMemorySettings, RememberedIncident
+from incident_record import CHAT_RELAY
 from investigation_agent import Investigator
 from llm_anthropic import AnthropicProvider, context_window_of
 from mitigation import Attempts, Mitigator
 from orchestrator import Collaborators
 from postgres import Connections
-from postmortem_writing import judge_policy, postmortem_policy
+from postmortem_writing import PostmortemWriter, judge_policy, postmortem_policy
 from read_mcp_client import ReadTier
 from write_mcp_client import WriteTier
 
@@ -72,6 +75,12 @@ WHAT_THE_INVESTIGATION_NODE_ASKS = frozenset({"service", "onset", "replay"})
 SOME_SERVICE = "io-shop"
 SOME_WINDOW_START = "2026-08-29T20:00:00Z"
 SOME_WINDOW_END = "2026-08-29T22:15:00Z"
+
+# Any incident, where all a case asks of it is that it is the one asked about.
+SOME_INCIDENT_ID = "6f1c2a8e-4b1d-4c6e-9a51-0d2f3b7e8c11"
+
+# Any run this process could hold.
+SOME_FENCE = Fence(run_id="6f1c1d2e-0000-4000-8000-000000000001", epoch=3)
 
 # Where the agents' model is reached, and where the grounding judge's is - two
 # addresses, so that a binding handing one the other's provider cannot pass as
@@ -268,6 +277,66 @@ def test_the_agents_leave_their_receipts_where_the_walk_does() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("last_try", [True, False], ids=["last-try", "tries-left"])
+def test_both_writers_are_told_of_the_last_try_by_the_claim_the_process_holds(
+    *, last_try: bool
+) -> None:
+    # On a run's last try a model out of reach ends the write-up, and on any
+    # other the run. A writer that asked anywhere else would lose the write-up
+    # nobody is coming to write again, or give up one a later try would write.
+    holding = Holding()
+
+    Scenario() \
+        .given(
+            collaborators := against(_connections_that_must_not_be_opened(),
+                                     _a_read_tier_that_must_not_be_reached(),
+                                     _a_write_tier_that_must_not_be_reached(),
+                                     None,
+                                     holding,
+                                     settings=Configuration.read(as_handed),
+                                     vendors=Vendors.read(as_handed),
+                                     models=_models_that_must_not_be_asked())
+        ) \
+        .when(
+            lambda: _what_each_writer_is_told_while_holding(collaborators, holding,
+                                                            last_try=last_try)
+        ) \
+        .then(
+            the_answer_was({"the postmortem's writer": last_try,
+                            "the synopsis's writer": last_try})
+        )
+
+
+@pytest.mark.unit
+def test_the_postmortem_waits_for_the_chat_relay_before_it_reads_the_incident() -> None:
+    # The relay is a process of its own: an incident over within seconds is read
+    # before it says the first line, and written up as one nobody was told of.
+    # The next connection opened is the reading's, and is refused: what was
+    # asked by then is what was waited on.
+    asked_about: Kept[object] = Kept()
+
+    Scenario() \
+        .given(
+            collaborators := against(
+                _connections_answering_once_then_refusing(asked_about, _TheDatabaseWasReached()),
+                _a_read_tier_that_must_not_be_reached(),
+                _a_write_tier_that_must_not_be_reached(),
+                None,
+                Holding(),
+                settings=Configuration.read(as_handed),
+                vendors=Vendors.read(as_handed),
+                models=_models_that_must_not_be_asked())
+        ) \
+        .when(
+            attempting(lambda: collaborators.closing.write_postmortem(SOME_INCIDENT_ID))
+        ) \
+        .then(all_of(
+            an_error_was_raised(_TheDatabaseWasReached),
+            _the_place_asked_for_was(CHAT_RELAY, SOME_INCIDENT_ID, asked_about)
+        ))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(("record", "agent"), [
     pytest.param("investigation", "investigate", id="investigate"),
     pytest.param("fix", "propose_fix", id="propose_fix"),
@@ -277,8 +346,8 @@ def test_the_agents_leave_their_receipts_where_the_walk_does() -> None:
 def test_every_agent_is_answered_by_the_provider_the_process_chose(record: str,
                                                                    agent: str) -> None:
     # Which provider answers is chosen once, where the process starts, and no
-    # agent has a default of its own to fall back on - so an agent bound
-    # without it would not start, and one bound with the grounding judge's
+    # agent has a default of its own to fall back on - so an agent built
+    # without it would not start, and one built with the grounding judge's
     # would be answered from an address nobody configured for it.
     Scenario() \
         .given(
@@ -511,6 +580,18 @@ def _the_action_held_while(collaborators: Collaborators,
         return holding.current_action()
 
 
+def _what_each_writer_is_told_while_holding(collaborators: Collaborators,
+                                            holding: Holding,
+                                            *, last_try: bool) -> dict[str, bool]:
+    """Whether each writer takes the run the process holds for its last try."""
+    postmortem = _the_postmortem_writer_asked_by(collaborators.closing.write_postmortem)
+    synopsis = _the_synopsis_writer_asked_by(collaborators.closing.write_synopsis)
+
+    with holding.of(SOME_FENCE, last_try=last_try):
+        return {"the postmortem's writer": postmortem.last_try(),
+                "the synopsis's writer": synopsis.last_try()}
+
+
 def _the_attempts_of(collaborators: Collaborators) -> Attempts:
     """The Mitigator's attempts the walk was assembled with, as the root built
     them - the walk names only the port."""
@@ -545,6 +626,26 @@ def _the_code_fix_asked_by(asking: object) -> CodeFix:
         raise AssertionError(f"Expected a method of a CodeFix, got [{asking}].")
 
     return code_fix
+
+
+def _the_postmortem_writer_asked_by(asking: object) -> PostmortemWriter:
+    """The postmortem's writer the walk's port is a method of."""
+    writer = getattr(asking, "__self__", None)
+
+    if not isinstance(writer, PostmortemWriter):
+        raise AssertionError(f"Expected a method of a PostmortemWriter, got [{asking}].")
+
+    return writer
+
+
+def _the_synopsis_writer_asked_by(asking: object) -> SynopsisWriter:
+    """The synopsis's writer the walk's port is a method of."""
+    writer = getattr(asking, "__self__", None)
+
+    if not isinstance(writer, SynopsisWriter):
+        raise AssertionError(f"Expected a method of a SynopsisWriter, got [{asking}].")
+
+    return writer
 
 
 def _what_is_held_inside(held: AbstractContextManager[Any]) -> Any:
@@ -643,6 +744,30 @@ def _connections_that_refuse_with(refusal: Exception) -> Connections:
     return refusing
 
 
+def _connections_answering_once_then_refusing(asked_about: Kept[object],
+                                              refusal: Exception) -> Connections:
+    """A record whose every reader is where the incident's first line is, on the
+    first connection opened, keeping what each statement on it asks about - and
+    `refusal` from every connection after."""
+    dont_care_where = 1
+    cursor: MagicMock = create_autospec(psycopg.Cursor, instance=True)
+    cursor.__enter__.return_value = cursor
+    cursor.execute.side_effect = lambda dont_care_statement, asked: asked_about.take(asked[0])
+    cursor.fetchone.return_value = (dont_care_where,)
+    connection: MagicMock = create_autospec(psycopg.Connection, instance=True)
+    connection.cursor.return_value = cursor
+    still_to_open = [connection]
+
+    @contextmanager
+    def connections() -> Generator[psycopg.Connection]:
+        if not still_to_open:
+            raise refusal
+
+        yield still_to_open.pop()
+
+    return connections
+
+
 def _a_record() -> RememberedIncident:
     """What one incident tried, as a finished walk composes it."""
     dont_care_incident = "0f5c4d6e-3a1b-4c2d-8e9f-1a2b3c4d5e6f"
@@ -722,7 +847,11 @@ def _every_agent_s_recorder_is_the_walk_s() -> Assertion[Collaborators]:
             for who, recorder in {
                 "the Investigator": _the_investigator_asked_by(
                     collaborators.investigation.investigate).recorder,
-                "Code-Fix": _the_code_fix_asked_by(collaborators.fix.propose_fix).recorder
+                "Code-Fix": _the_code_fix_asked_by(collaborators.fix.propose_fix).recorder,
+                "the postmortem's writer": _the_postmortem_writer_asked_by(
+                    collaborators.closing.write_postmortem).recorder,
+                "the synopsis's writer": _the_synopsis_writer_asked_by(
+                    collaborators.closing.write_synopsis).recorder
             }.items()
             if recorder is not walks_recorder
         }
@@ -731,6 +860,22 @@ def _every_agent_s_recorder_is_the_walk_s() -> Assertion[Collaborators]:
             raise AssertionError(
                 f"Expected every agent to leave its receipts with the walk's own recorder "
                 f"[{walks_recorder}], and these leave them elsewhere: {elsewhere}.")
+
+        return True
+
+    return assertion
+
+
+def _the_place_asked_for_was(reader: str, incident_id: str,
+                             asked_about: Kept[object]) -> Assertion[object]:
+    """That `reader`'s place was asked for, and where the incident's first line
+    is, whichever was asked first."""
+    def assertion(_: object) -> bool:
+        if set(asked_about.taken) != {reader, incident_id}:
+            raise AssertionError(
+                f"Expected the place of [{reader}] asked for beside the first line of the "
+                f"incident [{incident_id}] before the incident was read, and what was asked "
+                f"about was {asked_about.taken}.")
 
         return True
 
@@ -753,15 +898,15 @@ def _reading_the_deploy_history_needs_only(
 
 
 def _the_postmortem_is_asked_under(expected: ModelPolicy) -> Assertion[Collaborators]:
-    """The policy the postmortem's model is built with, read off the binding.
+    """The policy the postmortem's model is built with, read off the writer.
 
-    Off the binding because that is the only place it can be seen: the client
+    Off the writer because that is the only place it can be seen: the client
     is built per incident, inside the walk, and a model asked without its brief
     answers in the same shape as one asked with it.
     """
     def assertion(collaborators: Collaborators) -> bool:
-        write_postmortem = collaborators.closing.write_postmortem
-        client_for = getattr(write_postmortem, "keywords", {}).get("client_for")
+        client_for = _the_postmortem_writer_asked_by(
+            collaborators.closing.write_postmortem).client_for
         policy = getattr(client_for, "keywords", {}).get("policy")
 
         if policy != expected:
@@ -799,11 +944,16 @@ def _a_provider_that_must_not_be_asked(whose: str) -> ModelProvider:
 def _read_by_the_grounding_judge_under(record: str, writer: str, policy: ModelPolicy,
                                        provider: ModelProvider) -> Assertion[Collaborators]:
     """The policy and the provider the grounding judge of `writer`, a field of
-    `record`, is built with, read off the binding - where alone they can be
+    `record`, is built with, read off the writer - where alone they can be
     seen, as the postmortem's own model's are."""
+    the_writer_of: dict[str, Callable[[object], PostmortemWriter | SynopsisWriter]] = {
+        "write_postmortem": _the_postmortem_writer_asked_by,
+        "write_synopsis": _the_synopsis_writer_asked_by
+    }
+
     def assertion(collaborators: Collaborators) -> bool:
-        binding = getattr(getattr(collaborators, record), writer)
-        judge_for = getattr(binding, "keywords", {}).get("judge_for")
+        asking = getattr(getattr(collaborators, record), writer)
+        judge_for = the_writer_of[writer](asking).judge_for
         bound = getattr(judge_for, "keywords", {})
         reached = next(iter(getattr(judge_for, "args", ())), None)
 
@@ -821,8 +971,8 @@ def _the_explanation_judged_under(policy: ModelPolicy,
                                   provider: ModelProvider) -> Assertion[Collaborators]:
     """The policy and the provider Code-Fix's explanation judge is built with,
     read off the object it was built into - where alone they can be seen, as
-    the grounding judge's are off its binding: the judge is built per incident,
-    inside the walk, over the conversations its provider answers."""
+    the grounding judge's are off the writer it reads: the judge is built per
+    incident, inside the walk, over the conversations its provider answers."""
     def assertion(collaborators: Collaborators) -> bool:
         judge = _the_code_fix_asked_by(collaborators.fix.propose_fix).judge
         bound = getattr(judge, "keywords", {})
@@ -845,19 +995,25 @@ def _answered_by(record: str, agent: str,
     """The provider the model of `agent`, a field of `record`, is built over,
     read off what the agent was given it with.
 
-    The two agents with a loop are objects built with a factory of
-    conversations, whose client comes from a factory bound to the provider; the
-    two writers are bound to the client factory itself.
+    The two agents with a loop are built with a factory of conversations, whose
+    client comes from a factory bound to the provider; the two writers with that
+    client factory itself.
     """
-    built_with_conversations: dict[str, Callable[[object], CodeFix | Investigator]] = {
-        "investigation": _the_investigator_asked_by, "fix": _the_code_fix_asked_by
+    def the_one_bound_to(conversations: object) -> object:
+        return getattr(conversations, "keywords", {}).get("client_for")
+
+    the_client_factory_of: dict[str, Callable[[object], object]] = {
+        "investigate": lambda asking: the_one_bound_to(
+            _the_investigator_asked_by(asking).conversations),
+        "propose_fix": lambda asking: the_one_bound_to(
+            _the_code_fix_asked_by(asking).conversations),
+        "write_postmortem": lambda asking: _the_postmortem_writer_asked_by(asking).client_for,
+        "write_synopsis": lambda asking: _the_synopsis_writer_asked_by(asking).client_for
     }
 
     def assertion(collaborators: Collaborators) -> bool:
         asking = getattr(getattr(collaborators, record), agent)
-        the_agent_of = built_with_conversations.get(record)
-        bound = the_agent_of(asking).conversations if the_agent_of is not None else asking
-        client_for = getattr(bound, "keywords", {}).get("client_for")
+        client_for = the_client_factory_of[agent](asking)
         reached = next(iter(getattr(client_for, "args", ())), None)
 
         if reached is not provider:

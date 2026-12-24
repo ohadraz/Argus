@@ -17,9 +17,17 @@ import logging
 from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, TypedDict, Unpack
 
-from agent_runtime import FlaggedClaim, LLMClient, ToolCall, ToolDefinition, Transcript, Turn
+from agent_runtime import (
+    FLAGS_FIELD,
+    FlaggedClaim,
+    LLMClient,
+    ToolCall,
+    ToolDefinition,
+    Transcript,
+    Turn,
+)
 from anomaly import AnomalyThresholds
 from argus_testkit import Kept
 from conversation_contract import Meaning, ThreadMessage, Weighing
@@ -570,18 +578,44 @@ def some_sources(revenue: Revenue | None = None,
     )
 
 
+class AskedWith(TypedDict):
+    """What an answer is asked for with, beside the incident and the model that
+    writes it."""
+
+    judge: LLMClient
+    outage_ends_it: bool
+
+
+class AskedInstead(TypedDict, total=False):
+    """Any of `AskedWith`, named by a case that asks with it instead."""
+
+    judge: LLMClient
+    outage_ends_it: bool
+
+
+def asked_as_usual(**instead: Unpack[AskedInstead]) -> AskedWith:
+    """What an answer is asked for with, as a case about something else needs
+    it: a judge that flags nothing, on a run with tries left. A case names what
+    it asks with instead."""
+    built = AskedWith(judge=a_judge_flagging_nothing(), outage_ends_it=False)
+    built.update(instead)
+
+    return built
+
+
 def a_postmortem_written_with(evidence: IncidentEvidence,
                               llm: LLMClient,
                               sources: Sources | None = None) -> PostmortemDocument:
     """The agent driven through its front door, with nothing faked but its
-    sources and the model.
+    sources, the model and the judge, which flags nothing.
 
     Every collaborator inside stays real, which is what makes a test using this
     a component test rather than a unit one.
     """
     return write_postmortem(evidence,
                             sources if sources is not None else some_sources(),
-                            llm)
+                            llm,
+                            **asked_as_usual())
 
 
 def revenue_that_was(per_hour: Mapping[str, float],
@@ -1141,6 +1175,20 @@ def a_model_submitting_two_answers_at_once(real: dict[str, Any],
     return Twice()
 
 
+def a_judge_flagging_nothing() -> LLMClient:
+    """A grounding judge that answers, however often it is asked, and flags
+    nothing."""
+    class FlaggingNothing:
+        def converse(self,
+                     transcript: Transcript,
+                     tools: list[ToolDefinition],
+                     max_tokens: int | None = None, *,
+                     within: float | None = None) -> Turn:
+            return a_submission_of({FLAGS_FIELD: []}, tools[0].name)
+
+    return FlaggingNothing()
+
+
 def a_submission_of(arguments: dict[str, Any], tool_name: str) -> Turn:
     return Turn(
         text="",
@@ -1157,7 +1205,7 @@ def _prose(text: str) -> Turn:
 class Built(NamedTuple):
     """What a grounding was built with."""
 
-    judge: LLMClient | None
+    judge: LLMClient
     record: str
     rows: frozenset[str]
     scope: Sequence[str]
@@ -1181,7 +1229,7 @@ class AGrounding:
         self.judged: Kept[dict[str, str]] = Kept()
         self.doubted: Kept[dict[str, str]] = Kept()
 
-    def __call__(self, judge: LLMClient | None, record: str, rows: frozenset[str],
+    def __call__(self, judge: LLMClient, record: str, rows: frozenset[str],
                  scope: Sequence[str], incident_id: str, *, logger: logging.Logger,
                  logged_as: str) -> Flagging:
         self.built.take(Built(judge, record, rows, scope, incident_id, logger.name, logged_as))

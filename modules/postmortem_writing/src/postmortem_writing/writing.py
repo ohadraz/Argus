@@ -101,10 +101,9 @@ class Ask(Protocol):
                  llm: LLMClient,
                  evidence: IncidentEvidence,
                  measured: Measurements,
-                 judge: LLMClient | None = None,
+                 judge: LLMClient,
                  *,
-                 outage_ends_it: bool = False
-                 ) -> Answered: ...
+                 outage_ends_it: bool) -> Answered: ...
 
 
 class Disclose(Protocol):
@@ -121,17 +120,17 @@ class Review(Protocol):
                  faults: list[str],
                  *,
                  reaches_a_cause: bool,
-                 rests_on_an_unrun_reading: bool | None = None,
-                 stopped: AskingStopped | None = None,
-                 doubts: Sequence[FlaggedClaim] = ()) -> list[ReviewCriterion]: ...
+                 rests_on_an_unrun_reading: bool | None,
+                 stopped: AskingStopped | None,
+                 doubts: Sequence[FlaggedClaim]) -> list[ReviewCriterion]: ...
 
 
 def write_postmortem(evidence: IncidentEvidence,
                      sources: Sources,
                      llm: LLMClient,
                      *,
-                     judge: LLMClient | None = None,
-                     outage_ends_it: bool = False,
+                     judge: LLMClient,
+                     outage_ends_it: bool,
                      measure: Measure = measure,
                      ask: Ask = answer_worth_writing,
                      disclose: Disclose = assumptions_of,
@@ -144,9 +143,9 @@ def write_postmortem(evidence: IncidentEvidence,
     the page cannot see. The sections code writes from the record are not: each
     is a value computed from the evidence, and placing it is all this does.
 
-    `judge` is the grounding judge the answer is read by (`grounding`), where
-    there is one. `outage_ends_it` is whether a model that cannot be reached
-    ends the asking, as on a run's last try, rather than the run.
+    `judge` is the grounding judge the answer is read by (`grounding`).
+    `outage_ends_it` is whether a model that cannot be reached ends the asking,
+    as on a run's last try, rather than the run.
     """
     measured = measure(evidence, sources)
     answer, faults, stopped, doubts = ask(llm, evidence, measured, judge=judge,

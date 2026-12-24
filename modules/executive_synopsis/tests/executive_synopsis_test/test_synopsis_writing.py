@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Unpack
 
 import pytest
 from agent_runtime import LLMClient
@@ -27,7 +27,11 @@ from postmortem_contract import (
 )
 from postmortem_writing import SHARED_PAGE_ASSUMPTION_LABEL
 
-from executive_synopsis_test.framework.builders import a_model_answering_in_turn
+from executive_synopsis_test.framework.builders import (
+    AskedInstead,
+    a_model_answering_in_turn,
+    asked_as_usual,
+)
 
 SOME_SERVICE = "io-shop"
 SOME_INCIDENT_ID = "6f1c2a8e-4b1d-4c6e-9a51-0d2f3b7e8c11"
@@ -250,18 +254,20 @@ def test_a_response_shared_with_other_incidents_is_said_in_the_postmortem_s_word
 
 def _the_synopsis_of(postmortem: PostmortemDocument,
                      overview_of: Overviewing | None = None,
-                     judge: LLMClient | None = None,
-                     *, outage_ends_it: bool = False) -> ExecutiveSynopsisDocument:
-    """The synopsis of `postmortem`, the two seniors' response priced."""
+                     **instead: Unpack[AskedInstead]) -> ExecutiveSynopsisDocument:
+    """The synopsis of `postmortem`, the two seniors' response priced. Its judge
+    is one nothing here may call, unless a case names another."""
+    asked = asked_as_usual(judge=_dont_care_llm())
+    asked.update(instead)
+
     return write_executive_synopsis(
         postmortem, incident_id=SOME_INCIDENT_ID, service=SOME_SERVICE, cost=THEIR_COST,
         figures=SOME_FIGURES, said=SOME_FIGURES_SAID, resolution=SOME_RESOLUTION,
         document=SOME_DOCUMENT, labels=SOME_LABELS,
         llm=_dont_care_llm(),
-        judge=judge if judge is not None else _dont_care_llm(),
-        outage_ends_it=outage_ends_it,
         overview_of=(overview_of if overview_of is not None
-                     else _an_overview_of(Overview(text=SOME_OVERVIEW))))
+                     else _an_overview_of(Overview(text=SOME_OVERVIEW))),
+        **asked)
 
 
 def _a_postmortem_of_two_seniors() -> PostmortemDocument:
@@ -298,11 +304,11 @@ def _an_overview_of(overview: Overview,
                     paging: Paging,
                     disproven: bool,
                     resolution: Sequence[str],
-                    judge: LLMClient | None,
+                    judge: LLMClient,
                     document: str,
                     labels: frozenset[str],
                     incident_id: str,
-                    outage_ends_it: bool = False) -> Overview:
+                    outage_ends_it: bool) -> Overview:
         if asked_into is not None:
             asked_into.take({"service": service, "symptom": symptom, "cause": cause,
                              "figures": figures, "said": said, "paging": paging,

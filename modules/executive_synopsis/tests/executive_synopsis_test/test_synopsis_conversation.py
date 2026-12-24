@@ -8,6 +8,7 @@ there is nothing to keep but the reason.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import Unpack
 
 import pytest
 from agent_runtime import (
@@ -38,8 +39,10 @@ from postmortem_writing import Grounding, GroundingFor
 from executive_synopsis_test.framework.assertions import built_with
 from executive_synopsis_test.framework.builders import (
     AGrounding,
+    AskedInstead,
     a_grounding_flagging,
     a_model_answering_in_turn,
+    asked_as_usual,
 )
 
 SOME_MINUTES = 7
@@ -372,16 +375,15 @@ def test_a_request_the_api_rejects_gives_the_overview_up_in_the_api_s_words() ->
 
 def _the_overview_from(llm: LLMClient,
                        said: Mapping[str, str] = SOME_FIGURES_SAID,
-                       judge: LLMClient | None = None,
                        grounding_for: GroundingFor = Grounding,
-                       *, outage_ends_it: bool = False) -> Overview:
+                       **instead: Unpack[AskedInstead]) -> Overview:
     return the_overview(llm, service="io-shop", symptom="Checkout failed",
                         cause="A flag change turned off the path checkout relies on.",
                         figures=SOME_FIGURES, said=said, paging=Paging.ANSWERED,
-                        disproven=False, resolution=DONT_CARE_RESOLUTION, judge=judge,
+                        disproven=False, resolution=DONT_CARE_RESOLUTION,
                         document=SOME_DOCUMENT, labels=SOME_LABELS,
                         incident_id=SOME_INCIDENT_ID, grounding_for=grounding_for,
-                        outage_ends_it=outage_ends_it)
+                        **asked_as_usual(**instead))
 
 
 def _a_model_failing_with(failure: Exception) -> LLMClient:

@@ -39,7 +39,7 @@ from core.vector_store import VectorSearch
 from embedding_fastembed import an_embedder
 from evidence_contract import EvidenceWindows
 from exchange_rate_source.frankfurter import FrankfurterSettings, rates_published_for
-from executive_synopsis import synopsis_policy, write_synopsis_for
+from executive_synopsis import SynopsisWriter, synopsis_policy
 from incident_events import Publisher
 from incident_memory import IncidentMemorySettings, RememberedIncident, recalling_from
 from incident_record import (
@@ -94,10 +94,10 @@ from pay_band_source.bamboohr_settings import BambooHrSettings
 from postgres import Connections
 from postmortem_writing import (
     PostmortemSettings,
+    PostmortemWriter,
     Sources,
     judge_policy,
     postmortem_policy,
-    write_postmortem_for,
 )
 from read_mcp_client import ReadTier
 from revenue_source.stripe_adapter import charges_between
@@ -595,58 +595,59 @@ def _the_closing(connections: Connections,
                       models.grounding_judge,
                       policy=judge_policy(vendors.model_settings.judge_model,
                                           settings.postmortem.judge_effort))
+    postmortem_writer = PostmortemWriter(
+        history=history,
+        sources=sources,
+        # The postmortem's own model and effort, handed over here because this
+        # is where an agent is assembled. It is the cheapest of the three to
+        # serve and the clearest candidate for a lower effort: one piece of
+        # prose, every figure already measured, and no tools to explore with.
+        # The brief is the agent's, and arrives inside the policy it hands out.
+        client_for=partial(
+            build_llm_client,
+            models.agents,
+            policy=postmortem_policy(vendors.model_settings.postmortem_model,
+                                     settings.postmortem.postmortem_effort)
+        ),
+        judge_for=judging,
+        recorder=recorder,
+        # Asked of the claim held, as `acting_for` is: on a run's last try a
+        # model that cannot be reached ends the write-up rather than the run,
+        # which no later try would write up.
+        last_try=holding.on_its_last_try,
+        # The relay is a process of its own: an incident over within seconds is
+        # read before it says the first line, unless this waits.
+        told_first=waiting_to_have_told(
+            partial(has_passed, connections, CHAT_RELAY),
+            settings.postmortem.postmortem_waits_for_the_relay_seconds
+        )
+    )
+    # The postmortem's model and effort - one short paragraph, every figure
+    # already worded - under no brief of the postmortem's.
+    synopsis_writer = SynopsisWriter(
+        incidents=history,
+        money=sources.money,
+        client_for=partial(
+            build_llm_client,
+            models.agents,
+            policy=synopsis_policy(vendors.model_settings.postmortem_model,
+                                   settings.postmortem.postmortem_effort)
+        ),
+        judge_for=judging,
+        address_of=partial(_the_page_of, settings.address.argus_base_url),
+        recorder=recorder,
+        # As the postmortem's: on a run's last try only.
+        last_try=holding.on_its_last_try
+    )
 
     return ClosingPorts(
         actions_taken=records.actions_taken,
         # Filed whether or not this deployment searches memory: the store is a
         # view of the rows, and memory switched on later delivers them all.
         remember_incident=records.memory,
-        write_postmortem=partial(
-            write_postmortem_for,
-            history=history,
-            sources=sources,
-            # The postmortem's own model and effort, bound here because
-            # this is where an agent is assembled. It is the cheapest of
-            # the three to serve and the clearest candidate for a lower
-            # effort: one piece of prose, every figure already measured,
-            # and no tools to explore with. The brief is the agent's, and
-            # arrives inside the policy it hands out.
-            client_for=partial(
-                build_llm_client,
-                models.agents,
-                policy=postmortem_policy(vendors.model_settings.postmortem_model,
-                                         settings.postmortem.postmortem_effort)
-            ),
-            judge_for=judging,
-            recorder=recorder,
-            # Asked of the claim held, as `acting_for` is: on a run's last try
-            # a model that cannot be reached ends the write-up rather than the
-            # run, which no later try would write up.
-            last_try=holding.on_its_last_try,
-            # The relay is a process of its own: an incident over within
-            # seconds is read before it says the first line, unless this waits.
-            told_first=waiting_to_have_told(
-                partial(has_passed, connections, CHAT_RELAY),
-                settings.postmortem.postmortem_waits_for_the_relay_seconds
-            )),
+        write_postmortem=postmortem_writer.write,
         record_postmortem=records.postmortem,
-        # The postmortem's model and effort - one short paragraph, every figure
-        # already worded - under no brief of the postmortem's.
-        write_synopsis=partial(
-            write_synopsis_for,
-            incidents=history,
-            money=sources.money,
-            client_for=partial(
-                build_llm_client,
-                models.agents,
-                policy=synopsis_policy(vendors.model_settings.postmortem_model,
-                                       settings.postmortem.postmortem_effort)
-            ),
-            judge_for=judging,
-            address_of=partial(_the_page_of, settings.address.argus_base_url),
-            recorder=recorder,
-            # As the postmortem's: on a run's last try only.
-            last_try=holding.on_its_last_try),
+        write_synopsis=synopsis_writer.write,
         record_synopsis=records.synopsis
     )
 

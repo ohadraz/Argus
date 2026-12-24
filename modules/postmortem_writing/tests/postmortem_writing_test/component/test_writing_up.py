@@ -14,25 +14,20 @@ reaching the document are the evidence of.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from datetime import datetime, timedelta
 from decimal import Decimal
+from typing import TypedDict, Unpack
 from unittest.mock import MagicMock, call, create_autospec
 
 import pytest
-from agent_runtime import (
-    FLAGS_FIELD,
-    LLMClient,
-    ModelUnavailable,
-    ToolDefinition,
-    Transcript,
-    Turn,
-)
+from agent_runtime import LLMClient, ModelUnavailable, ToolDefinition, Transcript, Turn
 from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
 from core import to_iso
-from core.replay import CallType, Replay, ReplayEntry
+from core.replay import CallType, Recorder, Replay, ReplayEntry
 from incident_events import OnsetDetected
 from postmortem_contract import IncidentSnapshot, PostmortemDocument
-from postmortem_writing import IncidentHistory, write_postmortem_for
+from postmortem_writing import IncidentHistory, PostmortemWriter, Sources
 
 from postmortem_writing_test.framework.assertions import (
     reports_no_root_cause,
@@ -43,8 +38,8 @@ from postmortem_writing_test.framework.builders import (
     DONT_CARE_INCIDENT_ID,
     ENDED_AT,
     STARTED_AT,
+    a_judge_flagging_nothing,
     a_model_answering,
-    a_submission_of,
     an_ended_incident,
     some_sources,
 )
@@ -63,6 +58,10 @@ TOKENS_FIELD = "tokens"
 # What a write-up blames and which model answered, where nothing reads them.
 DONT_CARE_ROOT_CAUSE = "dont care"
 DONT_CARE_MODEL = "kuki-model"
+
+# Whose client files a call.
+THE_WRITER_S_CLIENT = "the writer's client"
+THE_JUDGE_S_CLIENT = "the judge's client"
 
 
 @pytest.mark.component
@@ -86,13 +85,11 @@ def test_a_postmortem_is_written_from_the_sources_it_was_handed() -> None:
             ]))
         ) \
         .when(
-            lambda: write_postmortem_for(
-                SOME_INCIDENT_ID,
+            lambda: _a_postmortem_writer(
                 history=a_history,
                 sources=some_sources(revenue=_a_revenue_source_noting(windows_asked_about)),
-                client_for=_a_model_submitting(some_root_cause, clients_asked_for),
-                judge_for=_a_judge_flagging_nothing()
-            )
+                client_for=_a_model_submitting(some_root_cause, clients_asked_for)
+            ).write(SOME_INCIDENT_ID)
         ) \
         .then(all_of(
             reports_root_cause(some_root_cause),
@@ -111,14 +108,11 @@ def test_a_postmortem_on_a_run_s_last_try_is_written_with_its_model_out_of_reach
             a_history := _a_history_of(an_ended_incident())
         ) \
         .when(
-            lambda: write_postmortem_for(
-                SOME_INCIDENT_ID,
+            lambda: _a_postmortem_writer(
                 history=a_history,
-                sources=some_sources(),
                 client_for=_a_model_out_of_reach(),
-                judge_for=_a_judge_flagging_nothing(),
                 last_try=lambda: True
-            )
+            ).write(SOME_INCIDENT_ID)
         ) \
         .then(
             reports_no_root_cause()
@@ -134,14 +128,11 @@ def test_a_postmortem_with_tries_left_leaves_its_model_out_of_reach_to_the_run()
             a_history := _a_history_of(an_ended_incident())
         ) \
         .when(
-            attempting(lambda: write_postmortem_for(
-                SOME_INCIDENT_ID,
+            attempting(lambda: _a_postmortem_writer(
                 history=a_history,
-                sources=some_sources(),
                 client_for=_a_model_out_of_reach(),
-                judge_for=_a_judge_flagging_nothing(),
                 last_try=lambda: False
-            ))
+            ).write(SOME_INCIDENT_ID))
         ) \
         .then(
             an_error_was_raised(ModelUnavailable)
@@ -163,17 +154,37 @@ def test_a_postmortem_counts_the_tokens_its_own_writing_spent() -> None:
             a_history := _a_history_of(an_ended_incident(), counting=filed)
         ) \
         .when(
-            lambda: write_postmortem_for(
-                SOME_INCIDENT_ID,
+            lambda: _a_postmortem_writer(
                 history=a_history,
-                sources=some_sources(),
                 client_for=_a_model_spending(some_tokens_a_call),
-                judge_for=_a_judge_flagging_nothing(),
                 recorder=filed.append
-            )
+            ).write(SOME_INCIDENT_ID)
         ) \
         .then(
             reports_tokens_spent(some_tokens_spent_before_it + some_tokens_a_call)
+        )
+
+
+@pytest.mark.component
+def test_the_writer_and_the_judge_each_file_their_calls_under_the_incident() -> None:
+    # The judge's calls are what the write-up cost as much as the writer's are:
+    # filed anywhere else, they are left out of the tokens the document counts.
+    filed: list[ReplayEntry] = []
+
+    Scenario() \
+        .given(
+            a_history := _a_history_of(an_ended_incident())
+        ) \
+        .when(
+            lambda: _a_postmortem_writer(
+                history=a_history,
+                client_for=_a_client_filing_as(THE_WRITER_S_CLIENT, a_model_answering()),
+                judge_for=_a_client_filing_as(THE_JUDGE_S_CLIENT, a_judge_flagging_nothing()),
+                recorder=filed.append
+            ).write(SOME_INCIDENT_ID)
+        ) \
+        .then(
+            _filed_under(SOME_INCIDENT_ID, filed, [THE_WRITER_S_CLIENT, THE_JUDGE_S_CLIENT])
         )
 
 
@@ -185,13 +196,7 @@ def test_a_postmortem_reads_its_incident_once_from_the_history_it_was_handed() -
             a_history := _a_history_of(an_ended_incident())
         ) \
         .when(
-            lambda: write_postmortem_for(
-                SOME_INCIDENT_ID,
-                history=a_history,
-                sources=some_sources(),
-                client_for=_a_model_submitting(DONT_CARE_ROOT_CAUSE, []),
-                judge_for=_a_judge_flagging_nothing()
-            )
+            lambda: _a_postmortem_writer(history=a_history).write(SOME_INCIDENT_ID)
         ) \
         .then(
             _it_was_read_whole_once(a_history, SOME_INCIDENT_ID)
@@ -210,19 +215,47 @@ def test_a_postmortem_waits_for_people_to_have_been_told_before_it_reads() -> No
             a_history := _a_history_of(an_ended_incident(), noting_into=happened)
         ) \
         .when(
-            lambda: write_postmortem_for(
-                SOME_INCIDENT_ID,
+            lambda: _a_postmortem_writer(
                 history=a_history,
-                sources=some_sources(),
-                client_for=_a_model_submitting(DONT_CARE_ROOT_CAUSE, []),
-                judge_for=_a_judge_flagging_nothing(),
                 told_first=lambda waited_for: happened.append(f"{TOLD} {waited_for}")
-            )
+            ).write(SOME_INCIDENT_ID)
         ) \
         .then(
             _it_happened_in_order(happened, [f"{TOLD} {SOME_INCIDENT_ID}",
                                              f"{READ} {SOME_INCIDENT_ID}"])
         )
+
+
+class _Ports(TypedDict, total=False):
+    """Any of what a `PostmortemWriter` is built from, named by a case that
+    means it."""
+
+    history: IncidentHistory
+    sources: Sources
+    client_for: Callable[[Replay], LLMClient]
+    judge_for: Callable[[Replay], LLMClient]
+    recorder: Recorder
+    last_try: Callable[[], bool]
+    told_first: Callable[[str], None]
+
+
+def _a_postmortem_writer(**instead: Unpack[_Ports]) -> PostmortemWriter:
+    """A writer of an ended incident, on a run with tries left, whose sources
+    all answer, whose model answers with what nobody reads, whose judge flags
+    nothing, whose receipts nobody reads and who waits for nobody to be told -
+    but for what a case names. Built afresh at each call, so no case hears
+    another's."""
+    built = PostmortemWriter(
+        history=_a_history_of(an_ended_incident()),
+        sources=some_sources(),
+        client_for=_a_model_submitting(DONT_CARE_ROOT_CAUSE, []),
+        judge_for=lambda dont_care_replay: a_judge_flagging_nothing(),
+        recorder=create_autospec(Recorder, instance=True),
+        last_try=lambda: False,
+        told_first=lambda dont_care_incident_id: None
+    )
+
+    return replace(built, **instead)
 
 
 def _a_history_of(incident: IncidentSnapshot,
@@ -316,18 +349,15 @@ def _a_model_spending(tokens: int) -> Callable[[Replay], LLMClient]:
     return client_for
 
 
-def _a_judge_flagging_nothing() -> Callable[[Replay], LLMClient]:
-    """The factory the grounding judge is asked for by, handing back one that
-    flags nothing."""
-    class FlaggingNothing:
-        def converse(self,
-                     transcript: Transcript,
-                     tools: list[ToolDefinition],
-                     max_tokens: int | None = None, *,
-                     within: float | None = None) -> Turn:
-            return a_submission_of({FLAGS_FIELD: []}, tools[0].name)
+def _a_client_filing_as(target: str, client: LLMClient) -> Callable[[Replay], LLMClient]:
+    """A factory answering with `client`, which files one call as `target`
+    through the replay it is built on, as a real client files each of its own."""
+    def client_for(replay: Replay) -> LLMClient:
+        replay.record(call_type=CallType.LLM, target=target, request={}, response={})
 
-    return lambda dont_care_replay: FlaggingNothing()
+        return client
+
+    return client_for
 
 
 def _a_model_call_spending(tokens: int) -> ReplayEntry:
@@ -377,6 +407,21 @@ def _one_client_was_asked_for(
             raise AssertionError(
                 f"Expected exactly one client to be asked for, "
                 f"[{len(clients_asked_for)}] were.")
+
+        return True
+
+    return assertion
+
+
+def _filed_under(incident_id: str,
+                 filed: list[ReplayEntry],
+                 expected: list[str]) -> Assertion[object]:
+    def assertion(_document: object) -> bool:
+        got = [(entry.incident_id, entry.target) for entry in filed]
+        wanted = [(incident_id, target) for target in expected]
+
+        if got != wanted:
+            raise AssertionError(f"Expected calls filed as {wanted}, got {got}")
 
         return True
 

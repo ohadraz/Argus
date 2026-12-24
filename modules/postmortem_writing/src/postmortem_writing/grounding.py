@@ -214,7 +214,7 @@ class GroundingFor(Protocol):
     from what does not change between its attempts."""
 
     def __call__(self,
-                 judge: LLMClient | None,
+                 judge: LLMClient,
                  record: str,
                  rows: frozenset[str],
                  scope: Sequence[str],
@@ -227,8 +227,7 @@ class GroundingFor(Protocol):
 class Grounding:
     """The grounding judge as a write-up's attempts call on it: its flags on an
     answer, to send back - or, on the answer kept, its doubts, said in the
-    writer's log and handed back for the review. Nothing where there is no
-    judge.
+    writer's log and handed back for the review.
 
     Built once per write-up with what does not change between its attempts:
     the record the answer is judged against, the rows a flag may cite, what is
@@ -237,7 +236,7 @@ class Grounding:
     """
 
     def __init__(self,
-                 judge: LLMClient | None,
+                 judge: LLMClient,
                  record: str,
                  rows: frozenset[str],
                  scope: Sequence[str],
@@ -254,9 +253,7 @@ class Grounding:
         self._logged_as = logged_as
 
     def flags_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim]:
-        """The judge's flags on `answer`, or none where there is no judge."""
-        if self._judge is None:
-            return []
+        """The judge's flags on `answer`."""
         return flags_on(self._judge, record=self._record, answer=answer, rows=self._rows,
                         scope=self._scope)
 

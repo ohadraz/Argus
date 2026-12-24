@@ -121,6 +121,7 @@ from postmortem_writing_test.framework.builders import (
     an_answer,
     an_engagement_of,
     an_evidence_bundle,
+    asked_as_usual,
     some_sources,
 )
 
@@ -202,7 +203,8 @@ def test_the_prose_the_model_wrote_is_what_the_document_says() -> None:
                                      _dont_care_llm(),
                                      measure=_measuring_that_returns(a_measurement),
                                      ask=a_model_that_answered,
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -233,7 +235,8 @@ def test_the_symptom_the_model_named_is_the_document_s() -> None:
                                      measure=_measuring_that_returns(
                                          a_measured_incident()),
                                      ask=a_model_that_answered,
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _reports_symptom(some_symptom)
@@ -258,7 +261,8 @@ def test_a_field_the_answer_never_carried_is_absent_rather_than_empty() -> None:
                                      measure=_measuring_that_returns(
                                          a_measured_incident()),
                                      ask=an_answer_carrying_nothing,
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -297,7 +301,8 @@ def test_the_figures_measured_are_the_figures_published() -> None:
                 _dont_care_llm(),
                 measure=_measuring_that_returns(a_fully_measured_incident),
                 ask=_asking_that_answers(a_submitted_answer()),
-                disclose=_disclosing_that_returns([]))
+                disclose=_disclosing_that_returns([]),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -332,7 +337,8 @@ def test_the_response_is_kept_by_title_as_well() -> None:
                 _dont_care_llm(),
                 measure=_measuring_that_returns(an_incident_two_titles_responded_to),
                 ask=_asking_that_answers(a_submitted_answer()),
-                disclose=_disclosing_that_returns([]))
+                disclose=_disclosing_that_returns([]),
+                **asked_as_usual())
         ) \
         .then(
             _publishes("the minutes by title", lambda document: document.minutes_by_title, [
@@ -358,7 +364,8 @@ def test_a_response_nobody_measured_or_nobody_was_paged_for_keeps_no_title(
                 _dont_care_llm(),
                 measure=_measuring_that_returns(an_incident_with_no_response_measured),
                 ask=_asking_that_answers(a_submitted_answer()),
-                disclose=_disclosing_that_returns([]))
+                disclose=_disclosing_that_returns([]),
+                **asked_as_usual())
         ) \
         .then(
             _publishes("the minutes by title", lambda document: document.minutes_by_title, [])
@@ -382,7 +389,8 @@ def test_an_incident_nobody_could_measure_reports_no_response() -> None:
                 measure=_measuring_that_returns(
                     an_incident_nobody_could_say_who_worked_on),
                 ask=_asking_that_answers(a_submitted_answer()),
-                disclose=_disclosing_that_returns([]))
+                disclose=_disclosing_that_returns([]),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -409,7 +417,8 @@ def test_an_incident_nobody_was_paged_for_reports_no_minutes_spent() -> None:
                 _dont_care_llm(),
                 measure=_measuring_that_returns(an_incident_nobody_was_paged_for),
                 ask=_asking_that_answers(a_submitted_answer()),
-                disclose=_disclosing_that_returns([]))
+                disclose=_disclosing_that_returns([]),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -438,7 +447,8 @@ def test_the_disclosures_produced_are_the_disclosures_listed() -> None:
                                      measure=_measuring_that_returns(
                                          a_measured_incident()),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=a_disclosure_of_two_things)
+                                     disclose=a_disclosure_of_two_things,
+                                     **asked_as_usual())
         ) \
         .then(
             _lists_exactly(some_disclosures)
@@ -468,7 +478,8 @@ def test_the_review_is_of_the_document_as_written_with_the_faults_still_in_it() 
                                          a_measured_incident()),
                                      ask=an_answer_still_wrong,
                                      disclose=_disclosing_that_returns([]),
-                                     review=a_reviewer)
+                                     review=a_reviewer,
+                                     **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -501,7 +512,8 @@ def test_why_the_asking_stopped_goes_to_the_review_apart_from_the_faults(
                                          a_measured_incident()),
                                      ask=an_asking_stopped_short,
                                      disclose=_disclosing_that_returns([]),
-                                     review=a_reviewer)
+                                     review=a_reviewer,
+                                     **asked_as_usual())
         ) \
         .then(
             _reviewed_as_written(a_reviewer, [], stopped)
@@ -534,7 +546,8 @@ def test_the_review_is_handed_what_the_judge_doubts_apart_from_the_faults() -> N
                                          a_measured_incident()),
                                      ask=an_answer_the_judge_doubts,
                                      disclose=_disclosing_that_returns([]),
-                                     review=a_reviewer)
+                                     review=a_reviewer,
+                                     **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -566,7 +579,8 @@ def test_the_review_is_told_whether_the_answer_says_its_chain_reaches_a_cause(
                                          a_measured_incident()),
                                      ask=an_answer_about_its_chain,
                                      disclose=_disclosing_that_returns([]),
-                                     review=a_reviewer)
+                                     review=a_reviewer,
+                                     **asked_as_usual())
         ) \
         .then(
             _reviewed_knowing(a_reviewer, reaches_a_cause=reaches_a_cause)
@@ -596,7 +610,8 @@ def test_the_review_is_told_whether_the_answer_says_its_cause_rests_on_an_unrun_
                                          a_measured_incident()),
                                      ask=an_answer_about_its_cause,
                                      disclose=_disclosing_that_returns([]),
-                                     review=a_reviewer)
+                                     review=a_reviewer,
+                                     **asked_as_usual())
         ) \
         .then(
             _reviewed_knowing_whether_it_rests_on_a_reading(
@@ -631,7 +646,8 @@ def test_a_cause_resting_on_an_unrun_reading_is_called_unverified_beside_it() ->
                                      _dont_care_llm(),
                                      measure=_measuring_that_returns(a_measured_incident()),
                                      ask=an_answer_resting_on_a_reading,
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             reports_root_cause(f"{some_root_cause} It rests on {some_reading_cited}, a reading "
@@ -667,7 +683,8 @@ def test_the_sections_the_record_holds_are_the_sections_published() -> None:
                                      measure=_measuring_that_returns(
                                          a_measured_incident()),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -704,7 +721,8 @@ def test_why_a_confirmed_cause_has_no_trigger_is_published() -> None:
                                      measure=_measuring_that_returns(
                                          a_measured_incident()),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _publishes("why there is no trigger",
@@ -737,7 +755,8 @@ def test_the_impact_is_the_incident_as_measured_with_the_logs_in_what_the_metric
                                      ask=_asking_that_answers(a_submitted_answer().model_copy(
                                          update={"logs_show_serving_as_before":
                                                  serving_as_before})),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _publishes("the impact", lambda document: document.impact,
@@ -774,7 +793,8 @@ def test_the_impact_carries_how_long_requests_took_at_each_quantile_the_brief_te
                                      _dont_care_llm(),
                                      measure=_measuring_that_returns(a_measurement),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _publishes("how long requests took",
@@ -806,7 +826,8 @@ def test_the_load_the_brief_measured_is_published_under_the_labels_it_was_shown_
                                      _dont_care_llm(),
                                      measure=_measuring_that_returns(a_measurement),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _publishes("what the metrics show of the confirmed cause",
@@ -832,7 +853,8 @@ def test_the_detection_carries_the_rules_wait_as_measured() -> None:
                                      _dont_care_llm(),
                                      measure=_measuring_that_returns(a_measurement),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _publishes("the detection", lambda document: document.detection,
@@ -855,7 +877,8 @@ def test_the_detection_carries_whether_the_rule_held_before_the_onset_as_measure
                                      _dont_care_llm(),
                                      measure=_measuring_that_returns(a_measurement),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _publishes("the detection", lambda document: document.detection,
@@ -885,7 +908,8 @@ def test_the_detection_lesson_is_worked_out_from_what_was_measured() -> None:
                                      _dont_care_llm(),
                                      measure=_measuring_that_returns(a_measurement),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _publishes("the detection lesson", lambda document: document.detection_lesson,
@@ -913,7 +937,8 @@ def test_the_timeline_ends_where_the_measured_recovery_does() -> None:
                                      _dont_care_llm(),
                                      measure=_measuring_that_returns(a_measurement),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _publishes("the timeline",
@@ -947,7 +972,8 @@ def test_the_model_s_proposals_are_numbered_after_the_record_s_own_items() -> No
                                      _dont_care_llm(),
                                      measure=_measuring_that_returns(a_measurement),
                                      ask=a_model_proposing_two,
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _publishes("the action items", lambda document: document.action_items, [
@@ -992,7 +1018,8 @@ def test_what_stops_the_harm_is_published_as_a_mitigation_after_the_model_s_prop
                                      _dont_care_llm(),
                                      measure=_measuring_that_returns(a_measurement),
                                      ask=a_model_saying_what_stops_it,
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _publishes("the action items", lambda document: document.action_items, [
@@ -1033,7 +1060,8 @@ def test_why_the_change_put_back_did_not_help_is_published_as_a_mitigation_after
                                      _dont_care_llm(),
                                      measure=_measuring_that_returns(a_measurement),
                                      ask=a_model_saying_why,
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _publishes("the action items", lambda document: document.action_items, [
@@ -1091,7 +1119,8 @@ def test_a_factor_is_published_with_its_record_items_and_the_proposals_naming_it
                                      _dont_care_llm(),
                                      measure=_measuring_that_returns(a_measured_incident()),
                                      ask=a_model_linking_by_label,
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _publishes("the contributing factors",
@@ -1128,7 +1157,8 @@ def test_each_step_carries_the_text_of_the_evidence_it_cites() -> None:
                                                  step=SOME_STEP,
                                                  cites=[its_label])]
                                          })),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _publishes("the causal chain", lambda document: document.causal_chain, [
@@ -1164,7 +1194,8 @@ def test_what_a_step_ruled_out_carries_the_text_of_the_evidence_it_cites() -> No
                                                      what=some_ruled_out,
                                                      cites=[its_label])])]
                                          })),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _publishes("the causal chain", lambda document: document.causal_chain, [
@@ -1205,7 +1236,8 @@ def test_a_rule_out_the_record_says_is_marked_so_in_the_document() -> None:
                                                      cites=[its_label],
                                                      by_the_record=True)])]
                                          })),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _publishes("the causal chain", lambda document: document.causal_chain, [
@@ -1246,7 +1278,8 @@ def test_a_step_citing_a_log_split_where_the_metrics_stopped_carries_the_split_t
                                                  step=SOME_STEP,
                                                  cites=[its_label])]
                                          })),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _publishes("the causal chain", lambda document: document.causal_chain, [
@@ -1285,7 +1318,8 @@ def test_a_citation_of_evidence_never_shown_is_not_published() -> None:
                                          }),
                                          faults=[f"the step cites [{some_label_never_shown}], "
                                                  f"which was never shown"]),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _publishes("the causal chain", lambda document: document.causal_chain, [
@@ -1320,7 +1354,8 @@ def test_the_factors_and_lessons_the_model_wrote_are_the_ones_published() -> Non
                                      measure=_measuring_that_returns(
                                          a_measured_incident()),
                                      ask=a_model_that_answered,
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -1355,7 +1390,8 @@ def test_the_changes_and_log_messages_shown_are_published_under_their_labels() -
                                      measure=_measuring_that_returns(
                                          a_measured_incident()),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -1396,7 +1432,8 @@ def test_the_log_messages_published_are_split_where_the_metrics_stopped_as_shown
                                              back_to_normal_at=None,
                                              metrics_stopped_at=metrics_stopped_at)),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _publishes("the log messages read",
@@ -1425,7 +1462,8 @@ def test_the_log_messages_published_are_split_where_argus_first_acted_as_shown()
                                      _dont_care_llm(),
                                      measure=_measuring_that_returns(a_measured_incident()),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _publishes("the log messages read",
@@ -1456,7 +1494,8 @@ def test_the_document_carries_what_each_deployment_it_looked_into_changed() -> N
                                      measure=_measuring_that_returns(
                                          a_measured_incident()),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -1489,7 +1528,8 @@ def test_the_document_carries_what_code_fix_read_in_the_source() -> None:
                                      measure=_measuring_that_returns(
                                          a_measured_incident()),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _publishes("what Code-Fix read in the source",
@@ -1520,7 +1560,8 @@ def test_the_document_carries_the_files_as_they_ran() -> None:
                                      measure=_measuring_that_returns(
                                          a_measured_incident()),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _publishes("the files as they ran",
@@ -1554,7 +1595,8 @@ def test_the_document_carries_how_the_code_outside_the_patch_uses_what_it_change
                                      measure=_measuring_that_returns(
                                          a_measured_incident()),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _publishes("how the code outside the patch uses what it changes",
@@ -1585,7 +1627,8 @@ def test_the_document_carries_the_branch_code_fix_read() -> None:
                                      measure=_measuring_that_returns(
                                          a_measured_incident()),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _publishes("the branch Code-Fix read",
@@ -1611,7 +1654,8 @@ def test_the_tokens_spent_are_left_to_whoever_holds_the_replay_log() -> None:
                                      measure=_measuring_that_returns(
                                          a_measured_incident()),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             reports_tokens_spent(None)
@@ -1635,7 +1679,8 @@ def test_the_fix_that_was_proposed_is_carried_onto_the_document() -> None:
                                      measure=_measuring_that_returns(
                                          a_measured_incident()),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             proposes_the_fix_at(A_PULL_REQUEST.url)
@@ -1665,7 +1710,8 @@ def test_what_came_of_reading_each_channel_is_carried_onto_the_document() -> Non
                                      measure=_measuring_that_returns(
                                          a_measured_incident()),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _reports_the_readings(deploys=some_deploys_reading,
@@ -1707,7 +1753,8 @@ def test_each_lead_is_reported_with_what_the_model_said_it_changed() -> None:
                                      ask=_asking_that_answers(a_submitted_answer(
                                          lead_effects={the_supported_label: some_effect}
                                      )),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _reports_the_leads([
@@ -1749,7 +1796,8 @@ def test_each_lead_carries_the_label_the_model_was_shown_it_by() -> None:
                                      measure=_measuring_that_returns(
                                          a_measured_incident()),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _publishes("the leads' labels",
@@ -1779,7 +1827,8 @@ def test_each_lead_is_reported_under_its_writers_name_or_none_where_there_is_non
                                      measure=_measuring_that_returns(
                                          a_measured_incident()),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _names_the_writers([some_name, None])
@@ -1812,7 +1861,8 @@ def test_the_action_nobody_took_is_carried_onto_the_document() -> None:
                                      measure=_measuring_that_returns(
                                          a_measured_incident()),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             says_what_is_still_owed(some_action_nobody_took)
@@ -1833,7 +1883,8 @@ def test_an_incident_argus_acted_on_itself_owes_nobody_an_action() -> None:
                                      measure=_measuring_that_returns(
                                          a_measured_incident()),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             says_what_is_still_owed(None)
@@ -1857,7 +1908,8 @@ def test_a_disproven_alarm_is_published_as_closed_at_the_incident_s_close(
                                      _dont_care_llm(),
                                      measure=_measuring_that_returns(a_measured_incident()),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _publishes("when it was disproven", lambda document: document.disproven_at,
@@ -1878,7 +1930,8 @@ def test_the_impact_of_a_disproven_alarm_is_published_as_no_incident() -> None:
                                      _dont_care_llm(),
                                      measure=_measuring_that_returns(a_measurement),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _publishes("the impact", lambda document: document.impact,
@@ -1901,7 +1954,8 @@ def test_an_incident_that_proposed_no_fix_offers_nowhere_to_read_one() -> None:
                                      measure=_measuring_that_returns(
                                          a_measured_incident()),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             proposes_the_fix_at(None)
@@ -1926,7 +1980,8 @@ def test_the_model_is_asked_about_the_incident_that_was_measured() -> None:
                                      _dont_care_llm(),
                                      measure=_measuring_that_returns(a_measurement),
                                      ask=an_asker,
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             _was_asked_about(an_asker, an_incident_s_evidence.incident_id, a_measurement)
@@ -1947,10 +2002,10 @@ def test_the_answer_is_read_by_the_judge_the_document_was_handed() -> None:
             lambda: write_postmortem(an_evidence_bundle(),
                                      some_sources(),
                                      _dont_care_llm(),
-                                     judge=some_judge,
                                      measure=_measuring_that_returns(a_measured_incident()),
                                      ask=an_asker,
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual(judge=some_judge))
         ) \
         .then(
             _judged_by(an_asker, some_judge)
@@ -1969,10 +2024,10 @@ def test_the_answer_is_asked_for_saying_whether_an_outage_ends_it(*, outage_ends
             lambda: write_postmortem(an_evidence_bundle(),
                                      some_sources(),
                                      _dont_care_llm(),
-                                     outage_ends_it=outage_ends_it,
                                      measure=_measuring_that_returns(a_measured_incident()),
                                      ask=an_asker,
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual(outage_ends_it=outage_ends_it))
         ) \
         .then(
             _asked_with_an_outage_ending_it(an_asker, expected=outage_ends_it)
@@ -1993,7 +2048,8 @@ def test_the_disclosures_are_written_from_what_was_measured() -> None:
                                      _dont_care_llm(),
                                      measure=_measuring_that_returns(a_measurement),
                                      ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=a_discloser)
+                                     disclose=a_discloser,
+                                     **asked_as_usual())
         ) \
         .then(
             _disclosed_from(a_discloser, a_measurement)
@@ -2022,7 +2078,8 @@ def test_a_document_written_incomplete_is_logged_as_a_warning(
                                      measure=_measuring_that_returns(
                                          a_measured_incident()),
                                      ask=an_answer_still_wrong,
-                                     disclose=_disclosing_that_returns([]))
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
         ) \
         .then(
             one_record_was_logged(caplog, logged_by, logging.WARNING, warning,

@@ -57,10 +57,13 @@ hands the work over or does the work.
 
 `writing.py` delegates: it does not measure the incident, ask the model or
 compose the disclosures, it arranges what three other modules answered. Each of
-those three is injected into `write_postmortem` as a default-argument parameter
-typed as a `Protocol` (see `test-mocking-style` for the mechanics). Otherwise
-`test_writing.py` re-tests every disclosure through a finished document, and the
-same scenarios exist twice at two levels of indirection.
+those three is handed to `write_postmortem` as a parameter typed as a `Protocol`,
+which defaults to the real function and never to one that does nothing (see
+`test-mocking-style` for the mechanics). Otherwise `test_writing.py` re-tests
+every disclosure through a finished document, and the same scenarios exist twice
+at two levels of indirection. What has no real thing to fall back on - the judge,
+the recorder - is required: a parameter with no default, or a field of the object
+the process's root builds (`PostmortemWriter`).
 
 `measuring.py` does not delegate: pricing a response at a band *is* measuring
 it, so it calls `responder_cost` and `loss_between` directly and its tests

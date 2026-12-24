@@ -558,20 +558,6 @@ def test_the_judge_is_asked_under_its_own_brief_one_call_a_turn() -> None:
 
 
 @pytest.mark.unit
-def test_a_grounding_with_no_judge_flags_nothing_and_logs_nothing(
-    caplog: pytest.LogCaptureFixture
-) -> None:
-    # Where no judge is configured an answer is never judged: no flags, and
-    # nothing in the log - not a judge that failed to answer, and no claim.
-    caplog.set_level(logging.WARNING)
-
-    Scenario() \
-        .given(a_grounding := _a_grounding(judge=None)) \
-        .when(lambda: a_grounding.flags_on(SOME_ANSWER)) \
-        .then(all_of(_flagged([]), _nothing_was_logged(caplog)))
-
-
-@pytest.mark.unit
 def test_a_grounding_asks_its_judge_with_the_record_and_scope_it_was_given() -> None:
     asked: Kept[Transcript] = Kept()
 
@@ -626,18 +612,6 @@ def test_a_grounding_hands_back_the_doubts_its_judge_raised_on_the_answer_kept()
 
 
 @pytest.mark.unit
-def test_a_grounding_with_no_judge_doubts_nothing_and_logs_nothing(
-    caplog: pytest.LogCaptureFixture
-) -> None:
-    caplog.set_level(logging.WARNING)
-
-    Scenario() \
-        .given(a_grounding := _a_grounding(judge=None)) \
-        .when(lambda: a_grounding.doubts_on(SOME_ANSWER)) \
-        .then(all_of(_flagged([]), _nothing_was_logged(caplog)))
-
-
-@pytest.mark.unit
 def test_the_judge_is_asked_the_record_first_in_a_block_of_its_own_marked_to_be_cached() -> None:
     # The record is the same on every read of a write-up and the answer is
     # not: in one block with the answer, the record was written to the cache at
@@ -668,21 +642,9 @@ def _flags_from(judge: LLMClient, answer: dict[str, str] = SOME_ANSWER) -> list[
     return flags_on(judge, record=SOME_RECORD, answer=answer, rows=SOME_ROWS, scope=SOME_SCOPE)
 
 
-def _a_grounding(*, judge: LLMClient | None) -> Grounding:
+def _a_grounding(*, judge: LLMClient) -> Grounding:
     return Grounding(judge, SOME_RECORD, SOME_ROWS, SOME_SCOPE, SOME_INCIDENT_ID,
                      logger=logging.getLogger(SOME_LOGGER), logged_as=SOME_LOG_MESSAGE)
-
-
-def _nothing_was_logged(caplog: pytest.LogCaptureFixture) -> Assertion[list[FlaggedClaim]]:
-    def assertion(_: list[FlaggedClaim]) -> bool:
-        if caplog.records:
-            raise AssertionError(
-                f"Expected nothing logged, and there were "
-                f"[{[record.getMessage() for record in caplog.records]}].")
-
-        return True
-
-    return assertion
 
 
 def _a_flag(quote: str, rows: list[str]) -> dict[str, Any]:

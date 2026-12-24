@@ -78,12 +78,12 @@ def the_overview(llm: LLMClient,
                  paging: Paging,
                  disproven: bool,
                  resolution: Sequence[str],
-                 judge: LLMClient | None,
+                 judge: LLMClient,
                  document: str,
                  labels: frozenset[str],
                  incident_id: str,
                  grounding_for: GroundingFor = Grounding,
-                 outage_ends_it: bool = False) -> Overview:
+                 outage_ends_it: bool) -> Overview:
     """The overview for the finished incident, asked of the model at most twice.
 
     A model that does not answer - it refused, ran out of room, or paused - or
@@ -94,9 +94,9 @@ def the_overview(llm: LLMClient,
     reached gives it up only where `outage_ends_it`, on the run's last try; on
     any other the run is tried again from here, which an outage can outlast.
 
-    An overview the checks pass is read by `judge`, where there is one, against
-    the postmortem it was written from (`document`, whose rows go by `labels`)
-    and the ask that defines each figure it names. A claim neither supports is
+    An overview the checks pass is read by `judge` against the postmortem it was
+    written from (`document`, whose rows go by `labels`) and the ask that
+    defines each figure it names. A claim neither supports is
     sent back once, like any fault. The last attempt is not judged: a flag on
     it would withhold nothing - the overview the checks passed is sent - and
     the synopsis has no review for a doubt to be read on, so a read of it
@@ -147,7 +147,7 @@ def the_overview(llm: LLMClient,
                     withheld_because="the overview was refused twice: " + "; ".join(still))
 
 
-def _the_grounding(grounding_for: GroundingFor, judge: LLMClient | None, asked: Transcript,
+def _the_grounding(grounding_for: GroundingFor, judge: LLMClient, asked: Transcript,
                    document: str, labels: frozenset[str], incident_id: str) -> Flagging:
     """The grounding judge as the overview's attempts call on it: on the first
     the checks passed, with its flags to send back. The last attempt is not

@@ -11,9 +11,17 @@ import logging
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, TypedDict, Unpack
 
-from agent_runtime import FlaggedClaim, LLMClient, ToolCall, ToolDefinition, Transcript, Turn
+from agent_runtime import (
+    FLAGS_FIELD,
+    FlaggedClaim,
+    LLMClient,
+    ToolCall,
+    ToolDefinition,
+    Transcript,
+    Turn,
+)
 from argus_testkit import Kept
 from incident_cost import MoneySources, PayBand, PayBands, Rates, RateTable
 from postmortem_writing import Flagging
@@ -83,6 +91,31 @@ def a_band_source_counting_reads_into(reads: Kept[None]) -> PayBands:
     return pay_bands
 
 
+class AskedWith(TypedDict):
+    """What an overview is asked for with, beside the incident and the model
+    that writes it."""
+
+    judge: LLMClient
+    outage_ends_it: bool
+
+
+class AskedInstead(TypedDict, total=False):
+    """Any of `AskedWith`, named by a case that asks with it instead."""
+
+    judge: LLMClient
+    outage_ends_it: bool
+
+
+def asked_as_usual(**instead: Unpack[AskedInstead]) -> AskedWith:
+    """What an overview is asked for with, as a case about something else needs
+    it: a judge that flags nothing, on a run with tries left. A case names what
+    it asks with instead."""
+    built = AskedWith(judge=a_judge_flagging_nothing(), outage_ends_it=False)
+    built.update(instead)
+
+    return built
+
+
 def a_model_answering_in_turn(*answers: dict[str, Any] | None,
                               recording_into: Kept[Transcript] | None = None,
                               offered_tools: Kept[list[ToolDefinition]] | None = None
@@ -123,6 +156,20 @@ def a_model_answering_in_turn(*answers: dict[str, Any] | None,
     return InTurn()
 
 
+def a_judge_flagging_nothing() -> LLMClient:
+    """A grounding judge that answers, however often it is asked, and flags
+    nothing."""
+    class FlaggingNothing:
+        def converse(self,
+                     transcript: Transcript,
+                     tools: list[ToolDefinition],
+                     max_tokens: int | None = None, *,
+                     within: float | None = None) -> Turn:
+            return a_submission_of({FLAGS_FIELD: []}, tools[0].name)
+
+    return FlaggingNothing()
+
+
 def a_submission_of(arguments: dict[str, Any], tool_name: str) -> Turn:
     return Turn(
         text="",
@@ -139,7 +186,7 @@ def a_prose_turn(text: str) -> Turn:
 class Built(NamedTuple):
     """What a grounding was built with."""
 
-    judge: LLMClient | None
+    judge: LLMClient
     record: str
     rows: frozenset[str]
     scope: Sequence[str]
@@ -159,7 +206,7 @@ class AGrounding:
         self.judged: Kept[dict[str, str]] = Kept()
         self.doubted: Kept[dict[str, str]] = Kept()
 
-    def __call__(self, judge: LLMClient | None, record: str, rows: frozenset[str],
+    def __call__(self, judge: LLMClient, record: str, rows: frozenset[str],
                  scope: Sequence[str], incident_id: str, *, logger: logging.Logger,
                  logged_as: str) -> Flagging:
         self.built.take(Built(judge, record, rows, scope, incident_id, logger.name, logged_as))

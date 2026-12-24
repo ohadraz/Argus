@@ -39,11 +39,11 @@ class Overviewing(Protocol):
                  paging: Paging,
                  disproven: bool,
                  resolution: Sequence[str],
-                 judge: LLMClient | None,
+                 judge: LLMClient,
                  document: str,
                  labels: frozenset[str],
                  incident_id: str,
-                 outage_ends_it: bool = False) -> Overview:
+                 outage_ends_it: bool) -> Overview:
         ...
 
 
@@ -58,8 +58,8 @@ def write_executive_synopsis(postmortem: PostmortemDocument,
                              document: str,
                              labels: frozenset[str],
                              llm: LLMClient,
-                             judge: LLMClient | None,
-                             outage_ends_it: bool = False,
+                             judge: LLMClient,
+                             outage_ends_it: bool,
                              overview_of: Overviewing = the_overview
                              ) -> ExecutiveSynopsisDocument:
     """The synopsis of one written-up incident: its overview, or why there is

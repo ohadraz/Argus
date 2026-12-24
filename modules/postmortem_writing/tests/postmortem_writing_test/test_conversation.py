@@ -116,6 +116,7 @@ from postmortem_writing_test.framework.builders import (
     an_answer,
     an_answer_without,
     an_evidence_bundle,
+    asked_as_usual,
 )
 
 # The figure this file's incident was measured at. The prose may not restate
@@ -210,7 +211,8 @@ def test_an_answer_missing_a_field_is_asked_for_again_naming_what_was_missing() 
         .when(
             lambda: answer_worth_writing(a_model_that_forgot_the_root_cause,
                                          an_evidence_bundle(),
-                                         a_measured_incident())
+                                         a_measured_incident(),
+                                         **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -240,7 +242,8 @@ def test_a_second_answer_that_is_still_missing_a_field_is_handed_back_anyway() -
         .when(
             lambda: answer_worth_writing(a_model_that_forgets_twice,
                                          an_evidence_bundle(),
-                                         a_measured_incident())
+                                         a_measured_incident(),
+                                         **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -267,7 +270,8 @@ def test_a_second_answer_wrong_in_a_way_it_was_not_told_of_is_asked_for_once_mor
         .when(
             lambda: answer_worth_writing(a_model_wrong_anew_in_its_rewrite,
                                          an_evidence_bundle(),
-                                         a_measured_incident(loss=SOME_COMPUTED_LOSS))
+                                         a_measured_incident(loss=SOME_COMPUTED_LOSS),
+                                         **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -294,7 +298,8 @@ def test_a_third_answer_is_handed_back_whatever_is_wrong_with_it() -> None:
         .when(
             lambda: answer_worth_writing(a_model_wrong_three_times,
                                          an_evidence_bundle(),
-                                         a_measured_incident(loss=SOME_COMPUTED_LOSS))
+                                         a_measured_incident(loss=SOME_COMPUTED_LOSS),
+                                         **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -321,7 +326,8 @@ def test_a_fault_it_was_told_of_said_again_in_other_words_is_not_asked_for_again
         .when(
             lambda: answer_worth_writing(a_model_repeating_itself,
                                          an_evidence_bundle(),
-                                         a_measured_incident())
+                                         a_measured_incident(),
+                                         **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -349,7 +355,8 @@ def test_a_rewrite_that_made_no_call_is_asked_once_more_from_the_beginning() -> 
         .when(
             lambda: answer_worth_writing(a_model_that_wrote_prose_second,
                                          an_evidence_bundle(),
-                                         a_measured_incident(loss=SOME_COMPUTED_LOSS))
+                                         a_measured_incident(loss=SOME_COMPUTED_LOSS),
+                                         **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -378,7 +385,8 @@ def test_a_cause_naming_a_figure_argus_never_computed_is_asked_for_again() -> No
         .when(
             lambda: answer_worth_writing(a_model_that_invented_a_figure,
                                          an_evidence_bundle(),
-                                         a_measured_incident(loss=SOME_COMPUTED_LOSS))
+                                         a_measured_incident(loss=SOME_COMPUTED_LOSS),
+                                         **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -404,7 +412,8 @@ def test_a_cause_saying_its_magnitudes_in_words_is_accepted() -> None:
         .when(
             lambda: answer_worth_writing(a_model_answering_in_words,
                                          an_evidence_bundle(),
-                                         a_measured_incident(loss=SOME_COMPUTED_LOSS))
+                                         a_measured_incident(loss=SOME_COMPUTED_LOSS),
+                                         **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -428,7 +437,8 @@ def test_a_figure_the_answer_names_is_written_in_as_the_incident_gave_it() -> No
             lambda: answer_worth_writing(
                 a_model_naming_a_figure,
                 an_evidence_bundle().model_copy(update={"alert_finding": SOME_FINDING}),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -454,7 +464,8 @@ def test_a_figure_the_evidence_states_is_written_in_as_the_evidence_gave_it() ->
                                                         occurred_at="2026-09-02T11:59:00Z",
                                                         reference="dont-care",
                                                         summary="dont care")]),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -488,7 +499,8 @@ def test_a_figure_in_the_cause_is_written_as_the_summary_says_its_own(ended: tim
                                                         occurred_at="2026-09-02T11:59:00Z",
                                                         reference="dont-care",
                                                         summary="dont care")]),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             _answered_with(CAUSE_IN_PLAIN_WORDS_FIELD, written)
@@ -510,7 +522,8 @@ def test_a_time_the_narration_said_in_what_is_still_at_risk_is_dated_off_the_pag
                 an_evidence_bundle(ended_at=ONSET + timedelta(days=1),
                                    timeline=[a_timeline_entry("anchored on 07:44:29",
                                                               at=ONSET)]),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             _answered_with(STILL_AT_RISK_FIELD,
@@ -535,7 +548,8 @@ def test_a_minute_a_log_group_said_in_what_is_still_at_risk_is_dated_off_the_pag
             lambda: answer_worth_writing(
                 a_model_quoting_the_logs,
                 an_evidence_bundle(ended_at=ONSET + timedelta(days=1), log_lines=[some_line]),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             _answered_with(STILL_AT_RISK_FIELD, "Checkout last failed at Sep 02, 12:04 UTC.")
@@ -559,7 +573,8 @@ def test_a_figure_the_incident_never_gave_is_asked_for_again_naming_it() -> None
             lambda: answer_worth_writing(
                 a_model_naming_a_ghost_figure,
                 an_evidence_bundle().model_copy(update={"alert_finding": SOME_FINDING}),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -587,7 +602,8 @@ def test_a_model_that_ignored_the_tool_is_asked_again_from_the_beginning() -> No
         .when(
             lambda: answer_worth_writing(a_model_that_wrote_prose_first,
                                          an_evidence_bundle(),
-                                         a_measured_incident())
+                                         a_measured_incident(),
+                                         **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -614,7 +630,8 @@ def test_a_model_that_ignores_the_tool_twice_answers_nothing() -> None:
         .when(
             lambda: answer_worth_writing(a_model_that_only_writes_prose,
                                          an_evidence_bundle(),
-                                         a_measured_incident())
+                                         a_measured_incident(),
+                                         **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -643,7 +660,8 @@ def test_an_answer_calling_some_other_tool_is_read_as_no_answer() -> None:
         .when(
             lambda: answer_worth_writing(a_model_calling_the_wrong_tool,
                                          an_evidence_bundle(),
-                                         a_measured_incident())
+                                         a_measured_incident(),
+                                         **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -672,7 +690,8 @@ def test_an_answer_submitted_twice_in_one_turn_is_asked_for_again() -> None:
         .when(
             lambda: answer_worth_writing(a_model_submitting_twice,
                                          an_evidence_bundle(),
-                                         a_measured_incident())
+                                         a_measured_incident(),
+                                         **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -699,7 +718,8 @@ def test_a_model_that_answers_completely_is_asked_once() -> None:
         .when(
             lambda: answer_worth_writing(a_model_answering_completely,
                                          an_evidence_bundle(),
-                                         a_measured_incident())
+                                         a_measured_incident(),
+                                         **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -732,7 +752,8 @@ def test_an_investigation_that_named_no_cause_is_written_up_with_the_cause_said_
                 an_evidence_bundle(candidates=[
                     a_candidate("no cause determined for HighErrorRate on io-shop",
                                 confidence=None).model_copy(update={"failure_mode": None})]),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -765,7 +786,8 @@ def test_an_incident_people_wrote_about_is_asked_what_each_lead_changed() -> Non
             lambda: answer_worth_writing(
                 a_model_noting_its_tools,
                 an_evidence_bundle(leads=[a_lead("the kuki flag was flipped at noon")]),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             _was_offered_a_place_for(offered, LEAD_EFFECTS_FIELD)
@@ -789,7 +811,8 @@ def test_an_incident_whose_logs_reach_where_the_metrics_stopped_is_asked_how_the
             lambda: answer_worth_writing(
                 a_model_noting_its_tools,
                 an_evidence_bundle(log_lines=[A_LINE_INSIDE_THE_GAP]),
-                a_measured_incident(back_to_normal_at=None, metrics_stopped_at=ONSET))
+                a_measured_incident(back_to_normal_at=None, metrics_stopped_at=ONSET),
+                **asked_as_usual())
         ) \
         .then(
             _was_offered_a_place_for(offered, LOGS_SHOW_SERVING_AS_BEFORE_FIELD)
@@ -811,7 +834,8 @@ def test_an_answer_silent_on_how_the_logs_show_the_service_is_asked_for_again_na
             lambda: answer_worth_writing(
                 a_model_that_left_it_out,
                 an_evidence_bundle(log_lines=[A_LINE_INSIDE_THE_GAP]),
-                a_measured_incident(back_to_normal_at=None, metrics_stopped_at=ONSET))
+                a_measured_incident(back_to_normal_at=None, metrics_stopped_at=ONSET),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -840,7 +864,8 @@ def test_an_incident_a_change_put_back_left_standing_is_asked_what_stops_the_har
                 a_model_noting_its_tools,
                 an_evidence_bundle(
                     actions=[an_action("dont care", verdict=Verdict.REFUTED, put_back=True)]),
-                a_measured_incident(back_to_normal_at=None))
+                a_measured_incident(back_to_normal_at=None),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -867,7 +892,8 @@ def test_an_answer_silent_on_what_stops_the_harm_is_asked_for_again_naming_it() 
                 a_model_that_left_it_out,
                 an_evidence_bundle(
                     actions=[an_action("dont care", verdict=Verdict.REFUTED, put_back=True)]),
-                a_measured_incident(back_to_normal_at=None))
+                a_measured_incident(back_to_normal_at=None),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -895,7 +921,8 @@ def test_an_answer_silent_on_why_it_did_not_help_is_asked_for_again_naming_it() 
                 a_model_that_left_it_out,
                 an_evidence_bundle(
                     actions=[an_action("dont care", verdict=Verdict.REFUTED, put_back=True)]),
-                a_measured_incident(back_to_normal_at=None))
+                a_measured_incident(back_to_normal_at=None),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -925,7 +952,8 @@ def test_an_answer_silent_about_a_lead_is_asked_for_again_naming_it() -> None:
         .when(
             lambda: answer_worth_writing(a_model_that_skipped_a_lead,
                                          an_evidence_bundle(leads=some_leads),
-                                         a_measured_incident())
+                                         a_measured_incident(),
+                                         **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -958,7 +986,8 @@ def test_a_revision_the_model_misremembered_is_written_as_the_one_it_meant() -> 
                                                         occurred_at="2026-09-02T11:59:00Z",
                                                         reference=some_revision_read,
                                                         summary="dont care")]),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -986,7 +1015,8 @@ def test_a_pull_request_another_run_opened_is_written_as_the_one_the_record_hold
         .when(
             lambda: answer_worth_writing(a_model_naming_another,
                                          an_evidence_bundle(pull_request=some_pull_request),
-                                         a_measured_incident())
+                                         a_measured_incident(),
+                                         **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -1019,7 +1049,8 @@ def test_a_revision_the_incident_never_read_is_asked_for_again_naming_it() -> No
                                                         occurred_at="2026-09-02T11:59:00Z",
                                                         reference=some_revision_read,
                                                         summary="dont care")]),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -1055,7 +1086,8 @@ def test_a_root_cause_naming_the_deploy_that_set_it_off_is_asked_for_again() -> 
                     changes=[ChangeEvent(kind=ChangeKind.DEPLOY,
                                          occurred_at="2026-09-02T11:59:00Z",
                                          reference=the_trigger, summary="dont care")]),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -1097,7 +1129,8 @@ def test_a_root_cause_naming_the_deploy_that_carried_it_is_asked_for_again() -> 
                     deployment_changes=[DeploymentChangesRecord(revision=the_trigger,
                                                                 said=its_diff.said,
                                                                 files=its_diff.files)]),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -1137,7 +1170,8 @@ def test_a_fault_it_was_told_of_in_one_place_made_in_another_is_asked_for_once_m
                 a_model_moving_its_mistake,
                 an_evidence_bundle(fix_explanation="dont care").model_copy(
                     update={"uses_outside": some_uses}),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -1174,7 +1208,8 @@ def test_a_root_cause_saying_one_role_of_lines_whose_rows_differ_is_asked_for_ag
                 a_model_lumping_them,
                 an_evidence_bundle(fix_explanation="dont care").model_copy(
                     update={"uses_outside": some_uses}),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -1216,7 +1251,8 @@ def test_an_answer_crediting_the_investigator_with_a_flag_only_argus_read_is_ask
                 an_evidence_bundle(
                     changes=[the_flag_both_read, the_flag_only_argus_read]
                 ).model_copy(update={"changes_the_walk_alone_read": [the_flag_only_argus_read]}),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -1254,7 +1290,8 @@ def test_a_flag_only_argus_read_that_a_candidate_names_is_one_the_investigator_w
                     candidates=[a_candidate("The feature flag an-unrelated-feature was switched "
                                             "on, and the errors began with it.")]
                 ).model_copy(update={"changes_the_walk_alone_read": [the_flag_only_argus_read]}),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -1290,7 +1327,8 @@ def test_a_flag_only_argus_read_that_a_candidate_blamed_in_other_words_is_one_it
                                             "the errors began with it.",
                                             subject="an-unrelated-feature")]
                 ).model_copy(update={"changes_the_walk_alone_read": [the_flag_only_argus_read]}),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -1320,7 +1358,8 @@ def test_an_item_of_what_went_well_timed_by_a_row_is_read_after_its_span_from_th
                     alerted_at=the_alert,
                     timeline=[a_timeline_entry(FORMED_C1, at=the_alert + SOME_WAIT,
                                                who=INVESTIGATOR)]),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -1386,7 +1425,8 @@ def test_an_item_timed_by_a_row_says_the_row_as_the_timeline_shows_it() -> None:
                         a_timeline_entry(f"Moved the incident to MITIGATED - discarded "
                                          f"[{some_count}] of [{some_service}]'s stale cached "
                                          "figures", at=the_alert + some_wait, who="Argus")]),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -1422,7 +1462,8 @@ def test_an_item_timed_by_a_row_may_open_with_whoever_the_timeline_says_did_it()
                 a_model_timing_an_item,
                 an_evidence_bundle(timeline=[a_timeline_entry("dont care",
                                                               who="Code-Fix Agent")]),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -1457,7 +1498,8 @@ def test_an_item_timed_by_a_row_that_is_not_the_timeline_s_is_asked_for_once_mor
                     timeline=[a_timeline_entry(FORMED_C1, at=the_alert + SOME_WAIT,
                                                who=INVESTIGATOR)],
                     candidates=[a_candidate("The error rate rose to 33% of requests.")]),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -1498,7 +1540,8 @@ def test_a_credit_moved_into_another_item_is_asked_for_once_more() -> None:
                 a_model_moving_the_credit,
                 an_evidence_bundle(changes=[the_flag_only_argus_read]).model_copy(
                     update={"changes_the_walk_alone_read": [the_flag_only_argus_read]}),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -1525,7 +1568,7 @@ def test_an_accepted_chain_is_put_in_the_order_its_whys_answer_each_other() -> N
         .when(
             lambda: [step.step for step in answer_worth_writing(
                 a_model_answering_then_ordering, an_evidence_bundle(),
-                a_measured_incident())[0].causal_chain or []]
+                a_measured_incident(), **asked_as_usual())[0].causal_chain or []]
         ) \
         .then(
             the_answer_was(["step a", "step c", "step b", "step d"])
@@ -1549,7 +1592,7 @@ def test_a_chain_asked_for_again_is_put_in_order_once_the_second_answer_is_read(
         .when(
             lambda: [step.step for step in answer_worth_writing(
                 a_model_answering_twice_then_ordering, an_evidence_bundle(),
-                a_measured_incident())[0].causal_chain or []]
+                a_measured_incident(), **asked_as_usual())[0].causal_chain or []]
         ) \
         .then(
             the_answer_was(["step a", "step c", "step b", "step d"])
@@ -1572,7 +1615,8 @@ def test_a_step_resting_on_a_candidate_cause_is_asked_for_again_naming_it() -> N
         .when(
             lambda: answer_worth_writing(a_model_citing_a_guess,
                                          an_evidence_bundle(candidates=[a_candidate("dont care")]),
-                                         a_measured_incident())
+                                         a_measured_incident(),
+                                         **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -1605,7 +1649,8 @@ def test_a_step_resting_on_code_fix_s_reading_alone_is_asked_for_again_naming_wh
                         path="deploy/scrape.yaml",
                         revision="53f02e9f6cb774f7f5869637bcc879941dcbc82d",
                         as_read=False, content="selector:\n  port: metrics\n")]}),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -1637,7 +1682,8 @@ def test_a_step_resting_on_a_candidate_shown_under_another_s_label_is_asked_for_
                                 from_state="v1", to_state="v2"),
                     a_candidate("dont care either", subject="categoriser.model",
                                 from_state="v1", to_state="v2")]),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -1667,7 +1713,8 @@ def test_braces_the_evidence_itself_quotes_are_kept_as_written() -> None:
                 a_model_quoting_the_evidence,
                 an_evidence_bundle(candidates=[
                     a_candidate(f"The cache entry became the text {some_format}.")]),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -1694,7 +1741,8 @@ def test_an_answer_asked_for_again_is_logged_as_a_warning(
         .when(
             lambda: answer_worth_writing(a_model_that_forgot_the_root_cause,
                                          an_evidence_bundle(),
-                                         a_measured_incident())
+                                         a_measured_incident(),
+                                         **asked_as_usual())
         ) \
         .then(
             one_record_was_logged(caplog, "postmortem_writing.conversation", logging.WARNING,
@@ -1719,7 +1767,8 @@ def test_a_model_that_does_not_answer_the_first_ask_leaves_no_answer_and_says_wh
             a_model := _a_model_answering_then(failing_with=failure, recording_into=asks)
         ) \
         .when(
-            lambda: answer_worth_writing(a_model, an_evidence_bundle(), a_measured_incident())
+            lambda: answer_worth_writing(a_model, an_evidence_bundle(), a_measured_incident(),
+                                         **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -1752,7 +1801,7 @@ def test_a_model_that_stops_answering_on_the_third_ask_leaves_the_second_answer(
         ) \
         .when(
             lambda: answer_worth_writing(a_model, an_evidence_bundle(), a_measured_incident(),
-                                         grounding_for=a_grounding)
+                                         grounding_for=a_grounding, **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -1778,7 +1827,8 @@ def test_a_stop_where_no_cause_was_asked_says_the_cause_was_not_determined() -> 
                 an_evidence_bundle(candidates=[
                     a_candidate("no cause determined for HighErrorRate on io-shop",
                                 confidence=None).model_copy(update={"failure_mode": None})]),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -1811,7 +1861,8 @@ def test_a_request_the_api_rejects_keeps_the_answer_read_before_it_with_the_api_
                 failing_with=RequestRejected(some_rejection), recording_into=asks)
         ) \
         .when(
-            lambda: answer_worth_writing(a_model, an_evidence_bundle(), a_measured_incident())
+            lambda: answer_worth_writing(a_model, an_evidence_bundle(), a_measured_incident(),
+                                         **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -1841,7 +1892,7 @@ def test_a_model_out_of_reach_on_the_run_s_last_try_leaves_no_answer_and_says_wh
         ) \
         .when(
             lambda: answer_worth_writing(a_model, an_evidence_bundle(), a_measured_incident(),
-                                         outage_ends_it=True)
+                                         **asked_as_usual(outage_ends_it=True))
         ) \
         .then(
             all_of(
@@ -1866,7 +1917,7 @@ def test_a_model_that_cannot_be_reached_for_now_reaches_the_caller() -> None:
         ) \
         .when(
             attempting(lambda: answer_worth_writing(a_model, an_evidence_bundle(),
-                                                    a_measured_incident()))
+                                                    a_measured_incident(), **asked_as_usual()))
         ) \
         .then(
             the_same_error_reached_the_caller(some_outage)
@@ -2158,7 +2209,7 @@ def test_a_claim_the_grounding_flags_is_sent_back_naming_it() -> None:
         ) \
         .when(
             lambda: answer_worth_writing(a_model, an_evidence_bundle(), a_measured_incident(),
-                                         grounding_for=a_grounding)
+                                         grounding_for=a_grounding, **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -2182,7 +2233,7 @@ def test_the_grounding_reads_no_answer_the_checks_sent_back() -> None:
         ) \
         .when(
             lambda: answer_worth_writing(a_model, an_evidence_bundle(), a_measured_incident(),
-                                         grounding_for=a_grounding)
+                                         grounding_for=a_grounding, **asked_as_usual())
         ) \
         .then(
             _judged_once_saying(a_grounding, [A_GROUNDED_ROOT_CAUSE])
@@ -2205,7 +2256,7 @@ def test_a_claim_flagged_again_after_it_was_sent_back_is_kept_and_doubted_apart_
         ) \
         .when(
             lambda: answer_worth_writing(a_model, an_evidence_bundle(), a_measured_incident(),
-                                         grounding_for=a_grounding)
+                                         grounding_for=a_grounding, **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -2237,7 +2288,7 @@ def test_a_doubt_quoting_a_figure_by_its_name_is_kept_with_the_figure_written_in
         .when(
             lambda: answer_worth_writing(
                 a_model, an_evidence_bundle().model_copy(update={"alert_finding": SOME_FINDING}),
-                a_measured_incident(), grounding_for=a_grounding)
+                a_measured_incident(), grounding_for=a_grounding, **asked_as_usual())
         ) \
         .then(
             _doubting_exactly([_a_flag_on("The widest was short by 1,297.31.")])
@@ -2267,7 +2318,7 @@ def test_a_doubt_on_the_summary_s_instant_is_kept_with_the_day_said_off_the_page
                 an_evidence_bundle(ended_at=ONSET + timedelta(days=1),
                                    timeline=[a_timeline_entry("anchored on 07:44:29",
                                                               at=ONSET)]),
-                a_measured_incident(), grounding_for=a_grounding)
+                a_measured_incident(), grounding_for=a_grounding, **asked_as_usual())
         ) \
         .then(
             _doubting_exactly([the_doubt_as_quoted.model_copy(update={
@@ -2293,7 +2344,7 @@ def test_a_third_answer_flagged_again_is_kept_and_doubted_apart_from_faults() ->
         ) \
         .when(
             lambda: answer_worth_writing(a_model, an_evidence_bundle(), a_measured_incident(),
-                                         grounding_for=a_grounding)
+                                         grounding_for=a_grounding, **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -2318,7 +2369,7 @@ def test_an_answer_kept_on_its_first_reading_is_doubted_by_nobody() -> None:
         ) \
         .when(
             lambda: answer_worth_writing(a_model, an_evidence_bundle(), a_measured_incident(),
-                                         grounding_for=a_grounding)
+                                         grounding_for=a_grounding, **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -2345,7 +2396,8 @@ def test_the_grounding_is_built_from_the_asks_and_rows_in_the_write_up_s_own_log
         ) \
         .when(
             lambda: answer_worth_writing(a_model, some_evidence, a_measured_incident(),
-                                         judge=some_judge, grounding_for=a_grounding)
+                                         grounding_for=a_grounding,
+                                         **asked_as_usual(judge=some_judge))
         ) \
         .then(
             all_of(
@@ -2382,7 +2434,8 @@ def test_the_grounding_is_not_shown_what_code_says_in_the_record_s_words() -> No
         ) \
         .when(
             lambda: answer_worth_writing(a_model, an_evidence_bundle(timeline=[the_flags_read]),
-                                         a_measured_incident(), grounding_for=a_grounding)
+                                         a_measured_incident(), grounding_for=a_grounding,
+                                         **asked_as_usual())
         ) \
         .then(
             _the_grounding_was_shown(a_grounding,
@@ -2404,7 +2457,7 @@ def test_the_grounding_is_told_where_a_went_wrong_item_sits_is_judged() -> None:
         ) \
         .when(
             lambda: answer_worth_writing(a_model, an_evidence_bundle(), a_measured_incident(),
-                                         grounding_for=a_grounding)
+                                         grounding_for=a_grounding, **asked_as_usual())
         ) \
         .then(
             _the_grounding_was_shown(a_grounding,
@@ -2434,7 +2487,8 @@ def test_the_grounding_is_shown_a_root_cause_resting_on_an_unrun_reading_as_the_
         .when(
             lambda: answer_worth_writing(a_model,
                                          an_evidence_bundle(fix_explanation=DONT_CARE_WORDS),
-                                         a_measured_incident(), grounding_for=a_grounding)
+                                         a_measured_incident(), grounding_for=a_grounding,
+                                         **asked_as_usual())
         ) \
         .then(
             _the_grounding_was_shown(a_grounding,
@@ -2471,7 +2525,8 @@ def test_the_grounding_is_shown_each_step_with_what_it_cites() -> None:
         .when(
             lambda: answer_worth_writing(a_model,
                                          an_evidence_bundle(fix_explanation=DONT_CARE_WORDS),
-                                         a_measured_incident(), grounding_for=a_grounding)
+                                         a_measured_incident(), grounding_for=a_grounding,
+                                         **asked_as_usual())
         ) \
         .then(
             _the_grounding_was_shown(a_grounding,
@@ -2500,7 +2555,7 @@ def test_the_grounding_is_shown_each_rule_out_the_model_says_with_what_it_cites(
         ) \
         .when(
             lambda: answer_worth_writing(a_model, an_evidence_bundle(), a_measured_incident(),
-                                         grounding_for=a_grounding)
+                                         grounding_for=a_grounding, **asked_as_usual())
         ) \
         .then(
             _the_grounding_was_shown(a_grounding,
@@ -2529,7 +2584,8 @@ def test_a_rule_out_resting_on_argus_s_read_arrives_said_by_the_record() -> None
         .when(
             lambda: answer_worth_writing(a_model,
                                          an_evidence_bundle(timeline=[the_changes_read]),
-                                         a_measured_incident())
+                                         a_measured_incident(),
+                                         **asked_as_usual())
         ) \
         .then(
             _its_rule_out_said_by_the_record()
@@ -2557,7 +2613,7 @@ def test_a_figure_in_digits_in_an_item_said_as_its_row_is_not_sent_back() -> Non
         .when(
             lambda: answer_worth_writing(
                 a_model, an_evidence_bundle(alerted_at=the_alert, timeline=[the_proposal]),
-                a_measured_incident())
+                a_measured_incident(), **asked_as_usual())
         ) \
         .then(
             all_of(
@@ -2602,7 +2658,8 @@ def test_a_rule_out_after_one_code_drops_is_still_held_to_the_rules() -> None:
             lambda: answer_worth_writing(
                 a_model,
                 an_evidence_bundle(timeline=[the_metrics_read, the_restart, the_changes_read]),
-                a_measured_incident())
+                a_measured_incident(),
+                **asked_as_usual())
         ) \
         .then(
             all_of(

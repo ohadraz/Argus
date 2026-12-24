@@ -13,11 +13,11 @@ What a price comes to is `test_synopsis_pricing.py`'s, how each figure is worded
 
 from __future__ import annotations
 
-import inspect
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, TypedDict, Unpack
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
@@ -37,10 +37,11 @@ from argus_testkit import (
 from conversation_contract import Report, ReportChannel
 from core import new_id
 from core.models import Alert, IncidentStatus
-from core.replay import CallType, Replay, ReplayEntry
-from executive_synopsis import WrittenUpIncidents, write_synopsis_for
+from core.replay import CallType, Recorder, Replay, ReplayEntry
+from executive_synopsis import SynopsisWriter, WrittenUpIncidents
 from executive_synopsis.synopsis_writing import write_executive_synopsis
-from incident_cost import PayBand, PayBands
+from executive_synopsis.synopsis_writing_up import Writing
+from incident_cost import MoneySources, PayBand, PayBands
 from incident_events import AlertAcknowledged, IncidentEvent, StatusChanged
 from postmortem_contract import (
     CitedEvidence,
@@ -102,9 +103,6 @@ THE_WRITER_S_CLIENT = "the writer's client"
 THE_JUDGE_S_CLIENT = "the judge's client"
 WHETHER_IT_IS_THE_LAST_TRY = "whether it is the last try"
 
-# The parameter a synopsis is handed its writer by.
-WRITE = "write"
-
 # What the writer handed in answers with.
 A_SYNOPSIS = ExecutiveSynopsisDocument(overview="Checkout failed, and Argus turned the flag off.")
 
@@ -119,15 +117,10 @@ def test_a_synopsis_is_written_of_the_stored_postmortem_and_handed_back_as_writt
             a_writer := _a_writer()
         ) \
         .when(
-            lambda: write_synopsis_for(
-                SOME_INCIDENT_ID,
+            lambda: _a_synopsis_writer(
                 incidents=the_incidents,
-                money=some_money(),
-                client_for=_a_dont_care_client(),
-                judge_for=_a_dont_care_client(),
-                address_of=_the_page_of,
-                write=a_writer
-            )
+                writing=a_writer
+            ).write(SOME_INCIDENT_ID)
         ) \
         .then(all_of(
             the_answer_was(A_SYNOPSIS),
@@ -149,16 +142,12 @@ def test_the_figures_are_worded_as_the_page_s_tiles_with_the_response_s_cost_amo
             a_writer := _a_writer()
         ) \
         .when(
-            lambda: write_synopsis_for(
-                SOME_INCIDENT_ID,
+            lambda: _a_synopsis_writer(
                 incidents=the_incidents,
                 money=some_money(bands=a_band_source_pricing({SOME_TITLE: A_BAND}),
                                  working_hours_a_year=WORKING_YEAR),
-                client_for=_a_dont_care_client(),
-                judge_for=_a_dont_care_client(),
-                address_of=_the_page_of,
-                write=a_writer
-            )
+                writing=a_writer
+            ).write(SOME_INCIDENT_ID)
         ) \
         .then(
             _worded_in_order(a_writer, "figures", {
@@ -184,16 +173,12 @@ def test_the_figures_are_said_too_as_the_page_s_prose_says_them() -> None:
             a_writer := _a_writer()
         ) \
         .when(
-            lambda: write_synopsis_for(
-                SOME_INCIDENT_ID,
+            lambda: _a_synopsis_writer(
                 incidents=the_incidents,
                 money=some_money(bands=a_band_source_pricing({SOME_TITLE: A_BAND}),
                                  working_hours_a_year=WORKING_YEAR),
-                client_for=_a_dont_care_client(),
-                judge_for=_a_dont_care_client(),
-                address_of=_the_page_of,
-                write=a_writer
-            )
+                writing=a_writer
+            ).write(SOME_INCIDENT_ID)
         ) \
         .then(
             _worded_in_order(a_writer, "said", the_synopsis_figures_said(
@@ -209,16 +194,12 @@ def test_the_response_is_priced_from_the_postmortem_s_minutes_by_title() -> None
             a_writer := _a_writer()
         ) \
         .when(
-            lambda: write_synopsis_for(
-                SOME_INCIDENT_ID,
+            lambda: _a_synopsis_writer(
                 incidents=the_incidents,
                 money=some_money(bands=a_band_source_pricing({SOME_TITLE: A_BAND}),
                                  working_hours_a_year=WORKING_YEAR),
-                client_for=_a_dont_care_client(),
-                judge_for=_a_dont_care_client(),
-                address_of=_the_page_of,
-                write=a_writer
-            )
+                writing=a_writer
+            ).write(SOME_INCIDENT_ID)
         ) \
         .then(
             _priced_as(a_writer, [TWO_SENIORS], THEIR_COST)
@@ -235,15 +216,10 @@ def test_a_person_s_resolution_is_read_off_the_account() -> None:
             a_writer := _a_writer()
         ) \
         .when(
-            lambda: write_synopsis_for(
-                SOME_INCIDENT_ID,
+            lambda: _a_synopsis_writer(
                 incidents=the_incidents,
-                money=some_money(),
-                client_for=_a_dont_care_client(),
-                judge_for=_a_dont_care_client(),
-                address_of=_the_page_of,
-                write=a_writer
-            )
+                writing=a_writer
+            ).write(SOME_INCIDENT_ID)
         ) \
         .then(
             _written_with(a_writer, {"resolution": (AS_THE_PAGE_SAYS_THE_REPORT,)})
@@ -262,15 +238,11 @@ def test_the_document_judged_against_is_the_postmortem_as_its_reader_reads_it() 
             a_writer := _a_writer()
         ) \
         .when(
-            lambda: write_synopsis_for(
-                SOME_INCIDENT_ID,
+            lambda: _a_synopsis_writer(
                 incidents=the_incidents,
-                money=some_money(),
-                client_for=_a_dont_care_client(),
-                judge_for=_a_dont_care_client(),
                 address_of=_the_page_of,
-                write=a_writer
-            )
+                writing=a_writer
+            ).write(SOME_INCIDENT_ID)
         ) \
         .then(
             _the_document_says(a_writer, [SOME_ROOT_CAUSE, NO_SUMMARY_WRITTEN,
@@ -287,15 +259,10 @@ def test_the_document_is_handed_over_with_every_label_its_rows_go_by() -> None:
             a_writer := _a_writer()
         ) \
         .when(
-            lambda: write_synopsis_for(
-                SOME_INCIDENT_ID,
+            lambda: _a_synopsis_writer(
                 incidents=the_incidents,
-                money=some_money(),
-                client_for=_a_dont_care_client(),
-                judge_for=_a_dont_care_client(),
-                address_of=_the_page_of,
-                write=a_writer
-            )
+                writing=a_writer
+            ).write(SOME_INCIDENT_ID)
         ) \
         .then(
             _written_with(a_writer, {"labels": frozenset({SOME_LOG_MESSAGE.label})})
@@ -311,16 +278,11 @@ def test_an_outage_ends_the_overview_on_the_run_s_last_try_alone(*, last_try: bo
             a_writer := _a_writer()
         ) \
         .when(
-            lambda: write_synopsis_for(
-                SOME_INCIDENT_ID,
+            lambda: _a_synopsis_writer(
                 incidents=the_incidents,
-                money=some_money(),
-                client_for=_a_dont_care_client(),
-                judge_for=_a_dont_care_client(),
-                address_of=_the_page_of,
                 last_try=lambda: last_try,
-                write=a_writer
-            )
+                writing=a_writer
+            ).write(SOME_INCIDENT_ID)
         ) \
         .then(
             _written_with(a_writer, {"outage_ends_it": last_try})
@@ -338,16 +300,13 @@ def test_the_writer_and_the_judge_each_file_their_calls_under_the_incident() -> 
             a_writer := _a_writer()
         ) \
         .when(
-            lambda: write_synopsis_for(
-                SOME_INCIDENT_ID,
+            lambda: _a_synopsis_writer(
                 incidents=the_incidents,
-                money=some_money(),
                 client_for=_a_client_filing_as(THE_WRITER_S_CLIENT, the_writer_s),
                 judge_for=_a_client_filing_as(THE_JUDGE_S_CLIENT, the_judge_s),
-                address_of=_the_page_of,
                 recorder=filed.take,
-                write=a_writer
-            )
+                writing=a_writer
+            ).write(SOME_INCIDENT_ID)
         ) \
         .then(all_of(
             _filed_under(SOME_INCIDENT_ID, filed, [THE_WRITER_S_CLIENT, THE_JUDGE_S_CLIENT]),
@@ -368,16 +327,14 @@ def test_the_record_is_read_before_the_bands_and_the_last_try_asked_after_all_el
                                           noting_into=asked_for)
         ) \
         .when(
-            lambda: write_synopsis_for(
-                SOME_INCIDENT_ID,
+            lambda: _a_synopsis_writer(
                 incidents=the_incidents,
                 money=some_money(bands=_bands_noted_in(asked_for)),
                 client_for=_a_client_noted_in(asked_for, THE_WRITER_S_CLIENT),
                 judge_for=_a_client_noted_in(asked_for, THE_JUDGE_S_CLIENT),
-                address_of=_the_page_of,
                 last_try=_a_last_try_noted_in(asked_for),
-                write=_a_writer()
-            )
+                writing=_a_writer()
+            ).write(SOME_INCIDENT_ID)
         ) \
         .then(
             these_were_collected(asked_for, [THE_RECORD, THE_PAY_BANDS, THE_WRITER_S_CLIENT,
@@ -395,15 +352,11 @@ def test_an_incident_with_no_postmortem_is_refused_before_anything_is_priced_or_
             a_writer := _a_writer()
         ) \
         .when(
-            attempting(lambda: write_synopsis_for(
-                SOME_INCIDENT_ID,
+            attempting(lambda: _a_synopsis_writer(
                 incidents=the_incidents,
                 money=some_money(bands=a_band_source_counting_reads_into(bands_read)),
-                client_for=_a_dont_care_client(),
-                judge_for=_a_dont_care_client(),
-                address_of=_the_page_of,
-                write=a_writer
-            ))
+                writing=a_writer
+            ).write(SOME_INCIDENT_ID))
         ) \
         .then(all_of(
             an_error_was_raised(ValueError),
@@ -420,11 +373,44 @@ def test_a_synopsis_is_written_by_this_package_s_own_writer_unless_handed_anothe
     # where nobody does.
     Scenario() \
         .when(
-            lambda: inspect.signature(write_synopsis_for).parameters[WRITE].default
+            lambda: _a_synopsis_writer().writing
         ) \
         .then(
             _it_is(write_executive_synopsis)
         )
+
+
+class _Ports(TypedDict, total=False):
+    """Any of what a `SynopsisWriter` is built from, named by a case that means
+    it."""
+
+    incidents: WrittenUpIncidents
+    money: MoneySources
+    client_for: Callable[[Replay], LLMClient]
+    judge_for: Callable[[Replay], LLMClient]
+    address_of: Callable[[str], str]
+    recorder: Recorder
+    last_try: Callable[[], bool]
+    writing: Writing
+
+
+def _a_synopsis_writer(**instead: Unpack[_Ports]) -> SynopsisWriter:
+    """A writer of a stored postmortem's synopsis, on a run with tries left,
+    whose bands price nobody, whose clients nobody may ask and whose receipts
+    nobody reads - but for what a case names. What it writes with is its own
+    unless a case hands in another. Built afresh at each call, so no case hears
+    another's."""
+    built = SynopsisWriter(
+        incidents=_a_record_of(_written_up(_a_stored_postmortem())),
+        money=some_money(),
+        client_for=_a_dont_care_client(),
+        judge_for=_a_dont_care_client(),
+        address_of=_the_page_of,
+        recorder=create_autospec(Recorder, instance=True),
+        last_try=lambda: False
+    )
+
+    return replace(built, **instead)
 
 
 def _a_stored_postmortem() -> Postmortem:
