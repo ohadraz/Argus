@@ -61,7 +61,7 @@ def main() -> None:
             return
 
         with (
-            open_pool(DatabaseSettings()) as pool,
+            open_pool(DatabaseSettings(), holding=None) as pool,
             # The adapter is built here and nowhere else in this process, and
             # handed on as the port: what `keeping` writes through is a
             # `VectorIndex`, and the vendor is this line's alone.

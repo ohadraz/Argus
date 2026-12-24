@@ -130,7 +130,7 @@ that could authorize one.
 
 ### Requirement: Each write tool is a typed method on a client package
 The system SHALL expose every write tool as a typed method of `WriteTier`, the
-class `write_mcp(endpoint)` in the `write_mcp_client` package builds over one
+class `write_mcp` in the `write_mcp_client` package builds over one
 session to the write server, installed into the agents that call it, rather than
 requiring callers to name tools as strings and pass untyped payloads, so that a
 mistyped tool name or argument is a static type error.

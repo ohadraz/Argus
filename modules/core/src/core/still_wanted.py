@@ -22,9 +22,3 @@ class StillWanted(Protocol):
     """
 
     def __call__(self) -> bool: ...
-
-
-def wanted_throughout() -> bool:
-    """The answer for a loop nobody can stop - a script, the eval, a test about
-    something else - which runs to its own bounds as it always did."""
-    return True

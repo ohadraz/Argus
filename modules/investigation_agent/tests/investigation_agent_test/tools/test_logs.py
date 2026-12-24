@@ -21,7 +21,13 @@ import pytest
 from agent_runtime import RETRIEVED_TAG, ToolCall, ToolDefinition, ToolResult
 from argus_testkit import Assertion, Scenario, all_of, calling
 from core import parse_iso, to_iso
-from incident_events import IncidentEvent, LogsRetrieved, Narrator, RetrievalRequested
+from incident_events import (
+    IncidentEvent,
+    LogsRetrieved,
+    Narrator,
+    Publisher,
+    RetrievalRequested,
+)
 from investigation_agent.retrieval import LogFetcher
 from investigation_agent.tools import LOGS_TOOL
 from investigation_agent.tools.logs import logs_tool, read_logs
@@ -43,6 +49,7 @@ from investigation_agent_test.framework.builders.dispatcher import (
 )
 
 SOME_INCIDENT = "some-incident"
+DONT_CARE_NARRATOR = Narrator(SOME_INCIDENT, create_autospec(Publisher, instance=True))
 # How many lines a window read directly holds, a minute apart, and how many of
 # them a ceiling set by the lines themselves keeps.
 SOME_LINES_IN_THE_WINDOW = 5
@@ -278,7 +285,7 @@ def test_argus_lines_about_a_read_come_before_the_fence_and_only_the_service_s_i
             lambda: read_logs(
                 a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME),
                 AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
-                Narrator(SOME_INCIDENT),
+                DONT_CARE_NARRATOR,
                 some_investigation_settings(
                     log_ceiling_characters=a_ceiling_holding_the_last_few
                 ),
@@ -306,7 +313,7 @@ def test_a_window_the_service_logged_nothing_in_is_said_in_argus_words_alone() -
             lambda: read_logs(
                 a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME),
                 AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
-                Narrator(SOME_INCIDENT),
+                DONT_CARE_NARRATOR,
                 some_investigation_settings(),
                 some_evidence_windows()
             )
@@ -390,7 +397,7 @@ def test_a_window_both_clamped_and_cut_says_the_clamp_first_and_the_cut_next() -
                 a_call_to(LOGS_TOOL, window_start=a_window_start_beyond_the_maximum,
                           window_end=AN_ALERT_TIME),
                 AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
-                Narrator(SOME_INCIDENT),
+                DONT_CARE_NARRATOR,
                 some_investigation_settings(log_ceiling_characters=a_ceiling_holding_one),
                 some_evidence_windows()
             )
@@ -462,7 +469,7 @@ def test_a_narrowed_read_says_what_it_was_narrowed_to_before_its_lines() -> None
                 a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME,
                           containing=SOME_TEXT_TO_NARROW_BY),
                 AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
-                Narrator(SOME_INCIDENT),
+                DONT_CARE_NARRATOR,
                 some_investigation_settings(),
                 some_evidence_windows()
             )
@@ -493,7 +500,7 @@ def test_a_narrowed_read_that_matched_no_line_says_no_line_contained_the_text() 
                 a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME,
                           containing=SOME_TEXT_TO_NARROW_BY),
                 AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
-                Narrator(SOME_INCIDENT),
+                DONT_CARE_NARRATOR,
                 some_investigation_settings(),
                 some_evidence_windows()
             )

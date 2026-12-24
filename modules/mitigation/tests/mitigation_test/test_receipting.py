@@ -64,6 +64,7 @@ from mitigation_test.framework.builders import (
     DONT_CARE_FLAG,
     DONT_CARE_INCIDENT_ID,
     a_plan_of,
+    receipts_nobody_reads,
     the_way_back,
     the_writes,
 )
@@ -262,7 +263,7 @@ def test_every_write_is_asked_of_here() -> None:
     # would be one whose receipt nothing asserts is filed where it should be.
     Scenario() \
         .given(
-            receipted := receipted_writes(the_writes(), Replay(DONT_CARE_INCIDENT_ID))
+            receipted := receipted_writes(the_writes(), receipts_nobody_reads())
         ) \
         .when(
             lambda: sorted(vars(receipted))
@@ -276,7 +277,7 @@ def test_every_write_is_asked_of_here() -> None:
 def test_every_put_back_is_asked_of_here() -> None:
     Scenario() \
         .given(
-            receipted := receipted_putting_back(the_way_back(), Replay(DONT_CARE_INCIDENT_ID))
+            receipted := receipted_putting_back(the_way_back(), receipts_nobody_reads())
         ) \
         .when(
             lambda: sorted(vars(receipted))

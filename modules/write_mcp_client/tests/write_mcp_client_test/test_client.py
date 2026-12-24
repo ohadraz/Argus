@@ -8,7 +8,7 @@ import pytest
 from argus_testkit import as_handed
 from argus_testkit.assertions import Assertion, the_same_error_reached_the_caller
 from argus_testkit.scenario import Scenario, attempting
-from core import RunLost
+from core import Holding, RunLost
 from mcp_transport import (
     Asking,
     LostAfterSending,
@@ -398,10 +398,31 @@ def test_a_write_client_waits_for_an_answer_as_long_as_its_endpoint_says() -> No
             builds := create_autospec(McpClient)
         ) \
         .when(
-            lambda: write_mcp(AN_ENDPOINT_WAITING_SOME_BOUND, builds_client=builds)
+            lambda: write_mcp(AN_ENDPOINT_WAITING_SOME_BOUND, holding=Holding(),
+                              builds_client=builds)
         ) \
         .then(
             _it_was_built_waiting(builds, SOME_ANSWER_BOUND)
+        )
+
+
+@pytest.mark.unit
+def test_a_write_client_makes_its_calls_for_the_run_its_process_holds() -> None:
+    # The very holding the process walks its runs under, and not one like it:
+    # the client reads the claim off it as each call is made, so one built on
+    # any other would name no claim, and every change would be refused.
+    the_process_holding = Holding()
+
+    Scenario() \
+        .given(
+            builds := create_autospec(McpClient)
+        ) \
+        .when(
+            lambda: write_mcp(AN_ENDPOINT_WAITING_SOME_BOUND, holding=the_process_holding,
+                              builds_client=builds)
+        ) \
+        .then(
+            _it_was_built_holding(builds, the_process_holding)
         )
 
 
@@ -525,6 +546,29 @@ def _it_was_built_waiting(builds: Any, seconds: float) -> Assertion[object]:
             raise AssertionError(
                 f"Expected the client built waiting [{seconds}]s for an answer, and it "
                 f"was built waiting [{waits}]s."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_was_built_holding(builds: Any, expected: Holding) -> Assertion[object]:
+    """The one client built was handed `expected` itself, to read the claim held
+    from."""
+    def assertion(dont_care_client: object) -> bool:
+        if builds.call_args is None:
+            raise AssertionError(
+                "Expected a client built on the holding its process walks under, and none "
+                "was built."
+            )
+
+        held = builds.call_args.kwargs.get("holding")
+
+        if held is not expected:
+            raise AssertionError(
+                f"Expected the client built on the very holding its process walks under, "
+                f"[{expected!r}], and it was built on [{held!r}]."
             )
 
         return True

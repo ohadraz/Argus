@@ -53,7 +53,7 @@ from concurrent.futures import Future
 from contextlib import asynccontextmanager, contextmanager
 from enum import Enum
 from types import TracebackType
-from typing import Any, Final, Self
+from typing import Any, Final, Protocol, Self
 from urllib.parse import urlsplit
 
 import httpx2
@@ -373,6 +373,23 @@ def _a_refusing_answer(refusal: ChangeRefusal) -> CallToolResult:
                           is_error=True)
 
 
+class BuildsClient(Protocol):
+    """What builds a tier the client it asks over - `McpClient`, or a suite's
+    stand-in.
+
+    Asked with everything a tier has to decide of its client, so that one the
+    tier leaves out is a type error at its own line: a `Callable[..., McpClient]`
+    would take the call without it.
+    """
+
+    def __call__(self,
+                 url: str,
+                 /,
+                 *,
+                 answered_within: float,
+                 holding: Holding | None) -> McpClient: ...
+
+
 class McpClient:
     """One MCP server, reached over one session held open to it.
 
@@ -396,7 +413,8 @@ class McpClient:
     Each call also says which claim of a run it is made for, where the process
     `holding` one holds it: the write tier makes a change only for the claim
     that holds the run. Read as the call is made rather than when the client is
-    built, because one client serves every run its process walks.
+    built, because one client serves every run its process walks. It has no
+    default, and `None` is a client whose calls are made for no claim.
 
     `answered_within` is how many seconds a call waits for its answer before it
     is taken to be lost, and it has no default here: how long the slowest tool
@@ -433,10 +451,11 @@ class McpClient:
     def __init__(self,
                  url: str,
                  answered_within: float,
+                 *,
+                 holding: Holding | None,
                  tracer: Tracer | None = None,
                  meter: Meter | None = None,
                  clock: Clock = time.monotonic,
-                 holding: Holding | None = None,
                  http_client_waiting: Callable[[float], httpx2.AsyncClient] = (
                      an_http_client_waiting
                  ),

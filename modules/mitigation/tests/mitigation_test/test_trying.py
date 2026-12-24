@@ -3745,7 +3745,7 @@ def test_a_refuted_change_is_put_back_under_the_incident_s_receipts() -> None:
     # The put-back is a write too, and whoever puts the change back files its
     # receipt under the same incident - so it is handed the incident's receipts
     # rather than left to make its own.
-    replay = Replay(_SOME_INCIDENT_ID)
+    replay = receipts_nobody_reads()
 
     Scenario() \
         .given(
@@ -3771,7 +3771,7 @@ def test_a_refuted_change_is_put_back_under_the_incident_s_receipts() -> None:
 @pytest.mark.unit
 def test_a_change_put_back_by_a_later_walk_is_put_back_under_its_incident_s_receipts(
 ) -> None:
-    replay = Replay(_SOME_INCIDENT_ID)
+    replay = receipts_nobody_reads()
 
     Scenario() \
         .given(
@@ -3796,7 +3796,7 @@ def test_a_change_put_back_by_a_later_walk_is_put_back_under_its_incident_s_rece
 def test_the_change_s_arrival_is_waited_for_under_the_incident_s_receipts() -> None:
     # A rollout's progress is read through the platform, and only whoever
     # chooses that read knows it is one - so the choosing is handed the receipts.
-    replay = Replay(_SOME_INCIDENT_ID)
+    replay = receipts_nobody_reads()
     arrivals: MagicMock = create_autospec(ArrivalFor, instance=True)
     arrivals.return_value = an_action_in_force_at_once
 

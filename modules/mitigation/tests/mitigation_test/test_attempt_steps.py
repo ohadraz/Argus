@@ -28,7 +28,7 @@ from argus_testkit import (
 )
 from core import RunLost
 from core.models import AlarmClaim
-from incident_events import ActionTaken, IncidentEvent, nobody
+from incident_events import ActionTaken, IncidentEvent, Publisher
 from investigation_contract import Hypothesis
 from mitigation import AttemptFor, AttemptLedger, IncidentWaitedOn
 from mitigation.attempt_steps import (
@@ -85,7 +85,7 @@ def test_the_change_is_put_on_the_claim_the_moment_the_agent_says_it_was_made(
         .when(lambda: the_change_was_made(
             ledger=ledger,
             announced=[],
-            publisher=nobody,
+            publisher=create_autospec(Publisher, instance=True),
             now=a_clock_frozen_at(DONT_CARE_NOW),
             undo_descriptor=SOME_WAY_BACK,
             incident_id=an_attempt.incident_id,

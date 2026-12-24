@@ -66,7 +66,7 @@ def main() -> None:
             logger.warning("no chat platform configured")
             return
 
-        with open_pool(DatabaseSettings()) as pool:
+        with open_pool(DatabaseSettings(), holding=None) as pool:
             connections: Connections = pool.connection
 
             logger.info("relay started", extra={"channel": slack.slack_war_room_channel})

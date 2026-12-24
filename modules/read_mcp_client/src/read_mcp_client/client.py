@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Collection, Mapping
 from types import TracebackType
 from typing import Final, Self
 
@@ -16,7 +16,7 @@ from evidence_contract import (
     ServiceDependency,
 )
 from fix_contract import CodeOutsideThePatch
-from mcp_transport import Asking, McpClient, ReadMcpEndpoint
+from mcp_transport import Asking, BuildsClient, McpClient, ReadMcpEndpoint
 from pydantic import TypeAdapter
 
 from read_mcp_client.offering import offered
@@ -50,7 +50,7 @@ _MCP_PATH: Final = "/mcp"
 
 
 def read_mcp(endpoint: ReadMcpEndpoint,
-             builds_client: Callable[..., McpClient] = McpClient) -> ReadTier:
+             builds_client: BuildsClient = McpClient) -> ReadTier:
     """The read tier, over one session held to `argus-read-mcp`.
 
     Built where a process starts, held for as long as that process reads
@@ -62,11 +62,14 @@ def read_mcp(endpoint: ReadMcpEndpoint,
     slowest tool this tier serves, a read of the repository's whole archive
     (`get_code_outside_the_patch`) under a thirty-second timeout of its own.
     Every read may be asked again, so one that meets it is asked once more.
-    `builds_client` builds the session, and is a parameter so that what it was
-    built with can be asserted without building one.
+    The session is built holding no claim of a run: a read changes nothing, so
+    this tier asks of no call which claim it is made for. `builds_client` builds
+    it, and is a parameter so that what it was built with can be asserted
+    without building one.
     """
     return ReadTier(builds_client(f"{endpoint.read_mcp_url}{_MCP_PATH}",
-                                  answered_within=endpoint.read_mcp_answered_within_seconds))
+                                  answered_within=endpoint.read_mcp_answered_within_seconds,
+                                  holding=None))
 
 
 class ReadTier:

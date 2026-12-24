@@ -24,7 +24,7 @@ from agent_runtime import RETRIEVED_TAG, ToolCall
 from argus_testkit import Assertion, Scenario, all_of
 from core import new_id
 from evidence_contract import Ownership, ServiceDependency
-from incident_events import IncidentEvent, Narrator, ServiceRegisterRead
+from incident_events import IncidentEvent, Narrator, Publisher, ServiceRegisterRead
 from investigation_agent.retrieval import DependencyFetcher
 from investigation_agent.tools.dependencies import DEPENDENCIES_TOOL, read_dependencies
 
@@ -32,7 +32,7 @@ from investigation_agent_test.framework.failures import ChannelFailed
 
 SOME_SERVICE = "io-shop"
 SOME_CALL = ToolCall(id="call-1", name=DEPENDENCIES_TOOL, arguments={})
-DONT_CARE_NARRATOR = Narrator(new_id())
+DONT_CARE_NARRATOR = Narrator(new_id(), create_autospec(Publisher, instance=True))
 
 # Argus's line over the register's entries, and the lines a fence opens and
 # closes on.

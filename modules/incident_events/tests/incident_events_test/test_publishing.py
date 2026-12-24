@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
+from unittest.mock import create_autospec
 
 import pytest
 from argus_testkit import (
@@ -55,19 +56,6 @@ def test_a_publisher_that_fails_does_not_fail_the_work_it_was_describing() -> No
         .when(attempting(lambda: publish(
             AgentInvoked(incident_id=new_id(), agent=Actor.INVESTIGATOR),
             publisher=a_failing_publisher
-        ))) \
-        .then(_nothing_was_raised())
-
-
-@pytest.mark.unit
-def test_publishing_reaches_nobody_by_default() -> None:
-    # A component publishes whether or not anything is listening, and nothing
-    # about its behaviour changes either way. The default is where that is
-    # true by construction.
-    Scenario() \
-        .given(dont_care_incident := new_id()) \
-        .when(attempting(lambda: publish(
-            AgentInvoked(incident_id=dont_care_incident, agent=Actor.INVESTIGATOR)
         ))) \
         .then(_nothing_was_raised())
 
@@ -164,7 +152,8 @@ def test_an_event_refused_while_it_was_held_is_warned_of_when_it_is_said(
     # Said, and so built, at once: what waits is the publishing alone. A
     # refusal left to the release would be warned of away from what caused it,
     # and never at all for an account that is never released.
-    held, dont_care_release = Narrator(some_incident := new_id()).holding()
+    dont_care_publisher = create_autospec(Publisher, instance=True)
+    held, dont_care_release = Narrator(some_incident := new_id(), dont_care_publisher).holding()
 
     Scenario() \
         .given(held) \

@@ -180,7 +180,7 @@ def test_a_checkpointers_pool_hands_out_connections_as_the_checkpointer_asks(
 ) -> None:
     # Committing as they go, never preparing a statement, and handing out rows
     # by column name - what the checkpointer's own way of connecting asks for.
-    with open_checkpoint_pool(DatabaseSettings()) as pool:
+    with open_checkpoint_pool(DatabaseSettings(), holding=Holding()) as pool:
         Scenario() \
             .when(
                 lambda: _a_connection_from(pool)
@@ -200,7 +200,7 @@ def test_a_pool_is_not_opened_on_a_database_with_no_schema(
     # first - which reports the cause to whoever happened to be using it.
     Scenario() \
         .when(
-            attempting(lambda: open_pool(DatabaseSettings()))
+            attempting(lambda: open_pool(DatabaseSettings(), holding=None))
         ) \
         .then(
             an_error_was_raised(SchemaNotApplied)
@@ -416,7 +416,7 @@ def test_a_connection_the_database_dropped_is_said_as_the_store_unavailable(
 
 @contextmanager
 def _a_pools_connection() -> Iterator[UnitOfWork]:
-    with (open_pool(DatabaseSettings()) as pool,
+    with (open_pool(DatabaseSettings(), holding=None) as pool,
           pool.connection() as work):
         yield work
 
@@ -473,7 +473,7 @@ def a_database_with_no_schema(postgres: None) -> Iterator[None]:
 def _opened_and_closed(connection: dict[str, Any]) -> None:
     """A pool opened on the suite's database, its connections made as
     `connection` says, and closed again."""
-    with open_pool(DatabaseSettings(), connection=connection):
+    with open_pool(DatabaseSettings(), holding=None, connection=connection):
         pass
 
 

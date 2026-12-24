@@ -150,7 +150,7 @@ def an_app(*,
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         """What this process holds for as long as it is up."""
-        with open_pool(database) as pool:
+        with open_pool(database, holding=None) as pool:
             app.state.connections = pool.connection
             app.state.watched = watched
 

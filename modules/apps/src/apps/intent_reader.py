@@ -79,7 +79,7 @@ def main() -> None:
             logger.warning("no chat platform configured")
             return
 
-        with (open_pool(DatabaseSettings()) as pool,
+        with (open_pool(DatabaseSettings(), holding=None) as pool,
               a_provider_at(AnthropicSettings()) as provider):
             connections: Connections = pool.connection
 

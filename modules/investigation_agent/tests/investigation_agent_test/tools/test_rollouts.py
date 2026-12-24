@@ -32,7 +32,7 @@ from agent_runtime import ToolCall
 from argus_testkit import Assertion, Scenario, all_of
 from core import new_id
 from evidence_contract import ChangeEvent, ChangeKind, RolloutAccount, RolloutProgress
-from incident_events import IncidentEvent, Narrator, RolloutRead
+from incident_events import IncidentEvent, Narrator, Publisher, RolloutRead
 from investigation_agent.retrieval import RolloutFetcher
 from investigation_agent.tools.rollouts import ROLLOUT_TOOL, read_the_rollout
 
@@ -40,7 +40,7 @@ from investigation_agent_test.framework.failures import ChannelFailed
 
 SOME_SERVICE = "io-shop"
 SOME_CALL = ToolCall(id="call-1", name=ROLLOUT_TOOL, arguments={})
-DONT_CARE_NARRATOR = Narrator(new_id())
+DONT_CARE_NARRATOR = Narrator(new_id(), create_autospec(Publisher, instance=True))
 
 THE_REVISION_BEING_ROLLED_OUT = "9c1f0ab2d4e6f8a0b2c4d6e8fa0b2c4d6e8fa0b2"
 THE_REVISION_STILL_SERVING = "544cef36a8eaf45c5b030c3d5c21473d8176cef3"

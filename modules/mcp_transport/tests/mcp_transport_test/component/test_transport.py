@@ -1923,7 +1923,8 @@ def _asking[T](double: RunningDouble,
                ask: Callable[[McpClient], T]) -> Callable[[], T]:
     """One client to the double, held for one `when` and closed after it."""
     def step() -> T:
-        with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE) as client:
+        with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE,
+                       holding=None) as client:
             return ask(client)
 
     return step
@@ -1931,7 +1932,7 @@ def _asking[T](double: RunningDouble,
 
 def _asking_a_client_at(url: str) -> Callable[[], object]:
     def step() -> object:
-        with McpClient(url, answered_within=PATIENT_PAST_ANY_CALL_HERE) as client:
+        with McpClient(url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None) as client:
             return client.call(DONT_CARE_TOOL, SOMETHING.validate_python, asking=Asking.READ)
 
     return step
@@ -1939,7 +1940,7 @@ def _asking_a_client_at(url: str) -> Callable[[], object]:
 
 def _asking_once_only_a_client_at(url: str) -> Callable[[], object]:
     def step() -> object:
-        with McpClient(url, answered_within=PATIENT_PAST_ANY_CALL_HERE) as client:
+        with McpClient(url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None) as client:
             return client.call(DONT_CARE_TOOL, SOMETHING.validate_python,
                                asking=Asking.CHANGE_ASKED_ONCE)
 
@@ -1955,7 +1956,7 @@ def _asking_with_no_patience[T](double: RunningDouble,
     answer - and waits as `_asking`'s does for everything else, so the asking a
     case stalls on is the only one that can meet the short bound."""
     def step() -> T:
-        with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE,
+        with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
                        answered_within_for=_giving_up_soon_on(tool, askings)) as client:
             return ask(client)
 
@@ -1981,7 +1982,7 @@ def _asking_bounded_by_and_told_to_wait_longer[T](
     """`_asking`, by a client built with `SOON_ENOUGH_TO_GIVE_UP` as its bound
     and told every asking may wait `PATIENT_PAST_ANY_CALL_HERE`."""
     def step() -> T:
-        with McpClient(double.url, answered_within=SOON_ENOUGH_TO_GIVE_UP,
+        with McpClient(double.url, answered_within=SOON_ENOUGH_TO_GIVE_UP, holding=None,
                        answered_within_for=lambda _, __: PATIENT_PAST_ANY_CALL_HERE) as client:
             return ask(client)
 
@@ -1994,7 +1995,7 @@ def _asking_with_no_patience_for_a_ping[T](double: RunningDouble,
     before a change asked once has waited `SOON_ENOUGH_TO_GIVE_UP` - a ping over
     a session whose server has gone is never answered, refused or not."""
     def step() -> T:
-        with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE,
+        with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
                        pinged_within=SOON_ENOUGH_TO_GIVE_UP) as client:
             return ask(client)
 
@@ -2010,7 +2011,7 @@ def _asking_with_no_patience_for_what_is_not_a_call(
     waited `SOON_ENOUGH_TO_GIVE_UP`, and which waits for a tool's answer past
     anything here."""
     def step() -> _Attempt:
-        with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE,
+        with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
                        not_a_call_within=SOON_ENOUGH_TO_GIVE_UP) as client:
             return _on_a_daemon_thread(lambda: ask(client))
 
@@ -2051,7 +2052,7 @@ def _asking_bounded_only_by[T](double: RunningDouble,
     """`_asking`, by a client given `seconds` as its bound and nothing else - as
     every tier builds its own."""
     def step() -> T:
-        with McpClient(double.url, answered_within=seconds) as client:
+        with McpClient(double.url, answered_within=seconds, holding=None) as client:
             return ask(client)
 
     return step
@@ -2092,7 +2093,8 @@ def _times_stalled_on(double: RunningDouble) -> int:
     """How many askings of `STALLING_TOOL` the double counted, asked by a client
     of its own that waits past any answer here - so a slow count is an answer,
     never a failure of the case it is counted for."""
-    with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE) as counting:
+    with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE,
+                   holding=None) as counting:
         return counting.call("times_stalled", A_COUNT.validate_python, asking=Asking.READ)
 
 
@@ -2176,7 +2178,8 @@ def _refused_after_a_stall(tool: str) -> Callable[[McpClient], _Attempt]:
 def _times_asked_stalling_first_on(double: RunningDouble) -> int:
     """How many askings the double's tools that stall at the first counted,
     asked as `_times_stalled_on` asks."""
-    with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE) as counting:
+    with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE,
+                   holding=None) as counting:
         return counting.call("times_asked_stalling_first", A_COUNT.validate_python,
                              asking=Asking.READ)
 
@@ -2290,7 +2293,7 @@ def _asking_over(double: RunningDouble,
     """One call, by a client whose sessions are opened over what `opened`
     builds, closed once it is answered."""
     def step() -> object:
-        with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE,
+        with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
                        http_client_waiting=opened) as client:
             return client.call(tool, SOMETHING.validate_python, asking=Asking.READ)
 
@@ -2305,7 +2308,7 @@ def _asking_over_with_more_patience_for_what_is_not_a_call(
     """`_asking_over`, by a client whose bound for everything that is not a
     call, `MORE_PATIENT_THAN_ANY_CALL_HERE`, is longer than its call bound."""
     def step() -> object:
-        with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE,
+        with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
                        not_a_call_within=MORE_PATIENT_THAN_ANY_CALL_HERE,
                        http_client_waiting=opened) as client:
             return client.call(tool, SOMETHING.validate_python, asking=Asking.READ)
@@ -2378,7 +2381,8 @@ def _awaiting(double: RunningDouble, tool: str) -> Callable[[], _Attempt]:
                                                   asking=Asking.READ))
 
     def step() -> _Attempt:
-        with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE) as client:
+        with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE,
+                       holding=None) as client:
             return asyncio.run(from_inside_a_loop(client))
 
     return step
@@ -2603,7 +2607,7 @@ def _closing_while_a_call_is_in_flight(
     suite open at interpreter exit.
     """
     def step() -> _Attempt:
-        client = McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE)
+        client = McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None)
         # Opened before the thread starts, so what the close races is a call
         # over a session rather than the opening of one.
         client.call(DONT_CARE_TOOL, SOMETHING.validate_python, asking=Asking.READ)
@@ -2841,10 +2845,10 @@ def _a_client_reporting_to(double: RunningDouble,
                            observed: Observed,
                            clock: Any) -> McpClient:
     if clock is None:
-        return McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE,
+        return McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
                          tracer=observed.tracer, meter=observed.meter)
 
-    return McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE,
+    return McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
                      tracer=observed.tracer, meter=observed.meter, clock=clock)
 
 

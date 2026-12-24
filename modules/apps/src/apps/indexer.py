@@ -96,7 +96,7 @@ def main(argv: list[str] | None = None) -> None:
         with (
             the_index_at(QdrantSettings().qdrant_url,
                          index_settings.collection(service_source_paths)) as store,
-            open_pool(DatabaseSettings()) as pool
+            open_pool(DatabaseSettings(), holding=None) as pool
         ):
             # The vectors and the window a passage is cut to fit, from the one
             # setting and so the one model - the adapter caches it by name, so

@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import logging
 from typing import Any
+from unittest.mock import create_autospec
 
 import pytest
 from argus_testkit import (
@@ -405,10 +406,11 @@ def test_a_call_that_is_not_json_is_answered_with_no_id_and_reaches_no_recorder(
 @pytest.mark.unit
 def test_a_call_that_is_not_json_is_logged_as_a_warning(caplog: pytest.LogCaptureFixture) -> None:
     some_value_that_is_not_json: Any = object()
+    dont_care_recorder = create_autospec(Recorder, instance=True)
 
     Scenario() \
         .when(
-            lambda: Replay(SOME_INCIDENT_ID).record(
+            lambda: Replay(SOME_INCIDENT_ID, dont_care_recorder).record(
                 call_type=CallType.MCP,
                 target=SOME_TOOL,
                 request={"dont": "care"},

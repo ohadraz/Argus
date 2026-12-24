@@ -117,16 +117,7 @@ class Recorder(Protocol):
     def __call__(self, entry: ReplayEntry, /) -> None: ...
 
 
-def nobody(entry: ReplayEntry) -> None:
-    """The default: recording that reaches no one.
-
-    A call is made whether or not anything is keeping the receipt, and behaves
-    identically either way - easiest to guarantee when the ordinary default is
-    that nothing is.
-    """
-
-
-def record(entry: ReplayEntry, recorder: Recorder = nobody) -> bool:
+def record(entry: ReplayEntry, recorder: Recorder) -> bool:
     """Hands one entry to a recorder, and fails only for a lost run.
 
     The swallowed exception `publish` has, for the same reason and with the
@@ -173,11 +164,11 @@ class Replay:
     nothing can join back to the run it belongs to.
 
     Nothing here can fail, exactly as `Narrator` cannot: `record` swallows a
-    recorder's exception, and a `Replay` with no recorder reaches nobody by
-    design.
+    recorder's exception. The recorder has no default: a receipt nobody keeps
+    is a call nobody can replay, and nothing would say so.
     """
 
-    def __init__(self, incident_id: str, recorder: Recorder = nobody) -> None:
+    def __init__(self, incident_id: str, recorder: Recorder) -> None:
         self._incident_id = incident_id
         self._recorder = recorder
 

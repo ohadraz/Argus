@@ -64,7 +64,8 @@ _CHECKPOINT_CONNECTIONS: Final[Mapping[str, Any]] = {
 
 
 def open_pool(settings: DatabaseSettings,
-              holding: Holding | None = None,
+              *,
+              holding: Holding | None,
               connection: Mapping[str, Any] | None = None) -> ConnectionPool:
     """A pool, open and ready, for a process that will own it.
 
@@ -78,9 +79,12 @@ def open_pool(settings: DatabaseSettings,
     is no longer on the other end of it.
 
     A process that walks runs hands over what it is `holding`, and every
-    connection is fenced with it as it goes out (`postgres.fencing`). What a
-    `connection` must be like - the checkpointer's commit as they go - is the
-    caller's to say, and applies to every one.
+    connection is fenced with it as it goes out (`postgres.fencing`). One that
+    walks none says `None`, and nothing it writes is fenced - said rather than
+    defaulted to, so a process that walks runs cannot write unfenced by
+    forgetting. What a `connection` must be like - the checkpointer's commit as
+    they go - is the caller's to say, and applies to every one; left out, each
+    is as the driver opens it.
 
     Refused where the database has no schema (`SchemaNotApplied`), asked on one
     of the pool's own connections before the pool is handed back. Every
@@ -111,7 +115,8 @@ def open_pool(settings: DatabaseSettings,
 
 def open_checkpoint_pool(
     settings: DatabaseSettings,
-    holding: Holding | None = None
+    *,
+    holding: Holding
 ) -> ConnectionPool[psycopg.Connection[DictRow]]:
     """A pool for a walk's checkpointer, open and ready, as `open_pool` opens
     one.

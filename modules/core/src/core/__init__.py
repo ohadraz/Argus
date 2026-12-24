@@ -19,8 +19,8 @@ the kernel declares itself is `TelemetrySettings`, where every process's
 signals go. None of it names a vendor.
 
 `replay` is not flattened into this namespace: it is a coherent surface under
-its own name, and its `nobody` - "record no call" - reads as that only beside
-it. A bare `nobody` in the kernel's namespace would say nothing.
+its own name, and its `record` - "keep this call's receipt" - reads as that only
+beside it. A bare `record` in the kernel's namespace would say nothing.
 """
 
 from core.clock import Clock, the_clock_named_by

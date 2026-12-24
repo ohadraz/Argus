@@ -115,7 +115,7 @@ if __name__ == "__main__":
     _provider.add_span_processor(SimpleSpanProcessor(_exported))
     trace.set_tracer_provider(_provider)
 
-    with McpClient(sys.argv[1], answered_within=PATIENT_PAST_ANY_CALL) as _client:
+    with McpClient(sys.argv[1], answered_within=PATIENT_PAST_ANY_CALL, holding=None) as _client:
         _answer = _client.call(sys.argv[2], lambda answer: answer, asking=Asking.READ)
 
     json.dump({"answer": _answer,

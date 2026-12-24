@@ -158,7 +158,7 @@ def _the_arguments() -> argparse.Namespace:
 def _the_timeline_of(incident_id: str, message: str) -> list[NarrationLine]:
     """The incident's timeline, read as the intent reader reads it when it
     answers: the record's events, then the message as it would be filed."""
-    with open_pool(DatabaseSettings()) as pool, pool.connection() as conn:
+    with open_pool(DatabaseSettings(), holding=None) as pool, pool.connection() as conn:
         recorded = incident_reads_on(conn).account(incident_id)
 
     if not recorded:

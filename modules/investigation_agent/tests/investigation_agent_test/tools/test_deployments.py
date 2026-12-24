@@ -34,7 +34,7 @@ from agent_runtime import RETRIEVED_TAG, ToolCall, fenced
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import new_id
 from evidence_contract import DeploymentChanges, DeploymentComparison, FileRead, Side
-from incident_events import DeploymentChangesRead, IncidentEvent, Narrator
+from incident_events import DeploymentChangesRead, IncidentEvent, Narrator, Publisher
 from investigation_agent.retrieval import DeploymentDiffFetcher
 from investigation_agent.tools.deployments import (
     DEPLOYMENT_DIFF_TOOL,
@@ -62,7 +62,7 @@ WHAT_THE_READ_TIER_READ = DeploymentChanges(
 WHAT_THE_READ_TIER_SAID = WHAT_THE_READ_TIER_READ.said
 
 # Reaches nobody, for every case not about what is published.
-DONT_CARE_NARRATOR = Narrator(new_id())
+DONT_CARE_NARRATOR = Narrator(new_id(), create_autospec(Publisher, instance=True))
 
 
 @pytest.mark.unit

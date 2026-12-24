@@ -4139,7 +4139,7 @@ def _the_parameters_defaulted_by(
 
 
 def _the_default_a_field_is_given(value: ast.expr) -> ast.expr:
-    """`nobody` for `field(default=nobody)`, and any other value as it is."""
+    """`heard` for `field(default=heard)`, and any other value as it is."""
     if isinstance(value, ast.Call) and _the_name_referred_to(value.func) in {"field", "Field"}:
         return next((said.value for said in value.keywords if said.arg == "default"), value)
 

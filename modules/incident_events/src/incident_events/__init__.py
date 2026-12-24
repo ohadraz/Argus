@@ -78,7 +78,7 @@ from incident_events.mitigation import (
     RecoveryChecked,
     VerdictReached,
 )
-from incident_events.publishing import Narrator, Publisher, nobody, publish
+from incident_events.publishing import Narrator, Publisher, publish
 from incident_events.stream import (
     IncidentEvent,
     RecordedEvent,
@@ -152,7 +152,6 @@ __all__ = [
     "UnreadableEvent",
     "VerdictReached",
     "WithdrawalOffered",
-    "nobody",
     "parse_event",
     "parse_stored_event",
     "publish",

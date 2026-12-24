@@ -10,6 +10,7 @@ from evidence_contract import FlagChange
 from fix_contract import OpenedPullRequest
 from mcp_transport import (
     Asking,
+    BuildsClient,
     LostAfterSending,
     McpClient,
     McpToolError,
@@ -106,8 +107,9 @@ _MCP_PATH: Final = "/mcp"
 
 
 def write_mcp(endpoint: WriteMcpEndpoint,
-              holding: Holding | None = None,
-              builds_client: Callable[..., McpClient] = McpClient) -> WriteTier:
+              *,
+              holding: Holding,
+              builds_client: BuildsClient = McpClient) -> WriteTier:
     """The write tier, over one session held to `argus-write-mcp`.
 
     Built where a process starts, and separate from the read tier because the
@@ -115,7 +117,7 @@ def write_mcp(endpoint: WriteMcpEndpoint,
 
     A process that walks runs hands over what it is `holding`, and each call
     says the claim held as it is made: the tier makes a change only for the
-    claim that holds its run. A process holding none can still read.
+    claim that holds its run.
 
     Each call waits as long as the endpoint says for its answer: above the
     slowest tool this tier serves, which is `restart_service` - two requests,

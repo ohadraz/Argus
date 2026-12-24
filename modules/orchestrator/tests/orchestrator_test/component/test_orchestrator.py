@@ -27,8 +27,7 @@ from argus_testkit import Assertion, Kept, Scenario, all_of, an_error_was_raised
 from conversation_contract import Leads, Standing, ThreadMessage, Weighing
 from core import RunLost
 from core.models import Alert, IncidentStatus
-from core.replay import CallType, Replay, ReplayEntry
-from core.replay import nobody as records_nothing
+from core.replay import CallType, Recorder, Replay, ReplayEntry
 from core.still_wanted import StillWanted
 from core.stored import NewerShape
 from evidence_contract import FlagChange, FlagHistory
@@ -38,7 +37,7 @@ from fix_contract import (
     FixClaimed,
     ProposedFix,
 )
-from incident_events import IncidentEvent, StepRunAgain, nobody
+from incident_events import IncidentEvent, Publisher, StepRunAgain
 from incident_record import EndedByAPerson, WaitForPeople, the_current_step
 from investigation_agent import Findings
 from investigation_contract import EstablishedOnset, Evidence, FailureMode, Hypothesis, Reading
@@ -163,7 +162,7 @@ def collaborators(transition_incident: MagicMock) -> Collaborators:
                 plan=lambda dont_care_action, /, **dont_care_keywords: None,
                 estate=_a_resumption_nothing_reaches(),
                 acting_for=lambda dont_care_action_id: nullcontext(),
-                publisher=nobody
+                publisher=create_autospec(Publisher, instance=True)
             )
         ),
         fix=FixPorts(
@@ -189,8 +188,8 @@ def collaborators(transition_incident: MagicMock) -> Collaborators:
             ended_by_a_person=nobody_ended_the_incident(),
             still_held=lambda: True,
             wait_for_people=lambda dont_care_incident_id, /: False,
-            publisher=nobody,
-            recorder=records_nothing,
+            publisher=create_autospec(Publisher, instance=True),
+            recorder=create_autospec(Recorder, instance=True),
             leads_of=lambda dont_care_incident_id, /: [],
             max_rounds=SOME_ROUND_BUDGET
         )

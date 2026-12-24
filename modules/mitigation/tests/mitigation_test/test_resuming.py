@@ -19,7 +19,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any, Protocol, TypedDict, Unpack
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, create_autospec
 
 import pytest
 from argus_testkit import (
@@ -34,7 +34,6 @@ from argus_testkit import (
 from core import RunLost, utc_now
 from core.models import AlarmClaim
 from core.replay import Recorder, Replay, ReplayEntry
-from core.replay import nobody as records_nothing
 from core.still_wanted import StillWanted
 from incident_events import (
     ActionTaken,
@@ -43,7 +42,6 @@ from incident_events import (
     MitigationResumed,
     PlatformUnavailable,
     Publisher,
-    nobody,
 )
 from investigation_contract import Hypothesis
 from mitigation import (
@@ -681,16 +679,17 @@ def _collaborators_for(attempt: AttemptFor,
                        ledger: AttemptLedger,
                        acting_for: ports.ActingFor,
                        still_wanted: StillWanted,
-                       publisher: Publisher = nobody,
+                       publisher: Publisher | None = None,
                        now: Callable[[], datetime] = utc_now,
-                       recorder: Recorder = records_nothing) -> AttemptCollaborators:
+                       recorder: Recorder | None = None) -> AttemptCollaborators:
     """Everything an attempt hands the resume of what it was built with and
     handed, its receipts filing under `attempt`'s incident into `recorder` -
-    the attempt's own defaults where a case gives none."""
+    a publisher and a recorder nobody reads where a case names none."""
     return AttemptCollaborators(
         estate=estate, ledger=ledger, take=take, still_wanted=still_wanted,
-        acting_for=acting_for, publisher=publisher, now=now,
-        replay=Replay(attempt.incident_id, recorder)
+        acting_for=acting_for, now=now,
+        publisher=publisher or create_autospec(Publisher, instance=True),
+        replay=Replay(attempt.incident_id, recorder or create_autospec(Recorder, instance=True))
     )
 
 

@@ -97,6 +97,22 @@ def test_a_read_client_waits_for_an_answer_as_long_as_its_endpoint_says() -> Non
 
 
 @pytest.mark.unit
+def test_a_read_client_makes_its_calls_for_no_run() -> None:
+    # A read changes nothing, so which claim of a run it is made for is nothing
+    # this tier asks - and it is said to the client, not left for it to assume.
+    Scenario() \
+        .given(
+            builds := create_autospec(McpClient)
+        ) \
+        .when(
+            lambda: read_mcp(AN_ENDPOINT_WAITING_SOME_BOUND, builds_client=builds)
+        ) \
+        .then(
+            _it_was_built_holding_nothing(builds)
+        )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("asking", EVERY_READ)
 def test_every_read_is_asked_as_a_read(asking: Callable[[ReadTier], object]) -> None:
     # A read changes nothing, so one whose answer was lost is asked again and
@@ -212,6 +228,31 @@ def _it_was_built_waiting(builds: Any, seconds: float) -> Assertion[object]:
             raise AssertionError(
                 f"Expected the client built waiting [{seconds}]s for an answer, and it "
                 f"was built waiting [{waits}]s."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_was_built_holding_nothing(builds: Any) -> Assertion[object]:
+    """The one client built was told outright that its process holds no run."""
+    def assertion(dont_care_client: object) -> bool:
+        if builds.call_args is None:
+            raise AssertionError("Expected a client built holding no run, and none was built.")
+
+        built_with = builds.call_args.kwargs
+
+        if "holding" not in built_with:
+            raise AssertionError(
+                f"Expected the client to be told it holds no run, and it was told nothing "
+                f"of one: it was built with [{sorted(built_with)}]."
+            )
+
+        if built_with["holding"] is not None:
+            raise AssertionError(
+                f"Expected the client built holding no run, and it was built on "
+                f"[{built_with['holding']!r}]."
             )
 
         return True

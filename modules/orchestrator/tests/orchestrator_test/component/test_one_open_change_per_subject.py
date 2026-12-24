@@ -27,7 +27,7 @@ from argus_testkit import Assertion, Scenario, all_of, calling
 from core import utc_now
 from core.models import Alert, IncidentStatus
 from core.replay import Recorder
-from incident_events import ActionRefused, nobody
+from incident_events import ActionRefused, Publisher
 from incident_record import AttemptsOnRecord, IsStillWanted, events_into_connection
 from incident_record.repository import events, hypotheses, incidents, taken_actions
 from investigation_contract import FailureMode, Hypothesis
@@ -194,7 +194,7 @@ def _mitigating(state: IncidentState,
                                                          create_autospec(Resuming,
                                                                          instance=True)),
                                              acting_for=_acting_for_whichever,
-                                             publisher=nobody),
+                                             publisher=create_autospec(Publisher, instance=True)),
                            still_wanted=still_wanted,
                            recorder=create_autospec(Recorder, instance=True))
 

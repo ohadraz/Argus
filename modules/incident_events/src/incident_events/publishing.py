@@ -1,6 +1,6 @@
 """How an event leaves the component that says it: the publisher it goes to,
-the default that reaches no one, and the narrator that holds the incident and
-the publisher for a function with no other use for them.
+and the narrator that holds the incident and the publisher for a function with
+no other use for them.
 
 Internal to `incident_events`, which re-exports what a caller outside the
 package names.
@@ -33,16 +33,7 @@ class Publisher(Protocol):
     def __call__(self, event: IncidentEvent, /) -> None: ...
 
 
-def nobody(event: IncidentEvent) -> None:
-    """The default: publishing that reaches no one.
-
-    A component publishes whether or not anything is listening, and behaves
-    identically either way - which is easiest to guarantee when the ordinary
-    default is nobody listening at all.
-    """
-
-
-def publish(event: IncidentEvent, publisher: Publisher = nobody) -> None:
+def publish(event: IncidentEvent, publisher: Publisher) -> None:
     """Hands one event to a publisher, and fails only for a lost run.
 
     One of the few places in this codebase where an exception is caught and
@@ -83,13 +74,13 @@ class Narrator:
     attempt, a row it is writing - builds its event and publishes it.
 
     Nothing here can fail, but for a lost run: the event is built here, under
-    the promise `publish` makes, and a narrator with no publisher reaches
-    nobody by design. A component holding one behaves identically whether or
-    not anybody is listening (spec §4 principle 8), and that is easiest to
-    guarantee when the ordinary default is that nobody is.
+    the promise `publish` makes. So a component holding one behaves identically
+    whether or not anybody is listening (spec §4 principle 8). The publisher
+    has no default all the same: an account nobody hears is a line missing from
+    the incident's story, and nothing would say so.
     """
 
-    def __init__(self, incident_id: str, publisher: Publisher = nobody) -> None:
+    def __init__(self, incident_id: str, publisher: Publisher) -> None:
         self._incident_id = incident_id
         self._publisher = publisher
 

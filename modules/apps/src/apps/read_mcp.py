@@ -74,7 +74,7 @@ def main() -> None:
     with (
         start_telemetry(TelemetrySettings(), _SERVICE,
                         also=to_langfuse(LangfuseSettings())),
-        open_pool(DatabaseSettings()) as pool
+        open_pool(DatabaseSettings(), holding=None) as pool
     ):
         index = IndexSettings()
 
