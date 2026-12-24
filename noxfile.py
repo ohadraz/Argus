@@ -1080,8 +1080,10 @@ def _contract_against(session: nox.Session,
     try:
         # Asked by address, as the tests address it (the double's
         # `DEFAULT_BASE_URL`): the port was found free on that address alone.
-        for (name, _, _), port, (_, token) in zip(doubles, ports, started, strict=True):
-            _wait_for_http(name, f"http://{_LOOPBACK}:{port}/health", token=token)
+        for (name, _, _), port, (_, token), double_process in zip(
+                doubles, ports, started, double_processes, strict=True):
+            _wait_for_http(name, f"http://{_LOOPBACK}:{port}/health", double_process,
+                           token=token)
         if compose_services:
             session.run(
                 "docker", "compose", *_CONTRACT_PROJECT, "up", "-d", "--wait", "--build",
@@ -1156,12 +1158,12 @@ def integration(session: nox.Session) -> None:
         services.append(_start_service(
             ["-m", "uvicorn", "anthropic_double.server:app",
              "--port", anthropic_double_port], env=env))
-        _wait_for_http(name, f"{anthropic_double_at}/health", token=token)
+        _wait_for_http(name, f"{anthropic_double_at}/health", services[-1], token=token)
 
         name, module_args, _ = _GITHUB_DOUBLE
         env, token = _started_with_a_token()
         services.append(_start_service(module_args, env=env))
-        _wait_for_http(name, f"{github_double_at}/health", token=token)
+        _wait_for_http(name, f"{github_double_at}/health", services[-1], token=token)
 
         # The database and its schema before the write tier, which checks for
         # the schema as it starts - the stack's own order, for the stack's
@@ -1173,7 +1175,7 @@ def integration(session: nox.Session) -> None:
 
         services.append(_start_service(["-m", "apps.write_mcp"],
                                        env=github_at_the_double))
-        _wait_for_http("write_mcp", f"http://{_LOOPBACK}:{write_mcp_port}/mcp")
+        _wait_for_http("write_mcp", f"http://{_LOOPBACK}:{write_mcp_port}/mcp", services[-1])
 
         session.run(
             "uv", "run", "python", "-m", "pytest", "tests/integration", "-v",
@@ -1790,9 +1792,17 @@ def _how_to_free(port: int) -> str:
     return f"lsof -ti tcp:{port} | xargs kill -9"
 
 
-def _wait_for_http(name: str, url: str, timeout: float = 30.0, token: str | None = None) -> None:
+def _wait_for_http(name: str,
+                   url: str,
+                   process: subprocess.Popen[bytes],
+                   timeout: float = 30.0,
+                   token: str | None = None) -> None:
     """Blocks until `url` answers - as the process holding `token`, where one
     is given - or `timeout` elapses.
+
+    `process` is the service waited for. One that has ended will never answer, so
+    that is said at once, with its exit code, and whatever answers in its place
+    is somebody else.
 
     With a token, only an answer carrying it counts: a double started with one
     (`_DOUBLE_TOKEN_SETTING`) says it on `/health`, and any other answer on the
@@ -1814,6 +1824,12 @@ def _wait_for_http(name: str, url: str, timeout: float = 30.0, token: str | None
     unverified.verify_mode = ssl.CERT_NONE
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
+        ended_with = process.poll()
+        if ended_with is not None:
+            raise RuntimeError(
+                f"[{name}] ended with exit code [{ended_with}] before it was ready. "
+                f"What it said is above."
+            )
         try:
             with urllib.request.urlopen(url, timeout=1.0, context=unverified) as answered:
                 said = answered.read()
@@ -2608,9 +2624,14 @@ _THE_STAND_INS: Final = (
 _THE_WORKER_PID_VARIABLE: Final = "ARGUS_E2E_WORKER_PID"
 
 
+# One local service of a stack that is up: its name among `_LOCAL_SERVICES`, and
+# its process.
+type _Started = tuple[str, subprocess.Popen[bytes]]
+
+
 def _start_each_of(services: list[tuple[str, list[str], str | None]],
                    service_env: Mapping[str, Mapping[str, str | None]],
-                   started: list[subprocess.Popen[bytes]]) -> None:
+                   started: list[_Started]) -> None:
     """Starts these services, waits for the ones that listen, records them, and
     tells the suite which one is the worker.
 
@@ -2631,15 +2652,48 @@ def _start_each_of(services: list[tuple[str, list[str], str | None]],
         token: str | None = None
         if name in stand_ins:
             env, token = _started_with_a_token(env)
-        started.append(_start_service(module_args, env=env))
+        process = _start_service(module_args, env=env)
+        started.append((name, process))
         # On the session's environment, so the pytest process started after it
         # inherits it, as it inherits the settings.
         if name == "worker":
-            os.environ[_THE_WORKER_PID_VARIABLE] = str(started[-1].pid)
+            os.environ[_THE_WORKER_PID_VARIABLE] = str(process.pid)
         # A service that listens on nothing is waited for by nothing: the
         # worker's readiness shows up in the queue it drains, not on a port.
         if ready_url is not None:
-            _wait_for_http(name, ready_url, token=token)
+            _wait_for_http(name, ready_url, process, token=token)
+
+
+def _those_that_died(started: list[_Started]) -> list[str]:
+    """Each service that has ended of a fault, by name and exit code - asked while
+    the stack is still up, since stopping it ends them all.
+
+    Every one of them runs until it is stopped, so one that has ended ended by
+    itself. One that ended with nothing wrong is not named: the relay does, where
+    no channel is configured.
+    """
+    ended = [(name, process.poll()) for name, process in started]
+
+    return [f"{name} (exit code {code})" for name, code in ended if code]
+
+
+def _say_who_died(session: nox.Session, started: list[_Started]) -> None:
+    """Names the services that ended of a fault while the stack was up, or says that
+    none did.
+
+    Nothing else would: no service of a stack is started again, and one that ends
+    after the last case that needed it leaves every case passing. Said and not yet
+    refused, until a replay has gone by in which it named none. The case that
+    failed of it, if one did, is what fails the run.
+    """
+    died = _those_that_died(started)
+
+    if died:
+        session.warn(
+            f"DIED WHILE THE STACK WAS UP: {', '.join(died)}. What each said last is above."
+        )
+    else:
+        session.log(f"No process of the stack died: {len(started)} looked at.")
 
 
 # Given after `--` to `e2e` or `e2e_replay`, holds each case's world open once
@@ -2732,7 +2786,7 @@ def _run_against_the_stack(
     # double there is nothing to be behind.
     if not github_stands_in:
         _refuse_a_target_service_the_model_cannot_see()
-    started: list[subprocess.Popen[bytes]] = []
+    started: list[_Started] = []
     # Set on the session's own environment rather than passed to each call:
     # every child here inherits it - the services that do the waiting and the
     # pytest process that times them - which is the only way the two cannot
@@ -2849,6 +2903,8 @@ def _run_against_the_stack(
         _the_containers_said_this(session)
         raise
     finally:
+        # First, while a service that has ended can only have ended by itself.
+        _say_who_died(session, started)
         # Before the services stop, because the cleanup talks to the repository
         # over the network and not to anything in this stack - but after the
         # work, so a demo is cleaned up only once it is over.
@@ -2861,7 +2917,7 @@ def _run_against_the_stack(
         # against it would be a request to a port that is about to close.
         if writes_to_the_real_repository:
             _put_the_repository_back(session, the_real_repository)
-        for process in reversed(started):
+        for _, process in reversed(started):
             _stop_service(process)
         _the_stack_was_torn_down(session)
 
