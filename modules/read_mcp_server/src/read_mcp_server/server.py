@@ -35,13 +35,13 @@ from evidence_contract import (
 )
 from fix_contract import CodeOutsideThePatch
 from flag_provider import FlagProviderReads, FlagProviderUnavailable
-from log_source import LogSource, LogsUnavailable
+from log_source import LogSource, LogSourceUnavailable
 from mcp_transport import ReadMcpEndpoint, TracedMCPServer
-from metrics_source import MetricsSource, MetricsUnavailable, SeriesClassifier
+from metrics_source import MetricsSource, MetricsSourceUnavailable, SeriesClassifier
 from postgres import Connections
 from pydantic import Field
 from repository_index import IndexSettings
-from service_register import RegistryUnavailable, ServiceRegister
+from service_register import ServiceRegister, ServiceRegisterUnavailable
 from target_repository import (
     CodeSearch,
     NoRepositoryDeclared,
@@ -73,14 +73,14 @@ logger = logging.getLogger(__name__)
 # answer, or answered in a way its tool could not read. Anything else a tool
 # raises is a failure nobody foresaw, and is said with its type beside it.
 _ANTICIPATED: tuple[type[Exception], ...] = (
-    LogsUnavailable,
-    MetricsUnavailable,
+    LogSourceUnavailable,
+    MetricsSourceUnavailable,
     ChangeSourceUnavailable,
     FlagProviderUnavailable,
     RepositoryUnreadable,
     RolloutUnreadable,
     AlertRuleUnreadable,
-    RegistryUnavailable,
+    ServiceRegisterUnavailable,
     PlacementUnreadable,
     IndexUnreachable,
     NoRepositoryDeclared

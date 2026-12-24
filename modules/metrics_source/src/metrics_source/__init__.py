@@ -12,7 +12,7 @@ server is wired, and everything else is handed the port.
 from metrics_source.port import (
     Measure,
     MetricsSource,
-    MetricsUnavailable,
+    MetricsSourceUnavailable,
     SeriesClassifier,
     SeriesKind,
 )
@@ -20,7 +20,7 @@ from metrics_source.port import (
 __all__ = [
     "Measure",
     "MetricsSource",
-    "MetricsUnavailable",
+    "MetricsSourceUnavailable",
     "SeriesClassifier",
     "SeriesKind"
 ]

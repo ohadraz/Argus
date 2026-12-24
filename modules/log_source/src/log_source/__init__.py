@@ -12,9 +12,9 @@ to name it are the ones that have to.
 
 from __future__ import annotations
 
-from log_source.port import LogSource, LogsUnavailable
+from log_source.port import LogSource, LogSourceUnavailable
 
 __all__ = [
     "LogSource",
-    "LogsUnavailable"
+    "LogSourceUnavailable"
 ]

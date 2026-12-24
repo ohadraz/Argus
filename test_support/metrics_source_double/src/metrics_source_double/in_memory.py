@@ -22,7 +22,7 @@ from typing import Final
 
 from core import parse_iso
 from evidence_contract import MetricBucket, RuleReading, RuleSeries, SeriesQuery
-from metrics_source import Measure, MetricsUnavailable, SeriesKind
+from metrics_source import Measure, MetricsSourceUnavailable, SeriesKind
 
 from metrics_source_double.state import MetricsState
 
@@ -48,7 +48,7 @@ class InMemoryMetrics:
                  ended_at: datetime,
                  rule_series: RuleSeries | None) -> list[MetricBucket]:
         if self._unreachable:
-            raise MetricsUnavailable("the source is not reachable")
+            raise MetricsSourceUnavailable("the source is not reachable")
 
         first = _the_first_minute_at_or_after(started_at)
         last = _the_minute_of(ended_at)

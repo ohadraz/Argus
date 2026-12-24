@@ -3,14 +3,14 @@
 Built from a `LogsState`. Everything it says is what the port promises and the
 port's suite pins over both adapters: every line, as written and in order; a
 service that wrote nothing an empty log, and only that; and a source nothing
-reaches `LogsUnavailable`, never an empty log.
+reaches `LogSourceUnavailable`, never an empty log.
 """
 
 from __future__ import annotations
 
 from typing import Final
 
-from log_source import LogsUnavailable
+from log_source import LogSourceUnavailable
 
 from log_source_double.state import LogsState
 
@@ -22,7 +22,7 @@ class InMemoryLogs:
     """A service's log held in memory: `LogSource`.
 
     `unreachable` builds a source nothing reaches: every read is
-    `LogsUnavailable`.
+    `LogSourceUnavailable`.
 
     Refuses, as it is built, a line holding a line break - a service writes one
     record a line, so such a line is two no source could answer as one.
@@ -40,6 +40,6 @@ class InMemoryLogs:
         """Every line, as a list of its own: what a caller does to it never
         reaches the next read."""
         if self._unreachable:
-            raise LogsUnavailable("the log source is not reachable")
+            raise LogSourceUnavailable("the log source is not reachable")
 
         return list(self._lines)

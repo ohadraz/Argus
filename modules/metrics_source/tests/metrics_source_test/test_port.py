@@ -23,7 +23,7 @@ import pytest
 from argus_testkit import Scenario, an_error_was_raised, attempting, the_answer_was
 from core import to_iso
 from evidence_contract import MetricBucket, RuleLine, RuleReading, RuleSeries, SeriesQuery
-from metrics_source import Measure, MetricsSource, MetricsUnavailable, SeriesKind
+from metrics_source import Measure, MetricsSource, MetricsSourceUnavailable, SeriesKind
 from metrics_source.prometheus_adapter import QUERIES, buckets_between, what_the_series_is
 from metrics_source_double import HeldSeries, InMemoryMetrics, MetricsState
 
@@ -181,7 +181,7 @@ def test_a_source_nothing_reaches_is_unavailable_rather_than_empty(stand_up: _St
     Scenario() \
         .given(source := stand_up(_a_source_holding(0, 1), unreachable=True)) \
         .when(attempting(lambda: source(MINUTES[0], MINUTES[1], rule_series=None))) \
-        .then(an_error_was_raised(MetricsUnavailable))
+        .then(an_error_was_raised(MetricsSourceUnavailable))
 
 
 @pytest.mark.unit

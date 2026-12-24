@@ -30,7 +30,7 @@ from argus_testkit import (
 )
 from core import to_iso
 from evidence_contract import MetricBucket, RuleLine, RuleReading, RuleSeries, SeriesQuery, Unit
-from metrics_source.port import Measure, MetricsUnavailable, SeriesKind
+from metrics_source.port import Measure, MetricsSourceUnavailable, SeriesKind
 from metrics_source.prometheus_adapter import (
     A_MINUTE_STEP,
     DATA,
@@ -392,7 +392,7 @@ def test_an_error_prometheus_reports_is_unavailability() -> None:
         ) \
         .then(
             all_of(
-                an_error_was_raised(MetricsUnavailable),
+                an_error_was_raised(MetricsSourceUnavailable),
                 the_error_mentioned(some_reason)
             )
         )
@@ -413,7 +413,7 @@ def test_a_prometheus_nobody_can_reach_is_unavailability() -> None:
                 get=_a_prometheus_nobody_can_reach(), rule_series=None))
         ) \
         .then(
-            an_error_was_raised(MetricsUnavailable)
+            an_error_was_raised(MetricsSourceUnavailable)
         )
 
 
@@ -433,7 +433,7 @@ def test_a_base_url_that_is_no_url_is_unavailability() -> None:
                                                settings=settings, rule_series=None))
         ) \
         .then(
-            an_error_was_raised(MetricsUnavailable)
+            an_error_was_raised(MetricsSourceUnavailable)
         )
 
 
@@ -454,7 +454,7 @@ def test_an_answer_in_a_shape_this_cannot_read_is_unavailability(answered: dict[
                 get=_a_prometheus_answering_every_query(**answered), rule_series=None))
         ) \
         .then(
-            an_error_was_raised(MetricsUnavailable)
+            an_error_was_raised(MetricsSourceUnavailable)
         )
 
 
@@ -751,7 +751,7 @@ def test_a_rules_query_prometheus_refuses_is_logged_as_a_warning(
             one_record_was_logged(caplog, "metrics_source.prometheus_adapter", logging.WARNING,
                                   "rule query unanswered",
                                   values={"query": some_rule_query},
-                                  failure=MetricsUnavailable)
+                                  failure=MetricsSourceUnavailable)
         )
 
 
@@ -782,7 +782,7 @@ def test_a_rules_query_answered_in_a_shape_this_cannot_read_is_logged_as_a_warni
             one_record_was_logged(caplog, "metrics_source.prometheus_adapter", logging.WARNING,
                                   "rule query unanswered",
                                   values={"query": some_rule_query},
-                                  failure=MetricsUnavailable)
+                                  failure=MetricsSourceUnavailable)
         )
 
 

@@ -28,7 +28,7 @@ from argus_testkit import (
     attempting,
     the_answer_was,
 )
-from cache_store import DiscardUnaccounted, StoreNotReached
+from cache_store import CacheStoreUnavailable, DiscardUnaccounted
 from cache_store.redis import RedisSettings, RedisStore, StoreClient, a_redis_at
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 from redis.exceptions import RedisError
@@ -58,7 +58,7 @@ def test_a_store_that_does_not_answer_before_the_discard_is_not_reached() -> Non
         .given(store := _a_redis_reached_through(client)) \
         .when(attempting(lambda: store.discard(SOME_KEYS))) \
         .then(all_of(
-            an_error_was_raised(StoreNotReached),
+            an_error_was_raised(CacheStoreUnavailable),
             _nothing_was_unlinked(client),
             _it_was_closed(client)
         ))
@@ -72,7 +72,7 @@ def test_a_store_whose_client_cannot_be_built_is_not_reached() -> None:
         .given(store := RedisStore(_some_settings(),
                                    connect=_a_client_that_cannot_be_built)) \
         .when(attempting(lambda: store.discard(SOME_KEYS))) \
-        .then(an_error_was_raised(StoreNotReached))
+        .then(an_error_was_raised(CacheStoreUnavailable))
 
 
 @pytest.mark.unit
@@ -86,7 +86,7 @@ def test_a_store_at_a_host_no_name_can_spell_is_not_reached(an_address: str) -> 
     Scenario() \
         .given(store := RedisStore(_some_settings(an_address))) \
         .when(attempting(lambda: store.discard(SOME_KEYS))) \
-        .then(an_error_was_raised(StoreNotReached))
+        .then(an_error_was_raised(CacheStoreUnavailable))
 
 
 @pytest.mark.unit
@@ -147,7 +147,7 @@ def test_a_client_that_cannot_be_let_go_before_the_discard_leaves_it_not_reached
     Scenario() \
         .given(store := _a_redis_reached_through(client)) \
         .when(attempting(lambda: store.discard(SOME_KEYS))) \
-        .then(an_error_was_raised(StoreNotReached))
+        .then(an_error_was_raised(CacheStoreUnavailable))
 
 
 @pytest.mark.unit

@@ -20,8 +20,12 @@ from typing import Protocol
 from evidence_contract import ServiceDependency
 
 
-class RegistryUnavailable(Exception):
-    """The register could not be asked what a service depends on.
+class ServiceRegisterUnavailable(Exception):
+    """The register gave no answer, whatever the reason.
+
+    A refusal is among its causes - an error status of any kind - beside a
+    register nothing reaches and an answer that is no listing. So it never says
+    that asking again would fare better, and no loop may wait it out.
 
     Deliberately not an empty list, and the consequence here is worse than the
     flag reader's. "The register was down" read as "it calls nothing" leaves the
@@ -40,7 +44,7 @@ class ServiceRegister(Protocol):
         """The dependencies the register holds for `service`, in its own order.
 
         Empty for a service the register has no entry for, which is a real
-        answer rather than a failure. Raises `RegistryUnavailable` where the
+        answer rather than a failure. Raises `ServiceRegisterUnavailable` where the
         register could not be read - and never answers an outage as empty.
         """
         ...

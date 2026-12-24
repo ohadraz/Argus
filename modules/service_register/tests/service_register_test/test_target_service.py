@@ -4,7 +4,7 @@ What the port promises - a service's dependencies as written, an ownership
 nobody knows kept, nothing for a service with no entry, and an outage never an
 empty estate - is the port's suite's (`test_port.py`). What is here is what only
 this register's wire can be asked: where the question goes, and which answers
-are not a register's at all. Each of those is `RegistryUnavailable` rather than
+are not a register's at all. Each of those is `ServiceRegisterUnavailable` rather than
 an estate, because an estate read from part of an answer is not one reachability
 can be decided from.
 """
@@ -27,7 +27,7 @@ from argus_testkit import (
 )
 from evidence_contract import Ownership, ServiceDependency
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
-from service_register import RegistryUnavailable
+from service_register import ServiceRegisterUnavailable
 from service_register.target_service import (
     DEPENDENCIES_FIELD,
     HOST_FIELD,
@@ -86,7 +86,7 @@ def test_a_register_answering_an_error_status_is_unavailable(an_error_status: HT
             )
         )) \
         .when(attempting(lambda: register.dependencies_of(SOME_SERVICE))) \
-        .then(an_error_was_raised(RegistryUnavailable))
+        .then(an_error_was_raised(ServiceRegisterUnavailable))
 
 
 @pytest.mark.unit
@@ -99,7 +99,7 @@ def test_an_address_that_is_no_url_is_unavailable() -> None:
             service_registry_service_path=SOME_SERVICE_PATH
         ))) \
         .when(attempting(lambda: register.dependencies_of(SOME_SERVICE))) \
-        .then(an_error_was_raised(RegistryUnavailable))
+        .then(an_error_was_raised(ServiceRegisterUnavailable))
 
 
 def _a_listing_of(*entries: object) -> dict[str, Any]:
@@ -146,7 +146,7 @@ def test_an_answer_that_is_not_a_register_listing_is_unavailable(some_body: obje
         .given(register := TargetServiceRegister(_some_registry_settings(),
                                                  get=a_register_answering(some_body))) \
         .when(attempting(lambda: register.dependencies_of(SOME_SERVICE))) \
-        .then(an_error_was_raised(RegistryUnavailable))
+        .then(an_error_was_raised(ServiceRegisterUnavailable))
 
 
 @pytest.mark.unit

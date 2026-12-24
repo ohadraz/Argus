@@ -22,7 +22,7 @@ from evidence_contract import RULE_READING_FIELD, MetricBucket, RuleReading, Rul
 
 from metrics_source.port import (
     Measure,
-    MetricsUnavailable,
+    MetricsSourceUnavailable,
     SeriesKind,
 )
 from metrics_source.prometheus_settings import PrometheusSettings
@@ -63,7 +63,7 @@ ERROR: Final = "error"
 # is no number, and a number past what a float or a date holds - JSON's `1e999`
 # reads as infinity, which `datetime.fromtimestamp` refuses with an
 # `OverflowError`, as it refuses a time past the C library's calendar with an
-# `OSError`. Each is `MetricsUnavailable`, said as Prometheus's answer: raw, it
+# `OSError`. Each is `MetricsSourceUnavailable`, said as Prometheus's answer: raw, it
 # would reach whoever asked said by its type alone, naming no Prometheus, and a
 # rule's query read so would cost the whole window rather than its own series.
 _A_SHAPE_THIS_CANNOT_READ: Final = (AttributeError, LookupError, TypeError, ValueError,
@@ -257,7 +257,7 @@ def _the_rules_readings(get: Get,
             series = len(answer[DATA][RESULT])
 
         samples = _samples_in(answer)
-    except MetricsUnavailable:
+    except MetricsSourceUnavailable:
         logger.warning("rule query unanswered", exc_info=True,
                        extra={"query": rule_series.query})
         return {}
@@ -289,7 +289,7 @@ def _samples_in(answer: Any) -> list[tuple[datetime, float]]:
 
     A sample that is no pair, or a value that does not read as a number at all,
     is not a reading Prometheus withheld but an answer this cannot read, and
-    `MetricsUnavailable`.
+    `MetricsSourceUnavailable`.
     """
     with _in_a_shape_this_reads():
         return [
@@ -301,7 +301,7 @@ def _samples_in(answer: Any) -> list[tuple[datetime, float]]:
 
 
 def _asked(get: Get, url: str, params: Mapping[str, str]) -> Any:
-    """One query's answer, or `MetricsUnavailable` saying why there is none.
+    """One query's answer, or `MetricsSourceUnavailable` saying why there is none.
 
     Prometheus refuses a query with a status and an envelope naming the fault;
     its reason travels on in the error, since it is the one thing a reader can
@@ -313,10 +313,10 @@ def _asked(get: Get, url: str, params: Mapping[str, str]) -> Any:
     # `InvalidURL` too, since it is no `HTTPError`: a base URL the client
     # cannot parse is refused before anything is sent, and reaches nothing.
     except (httpx2.HTTPError, httpx2.InvalidURL) as error:
-        raise MetricsUnavailable(f"Prometheus could not be reached: {error}") from error
+        raise MetricsSourceUnavailable(f"Prometheus could not be reached: {error}") from error
 
     if response.is_error:
-        raise MetricsUnavailable(
+        raise MetricsSourceUnavailable(
             f"Prometheus refused the query with {response.status_code}: "
             f"{_the_reason_in(response)}"
         )
@@ -327,7 +327,7 @@ def _asked(get: Get, url: str, params: Mapping[str, str]) -> Any:
 
 @contextmanager
 def _in_a_shape_this_reads() -> Iterator[None]:
-    """Reading an answer Prometheus gave, or `MetricsUnavailable` where the
+    """Reading an answer Prometheus gave, or `MetricsSourceUnavailable` where the
     answer is in a shape this cannot read.
 
     Around the reading alone, never the asking: a Prometheus that would not
@@ -337,7 +337,7 @@ def _in_a_shape_this_reads() -> Iterator[None]:
     try:
         yield
     except _A_SHAPE_THIS_CANNOT_READ as error:
-        raise MetricsUnavailable(
+        raise MetricsSourceUnavailable(
             f"Prometheus answered in a shape this cannot read: {said_with_its_type(error)}"
         ) from error
 

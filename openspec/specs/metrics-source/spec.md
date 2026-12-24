@@ -21,7 +21,7 @@ reach anything above the adapter that implements it.
 #### Scenario: An unreadable source is not an empty window
 - **GIVEN** a source whose backend cannot be reached or answers with an error
 - **WHEN** the source is asked for a window
-- **THEN** it raises `MetricsUnavailable` rather than returning an empty list
+- **THEN** it raises `MetricsSourceUnavailable` rather than returning an empty list
 
 ### Requirement: Prometheus is read through its range-query API
 The system SHALL provide a Prometheus adapter implementing `MetricsSource`
@@ -66,7 +66,7 @@ Prometheus's own.
 #### Scenario: Prometheus's refusal is unavailability
 - **GIVEN** Prometheus answers an error status, 4xx or 5xx
 - **WHEN** the adapter is asked for a window
-- **THEN** it raises `MetricsUnavailable` carrying the status and Prometheus's
+- **THEN** it raises `MetricsSourceUnavailable` carrying the status and Prometheus's
   `errorType` and `error`, or the body as it came where the body is not that
   envelope
 

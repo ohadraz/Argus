@@ -46,12 +46,12 @@ from core.vector_store import VectorSearch, VectorStoreUnreachable
 from deployment_platform import DeploymentPlatformReads, DeploymentRecord, PlatformUnreachable
 from evidence_contract import EvidenceWindows
 from flag_provider import FlagProviderReads, FlagProviderUnavailable
-from log_source import LogSource, LogsUnavailable
+from log_source import LogSource, LogSourceUnavailable
 from mcp.client import Client
 from mcp.server.mcpserver import MCPServer
 from mcp.types import CallToolResult, TextContent, Tool
 from mcp_transport import ReadMcpEndpoint
-from metrics_source import MetricsSource, MetricsUnavailable, SeriesClassifier
+from metrics_source import MetricsSource, MetricsSourceUnavailable, SeriesClassifier
 from postgres import Connections
 from read_mcp_server.change_source import ChangeSourceUnavailable
 from read_mcp_server.meaning import IndexUnreachable, PassagesOf
@@ -59,7 +59,7 @@ from read_mcp_server.placements import PlacementUnreadable
 from read_mcp_server.rollouts import RolloutUnreadable
 from read_mcp_server.server import build_server
 from repository_index import IndexSettings
-from service_register import RegistryUnavailable, ServiceRegister
+from service_register import ServiceRegister, ServiceRegisterUnavailable
 from target_repository import CodeSearch, NoRepositoryDeclared, RepositoryOf
 
 from read_mcp_server_test.framework.builders import a_repository
@@ -161,13 +161,13 @@ DONT_CARE_VECTOR = [0.1, 0.2]
 # through, what that tool is asked with, and a tier whose port fails so that
 # the tool raises it.
 EVERY_FORESEEN_FAILURE = [
-    pytest.param("get_log_lines", {}, LogsUnavailable,
+    pytest.param("get_log_lines", {}, LogSourceUnavailable,
                  lambda: _a_read_tier(SEARCHING_BOTH_WAYS, logs=_failing(
-                     LogSource, LogsUnavailable(SOME_PORT_WORDS))),
+                     LogSource, LogSourceUnavailable(SOME_PORT_WORDS))),
                  id="logs"),
-    pytest.param("get_metrics_summary", {}, MetricsUnavailable,
+    pytest.param("get_metrics_summary", {}, MetricsSourceUnavailable,
                  lambda: _a_read_tier(SEARCHING_BOTH_WAYS, metrics=_failing(
-                     MetricsSource, MetricsUnavailable(SOME_PORT_WORDS))),
+                     MetricsSource, MetricsSourceUnavailable(SOME_PORT_WORDS))),
                  id="metrics"),
     pytest.param("get_change_events",
                  {"service": DONT_CARE_SERVICE, "window_start": DONT_CARE_WINDOW_START,
@@ -199,9 +199,9 @@ EVERY_FORESEEN_FAILURE = [
                      AlertingPlatform, AlertRuleUnreadable(SOME_PORT_WORDS),
                      at="evaluation_of")),
                  id="alert-rule"),
-    pytest.param(THE_REGISTER, {"service": DONT_CARE_SERVICE}, RegistryUnavailable,
+    pytest.param(THE_REGISTER, {"service": DONT_CARE_SERVICE}, ServiceRegisterUnavailable,
                  lambda: _a_read_tier(SEARCHING_BOTH_WAYS, register=_failing(
-                     ServiceRegister, RegistryUnavailable(SOME_PORT_WORDS),
+                     ServiceRegister, ServiceRegisterUnavailable(SOME_PORT_WORDS),
                      at="dependencies_of")),
                  id="register"),
     pytest.param(THE_PLACEMENT, {"service": DONT_CARE_SERVICE}, PlacementUnreadable,

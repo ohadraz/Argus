@@ -14,9 +14,9 @@ to name it are the ones that have to.
 
 from __future__ import annotations
 
-from service_register.port import RegistryUnavailable, ServiceRegister
+from service_register.port import ServiceRegister, ServiceRegisterUnavailable
 
 __all__ = [
-    "RegistryUnavailable",
-    "ServiceRegister"
+    "ServiceRegister",
+    "ServiceRegisterUnavailable"
 ]

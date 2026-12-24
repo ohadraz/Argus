@@ -10,7 +10,7 @@ from typing import Any, Final
 import httpx2
 from core import AdapterSettings
 
-from log_source.port import LogSource, LogsUnavailable
+from log_source.port import LogSource, LogSourceUnavailable
 
 # The route the service serves its log lines at, as the service spells it.
 LOGS_PATH: Final = "/logs"
@@ -43,7 +43,7 @@ def target_service_logs(settings: TargetServiceLogSettings,
     with a lambda. The address is bound once, where the server is built; `get`
     is where a test puts the service.
 
-    Every failure is said as the port's `LogsUnavailable`, from the client's
+    Every failure is said as the port's `LogSourceUnavailable`, from the client's
     own error: an address nobody answers at, an error status, and a body that
     is not JSON or not a list of lines - which, handed on, everything past the
     port would take for the lines the service wrote.
@@ -56,7 +56,9 @@ def target_service_logs(settings: TargetServiceLogSettings,
             response.raise_for_status()
             body = response.json()
         except (httpx2.HTTPError, httpx2.InvalidURL, ValueError) as failure:
-            raise LogsUnavailable(f"the logs at [{url}] could not be read: {failure}") from failure
+            raise LogSourceUnavailable(
+                f"the logs at [{url}] could not be read: {failure}"
+            ) from failure
 
         return _the_lines_in(body, url)
 
@@ -66,7 +68,7 @@ def target_service_logs(settings: TargetServiceLogSettings,
 def _the_lines_in(body: Any, url: str) -> list[str]:
     """`body` as the lines it is, or the refusal that it is not lines."""
     if not isinstance(body, list) or not all(isinstance(line, str) for line in body):
-        raise LogsUnavailable(f"the logs at [{url}] are not a list of lines: {body!r:.200}")
+        raise LogSourceUnavailable(f"the logs at [{url}] are not a list of lines: {body!r:.200}")
 
     lines: list[str] = body
 

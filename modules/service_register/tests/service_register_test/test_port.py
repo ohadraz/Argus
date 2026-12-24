@@ -25,7 +25,7 @@ from argus_testkit import (
     the_answer_was,
 )
 from evidence_contract import Ownership, ServiceDependency
-from service_register import RegistryUnavailable, ServiceRegister
+from service_register import ServiceRegister, ServiceRegisterUnavailable
 from service_register.target_service import TargetServiceRegister, TargetServiceRegisterSettings
 from service_register_double import HeldService, InMemoryRegister, RegisterState
 
@@ -165,7 +165,7 @@ def test_a_register_nothing_reaches_is_unavailable(stand_up: _StandsUp) -> None:
                                                             dependencies=(SOME_DEPENDENCY,))),
                                     unreachable=True)) \
         .when(attempting(lambda: register.dependencies_of(SOME_SERVICE))) \
-        .then(an_error_was_raised(RegistryUnavailable))
+        .then(an_error_was_raised(ServiceRegisterUnavailable))
 
 
 @pytest.mark.unit

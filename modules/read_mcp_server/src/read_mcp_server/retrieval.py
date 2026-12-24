@@ -137,7 +137,7 @@ def get_metrics_summary(alert_time: str | None = None,
     No window at all becomes the configured span up to now, since a source has
     to be asked for one - and that span is what an unanchored reader has
     always been handed. A source that cannot be read raises
-    `MetricsUnavailable`, which propagates: "could not ask" must never arrive
+    `MetricsSourceUnavailable`, which propagates: "could not ask" must never arrive
     as an empty summary.
 
     `rule` is the uid of the rule that paged, where the alert named one. Its

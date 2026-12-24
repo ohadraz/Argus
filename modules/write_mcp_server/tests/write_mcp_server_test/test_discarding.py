@@ -38,7 +38,7 @@ from argus_testkit import (
     calling,
     one_record_was_logged,
 )
-from cache_store import CacheStore, DiscardUnaccounted, StoreNotReached
+from cache_store import CacheStore, CacheStoreUnavailable, DiscardUnaccounted
 from mitigation_contract import CACHE, CacheEntriesDiscarded, ChangeRefusalKind, ChangeRefused
 from write_mcp_server.discarding import (
     EntriesNotDiscarded,
@@ -301,7 +301,7 @@ def _a_store_that_cannot_be_reached() -> Any:
     """A store that did not answer before anything was asked of it - the port's
     own word for a connection that was never had."""
     store = _a_store()
-    store.discard.side_effect = StoreNotReached("connection refused")
+    store.discard.side_effect = CacheStoreUnavailable("connection refused")
 
     return store
 

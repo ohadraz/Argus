@@ -22,7 +22,7 @@ class MetricsSource(Protocol):
 
     A `Protocol` so that a test doubling it has something introspectable, and
     so that the read tier names the port rather than any vendor behind it.
-    Raises `MetricsUnavailable` where the source cannot be read - an empty list
+    Raises `MetricsSourceUnavailable` where the source cannot be read - an empty list
     already means a window nobody heard from. The rule's series is not part of
     that promise: a source that cannot read it leaves the readings off and
     serves the window.
@@ -70,8 +70,12 @@ class SeriesClassifier(Protocol):
     def __call__(self, query: SeriesQuery, /) -> SeriesKind: ...
 
 
-class MetricsUnavailable(Exception):
-    """The metrics source could not be read.
+class MetricsSourceUnavailable(Exception):
+    """The metrics source gave no answer, whatever the reason.
+
+    A refusal is among its causes - a query the source will not run is one -
+    beside a source nothing reaches and an answer that cannot be read. So it never
+    says that asking again would fare better, and no loop may wait it out.
 
     An exception rather than an empty window, because an empty window already
     means something - a service nobody heard from - and "nobody could ask" is

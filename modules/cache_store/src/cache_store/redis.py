@@ -16,7 +16,7 @@ from typing import Any, Final, Protocol
 from core import AdapterSettings
 from redis.exceptions import RedisError
 
-from cache_store.port import DiscardUnaccounted, StoreNotReached
+from cache_store.port import CacheStoreUnavailable, DiscardUnaccounted
 
 _logger = logging.getLogger(__name__)
 
@@ -115,7 +115,7 @@ class RedisStore:
         try:
             client = self._connect(self._cache_url)
         except (RedisError, ValueError) as error:
-            raise StoreNotReached(f"{error}") from error
+            raise CacheStoreUnavailable(f"{error}") from error
 
         # Asked before the discard, so a store that is not there is told apart
         # from one that went once the discard was on its way - after which the
@@ -127,7 +127,7 @@ class RedisStore:
             # label, or one over 63 characters - fails to encode only as the
             # client first dials it, which is here.
             _let_go(client)
-            raise StoreNotReached(f"{error}") from error
+            raise CacheStoreUnavailable(f"{error}") from error
 
         # Redis's own way of removing keys without blocking on the memory,
         # and the one place in Argus that asks for it; everything above

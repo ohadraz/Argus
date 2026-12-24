@@ -19,7 +19,7 @@ import httpx2
 from core import AdapterSettings
 from evidence_contract import ServiceDependency
 
-from service_register.port import RegistryUnavailable
+from service_register.port import ServiceRegisterUnavailable
 
 __all__ = [
     "DEPENDENCIES_FIELD",
@@ -128,7 +128,7 @@ def fetch_registered_service(
     """Asks the register what it holds about one service.
 
     Any failure to get an answer - unreachable host, error status, a body that
-    is not JSON or not an object - becomes `RegistryUnavailable`. None of them
+    is not JSON or not an object - becomes `ServiceRegisterUnavailable`. None of them
     may become "it calls nothing".
     """
     url = f"{settings.service_registry_base_url}{_service_path(settings, service)}"
@@ -138,12 +138,12 @@ def fetch_registered_service(
         response.raise_for_status()
         body = response.json()
     except (httpx2.HTTPError, httpx2.InvalidURL, ValueError) as error:
-        raise RegistryUnavailable(
+        raise ServiceRegisterUnavailable(
             f"could not read the service register at [{url}]: {error}"
         ) from error
 
     if not isinstance(body, dict):
-        raise RegistryUnavailable(
+        raise ServiceRegisterUnavailable(
             f"the service register at [{url}] answered no listing: {body!r:.200}"
         )
 
@@ -157,7 +157,7 @@ def what_a_service_depends_on(service: str,
     An empty list for a service the register has no entry for, which is a real
     answer rather than a failure: the register holds nothing, and that is a fact
     about the register. What it must never be is the answer to an outage, which
-    is what `RegistryUnavailable` exists to keep separate - and that exception
+    is what `ServiceRegisterUnavailable` exists to keep separate - and that exception
     passes through here untouched rather than being softened into an empty list.
 
     An ownership this system has never heard of comes through as written. Not
@@ -190,7 +190,7 @@ def what_a_service_depends_on(service: str,
 
         return [_a_dependency_from(entry) for entry in listed]
     except _NOT_A_LISTING as error:
-        raise RegistryUnavailable(
+        raise ServiceRegisterUnavailable(
             f"the service register's answer for [{service}] is not a listing: {error}"
         ) from error
 

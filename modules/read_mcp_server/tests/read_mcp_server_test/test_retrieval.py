@@ -44,7 +44,7 @@ from evidence_contract import (
     RuleSeries,
     SeriesQuery,
 )
-from metrics_source import MetricsSource, MetricsUnavailable
+from metrics_source import MetricsSource, MetricsSourceUnavailable
 from read_mcp_server.change_source import ChangeSource, ChangeSourceUnavailable
 from read_mcp_server.retrieval import (
     SeriesTheRuleWatches,
@@ -437,7 +437,7 @@ def test_an_unreadable_metrics_source_surfaces_as_a_failure() -> None:
 
     Scenario() \
         .given(
-            calling(raising(metrics_source, MetricsUnavailable("could not read metrics")))
+            calling(raising(metrics_source, MetricsSourceUnavailable("could not read metrics")))
         ) \
         .when(
             attempting(
@@ -450,7 +450,7 @@ def test_an_unreadable_metrics_source_surfaces_as_a_failure() -> None:
             )
         ) \
         .then(
-            an_error_was_raised(MetricsUnavailable)
+            an_error_was_raised(MetricsSourceUnavailable)
         )
 
 

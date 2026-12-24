@@ -33,7 +33,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 
-from cache_store import CacheStore, DiscardUnaccounted, StoreNotReached
+from cache_store import CacheStore, CacheStoreUnavailable, DiscardUnaccounted
 from mitigation_contract import (
     CACHE,
     CacheEntriesDiscarded,
@@ -120,7 +120,7 @@ def discard_cache_entries(keys: Sequence[str], store: CacheStore) -> CacheEntrie
 
     try:
         discarded = store.discard(tuple(keys))
-    except StoreNotReached as error:
+    except CacheStoreUnavailable as error:
         raise EntriesNotDiscarded(
             an_unreachable_platform(
                 platform=CACHE,

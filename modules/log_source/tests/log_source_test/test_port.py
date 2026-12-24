@@ -24,7 +24,7 @@ from argus_testkit import (
     calling,
     the_answer_was,
 )
-from log_source import LogSource, LogsUnavailable
+from log_source import LogSource, LogSourceUnavailable
 from log_source.target_service import TargetServiceLogSettings, target_service_logs
 from log_source_double import InMemoryLogs, LogsState
 
@@ -93,7 +93,7 @@ def test_a_source_nothing_reaches_is_unavailable(stand_up: _StandsUp) -> None:
     Scenario() \
         .given(read := stand_up(LogsState(lines=(SOME_LINE,)), unreachable=True)) \
         .when(attempting(lambda: read())) \
-        .then(an_error_was_raised(LogsUnavailable))
+        .then(an_error_was_raised(LogSourceUnavailable))
 
 
 @pytest.mark.unit

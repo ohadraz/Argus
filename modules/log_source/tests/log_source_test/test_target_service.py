@@ -22,7 +22,7 @@ from argus_testkit import (
     attempting,
     the_answer_was,
 )
-from log_source import LogsUnavailable
+from log_source import LogSourceUnavailable
 from log_source.target_service import LOGS_PATH, TargetServiceLogSettings, target_service_logs
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
@@ -64,7 +64,7 @@ def test_a_service_answering_an_error_status_is_unavailable_not_an_empty_log(
             _some_settings(), get=a_service_answering(list(SOME_LINES), an_error_status)
         )) \
         .when(attempting(lambda: fetch())) \
-        .then(an_error_was_raised(LogsUnavailable))
+        .then(an_error_was_raised(LogSourceUnavailable))
 
 
 @pytest.mark.unit
@@ -74,7 +74,7 @@ def test_an_address_that_is_no_url_is_unavailable() -> None:
     Scenario() \
         .given(fetch := target_service_logs(_some_settings(AN_ADDRESS_THAT_IS_NO_URL))) \
         .when(attempting(lambda: fetch())) \
-        .then(an_error_was_raised(LogsUnavailable))
+        .then(an_error_was_raised(LogSourceUnavailable))
 
 
 @pytest.mark.unit
@@ -89,7 +89,7 @@ def test_a_body_that_is_not_a_list_of_lines_is_unavailable_not_lines(some_body: 
         .given(fetch := target_service_logs(_some_settings(),
                                             get=a_service_answering(some_body))) \
         .when(attempting(lambda: fetch())) \
-        .then(an_error_was_raised(LogsUnavailable))
+        .then(an_error_was_raised(LogSourceUnavailable))
 
 
 @pytest.mark.unit

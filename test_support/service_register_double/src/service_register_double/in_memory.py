@@ -5,13 +5,13 @@ the port's suite pins over both adapters: a service's dependencies in the
 register's order, every field as written and an ownership nobody knows kept; each
 service answered with its own entry; a service it holds no entry for nothing;
 each answer a list of its own; and a register nothing reaches
-`RegistryUnavailable`, never an empty estate.
+`ServiceRegisterUnavailable`, never an empty estate.
 """
 
 from __future__ import annotations
 
 from evidence_contract import ServiceDependency
-from service_register import RegistryUnavailable
+from service_register import ServiceRegisterUnavailable
 
 from service_register_double.state import RegisterState
 
@@ -20,7 +20,7 @@ class InMemoryRegister:
     """A service register held in memory: `ServiceRegister`.
 
     `unreachable` builds a register nothing reaches: every question is
-    `RegistryUnavailable`.
+    `ServiceRegisterUnavailable`.
 
     Refuses, as it is built, a seed no register could hold: one service held
     twice, which a register keyed by service cannot, and a dependency with no
@@ -44,6 +44,6 @@ class InMemoryRegister:
     def dependencies_of(self, service: str, /) -> list[ServiceDependency]:
         """What the register holds for `service`, as a list of its own."""
         if self._unreachable:
-            raise RegistryUnavailable("the service register is not reachable")
+            raise ServiceRegisterUnavailable("the service register is not reachable")
 
         return list(self._held.get(service, ()))

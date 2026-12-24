@@ -22,7 +22,11 @@ class FlagProviderError(Exception):
 
 
 class FlagProviderUnavailable(FlagProviderError):
-    """The provider could not be asked, or its answer could not be read.
+    """The provider gave no answer, whatever the reason.
+
+    A refusal is among its causes - a credential the provider turns away is one -
+    beside a provider nothing reaches and an answer that cannot be read. So it
+    never says that asking again would fare better, and no loop may wait it out.
 
     Deliberately not an empty list. "The provider was down" and "no flag is on"
     are opposite facts, and a reader that reports the first as the second hands

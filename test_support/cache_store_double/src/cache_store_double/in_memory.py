@@ -4,7 +4,7 @@ Built from a `CacheState`, and changed by what it is asked to discard.
 Everything it says is what the port promises and the port's suite pins over both
 adapters: where it is dialled; how many of the named keys it held, a key named
 twice counted once; the named keys gone and every other left; naming nothing
-none gone; and a store nothing reaches `StoreNotReached`, with nothing gone.
+none gone; and a store nothing reaches `CacheStoreUnavailable`, with nothing gone.
 
 A discard failing once it was on its way is the Redis adapter's wire suite's:
 nothing in memory fails part way.
@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from cache_store import StoreNotReached
+from cache_store import CacheStoreUnavailable
 
 from cache_store_double.state import CacheState
 
@@ -23,7 +23,7 @@ class InMemoryCache:
     """A cache store held in memory: `CacheStore`.
 
     `unreachable` builds a store nothing reaches: every discard naming anything
-    is `StoreNotReached`, and nothing goes.
+    is `CacheStoreUnavailable`, and nothing goes.
 
     `held` is the keys still there, for a suite to read back.
 
@@ -54,7 +54,7 @@ class InMemoryCache:
             return 0
 
         if self._unreachable:
-            raise StoreNotReached(f"nothing answered at [{self._endpoint}]")
+            raise CacheStoreUnavailable(f"nothing answered at [{self._endpoint}]")
 
         named = set(keys)
         gone = [key for key in self._held if key in named]

@@ -26,7 +26,7 @@ from argus_testkit import (
     calling,
     the_answer_was,
 )
-from cache_store import CacheStore, StoreNotReached
+from cache_store import CacheStore, CacheStoreUnavailable
 from cache_store.redis import RedisSettings, RedisStore
 from cache_store_double import CacheState, InMemoryCache
 from redis import Redis
@@ -140,7 +140,7 @@ def test_a_store_nothing_reaches_is_not_reached(stand_up: _StandsUp, redis: Redi
         .given(store := stand_up(CacheState(endpoint=AN_ADDRESS_NOTHING_LISTENS_AT,
                                             keys=(SOME_KEY,)), redis)) \
         .when(attempting(lambda: store.discard((SOME_KEY,)))) \
-        .then(an_error_was_raised(StoreNotReached))
+        .then(an_error_was_raised(CacheStoreUnavailable))
 
 
 @pytest.mark.unit
