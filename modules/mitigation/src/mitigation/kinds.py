@@ -608,8 +608,10 @@ class RollBackDeploymentKind(
         # Still Argus's, for a rollback, is the newest history entry Argus's
         # own, on the revision it rolled back to, with the running images that
         # revision's.
-        return Restored(f"was put back on revision [{descriptor.was_on.revision}], and its "
-                        f"automated sync was restored")
+        return Restored(_with_its_sync(
+            f"was put back on revision [{descriptor.was_on.revision}]", descriptor,
+            ", and its automated sync was restored"
+        ))
 
     def said(self, action: RollBackDeployment, descriptor: DeploymentRollbackUndo, /) -> str:
         # The revision it came *from*, which is what the descriptor records and
@@ -691,14 +693,18 @@ class ScaleOutKind(_PutBackByOneTool[ScaleOut, OnAnApplication, ReplicaUndo, Cap
         autoscaler rather than to a figure nobody wrote.
         """
         if answer.count_left_to_its_autoscaler:
-            return Restored("had its count left to its autoscaler, and its automated sync "
-                            "was restored",
-                            said_as="its count was left to its autoscaler and its automated "
-                                    "sync restored")
+            return Restored(
+                _with_its_sync("had its count left to its autoscaler", descriptor,
+                               ", and its automated sync was restored"),
+                said_as=_with_its_sync("its count was left to its autoscaler", descriptor,
+                                       " and its automated sync restored")
+            )
 
-        return Restored(f"was put back to [{descriptor.was_replicas}] "
-                        f"{_replicas(descriptor.was_replicas)}, and its automated sync was "
-                        f"restored")
+        return Restored(_with_its_sync(
+            f"was put back to [{descriptor.was_replicas}] "
+            f"{_replicas(descriptor.was_replicas)}", descriptor,
+            ", and its automated sync was restored"
+        ))
 
     def said(self, action: ScaleOut, descriptor: ReplicaUndo, /) -> str:
         # The count it came *from*, which is what the descriptor records and
@@ -777,8 +783,10 @@ class PinAutoscalerKind(
         that flaps, so a withdrawal returns the shop to the incident, exactly as a
         withdrawn scale-out returns it to saturation.
         """
-        return Restored(f"had its autoscaler floor put back to "
-                        f"[{descriptor.was_min_replicas}], and its automated sync restored")
+        return Restored(_with_its_sync(
+            f"had its autoscaler floor put back to [{descriptor.was_min_replicas}]",
+            descriptor, ", and its automated sync restored"
+        ))
 
     def said(self, action: PinAutoscaler, descriptor: AutoscalerUndo, /) -> str:
         # The floor it came *from*, named as the floor it came from rather than
@@ -886,8 +894,10 @@ class PinToAcceleratorKind(
         rather than returning it to the incident - unlike a withdrawn autoscaler
         pin.
         """
-        return Restored(f"had its pods let off [{descriptor.pinned_to}], and its automated "
-                        f"sync restored")
+        return Restored(_with_its_sync(
+            f"had its pods let off [{descriptor.pinned_to}]", descriptor,
+            ", and its automated sync restored"
+        ))
 
     def said(self, action: PinToAccelerator, descriptor: AcceleratorPinUndo, /) -> str:
         # Where the pods were held before, because that is what a withdrawal
@@ -1183,6 +1193,15 @@ def _only_partly_put_back(subject: str,
         ),
         reconciliation_put_back=reconciliation_put_back
     )
+
+
+def _with_its_sync(put_back: str, descriptor: PlatformUndo, sync_restored: str) -> str:
+    """A put-back in words, with `sync_restored` after them where Argus stopped
+    the application's reconciliation to make the change.
+
+    Where it was off before Argus came, Argus stopped nothing and resumed
+    nothing, and the words end without it."""
+    return f"{put_back}{sync_restored}" if descriptor.was_reconciling_itself else put_back
 
 
 def _replicas(count: int) -> str:

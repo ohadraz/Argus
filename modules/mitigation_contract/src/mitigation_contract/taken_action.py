@@ -142,6 +142,8 @@ class TakenAction(BaseModel):
     # could not be read; or no undo owed. `None` where nothing attempted an
     # undo. The cleanup puts back `None` and not established - a change that
     # may still be out there - passes over the rest, and keeps here what it did.
+    # No undo owed too for a change nobody could account for, once the estate
+    # was asked after it and it was not there.
     undone: Undone | None = None
     # Whether that putting back left the reconciliation Argus suspended as
     # Argus found it, true also where reconciliation was off and left off.
@@ -261,7 +263,9 @@ class UnreadableAction:
     id: str
     subject: str | None
     has_a_way_back: bool
-    # Whether the row holds what would put the change back, read or not.
+    # Whether the row holds what would put the change back, read or not: what
+    # its attempt left behind, or - for a change nobody can account for - the
+    # plan the estate is asked after it with.
     keeps_a_put_back: bool
     progress: ActionProgress | None
     undone: Undone | None

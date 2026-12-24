@@ -16,7 +16,7 @@ from core import Holding, TelemetrySettings, the_clock
 from incident_record import calls_into, ended_by_a_person_via
 from langgraph.checkpoint.postgres import PostgresSaver
 from mcp_transport import ReadMcpEndpoint, WriteMcpEndpoint
-from mitigation import undo_change
+from mitigation import undo_change, undo_unaccounted_change
 from orchestrator import (
     RunSettings,
     Worker,
@@ -137,6 +137,11 @@ def main() -> None:
                 # back every kind of change an incident could have made.
                 undo=lambda descriptor, /, *, replay: undo_change(
                     descriptor, putting_back=write, replay=replay
+                ),
+                # The same tier twice over: one half asks whether the change was
+                # made, and the other puts back what is found.
+                undo_unaccounted=lambda planned, kept, /, *, replay: undo_unaccounted_change(
+                    planned, kept, writes=write, putting_back=write, replay=replay
                 ),
                 taken_actions_of=taken_actions_of,
                 record_undone=record_undone,

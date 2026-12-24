@@ -65,6 +65,7 @@ from investigation_contract import ChannelReading, Hypothesis, RetrievalChannel
 from mitigation_contract import (
     AcceleratorPinUndo,
     ActionIdentity,
+    ActionProgress,
     ActionType,
     AutoscalerUndo,
     DeploymentRollbackUndo,
@@ -149,6 +150,7 @@ def gather_evidence(incident_id: str,
     # candidates and the lines saying which of them each formed, the timeline
     # and where in it each action's line sits - and two reads could disagree.
     considered = snapshot.candidates
+    actions = [_as_it_was_found(taken_action) for taken_action in snapshot.actions]
     account = snapshot.account
     told = _the_account_told(account)
     reading = _the_reading_that_stands(account)
@@ -181,9 +183,9 @@ def gather_evidence(incident_id: str,
         candidates=_what_was_considered(
             considered,
             {taken.hypothesis_id: taken
-             for taken in snapshot.actions
+             for taken in actions
              if taken.hypothesis_id is not None}),
-        actions=_what_was_done(snapshot.actions, account, told,
+        actions=_what_was_done(actions, account, told,
                                [hypothesis.id for hypothesis in considered]),
         log_lines=_what_was_read(account),
         log_reading_ended=_how_far_the_logs_were_read(account),
@@ -759,6 +761,29 @@ def _where_each_is_said(announced: list[ActionTaken],
             if event.hypothesis_id is not None}
 
 
+def _as_it_was_found(taken_action: TakenAction) -> TakenAction:
+    """The row as it reads once the estate has answered for it: a change nobody
+    could account for, asked after when its incident was unwound and found not
+    to be there, was not made and left nothing. Every other row as it is.
+
+    The row keeps how far its attempt got, which is as much as that attempt
+    could say, and what the asking found beside it. Read by the first alone, the
+    document says nobody knows whether it was made, and that it can be put back.
+
+    Only a kind with a way back. A discard owes no undo either, and what it may
+    have removed is still in doubt."""
+    if (taken_action.undone is not Undone.NO_UNDO_WAS_OWED
+            or not taken_action.has_a_way_back
+            or not taken_action.nobody_can_account_for_it()):
+        return taken_action
+
+    return taken_action.model_copy(update={
+        "progress": ActionProgress.NOT_PERFORMED,
+        "left_behind_known": True,
+        "undo_descriptor": None
+    })
+
+
 def _whether_it_left_a_way_back(taken_action: TakenAction) -> bool:
     """Whether there is anything of the action's to put back - what its kind
     leaves, for an action performed, and what it left on the way, for one that
@@ -1055,11 +1080,13 @@ def what_became_of(taken_action: TakenAction) -> str:
     Public because the walk tells Code-Fix of it too, and in these words: told
     any others, the fix and the write-up say one action two ways.
 
-    Nothing that ends in a postmortem is unwound, so the only change put back is
-    one Mitigation undid itself, having found it did not help - and Code-Fix
-    runs before the postmortem, on the same rows. A change with no
-    way back - a discard of cached figures - owes nothing, and calling it still
-    in place would send somebody looking for something to undo.
+    A change is put back by Mitigation itself, having found it did not help, or
+    by the cleanup after a run that failed - whose incident a person may still
+    report resolved, and so have written up. One that cleanup asked after and
+    did not find changed nothing (`_as_it_was_found`), and one it settled is
+    said as it left it, whatever its verdict (`_as_the_cleanup_left_it`). A
+    change with no way back - a discard of cached figures - owes nothing, and
+    calling it still in place would send somebody looking for something to undo.
 
     A change made with no verdict on file may already be back: a refuted change
     is put back before its verdict is written, so a worker that died in between
@@ -1082,6 +1109,12 @@ def what_became_of(taken_action: TakenAction) -> str:
     how far the walk got: one the walk's own put-back never ran for - a person
     ended the incident first - is still in place, and says why.
     """
+    taken_action = _as_it_was_found(taken_action)
+    left = _as_the_cleanup_left_it(taken_action)
+
+    if left is not None:
+        return left
+
     if taken_action.its_change_was_made() is False:
         if isinstance(taken_action.undo_descriptor, FlagUndo):
             return "made at the provider but never seen in effect; still in place"
@@ -1138,6 +1171,43 @@ def what_became_of(taken_action: TakenAction) -> str:
             return "not known whether it was made"
 
     return "still in place"
+
+
+def _as_the_cleanup_left_it(taken_action: TakenAction) -> str | None:
+    """How a change stands that the cleanup after its run put back, or left as
+    somebody else had since set it - `None` for every other row.
+
+    Told from Mitigation's own put-back by the verdict: Mitigation puts back
+    only a change it refuted, and nothing else settles one either way. Read by
+    the verdict or by how far the attempt got, such a row says its change is
+    still in place, or may be, and sends a responder to undo what is gone.
+
+    Said after whether the change was made, where the row does not say it was.
+    For one nobody can account for, the cleanup may have found the change or
+    only the sync stopped for it, and the row does not keep which - so what was
+    put back is whatever it changed."""
+    if taken_action.outcome is Verdict.REFUTED:
+        return None
+
+    match taken_action.undone:
+        case Undone.RESTORED:
+            now, whatever_it_was = "put back", "whatever it changed was put back"
+        case Undone.LEFT_AS_FOUND:
+            now = "left as found: it had been changed from outside since Argus set it"
+            whatever_it_was = "left as found: it had been changed from outside since"
+        case _:
+            return None
+
+    if taken_action.nobody_can_account_for_it():
+        return f"not known whether it was made; {whatever_it_was}"
+
+    if taken_action.its_change_was_made() is False:
+        if isinstance(taken_action.undo_descriptor, FlagUndo):
+            return f"made at the provider but never seen in effect; {now}"
+
+        return f"not made; what it changed on the way was {now}"
+
+    return now
 
 
 def _whether_it_was_put_back(taken_action: TakenAction) -> bool:

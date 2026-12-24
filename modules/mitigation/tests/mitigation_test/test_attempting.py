@@ -1303,10 +1303,11 @@ def test_an_action_whose_answer_was_lost_after_it_was_sent_is_kept_as_nobody_can
     # not ask again, or a rollback asked again that got no answer either. The
     # change may have been made, or not. The claim keeps that nobody can say -
     # the same answer a resumed attempt gives a claim it cannot account for, so
-    # the attempt resumed after this one reads it and asks nothing again - with
-    # what may be out there: the plan, for a rollback, whose way back it is;
-    # nothing, for a restart or a discard, which plan none. The incident goes
-    # to a person. No verdict is written: there is no outcome to write, and a
+    # the attempt resumed after this one reads it and asks nothing again - and
+    # keeps nothing as left behind, a rollback's plan included: the claim holds
+    # the plan already, and kept as what was left it would be put back without
+    # anybody asking whether the change was made. The incident goes to a
+    # person. No verdict is written: there is no outcome to write, and a
     # settled row would say the attempt ended in one. Nothing is announced,
     # since nothing is known to have been done.
     published: list[IncidentEvent] = []
@@ -1326,7 +1327,7 @@ def test_an_action_whose_answer_was_lost_after_it_was_sent_is_kept_as_nobody_can
         .then(all_of(
             the_claim_was_advanced_to(
                 ActionProgress.UNKNOWN, an_attempt.incident_id, an_attempt.hypothesis, ledger,
-                undo_descriptor=the_plan.descriptor if the_plan is not None else None
+                undo_descriptor=None
             ),
             it_was_handed_over_because(A_CHANGE_LOST_AFTER_IT_WAS_ASKED_FOR),
             the_course_taken_was(Course.ATTEMPTED),

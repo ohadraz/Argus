@@ -12,6 +12,10 @@ kept on the change's row as well, so a second pass passes over what the first
 settled; where it puts a change back again, it finds only Argus's own restore
 since Argus wrote, and restores to the state the flag is already in.
 
+A change nobody can account for goes to an undo of its own instead. Its row holds
+what Argus set out to do and not what it did, so the estate is asked first
+(`mitigation`'s `test_unaccounted.py`).
+
 What became of each change is published rather than written as a note. There is
 one event per change, because an incident that moved three flags and restored
 two of them is not a withdrawal that worked, and the one left behind is
@@ -48,6 +52,7 @@ from mitigation_contract import (
     RESTART_SERVICE,
     ActionProgress,
     FlagUndo,
+    Planned,
     TakenAction,
     UndoDescriptor,
     Undone,
@@ -71,6 +76,11 @@ _THE_UNWIND = "orchestrator.unwinding"
 @pytest.fixture
 def undo() -> MagicMock:
     return cast(MagicMock, create_autospec(unwinding.UndoChange, instance=True))
+
+
+@pytest.fixture
+def undo_unaccounted() -> MagicMock:
+    return cast(MagicMock, create_autospec(unwinding.UndoUnaccountedChange, instance=True))
 
 
 @pytest.fixture
@@ -107,8 +117,9 @@ def test_every_change_the_incident_recorded_is_put_back(
 
 @pytest.mark.unit
 @pytest.mark.parametrize("settled_as",
-                         [Undone.RESTORED, Undone.LEFT_AS_FOUND, Undone.LEFT_STANDING],
-                         ids=["restored", "left-as-found", "left-standing"])
+                         [Undone.RESTORED, Undone.LEFT_AS_FOUND, Undone.LEFT_STANDING,
+                          Undone.NO_UNDO_WAS_OWED],
+                         ids=["restored", "left-as-found", "left-standing", "no-undo-owed"])
 def test_a_change_the_walk_already_settled_is_passed_over(
     settled_as: Undone, undo: MagicMock, published: list[IncidentEvent]
 ) -> None:
@@ -199,32 +210,24 @@ def test_an_action_that_changed_nothing_has_nothing_to_put_back(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(
-    ("progress", "said"),
-    [
-        (ActionProgress.PERFORMED, "was changed, and nothing was kept to put it back"),
-        (ActionProgress.CLAIMED, "may have been changed, and nothing was kept to put it back"),
-        (ActionProgress.UNKNOWN, "may have been changed, and nothing was kept to put it back")
-    ],
-    ids=["performed", "claimed", "unknown"]
-)
-def test_a_change_made_or_maybe_made_with_nothing_kept_to_undo_it_is_said(
-    progress: ActionProgress,
-    said: str,
+def test_a_change_made_with_nothing_kept_to_undo_it_is_said(
     undo: MagicMock,
     published: list[IncidentEvent],
     caplog: pytest.LogCaptureFixture
 ) -> None:
     # A resumed walk that found a dead worker's change landed knows it was
-    # made and not what it replaced; a claim nobody answered may have been
-    # made. Either is a change perhaps out there with nothing kept to put it
-    # back - and passed over in silence, the withdrawal would read as tidy to
-    # a person who has to go and look. Said as not established, the answer an
-    # undo gives where it cannot say what the subject holds, and logged as one.
+    # made and not what it replaced. Passed over in silence, the withdrawal
+    # would read as tidy to a person who has to go and look. Said as not
+    # established, the answer an undo gives where it cannot say what the
+    # subject holds, and logged as one.
+    said = "was changed, and nothing was kept to put it back"
+
     Scenario() \
         .given(
             calling(lambda: caplog.set_level(logging.INFO)),
-            an_incident_that_kept_nothing := [_a_taken_action_carrying(None, progress=progress)]
+            an_incident_that_kept_nothing := [
+                _a_taken_action_carrying(None, progress=ActionProgress.PERFORMED)
+            ]
         ) \
         .when(
             lambda: unwind_incident(
@@ -442,8 +445,9 @@ def test_an_unreadable_change_that_left_nothing_to_put_back_is_passed_over(
     published: list[IncidentEvent]
 ) -> None:
     # Put back already, of a kind that leaves nothing, never made with nothing
-    # kept, or answered for with nothing kept: no release has anything to do
-    # for them, so none is said or waited for, whoever wrote its row.
+    # kept, claimed with no plan - and so with nothing written - or answered for
+    # with nothing kept: no release has anything to do for them, so none is said
+    # or waited for, whoever wrote its row.
     Scenario() \
         .given(
             rows_passed_over := [
@@ -451,6 +455,8 @@ def test_an_unreadable_change_that_left_nothing_to_put_back_is_passed_over(
                 _an_unreadable_change_to(_DONT_CARE_FLAG, newer=True, has_a_way_back=False),
                 _an_unreadable_change_to(_DONT_CARE_FLAG, newer=True, keeps_a_put_back=False,
                                          progress=ActionProgress.NOT_PERFORMED),
+                _an_unreadable_change_to(_DONT_CARE_FLAG, newer=True, keeps_a_put_back=False,
+                                         progress=ActionProgress.CLAIMED),
                 _an_unreadable_change_to(_DONT_CARE_FLAG, newer=True, keeps_a_put_back=False,
                                          undone_is_unknown=True)
             ]
@@ -472,13 +478,16 @@ def test_an_unreadable_change_that_left_nothing_to_put_back_is_passed_over(
 @pytest.mark.unit
 @pytest.mark.parametrize(("progress", "said"), [
     (ActionProgress.PERFORMED, "was changed, and nothing was kept to put it back"),
-    (ActionProgress.CLAIMED, "may have been changed, and nothing was kept to put it back")
-], ids=["made", "maybe-made"])
+    (None, "may have been changed, and nothing was kept to put it back")
+], ids=["made", "a-progress-in-a-newer-word"])
 def test_an_unreadable_change_nothing_was_kept_for_is_said_as_any_other_and_not_waited_for(
-    progress: ActionProgress, said: str, published: list[IncidentEvent]
+    progress: ActionProgress | None, said: str, published: list[IncidentEvent]
 ) -> None:
     # No release can put it back, so a later try would end as this one does -
-    # and the account would give a second reason for the same change.
+    # and the account would give a second reason for the same change. One whose
+    # progress is a word only a newer release knows is said too: the word may be
+    # that release's for a change made, and a claim's having written nothing
+    # before its plan says nothing of it.
     Scenario() \
         .given(
             a_change_nothing_was_kept_for := _an_unreadable_change_to(
@@ -603,13 +612,16 @@ def test_withdrawing_an_incident_that_discarded_figures_says_none_was_owed(
 @pytest.mark.parametrize(("progress", "said"), [
     (ActionProgress.PERFORMED, "needed nothing put back: what it removed was derived"),
     (ActionProgress.CLAIMED, "needed nothing put back: what it may have removed was derived"),
-    (ActionProgress.UNKNOWN, "needed nothing put back: what it may have removed was derived")
-], ids=["made", "claimed", "unknown"])
+    (ActionProgress.UNKNOWN, "needed nothing put back: what it may have removed was derived"),
+    (ActionProgress.NOT_PERFORMED,
+     "needed nothing put back: what it may have removed was derived")
+], ids=["made", "claimed", "unknown", "not-made-as-far-as-anybody-knows"])
 def test_discarded_figures_are_said_as_surely_as_the_row_knows_they_were(
     progress: ActionProgress, said: str, published: list[IncidentEvent]
 ) -> None:
     # Told as removed where nobody can say, the account would hold a change
-    # that may never have been made.
+    # that may never have been made. And passed over, one that ended with nobody
+    # knowing what it left would read as one that removed nothing.
     Scenario() \
         .given(
             an_incident_that_discarded := (
@@ -640,7 +652,7 @@ def test_figures_that_were_never_discarded_are_passed_over(
     Scenario() \
         .given(
             an_incident_that_discarded_nothing := _an_incident_that_discarded_cached_figures(
-                "io-shop", progress=ActionProgress.NOT_PERFORMED)
+                "io-shop", progress=ActionProgress.NOT_PERFORMED, left_behind_known=True)
         ) \
         .when(
             lambda: unwind_incident(
@@ -1014,6 +1026,220 @@ def test_each_change_is_put_back_under_the_incident_s_receipts(undo: MagicMock) 
         )
 
 
+# How far a row got where nobody can say what became of its change - the last of
+# them with what its attempt left on the way not known either.
+_NOBODY_CAN_ACCOUNT_FOR_IT = [
+    pytest.param(ActionProgress.CLAIMED, id="claimed"),
+    pytest.param(ActionProgress.UNKNOWN, id="unknown"),
+    pytest.param(ActionProgress.NOT_PERFORMED, id="not-made-as-far-as-anybody-knows")
+]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("progress", _NOBODY_CAN_ACCOUNT_FOR_IT)
+@pytest.mark.parametrize("something_was_kept", [False, True],
+                         ids=["nothing-kept", "something-kept"])
+def test_a_change_nobody_can_account_for_is_asked_after_rather_than_put_back(
+    progress: ActionProgress, undo_unaccounted: MagicMock, published: list[IncidentEvent],
+    *, something_was_kept: bool
+) -> None:
+    # Its plan is what Argus set out to do. Put back as though it had been done,
+    # a change that never landed would be written over whoever changed the
+    # subject instead. What the row keeps as left behind goes with it: a refusal
+    # said that much was there.
+    some_flag = "monthly-spend-feature"
+    the_plan = _a_plan_to_change(some_flag)
+    what_was_kept = _an_undo_descriptor_for(some_flag) if something_was_kept else None
+    what_came_of_it = _restored(some_flag)
+    undo_unaccounted.return_value = what_came_of_it
+
+    Scenario() \
+        .given(
+            an_incident := [_a_taken_action_carrying(what_was_kept, progress=progress,
+                                                     planned=the_plan)]
+        ) \
+        .when(
+            lambda: unwind_incident(
+                _DONT_CARE_INCIDENT_ID,
+                taken_actions_of=_reading(an_incident),
+                undo=_an_undo_never_asked(),
+                record_undone=_saying_into(published),
+                **_unwound_with(undo_unaccounted=undo_unaccounted)
+            )
+        ) \
+        .then(all_of(
+            _it_was_asked_after(undo_unaccounted, the_plan, what_was_kept),
+            _one_change_was_reported(published),
+            _the_report_is_about(published, some_flag),
+            _the_report_names(published, what_came_of_it.outcome),
+            _the_report_says(published, what_came_of_it.detail)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("progress",
+                         [ActionProgress.PERFORMED, ActionProgress.PUTTING_BACK,
+                          ActionProgress.NOT_PERFORMED],
+                         ids=["made", "owed-back", "only-what-it-left-on-the-way"])
+def test_a_change_that_is_accounted_for_is_put_back_without_being_asked_after(
+    progress: ActionProgress, undo: MagicMock
+) -> None:
+    # Its row says what is out there, so nothing has to be asked - and one asked
+    # after here fails the case.
+    some_change = _an_undo_descriptor_for("monthly-spend-feature")
+    undo.return_value = _restored("dont care")
+
+    Scenario() \
+        .given(
+            an_incident := [_a_taken_action_carrying(
+                some_change, progress=progress, left_behind_known=True,
+                planned=_a_plan_to_change("monthly-spend-feature"))]
+        ) \
+        .when(
+            lambda: unwind_incident(
+                _DONT_CARE_INCIDENT_ID,
+                taken_actions_of=_reading(an_incident),
+                undo=undo,
+                record_undone=_kept_nowhere,
+                **_unwound_with()
+            )
+        ) \
+        .then(
+            _the_changes_put_back(undo, some_change)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("progress", _NOBODY_CAN_ACCOUNT_FOR_IT)
+def test_a_claim_with_no_plan_is_passed_over(
+    progress: ActionProgress, published: list[IncidentEvent]
+) -> None:
+    # No write goes out before its plan is on the claim, so nothing was changed,
+    # and a line saying something may have been would send a person to look.
+    Scenario() \
+        .given(
+            an_incident := [_a_taken_action_carrying(None, progress=progress, planned=None)]
+        ) \
+        .when(
+            lambda: unwind_incident(
+                _DONT_CARE_INCIDENT_ID,
+                taken_actions_of=_reading(an_incident),
+                undo=_an_undo_never_asked(),
+                record_undone=_saying_into(published),
+                **_unwound_with()
+            )
+        ) \
+        .then(
+            _nothing_was_reported(published)
+        )
+
+
+@pytest.mark.unit
+def test_a_change_is_asked_after_while_acting_for_the_row_that_planned_it(
+    undo_unaccounted: MagicMock
+) -> None:
+    # The write tier tells Argus's change from a person's by the mark of the
+    # action it is asked for. Acting for none, it would find no change of Argus's
+    # wherever it looked.
+    happened: list[str] = []
+    the_change = _a_taken_action_carrying(None, progress=ActionProgress.CLAIMED,
+                                          planned=_a_plan_to_change("monthly-spend-feature"))
+
+    def asking_noted(*dont_care: object, **dont_care_keywords: object) -> UndoAttempt:
+        happened.append("asked after it")
+
+        return _restored("dont care")
+
+    undo_unaccounted.side_effect = asking_noted
+
+    Scenario() \
+        .given(
+            an_incident := [the_change]
+        ) \
+        .when(
+            lambda: unwind_incident(
+                _DONT_CARE_INCIDENT_ID,
+                taken_actions_of=_reading(an_incident),
+                undo=_an_undo_never_asked(),
+                record_undone=_kept_nowhere,
+                **_unwound_with(undo_unaccounted=undo_unaccounted,
+                                acting_for=_acting_for_noted_into(happened))
+            )
+        ) \
+        .then(
+            happened_in_order(happened, [
+                f"acting for {the_change.id}",
+                "asked after it",
+                f"no longer acting for {the_change.id}"
+            ])
+        )
+
+
+@pytest.mark.unit
+def test_a_change_is_asked_after_under_the_incident_s_receipts(
+    undo_unaccounted: MagicMock
+) -> None:
+    undo_unaccounted.return_value = _restored("dont care")
+    receipts: Kept[ReplayEntry] = Kept()
+
+    Scenario() \
+        .given(
+            an_incident := [_a_taken_action_carrying(
+                None, progress=ActionProgress.CLAIMED,
+                planned=_a_plan_to_change("monthly-spend-feature"))]
+        ) \
+        .when(
+            lambda: unwind_incident(
+                _SOME_INCIDENT_ID,
+                taken_actions_of=_reading(an_incident),
+                undo=_an_undo_never_asked(),
+                record_undone=_kept_nowhere,
+                **_unwound_with(undo_unaccounted=undo_unaccounted, recorder=receipts.take)
+            )
+        ) \
+        .then(
+            _each_put_back_was_handed_the_receipts_of(_SOME_INCIDENT_ID, undo_unaccounted,
+                                                      receipts)
+        )
+
+
+@pytest.mark.unit
+def test_a_change_found_never_made_is_kept_as_owing_nothing_and_not_logged_as_put_back(
+    undo_unaccounted: MagicMock, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Kept on the row, so the next pass passes over it. And a log saying it was
+    # put back would be read as saying there had been a change to put back.
+    some_flag = "monthly-spend-feature"
+    some_detail = "was found without the change"
+    undo_unaccounted.return_value = UndoAttempt(
+        subject=some_flag, outcome=Undone.NO_UNDO_WAS_OWED, detail=some_detail
+    )
+    kept: list[tuple[str, Undone]] = []
+    the_change = _a_taken_action_carrying(None, progress=ActionProgress.CLAIMED,
+                                          planned=_a_plan_to_change(some_flag))
+
+    Scenario() \
+        .given(
+            calling(lambda: caplog.set_level(logging.INFO)),
+            an_incident := [the_change]
+        ) \
+        .when(
+            lambda: unwind_incident(
+                _DONT_CARE_INCIDENT_ID,
+                taken_actions_of=_reading(an_incident),
+                undo=_an_undo_never_asked(),
+                record_undone=_keeping(kept),
+                **_unwound_with(undo_unaccounted=undo_unaccounted)
+            )
+        ) \
+        .then(all_of(
+            _what_was_kept_is(kept, [(the_change.id, Undone.NO_UNDO_WAS_OWED)]),
+            one_record_was_logged(caplog, _THE_UNWIND, logging.INFO,
+                                  "change not found, so nothing was put back",
+                                  values={"subject": some_flag, "detail": some_detail})
+        ))
+
+
 # What a case files through the receipts the undo was handed, to see where they
 # lead: a tool, and nothing it asked or was told.
 _A_PROBE = "a-probe"
@@ -1080,6 +1306,7 @@ class _UnwoundWith(TypedDict):
     """What an incident is unwound with, beside what it recorded, how each change
     is put back and where what became of it is kept."""
 
+    undo_unaccounted: unwinding.UndoUnaccountedChange
     acting_for: unwinding.ActingFor
     recorder: Recorder
 
@@ -1087,15 +1314,18 @@ class _UnwoundWith(TypedDict):
 class _Instead(TypedDict, total=False):
     """Any of `_UnwoundWith`, named by a case that unwinds with it instead."""
 
+    undo_unaccounted: unwinding.UndoUnaccountedChange
     acting_for: unwinding.ActingFor
     recorder: Recorder
 
 
 def _unwound_with(**instead: Unpack[_Instead]) -> _UnwoundWith:
     """What an incident is unwound with, as a case about something else needs it:
-    acting for whichever change is put back, and a recorder whose receipts nobody
-    reads. A case names what it unwinds with instead."""
-    built = _UnwoundWith(acting_for=_acting_for_whichever,
+    no change that has to be asked after, so one that is fails the case; acting
+    for whichever change is put back; and a recorder whose receipts nobody reads.
+    A case names what it unwinds with instead."""
+    built = _UnwoundWith(undo_unaccounted=_asking_after_no_change(),
+                         acting_for=_acting_for_whichever,
                          recorder=create_autospec(Recorder, instance=True))
     built.update(instead)
 
@@ -1179,6 +1409,34 @@ def _an_undo_never_asked() -> unwinding.UndoChange:
         raise AssertionError(f"Expected no undo to be asked, got [{undo_descriptor}].")
 
     return undo
+
+
+def _asking_after_no_change() -> unwinding.UndoUnaccountedChange:
+    """For an incident whose every change is accounted for: a call is a question
+    about one whose row already says what became of it."""
+    def undo_unaccounted(planned: Planned[UndoDescriptor], dont_care_kept: UndoDescriptor | None,
+                         /, *, replay: Replay) -> UndoAttempt:
+        raise AssertionError(f"Expected no change to be asked after, got [{planned}].")
+
+    return undo_unaccounted
+
+
+def _it_was_asked_after(undo_unaccounted: MagicMock,
+                        planned: Planned[UndoDescriptor],
+                        kept: UndoDescriptor | None) -> Assertion[None]:
+    """Asked after once: on this plan, and with this kept as left behind."""
+    def assertion(_unwound: None) -> bool:
+        asked = [call.args for call in undo_unaccounted.call_args_list]
+
+        if asked != [(planned, kept)]:
+            raise AssertionError(
+                f"Expected the change to be asked after once, on [{planned}] with [{kept}] "
+                f"kept, got {asked}."
+            )
+
+        return True
+
+    return assertion
 
 
 def _what_was_kept_is(kept: Sequence[tuple[object, ...]],
@@ -1371,7 +1629,8 @@ def _an_incident_whose_taken_action_carries_no_descriptor() -> list[TakenAction]
 
 
 def _an_incident_that_discarded_cached_figures(
-    service: str, progress: ActionProgress = ActionProgress.PERFORMED
+    service: str, progress: ActionProgress = ActionProgress.PERFORMED,
+    *, left_behind_known: bool = False
 ) -> list[TakenAction]:
     """The one kind of action that changed something persistent and recorded no
     way back.
@@ -1393,7 +1652,8 @@ def _an_incident_that_discarded_cached_figures(
             undo_descriptor=None,
             outcome=_DONT_CARE_VERDICT,
             taken_at=datetime.now(UTC),
-            progress=progress
+            progress=progress,
+            left_behind_known=left_behind_known
         )
     ]
 
@@ -1457,7 +1717,10 @@ def _an_unreadable_change_to(flag: str,
 
 def _a_taken_action_carrying(undo_descriptor: UndoDescriptor | None,
                              progress: ActionProgress = ActionProgress.PERFORMED,
-                             undone: Undone | None = None
+                             undone: Undone | None = None,
+                             *,
+                             planned: Planned[UndoDescriptor] | None = None,
+                             left_behind_known: bool = False
                              ) -> TakenAction:
     return TakenAction(
         id=new_id(),
@@ -1470,8 +1733,15 @@ def _a_taken_action_carrying(undo_descriptor: UndoDescriptor | None,
         outcome=_DONT_CARE_VERDICT,
         taken_at=datetime.now(UTC),
         progress=progress,
-        undone=undone
+        undone=undone,
+        planned=planned,
+        left_behind_known=left_behind_known
     )
+
+
+def _a_plan_to_change(flag: str) -> Planned[UndoDescriptor]:
+    """What a claim says it was about to do to a flag, as its row holds it."""
+    return Planned(descriptor=_an_undo_descriptor_for(flag), since=datetime.now(UTC))
 
 
 @pytest.mark.unit

@@ -379,14 +379,15 @@ class MitigationResumed(Event):
 
 
 class ChangeUndone(Event):
-    """One change an incident made, put back - or found not to be Argus's to
-    put back.
+    """One change an incident made or may have made, put back - or found to be
+    nothing of Argus's to put back.
 
     Published per change rather than per withdrawal, because an incident that
     changed three flags and restored two of them is not a withdrawal that
-    worked. The outcome is carried as the value: "nothing was written" has two
-    meanings here, and they are the difference between somebody else owning the
-    flag now and nobody being able to read it.
+    worked. The outcome is carried as the value: "nothing was written" has
+    several meanings here, and they are the difference between somebody else
+    owning the flag now, nobody being able to read it, and there being nothing
+    to put back.
     """
 
     kind: Literal["change-undone"] = "change-undone"

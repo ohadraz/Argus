@@ -234,7 +234,7 @@ class Attempts:
                                exc_info=True, extra={"incident_id": attempt.incident_id})
 
                 return nobody_can_say_whether_it_was_carried_out(attempt, self.ledger,
-                                                                 planned)
+                                                                 left_behind=None)
         # When the change was made, for the round that remembers the attempt -
         # and nothing where none was: an action never performed is no attempt a
         # later round may be told was refuted.

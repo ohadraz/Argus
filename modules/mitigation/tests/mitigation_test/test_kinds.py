@@ -469,6 +469,32 @@ EVERY_CHANGE_SOMEBODY_COULD_MAKE_THEIR_OWN = [
                  id="card-pin")
 ]
 
+# Every put-back to the deployment platform as it is said: the kind, a descriptor of
+# its change Argus found syncing itself or not, the tool's answer where it put the
+# whole of it back, and what is said of the change's own half.
+EVERY_PUT_BACK_IN_WORDS = [
+    pytest.param(RollBackDeploymentKind(),
+                 lambda syncing: a_rollback_descriptor_for(SOME_APPLICATION,
+                                                           was_reconciling_itself=syncing),
+                 lambda: _a_restorer_that_puts_back(),
+                 "was put back on revision", id="rollback"),
+    pytest.param(ScaleOutKind(),
+                 lambda syncing: a_resize_descriptor_for(SOME_APPLICATION,
+                                                         was_reconciling_itself=syncing),
+                 lambda: _a_capacity_restorer_that_puts_back(),
+                 "was put back to", id="scale-out"),
+    pytest.param(PinAutoscalerKind(),
+                 lambda syncing: a_pin_descriptor_for(SOME_APPLICATION,
+                                                      was_reconciling_itself=syncing),
+                 lambda: _an_autoscaling_restorer_that_puts_back(),
+                 "had its autoscaler floor put back to", id="autoscaler-pin"),
+    pytest.param(PinToAcceleratorKind(),
+                 lambda syncing: a_card_pin_descriptor_for(SOME_APPLICATION,
+                                                           was_reconciling_itself=syncing),
+                 lambda: _an_accelerator_pin_restorer_that_puts_back(),
+                 "had its pods let off", id="card-pin")
+]
+
 # The two kinds with a count to wait on, each with the action that asks it.
 EVERY_KIND_WITH_SOMETHING_TO_WAIT_FOR = [
     pytest.param(RollBackDeploymentKind(),
@@ -2280,6 +2306,32 @@ def test_a_restore_that_raised_says_nothing_of_whether_its_reconciliation_came_b
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("kind", "a_descriptor", "a_whole_restore", "said"),
+                         EVERY_PUT_BACK_IN_WORDS)
+@pytest.mark.parametrize("was_reconciling_itself", [True, False],
+                         ids=["argus-suspended-sync", "sync-was-off-before-argus"])
+def test_a_put_back_says_the_sync_was_restored_only_where_argus_had_stopped_it(
+    kind: UndoableKind[Any], a_descriptor: _ADescriptorFoundSyncing,
+    a_whole_restore: Callable[[], MagicMock], said: str, *, was_reconciling_itself: bool
+) -> None:
+    # Off before Argus came, the sync was stopped by somebody else and is off
+    # still. Told it was restored, a reader takes the application for one its
+    # platform holds to the repository, and nobody goes to look.
+    Scenario() \
+        .given(
+            putting_back := the_way_back(put_back=a_whole_restore())
+        ) \
+        .when(
+            lambda: kind.undo(a_descriptor(syncing=was_reconciling_itself), putting_back)
+        ) \
+        .then(all_of(
+            _it_reports(Undone.RESTORED),
+            _it_says_what_is_still_changed(said),
+            _it_speaks_of_the_sync(expected=was_reconciling_itself)
+        ))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("was_reconciling_itself", [True, False],
                          ids=["argus-suspended-sync", "sync-was-off-before-argus"])
 def test_a_count_left_to_its_autoscaler_is_put_back_and_says_so(
@@ -2309,7 +2361,10 @@ def test_a_count_left_to_its_autoscaler_is_put_back_and_says_so(
             _it_says_what_is_still_changed("left to its autoscaler"),
             # And the account of the refutation says the same, rather than the
             # kind's usual ending, which names a count nobody wrote back.
-            _it_is_said_as("left to its autoscaler")
+            _it_is_said_as("left to its autoscaler"),
+            # Both speak of the sync only where Argus had stopped it.
+            _it_speaks_of_the_sync(expected=was_reconciling_itself),
+            _its_own_ending_speaks_of_the_sync(expected=was_reconciling_itself)
         ))
 
 
@@ -2913,6 +2968,33 @@ def _it_is_said_as(mentioned: str) -> Assertion[UndoAttempt]:
             raise AssertionError(
                 f"Expected the put-back said as something naming [{mentioned}], and "
                 f"it was said as [{attempt.said_as}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_speaks_of_the_sync(*, expected: bool) -> Assertion[UndoAttempt]:
+    def assertion(attempt: UndoAttempt) -> bool:
+        if ("automated sync" in attempt.detail) is not expected:
+            raise AssertionError(
+                f"Expected the report {'to say' if expected else 'to say nothing of'} what "
+                f"became of the automated sync, and it said [{attempt.detail}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _its_own_ending_speaks_of_the_sync(*, expected: bool) -> Assertion[UndoAttempt]:
+    """The ending the account of a refutation takes in place of the kind's usual."""
+    def assertion(attempt: UndoAttempt) -> bool:
+        if ("automated sync" in (attempt.said_as or "")) is not expected:
+            raise AssertionError(
+                f"Expected the put-back's ending {'to say' if expected else 'to say nothing of'} "
+                f"what became of the automated sync, and it was said as [{attempt.said_as}]."
             )
 
         return True

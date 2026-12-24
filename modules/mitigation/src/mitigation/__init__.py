@@ -35,6 +35,9 @@ reads what it answers. Of the ports an attempt is built with, those a caller
 outside names are offered here: `TakeAction`, `WhetherItWasMade`, `StillArgusS`,
 `WatchWhatWasPerformed` and `SettleTheRefutation`.
 
+`unaccounted.py` puts back a change nobody can account for: it asks the estate
+whether the change was made before anything of it is put back.
+
 `accelerators.py` is what those five work with: which card a pin holds a
 deployment to. How Argus tells its own changes from everybody else's is not
 here: each change says, as the adapter that read it was able to tell.
@@ -107,6 +110,7 @@ from mitigation.trying import (
     PutBackOwed,
     UndoChange,
 )
+from mitigation.unaccounted import undo_unaccounted_change
 
 __all__ = [
     "REVERT_FEATURE_FLAG",
@@ -156,6 +160,7 @@ __all__ = [
     "performed_as_recorded",
     "propose_action",
     "undo_change",
+    "undo_unaccounted_change",
     "why_no_mitigation_answers",
     "why_nothing_was_proposed"
 ]

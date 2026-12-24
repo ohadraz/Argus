@@ -632,23 +632,32 @@ def test_a_claim_nobody_could_account_for_escalates_without_asking_again(
 
 
 @pytest.mark.unit
-def test_a_resumed_claim_taken_again_whose_answer_was_lost_keeps_its_plan_and_escalates(
+@pytest.mark.parametrize("its_suspension_stood", [False, True],
+                         ids=["nothing-stood", "its-suspension-stood"])
+def test_a_resumed_claim_taken_again_whose_answer_was_lost_keeps_what_was_found_standing(
     ledger: MagicMock,
-    stand_ins: _StandInsWith
+    stand_ins: _StandInsWith,
+    estate: Resuming,
+    *,
+    its_suspension_stood: bool
 ) -> None:
-    # A claim nothing of which landed, taken again on its plan as the live
-    # attempt takes it - and the rollback asked again got no answer either. As
-    # the live attempt's: the claim keeps that nobody can say, with the plan
-    # whose way back it is, and the incident goes to a person with nothing
-    # settled.
+    # A claim whose change had not landed, taken again on its plan as the live
+    # attempt takes it - and the rollback asked again got no answer either. The
+    # claim keeps that nobody can say, and the incident goes to a person with
+    # nothing settled. What it keeps as left behind is what the read before the
+    # write found there: the sync Argus had suspended for the change, or
+    # nothing. Never the plan because it is the plan - the claim holds that
+    # already, and it says what was set out to be done and not what was.
     a_rollback = RollBackDeployment(application=SOME_APPLICATION)
     the_plan = a_plan_for(a_rollback)
+    what_stood = the_plan.descriptor if its_suspension_stood else None
     published: list[IncidentEvent] = []
 
     Scenario() \
         .given(
             an_earlier_claim := an_earlier_attempt_s_claim(
                 nothing_recorded=None, planned=the_plan),
+            calling(lambda: _nothing_of_it_landed(estate, left_behind=what_stood)),
             take := an_agent_whose_answer_was_lost(),
             an_attempt := a_resumed_attempt(proposing=a_rollback)
         ) \
@@ -664,7 +673,7 @@ def test_a_resumed_claim_taken_again_whose_answer_was_lost_keeps_its_plan_and_es
         .then(all_of(
             the_claim_was_advanced_to(ActionProgress.UNKNOWN, an_attempt.incident_id,
                                       an_attempt.hypothesis, ledger,
-                                      undo_descriptor=the_plan.descriptor),
+                                      undo_descriptor=what_stood),
             the_incident_was_escalated(),
             the_answer_says(A_CHANGE_LOST_AFTER_IT_WAS_ASKED_FOR),
             no_verdict_was_written(ledger),

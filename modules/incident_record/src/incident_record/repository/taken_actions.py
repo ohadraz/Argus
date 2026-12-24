@@ -22,6 +22,7 @@ from mitigation_contract import (
     UnreadableAction,
     Verdict,
     leaves_something_to_put_back,
+    nobody_can_account_for,
     the_kind,
 )
 from psycopg.rows import dict_row
@@ -676,16 +677,35 @@ def _an_action_or_what_stopped_it(row: dict[str, Any],
     try:
         return _an_action(dict(row), shapes)
     except Exception as failure:
+        progress = _if_known(ActionProgress, row["progress"])
+
         return UnreadableAction(
             id=str(row["id"]),
             subject=row["subject"],
             has_a_way_back=row["has_a_way_back"],
-            keeps_a_put_back=row["undo_descriptor"] is not None,
-            progress=_if_known(ActionProgress, row["progress"]),
+            keeps_a_put_back=_keeps_a_put_back(row, progress),
+            progress=progress,
             undone=(undone := _if_known(Undone, row["undone"])),
             undone_is_unknown=undone is None and row["undone"] is not None,
             unreadable=Unreadable.of(failure)
         )
+
+
+def _keeps_a_put_back(row: dict[str, Any], progress: ActionProgress | None) -> bool:
+    """Whether a row nobody could read holds what would put its change back:
+    what the attempt left behind, or, for a change nobody can account for, the
+    plan the estate is asked after it with.
+
+    Never the plan alone. A change known not to have been made has one too, and
+    has nothing out there to put back.
+    """
+    if row["undo_descriptor"] is not None:
+        return True
+
+    return row["plan"] is not None and nobody_can_account_for(
+        made=progress.its_change_was_made() if progress is not None else None,
+        left_behind_known=row["left_behind_known"]
+    )
 
 
 def _refuse_a_newer_word(row: dict[str, Any]) -> None:

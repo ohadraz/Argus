@@ -229,7 +229,8 @@ CREATE TABLE IF NOT EXISTS action (
     -- `left-standing` where they did and the reconciliation Argus suspended
     -- still stands, since resuming it would overwrite them;
     -- `not-established` where what it holds could not be read; `no-undo-was-owed`
-    -- for a change nothing puts back. NULL where nothing attempted an undo. The
+    -- for a change nothing puts back, and for one asked after and found never
+    -- to have been made. NULL where nothing attempted an undo. The
     -- cleanup puts back NULL and `not-established`, passes over the rest, and
     -- writes here what it did.
     undone TEXT,

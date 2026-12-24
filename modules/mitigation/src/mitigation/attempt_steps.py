@@ -189,7 +189,9 @@ def what_the_wait_is_handed(attempt: AttemptFor,
 
 def nobody_can_say_whether_it_was_carried_out(attempt: AttemptFor,
                                               ledger: AttemptLedger,
-                                              planned: Planned[Any] | None) -> HandedOver:
+                                              *,
+                                              left_behind: UndoDescriptor | None
+                                              ) -> HandedOver:
     """The incident handed to a person, its claim kept as nobody can say, after
     the action was asked for and its answer never came back.
 
@@ -201,14 +203,12 @@ def nobody_can_say_whether_it_was_carried_out(attempt: AttemptFor,
     logged and the incident handed over all the same
     (`the_claim_is_told_nobody_can_say`).
 
-    The claim keeps its plan's descriptor as what may be left behind, where
-    the action had a plan: a suspension before its write may have landed, and
-    the unwind's put-back reads the estate before it writes, so it puts back
-    only what is Argus's. A restart or a discard has no plan, and keeps nothing.
+    `left_behind` is what a read before the write said is out there of the
+    claim's, and `None` where nothing said so. Never the plan, which the claim
+    holds as its plan: that is what the estate is asked with before anything is
+    put back, and kept as what was left it would be put back unasked.
     """
-    the_claim_is_told_nobody_can_say(
-        attempt, ledger, undo_descriptor=planned.descriptor if planned is not None else None
-    )
+    the_claim_is_told_nobody_can_say(attempt, ledger, undo_descriptor=left_behind)
 
     return HandedOver(course=Course.ATTEMPTED, detail=_A_CHANGE_LOST_AFTER_IT_WAS_ASKED_FOR)
 

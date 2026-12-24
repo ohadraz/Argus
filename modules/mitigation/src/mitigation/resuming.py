@@ -370,11 +370,13 @@ def _the_claim_taken(attempt: AttemptFor,
                        acted_from=claimed.claimed_at, announced=announced)
     except OutcomeUnknown:
         # As the live attempt handles it: nobody can say whether it was carried
-        # out.
+        # out. What the read before it said still stands of the claim's is kept,
+        # since that much is known.
         logger.warning("the action was asked for and its answer was lost",
                        exc_info=True, extra={"incident_id": attempt.incident_id})
 
-        return nobody_can_say_whether_it_was_carried_out(attempt, resumption.ledger, planned)
+        return nobody_can_say_whether_it_was_carried_out(attempt, resumption.ledger,
+                                                         left_behind=left_behind)
 
     if not result.performed and result.undo_descriptor is None and left_behind is not None:
         result = result.model_copy(update={"undo_descriptor": left_behind})

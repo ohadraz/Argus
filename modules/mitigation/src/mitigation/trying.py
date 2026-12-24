@@ -1010,13 +1010,14 @@ def _undone(performed: Performed,
                 reconciliation_put_back=attempt.reconciliation_put_back
             )
         case Undone.NO_UNDO_WAS_OWED:
-            # Reached by nothing today: this is what an *unwind* reports for a
-            # row that owes no undo, and a kind that owes none records no
-            # descriptor, so the branch above returns before anything gets
-            # here. Answered rather than excluded because the alternative is a
-            # narrowing nothing in the types supports - `undo_change` returns
-            # an `UndoAttempt`, and every member is a value it may legally
-            # carry. The answer is the one the absent-descriptor case gives,
+            # Reached by nothing today: this is what an *unwind* reports, for a
+            # discard or for a change it asked after and found was never made.
+            # A discard records no descriptor, so the branch above returns
+            # before one gets here, and a change judged here was made. Answered
+            # rather than excluded because the alternative is a narrowing
+            # nothing in the types supports - `undo_change` returns an
+            # `UndoAttempt`, and every member is a value it may legally carry.
+            # The answer is the one the absent-descriptor case gives,
             # so a kind that ever does both says one thing twice.
             return Outcome(
                 verdict=Verdict.REFUTED,

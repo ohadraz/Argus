@@ -1654,6 +1654,91 @@ def test_an_action_that_cannot_be_read_comes_back_in_its_place_among_the_others(
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize(("how_it_stands", "keeps_a_put_back"), [
+    ("progress = 'claimed'", True),
+    ("progress = 'unknown'", True),
+    ("progress = 'not-performed', left_behind_known = false", True),
+    ("progress = 'a-word-yet-to-come'", True),
+    ("progress = 'not-performed', left_behind_known = true", False),
+    ("progress = 'performed'", False)
+], ids=["claimed", "nobody-answered-it", "not-made-as-far-as-anybody-knows",
+        "a-progress-in-a-newer-word", "known-to-have-left-nothing", "made"])
+def test_an_unreadable_action_nobody_can_account_for_keeps_a_put_back_in_its_plan(
+    how_it_stands: str, *, keeps_a_put_back: bool
+) -> None:
+    # Nothing is kept as left behind, so the plan is all there is. The estate is
+    # asked with it after a change nobody can account for, so a release that can
+    # read it can still put the change back. Of one whose row says what became
+    # of it, the plan is no more than what was once set out to be done.
+    some_alert = Alert(service="io-shop", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, some_alert)
+        hypothesis_id = _a_hypothesis_recorded_for(conn, incident_id)
+
+        Scenario() \
+            .given(
+                calling(lambda: _a_claim(conn, incident_id, hypothesis_id)),
+                calling(lambda: conn.execute(
+                    f"UPDATE action SET plan = '{{}}', {how_it_stands} WHERE hypothesis_id = %s",
+                    (hypothesis_id,)
+                ))
+            ) \
+            .when(
+                lambda: taken_actions.get_each_by_incident(conn, incident_id)
+            ) \
+            .then(
+                _the_only_one_is_unread_and_keeps_a_put_back(expected=keeps_a_put_back)
+            )
+
+
+@pytest.mark.integration
+def test_an_unreadable_action_that_planned_nothing_keeps_no_put_back() -> None:
+    # Nobody can account for it, and there is nothing to ask the estate with.
+    some_alert = Alert(service="io-shop", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, some_alert)
+        hypothesis_id = _a_hypothesis_recorded_for(conn, incident_id)
+
+        Scenario() \
+            .given(
+                calling(lambda: _a_claim_with_no_plan(conn, incident_id, hypothesis_id)),
+                calling(lambda: conn.execute(
+                    "UPDATE action SET progress = 'a-word-yet-to-come' WHERE hypothesis_id = %s",
+                    (hypothesis_id,)
+                ))
+            ) \
+            .when(
+                lambda: taken_actions.get_each_by_incident(conn, incident_id)
+            ) \
+            .then(
+                _the_only_one_is_unread_and_keeps_a_put_back(expected=False)
+            )
+
+
+def _the_only_one_is_unread_and_keeps_a_put_back(
+    *, expected: bool
+) -> Assertion[list[TakenAction | UnreadableAction]]:
+    def assertion(read_back: list[TakenAction | UnreadableAction]) -> bool:
+        match read_back:
+            case [UnreadableAction(keeps_a_put_back=keeps)]:
+                if keeps is not expected:
+                    raise AssertionError(
+                        f"Expected whether the row keeps a put-back to be [{expected}], "
+                        f"got [{keeps}]."
+                    )
+            case _:
+                raise AssertionError(
+                    f"Expected one action, and that it cannot be read, got {read_back}."
+                )
+
+        return True
+
+    return assertion
+
+
+@pytest.mark.integration
 @pytest.mark.parametrize("column", ["progress", "undone"])
 def test_an_action_in_a_word_only_a_newer_argus_knows_is_left_to_that_argus(column: str) -> None:
     # Argus alone writes both columns, so a word this release does not know is

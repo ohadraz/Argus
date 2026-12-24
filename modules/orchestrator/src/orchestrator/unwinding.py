@@ -32,6 +32,7 @@ from incident_record import (
 from mitigation import UndoAttempt
 from mitigation_contract import (
     Leaves,
+    Planned,
     TakenAction,
     UndoDescriptor,
     Undone,
@@ -90,12 +91,30 @@ class UndoChange(Protocol):
                  replay: Replay) -> UndoAttempt: ...
 
 
+class UndoUnaccountedChange(Protocol):
+    """A change nobody can account for, asked after on its plan before anything
+    of it is put back - with what the row keeps as left behind, where it keeps
+    anything.
+
+    Beside `UndoChange` rather than part of it: one is handed what was left, the
+    other what was planned, and a plan put back as though it had been made
+    writes over whoever changed the subject instead. Two shapes, so one handed
+    for the other is a type error."""
+
+    def __call__(self,
+                 planned: Planned[UndoDescriptor],
+                 kept: UndoDescriptor | None,
+                 /,
+                 *,
+                 replay: Replay) -> UndoAttempt: ...
+
+
 def _changed_something_and_owed_nothing_back(taken_action: TakenAction) -> bool:
     """Whether this row is the one silence worth breaking: a change made, or
-    that may have been, which owes nothing back.
+    that nobody can account for, which owes nothing back.
 
-    Not one that was never made: it changed nothing, so it is passed over as
-    any other action that never happened is.
+    Not one known never to have been made: it changed nothing, so it is passed
+    over as any other action that never happened is.
 
     Asked of the kind the row recorded, because that is the one thing the
     column cannot say. `has_a_way_back` is no for both kinds that leave
@@ -109,7 +128,10 @@ def _changed_something_and_owed_nothing_back(taken_action: TakenAction) -> bool:
     """
     recorded = the_identity_recorded(taken_action.type, taken_action.subject or "")
 
-    if recorded is None or taken_action.its_change_was_made() is False:
+    if recorded is None:
+        return False
+
+    if not taken_action.its_change_was_made() and not taken_action.nobody_can_account_for_it():
         return False
 
     return the_kind(recorded.action_type).leaves is Leaves.NOTHING_OWED_BACK
@@ -129,12 +151,25 @@ def _answered_in_a_newer_word(taken_action: TakenAction | UnreadableAction) -> b
     return isinstance(taken_action, UnreadableAction) and taken_action.undone_is_unknown
 
 
+def _got_as_far_as_a_newer_word(taken_action: TakenAction | UnreadableAction) -> bool:
+    """Whether the row says how far its action got in a word this release does
+    not know."""
+    return isinstance(taken_action, UnreadableAction) and taken_action.progress is None
+
+
 def _a_change_nothing_was_kept_to_undo(
     taken_action: TakenAction | UnreadableAction
 ) -> UndoAttempt | None:
     """What a change of a kind that leaves something behind came to, where it
-    was or may have been made and nothing was kept to put it back - `None`
-    for every other row.
+    was made and nothing was kept to put it back - `None` for every other row.
+
+    One a claim leaves in doubt is not said here. Its plan is what the estate is
+    asked after it with, and a claim that holds none changed nothing: no write
+    goes out before its plan is on the claim.
+
+    One whose progress is a word this release does not know is said, as a change
+    that may have been made. The word may be a newer release's for a change
+    made, and what holds of a claim is not known to hold of it.
 
     Asked of a row that cannot be read too, by the columns that stand without
     its descriptors: with nothing kept, no release can put the change back, so
@@ -144,19 +179,17 @@ def _a_change_nothing_was_kept_to_undo(
             or _answered_in_a_newer_word(taken_action)):
         return None
 
-    subject = taken_action.subject or ""
     made = taken_action.its_change_was_made()
 
-    if made is True:
-        return UndoAttempt(subject=subject, outcome=Undone.NOT_ESTABLISHED,
-                           detail="was changed, and nothing was kept to put it back")
+    if not made and not _got_as_far_as_a_newer_word(taken_action):
+        return None
 
-    if made is None:
-        return UndoAttempt(subject=subject, outcome=Undone.NOT_ESTABLISHED,
-                           detail="may have been changed, and nothing was kept to put "
-                                  "it back")
-
-    return None
+    return UndoAttempt(
+        subject=taken_action.subject or "",
+        outcome=Undone.NOT_ESTABLISHED,
+        detail=f"{'was' if made else 'may have been'} changed, and nothing was kept to put "
+               f"it back"
+    )
 
 
 def _a_change_nobody_can_read(taken_action: UnreadableAction) -> UndoAttempt | None:
@@ -224,6 +257,7 @@ def undone_recorded_through(connections: Connections,
 def unwind_incident(incident_id: str,
                     taken_actions_of: TakenActionsOf,
                     undo: UndoChange,
+                    undo_unaccounted: UndoUnaccountedChange,
                     record_undone: RecordUndone,
                     acting_for: ActingFor,
                     recorder: Recorder) -> None:
@@ -242,6 +276,14 @@ def unwind_incident(incident_id: str,
     record can show since Argus wrote is Argus's own, which is nobody else's
     decision to protect. That is what makes this safe to run twice.
 
+    A change nobody can account for - a claim no worker answered, a write whose
+    answer was lost - is asked after before anything is put back
+    (`undo_unaccounted`). Its row holds the plan, which is what Argus set out to
+    do and not what it did: put back unasked, the plan of a change that never
+    landed would undo a person's. A claim of such a kind that holds no plan
+    changed nothing, since no write goes out before its plan is on the claim,
+    and is passed over.
+
     Three kinds of action have no descriptor to act on, and they are not the
     same thing. One leaves nothing to put back at all - a restart changes no
     persistent state, so there is no change out there and nothing an undo could
@@ -251,10 +293,8 @@ def unwind_incident(incident_id: str,
     asking the provider about a flag nobody set would be inventing a change to
     undo.
 
-    Unless the row says the change was made, or cannot say it was not. A
-    resumed walk that found a dead worker's change landed knows it was made and
-    not what it replaced; a claim nobody answered may have been made. Either is
-    a change out there, perhaps, with nothing kept to put it back - and silence
+    Unless the row says the change was made. A resumed walk that found a dead
+    worker's change landed can know that and not what it replaced, and silence
     would tell a person the incident is tidy when somebody has to go and look.
     Said as not established, the answer an undo gives where it cannot say what
     the subject holds.
@@ -341,7 +381,14 @@ def unwind_incident(incident_id: str,
 
             continue
 
-        if not taken_action.has_a_way_back or taken_action.undo_descriptor is None:
+        if taken_action.planned is not None and taken_action.nobody_can_account_for_it():
+            with acting_for(taken_action.id):
+                attempt = undo_unaccounted(taken_action.planned, taken_action.undo_descriptor,
+                                           replay=replay)
+        elif taken_action.has_a_way_back and taken_action.undo_descriptor is not None:
+            with acting_for(taken_action.id):
+                attempt = undo(taken_action.undo_descriptor, replay=replay)
+        else:
             if _changed_something_and_owed_nothing_back(taken_action):
                 removed = ("what it removed" if taken_action.its_change_was_made()
                            else "what it may have removed")
@@ -357,9 +404,6 @@ def unwind_incident(incident_id: str,
                 ), reconciliation_put_back=None)
 
             continue
-
-        with acting_for(taken_action.id):
-            attempt = undo(taken_action.undo_descriptor, replay=replay)
 
         _said_in_the_log(attempt)
         record_undone(taken_action.id, ChangeUndone(
@@ -381,13 +425,19 @@ def _said_in_the_log(attempt: UndoAttempt) -> None:
 
     A change left standing is between the two: settled, and still not tidy. The
     subject is somebody else's now while the reconciliation Argus suspended
-    stays suspended, which a person has to decide about."""
+    stays suspended, which a person has to decide about.
+
+    A change asked after and found not to be there had nothing put back, and is
+    not logged as though it had."""
     if attempt.outcome is Undone.NOT_ESTABLISHED:
         logger.error("change could not be put back",
                      extra={"subject": attempt.subject, "detail": attempt.detail})
     elif attempt.outcome is Undone.LEFT_STANDING:
         logger.warning("change left standing",
                        extra={"subject": attempt.subject, "detail": attempt.detail})
+    elif attempt.outcome is Undone.NO_UNDO_WAS_OWED:
+        logger.info("change not found, so nothing was put back",
+                    extra={"subject": attempt.subject, "detail": attempt.detail})
     else:
         logger.info("change put back",
                     extra={"subject": attempt.subject, "outcome": attempt.outcome})

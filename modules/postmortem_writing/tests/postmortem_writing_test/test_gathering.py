@@ -2540,6 +2540,100 @@ def test_an_action_with_no_verdict_on_file_is_not_said_to_be_still_in_place(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("undone", "now"), [
+    pytest.param(Undone.RESTORED, "put back", id="put-back"),
+    pytest.param(Undone.LEFT_AS_FOUND,
+                 "left as found: it had been changed from outside since Argus set it",
+                 id="left-as-found")
+])
+@pytest.mark.parametrize("outcome", [None, Verdict.CONFIRMED], ids=["never-judged", "confirmed"])
+def test_a_change_the_cleanup_settled_is_said_as_the_cleanup_left_it(
+        outcome: Verdict | None, undone: Undone, now: str) -> None:
+    # The run failed, the cleanup after it settled the change, and a person
+    # then reported the incident resolved. Told by the verdict alone, the row
+    # says the change is still in place, or may be, and a responder is sent to
+    # undo what is gone.
+    Scenario() \
+        .given(
+            an_incident := _an_incident_that_attempted(
+                _an_action_the_cleanup_settled(undone, outcome))
+        ) \
+        .when(
+            lambda: [action.standing
+                     for action in gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).actions]
+        ) \
+        .then(
+            the_answer_was([now])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("undone", "whatever_it_was"), [
+    pytest.param(Undone.RESTORED, "whatever it changed was put back", id="put-back"),
+    pytest.param(Undone.LEFT_AS_FOUND,
+                 "left as found: it had been changed from outside since", id="left-as-found")
+])
+@pytest.mark.parametrize("progress", [ActionProgress.CLAIMED, ActionProgress.UNKNOWN],
+                         ids=["claimed", "unknown"])
+def test_a_change_nobody_can_account_for_that_the_cleanup_settled_says_both(
+        progress: ActionProgress, undone: Undone, whatever_it_was: str) -> None:
+    # The cleanup may have found the change, or only the sync stopped for it,
+    # and the row does not keep which. So whether it was made stays in doubt,
+    # and how it was left does not.
+    Scenario() \
+        .given(
+            an_incident := _an_incident_that_attempted(_an_action_planned(
+                ROLL_BACK_DEPLOYMENT, A_ROLLBACK_THAT_SUSPENDED_SYNC,
+                progress=progress, undone=undone))
+        ) \
+        .when(
+            lambda: [action.standing
+                     for action in gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).actions]
+        ) \
+        .then(
+            the_answer_was([f"not known whether it was made; {whatever_it_was}"])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("action_type", "left_behind", "undone", "standing"), [
+    pytest.param(ROLL_BACK_DEPLOYMENT, A_ROLLBACK_THAT_SUSPENDED_SYNC, Undone.RESTORED,
+                 "not made; what it changed on the way was put back",
+                 id="a-suspension-put-back"),
+    pytest.param(ROLL_BACK_DEPLOYMENT, A_ROLLBACK_THAT_SUSPENDED_SYNC, Undone.LEFT_AS_FOUND,
+                 "not made; what it changed on the way was left as found: it had been "
+                 "changed from outside since Argus set it", id="a-suspension-left-as-found"),
+    pytest.param(REVERT_FEATURE_FLAG, FlagUndo(flag=SOME_FLAG, was_enabled=True), Undone.RESTORED,
+                 "made at the provider but never seen in effect; put back",
+                 id="a-flag-never-seen-set-put-back"),
+    pytest.param(REVERT_FEATURE_FLAG, FlagUndo(flag=SOME_FLAG, was_enabled=True),
+                 Undone.LEFT_AS_FOUND,
+                 "made at the provider but never seen in effect; left as found: it had been "
+                 "changed from outside since Argus set it",
+                 id="a-flag-never-seen-set-left-as-found")
+])
+def test_what_an_action_never_performed_left_is_said_as_the_cleanup_left_it(
+        action_type: ActionType, left_behind: UndoDescriptor, undone: Undone,
+        standing: str) -> None:
+    # What the attempt left on the way was there for somebody to undo until the
+    # cleanup settled it. Said as still in place, it sends them all the same.
+    Scenario() \
+        .given(
+            an_incident := _an_incident_that_attempted(
+                _an_action_taken(action_type, Verdict.ESCALATED, left_behind,
+                                 performed=False, undone=undone)
+            )
+        ) \
+        .when(
+            lambda: [action.standing
+                     for action in gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).actions]
+        ) \
+        .then(
+            the_answer_was([standing])
+        )
+
+
+@pytest.mark.unit
 def test_an_action_never_performed_is_said_as_not_done_and_as_changing_nothing() -> None:
     # A platform that never answered: nothing was rolled back and nothing is in
     # place, and the write-up said both the other way round.
@@ -2562,6 +2656,77 @@ def test_an_action_never_performed_is_said_as_not_done_and_as_changing_nothing()
             the_answer_was([(f"Did not roll back the deployment of {SOME_FLAG}",
                              "nothing was changed", ActionProgress.NOT_PERFORMED, False,
                              True)])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("progress", [
+    ActionProgress.CLAIMED, ActionProgress.UNKNOWN, ActionProgress.NOT_PERFORMED
+], ids=["claimed", "unknown", "refused-and-what-it-left-not-known"])
+def test_a_change_the_platform_was_asked_after_and_did_not_hold_is_said_as_never_made(
+        progress: ActionProgress) -> None:
+    # The attempt could not say whether it was made, and the platform could: it
+    # was asked before anything was put back, and the change was not there.
+    # Read off the attempt alone, the document says nobody knows, and that
+    # there is something to put back.
+    Scenario() \
+        .given(
+            an_incident := _an_incident_that_attempted(_an_action_planned(
+                ROLL_BACK_DEPLOYMENT, A_ROLLBACK_THAT_SUSPENDED_SYNC, progress=progress,
+                undone=Undone.NO_UNDO_WAS_OWED, reconciliation_put_back=True))
+        ) \
+        .when(
+            lambda: [(action.action, action.standing, action.progress,
+                      action.has_a_way_back, action.left_behind_known)
+                     for action in gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).actions]
+        ) \
+        .then(
+            the_answer_was([(f"Did not roll back the deployment of {SOME_FLAG}",
+                             "nothing was changed", ActionProgress.NOT_PERFORMED, False,
+                             True)])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("progress", [ActionProgress.CLAIMED, ActionProgress.UNKNOWN],
+                         ids=["claimed", "unknown"])
+def test_a_candidate_whose_change_the_platform_did_not_hold_was_never_tried(
+        progress: ActionProgress) -> None:
+    # A candidate says how far its action got, and says it as the action does:
+    # called never made in one row and in doubt in another, one attempt is told
+    # two ways.
+    Scenario() \
+        .given(
+            an_incident := _an_incident_that_attempted(_an_action_planned(
+                ROLL_BACK_DEPLOYMENT, A_ROLLBACK_THAT_SUSPENDED_SYNC, progress=progress,
+                undone=Undone.NO_UNDO_WAS_OWED, reconciliation_put_back=True))
+        ) \
+        .when(
+            lambda: [candidate.progress for candidate in
+                     gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).candidates]
+        ) \
+        .then(
+            the_answer_was([ActionProgress.NOT_PERFORMED])
+        )
+
+
+@pytest.mark.unit
+def test_a_discard_nobody_can_account_for_that_owed_no_undo_stays_in_doubt() -> None:
+    # A discard owes no undo whether or not it was made, so that none was owed
+    # says nothing of whether it was: the figures may be gone, and "never made"
+    # would say they are not.
+    Scenario() \
+        .given(
+            an_incident := _an_incident_that_attempted(_an_action_planned(
+                DISCARD_CACHE_ENTRIES, None, progress=ActionProgress.UNKNOWN,
+                undone=Undone.NO_UNDO_WAS_OWED))
+        ) \
+        .when(
+            lambda: [(action.standing, action.progress)
+                     for action in gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).actions]
+        ) \
+        .then(
+            the_answer_was([("nothing to put back", ActionProgress.UNKNOWN)])
         )
 
 
@@ -4018,6 +4183,22 @@ def _an_action_planned(action_type: ActionType,
         undone=undone,
         reconciliation_put_back=reconciliation_put_back,
         planned=planned))
+
+
+def _an_action_the_cleanup_settled(undone: Undone, outcome: Verdict | None) -> _Attempt:
+    """One rollback made and never put back by the walk, on a candidate of its
+    own - judged as `outcome`, or never judged where `None` - which the cleanup
+    after its run then settled as `undone`."""
+    candidate = _a_candidate(failure_mode=FailureMode.BAD_DEPLOYMENT)
+
+    return _Attempt(candidate, _an_action_for(
+        candidate, ROLL_BACK_DEPLOYMENT, A_ROLLBACK_THAT_SUSPENDED_SYNC.application,
+        outcome=outcome,
+        undo_descriptor=A_ROLLBACK_THAT_SUSPENDED_SYNC,
+        # Only completing an action says what it left.
+        left_behind_known=outcome is not None,
+        undone=undone,
+        reconciliation_put_back=True))
 
 
 def _a_pin_taken(application: str, card: str, *, announced: bool) -> _Attempt:
