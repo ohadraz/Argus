@@ -34,7 +34,7 @@ from argus_testkit import (
     calling,
     the_error_mentioned,
 )
-from code_host import RepositoryUnavailable
+from code_host import CodeHostUnavailable
 from code_host.github.outages import unread
 from code_host.github.rate_limits import RateLimit
 
@@ -339,7 +339,7 @@ def test_a_held_request_is_read_as_github_out_of_reach_however_the_limit_was_sai
     Scenario() \
         .given(calling(lambda: get(SOME_ADDRESS))) \
         .when(attempting(lambda: get(ANOTHER_ADDRESS).raise_for_status())) \
-        .then(_it_was_read_as(RepositoryUnavailable))
+        .then(_it_was_read_as(CodeHostUnavailable))
 
 
 @pytest.mark.unit

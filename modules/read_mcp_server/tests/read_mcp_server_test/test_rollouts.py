@@ -32,9 +32,9 @@ from code_host import CodeHostReads
 from deployment_platform import (
     DeploymentPlatformError,
     DeploymentPlatformReads,
+    DeploymentPlatformRefused,
+    DeploymentPlatformUnavailable,
     DeploymentRecord,
-    PlatformRefused,
-    PlatformUnreachable,
 )
 from evidence_contract import RolloutAccount, RolloutProgress
 from read_mcp_server.rollouts import (
@@ -133,7 +133,8 @@ def test_the_live_deployment_is_read_and_not_only_the_history() -> None:
 @pytest.mark.unit
 @pytest.mark.parametrize(
     "failure",
-    [PlatformUnreachable("platform is down"), PlatformRefused("not this answer")],
+    [DeploymentPlatformUnavailable("platform is down"),
+     DeploymentPlatformRefused("not this answer")],
     ids=["unreachable", "refused"]
 )
 def test_a_platform_that_did_not_answer_is_not_reported_as_converged(
@@ -180,7 +181,8 @@ def test_how_far_the_rollout_has_got_reads_no_history() -> None:
 @pytest.mark.unit
 @pytest.mark.parametrize(
     "failure",
-    [PlatformUnreachable("platform is down"), PlatformRefused("not this answer")],
+    [DeploymentPlatformUnavailable("platform is down"),
+     DeploymentPlatformRefused("not this answer")],
     ids=["unreachable", "refused"]
 )
 def test_a_platform_that_did_not_answer_is_not_counted_as_converged(

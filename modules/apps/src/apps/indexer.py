@@ -17,7 +17,7 @@ from contextlib import ExitStack
 from typing import Final, NoReturn
 
 from background_loop import pass_forever
-from code_host import RepositoryUnavailable
+from code_host import CodeHostUnavailable
 from core import TelemetrySettings, the_clock
 from core.vector_store import VectorStoreUnavailable, VectorStoreUnreachable
 from postgres import DatabaseSettings, Pool, StoreUnavailable, open_pool
@@ -45,7 +45,7 @@ _SERVICE: Final = "argus-index"
 # store and the code host out of reach. A pass over several repositories asks it
 # too, to know which of their failures to raise.
 _OUT_OF_REACH: Final = (StoreUnavailable, VectorStoreUnavailable, VectorStoreUnreachable,
-                        RepositoryUnavailable)
+                        CodeHostUnavailable)
 
 
 def main(argv: list[str] | None = None) -> None:

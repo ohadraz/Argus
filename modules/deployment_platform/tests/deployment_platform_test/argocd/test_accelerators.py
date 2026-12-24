@@ -53,7 +53,7 @@ from argus_testkit import (
     one_record_was_logged,
     the_error_mentioned,
 )
-from deployment_platform import PlatformRefused, PlatformUnreachable
+from deployment_platform import DeploymentPlatformRefused, DeploymentPlatformUnavailable
 from deployment_platform.argocd.accelerators import (
     AcceleratorPinRefused,
     AlreadyPinned,
@@ -264,7 +264,9 @@ def test_a_deployment_already_pinned_to_the_card_is_refused_by_the_plan() -> Non
 @pytest.mark.unit
 def test_a_platform_that_never_answered_the_read_is_reported_as_unreachable() -> None:
     platform = a_platform()
-    platform.accelerator_pin_of.side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
+    platform.accelerator_pin_of.side_effect = DeploymentPlatformUnavailable(
+        DONT_CARE_PLATFORM_WORDS
+    )
 
     Scenario() \
         .given(platform) \
@@ -282,7 +284,7 @@ def test_a_platform_that_refused_the_read_is_not_reported_as_unreachable() -> No
     # It answered, so every other action through it is still there to try - and
     # nothing was touched, because the read is the first thing a pin asks.
     platform = a_platform()
-    platform.accelerator_pin_of.side_effect = PlatformRefused(DONT_CARE_PLATFORM_WORDS)
+    platform.accelerator_pin_of.side_effect = DeploymentPlatformRefused(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(platform) \
@@ -299,7 +301,7 @@ def test_a_platform_that_refused_the_read_is_not_reported_as_unreachable() -> No
 def test_a_platform_that_would_not_say_its_time_is_not_planned_on() -> None:
     # A plan with no date is one a resumed walk could not ask "since when?" of.
     platform = a_platform()
-    platform.now.side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
+    platform.now.side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(platform) \
@@ -317,7 +319,7 @@ def test_a_platform_that_would_not_say_its_time_is_not_planned_on() -> None:
 def test_a_card_the_platform_would_not_name_is_known_to_have_changed_nothing() -> None:
     # Nothing had been asked to change, so however the read failed, nothing did.
     platform = a_platform()
-    platform.accelerator_pin_of.side_effect = PlatformRefused(DONT_CARE_PLATFORM_WORDS)
+    platform.accelerator_pin_of.side_effect = DeploymentPlatformRefused(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(platform) \
@@ -335,7 +337,7 @@ def test_a_card_the_platform_would_not_name_is_known_to_have_changed_nothing() -
 @pytest.mark.unit
 def test_asking_whether_it_syncs_itself_is_a_read_and_changes_nothing() -> None:
     platform = a_platform()
-    platform.is_syncing_itself.side_effect = PlatformUnreachable(
+    platform.is_syncing_itself.side_effect = DeploymentPlatformUnavailable(
         DONT_CARE_PLATFORM_WORDS, known_not_applied=False
     )
 
@@ -747,7 +749,7 @@ def test_a_pin_that_could_not_read_what_is_there_now_writes_nothing(read: str) -
     # The compare is what makes the write safe to ask, and a compare against a
     # read that never came back is no compare at all.
     platform = a_platform(pinned_to=None)
-    getattr(platform, read).side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
+    getattr(platform, read).side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
@@ -766,8 +768,8 @@ def test_a_platform_unavailable_when_sync_is_suspended_is_reported_as_unreachabl
     # it did not handle it has left the estate as it found it, and the card was
     # never asked for.
     platform = a_platform(reconciling_itself=True)
-    platform.suspend_sync.side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS,
-                                                            known_not_applied=True)
+    platform.suspend_sync.side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS,
+                                                                      known_not_applied=True)
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
@@ -784,7 +786,7 @@ def test_a_pin_that_left_sync_suspended_says_so_and_still_reports_the_platform()
     # behind is the suspension alone - and it travels on the failure, so the walk
     # can narrow itself and still know an application is sitting un-reconciled.
     platform = a_platform(pinned_to=None, reconciling_itself=True)
-    platform.set_accelerator_pin.side_effect = PlatformUnreachable(
+    platform.set_accelerator_pin.side_effect = DeploymentPlatformUnavailable(
         DONT_CARE_PLATFORM_WORDS, known_not_applied=True
     )
 
@@ -800,7 +802,7 @@ def test_a_pin_that_left_sync_suspended_says_so_and_still_reports_the_platform()
 @pytest.mark.unit
 def test_a_suspension_whose_answer_was_lost_is_not_said_to_have_changed_nothing() -> None:
     platform = a_platform()
-    platform.suspend_sync.side_effect = PlatformUnreachable(
+    platform.suspend_sync.side_effect = DeploymentPlatformUnavailable(
         DONT_CARE_PLATFORM_WORDS, known_not_applied=False
     )
 
@@ -818,8 +820,8 @@ def test_a_suspension_whose_answer_was_lost_is_not_said_to_have_changed_nothing(
 @pytest.mark.unit
 def test_a_pin_rejected_after_sync_was_suspended_says_the_suspension_is_left() -> None:
     platform = a_platform(pinned_to=None, reconciling_itself=True)
-    platform.set_accelerator_pin.side_effect = PlatformRefused(DONT_CARE_PLATFORM_WORDS,
-                                                              known_not_applied=True)
+    platform.set_accelerator_pin.side_effect = DeploymentPlatformRefused(DONT_CARE_PLATFORM_WORDS,
+                                                                        known_not_applied=True)
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
@@ -836,7 +838,7 @@ def test_a_pin_whose_answer_was_lost_carries_the_suspension_and_no_more() -> Non
     # The pods may be moving this second. The suspension is carried, and
     # nothing is said to be all of it.
     platform = a_platform(pinned_to=None, reconciling_itself=True)
-    platform.set_accelerator_pin.side_effect = PlatformUnreachable(
+    platform.set_accelerator_pin.side_effect = DeploymentPlatformUnavailable(
         DONT_CARE_PLATFORM_WORDS, known_not_applied=False
     )
 
@@ -853,7 +855,7 @@ def test_a_pin_whose_answer_was_lost_carries_the_suspension_and_no_more() -> Non
 @pytest.mark.unit
 def test_a_platform_that_answered_and_refused_is_not_reported_as_unreachable() -> None:
     platform = a_platform(reconciling_itself=False)
-    platform.set_accelerator_pin.side_effect = PlatformRefused(DONT_CARE_PLATFORM_WORDS)
+    platform.set_accelerator_pin.side_effect = DeploymentPlatformRefused(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=False)) \
@@ -925,7 +927,7 @@ def test_restoring_leaves_reconciliation_off_where_argus_found_it_off() -> None:
 @pytest.mark.unit
 def test_a_restore_that_only_managed_the_pin_says_so() -> None:
     platform = a_platform_as_the_pin_left_it()
-    platform.resume_sync.side_effect = PlatformRefused(DONT_CARE_PLATFORM_WORDS)
+    platform.resume_sync.side_effect = DeploymentPlatformRefused(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
@@ -936,8 +938,10 @@ def test_a_restore_that_only_managed_the_pin_says_so() -> None:
 @pytest.mark.unit
 def test_a_restore_that_could_not_reach_the_platform_at_all_says_so() -> None:
     platform = a_platform_as_the_pin_left_it()
-    platform.set_accelerator_pin.side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
-    platform.resume_sync.side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
+    platform.set_accelerator_pin.side_effect = DeploymentPlatformUnavailable(
+        DONT_CARE_PLATFORM_WORDS
+    )
+    platform.resume_sync.side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
@@ -1089,7 +1093,7 @@ def test_a_restore_that_could_not_read_whose_the_pin_is_writes_nothing(read: str
     # exists to prevent - so neither half is written, neither is said to be
     # back, and nothing is said to have been found.
     platform = a_platform_as_the_pin_left_it()
-    getattr(platform, read).side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
+    getattr(platform, read).side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
@@ -1107,7 +1111,7 @@ def test_a_restore_that_could_not_read_whether_sync_is_back_on_writes_nothing() 
     # can say whether Argus's suspension still stands, and the answer says
     # nothing it could not establish.
     platform = a_platform_as_the_pin_left_it(pinned_to=A_CARD_SOMEBODY_CHOSE)
-    platform.is_syncing_itself.side_effect = PlatformRefused(DONT_CARE_PLATFORM_WORDS)
+    platform.is_syncing_itself.side_effect = DeploymentPlatformRefused(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
@@ -1146,7 +1150,7 @@ def test_a_pin_refused_after_sync_was_suspended_is_logged_as_a_warning(
     # an application nobody is reconciling looks healthy until the next deploy
     # quietly does not arrive.
     platform = a_platform(reconciling_itself=True)
-    platform.set_accelerator_pin.side_effect = PlatformRefused(DONT_CARE_PLATFORM_WORDS)
+    platform.set_accelerator_pin.side_effect = DeploymentPlatformRefused(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
@@ -1184,7 +1188,7 @@ def test_a_restore_that_only_managed_the_pin_is_logged_as_a_warning(
     # The quiet half. The application looks put back and is receiving nothing
     # anybody ships to it, and no other line would say so.
     platform = a_platform_as_the_pin_left_it()
-    platform.resume_sync.side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
+    platform.resume_sync.side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
@@ -1205,7 +1209,7 @@ def test_a_restore_step_that_failed_is_logged_as_an_error(
     # The restore reports which half it lost, never why. The why is here, and
     # it is what a person putting the other half back by hand needs first.
     platform = a_platform_as_the_pin_left_it()
-    platform.resume_sync.side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
+    platform.resume_sync.side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
@@ -1215,7 +1219,7 @@ def test_a_restore_step_that_failed_is_logged_as_an_error(
                                   "restore step failed",
                                   values={"application": SOME_APPLICATION,
                                           "step": "automated sync"},
-                                  failure=PlatformUnreachable)
+                                  failure=DeploymentPlatformUnavailable)
         )
 
 
@@ -1621,7 +1625,7 @@ def test_a_pin_to_a_card_whose_platform_could_not_be_read_is_nobody_s_to_say(
     # Not "changed since": a read that never came back found nothing.
     platform = a_platform(pinned_to=THE_FLEETS_CARD, reconciling_itself=False,
                           marked=MARKED_BY_THIS_CLAIM)
-    getattr(platform, read).side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
+    getattr(platform, read).side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
@@ -1791,7 +1795,7 @@ def test_a_pin_to_a_card_whose_platform_could_not_be_read_is_refused_as_the_writ
 ) -> None:
     platform = a_platform(pinned_to=THE_FLEETS_CARD, reconciling_itself=False,
                           marked=MARKED_BY_THIS_CLAIM)
-    getattr(platform, read).side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
+    getattr(platform, read).side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \

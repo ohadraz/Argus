@@ -90,7 +90,7 @@ from argus_testkit import (
     one_record_was_logged,
     the_error_mentioned,
 )
-from deployment_platform import PlatformRefused, PlatformUnreachable
+from deployment_platform import DeploymentPlatformRefused, DeploymentPlatformUnavailable
 from deployment_platform.argocd.rolling_back import (
     NoEarlierRevision,
     RollbackRefused,
@@ -1022,7 +1022,7 @@ def test_a_platform_that_never_answered_the_read_is_reported_as_unreachable() ->
     # honest: the walk is told that four actions are unavailable and told
     # nothing about a state somebody has to put back.
     platform = a_platform()
-    platform.history_of.side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
+    platform.history_of.side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(platform) \
@@ -1036,7 +1036,7 @@ def test_a_history_the_platform_would_not_give_is_known_to_have_changed_nothing(
     # here says it left nothing - and is not written up as nobody knowing
     # whether anything was changed.
     platform = a_platform()
-    platform.history_of.side_effect = PlatformRefused(DONT_CARE_PLATFORM_WORDS)
+    platform.history_of.side_effect = DeploymentPlatformRefused(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(platform) \
@@ -1079,7 +1079,7 @@ def test_asking_whether_it_syncs_itself_is_a_read_and_changes_nothing() -> None:
     # A timed-out read took nothing with it, so the platform is reported as
     # gone and the estate as untouched.
     platform = a_platform()
-    platform.is_syncing_itself.side_effect = PlatformUnreachable(
+    platform.is_syncing_itself.side_effect = DeploymentPlatformUnavailable(
         DONT_CARE_PLATFORM_WORDS, known_not_applied=False
     )
 
@@ -2082,7 +2082,7 @@ def test_a_rollback_that_could_not_read_the_platform_writes_nothing(read: str) -
     # came back took nothing with it: the platform is reported as gone and the
     # estate as untouched.
     platform = a_platform(syncing_itself=True)
-    getattr(platform, read).side_effect = PlatformUnreachable(
+    getattr(platform, read).side_effect = DeploymentPlatformUnavailable(
         DONT_CARE_PLATFORM_WORDS, known_not_applied=False
     )
 
@@ -2102,7 +2102,7 @@ def test_a_rollback_that_could_not_read_the_platform_writes_nothing(read: str) -
 @pytest.mark.unit
 def test_a_platform_that_will_not_answer_is_not_reported_as_rolled_back() -> None:
     platform = a_platform()
-    platform.roll_back.side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
+    platform.roll_back.side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(planned := _a_plan(was_reconciling_itself=True)) \
@@ -2181,7 +2181,7 @@ def test_a_restore_that_only_managed_the_revision_says_so() -> None:
     # The half that is easy to lose. The deployment looks right and is
     # receiving nothing anybody ships to it.
     platform = a_platform_as_the_rollback_left_it()
-    platform.resume_sync.side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
+    platform.resume_sync.side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
@@ -2192,8 +2192,8 @@ def test_a_restore_that_only_managed_the_revision_says_so() -> None:
 @pytest.mark.unit
 def test_a_restore_that_could_not_reach_the_platform_at_all_says_so() -> None:
     platform = a_platform_as_the_rollback_left_it()
-    platform.roll_back.side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
-    platform.resume_sync.side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
+    platform.roll_back.side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
+    platform.resume_sync.side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
@@ -2760,7 +2760,7 @@ def test_a_restore_that_could_not_read_whose_the_rollback_is_writes_nothing(read
     # exists to prevent - so neither half is written, neither is said to be
     # back, and nothing is said to have been found.
     platform = a_platform_as_the_rollback_left_it()
-    getattr(platform, read).side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
+    getattr(platform, read).side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
@@ -2782,7 +2782,7 @@ def test_a_restore_that_could_not_read_whether_sync_is_back_on_writes_nothing(
     # says nothing it could not establish.
     dont_care_syncing_now = False
     platform = a_platform_somebody_changed(dont_care_syncing_now)
-    platform.is_syncing_itself.side_effect = PlatformRefused(DONT_CARE_PLATFORM_WORDS)
+    platform.is_syncing_itself.side_effect = DeploymentPlatformRefused(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
@@ -2799,8 +2799,8 @@ def test_a_platform_unavailable_when_sync_is_suspended_is_reported_as_unreachabl
     # The suspension is the first thing a rollback changes, so a platform that
     # said it did not handle it has left the estate exactly as it found it.
     platform = a_platform(syncing_itself=True)
-    platform.suspend_sync.side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS,
-                                                            known_not_applied=True)
+    platform.suspend_sync.side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS,
+                                                                      known_not_applied=True)
 
     Scenario() \
         .given(planned := _a_plan(was_reconciling_itself=True)) \
@@ -2816,7 +2816,7 @@ def test_a_platform_that_died_before_a_rollback_that_changed_nothing_is_unreacha
     # request is the first write - and a platform that stopped answering before
     # it took nothing with it.
     platform = a_platform(syncing_itself=False)
-    platform.roll_back.side_effect = PlatformUnreachable(
+    platform.roll_back.side_effect = DeploymentPlatformUnavailable(
         DONT_CARE_PLATFORM_WORDS, known_not_applied=True
     )
 
@@ -2841,7 +2841,7 @@ def test_a_rollback_that_left_sync_suspended_says_so_and_still_reports_the_platf
     # what makes marking safe: the earlier rule refused the mark because a
     # suspension was recorded nowhere, and now it is recorded here.
     platform = a_platform(syncing_itself=True)
-    platform.roll_back.side_effect = PlatformUnreachable(
+    platform.roll_back.side_effect = DeploymentPlatformUnavailable(
         DONT_CARE_PLATFORM_WORDS, known_not_applied=True
     )
 
@@ -2861,7 +2861,7 @@ def test_a_suspension_whose_answer_was_lost_is_not_said_to_have_changed_nothing(
     # The sync may be off by now, and nobody can say. Marked unreachable, the
     # walk would narrow onto an estate that may have moved.
     platform = a_platform(syncing_itself=True)
-    platform.suspend_sync.side_effect = PlatformUnreachable(
+    platform.suspend_sync.side_effect = DeploymentPlatformUnavailable(
         DONT_CARE_PLATFORM_WORDS, known_not_applied=False
     )
 
@@ -2884,8 +2884,8 @@ def test_a_rollback_rejected_after_sync_was_suspended_says_the_suspension_is_lef
     # the application sits un-reconciled, and the refusal is the only record
     # of it, so the suspension travels on it.
     platform = a_platform(syncing_itself=True)
-    platform.roll_back.side_effect = PlatformRefused(DONT_CARE_PLATFORM_WORDS,
-                                                     known_not_applied=True)
+    platform.roll_back.side_effect = DeploymentPlatformRefused(DONT_CARE_PLATFORM_WORDS,
+                                                               known_not_applied=True)
 
     Scenario() \
         .given(planned := _a_plan(was_reconciling_itself=True)) \
@@ -2904,7 +2904,7 @@ def test_a_rollback_whose_answer_was_lost_carries_the_suspension_and_no_more() -
     # The revision may be moving this second. The suspension is carried,
     # because it is in place either way, and nothing is said to be all of it.
     platform = a_platform(syncing_itself=True)
-    platform.roll_back.side_effect = PlatformUnreachable(
+    platform.roll_back.side_effect = DeploymentPlatformUnavailable(
         DONT_CARE_PLATFORM_WORDS, known_not_applied=False
     )
 
@@ -2926,7 +2926,7 @@ def test_a_platform_that_answered_and_refused_is_not_reported_as_unreachable() -
     # rollback is what it would not do, so the other actions through it are
     # still worth trying.
     platform = a_platform(syncing_itself=False)
-    platform.roll_back.side_effect = PlatformRefused(DONT_CARE_PLATFORM_WORDS)
+    platform.roll_back.side_effect = DeploymentPlatformRefused(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(planned := _a_plan(was_reconciling_itself=False)) \
@@ -2963,7 +2963,7 @@ def test_a_rollback_refused_after_sync_was_suspended_is_logged_as_a_warning(
     # an application nobody is reconciling looks healthy until the next deploy
     # quietly does not arrive.
     platform = a_platform(syncing_itself=True)
-    platform.roll_back.side_effect = PlatformRefused(DONT_CARE_PLATFORM_WORDS)
+    platform.roll_back.side_effect = DeploymentPlatformRefused(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(planned := _a_plan(was_reconciling_itself=True)) \
@@ -3003,7 +3003,7 @@ def test_a_restore_that_only_managed_the_revision_is_logged_as_a_warning(
     # The quiet half. The application looks put back and is receiving nothing
     # anybody ships to it, and no other line would say so.
     platform = a_platform_as_the_rollback_left_it()
-    platform.resume_sync.side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
+    platform.resume_sync.side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
@@ -3024,7 +3024,7 @@ def test_a_restore_step_that_failed_is_logged_as_an_error(
     # The restore reports which half it lost, never why. The why is here, and
     # it is what a person putting the other half back by hand needs first.
     platform = a_platform_as_the_rollback_left_it()
-    platform.resume_sync.side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
+    platform.resume_sync.side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
@@ -3034,7 +3034,7 @@ def test_a_restore_step_that_failed_is_logged_as_an_error(
                                   "restore step failed",
                                   values={"application": SOME_APPLICATION,
                                           "step": "automated sync"},
-                                  failure=PlatformUnreachable)
+                                  failure=DeploymentPlatformUnavailable)
         )
 
 
@@ -3567,12 +3567,12 @@ def test_the_check_raises_where_a_read_never_came_back(read: str) -> None:
     # Raised as the platform raised it, so whoever asked writes nothing on it -
     # and says nothing it cannot establish.
     platform = a_platform_as_the_rollback_left_it()
-    getattr(platform, read).side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
+    getattr(platform, read).side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(attempting(lambda: what_became_of_the_rollback(a_descriptor, platform))) \
-        .then(an_error_was_raised(PlatformUnreachable))
+        .then(an_error_was_raised(DeploymentPlatformUnavailable))
 
 
 @pytest.mark.unit
@@ -3783,7 +3783,7 @@ def test_a_rollback_while_the_platform_runs_a_sync_of_its_own_is_a_change_since(
 def test_a_rollback_whose_platform_could_not_be_read_is_nobody_s_to_say(read: str) -> None:
     # Not "changed since": a read that never came back found nothing.
     platform = a_platform_as_the_rollback_left_it()
-    getattr(platform, read).side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
+    getattr(platform, read).side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
@@ -4261,7 +4261,7 @@ def test_a_rollback_whose_platform_could_not_be_read_is_refused_as_the_write_ref
     read: str
 ) -> None:
     platform = a_platform(syncing_itself=True)
-    getattr(platform, read).side_effect = PlatformUnreachable(
+    getattr(platform, read).side_effect = DeploymentPlatformUnavailable(
         DONT_CARE_PLATFORM_WORDS, known_not_applied=False
     )
 

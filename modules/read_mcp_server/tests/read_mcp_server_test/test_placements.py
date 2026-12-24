@@ -22,8 +22,8 @@ from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, atte
 from deployment_platform import (
     DeploymentPlatformError,
     DeploymentPlatformReads,
-    PlatformRefused,
-    PlatformUnreachable,
+    DeploymentPlatformRefused,
+    DeploymentPlatformUnavailable,
 )
 from evidence_contract import PodPlacement
 from read_mcp_server.placements import PlacementUnreadable, where_the_service_runs
@@ -60,7 +60,8 @@ def test_the_platforms_placements_reach_the_caller_as_it_gave_them() -> None:
 @pytest.mark.unit
 @pytest.mark.parametrize(
     "failure",
-    [PlatformUnreachable("platform is down"), PlatformRefused("not this answer")],
+    [DeploymentPlatformUnavailable("platform is down"),
+     DeploymentPlatformRefused("not this answer")],
     ids=["unreachable", "refused"]
 )
 def test_a_platform_that_did_not_answer_is_not_reported_as_placing_nothing(

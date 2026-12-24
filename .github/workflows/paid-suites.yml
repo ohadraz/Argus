@@ -132,6 +132,10 @@ jobs:
 
       # scheduled form, if this is ever put on a nightly cron of its own:
       #   if: ${{ inputs.e2e || github.event.schedule == '<its cron>' }}
+      #
+      # As it stands the preflight refuses this step before anything is spent: it
+      # declares no `TARGET_REPOSITORIES`, and no secret here holds a token that may
+      # write to the shop's repository, so no pull request could be opened.
       - name: End-to-end tests (full stack via docker-compose)
         if: ${{ inputs.e2e }}
         run: uv run python -m nox -s e2e

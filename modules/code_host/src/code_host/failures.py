@@ -24,7 +24,7 @@ class RepositoryUnreadable(Exception):
     """
 
 
-class RepositoryUnavailable(RepositoryUnreadable):
+class CodeHostUnavailable(RepositoryUnreadable):
     """The source could not be read because the host was out of reach for now: it
     did not answer, failed for itself, or put the request off over a rate limit.
 

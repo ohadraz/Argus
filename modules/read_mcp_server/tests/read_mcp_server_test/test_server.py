@@ -43,7 +43,11 @@ from argus_testkit import (
 from code_host import CodeHostReads, RepositoryUnreadable
 from core.embedding import Embedder
 from core.vector_store import VectorSearch, VectorStoreUnreachable
-from deployment_platform import DeploymentPlatformReads, DeploymentRecord, PlatformUnreachable
+from deployment_platform import (
+    DeploymentPlatformReads,
+    DeploymentPlatformUnavailable,
+    DeploymentRecord,
+)
 from evidence_contract import EvidenceWindows
 from flag_provider import FlagProviderReads, FlagProviderUnavailable
 from log_source import LogSource, LogSourceUnavailable
@@ -174,7 +178,7 @@ EVERY_FORESEEN_FAILURE = [
                   "window_end": DONT_CARE_WINDOW_END},
                  ChangeSourceUnavailable,
                  lambda: _a_read_tier(SEARCHING_BOTH_WAYS, platform=_failing(
-                     DeploymentPlatformReads, PlatformUnreachable(SOME_PORT_WORDS),
+                     DeploymentPlatformReads, DeploymentPlatformUnavailable(SOME_PORT_WORDS),
                      at="deployments_of")),
                  id="changes"),
     pytest.param(THE_ENABLED_FLAGS, {}, FlagProviderUnavailable,
@@ -191,7 +195,7 @@ EVERY_FORESEEN_FAILURE = [
                  id="repository"),
     pytest.param(THE_ROLLOUT_COUNTS, {"service": DONT_CARE_SERVICE}, RolloutUnreadable,
                  lambda: _a_read_tier(SEARCHING_BOTH_WAYS, platform=_failing(
-                     DeploymentPlatformReads, PlatformUnreachable(SOME_PORT_WORDS),
+                     DeploymentPlatformReads, DeploymentPlatformUnavailable(SOME_PORT_WORDS),
                      at="rollout_of")),
                  id="rollout"),
     pytest.param(THE_ALERT_RULE, {"rule": DONT_CARE_RULE}, AlertRuleUnreadable,
@@ -206,7 +210,7 @@ EVERY_FORESEEN_FAILURE = [
                  id="register"),
     pytest.param(THE_PLACEMENT, {"service": DONT_CARE_SERVICE}, PlacementUnreadable,
                  lambda: _a_read_tier(SEARCHING_BOTH_WAYS, platform=_failing(
-                     DeploymentPlatformReads, PlatformUnreachable(SOME_PORT_WORDS),
+                     DeploymentPlatformReads, DeploymentPlatformUnavailable(SOME_PORT_WORDS),
                      at="placements_of")),
                  id="placements"),
     pytest.param(RETRIEVAL_BY_MEANING,

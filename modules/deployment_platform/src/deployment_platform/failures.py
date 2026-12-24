@@ -34,21 +34,24 @@ class DeploymentPlatformError(Exception):
         self.known_not_applied = known_not_applied
 
 
-class PlatformUnreachable(DeploymentPlatformError):
-    """The request never got an answer.
+class DeploymentPlatformUnavailable(DeploymentPlatformError):
+    """The platform was out of reach for now: the request never got an answer.
 
     A refused connection, a request that ran out of time, and the platform
     reporting a fault of its own (a 5xx) are one answer to the question a caller is
     asking: no, and not for any reason to do with the request that carried it.
+
+    An address or a token that nothing can be sent with is among its causes, and no
+    wait mends that: a loop that waits this out has to set that one apart first.
     """
 
 
-class PlatformRefused(DeploymentPlatformError):
+class DeploymentPlatformRefused(DeploymentPlatformError):
     """The platform answered, and the answer was not what was asked for.
 
     A request it read and rejected (a 4xx), and an answer that does not say what the
     question needed - a body that is not JSON, a manifest missing the count asked
-    about. The second is the one worth keeping out of `PlatformUnreachable`: read as
-    an outage, a parse gone wrong here would pass over every action through a
-    platform that is perfectly well.
+    about. The second is the one worth keeping out of
+    `DeploymentPlatformUnavailable`: read as an outage, a parse gone wrong here
+    would pass over every action through a platform that is perfectly well.
     """

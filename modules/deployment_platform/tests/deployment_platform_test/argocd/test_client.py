@@ -44,10 +44,10 @@ from core import AUTHORIZATION_HEADER, BEARER_SCHEME
 from deployment_platform import (
     DeploymentPlatformError,
     DeploymentPlatformReads,
+    DeploymentPlatformRefused,
+    DeploymentPlatformUnavailable,
     DeploymentRecord,
     Mark,
-    PlatformRefused,
-    PlatformUnreachable,
 )
 from deployment_platform.argocd import ArgoCdReads, ArgoCdReadSettings, ArgoCdSettings
 from deployment_platform.argocd.client import ANOTHER_OPERATION_IN_PROGRESS, ArgoCdClient
@@ -752,7 +752,7 @@ def test_a_history_entry_of_several_sources_is_refused_as_unreadable() -> None:
         .given(argo_cd := _argo_cd_over(platform)) \
         .when(attempting(lambda: argo_cd.history_of(SOME_APPLICATION))) \
         .then(all_of(
-            an_error_was_raised(PlatformRefused),
+            an_error_was_raised(DeploymentPlatformRefused),
             _it_was_known_not_applied(expected=True)
         ))
 
@@ -797,7 +797,7 @@ def test_a_deployment_with_no_revision_is_refused_rather_than_guessed() -> None:
     Scenario() \
         .given(argo_cd := _argo_cd_over(platform)) \
         .when(attempting(lambda: argo_cd.deployments_of(SOME_APPLICATION))) \
-        .then(an_error_was_raised(PlatformRefused))
+        .then(an_error_was_raised(DeploymentPlatformRefused))
 
 
 @pytest.mark.integration
@@ -920,7 +920,7 @@ def test_a_manifest_that_does_not_say_its_size_is_refused() -> None:
     Scenario() \
         .given(argo_cd := _argo_cd_over(platform)) \
         .when(attempting(lambda: argo_cd.rollout_of(SOME_APPLICATION))) \
-        .then(an_error_was_raised(PlatformRefused))
+        .then(an_error_was_raised(DeploymentPlatformRefused))
 
 
 @pytest.mark.integration
@@ -932,7 +932,7 @@ def test_a_resource_whose_manifest_is_not_json_is_refused() -> None:
     Scenario() \
         .given(argo_cd := _argo_cd_over(platform)) \
         .when(attempting(lambda: argo_cd.rollout_of(SOME_APPLICATION))) \
-        .then(an_error_was_raised(PlatformRefused))
+        .then(an_error_was_raised(DeploymentPlatformRefused))
 
 
 # ---------------------------------------------------------------------------
@@ -1247,7 +1247,7 @@ def test_an_autoscaler_missing_a_bound_is_refused() -> None:
         .when(attempting(
             lambda: argo_cd.autoscaler_bounds(SOME_APPLICATION, SOME_AUTOSCALER)
         )) \
-        .then(an_error_was_raised(PlatformRefused))
+        .then(an_error_was_raised(DeploymentPlatformRefused))
 
 
 @pytest.mark.integration
@@ -1495,7 +1495,7 @@ def test_a_revision_rendering_no_deployment_of_the_application_is_refused() -> N
     Scenario() \
         .given(argo_cd := _argo_cd_over(platform)) \
         .when(attempting(lambda: argo_cd.images_at(SOME_APPLICATION, dont_care_revision))) \
-        .then(an_error_was_raised(PlatformRefused))
+        .then(an_error_was_raised(DeploymentPlatformRefused))
 
 
 @pytest.mark.integration
@@ -1590,7 +1590,7 @@ def test_an_answer_that_does_not_say_when_it_was_given_is_refused(
         .given(argo_cd := _argo_cd_over(platform)) \
         .when(attempting(lambda: argo_cd.now(SOME_APPLICATION))) \
         .then(all_of(
-            an_error_was_raised(PlatformRefused),
+            an_error_was_raised(DeploymentPlatformRefused),
             _it_was_known_not_applied(expected=True)
         ))
 
@@ -1857,7 +1857,7 @@ def test_a_rollback_refused_while_another_operation_is_in_progress_may_yet_land(
         .given(argo_cd := _argo_cd_over(platform)) \
         .when(attempting(lambda: argo_cd.roll_back(SOME_APPLICATION, SOME_HISTORY_ID))) \
         .then(all_of(
-            an_error_was_raised(PlatformRefused),
+            an_error_was_raised(DeploymentPlatformRefused),
             _it_was_known_not_applied(expected=False)
         ))
 
@@ -1913,7 +1913,7 @@ def test_a_platform_that_never_answered_is_unreachable(failure: Exception) -> No
     Scenario() \
         .given(argo_cd := _argo_cd_over(never_answering)) \
         .when(attempting(lambda: argo_cd.suspend_sync(SOME_APPLICATION, SOME_MARK))) \
-        .then(an_error_was_raised(PlatformUnreachable))
+        .then(an_error_was_raised(DeploymentPlatformUnavailable))
 
 
 @pytest.mark.integration
@@ -1926,7 +1926,7 @@ def test_a_platform_reporting_its_own_fault_is_unreachable(status: int) -> None:
     Scenario() \
         .given(argo_cd := _argo_cd_over(platform)) \
         .when(attempting(lambda: argo_cd.suspend_sync(SOME_APPLICATION, SOME_MARK))) \
-        .then(an_error_was_raised(PlatformUnreachable))
+        .then(an_error_was_raised(DeploymentPlatformUnavailable))
 
 
 @pytest.mark.integration
@@ -1940,8 +1940,8 @@ def test_a_platform_rejecting_the_request_refused_it(status: int) -> None:
         .given(argo_cd := _argo_cd_over(platform)) \
         .when(attempting(lambda: argo_cd.suspend_sync(SOME_APPLICATION, SOME_MARK))) \
         .then(all_of(
-            an_error_was_raised(PlatformRefused),
-            _it_was_not(PlatformUnreachable)
+            an_error_was_raised(DeploymentPlatformRefused),
+            _it_was_not(DeploymentPlatformUnavailable)
         ))
 
 
@@ -1958,8 +1958,8 @@ def test_an_answer_that_is_not_json_is_refused_not_unreachable() -> None:
         .given(argo_cd := _argo_cd_over(platform)) \
         .when(attempting(lambda: argo_cd.is_syncing_itself(SOME_APPLICATION))) \
         .then(all_of(
-            an_error_was_raised(PlatformRefused),
-            _it_was_not(PlatformUnreachable)
+            an_error_was_raised(DeploymentPlatformRefused),
+            _it_was_not(DeploymentPlatformUnavailable)
         ))
 
 
@@ -2076,7 +2076,8 @@ def test_a_read_whose_answer_could_not_be_read_applied_nothing() -> None:
 
 @pytest.mark.unit
 @pytest.mark.parametrize(
-    "failure", [PlatformUnreachable, PlatformRefused], ids=["unreachable", "refused"]
+    "failure", [DeploymentPlatformUnavailable, DeploymentPlatformRefused],
+    ids=["unavailable", "refused"]
 )
 def test_either_failure_is_a_deployment_platform_error(
     failure: type[DeploymentPlatformError]
@@ -2659,7 +2660,7 @@ def test_a_rollback_while_the_server_syncs_the_application_itself_is_refused() -
         .when(attempting(lambda: a_held.client.roll_back(SOME_APPLICATION,
                                                        THE_EARLIER_ENTRY.history_id))) \
         .then(all_of(
-            an_error_was_raised(PlatformRefused),
+            an_error_was_raised(DeploymentPlatformRefused),
             _it_was_known_not_applied(expected=True)
         ))
 
@@ -2674,7 +2675,7 @@ def test_a_rollback_to_an_entry_the_history_does_not_hold_is_refused() -> None:
         )))) \
         .when(attempting(lambda: a_held.client.roll_back(SOME_APPLICATION, no_such_entry))) \
         .then(all_of(
-            an_error_was_raised(PlatformRefused),
+            an_error_was_raised(DeploymentPlatformRefused),
             _it_was_known_not_applied(expected=True)
         ))
 
@@ -2764,7 +2765,7 @@ def test_a_change_to_an_application_the_server_does_not_hold_is_refused_as_never
         .when(attempting(lambda: a_held.client.scale(NO_SUCH_APPLICATION, SOME_COUNT,
                                                    SOME_MARK))) \
         .then(all_of(
-            an_error_was_raised(PlatformRefused),
+            an_error_was_raised(DeploymentPlatformRefused),
             _it_was_known_not_applied(expected=True)
         ))
 
@@ -2777,7 +2778,7 @@ def test_a_change_to_a_server_nothing_reaches_is_unreachable_and_applied_nothing
         .when(attempting(lambda: a_held.client.scale(SOME_APPLICATION, SOME_COUNT,
                                                    SOME_MARK))) \
         .then(all_of(
-            an_error_was_raised(PlatformUnreachable),
+            an_error_was_raised(DeploymentPlatformUnavailable),
             _it_was_known_not_applied(expected=True)
         ))
 
@@ -2790,7 +2791,7 @@ def test_a_revision_the_server_renders_no_deployment_of_is_refused() -> None:
         .when(attempting(lambda: a_held.client.images_at(SOME_APPLICATION,
                                                        A_REVISION_RENDERING_NOTHING))) \
         .then(all_of(
-            an_error_was_raised(PlatformRefused),
+            an_error_was_raised(DeploymentPlatformRefused),
             _it_was_known_not_applied(expected=True)
         ))
 
@@ -2802,7 +2803,7 @@ def test_a_revision_the_repository_does_not_have_is_unreachable_and_applied_noth
         .given(a_held := _a_client_on(_a_server_holding(_a_seeded_application()))) \
         .when(attempting(lambda: a_held.client.images_at(SOME_APPLICATION, NO_SUCH_REVISION))) \
         .then(all_of(
-            an_error_was_raised(PlatformUnreachable),
+            an_error_was_raised(DeploymentPlatformUnavailable),
             _it_was_known_not_applied(expected=True)
         ))
 
@@ -2826,7 +2827,7 @@ def test_an_autoscaler_the_server_does_not_hold_is_refused(
         )))) \
         .when(attempting(lambda: asked(a_held.client))) \
         .then(all_of(
-            an_error_was_raised(PlatformRefused),
+            an_error_was_raised(DeploymentPlatformRefused),
             _it_was_known_not_applied(expected=True)
         ))
 

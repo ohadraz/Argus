@@ -15,8 +15,8 @@ from __future__ import annotations
 
 from deployment_platform.failures import (
     DeploymentPlatformError,
-    PlatformRefused,
-    PlatformUnreachable,
+    DeploymentPlatformRefused,
+    DeploymentPlatformUnavailable,
 )
 from deployment_platform.port import (
     THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR,
@@ -34,12 +34,12 @@ __all__ = [
     "THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR",
     "DeploymentPlatformError",
     "DeploymentPlatformReads",
+    "DeploymentPlatformRefused",
+    "DeploymentPlatformUnavailable",
     "DeploymentPlatformWrites",
     "DeploymentRecord",
     "Mark",
     "PlatformChange",
-    "PlatformRefused",
-    "PlatformUnreachable",
     "ToldByItsMark",
     "ToldByTheAccount",
     "a_platform_refusal"

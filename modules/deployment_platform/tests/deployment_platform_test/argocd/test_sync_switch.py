@@ -23,7 +23,7 @@ from argus_testkit import (
     attempting,
     the_answer_was,
 )
-from deployment_platform import DeploymentPlatformError, PlatformRefused
+from deployment_platform import DeploymentPlatformError, DeploymentPlatformRefused
 from deployment_platform.argocd.server import ArgoCdServer, MarkFound
 from deployment_platform.argocd.sync_switch import (
     Switch,
@@ -170,7 +170,7 @@ def test_a_suspension_the_platform_would_not_take_is_the_action_s_own_refusal() 
     # The action's refusal rather than the platform's error, so each action says
     # in its own type, and with its own kind of refusal, what the failure left.
     platform = _a_platform()
-    platform.suspend_sync.side_effect = PlatformRefused(SOME_PLATFORM_WORDS)
+    platform.suspend_sync.side_effect = DeploymentPlatformRefused(SOME_PLATFORM_WORDS)
 
     Scenario() \
         .given(platform) \

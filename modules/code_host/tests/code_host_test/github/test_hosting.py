@@ -25,8 +25,8 @@ from argus_testkit.assertions import Assertion, all_of, an_error_was_raised, the
 from argus_testkit.scenario import Scenario, attempting, calling
 from code_host import (
     BranchNotWritten,
+    CodeHostUnavailable,
     PullRequestNotOpened,
-    RepositoryUnavailable,
     SourceDifference,
 )
 from code_host.github import GitHub, GitHubReads
@@ -324,7 +324,7 @@ def test_a_read_put_off_over_a_rate_limit_holds_every_other_read(
                                                          repository=SOME_REPOSITORY)))) \
         .when(attempting(lambda: another_read(reads, ANOTHER_REPOSITORY))) \
         .then(all_of(
-            an_error_was_raised(RepositoryUnavailable),
+            an_error_was_raised(CodeHostUnavailable),
             github_was_asked(get, times=1)
         ))
 

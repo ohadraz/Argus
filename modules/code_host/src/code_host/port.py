@@ -120,7 +120,7 @@ class CodeHostReads(Protocol):
     the repository rather than about the attempt to read it.
 
     Where the host was out of reach for now, what is raised is that failure's
-    kind `RepositoryUnavailable`, for a caller that will ask again later.
+    kind `CodeHostUnavailable`, for a caller that will ask again later.
     """
 
     def files_at(self, ref: str, /, *, repository: str) -> list[str]:

@@ -29,9 +29,9 @@ from typing import Final
 from code_host import (
     BranchNotWritten,
     ChangedFile,
+    CodeHostUnavailable,
     PullRequestNotOpened,
     Relation,
-    RepositoryUnavailable,
     RepositoryUnreadable,
     SourceDifference,
 )
@@ -72,7 +72,7 @@ class InMemoryCodeHost:
     """A code host held in memory, answering both ports.
 
     `unreachable` builds a host nothing reaches, every call to which fails as its
-    port says that call fails - a read as `RepositoryUnavailable`, a branch as
+    port says that call fails - a read as `CodeHostUnavailable`, a branch as
     `BranchNotWritten`, a proposal as `PullRequestNotOpened`.
     """
 
@@ -329,7 +329,7 @@ class InMemoryCodeHost:
 
     def _reached(self) -> None:
         if self._unreachable:
-            raise RepositoryUnavailable("the host is not reachable")
+            raise CodeHostUnavailable("the host is not reachable")
 
 
 def _patch_between(was: str, now: str) -> str:

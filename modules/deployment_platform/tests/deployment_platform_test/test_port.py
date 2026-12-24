@@ -35,11 +35,11 @@ from deployment_platform import (
     THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR,
     DeploymentPlatformError,
     DeploymentPlatformReads,
+    DeploymentPlatformRefused,
+    DeploymentPlatformUnavailable,
     DeploymentPlatformWrites,
     DeploymentRecord,
     Mark,
-    PlatformRefused,
-    PlatformUnreachable,
 )
 from deployment_platform.argocd import ArgoCd, ArgoCdReads
 from deployment_platform.argocd.client import ArgoCdClient
@@ -370,7 +370,7 @@ def test_an_application_the_platform_does_not_hold_is_refused_as_never_applied(
         .given(a_reading := stand_up(_a_platform_holding(_an_application()))) \
         .when(attempting(lambda: a_reading.platform.deployments_of(NO_SUCH_APPLICATION))) \
         .then(all_of(
-            an_error_was_raised(PlatformRefused),
+            an_error_was_raised(DeploymentPlatformRefused),
             _known_not_applied()
         ))
 
@@ -384,7 +384,7 @@ def test_a_platform_nothing_reaches_is_unreachable_and_applied_nothing(
         .given(a_reading := stand_up(_a_platform_holding(_an_application()), unreachable=True)) \
         .when(attempting(lambda: a_reading.platform.deployments_of(SOME_APPLICATION))) \
         .then(all_of(
-            an_error_was_raised(PlatformUnreachable),
+            an_error_was_raised(DeploymentPlatformUnavailable),
             _known_not_applied()
         ))
 

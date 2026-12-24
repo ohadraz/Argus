@@ -42,7 +42,7 @@ from deployment_platform.argocd.server import (
     SyncPhase,
     SyncRun,
 )
-from deployment_platform.failures import PlatformRefused, PlatformUnreachable
+from deployment_platform.failures import DeploymentPlatformRefused, DeploymentPlatformUnavailable
 from deployment_platform.port import DeploymentRecord, Mark
 
 logger = logging.getLogger(__name__)
@@ -516,15 +516,15 @@ class _OneServer[S: ArgoCdServerSettings]:
             response = self._client.request(method, path, params=params, json=body)
             response.raise_for_status()
         except httpx2.TransportError as error:
-            raise PlatformUnreachable(
+            raise DeploymentPlatformUnavailable(
                 f"{method} [{path}] got no answer: {error}",
                 known_not_applied=known_not_applied(method, error)
             ) from error
         except httpx2.HTTPStatusError as error:
             failure = (
-                PlatformUnreachable
+                DeploymentPlatformUnavailable
                 if error.response.status_code >= _THE_SERVERS_OWN_FAULT
-                else PlatformRefused
+                else DeploymentPlatformRefused
             )
             # Refused, and not for want of anything: a change asked again while
             # the first asking is still being run says nothing of whether that
@@ -581,8 +581,8 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
         served_at = _parsed(lambda: the_date_on(answered), what)
 
         if served_at is None:
-            raise PlatformRefused(f"{what} does not say what was asked: there is none",
-                                  known_not_applied=True)
+            raise DeploymentPlatformRefused(f"{what} does not say what was asked: there is none",
+                                            known_not_applied=True)
 
         return served_at
 
@@ -1213,7 +1213,7 @@ def _parsed[T](read: Callable[[], T], what: str) -> T:
     try:
         parsed = read()
     except (KeyError, TypeError, ValueError, AttributeError) as error:
-        raise PlatformRefused(f"{what} does not say what was asked: {error!r}",
-                              known_not_applied=True) from error
+        raise DeploymentPlatformRefused(f"{what} does not say what was asked: {error!r}",
+                                        known_not_applied=True) from error
 
     return parsed

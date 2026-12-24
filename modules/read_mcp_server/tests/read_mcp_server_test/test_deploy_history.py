@@ -26,9 +26,9 @@ from core import parse_iso, to_iso
 from deployment_platform import (
     DeploymentPlatformError,
     DeploymentPlatformReads,
+    DeploymentPlatformRefused,
+    DeploymentPlatformUnavailable,
     DeploymentRecord,
-    PlatformRefused,
-    PlatformUnreachable,
 )
 from evidence_contract import ChangeEvent, ChangeKind, RevisionSource
 from read_mcp_server.change_source import ChangeSourceUnavailable
@@ -298,7 +298,8 @@ def test_an_application_that_never_deployed_yields_no_events() -> None:
 @pytest.mark.unit
 @pytest.mark.parametrize(
     "failure",
-    [PlatformUnreachable("platform is down"), PlatformRefused("not this answer")],
+    [DeploymentPlatformUnavailable("platform is down"),
+     DeploymentPlatformRefused("not this answer")],
     ids=["unreachable", "refused"]
 )
 def test_a_platform_that_did_not_answer_raises_rather_than_reporting_no_changes(

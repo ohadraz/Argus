@@ -30,9 +30,9 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from deployment_platform import (
+    DeploymentPlatformRefused,
+    DeploymentPlatformUnavailable,
     DeploymentPlatformWrites,
-    PlatformRefused,
-    PlatformUnreachable,
 )
 from mitigation_contract import ChangeRefusalKind, RestartedService
 from write_mcp_server.restarting import ServiceNotRestarted, restart_service
@@ -149,7 +149,7 @@ def test_a_restart_answers_with_the_process_that_came_up() -> None:
 @pytest.mark.unit
 def test_a_platform_that_refuses_the_action_is_not_reported_as_restarted() -> None:
     platform = a_platform()
-    platform.restart.side_effect = PlatformRefused("permission denied")
+    platform.restart.side_effect = DeploymentPlatformRefused("permission denied")
 
     Scenario() \
         .given(platform) \
@@ -160,7 +160,7 @@ def test_a_platform_that_refuses_the_action_is_not_reported_as_restarted() -> No
 @pytest.mark.unit
 def test_an_unreachable_platform_is_not_reported_as_restarted() -> None:
     platform = a_platform()
-    platform.restart.side_effect = PlatformUnreachable("connection refused")
+    platform.restart.side_effect = DeploymentPlatformUnavailable("connection refused")
 
     Scenario() \
         .given(platform) \
@@ -219,7 +219,7 @@ def test_a_platform_that_could_not_be_read_before_the_action_is_unreachable() ->
     # that is down this is where it finds out. Nothing has been asked for yet,
     # which is what makes the report honest.
     platform = a_platform()
-    platform.newest_pod_started_at.side_effect = PlatformUnreachable("connection refused")
+    platform.newest_pod_started_at.side_effect = DeploymentPlatformUnavailable("connection refused")
 
     Scenario() \
         .given(platform) \
@@ -233,7 +233,7 @@ def test_a_platform_that_could_not_be_read_before_the_action_is_unreachable() ->
 @pytest.mark.unit
 def test_a_platform_that_never_received_the_action_is_unreachable() -> None:
     platform = a_platform()
-    platform.restart.side_effect = PlatformUnreachable(
+    platform.restart.side_effect = DeploymentPlatformUnavailable(
         "connection refused", known_not_applied=True
     )
 
@@ -250,7 +250,7 @@ def test_a_platform_that_never_received_the_action_is_unreachable() -> None:
 def test_a_platform_that_refused_the_read_is_known_to_have_changed_nothing() -> None:
     # Nothing had been asked for, so however the read failed, nothing changed.
     platform = a_platform()
-    platform.newest_pod_started_at.side_effect = PlatformRefused("permission denied")
+    platform.newest_pod_started_at.side_effect = DeploymentPlatformRefused("permission denied")
 
     Scenario() \
         .given(platform) \
@@ -267,7 +267,7 @@ def test_a_platform_that_refused_the_read_is_known_to_have_changed_nothing() -> 
 def test_a_restart_the_platform_rejected_is_known_to_have_changed_nothing() -> None:
     # Read and refused, so no pod was asked to roll.
     platform = a_platform()
-    platform.restart.side_effect = PlatformRefused(
+    platform.restart.side_effect = DeploymentPlatformRefused(
         "permission denied", known_not_applied=True
     )
 
@@ -286,7 +286,9 @@ def test_a_restart_whose_answer_was_lost_is_not_said_to_have_changed_nothing() -
     # Pods may be rolling this second. Marked unreachable, the walk would judge
     # its next action against a service that may be coming back on its own.
     platform = a_platform()
-    platform.restart.side_effect = PlatformUnreachable("timed out", known_not_applied=False)
+    platform.restart.side_effect = DeploymentPlatformUnavailable(
+        "timed out", known_not_applied=False
+    )
 
     Scenario() \
         .given(platform) \
@@ -314,7 +316,7 @@ def test_a_platform_that_refused_the_action_is_not_reported_as_unreachable() -> 
     # answering, so the scale-out and the pin are still worth reaching for, and
     # what a person has to look at is this refusal rather than the platform.
     platform = a_platform()
-    platform.restart.side_effect = PlatformRefused("permission denied")
+    platform.restart.side_effect = DeploymentPlatformRefused("permission denied")
 
     Scenario() \
         .given(platform) \
@@ -426,7 +428,7 @@ def a_platform_whose_process_never_changes() -> Any:
 def a_platform_whose_reading_fails_after_the_action() -> Any:
     platform = a_platform()
     platform.newest_pod_started_at.side_effect = [
-        THE_PROCESS_THAT_WAS_SERVING, PlatformUnreachable("connection refused")
+        THE_PROCESS_THAT_WAS_SERVING, DeploymentPlatformUnavailable("connection refused")
     ]
 
     return platform

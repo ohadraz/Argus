@@ -20,7 +20,7 @@ from typing import Any
 import httpx2
 import pytest
 from argus_testkit import Assertion, Scenario
-from code_host import RepositoryUnavailable, RepositoryUnreadable
+from code_host import CodeHostUnavailable, RepositoryUnreadable
 from code_host.github.outages import unread
 
 SOME_WORDS = "could not read [some/path.py] at [some-ref]: some failure"
@@ -80,7 +80,7 @@ _A_REQUEST = httpx2.Request("GET", "https://api.github.invalid/repos/dont-care/d
 def test_a_read_github_was_out_of_reach_for_is_said_as_an_outage(failure: Exception) -> None:
     Scenario() \
         .when(lambda: unread(SOME_WORDS, failure)) \
-        .then(_it_is_exactly(RepositoryUnavailable))
+        .then(_it_is_exactly(CodeHostUnavailable))
 
 
 @pytest.mark.unit

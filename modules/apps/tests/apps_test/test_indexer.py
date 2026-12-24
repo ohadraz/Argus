@@ -25,7 +25,7 @@ from argus_testkit import (
     the_answer_was,
     these_were_collected,
 )
-from code_host import RepositoryUnavailable, RepositoryUnreadable
+from code_host import CodeHostUnavailable, RepositoryUnreadable
 from core.vector_store import (
     VectorStoreUnavailable,
     VectorStoreUnreachable,
@@ -54,7 +54,7 @@ A_DECLARED_REPOSITORY = DeclaredRepository(service="dont-care",
     pytest.param(THE_DATABASE_OUT_OF_REACH, id="the-database"),
     pytest.param(VectorStoreUnavailable("service unavailable"), id="a-store-failing-for-itself"),
     pytest.param(VectorStoreUnreachable("connection refused"), id="a-store-not-reached"),
-    pytest.param(RepositoryUnavailable("rate limited"), id="the-code-host")
+    pytest.param(CodeHostUnavailable("rate limited"), id="the-code-host")
 ])
 def test_the_index_catch_up_waits_out_what_it_cannot_reach_for_now(transient: Exception) -> None:
     # The two commits still differ, so the next pass finds the same work. One that

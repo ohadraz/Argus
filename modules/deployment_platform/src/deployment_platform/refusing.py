@@ -31,7 +31,7 @@ from mitigation_contract import (
     with_what_it_left,
 )
 
-from deployment_platform.failures import DeploymentPlatformError, PlatformUnreachable
+from deployment_platform.failures import DeploymentPlatformError, DeploymentPlatformUnavailable
 
 
 def a_platform_refusal(said: str,
@@ -54,7 +54,7 @@ def a_platform_refusal(said: str,
     if asked_to_change and not error.known_not_applied:
         return with_what_it_left(said, left_behind)
 
-    if isinstance(error, PlatformUnreachable):
+    if isinstance(error, DeploymentPlatformUnavailable):
         return an_unreachable_platform(platform=DEPLOYMENT_PLATFORM, said=said,
                                        undo_descriptor=left_behind)
 

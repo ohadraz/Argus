@@ -20,7 +20,7 @@ from typing import Final
 
 import httpx2
 
-from code_host.failures import RepositoryUnavailable, RepositoryUnreadable
+from code_host.failures import CodeHostUnavailable, RepositoryUnreadable
 from code_host.github.rate_limits import is_a_rate_limit
 
 # A request the HTTP library would not send: an address with no scheme, a header
@@ -31,13 +31,13 @@ _NEVER_SENT: Final = (httpx2.UnsupportedProtocol, httpx2.LocalProtocolError)
 
 def unread(said: str, error: Exception) -> RepositoryUnreadable:
     """What a read that failed of `error` raises, in the words `said`:
-    `RepositoryUnavailable` where GitHub was out of reach for now, and
+    `CodeHostUnavailable` where GitHub was out of reach for now, and
     `RepositoryUnreadable` for everything else.
 
     The words are the caller's whichever it is. A model is told them, and which
     of the two it was is for whoever asks again."""
     if _out_of_reach(error):
-        return RepositoryUnavailable(said)
+        return CodeHostUnavailable(said)
 
     return RepositoryUnreadable(said)
 

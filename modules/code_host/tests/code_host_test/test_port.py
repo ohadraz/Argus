@@ -38,10 +38,10 @@ from code_host import (
     BranchNotWritten,
     ChangedFile,
     CodeHostReads,
+    CodeHostUnavailable,
     CodeHostWrites,
     PullRequestNotOpened,
     Relation,
-    RepositoryUnavailable,
     RepositoryUnreadable,
     SourceDifference,
 )
@@ -547,7 +547,7 @@ def test_every_read_of_a_host_nothing_reaches_says_it_is_out_of_reach_for_now(
     Scenario() \
         .given(host := stand_up(THE_SEED, unreachable=True)) \
         .when(attempting(lambda: ask(host.reads))) \
-        .then(an_error_was_raised(RepositoryUnavailable))
+        .then(an_error_was_raised(CodeHostUnavailable))
 
 
 def _as_read(
