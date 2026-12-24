@@ -416,6 +416,9 @@ def _compared_with_the_plan(planned: Planned[DeploymentRollbackUndo],
             left_behind=None
         ))
 
+    # The mark before the switch it speaks for, and the deployment last of all: a
+    # person's edit leaves the mark in place, and one of their deployments that
+    # finished while the switch was read would otherwise be rolled back over.
     # The syncs before the history, as the put-back's check reads them: a sync
     # still running when the syncs are read is caught by its request, which the
     # platform keeps until the run completes, and one that finished before that
@@ -423,10 +426,10 @@ def _compared_with_the_plan(planned: Planned[DeploymentRollbackUndo],
     # finishing between the two reads would show in neither, and the rollback
     # would be written over what it just deployed.
     try:
+        switch_marked_by = platform.mark_on(application, MarkedObject.APPLICATION)
+        syncing_now = platform.is_syncing_itself(application)
         operations = platform.sync_operations_of(application)
         history = platform.history_of(application)
-        syncing_now = platform.is_syncing_itself(application)
-        switch_marked_by = platform.mark_on(application, MarkedObject.APPLICATION)
     except DeploymentPlatformError as error:
         raise _refusing(
             f"could not read what [{application}] is now: {error}", error,
@@ -505,8 +508,8 @@ def _compared_with_the_plan(planned: Planned[DeploymentRollbackUndo],
 
     switch = the_switch(was_reconciling_itself=descriptor.was_reconciling_itself,
                         syncing_now=syncing_now, marked_by=switch_marked_by, claim=claim)
-    nobody_else_s = (found_running is not None and not somebody_s and not somebody_asked
-                     and not somebody_ran)
+    somebody_acted = bool(somebody_s) or somebody_asked or somebody_ran
+    nobody_else_s = found_running is not None and not somebody_acted
     made = nobody_else_s and (
         newest in this_rollback_s
         # The history gains its entry only once the sync finishes.
@@ -519,15 +522,22 @@ def _compared_with_the_plan(planned: Planned[DeploymentRollbackUndo],
 
     if switch is Switch.CHANGED_SINCE or not (made or still_as_found) or (
             made and switch is Switch.TO_SUSPEND):
+        where_it_stands = _where_it_was_overtaken(
+            descriptor, newest, found_running,
+            as_found=(newest is not None and syncing_now is descriptor.was_reconciling_itself
+                      and _Deployment(refs.was_on, found_running).is_applied_by(newest)),
+            as_left=(newest is not None and not syncing_now and target.is_applied_by(newest)),
+            landed=this_rollback_s,
+            under_way=rollback_under_way,
+            somebody_acted=somebody_acted
+        )
         raise RollbackRefused(a_change_made_since(
             f"[{application}] is running revision "
             f"[{newest.revision if newest is not None else None}] with "
             f"{_who_deployed(somebody_s)} since the plan"
             f"{_and_who_asked(requested) if somebody_asked else ''}"
             f"{_and_who_ran(last_run) if somebody_ran else ''}, and "
-            f"{'is' if syncing_now else 'is not'} syncing itself, which is not where "
-            f"the rollback from [{descriptor.was_on.revision}] to "
-            f"[{rolled_back_to.revision}] found it or would leave it",
+            f"{'is' if syncing_now else 'is not'} syncing itself, {where_it_stands}",
             left_behind,
             performed=performed
         ))
@@ -554,6 +564,65 @@ def _compared_with_the_plan(planned: Planned[DeploymentRollbackUndo],
         made_at=_when_argus_s_rollback_landed(this_rollback_s, run) if made else None,
         left_behind=left_behind
     )
+
+
+def _where_it_was_overtaken(descriptor: DeploymentRollbackUndo,
+                            newest: HistoryEntry | None,
+                            found_running: HistoryEntry | None,
+                            *,
+                            as_found: bool,
+                            as_left: bool,
+                            landed: list[HistoryEntry],
+                            under_way: bool,
+                            somebody_acted: bool) -> str:
+    """Where a deployment somebody has overtaken since the rollback's plan stands,
+    as the end of the sentence saying what it runs.
+
+    Where the revision and the sync stand as the rollback leaves them (`as_left`),
+    only whose the deployment is and the mark on the sync say who put them there,
+    so whichever is not this rollback's is what is said - or that somebody else has
+    acted since, or that the history no longer holds the entry the plan found
+    running (`found_running`), which leaves nothing to compare with. Where they
+    stand as the plan found them (`as_found`), what this rollback did before
+    somebody put them back is said: its entries in the history (`landed`), and
+    with none of those that somebody else has acted since - asked before whether a
+    sync of the rollback is still `under_way`, since the platform keeps the request
+    of one somebody is terminating - or the suspension alone, by this action's
+    mark. Anywhere else is where neither would have them."""
+    the_rollback = (f"the rollback from [{descriptor.was_on.revision}] to "
+                    f"[{descriptor.rolled_back_to.revision}]")
+
+    if as_left and newest is not None:
+        if newest not in landed:
+            return (f"which is where {the_rollback} leaves it, put there by {_whose(newest)} "
+                    f"and not by this rollback")
+
+        if somebody_acted:
+            return f"which is where {the_rollback} leaves it, but not untouched since"
+
+        if found_running is None:
+            return (f"which is where {the_rollback} leaves it, though the history no longer "
+                    f"holds the entry it found running")
+
+        return (f"which is where {the_rollback} leaves it, without this action's mark on "
+                f"the sync")
+
+    if as_found:
+        if landed:
+            return (f"which is where {the_rollback} found it, and the rollback was made and "
+                    f"undone since")
+
+        if somebody_acted:
+            return f"which is where {the_rollback} found it, but not untouched since"
+
+        if under_way:
+            return (f"which is where {the_rollback} found it, with the rollback asked for and "
+                    f"not yet in the history")
+
+        return (f"which is where {the_rollback} found it, and by this action's mark the "
+                f"suspension for it was made and undone since - by whom, nothing says")
+
+    return f"which is not where {the_rollback} found it or would leave it"
 
 
 class _Applying(Protocol):
@@ -845,7 +914,7 @@ def restore_deployment(descriptor: DeploymentRollbackUndo,
         return _said(_nothing_established(), application)
 
     try:
-        found = _in_words_where_said(_read_what_became_of(descriptor, refs, platform))
+        found = _in_words_where_said(_read_what_became_of(descriptor, refs, platform).found)
     except DeploymentPlatformError:
         logger.error("restore check failed", exc_info=True,
                      extra={"application": application, "read": "the deployment"})
@@ -929,8 +998,11 @@ def what_became_of_the_rollback(descriptor: DeploymentRollbackUndo,
     itself still under way; Argus's applying anything else, and the platform's
     own, are nobody else's change and nothing a put-back can be asked beside. A
     sync somebody else asked for and that is still being run is their change.
-    Then the history, then the images: the Deployment's, and those the platform
-    renders for the revision the newest entry says it should be on.
+    Then the history, then the images: those the platform renders for the revision
+    the newest entry says it should be on, and the Deployment's own last of all.
+    A render takes the platform long enough for somebody's deployment to finish
+    under it, so the syncs and the history are read again once it is back, and
+    those are what the answer is made of.
 
     The newest entry is back where Argus found it where it applies what the
     entry found running applied. It is Argus's rollback only where it applies
@@ -949,19 +1021,49 @@ def what_became_of_the_rollback(descriptor: DeploymentRollbackUndo,
     if refs is None:
         return RollbackStanding.NOT_ESTABLISHED
 
-    return _in_words_where_said(_read_what_became_of(descriptor, refs, platform))
+    return _in_words_where_said(_read_what_became_of(descriptor, refs, platform).found)
+
+
+@dataclass(frozen=True)
+class _WhatBecame:
+    """Where a rollback was `found` to stand, and the syncs and the history that
+    say so."""
+
+    found: RollbackStanding | str | _ArgusSAccountElsewhere
+    operations: SyncOperations
+    history: list[HistoryEntry]
 
 
 def _read_what_became_of(descriptor: DeploymentRollbackUndo,
                          refs: _Refs,
-                         platform: ArgoCdServer
-                         ) -> RollbackStanding | str | _ArgusSAccountElsewhere:
-    """`_what_became_of`, over the syncs and the history read now - the syncs
-    first, then the history straight after them."""
-    operations = platform.sync_operations_of(descriptor.application)
-    history = platform.history_of(descriptor.application)
+                         platform: ArgoCdServer) -> _WhatBecame:
+    """Where the rollback stands by what the platform says now - the syncs first,
+    then the history straight after them, then the images where the two say it is
+    for the images to settle.
 
-    return _what_became_of(descriptor, refs, operations, history, platform)
+    No render stands between the history the answer is made of and the answer:
+    each is followed by both reads again, and what they say then is what counts.
+    There are two revisions a render is ever asked for, the one found running and
+    the one returned to, so there are two at most."""
+    application = descriptor.application
+    rendered: dict[str, dict[str, str]] = {}
+
+    while True:
+        operations = platform.sync_operations_of(application)
+        history = platform.history_of(application)
+        found = _what_became_of(descriptor, refs, operations, history)
+
+        if not isinstance(found, _ForItsImagesToSettle):
+            return _WhatBecame(found, operations, history)
+
+        if found.revision in rendered:
+            return _WhatBecame(
+                _by_its_images(application, found, rendered[found.revision],
+                               platform.images_running(application)),
+                operations, history
+            )
+
+        rendered[found.revision] = platform.images_at(application, found.revision)
 
 
 def _in_words_where_said(found: RollbackStanding | str | _ArgusSAccountElsewhere
@@ -1013,15 +1115,15 @@ def still_argus_s(descriptor: DeploymentRollbackUndo,
         )
 
     try:
-        operations = platform.sync_operations_of(application)
-        history = platform.history_of(application)
-        found = _what_became_of(descriptor, refs, operations, history, platform)
+        became = _read_what_became_of(descriptor, refs, platform)
         syncing_now = platform.is_syncing_itself(application)
     except DeploymentPlatformError as error:
         logger.warning("still-argus-s check failed", exc_info=True,
                        extra={"application": application})
         return ChangeFound(still_argus_s=None,
                            found=f"could not read what [{application}] is now: {error}")
+
+    found = became.found
 
     # The platform reconciling the application again re-applies git over the
     # rollback at its next pass, as it does over a patch kind's change: not
@@ -1033,7 +1135,7 @@ def still_argus_s(descriptor: DeploymentRollbackUndo,
                   f"{'' if isinstance(found, RollbackStanding) else f', and {_in_words(found)}'}"
         )
 
-    failed = _argus_s_failed_run(operations, _returned_to(refs, history))
+    failed = _argus_s_failed_run(became.operations, _returned_to(refs, became.history))
 
     # Every standing by name, so "already back" is said only of a deployment
     # found back, and a standing added later is a type error here rather than
@@ -1080,13 +1182,13 @@ def still_argus_s(descriptor: DeploymentRollbackUndo,
 def _what_became_of(descriptor: DeploymentRollbackUndo,
                     refs: _Refs,
                     operations: SyncOperations,
-                    history: list[HistoryEntry],
-                    platform: ArgoCdServer
-                    ) -> RollbackStanding | str | _ArgusSAccountElsewhere:
-    """`what_became_of_the_rollback`, over the syncs `operations` and the
-    `history` already read - with a newest entry by Argus's account of another
-    deployment kept apart from somebody's change, for `still_argus_s` to say
-    nobody can answer it."""
+                    history: list[HistoryEntry]
+                    ) -> (RollbackStanding | str | _ArgusSAccountElsewhere
+                          | _ForItsImagesToSettle):
+    """`what_became_of_the_rollback`, as far as the syncs `operations` and the
+    `history` already read say it, which is all but the images - with a newest
+    entry by Argus's account of another deployment kept apart from somebody's
+    change, for `still_argus_s` to say nobody can answer it."""
     application = descriptor.application
     rolled_back_to = descriptor.rolled_back_to
     requested, run = operations.requested, operations.last_run
@@ -1146,13 +1248,11 @@ def _what_became_of(descriptor: DeploymentRollbackUndo,
     newest = history[-1]
 
     if newest.applied == found.applied:
-        return _by_its_images(application, found.revision, RollbackStanding.ALREADY_BACK,
-                              platform)
+        return _ForItsImagesToSettle(RollbackStanding.ALREADY_BACK, found.revision)
 
     if newest.made_by_argus and returned_to.is_applied_by(newest):
         if history[-2:-1] == [found]:
-            return _by_its_images(application, newest.revision,
-                                  RollbackStanding.STILL_ARGUS_S, platform)
+            return _ForItsImagesToSettle(RollbackStanding.STILL_ARGUS_S, newest.revision)
 
         return (
             f"the newest deployment of [{application}] is Argus's return to revision "
@@ -1190,6 +1290,15 @@ class _ArgusSAccountElsewhere:
     said: str
 
 
+@dataclass(frozen=True)
+class _ForItsImagesToSettle:
+    """What the syncs and the history say is `standing`, so long as the Deployment
+    runs the images `revision` renders."""
+
+    standing: RollbackStanding
+    revision: str
+
+
 def _in_words(found: str | _ArgusSAccountElsewhere) -> str:
     """What was found, said."""
     return found.said if isinstance(found, _ArgusSAccountElsewhere) else found
@@ -1217,21 +1326,18 @@ def _argus_s_failed_run(operations: SyncOperations,
 
 
 def _by_its_images(application: str,
-                   revision: str,
-                   standing: RollbackStanding,
-                   platform: ArgoCdServer) -> RollbackStanding | str:
-    """`standing`, where the Deployment runs the images `revision` renders - or,
-    where it runs others, what it runs, said: something other than a deployment
-    set them, and left no entry in the history doing it."""
-    running = platform.images_running(application)
-    rendered = platform.images_at(application, revision)
-
+                   to_settle: _ForItsImagesToSettle,
+                   rendered: dict[str, str],
+                   running: dict[str, str]) -> RollbackStanding | str:
+    """The standing `to_settle`, where the Deployment is `running` the images its
+    revision `rendered` - or, where it runs others, what it runs, said: something
+    set them that the history read just before did not show."""
     if running == rendered:
-        return standing
+        return to_settle.standing
 
     return (
-        f"[{application}] runs {_listed(running)}, where revision [{revision}] "
-        f"renders {_listed(rendered)} - images set since without a deployment"
+        f"[{application}] runs {_listed(running)}, where revision [{to_settle.revision}] "
+        f"renders {_listed(rendered)} - images set since by no deployment its history showed"
     )
 
 
