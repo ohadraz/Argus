@@ -66,8 +66,10 @@ def test_a_suite_named_another_way_has_its_own_tests_and_no_others(
     ("checks/spend_summary.py", True),
     ("services/billing/checks/spend_summary.py", True),
     ("src/io_shop/spend_summary.py", False),
-    ("spot_checks/spend_summary.py", False)
-], ids=["at-the-root", "deeper", "another-directory", "a-directory-ending-so"])
+    ("spot_checks/spend_summary.py", False),
+    ("spend_summary.py", False)
+], ids=["at-the-root", "deeper", "another-directory", "a-directory-ending-so",
+        "in-no-directory"])
 def test_a_pattern_that_names_a_directory_is_asked_of_the_whole_path(
     path: str, *, is_a_test: bool
 ) -> None:
@@ -82,6 +84,31 @@ def test_a_pattern_that_names_a_directory_is_asked_of_the_whole_path(
         ) \
         .then(
             the_answer_was(is_a_test)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("pattern", "path"), [
+    ("**/check_*.py", "check_spend_summary.py"),
+    ("**/check_*.py", "src/io_shop/check_spend_summary.py"),
+    ("*/checks/*.py", "checks/spend_summary.py")
+], ids=["any-directory-at-the-root", "any-directory-deeper", "a-directory-above-the-named-one"])
+def test_a_pattern_that_asks_for_a_directory_above_finds_the_one_checked_out_into(
+    pattern: str, path: str
+) -> None:
+    # Pytest matches where a file is on its machine, so a file at the repository's
+    # root is still in a directory.
+    a_test = True
+
+    Scenario() \
+        .given(
+            naming := SuiteNaming((pattern,))
+        ) \
+        .when(
+            lambda: naming.is_a_test_file(path)
+        ) \
+        .then(
+            the_answer_was(a_test)
         )
 
 
@@ -122,9 +149,12 @@ def test_a_naming_that_holds_no_pattern_is_refused() -> None:
     "checks/",
     "checks//*.py",
     "./checks/*.py",
-    "../checks/*.py"
+    "../checks/*.py",
+    " check_*.py",
+    "check_*.py ",
+    "checks\\*.py"
 ], ids=["empty", "blank", "from-the-root", "a-directory-alone", "a-part-left-empty",
-        "from-here", "from-above"])
+        "from-here", "from-above", "a-space-before", "a-space-after", "a-backslash"])
 def test_a_pattern_no_file_could_match_is_refused(matches_nothing: str) -> None:
     # Beside one that does match, because that is where it would go unseen: the
     # suite would be known by the other alone.
