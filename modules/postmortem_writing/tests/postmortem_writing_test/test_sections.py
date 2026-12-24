@@ -2532,6 +2532,60 @@ def test_automatic_sync_left_off_is_an_item_left_to_do_after_the_fix() -> None:
 
 
 @pytest.mark.unit
+def test_automatic_sync_that_may_be_off_is_an_item_to_see_whether_it_is() -> None:
+    # Nobody can say whether the action stopped it, so the item sends somebody
+    # to look before it asks for anything to be turned on. Once per application,
+    # however many actions may have.
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(actions=[
+                an_action("dont care", may_have_paused_sync_of="io-shop"),
+                an_action("dont care either", may_have_paused_sync_of="io-shop")
+            ])
+        ) \
+        .when(
+            lambda: [(item.number, item.text, item.type, item.status)
+                     for item in record_action_items_of(evidence, None)]
+        ) \
+        .then(
+            the_answer_was([
+                ("AI-1", "See whether automatic sync of io-shop is off - Argus may have turned "
+                         "it off, and nobody can say - and turn it back on once its repository "
+                         "says what should run: until then nothing merged reaches it, and turned "
+                         "on sooner it puts back what the repository says, undoing what Argus "
+                         "changed by hand", ActionItemType.MITIGATE, ActionItemStatus.OPEN)
+            ])
+        )
+
+
+@pytest.mark.unit
+def test_sync_known_to_be_off_is_not_also_an_item_to_see_whether_it_is() -> None:
+    # Two actions on one application, one known to have left its sync off and
+    # one nobody can say of. Somebody is asked to turn it back on, and asking
+    # them to find out first whether it is off would contradict that. Another
+    # application's is still its own question.
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(actions=[
+                an_action("dont care", may_have_paused_sync_of="io-shop"),
+                an_action("dont care either", paused_sync_of="io-shop"),
+                an_action("nor this one", may_have_paused_sync_of="io-pricing")
+            ])
+        ) \
+        .when(
+            lambda: [(item.number, item.text.split(" - ")[0])
+                     for item in record_action_items_of(evidence, None)]
+        ) \
+        .then(
+            the_answer_was([
+                ("AI-1", "Turn automatic sync of io-shop back on once its repository says what "
+                         "should run"),
+                ("AI-2", "See whether automatic sync of io-pricing is off")
+            ])
+        )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(("actions", "back_to_normal_at", "left_standing"), [
     pytest.param([an_action("dont care", verdict=Verdict.REFUTED, put_back=True)],
                  None, True, id="put-back-with-nothing-ending-the-harm"),

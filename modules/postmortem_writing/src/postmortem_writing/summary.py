@@ -59,6 +59,7 @@ from postmortem_writing.labels import (
 )
 from postmortem_writing.measuring import Measurements
 from postmortem_writing.sections import (
+    SEE_WHETHER_SYNC_IS_OFF,
     SYNC_GOES_BACK_ON,
     TURN_SYNC_BACK_ON,
     WRITE_THE_FIX_AGAIN,
@@ -67,6 +68,8 @@ from postmortem_writing.sections import (
     record_action_items_of,
     resolution_of,
     the_unproposed_fix_item,
+    whose_sync_may_be_off,
+    whose_sync_was_left_off,
 )
 
 type _Written = Callable[[str], str]
@@ -83,6 +86,11 @@ _TAKING_TH_WHATEVER_THEY_END_IN: Final = range(11, 14)
 # A candidate's label as the summary writes it after the candidate's place, and
 # an action item's after what it is about.
 _A_ROW_S_LABEL: Final = re.compile(rf" \((?:{CANDIDATE_PREFIX}\d+|{ACTION_ITEM_PREFIX}\d+)\)")
+# An action item named as what is left to do - "writing it again is AI-3" - and
+# what it says where there is no such row: every item the summary names so is
+# open, and nobody's.
+_IS_AN_ITEM: Final = re.compile(rf" is {ACTION_ITEM_PREFIX}\d+")
+_IS_LEFT_TO_A_PERSON: Final = " is left to a person"
 
 
 def the_executive_summary(evidence: IncidentEvidence,
@@ -140,8 +148,9 @@ def said_off_the_page(summary: str) -> str:
     """The summary as said where the document's rows are not: without the
     label after each candidate's place or an action item's subject, which leads
     to its row on the page and to nothing anywhere else. What comes before it
-    still says which it was."""
-    return _A_ROW_S_LABEL.sub("", summary)
+    still says which it was. Where an item's label is what the sentence ends on,
+    it says what the item is instead: left to a person."""
+    return _IS_AN_ITEM.sub(_IS_LEFT_TO_A_PERSON, _A_ROW_S_LABEL.sub("", summary))
 
 
 def _when_and_for_how_long(measured: Measurements,
@@ -437,7 +446,9 @@ def _what_it_left_to_a_person(evidence: IncidentEvidence,
     turns it on reads it - said here as well, the page carried the sentence
     twice, word for word. The when stays, because off the page the item's label
     goes and a channel reading only that it was left off is told neither. Once
-    for each application, after the fix, as the action items take it.
+    for each application, after the fix, as the action items take it. And where
+    nobody can say whether an action left it off, that, with when it goes back on
+    too, and the item that sends somebody to look.
 
     A cause by its place, not its summary: that is the investigator's own
     sentences, and set inside this one they run on into the reason. Its place
@@ -453,8 +464,6 @@ def _what_it_left_to_a_person(evidence: IncidentEvidence,
                  if not cause.decided.tested and cause.decided.result]
     pull_request = evidence.pull_request
     recommended = evidence.recommended_action
-    left_off = dict.fromkeys(action.paused_sync_of for action in evidence.actions
-                             if action.paused_sync_of is not None)
     numbered = {item.text: item.number
                 for item in record_action_items_of(evidence, measured.back_to_normal_at)}
 
@@ -471,7 +480,11 @@ def _what_it_left_to_a_person(evidence: IncidentEvidence,
             *(f"Argus left automatic sync of {application} off, to be turned back on "
               f"{SYNC_GOES_BACK_ON} "
               f"({numbered[TURN_SYNC_BACK_ON.format(application=application)]})."
-              for application in left_off),
+              for application in whose_sync_was_left_off(evidence)),
+            *(f"Argus may have left automatic sync of {application} off, and nobody can say: "
+              f"somebody has to look, and turn it back on {SYNC_GOES_BACK_ON} "
+              f"({numbered[SEE_WHETHER_SYNC_IS_OFF.format(application=application)]})."
+              for application in whose_sync_may_be_off(evidence)),
             *([f"Argus recommends this and did not take it: "
                f"{inside_a_sentence(recommended).rstrip('.')}."]
               if recommended else [])]

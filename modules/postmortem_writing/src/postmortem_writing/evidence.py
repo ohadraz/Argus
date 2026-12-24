@@ -64,10 +64,17 @@ class ActionRecord(BaseModel):
     put back, or nothing to put back.
 
     `paused_sync_of` is the application whose automatic sync from its
-    repository the action stopped and left stopped, the change still standing:
-    a platform refuses to have a live application changed under it otherwise,
-    and would put the repository's version back at its next pass. `None`
-    wherever sync is as Argus found it.
+    repository the action stopped and left stopped, the change still standing
+    or a put-back's own word that the sync did not come back: a platform refuses
+    to have a live application changed under it otherwise, and would put the
+    repository's version back at its next pass. `None` wherever sync is as Argus
+    found it, and where nobody can say.
+
+    `may_have_paused_sync_of` is the application whose automatic sync the
+    action set out to stop and nobody can say it stopped: a claim its worker
+    never answered, or a write whose answer was lost, that no put-back has
+    answered for since. Never beside `paused_sync_of`, which is somebody's word
+    that it did.
 
     `line` is where, in the incident's timeline, the line saying the action
     was taken sits - the line `taken_at` and `action` are read off - so the
@@ -92,6 +99,7 @@ class ActionRecord(BaseModel):
     verdict: str | None
     standing: str
     paused_sync_of: str | None = None
+    may_have_paused_sync_of: str | None = None
     line: int | None = None
     progress: ActionProgress = ActionProgress.PERFORMED
     # Whether what the action left behind is known, as its row records it: an

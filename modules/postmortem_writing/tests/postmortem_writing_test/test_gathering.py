@@ -80,17 +80,22 @@ from incident_events import (
 from investigation_contract import ChannelReading, FailureMode, Hypothesis, RetrievalChannel
 from mitigation_contract import (
     DISCARD_CACHE_ENTRIES,
+    PIN_AUTOSCALER,
     PIN_TO_ACCELERATOR,
     REVERT_FEATURE_FLAG,
     ROLL_BACK_DEPLOYMENT,
+    SCALE_OUT,
     AcceleratorPinUndo,
     ActionIdentity,
     ActionProgress,
     ActionType,
+    AutoscalerUndo,
     DeploymentRef,
     DeploymentRollbackUndo,
     FlagUndo,
+    Planned,
     Refusal,
+    ReplicaUndo,
     TakenAction,
     UndoDescriptor,
     Undone,
@@ -151,6 +156,10 @@ A_ROLLBACK_THAT_SUSPENDED_SYNC = DeploymentRollbackUndo(
     rolled_back_to=DeploymentRef(id="1", revision="544cef36a8eaf45c5b030c3d5c21473d8176cef3"),
     was_reconciling_itself=True
 )
+
+# The same rollback of an application whose sync somebody had already stopped.
+A_ROLLBACK_THAT_FOUND_SYNC_OFF = A_ROLLBACK_THAT_SUSPENDED_SYNC.model_copy(
+    update={"was_reconciling_itself": False})
 
 # How a refuted change the walk never put back reached its record's last step:
 # completed while still owed back, the ordinary stop; or completed from made,
@@ -3654,7 +3663,8 @@ def test_an_action_the_cleanup_put_back_after_the_walk_never_did_is_said_to_be_p
     pytest.param(Undone.NOT_ESTABLISHED, A_ROLLBACK_THAT_SUSPENDED_SYNC.application,
                  id="not-established"),
     pytest.param(Undone.RESTORED, None, id="restored"),
-    pytest.param(Undone.LEFT_AS_FOUND, None, id="left-as-found")
+    pytest.param(Undone.LEFT_AS_FOUND, None, id="left-as-found"),
+    pytest.param(Undone.NO_UNDO_WAS_OWED, None, id="no-undo-was-owed")
 ])
 def test_a_refuted_action_s_sync_is_said_stopped_unless_its_put_back_resumed_it(
         undone: Undone | None, paused: str | None) -> None:
@@ -3708,6 +3718,152 @@ def test_a_put_back_not_established_names_a_stopped_sync_only_where_it_did_not_c
         ) \
         .then(
             the_answer_was([paused])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("progress", "left_behind_known"), [
+    pytest.param(ActionProgress.CLAIMED, False, id="claimed-and-never-answered"),
+    pytest.param(ActionProgress.UNKNOWN, False, id="nobody-could-say"),
+    pytest.param(ActionProgress.NOT_PERFORMED, False, id="refused-and-what-it-left-not-known")
+])
+def test_a_change_nobody_can_account_for_may_have_left_the_sync_off_that_its_plan_would_stop(
+        progress: ActionProgress, *, left_behind_known: bool) -> None:
+    # The suspension goes out before the change it is for, so a worker that
+    # died after claiming may have left sync off with nothing on the row to say
+    # so. Not said as left off, which nobody knows; not passed over, or nobody
+    # is sent to look while nothing merged reaches the service.
+    Scenario() \
+        .given(
+            an_incident := _an_incident_that_attempted(_an_action_planned(
+                ROLL_BACK_DEPLOYMENT, A_ROLLBACK_THAT_SUSPENDED_SYNC,
+                progress=progress, left_behind_known=left_behind_known))
+        ) \
+        .when(
+            lambda: [(action.paused_sync_of, action.may_have_paused_sync_of)
+                     for action in gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).actions]
+        ) \
+        .then(
+            the_answer_was([(None, A_ROLLBACK_THAT_SUSPENDED_SYNC.application)])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("action_type", "planned"), [
+    pytest.param(SCALE_OUT, ReplicaUndo(application="io-shop", was_replicas=3,
+                                        replicas_asked_for=6, was_reconciling_itself=True),
+                 id="scale-out"),
+    pytest.param(PIN_AUTOSCALER, AutoscalerUndo(application="io-shop", was_min_replicas=2,
+                                                min_replicas_asked_for=9,
+                                                was_reconciling_itself=True),
+                 id="autoscaler-pin"),
+    pytest.param(PIN_TO_ACCELERATOR, AcceleratorPinUndo(application="io-shop",
+                                                        was_pinned_to=None, pinned_to="h100",
+                                                        was_reconciling_itself=True),
+                 id="accelerator-pin")
+])
+def test_every_kind_that_stops_the_sync_may_have_left_it_off(
+        action_type: ActionType,
+        planned: ReplicaUndo | AutoscalerUndo | AcceleratorPinUndo) -> None:
+    Scenario() \
+        .given(
+            an_incident := _an_incident_that_attempted(_an_action_planned(action_type, planned))
+        ) \
+        .when(
+            lambda: [(action.paused_sync_of, action.may_have_paused_sync_of)
+                     for action in gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).actions]
+        ) \
+        .then(
+            the_answer_was([(None, planned.application)])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("progress", "left_behind_known"), [
+    pytest.param(ActionProgress.UNKNOWN, False, id="the-suspension-found-standing"),
+    pytest.param(ActionProgress.NOT_PERFORMED, False, id="a-refusal-that-said-what-it-left")
+])
+def test_a_sync_somebody_said_was_left_off_is_never_one_that_only_may_be(
+        progress: ActionProgress, *, left_behind_known: bool) -> None:
+    # What the row keeps as left behind is somebody's word that it is out
+    # there. Said as a maybe beside it, a reader is told two things of one sync.
+    Scenario() \
+        .given(
+            an_incident := _an_incident_that_attempted(_an_action_planned(
+                ROLL_BACK_DEPLOYMENT, A_ROLLBACK_THAT_SUSPENDED_SYNC,
+                left_behind=A_ROLLBACK_THAT_SUSPENDED_SYNC,
+                progress=progress, left_behind_known=left_behind_known))
+        ) \
+        .when(
+            lambda: [(action.paused_sync_of, action.may_have_paused_sync_of)
+                     for action in gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).actions]
+        ) \
+        .then(
+            the_answer_was([(A_ROLLBACK_THAT_SUSPENDED_SYNC.application, None)])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("a_change_that_left_sync_alone", [
+    pytest.param(lambda: _an_action_planned(ROLL_BACK_DEPLOYMENT, A_ROLLBACK_THAT_SUSPENDED_SYNC,
+                                            progress=ActionProgress.NOT_PERFORMED,
+                                            left_behind_known=True),
+                 id="known-to-have-left-nothing"),
+    pytest.param(lambda: _an_action_planned(ROLL_BACK_DEPLOYMENT, A_ROLLBACK_THAT_FOUND_SYNC_OFF),
+                 id="sync-off-before-argus-came"),
+    pytest.param(lambda: _an_action_planned(REVERT_FEATURE_FLAG,
+                                            FlagUndo(flag=SOME_FLAG, was_enabled=True)),
+                 id="a-flag-which-has-no-sync"),
+    pytest.param(lambda: _an_action_planned(ROLL_BACK_DEPLOYMENT, None),
+                 id="claimed-with-no-plan-so-nothing-was-sent")
+])
+def test_a_change_that_cannot_have_stopped_the_sync_sends_nobody_to_look(
+        a_change_that_left_sync_alone: Callable[[], _Attempt]) -> None:
+    Scenario() \
+        .given(
+            an_incident := _an_incident_that_attempted(a_change_that_left_sync_alone())
+        ) \
+        .when(
+            lambda: [(action.paused_sync_of, action.may_have_paused_sync_of)
+                     for action in gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).actions]
+        ) \
+        .then(
+            the_answer_was([(None, None)])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("undone", "reconciliation_put_back", "left_off", "may_be_off"), [
+    pytest.param(Undone.NO_UNDO_WAS_OWED, True, None, None, id="found-never-made"),
+    pytest.param(Undone.RESTORED, True, None, None, id="restored"),
+    pytest.param(Undone.LEFT_AS_FOUND, True, None, None, id="left-as-found"),
+    pytest.param(Undone.NOT_ESTABLISHED, True, None, None,
+                 id="not-established-with-the-sync-back"),
+    pytest.param(Undone.NOT_ESTABLISHED, False, A_ROLLBACK_THAT_SUSPENDED_SYNC.application, None,
+                 id="not-established-with-the-sync-still-off"),
+    pytest.param(Undone.LEFT_STANDING, False, A_ROLLBACK_THAT_SUSPENDED_SYNC.application, None,
+                 id="left-standing"),
+    pytest.param(Undone.NOT_ESTABLISHED, None, None, A_ROLLBACK_THAT_SUSPENDED_SYNC.application,
+                 id="nobody-could-say")
+])
+def test_a_sync_that_may_be_off_is_said_until_an_undo_answers_for_it(
+        undone: Undone, left_off: str | None, may_be_off: str | None,
+        *, reconciliation_put_back: bool | None) -> None:
+    # The put-back's word settles it either way: the sync came back and there is
+    # nothing to look for, or the suspension the plan made still stands and it is
+    # off. Only where nothing could be asked is it still nobody's to say.
+    Scenario() \
+        .given(
+            an_incident := _an_incident_that_attempted(_an_action_planned(
+                ROLL_BACK_DEPLOYMENT, A_ROLLBACK_THAT_SUSPENDED_SYNC,
+                undone=undone, reconciliation_put_back=reconciliation_put_back))
+        ) \
+        .when(
+            lambda: [(action.paused_sync_of, action.may_have_paused_sync_of)
+                     for action in gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).actions]
+        ) \
+        .then(
+            the_answer_was([(left_off, may_be_off)])
         )
 
 
@@ -3776,10 +3932,12 @@ def _an_action_for(candidate: Hypothesis,
                    undone: Undone | None = None,
                    reconciliation_put_back: bool | None = None,
                    performed_at: datetime | None = None,
-                   put_back_because: str | None = None) -> TakenAction:
+                   put_back_because: str | None = None,
+                   planned: UndoDescriptor | None = None) -> TakenAction:
     """The action taken for `candidate`, as its record is read - performed,
     unless a caller says how far it got, and with a way back where its kind
-    leaves one, which is how its claim records it."""
+    leaves one, which is how its claim records it. With no plan, unless a
+    caller says what its claim set out to do."""
     return TakenAction(id=new_id(),
                        incident_id=candidate.incident_id,
                        hypothesis_id=candidate.id,
@@ -3794,7 +3952,9 @@ def _an_action_for(candidate: Hypothesis,
                        undone=undone,
                        reconciliation_put_back=reconciliation_put_back,
                        performed_at=performed_at,
-                       put_back_because=put_back_because)
+                       put_back_because=put_back_because,
+                       planned=(Planned(descriptor=planned, since=taken_at)
+                                if planned is not None else None))
 
 
 def _the_refusal_s_line_says(sentence: str) -> Assertion[IncidentEvidence]:
@@ -3837,6 +3997,27 @@ def _an_action_taken(action_type: ActionType,
         left_behind_known=left_behind_known,
         undone=undone,
         reconciliation_put_back=reconciliation_put_back))
+
+
+def _an_action_planned(action_type: ActionType,
+                       planned: UndoDescriptor | None,
+                       *, left_behind: UndoDescriptor | None = None,
+                       progress: ActionProgress = ActionProgress.UNKNOWN,
+                       left_behind_known: bool = False,
+                       undone: Undone | None = None,
+                       reconciliation_put_back: bool | None = None) -> _Attempt:
+    """One action whose claim set out to make `planned`, on a candidate of its
+    own, with no verdict - one nobody can say was made and that keeps nothing
+    as left behind, unless a case says otherwise."""
+    candidate = _a_candidate()
+
+    return _Attempt(candidate, _an_action_for(
+        candidate, action_type, SOME_FLAG, None, left_behind,
+        progress=progress,
+        left_behind_known=left_behind_known,
+        undone=undone,
+        reconciliation_put_back=reconciliation_put_back,
+        planned=planned))
 
 
 def _a_pin_taken(application: str, card: str, *, announced: bool) -> _Attempt:

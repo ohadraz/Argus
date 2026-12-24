@@ -117,6 +117,10 @@ UNTIL_SYNC_IS_BACK_ON: Final = ("until then nothing merged reaches it, and turne
                                 "changed by hand")
 TURN_SYNC_BACK_ON: Final = (f"Turn automatic sync of {{application}} back on "
                             f"{SYNC_GOES_BACK_ON} - {UNTIL_SYNC_IS_BACK_ON}")
+# And where nobody can say whether it was turned off at all: looking comes first.
+SEE_WHETHER_SYNC_IS_OFF: Final = (f"See whether automatic sync of {{application}} is off - Argus "
+                                  f"may have turned it off, and nobody can say - and turn it back "
+                                  f"on {SYNC_GOES_BACK_ON}: {UNTIL_SYNC_IS_BACK_ON}")
 
 # How a line of a configuration file says it is a comment: YAML's, TOML's and
 # INI's `#`, INI's `;`, and the `//` of JSON with comments.
@@ -975,6 +979,24 @@ def inside_a_sentence(action: str) -> str:
     return action[:1].lower() + action[1:]
 
 
+def whose_sync_was_left_off(evidence: IncidentEvidence) -> list[str]:
+    """Each application whose automatic sync an action left off, once, in the
+    order they were first left so."""
+    return list(dict.fromkeys(action.paused_sync_of for action in evidence.actions
+                              if action.paused_sync_of is not None))
+
+
+def whose_sync_may_be_off(evidence: IncidentEvidence) -> list[str]:
+    """Each application whose automatic sync an action may have left off and
+    nobody can say, once - and none another action is known to have left off,
+    which is said as that."""
+    known = whose_sync_was_left_off(evidence)
+
+    return list(dict.fromkeys(action.may_have_paused_sync_of for action in evidence.actions
+                              if action.may_have_paused_sync_of is not None
+                              and action.may_have_paused_sync_of not in known))
+
+
 def record_action_items_of(evidence: IncidentEvidence,
                            back_to_normal_at: datetime | None) -> list[ActionItem]:
     """The action items the record implies, numbered from `AI-1`.
@@ -995,13 +1017,12 @@ def record_action_items_of(evidence: IncidentEvidence,
 
     Automatic sync an action left off is open too, once for each application:
     until somebody turns it back on, nothing merged reaches the service. After
-    the fix, because the fix is what should arrive when it is.
+    the fix, because the fix is what should arrive when it is. Where nobody can
+    say whether an action left it off, seeing whether it did is the item.
 
     Numbered here, before the model is asked, so the model's contributing
     factors can name these and its own proposals follow on.
     """
-    left_off = dict.fromkeys(action.paused_sync_of for action in evidence.actions
-                             if action.paused_sync_of is not None)
     the_fix_is = (ActionItemType.PREVENT if back_to_normal_at is not None
                   else ActionItemType.MITIGATE)
     unproposed = the_unproposed_fix_item(evidence)
@@ -1015,7 +1036,10 @@ def record_action_items_of(evidence: IncidentEvidence,
           if evidence.fix_needs_code_outside else []),
         *([_an_item(the_fix_is, unproposed)] if unproposed is not None else []),
         *(_an_item(ActionItemType.MITIGATE, TURN_SYNC_BACK_ON.format(application=application))
-          for application in left_off),
+          for application in whose_sync_was_left_off(evidence)),
+        *(_an_item(ActionItemType.MITIGATE,
+                   SEE_WHETHER_SYNC_IS_OFF.format(application=application))
+          for application in whose_sync_may_be_off(evidence)),
         *([_an_item(ActionItemType.MITIGATE, the_owner_item(evidence.whose_service_failed))]
           if evidence.whose_service_failed is not None else []),
         *([_an_item(ActionItemType.MITIGATE, evidence.recommended_action)]

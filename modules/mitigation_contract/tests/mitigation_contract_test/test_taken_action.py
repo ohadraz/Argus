@@ -33,6 +33,7 @@ from mitigation_contract import (
     UndoDescriptor,
     UnreadVerdict,
     Verdict,
+    nobody_can_account_for,
 )
 from pydantic import ValidationError
 
@@ -280,6 +281,57 @@ def test_a_row_says_whether_its_change_was_made_as_its_progress_does(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("made", "left_behind_known", "unaccounted"), [
+    pytest.param(None, False, True, id="not-known-whether-made"),
+    pytest.param(None, True, True, id="not-known-whether-made-whatever-was-left"),
+    pytest.param(False, False, True, id="not-made-and-what-it-left-not-known"),
+    pytest.param(False, True, False, id="not-made-and-what-it-left-known"),
+    pytest.param(True, False, False, id="made"),
+    pytest.param(True, True, False, id="made-and-what-it-left-known")
+])
+def test_a_change_nobody_can_say_was_made_or_what_it_left_is_one_nobody_can_account_for(
+        *, made: bool | None, left_behind_known: bool, unaccounted: bool) -> None:
+    # The estate is where the answer is, for these and for no others. One known
+    # not to have been made can still have left something on the way - the
+    # platform's own reconciliation suspended for it - so not knowing what it
+    # left is not knowing what became of it.
+    Scenario() \
+        .given(
+            made, left_behind_known
+        ) \
+        .when(
+            lambda: nobody_can_account_for(made=made, left_behind_known=left_behind_known)
+        ) \
+        .then(
+            _whether_nobody_can_account_for_it_is(expected=unaccounted)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("left_behind_known", [True, False], ids=["left-known", "left-not-known"])
+@pytest.mark.parametrize("progress", list(ActionProgress))
+def test_a_row_says_whether_nobody_can_account_for_its_change_by_how_far_it_got(
+        progress: ActionProgress, *, left_behind_known: bool) -> None:
+    # Over every step there is, so the row and a reader holding only the two
+    # facts never answer differently.
+    a_row = {**_a_row_whose_outcome_is(None), "progress": progress.value,
+             "left_behind_known": left_behind_known}
+
+    Scenario() \
+        .given(
+            a_row
+        ) \
+        .when(
+            lambda: TakenAction(**a_row).nobody_can_account_for_it()
+        ) \
+        .then(
+            _whether_nobody_can_account_for_it_is(
+                expected=nobody_can_account_for(made=progress.its_change_was_made(),
+                                                left_behind_known=left_behind_known))
+        )
+
+
+@pytest.mark.unit
 def test_a_row_owing_its_put_back_reads_back_what_the_watch_found_and_when_it_was_made() -> None:
     # The two facts a resumed walk goes on from: why the change is owed back,
     # said as the watch said it, and when it was made, on the walk's own
@@ -326,6 +378,19 @@ def _whether_it_was_made_is(*, expected: bool | None) -> Assertion[bool | None]:
         if made is not expected:
             raise AssertionError(
                 f"Expected whether the change was made to be [{expected}], got [{made}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _whether_nobody_can_account_for_it_is(*, expected: bool) -> Assertion[bool]:
+    def assertion(unaccounted: object) -> bool:
+        if unaccounted is not expected:
+            raise AssertionError(
+                f"Expected whether nobody can account for the change to be [{expected}], "
+                f"got [{unaccounted}]."
             )
 
         return True

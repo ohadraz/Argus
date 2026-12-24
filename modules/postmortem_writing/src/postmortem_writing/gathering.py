@@ -71,6 +71,7 @@ from mitigation_contract import (
     FlagUndo,
     ReplicaUndo,
     TakenAction,
+    UndoDescriptor,
     Undone,
     Verdict,
     the_identity_recorded,
@@ -121,6 +122,10 @@ _RESOLVED: Final = str(IncidentStatus.RESOLVED).upper()
 # What a person can mean that bears on the incident whatever else came of it:
 # it ends, or they take it over.
 _AN_ENDING: Final = (Meaning.RESOLVE, Meaning.WITHDRAW)
+# What an undo says where nothing of Argus's stands after it: put back, somebody
+# else's since, or found never to have been there.
+_NOTHING_OF_ARGUS_S_STANDS: Final = (Undone.RESTORED, Undone.LEFT_AS_FOUND,
+                                     Undone.NO_UNDO_WAS_OWED)
 
 
 def gather_evidence(incident_id: str,
@@ -692,6 +697,7 @@ def _what_was_done(actions: list[TakenAction],
                      verdict=taken_action.outcome,
                      standing=what_became_of(taken_action),
                      paused_sync_of=_whose_sync_it_left_stopped(taken_action),
+                     may_have_paused_sync_of=_whose_sync_it_may_have_left_stopped(taken_action),
                      line=where.get(taken_action.hypothesis_id or ""),
                      progress=taken_action.progress,
                      left_behind_known=_whether_what_it_left_is_known(taken_action),
@@ -782,30 +788,68 @@ def _whose_sync_it_left_stopped(taken_action: TakenAction) -> str | None:
     found it.
 
     A change put back puts reconciliation back with it, and so does one left as
-    found - somebody else's since, with nothing of Argus's standing - and an
-    application nobody had reconciling was not stopped by Argus: none of them
-    owes anybody anything. Read off what putting it back did, never off the
-    verdict: a refuted change whose put-back never ran - the incident was ended
-    first - still has reconciliation stopped, and so does one left standing or
-    whose put-back could not be established - unless what put it back said the
+    found - somebody else's since, with nothing of Argus's standing - one that
+    owed no undo has nothing of Argus's standing either, and an application
+    nobody had reconciling was not stopped by Argus: none of them owes anybody
+    anything. Read off what putting it back did, never off the verdict: a
+    refuted change whose put-back never ran - the incident was ended first -
+    still has reconciliation stopped, and so does one left standing or whose
+    put-back could not be established - unless what put it back said the
     reconciliation came back: a put-back not established is either half
     failing, and where the change's own half failed with its reconciliation
     resumed, nothing of Argus's stops it. Where nobody said, it is read as
     stopped, the reading that sends somebody to look.
+
+    Whose it is comes from what the row keeps as left behind - and from its
+    plan, where it keeps nothing and what put it back said the reconciliation
+    did not come back: that is its word that the suspension the plan made still
+    stands.
     """
     if (not taken_action.has_a_way_back
-            or taken_action.undone in (Undone.RESTORED, Undone.LEFT_AS_FOUND)
+            or taken_action.undone in _NOTHING_OF_ARGUS_S_STANDS
             or taken_action.reconciliation_put_back is True):
         return None
 
-    match taken_action.undo_descriptor:
+    if (taken_action.undo_descriptor is None and taken_action.planned is not None
+            and taken_action.reconciliation_put_back is False):
+        return _whose_sync_is_stopped_for(taken_action.planned.descriptor)
+
+    return _whose_sync_is_stopped_for(taken_action.undo_descriptor)
+
+
+def _whose_sync_it_may_have_left_stopped(taken_action: TakenAction) -> str | None:
+    """The application whose reconciliation the action may have stopped, where
+    nobody can say: its change is one nobody can account for, its plan would
+    have stopped it, and nothing that put it back has said whether the
+    reconciliation is on. Said either way, it is known: come back, or
+    `_whose_sync_it_left_stopped`'s.
+
+    Read off the plan, and only where the row keeps nothing as left behind. A
+    descriptor kept is somebody's word that it is out there, which is
+    `_whose_sync_it_left_stopped`'s to say; the plan alone is what Argus set out
+    to do, and says neither that it did nor that it did not.
+    """
+    if (taken_action.planned is None
+            or taken_action.undo_descriptor is not None
+            or not taken_action.nobody_can_account_for_it()
+            or taken_action.undone in _NOTHING_OF_ARGUS_S_STANDS
+            or taken_action.reconciliation_put_back is not None):
+        return None
+
+    return _whose_sync_is_stopped_for(taken_action.planned.descriptor)
+
+
+def _whose_sync_is_stopped_for(change: UndoDescriptor | None) -> str | None:
+    """The application whose reconciliation making `change` stops - `None` for
+    one nobody had reconciling, and for a flag, which has none."""
+    match change:
         case (DeploymentRollbackUndo() | ReplicaUndo() | AutoscalerUndo()
-              | AcceleratorPinUndo()) as undo:
-            return undo.application if undo.was_reconciling_itself else None
+              | AcceleratorPinUndo()):
+            return change.application if change.was_reconciling_itself else None
         case FlagUndo() | None:
             return None
         case _:
-            assert_never(taken_action.undo_descriptor)
+            assert_never(change)
 
 
 def _what_it_did(taken_action: TakenAction, said: Mapping[str, ActionTaken]) -> str:

@@ -128,6 +128,7 @@ from mitigation_contract.taken_action import (
     SubjectOpen,
     TakenAction,
     UnreadableAction,
+    nobody_can_account_for,
 )
 from mitigation_contract.undo_descriptor import (
     AcceleratorPinUndo,
@@ -234,6 +235,7 @@ __all__ = [
     "an_unreachable_platform",
     "changes_something_persistent",
     "leaves_something_to_put_back",
+    "nobody_can_account_for",
     "parse_undo_descriptor",
     "the_actions_through",
     "the_identity_of",

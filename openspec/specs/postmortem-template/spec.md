@@ -184,7 +184,9 @@ by Argus); the proposed fix (open, tracked by its pull request); writing again a
 fix that was written and not kept (open); opening as a pull request a fix
 written and proposed nowhere, from the branch it is on, or writing it again
 where it is on none (open); turning automatic sync back on, once for each
-application an action left it off for (mitigate, open); asking whoever runs a
+application an action left it off for (mitigate, open); seeing whether automatic
+sync is off, once for each application an action may have left it off for and
+nobody can say, and none is known to have (mitigate, open); asking whoever runs a
 failed third-party service to restore it (mitigate, open); the action Argus
 recommended and did not take (mitigate, open) - then the model's proposals,
 then, where the model was asked for them, the item that stops the harm and the

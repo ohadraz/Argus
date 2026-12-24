@@ -1069,6 +1069,80 @@ def test_a_summary_said_off_the_page_leaves_out_the_item_sync_left_off_leads_to(
 
 
 @pytest.mark.unit
+def test_automatic_sync_that_may_be_off_is_said_as_nobody_s_to_say_with_the_item_to_look() -> None:
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                actions=[an_action(SOME_ACTION, may_have_paused_sync_of="io-shop")])
+        ) \
+        .when(
+            lambda: the_executive_summary(evidence, a_measured_incident(), SOME_CAUSE, "")
+        ) \
+        .then(all_of(
+            _says("Argus may have left automatic sync of io-shop off, and nobody can say: "
+                  "somebody has to look, and turn it back on once its repository says what "
+                  "should run (AI-1)."),
+            _does_not_say("Argus left automatic sync")
+        ))
+
+
+@pytest.mark.unit
+def test_a_summary_said_off_the_page_still_says_somebody_has_to_look_whether_sync_is_off() -> None:
+    # In a channel there is no row for "(AI-1)" to lead to, so what is asked for,
+    # and when sync goes back on, have to be in the sentence itself.
+    Scenario() \
+        .given(
+            summary := the_executive_summary(
+                an_evidence_bundle(
+                    actions=[an_action(SOME_ACTION, may_have_paused_sync_of="io-shop")]),
+                a_measured_incident(), SOME_CAUSE, "")
+        ) \
+        .when(
+            lambda: said_off_the_page(summary)
+        ) \
+        .then(all_of(
+            _says("Argus may have left automatic sync of io-shop off, and nobody can say: "
+                  "somebody has to look, and turn it back on once its repository says what "
+                  "should run."),
+            _does_not_say("(AI-")
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("what_became_of_the_fix", "said"), [
+    pytest.param({"fix_needs_code_outside": True},
+                 "Code-Fix kept none of the fix it wrote, which helps only once code outside "
+                 "the repository changes as well: writing it again is left to a person.",
+                 id="not-kept"),
+    pytest.param({"fix_unproposed": True, "fix_branch_written": "argus/fix-abc"},
+                 "Code-Fix could not propose the fix it wrote: opening its pull request from "
+                 "argus/fix-abc is left to a person.",
+                 id="left-on-a-branch"),
+    pytest.param({"fix_unproposed": True, "fix_branch_written": None},
+                 "Code-Fix could not put the fix it wrote on a branch: writing it again is left "
+                 "to a person.",
+                 id="on-no-branch")
+])
+def test_a_fix_left_to_do_is_said_off_the_page_as_left_to_a_person_not_as_an_item(
+        what_became_of_the_fix: dict[str, bool | str | None], said: str) -> None:
+    # On the page "is AI-1" leads to the item's row. In a channel there is no
+    # such row, and a sentence ending on its label asks nobody for anything.
+    Scenario() \
+        .given(
+            summary := the_executive_summary(
+                an_evidence_bundle(actions=[]).model_copy(update=what_became_of_the_fix),
+                a_measured_incident(), SOME_CAUSE, "")
+        ) \
+        .when(
+            lambda: said_off_the_page(summary)
+        ) \
+        .then(all_of(
+            _says(said),
+            _does_not_say("AI-")
+        ))
+
+
+@pytest.mark.unit
 def test_an_incident_argus_escalated_is_said_to_have_been_handed_to_a_person() -> None:
     # Saying only what Argus did, the summary of an incident it ran out of
     # moves on reads as one it closed.

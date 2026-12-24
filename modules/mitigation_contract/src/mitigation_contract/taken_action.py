@@ -68,6 +68,20 @@ class ActionProgress(StrEnum):
                 assert_never(self)
 
 
+def nobody_can_account_for(*, made: bool | None, left_behind_known: bool) -> bool:
+    """Whether nobody can say what became of an action's change: whether it was
+    `made` is not known, or it was not made and what its attempt left on the
+    way is not known.
+
+    A change made is accounted for whatever came of it after, and so is one not
+    made that is known to have left what its row says, nothing included.
+
+    A function beside the row's own method, for a reader of a row it could not
+    read whole, which holds these two facts and no `TakenAction`.
+    """
+    return made is None or (made is False and not left_behind_known)
+
+
 class Claimed(BaseModel):
     """The claim was written: the action is this attempt's, under `action_id`,
     the id every write it makes is marked with."""
@@ -156,6 +170,12 @@ class TakenAction(BaseModel):
     def its_change_was_made(self) -> bool | None:
         """Whether this row's change was made, as its progress says."""
         return self.progress.its_change_was_made()
+
+    def nobody_can_account_for_it(self) -> bool:
+        """Whether nobody can say what became of this row's change
+        (`nobody_can_account_for`)."""
+        return nobody_can_account_for(made=self.its_change_was_made(),
+                                      left_behind_known=self.left_behind_known)
 
     @model_validator(mode="before")
     @classmethod
