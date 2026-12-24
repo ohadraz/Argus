@@ -261,9 +261,8 @@ def _the_double_naming_somebody() -> str | None:
 
 
 def _the_platform_at(token: str, base_url: str) -> Slack:
-    return Slack(as_handed(SlackSettings)(slack_bot_token=token, slack_base_url=base_url,
-                                          slack_signing_secret=""),
-                 client_of=WebClient, clock=lambda: datetime.now(UTC))
+    return Slack(as_handed(SlackSettings)(slack_bot_token=token, slack_base_url=base_url),
+                 signing_secret="", client_of=WebClient, clock=lambda: datetime.now(UTC))
 
 
 def _who_the_bot_is() -> str:

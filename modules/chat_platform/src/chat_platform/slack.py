@@ -62,13 +62,13 @@ type Clock = Callable[[], datetime]
 
 
 class SlackSettings(AdapterSettings):
-    """What it takes to talk to Slack, in both directions, and where to.
+    """What it takes to ask Slack anything and to post in it, and where to.
 
     An empty token is a deployment with no workspace, and builds no platform.
-    An empty signing secret is a workspace whose deliveries are all refused.
-    The channels and the synopsis's readers are Slack's ids, so they are Slack's
-    settings too, read by the relay's root and handed to the Communicator as
-    the places it posts.
+    The secret Slack signs its deliveries with is not here: only the process
+    they reach may hold it (`SlackDeliverySettings`). The channels and the
+    synopsis's readers are Slack's ids, so they are Slack's settings too, read
+    by the relay's root and handed to the Communicator as the places it posts.
     """
 
     # The bot the Communicator posts as. Empty by default, and empty means it
@@ -81,12 +81,6 @@ class SlackSettings(AdapterSettings):
     # double is the only thing that selects it, so the real adapter, the real
     # client and the real argument encoding still run in every suite.
     slack_base_url: str = Field(default="")
-
-    # What a delivery from Slack - a person writing in an incident's thread, a
-    # button pressed - must be signed with to be believed. Empty refuses every
-    # delivery rather than trusting one: what a delivery can say ends an
-    # incident, and a secret nobody set is one anybody can sign under.
-    slack_signing_secret: str = Field(default="")
 
     # Where an incident is reported and where its postmortem is delivered. Two
     # channels rather than one: an incident's traffic is for whoever is on, and
@@ -118,12 +112,38 @@ class SlackSettings(AdapterSettings):
     slack_relay_poll_seconds: float = Field(default=2.0, gt=0.0)
 
 
+class SlackDeliverySettings(SlackSettings):
+    """What only the process receiving Slack's deliveries may know beside the
+    token: the secret they are signed with.
+
+    A class of its own because the relay posts and the Intent Reader asks who
+    somebody is, and neither is ever delivered anything: a process that cannot
+    be told anything has no use for the secret that proves who is telling. The
+    web process's root reads this one.
+    """
+
+    # What a delivery from Slack - a person writing in an incident's thread, a
+    # button pressed - must be signed with to be believed. Empty refuses every
+    # delivery rather than trusting one: what a delivery can say ends an
+    # incident, and a secret nobody set is one anybody can sign under.
+    slack_signing_secret: str = Field(default="")
+
+
 class Slack:
     """The chat platform, as Slack answers it - what Argus reads from it and
-    what Argus says in it."""
+    what Argus says in it.
 
-    def __init__(self, settings: SlackSettings, client_of: ClientOf, clock: Clock) -> None:
-        self._secret = settings.slack_signing_secret
+    The signing secret is given separately from the token because most of the
+    processes that ask Slack or post in it are never delivered to, and hold no
+    secret to give: an empty one refuses every delivery.
+    """
+
+    def __init__(self,
+                 settings: SlackSettings,
+                 signing_secret: str,
+                 client_of: ClientOf,
+                 clock: Clock) -> None:
+        self._secret = signing_secret
         self._clock = clock
         # The SDK wants no trailing slash and appends `/api/...` itself, so a
         # base URL given with one is trimmed rather than refused: it is the same
@@ -191,6 +211,7 @@ def _the_button_for(offer: Offer, said: str) -> list[dict[str, Any]]:
 
 
 def slack_from(settings: SlackSettings,
+               signing_secret: str,
                client_of: ClientOf = WebClient,
                clock: Clock = utc_now) -> Slack | None:
     """Slack as the chat platform, or `None` where the deployment has none.
@@ -202,4 +223,4 @@ def slack_from(settings: SlackSettings,
     if not settings.slack_bot_token:
         return None
 
-    return Slack(settings, client_of, clock)
+    return Slack(settings, signing_secret, client_of, clock)

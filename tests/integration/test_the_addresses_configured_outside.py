@@ -41,7 +41,7 @@ from alert_source.grafana import (
 from apps.web import the_app_for
 from argus_testkit import Assertion, Scenario, as_handed
 from chat_platform import slack_deliveries as slack
-from chat_platform.slack import SlackSettings
+from chat_platform.slack import SlackDeliverySettings
 from code_host.github import GitHubRepositorySettings
 from core import utc_now
 from fastapi.testclient import TestClient
@@ -71,8 +71,8 @@ app = the_app_for(
     pushes=as_handed(GitHubPushSettings)(github_webhook_secret=GITHUBS_SECRET),
     oncall=as_handed(PagerDutyDeliverySettings)(pagerduty_api_key=DONT_CARE_KEY,
                                                 pagerduty_webhook_secret=PAGERDUTYS_SECRET),
-    chat=as_handed(SlackSettings)(slack_bot_token=DONT_CARE_TOKEN,
-                                  slack_signing_secret=SLACKS_SECRET)
+    chat=as_handed(SlackDeliverySettings)(slack_bot_token=DONT_CARE_TOKEN,
+                                          slack_signing_secret=SLACKS_SECRET)
 )
 
 

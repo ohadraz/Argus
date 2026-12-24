@@ -237,9 +237,8 @@ def _slack_nothing_reaches() -> Slack:
 
 def _slack_with(base_url: str, client_of: Callable[..., WebClient]) -> Slack:
     return Slack(
-        as_handed(SlackSettings)(slack_bot_token="xoxb-dont-care",
-                                 slack_base_url=base_url,
-                                 slack_signing_secret=""),
+        as_handed(SlackSettings)(slack_bot_token="xoxb-dont-care", slack_base_url=base_url),
+        signing_secret="",
         client_of=client_of,
         clock=utc_now
     )

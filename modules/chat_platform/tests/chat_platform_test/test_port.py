@@ -144,9 +144,9 @@ def _slack(state: ChatState,
     return _Platform(
         Slack(as_handed(SlackSettings)(
                   slack_bot_token="xoxb-dont-care",
-                  slack_base_url=A_PORT_NOTHING_LISTENS_ON if unreachable else slack,
-                  slack_signing_secret=secret
+                  slack_base_url=A_PORT_NOTHING_LISTENS_ON if unreachable else slack
               ),
+              signing_secret=secret,
               client_of=a_client_that_gives_up_at_once if unreachable else WebClient,
               clock=lambda: NOW),
         as_slack_sends,

@@ -27,7 +27,7 @@ from target_repository import RepositorySettings
 from telemetry import start_telemetry
 from web_app import WatchedRepository, an_app
 
-from apps.adapters.chat import HEARD_AT, ChatSettings, the_chat_platform_read
+from apps.adapters.chat import HEARD_AT, ChatDeliverySettings, the_chat_platform_heard
 from apps.adapters.code_host import CodeHostRepositorySettings, the_repository_named_in
 from apps.adapters.oncall import OnCallDeliverySettings, the_oncall_platform_heard
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
@@ -55,7 +55,7 @@ def the_app_for(target: RepositorySettings,
                 repository: CodeHostRepositorySettings,
                 pushes: GitHubPushSettings,
                 oncall: OnCallDeliverySettings,
-                chat: ChatSettings) -> FastAPI:
+                chat: ChatDeliverySettings) -> FastAPI:
     """The application, hearing from what this deployment is configured for.
 
     Each sender and platform is built here and nowhere else in this process,
@@ -67,7 +67,7 @@ def the_app_for(target: RepositorySettings,
     on-call platform that one is `None`. Building any of them reaches nothing:
     each asks its vendor only when a delivery arrives.
     """
-    chat_platform = the_chat_platform_read(chat)
+    chat_platform = the_chat_platform_heard(chat)
 
     return an_app(
         database=database,
@@ -107,7 +107,7 @@ def main(argv: list[str] | None = None) -> None:
                           repository=CodeHostRepositorySettings(),
                           pushes=GitHubPushSettings(),
                           oncall=OnCallDeliverySettings(),
-                          chat=ChatSettings())
+                          chat=ChatDeliverySettings())
         uvicorn.run(app, host=listening.host, port=listening.port, log_config=None)
 
 

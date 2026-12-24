@@ -25,7 +25,7 @@ from urllib.parse import urlencode
 import httpx2
 import psycopg
 from argus_testkit import Assertion
-from chat_platform.slack import SlackSettings
+from chat_platform.slack import SlackDeliverySettings, SlackSettings
 from chat_platform.slack_deliveries import (
     ACTION_ID,
     ACTIONS,
@@ -264,7 +264,7 @@ def _deliver(body: bytes, content_type: str, path: str) -> httpx2.Response:
     the stack's own now."""
     timestamp = str(int(utc_now().timestamp()))
     signed = f"{SIGNATURE_VERSION}:{timestamp}:".encode() + body
-    secret = SlackSettings().slack_signing_secret.encode()
+    secret = SlackDeliverySettings().slack_signing_secret.encode()
     signature = f"{SIGNATURE_VERSION}=" + hmac.new(secret, signed, hashlib.sha256).hexdigest()
 
     return httpx2.post(

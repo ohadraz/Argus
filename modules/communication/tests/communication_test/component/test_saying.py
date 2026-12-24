@@ -2010,9 +2010,8 @@ def _slack_at(base_url: str) -> Slack:
     signing secret because nothing here reads a delivery.
     """
     return Slack(
-        as_handed(SlackSettings)(slack_bot_token=DONT_CARE_TOKEN,
-                                 slack_base_url=base_url,
-                                 slack_signing_secret=DONT_CARE_SIGNING_SECRET),
+        as_handed(SlackSettings)(slack_bot_token=DONT_CARE_TOKEN, slack_base_url=base_url),
+        signing_secret=DONT_CARE_SIGNING_SECRET,
         client_of=WebClient,
         clock=utc_now
     )

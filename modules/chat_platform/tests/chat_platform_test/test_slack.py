@@ -35,6 +35,7 @@ from argus_testkit import (
     attempting,
     nothing_was_collected,
     one_record_was_logged,
+    the_answer_was,
     the_error_mentioned,
 )
 from chat_platform.platform import Handshake
@@ -44,6 +45,7 @@ from chat_platform.slack import (
     REAL_NAME,
     USER,
     Slack,
+    SlackDeliverySettings,
     SlackSettings,
     slack_from,
 )
@@ -75,6 +77,7 @@ def test_without_a_bot_token_there_is_no_platform() -> None:
 
     Scenario() \
         .when(lambda: slack_from(_settings_with(bot_token=""),
+                                 signing_secret="dont care",
                                  client_of=a_factory_that_must_not_be_called(
                                      a_client_was_asked_for))) \
         .then(all_of(_it_answers(None), nothing_was_collected(a_client_was_asked_for)))
@@ -86,7 +89,8 @@ def test_a_report_through_slack_is_said_to_come_from_slack() -> None:
     # is told Argus posted in and a person's resolution came from, so its bytes
     # are the claim.
     Scenario() \
-        .when(lambda: slack_from(_settings_with(bot_token="dont care"))) \
+        .when(lambda: slack_from(_settings_with(bot_token="dont care"),
+                                 signing_secret="dont care")) \
         .then(_its_name_is(THE_CHAT_PLATFORM))
 
 
@@ -161,7 +165,8 @@ def _a_platform(signing_secret: str = "dont care",
                 clock: Any = lambda: SOME_MOMENT,
                 client_of: Any = None) -> Slack:
     dont_care_workspace = _a_workspace_answering({USER: {}})
-    platform = slack_from(_settings_with(bot_token="dont care", signing_secret=signing_secret),
+    platform = slack_from(_settings_with(bot_token="dont care"),
+                          signing_secret=signing_secret,
                           client_of=client_of or dont_care_workspace,
                           clock=clock)
 
@@ -171,14 +176,13 @@ def _a_platform(signing_secret: str = "dont care",
     return platform
 
 
-def _settings_with(bot_token: str, signing_secret: str = "dont care") -> SlackSettings:
+def _settings_with(bot_token: str) -> SlackSettings:
     """The settings this adapter runs under. The client is injected, so no
     address is ever dialled."""
     dont_care_base_url = ""
 
     return as_handed(SlackSettings)(slack_bot_token=bot_token,
-                                    slack_base_url=dont_care_base_url,
-                                    slack_signing_secret=signing_secret)
+                                    slack_base_url=dont_care_base_url)
 
 
 def _signed_by(secret: str, at: datetime, body: bytes) -> dict[str, str]:
@@ -252,17 +256,31 @@ def _its_name_is(expected: str) -> Assertion[Slack | None]:
 def test_a_fresh_checkout_believes_no_delivery_from_slack() -> None:
     # What a delivery can say ends an incident, so a secret nobody set is not
     # one to verify against - it is one anybody can sign under. Read off the
-    # declared defaults rather than off a `SlackSettings()`, which would read
-    # the developer's own `.env`, which may well hold a real one.
+    # declared defaults rather than off a `SlackDeliverySettings()`, which
+    # would read the developer's own `.env`, which may well hold a real one.
     Scenario() \
         .given(
-            the_declared_defaults := SlackSettings.model_construct()
+            the_declared_defaults := SlackDeliverySettings.model_construct()
         ) \
         .when(
             lambda: the_declared_defaults
         ) \
         .then(
             _it_kept("slack_signing_secret", "")
+        )
+
+
+@pytest.mark.unit
+def test_the_signing_secret_is_all_that_hearing_from_slack_adds_to_the_settings() -> None:
+    # Most of the processes that reach Slack are never delivered anything, and
+    # settings with nowhere to put the secret are how none of them reads it on
+    # the day somebody puts it in every process's environment.
+    Scenario() \
+        .when(
+            lambda: set(SlackDeliverySettings.model_fields) - set(SlackSettings.model_fields)
+        ) \
+        .then(
+            the_answer_was({"slack_signing_secret"})
         )
 
 

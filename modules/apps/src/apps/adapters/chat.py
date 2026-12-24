@@ -1,8 +1,9 @@
 """The chat platform: what the web process hears, whom the Intent Reader asks
 about people, and what the relay posts to.
 
-A function per side, each typed as that side of the port, so a process holds the
-side it uses and no root can lean on what this vendor alone offers.
+A function per process, each typed as the side of the port it uses, so no root can
+lean on what this vendor alone offers. The secret that deliveries are signed with is
+handed over by the web process's alone, since no other is ever delivered anything.
 """
 
 from __future__ import annotations
@@ -11,13 +12,16 @@ from dataclasses import dataclass
 from typing import Final
 
 from chat_platform import ChatPlatformReads, ChatPlatformWrites
+from chat_platform.slack import SlackDeliverySettings as ChatDeliverySettings
 from chat_platform.slack import SlackSettings as ChatSettings
 from chat_platform.slack import slack_from
 
 __all__ = [
     "HEARD_AT",
+    "ChatDeliverySettings",
     "ChatSettings",
     "WhereArgusPosts",
+    "the_chat_platform_heard",
     "the_chat_platform_posted_to",
     "the_chat_platform_read",
     "where_argus_posts"
@@ -32,15 +36,25 @@ HEARD_AT: Final = "slack"
 
 
 def the_chat_platform_read(settings: ChatSettings) -> ChatPlatformReads | None:
-    """The chat platform, for a process that hears it or asks it who somebody is.
-    `None` where the deployment has none."""
-    return slack_from(settings)
+    """The chat platform, for a process that asks it who somebody is and never hears
+    from it. `None` where the deployment has none.
+
+    Such a process holds no secret, and an empty one refuses every delivery - none
+    of which ever reaches it to be refused.
+    """
+    return slack_from(settings, signing_secret="")
+
+
+def the_chat_platform_heard(settings: ChatDeliverySettings) -> ChatPlatformReads | None:
+    """The chat platform, for the process its deliveries reach, believing those
+    signed with the secret `settings` hold. `None` where the deployment has none."""
+    return slack_from(settings, signing_secret=settings.slack_signing_secret)
 
 
 def the_chat_platform_posted_to(settings: ChatSettings) -> ChatPlatformWrites | None:
-    """The chat platform, for the process that says things in it. `None` where the
-    deployment has none."""
-    return slack_from(settings)
+    """The chat platform, for the process that says things in it and never hears from
+    it, so it holds no secret either. `None` where the deployment has none."""
+    return slack_from(settings, signing_secret="")
 
 
 @dataclass(frozen=True)
