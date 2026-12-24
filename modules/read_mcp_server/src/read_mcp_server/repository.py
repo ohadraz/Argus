@@ -28,7 +28,7 @@ from typing import Final
 
 from code_host import CodeHostReads
 from fix_contract import CodeOutsideThePatch
-from target_repository import RepositorySettings, belongs_to_the_service
+from target_repository import RepositorySettings, SuiteNaming, belongs_to_the_service
 
 from read_mcp_server.outside_the_patch import code_outside_the_patch
 
@@ -118,7 +118,8 @@ def read_code_outside_the_patch(
     settings: RepositorySettings,
     *,
     code: CodeHostReads,
-    analyse: Callable[[dict[str, str], dict[str, str]], CodeOutsideThePatch] = (
+    suite_naming: SuiteNaming,
+    analyse: Callable[[dict[str, str], dict[str, str], SuiteNaming], CodeOutsideThePatch] = (
         code_outside_the_patch
     )
 ) -> CodeOutsideThePatch:
@@ -138,7 +139,8 @@ def read_code_outside_the_patch(
     return analyse(
         {path: source for path, source in held.items()
          if _is_the_service_s_own(path, settings)},
-        patch
+        patch,
+        suite_naming
     )
 
 

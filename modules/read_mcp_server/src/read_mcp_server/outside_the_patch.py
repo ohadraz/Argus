@@ -28,8 +28,8 @@ import re
 from collections.abc import Iterator, Mapping
 from typing import Final, NamedTuple
 
-from core import is_a_test_file
 from fix_contract import CodeOutsideThePatch, CodeUse
+from target_repository import SuiteNaming
 
 PYTHON_SUFFIX: Final = ".py"
 
@@ -64,17 +64,19 @@ class _Changes(NamedTuple):
 
 
 def code_outside_the_patch(source: Mapping[str, str],
-                           patch: Mapping[str, str]) -> CodeOutsideThePatch:
+                           patch: Mapping[str, str],
+                           suite_naming: SuiteNaming) -> CodeOutsideThePatch:
     """Every use, in the files `patch` does not touch, of what it changes in
     the files of `source` it replaces - and every function and class those
-    untouched files define, with each file defining it."""
+    untouched files define, with each file defining it. `suite_naming` says which
+    of the patch's files are tests, whose keywords write no field."""
     outside = {path: (text, tree) for path, text in sorted(source.items())
                if path not in patch and (tree := _parsed(path, text)) is not None}
     classes = {node.name
                for tree in [*(tree for _, tree in outside.values()),
                             *filter(None, (_parsed(path, text) for path, text in patch.items()))]
                for node in ast.walk(tree) if isinstance(node, ast.ClassDef)}
-    changes = _what_it_changes(source, patch, classes)
+    changes = _what_it_changes(source, patch, classes, suite_naming)
 
     uses = [use for path, (text, tree) in outside.items()
             for use in _uses_in(path, text, tree, changes)]
@@ -91,7 +93,8 @@ def code_outside_the_patch(source: Mapping[str, str],
 
 def _what_it_changes(source: Mapping[str, str],
                      patch: Mapping[str, str],
-                     classes: set[str]) -> _Changes:
+                     classes: set[str],
+                     suite_naming: SuiteNaming) -> _Changes:
     """The fields the patch's changed functions now write differently, and the
     functions and methods whose definitions it changes."""
     changes = _Changes(fields=set(), functions={}, methods=set())
@@ -124,7 +127,7 @@ def _what_it_changes(source: Mapping[str, str],
                 # changes is no more a writer of the service's fields than one
                 # it adds: read as fields, its keywords listed every read of the
                 # same names across the service.
-                if is_a_test_file(path):
+                if suite_naming.is_a_test_file(path):
                     continue
 
                 wrote = _fields_written_by(was, _module_functions(before), classes)

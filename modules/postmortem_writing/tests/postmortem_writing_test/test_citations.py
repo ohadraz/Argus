@@ -9,11 +9,8 @@ run reading one row more of one kind renames nothing in the others.
 
 from __future__ import annotations
 
-from datetime import timedelta
-
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
-from core import to_iso
 from evidence_contract import ChangeEvent, ChangeKind, DeploymentComparison, RevisionSource
 from fix_contract import CodeUse, FileAsItRan
 from postmortem_contract import CitedChange, CitedEvidence
@@ -29,8 +26,10 @@ from postmortem_writing.estimate import DemandLevels, LoadLevels
 from postmortem_writing.log_groups import grouped
 
 from postmortem_writing_test.framework.builders import (
+    A_MINUTE_BEFORE_THE_ONSET,
     ONSET,
     a_candidate,
+    a_change,
     a_measured_incident,
     a_timeline_entry,
     an_action,
@@ -44,8 +43,6 @@ SOME_FINDING = ("240 of 240 shopper totals do not reconcile with the purchases b
 
 # A revision a file was read again at, as the brief names it: by its short form.
 SOME_DEPLOYED_REVISION = "53f02e9f6cb774f7f5869637bcc879941dcbc82d"
-
-A_MINUTE_BEFORE_THE_ONSET = to_iso(ONSET - timedelta(minutes=1))
 
 
 @pytest.mark.unit
@@ -80,7 +77,7 @@ def test_each_kind_of_evidence_is_labelled_on_its_own_in_the_order_it_is_shown()
     Scenario() \
         .given(
             evidence := an_evidence_bundle(timeline=[a_timeline_entry("a line of the narration")],
-                                           changes=[_a_change(reference="a change")],
+                                           changes=[a_change(reference="a change")],
                                            log_lines=["a log line"],
                                            candidates=[a_candidate("a candidate")],
                                            actions=[an_action("an action")])
@@ -110,7 +107,7 @@ def test_the_changes_are_shown_under_the_same_labels_with_each_revision_written_
                               occurred_at=A_MINUTE_BEFORE_THE_ONSET,
                               reference=some_revision,
                               summary="dont care")
-    some_toggle = _a_change(reference="a flag")
+    some_toggle = a_change(reference="a flag")
 
     Scenario() \
         .given(
@@ -429,18 +426,6 @@ def test_what_code_fix_read_in_the_source_is_evidence_a_step_of_the_cause_may_ci
         .then(
             _labelled_in_order([("F1", "some account of the code")])
         )
-
-
-def _a_change(reference: str = "dont care",
-              summary: str = "dont care",
-              actor: str | None = "dont care",
-              occurred_at: str = A_MINUTE_BEFORE_THE_ONSET) -> ChangeEvent:
-    """A flag toggled a minute before the onset, as the investigation read it."""
-    return ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
-                       occurred_at=occurred_at,
-                       reference=reference,
-                       summary=summary,
-                       actor=actor)
 
 
 def _labelled_in_order(expected: list[tuple[str, str]]) -> Assertion[list[CitedEvidence]]:

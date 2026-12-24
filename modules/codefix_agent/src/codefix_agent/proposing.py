@@ -69,7 +69,7 @@ from fix_contract import (
 from investigation_contract import Hypothesis
 from mitigation_contract import WhatArgusDid
 from pydantic import ValidationError
-from target_repository import RepositorySettings
+from target_repository import RepositorySettings, SuiteNaming
 
 from codefix_agent.as_it_ran import the_files_as_they_ran, the_uses_as_they_ran
 from codefix_agent.budget import FixSettings, a_budget_for
@@ -332,12 +332,16 @@ class CodeFix:
     running (`deployed`): the opening says so only where it does not, and the
     answer comes back on whatever is proposed, for the write-up.
 
+    `suite_naming` says which of a patch's files are tests, and what a patch that
+    brought none is told to name one: a patch to code is not proposed without.
+
     `now` is the clock the time bound is kept on, a seam so a test of it need
     not wait the bound out.
     """
 
     settings: FixSettings
     repository: RepositorySettings
+    suite_naming: SuiteNaming
     model: str
     conversations: Conversations
     recorder: Recorder
@@ -451,6 +455,7 @@ class CodeFix:
             hypothesis,
             settings=self.settings,
             repository=self.repository,
+            suite_naming=self.suite_naming,
             read_tier_tools=self.read_tier_tools,
             search=search,
             search_by_meaning=search_by_meaning,
@@ -531,7 +536,7 @@ class CodeFix:
                 base_commit=read_at,
                 title=submitted.summary or f"fix for incident {incident_id}",
                 body=_the_case_for(submitted, hypothesis, incident_id, uses_outside),
-                brings_a_test=brings_a_test(submitted.files),
+                brings_a_test=brings_a_test(submitted.files, self.suite_naming),
                 reading=reading
             ))
         except Exception as error:
@@ -590,6 +595,7 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
                               *,
                               settings: FixSettings,
                               repository: RepositorySettings,
+                              suite_naming: SuiteNaming,
                               read_tier_tools: ReadTierTools,
                               search: SourceSearcher,
                               search_by_meaning: MeaningSearcher,
@@ -656,7 +662,8 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
     spend = a_budget_for(settings, now=now)
 
     return converse_until(
-        _Writing(tools, shown, spend, read_at=read_at, search=search,
+        _Writing(tools, shown, spend, suite_naming=suite_naming, read_at=read_at,
+                 search=search,
                  search_by_meaning=search_by_meaning, list_files=list_files,
                  read_file=read_file,
                  notice=how_files_changed_since(
@@ -712,6 +719,7 @@ class _Writing:
                  shown: list[ThreadMessage],
                  spend: Budget,
                  *,
+                 suite_naming: SuiteNaming,
                  read_at: str,
                  search: SourceSearcher,
                  search_by_meaning: MeaningSearcher,
@@ -726,6 +734,7 @@ class _Writing:
         self._tools = tools
         self._shown = shown
         self._spend = spend
+        self._suite_naming = suite_naming
         # The commit every read the model asks for is answered at.
         self._read_at = read_at
         self._search = search
@@ -824,7 +833,7 @@ class _Writing:
 
         if submitted is not None and submitted.files and not (
             the_paths_whose_content_is_not_source(submitted.files)
-        ) and (brings_a_test(submitted.files) or changes_only_configuration(
+        ) and (brings_a_test(submitted.files, self._suite_naming) or changes_only_configuration(
             proposed.path for proposed in submitted.files
         )):
             outside = _the_code_outside(submitted, self._read_at, self._code_outside,
@@ -892,7 +901,7 @@ class _Writing:
             # opened on a fix its postmortem would send a reader to test.
             logger.warning("patch brings no test")
             self._phase = _SentBack()
-            results = _sent_back(turn, _no_test_was_brought(turn))
+            results = _sent_back(turn, _no_test_was_brought(turn, self._suite_naming))
         elif submitted is not None:
             # A patch with nothing in it, which the submission's own schema
             # refuses - so this is one whose every entry was dropped as
@@ -1150,7 +1159,7 @@ def _that_is_not_source(turn: Turn, paths: list[str]) -> ToolResult:
     )
 
 
-def _no_test_was_brought(turn: Turn) -> ToolResult:
+def _no_test_was_brought(turn: Turn, suite_naming: SuiteNaming) -> ToolResult:
     """The submission sent back because it changes code and none of its files
     is a test.
 
@@ -1168,10 +1177,10 @@ def _no_test_was_brought(turn: Turn) -> ToolResult:
         content=(
             "That submission changes code and brought no test, so it was not "
             "proposed. Submit again with the test that exposes the fault beside the "
-            "fix, in a file named test_*.py: it fails against the code as it stands "
-            "and passes with your change. If what you meant is that the code needs "
-            f"no change, that is a complete answer and {REPORT_TOOL_NAME} is how to "
-            "give it."
+            f"fix, in a file named {suite_naming.a_new_test_is_named}: it fails against "
+            "the code as it stands and passes with your change. If what you meant is that "
+            f"the code needs no change, that is a complete answer and {REPORT_TOOL_NAME} is "
+            "how to give it."
         ),
         failed=True
     )

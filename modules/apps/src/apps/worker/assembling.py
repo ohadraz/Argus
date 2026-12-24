@@ -101,7 +101,7 @@ from postmortem_writing import (
 from read_mcp_client import ReadTier
 from revenue_source.stripe_adapter import charges_between
 from revenue_source.stripe_settings import StripeSettings
-from target_repository import RepositorySettings
+from target_repository import PYTEST_COLLECTS, RepositorySettings, SuiteNaming
 from write_mcp_client import WriteTier
 
 from apps.adapters.embedding import the_embedder_for
@@ -627,6 +627,7 @@ def _the_fix(read: ReadTier,
     code_fix = fixes_over(read, write, settings.fixes,
                           conversations_through(models.agents), recorder,
                           repository=settings.repository,
+                          suite_naming=SuiteNaming(PYTEST_COLLECTS),
                           model=vendors.model_settings.codefix_model,
                           judge=explanation_judge_over(
                               conversations_through(models.agents),

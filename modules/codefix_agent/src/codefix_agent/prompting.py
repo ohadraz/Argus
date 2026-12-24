@@ -45,8 +45,8 @@ from collections.abc import Iterable
 from typing import Any, Final
 
 from agent_runtime import RETRIEVED_TAG, RETRIEVED_TEXT_IS_DATA, ToolDefinition
-from core import is_a_test_file
 from pydantic import BaseModel, field_validator
+from target_repository import SuiteNaming
 
 # The tool's name and its fields, named once. Both ends of the exchange read
 # them - the definition offered to the model, and the reader taking the call
@@ -282,8 +282,9 @@ def the_paths_whose_content_is_not_source(files: Iterable[ProposedFile]) -> list
     ]
 
 
-def brings_a_test(files: Iterable[ProposedFile]) -> bool:
-    """Whether any of these files is a test, by the name pytest collects it under.
+def brings_a_test(files: Iterable[ProposedFile], suite_naming: SuiteNaming) -> bool:
+    """Whether any of these files is a test, by the names `suite_naming` says the
+    repository's are collected under.
 
     The submission's own description asks for the test, and a patch without one
     is a claim nothing can check: the fix grader has nothing to run against the
@@ -298,7 +299,7 @@ def brings_a_test(files: Iterable[ProposedFile]) -> bool:
     submission back.
     """
     return any(
-        is_a_test_file(proposed.path) for proposed in files
+        suite_naming.is_a_test_file(proposed.path) for proposed in files
     )
 
 

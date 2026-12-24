@@ -4,7 +4,8 @@ version = "0.1.0"
 requires-python = ">=3.14"
 
 # The Target Service's repository as Argus reads it: which branch is deployed,
-# which directories hold the service and which ways its code is searched.
+# which directories hold the service, which ways its code is searched and which
+# of its files are tests.
 # Code-Fix, the read server, the web application, the index and the roots agree
 # on them only by reading one declaration, so it knows only the kernel - inside
 # the index or the code host's port, Code-Fix would install a database's client

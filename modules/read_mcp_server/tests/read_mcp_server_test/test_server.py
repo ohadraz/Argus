@@ -56,7 +56,7 @@ from read_mcp_server.rollouts import RolloutUnreadable
 from read_mcp_server.server import build_server
 from repository_index import IndexSettings
 from service_register import RegistryUnavailable, ServiceRegister
-from target_repository import CodeSearch, RepositorySettings
+from target_repository import PYTEST_COLLECTS, CodeSearch, RepositorySettings, SuiteNaming
 
 SEARCHING_BY_GREP_ALONE = CodeSearch.GREP
 SEARCHING_BOTH_WAYS = CodeSearch.BOTH
@@ -639,6 +639,7 @@ def _a_read_tier(mode: CodeSearch,
         register if register is not None else create_autospec(ServiceRegister,
                                                               instance=True),
         as_handed(RepositorySettings)(service_source_paths="src", code_search=mode),
+        SuiteNaming(PYTEST_COLLECTS),
         as_handed(IndexSettings)(repository_index_collection=DONT_CARE_COLLECTION,
                                  repository_index_embedding_model=DONT_CARE_EMBEDDING_MODEL,
                                  repository_index_max_lines=DONT_CARE_MAX_LINES,

@@ -24,7 +24,7 @@ from read_mcp_server.repository import (
     read_code_outside_the_patch,
     search_repository,
 )
-from target_repository import RepositorySettings
+from target_repository import PYTEST_COLLECTS, RepositorySettings, SuiteNaming
 
 DONT_CARE_REF = "main"
 
@@ -209,6 +209,7 @@ def test_the_code_outside_a_patch_is_read_off_the_services_own_source_at_the_ref
     # the reason a search does not answer from it.
     some_ref = "main"
     some_patch = {"src/io_shop/purchase_ledger.py": "def record(account): ...\n"}
+    some_naming = SuiteNaming(PYTEST_COLLECTS)
     some_service_source = {"src/io_shop/spend_summary.py": "def average(account): ...\n"}
     some_answer = CodeOutsideThePatch(
         uses=[CodeUse(name="month", path="src/io_shop/spend_summary.py", line=1,
@@ -227,6 +228,7 @@ def test_the_code_outside_a_patch_is_read_off_the_services_own_source_at_the_ref
                 some_ref,
                 some_settings(source_paths="src/io_shop"),
                 code=code,
+                suite_naming=some_naming,
                 analyse=analyse
             )
         ) \
@@ -234,7 +236,7 @@ def test_the_code_outside_a_patch_is_read_off_the_services_own_source_at_the_ref
             all_of(
                 the_answer_was(some_answer),
                 _the_source_was_read_at(code, some_ref),
-                _the_analysis_was_given(analyse, some_service_source, some_patch)
+                _the_analysis_was_given(analyse, some_service_source, some_patch, some_naming)
             )
         )
 
@@ -244,6 +246,7 @@ def test_the_code_outside_a_patch_that_could_not_be_read_is_refused_rather_than_
     # No uses because none exist and no uses because nothing was read are
     # opposite facts, and the silent one tells Code-Fix nothing outside its
     # patch depends on what it changed.
+    dont_care_naming = SuiteNaming(PYTEST_COLLECTS)
     code = create_autospec(CodeHostReads, instance=True)
     code.source_at.side_effect = RepositoryUnreadable("no route to host")
 
@@ -251,7 +254,8 @@ def test_the_code_outside_a_patch_that_could_not_be_read_is_refused_rather_than_
         .when(
             attempting(
                 lambda: read_code_outside_the_patch({}, DONT_CARE_REF, some_settings(),
-                                                    code=code)
+                                                    code=code,
+                                                    suite_naming=dont_care_naming)
             )
         ) \
         .then(an_error_was_raised(RepositoryUnreadable))
@@ -283,14 +287,15 @@ def _the_source_was_read_at(code: Any, ref: str) -> Assertion[Any]:
 
 def _the_analysis_was_given(analyse: Any,
                             source: dict[str, str],
-                            patch: dict[str, str]) -> Assertion[Any]:
+                            patch: dict[str, str],
+                            suite_naming: SuiteNaming) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
         given = analyse.call_args.args
 
-        if given != (source, patch):
+        if given != (source, patch, suite_naming):
             raise AssertionError(
-                f"Expected the analysis given the service's own source {source} and "
-                f"the patch {patch}, got {given}."
+                f"Expected the analysis given the service's own source {source}, "
+                f"the patch {patch} and the naming {suite_naming}, got {given}."
             )
 
         return True

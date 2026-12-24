@@ -16,6 +16,7 @@ import pytest
 from argus_testkit import Scenario, the_answer_was
 from fix_contract import CodeOutsideThePatch, CodeUse
 from read_mcp_server.outside_the_patch import code_outside_the_patch
+from target_repository import PYTEST_COLLECTS, SuiteNaming
 
 LEDGER = "src/shop/ledger.py"
 SUMMARY = "src/shop/summary.py"
@@ -49,6 +50,9 @@ THE_SHOP = {
 
 DONT_CARE_DEFINED = {"average": [SUMMARY], "reconcile": [RECONCILIATION]}
 
+# The shop's suite is pytest's, collected under the names pytest looks for.
+PYTEST_S_NAMING = SuiteNaming(PYTEST_COLLECTS)
+
 
 @pytest.mark.unit
 def test_every_read_outside_the_patch_of_a_field_it_now_writes_says_what_its_line_does() -> None:
@@ -56,7 +60,8 @@ def test_every_read_outside_the_patch_of_a_field_it_now_writes_says_what_its_lin
     # summary does with it - and the patch's own read of it is the patch's.
     Scenario() \
         .when(
-            lambda: code_outside_the_patch(THE_SHOP, {LEDGER: LEDGER_WRITING_THE_MONTH_TOO})
+            lambda: code_outside_the_patch(THE_SHOP, {LEDGER: LEDGER_WRITING_THE_MONTH_TOO},
+                                           PYTEST_S_NAMING)
         ) \
         .then(
             the_answer_was(CodeOutsideThePatch(
@@ -86,7 +91,8 @@ def test_a_field_the_patch_now_sets_by_assignment_is_one_it_writes() -> None:
     Scenario() \
         .when(
             lambda: code_outside_the_patch({**THE_SHOP, LEDGER: some_ledger_setting_the_total},
-                                           {LEDGER: some_ledger_setting_the_month})
+                                           {LEDGER: some_ledger_setting_the_month},
+                                           PYTEST_S_NAMING)
         ) \
         .then(
             the_answer_was(CodeOutsideThePatch(
@@ -117,7 +123,8 @@ def test_a_field_the_patch_writes_as_it_did_before_is_not_one_it_changes() -> No
         .when(
             lambda: code_outside_the_patch(
                 {**THE_SHOP, SUMMARY: some_summary_reading_the_total},
-                {LEDGER: some_ledger_writing_the_total_unchanged_in_a_reworded_function}
+                {LEDGER: some_ledger_writing_the_total_unchanged_in_a_reworded_function},
+                PYTEST_S_NAMING
             )
         ) \
         .then(
@@ -144,7 +151,8 @@ def test_a_field_written_through_a_local_is_written_as_the_locals_value() -> Non
         .when(
             lambda: code_outside_the_patch(
                 {**THE_SHOP, SUMMARY: some_summary_reading_the_total},
-                {LEDGER: some_ledger_writing_the_total_through_a_local}
+                {LEDGER: some_ledger_writing_the_total_through_a_local},
+                PYTEST_S_NAMING
             )
         ) \
         .then(
@@ -177,7 +185,8 @@ def test_a_function_the_patch_adds_changes_nothing_the_code_outside_it_uses() ->
             lambda: code_outside_the_patch(
                 THE_SHOP,
                 {LEDGER: some_ledger_with_a_function_added,
-                 "tests/shop/test_ledger.py": some_test_the_patch_adds}
+                 "tests/shop/test_ledger.py": some_test_the_patch_adds},
+                PYTEST_S_NAMING
             )
         ) \
         .then(
@@ -203,7 +212,8 @@ def test_every_call_outside_the_patch_of_a_function_whose_definition_it_changes_
     Scenario() \
         .when(
             lambda: code_outside_the_patch({**THE_SHOP, PAGE: some_page_calling_the_summary},
-                                           {SUMMARY: some_guarded_summary})
+                                           {SUMMARY: some_guarded_summary},
+                                           PYTEST_S_NAMING)
         ) \
         .then(
             the_answer_was(CodeOutsideThePatch(
@@ -245,7 +255,8 @@ def test_a_bare_call_of_a_name_not_imported_from_the_changed_module_is_not_a_cal
     Scenario() \
         .when(
             lambda: code_outside_the_patch({**THE_SHOP, PAGE: some_page},
-                                           {SUMMARY: some_guarded_summary}).uses
+                                           {SUMMARY: some_guarded_summary},
+                                           PYTEST_S_NAMING).uses
         ) \
         .then(
             the_answer_was([])
@@ -266,11 +277,35 @@ def test_a_changed_function_in_a_test_file_writes_no_field() -> None:
                 {**THE_SHOP,
                  some_accounts: "class Account:\n    pass\n",
                  some_test: "def an_account():\n    return Account(owner='a')\n"},
-                {some_test: "def an_account():\n    return Account(owner='a', month=0)\n"}
+                {some_test: "def an_account():\n    return Account(owner='a', month=0)\n"},
+                PYTEST_S_NAMING
             ).uses
         ) \
         .then(
             the_answer_was([])
+        )
+
+
+@pytest.mark.unit
+def test_which_file_is_a_test_is_what_the_suite_says_its_files_are_named() -> None:
+    # The same change to the same file, in a repository whose suite is collected
+    # under another name: there it is no test, so what it writes is a field.
+    some_accounts = "src/shop/accounts.py"
+    some_file = "tests/shop/test_ledger.py"
+    another_naming = SuiteNaming(("check_*.py",))
+
+    Scenario() \
+        .when(
+            lambda: [use.name for use in code_outside_the_patch(
+                {**THE_SHOP,
+                 some_accounts: "class Account:\n    pass\n",
+                 some_file: "def an_account():\n    return Account(owner='a')\n"},
+                {some_file: "def an_account():\n    return Account(owner='a', month=0)\n"},
+                another_naming
+            ).uses]
+        ) \
+        .then(
+            the_answer_was(["month", "month"])
         )
 
 
@@ -289,7 +324,8 @@ def test_a_field_the_services_change_writes_is_listed_beside_a_changed_test_writ
                  some_accounts: "class Account:\n    pass\n",
                  some_test: "def an_account():\n    return Account(owner='a')\n"},
                 {LEDGER: LEDGER_WRITING_THE_MONTH_TOO,
-                 some_test: "def an_account():\n    return Account(owner='a', month=0)\n"}
+                 some_test: "def an_account():\n    return Account(owner='a', month=0)\n"},
+                PYTEST_S_NAMING
             ).uses
         ) \
         .then(
@@ -319,7 +355,8 @@ def test_a_changed_function_writes_what_the_functions_of_its_file_it_calls_write
                 {LEDGER: some_ledger_writing_both + (
                     "\n\ndef record(account, price):\n"
                     "    return record_both(account, price)\n"
-                )}
+                )},
+                PYTEST_S_NAMING
             )
         ) \
         .then(
@@ -353,7 +390,8 @@ def test_a_changed_function_writes_what_a_chain_of_functions_of_its_file_writes(
     Scenario() \
         .when(
             lambda: code_outside_the_patch(THE_SHOP,
-                                           {LEDGER: some_ledger_handing_the_sale_on_twice})
+                                           {LEDGER: some_ledger_handing_the_sale_on_twice},
+                                           PYTEST_S_NAMING)
         ) \
         .then(
             the_answer_was(CodeOutsideThePatch(
@@ -390,7 +428,8 @@ def test_a_field_a_function_wrote_through_another_before_is_written_as_it_was() 
     Scenario() \
         .when(
             lambda: code_outside_the_patch({**THE_SHOP, LEDGER: some_ledger_handing_the_sale_on},
-                                           {LEDGER: some_ledger_writing_both_itself})
+                                           {LEDGER: some_ledger_writing_both_itself},
+                                           PYTEST_S_NAMING)
         ) \
         .then(
             the_answer_was(CodeOutsideThePatch(uses=[], defined=DONT_CARE_DEFINED))
@@ -409,7 +448,8 @@ def test_a_keyword_passed_to_a_call_that_builds_nothing_is_no_field() -> None:
                 {**THE_SHOP, some_reader: "def first(entry):\n    return entry.key\n"},
                 {LEDGER: "def record(account, price):\n"
                          "    ordered = sorted(account.items, key=len)\n"
-                         "    return replace(account, total=account.total + price)\n"}
+                         "    return replace(account, total=account.total + price)\n"},
+                PYTEST_S_NAMING
             )
         ) \
         .then(
@@ -429,7 +469,8 @@ def test_a_keyword_passed_to_a_class_the_source_defines_is_a_field() -> None:
                 {**THE_SHOP,
                  LEDGER: "def open_account(owner):\n    return Account(owner=owner)\n",
                  some_accounts: "class Account:\n    pass\n"},
-                {LEDGER: "def open_account(owner):\n    return Account(owner=owner, month=0)\n"}
+                {LEDGER: "def open_account(owner):\n    return Account(owner=owner, month=0)\n"},
+                PYTEST_S_NAMING
             )
         ) \
         .then(
@@ -461,7 +502,8 @@ def test_a_method_of_a_changed_functions_name_is_not_that_function() -> None:
     Scenario() \
         .when(
             lambda: code_outside_the_patch({**THE_SHOP, PAGE: some_page_calling_a_cache},
-                                           {SUMMARY: some_guarded_summary})
+                                           {SUMMARY: some_guarded_summary},
+                                           PYTEST_S_NAMING)
         ) \
         .then(
             the_answer_was(CodeOutsideThePatch(
@@ -490,7 +532,8 @@ def test_a_changed_function_called_through_its_module_is_called() -> None:
         .when(
             lambda: code_outside_the_patch(
                 {**THE_SHOP, PAGE: some_page_calling_through_the_module},
-                {SUMMARY: some_guarded_summary}
+                {SUMMARY: some_guarded_summary},
+                PYTEST_S_NAMING
             )
         ) \
         .then(
@@ -524,7 +567,8 @@ def test_a_changed_method_called_through_an_object_is_called() -> None:
         .when(
             lambda: code_outside_the_patch(
                 {**THE_SHOP, SUMMARY: some_summary_before, PAGE: some_page_calling_the_method},
-                {SUMMARY: some_summary_after}
+                {SUMMARY: some_summary_after},
+                PYTEST_S_NAMING
             )
         ) \
         .then(
@@ -561,7 +605,8 @@ def test_what_a_line_does_with_a_field_is_said_by_the_kind_of_expression_it_sits
             lambda: code_outside_the_patch(
                 {LEDGER: LEDGER_WRITING_THE_TOTAL,
                  some_reader: f"def reader(account, limit):\n    {statement}\n"},
-                {LEDGER: LEDGER_WRITING_THE_MONTH_TOO}
+                {LEDGER: LEDGER_WRITING_THE_MONTH_TOO},
+                PYTEST_S_NAMING
             )
         ) \
         .then(
@@ -597,7 +642,8 @@ def test_a_field_set_against_a_one_line_function_of_its_file_says_what_that_retu
                               "    return sum(account.purchases)\n"
                               "\n\n"
                               f"def reader(account):\n    {statement}\n"},
-                {LEDGER: LEDGER_WRITING_THE_MONTH_TOO}
+                {LEDGER: LEDGER_WRITING_THE_MONTH_TOO},
+                PYTEST_S_NAMING
             )
         ) \
         .then(
@@ -627,7 +673,8 @@ def test_what_a_function_returns_is_quoted_as_its_source_spells_it_on_one_line()
                               "\n\n"
                               "def reader(account):\n"
                               "    if bought(account) != account.month: pass\n"},
-                {LEDGER: LEDGER_WRITING_THE_MONTH_TOO}
+                {LEDGER: LEDGER_WRITING_THE_MONTH_TOO},
+                PYTEST_S_NAMING
             )
         ) \
         .then(
@@ -657,7 +704,8 @@ def test_a_field_divided_by_a_one_line_function_of_its_file_is_not_set_against_i
                               "\n\n"
                               "def reader(account):\n"
                               "    return account.month // bought(account)\n"},
-                {LEDGER: LEDGER_WRITING_THE_MONTH_TOO}
+                {LEDGER: LEDGER_WRITING_THE_MONTH_TOO},
+                PYTEST_S_NAMING
             )
         ) \
         .then(
@@ -685,7 +733,8 @@ def test_a_field_set_against_a_function_of_more_than_a_return_says_only_the_call
                               "\n\n"
                               "def reader(account):\n"
                               "    if bought(account) != account.month: pass\n"},
-                {LEDGER: LEDGER_WRITING_THE_MONTH_TOO}
+                {LEDGER: LEDGER_WRITING_THE_MONTH_TOO},
+                PYTEST_S_NAMING
             )
         ) \
         .then(
@@ -705,7 +754,8 @@ def test_a_read_outside_any_function_has_no_function_to_name() -> None:
         .when(
             lambda: code_outside_the_patch(
                 {LEDGER: LEDGER_WRITING_THE_TOTAL, some_module: "FIGURE = ACCOUNT.month\n"},
-                {LEDGER: LEDGER_WRITING_THE_MONTH_TOO}
+                {LEDGER: LEDGER_WRITING_THE_MONTH_TOO},
+                PYTEST_S_NAMING
             )
         ) \
         .then(
@@ -728,7 +778,8 @@ def test_every_name_defined_outside_the_patch_is_listed_with_every_file_defining
             lambda: code_outside_the_patch(
                 {**THE_SHOP, some_admin_summary: "class Summary:\n    def average(self):\n"
                                                  "        return 0\n"},
-                {LEDGER: LEDGER_WRITING_THE_TOTAL}
+                {LEDGER: LEDGER_WRITING_THE_TOTAL},
+                PYTEST_S_NAMING
             )
         ) \
         .then(
@@ -747,7 +798,8 @@ def test_a_file_that_does_not_parse_is_passed_over() -> None:
     Scenario() \
         .when(
             lambda: code_outside_the_patch({**THE_SHOP, "src/shop/broken.py": "def (account:\n"},
-                                           {LEDGER: LEDGER_WRITING_THE_MONTH_TOO})
+                                           {LEDGER: LEDGER_WRITING_THE_MONTH_TOO},
+                                           PYTEST_S_NAMING)
         ) \
         .then(
             the_answer_was(CodeOutsideThePatch(
@@ -766,7 +818,8 @@ def test_a_file_that_does_not_parse_is_passed_over() -> None:
 def test_a_patch_to_files_that_are_not_python_changes_nothing_the_tree_can_follow() -> None:
     Scenario() \
         .when(
-            lambda: code_outside_the_patch(THE_SHOP, {"deploy/scrape.yaml": "port: metrics\n"})
+            lambda: code_outside_the_patch(THE_SHOP, {"deploy/scrape.yaml": "port: metrics\n"},
+                                           PYTEST_S_NAMING)
         ) \
         .then(
             the_answer_was(CodeOutsideThePatch(

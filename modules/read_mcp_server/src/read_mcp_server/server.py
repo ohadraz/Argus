@@ -43,7 +43,7 @@ from postgres import Connections
 from pydantic import Field
 from repository_index import IndexSettings
 from service_register import RegistryUnavailable, ServiceRegister
-from target_repository import RepositorySettings
+from target_repository import RepositorySettings, SuiteNaming
 
 from read_mcp_server import (
     alert_rules,
@@ -90,6 +90,7 @@ def build_server(endpoint: ReadMcpEndpoint,
                  code: CodeHostReads,
                  register: ServiceRegister,
                  repository_settings: RepositorySettings,
+                 suite_naming: SuiteNaming,
                  index_settings: IndexSettings,
                  passages: VectorSearch,
                  embed: Embedder,
@@ -122,8 +123,8 @@ def build_server(endpoint: ReadMcpEndpoint,
     _register_telemetry(mcp, retrieval_settings, logs, metrics, flags,
                         platform, code, rules)
     _register_repository(mcp, repository_settings, platform, code)
-    _register_rollouts_and_code(mcp, platform, code, repository_settings, rules, classify,
-                                register)
+    _register_rollouts_and_code(mcp, platform, code, repository_settings, suite_naming,
+                                rules, classify, register)
 
     # Everything below this line exists only where the deployment keeps an
     # index. Not a tool that answers "no" when asked: a tool that is offered
@@ -367,6 +368,7 @@ def _register_rollouts_and_code(mcp: TracedMCPServer,
                                 platform: DeploymentPlatformReads,
                                 code: CodeHostReads,
                                 repository_settings: RepositorySettings,
+                                suite_naming: SuiteNaming,
                                 rules: AlertingPlatform,
                                 classify: SeriesClassifier,
                                 register: ServiceRegister) -> None:
@@ -414,7 +416,7 @@ def _register_rollouts_and_code(mcp: TracedMCPServer,
         behavior lives in `repository.read_code_outside_the_patch`; this is
         registration only."""
         return repository.read_code_outside_the_patch(files, ref, repository_settings,
-                                                      code=code)
+                                                      code=code, suite_naming=suite_naming)
 
     @mcp.tool()
     def get_alert_rule(rule: str) -> AlertRuleStanding:

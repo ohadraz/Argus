@@ -22,7 +22,7 @@ from argus_testkit import Assertion, Scenario, as_handed
 from codefix_agent import CodeFix, ExplanationJudgeFor, FixSettings
 from core.replay import Recorder
 from read_mcp_client import ReadTier
-from target_repository import RepositorySettings
+from target_repository import PYTEST_COLLECTS, RepositorySettings, SuiteNaming
 from write_mcp_client import WriteTier
 
 SOME_QUERY = "monthly_spend"
@@ -74,6 +74,7 @@ def _code_fix_over(read: ReadTier) -> CodeFix:
                       create_autospec(Conversations, instance=True),
                       create_autospec(Recorder, instance=True),
                       repository=as_handed(RepositorySettings)(),
+                      suite_naming=SuiteNaming(PYTEST_COLLECTS),
                       model="a-model",
                       judge=create_autospec(ExplanationJudgeFor, instance=True))
 

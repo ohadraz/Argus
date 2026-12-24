@@ -17,7 +17,7 @@ from codefix_agent import CodeFix, FixSettings
 from core.replay import Recorder
 from fix_contract import CodeOutsideThePatch
 from llm_anthropic import AnthropicSettings
-from target_repository import RepositorySettings
+from target_repository import PYTEST_COLLECTS, RepositorySettings, SuiteNaming
 from write_mcp_client import WriteTier
 
 from tests.framework.code_host import the_head_of
@@ -31,6 +31,7 @@ def a_code_fix_through(write: WriteTier) -> CodeFix:
     return CodeFix(
         settings=FixSettings(),
         repository=RepositorySettings(),
+        suite_naming=SuiteNaming(PYTEST_COLLECTS),
         model=AnthropicSettings().codefix_model,
         read_tier_tools=_nothing_served,
         search=_nothing_found,

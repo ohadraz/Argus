@@ -126,7 +126,7 @@ from fix_contract import (
 from investigation_contract import Evidence, FailureMode, Hypothesis
 from mitigation_contract import REVERT_FEATURE_FLAG, ActionIdentity, Verdict, WhatArgusDid
 from narration import what_was_done
-from target_repository import CodeSearch, RepositorySettings
+from target_repository import PYTEST_COLLECTS, CodeSearch, RepositorySettings, SuiteNaming
 
 # The chat platform's name, as its adapter gives it - what a reader is
 # told a report came from, and what its references are filed under.
@@ -3150,6 +3150,44 @@ def test_a_test_is_known_by_the_name_pytest_collects_it_under(
 
 
 @pytest.mark.unit
+def test_a_test_named_as_the_repositorys_own_suite_names_them_is_one() -> None:
+    # What a test file is called is the repository's to say. A suite collected
+    # under another pattern has its own tests, and pytest's name is no test there:
+    # the patch bringing one is sent back, told the name this suite collects.
+    the_suite_s_pattern = "check_*.py"
+    some_check_path = "tests/io_shop/check_spend_summary.py"
+    repository = a_repository()
+    model = a_model_that(
+        submits_a_fix_touching(SOME_PATH),
+        _a_turn_calling("submit_fix", {
+            "summary": DONT_CARE_SUMMARY,
+            "explanation": DONT_CARE_EXPLANATION,
+            "files": [{"path": SOME_PATH, "content": SOME_FIXED_SOURCE},
+                      {"path": some_check_path, "content": SOME_TEST_SOURCE}]
+        }),
+        answers_it_works_on_its_own()
+    )
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                suite_naming=SuiteNaming((the_suite_s_pattern,)),
+                conversations=model.conversations,
+                **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(
+            all_of(
+                _the_model_was_told(model, f"in a file named {the_suite_s_pattern}:"),
+                _the_patch_written_was(repository, {SOME_PATH: SOME_FIXED_SOURCE,
+                                                    some_check_path: SOME_TEST_SOURCE})
+            )
+        )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("path", [
     "deploy/values-production.yaml",
     "deploy/scrape.yml",
@@ -5541,10 +5579,12 @@ def a_repository(holding: list[str] | None = None,
 
 class _Configuration(TypedDict):
     """What the fix loop is bounded and aimed by, as the fields a `CodeFix` is
-    built from - its own settings, the target repository's and the model."""
+    built from - its own settings, the target repository's, what its test files
+    are named and the model."""
 
     settings: FixSettings
     repository: RepositorySettings
+    suite_naming: SuiteNaming
     model: str
 
 
@@ -5560,7 +5600,7 @@ def a_configuration(base_branch: str = SOME_DEPLOYED_BRANCH,
     """What the fix loop is bounded and aimed by.
 
     Handed over as one mapping for the reason `ports` is: a test about one
-    figure in one of the three needs them all.
+    figure in one of them needs them all.
 
     `base_branch` is what a fix is cut from and proposed onto - the branch that
     is actually deployed.
@@ -5589,6 +5629,7 @@ def a_configuration(base_branch: str = SOME_DEPLOYED_BRANCH,
                                max_tokens=max_tokens,
                                max_seconds=max_seconds),
         repository=some_repository(base_branch=base_branch, retrieval=retrieval),
+        suite_naming=SuiteNaming(PYTEST_COLLECTS),
         model=model
     )
 
@@ -5622,6 +5663,7 @@ class _Ports(TypedDict, total=False):
 
     settings: FixSettings
     repository: RepositorySettings
+    suite_naming: SuiteNaming
     model: str
     conversations: Conversations
     recorder: Recorder

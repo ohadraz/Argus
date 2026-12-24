@@ -29,7 +29,6 @@ from core.failures import said_in_its_words, said_with_its_type, where_out_of_sh
 from core.fencing import Fence, Holding, RunLost
 from core.http_credentials import AUTHORIZATION_HEADER, BASIC_SCHEME, BEARER_SCHEME
 from core.ids import UuidStr, new_id
-from core.pytest_naming import is_a_test_file
 from core.timestamps import (
     in_real_time,
     parse_iso,
@@ -53,7 +52,6 @@ __all__ = [
     "TelemetrySettings",
     "UuidStr",
     "in_real_time",
-    "is_a_test_file",
     "new_id",
     "parse_iso",
     "said_in_its_words",

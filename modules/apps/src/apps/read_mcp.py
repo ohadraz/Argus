@@ -26,7 +26,7 @@ from postgres import DatabaseSettings, open_pool
 from read_mcp_server import build_server
 from repository_index import IndexSettings
 from service_register.target_service import TargetServiceRegister, TargetServiceRegisterSettings
-from target_repository import RepositorySettings
+from target_repository import PYTEST_COLLECTS, RepositorySettings, SuiteNaming
 from telemetry import start_telemetry
 
 from apps.adapters.code_host import CodeHostReadSettings, the_code_host_read
@@ -110,6 +110,8 @@ def main() -> None:
             TargetServiceRegister(TargetServiceRegisterSettings()),
             # The repository the tier reads, and which ways of searching it.
             repository,
+            # What its test files are named by.
+            SuiteNaming(PYTEST_COLLECTS),
             index,
             # The store's reading side, handed on as the port, which can only
             # search. It opens on first use, so a tier that never searches by
