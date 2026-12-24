@@ -14,8 +14,9 @@ class FixOutcome(StrEnum):
     Seven answers rather than a pull request and its absence. Six of these
     carry no proposal and they mean different things: `not-warranted` is a
     verdict on the code - Argus read it and there was nothing there to change -
-    where `not-possible` is a repository that refused, which somebody can go
-    and repair, and `not-answered` is Argus running out of turns mid-read,
+    where `not-possible` is a repository that refused, or one declared with
+    directories that hold no file, which somebody can go and repair, and
+    `not-answered` is Argus running out of turns mid-read,
     which is a budget that was too small rather than anything about the
     service. A reader told only that there is no pull request cannot tell those
     apart, and one live incident spent twelve turns exploring and was recorded

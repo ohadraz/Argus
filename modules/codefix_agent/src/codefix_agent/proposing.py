@@ -415,6 +415,9 @@ class CodeFix:
         asked after `claimed`, since a fix the interrupted step claimed was looked
         for and written, and before anything is read.
 
+        Raises `NoFileInScope` where that repository was listed and none of its files
+        is in a directory declared as the service's, before any model is asked.
+
         `still_wanted` is asked before every turn and once more before the branch
         is written, and `FixStopped` is raised on "no". A turn in flight comes back
         and is recorded; nothing after it is asked for, and nothing is written.

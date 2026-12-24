@@ -70,6 +70,9 @@ _THE_ENV_FILE: Final = Path(__file__).resolve().parent.parent / ".env"
 _GITHUB_OVER_SSH: Final = re.compile(r"^(?:ssh://)?git@github\.com[:/](?P<path>.+)$")
 _GITHUB_OVER_HTTPS: Final = "https://github.com/{path}"
 
+# What a remote's address may hold of whoever asks it: `user:token@`, after the scheme.
+_WHO_ASKS: Final = re.compile(r"(?<=://)[^/\s]*@")
+
 
 def _as_any_platform_wrote_it(shop: Path) -> list[str]:
     """The settings every git call here runs with, for a checkout that another
@@ -93,6 +96,12 @@ def over_https(remote: str) -> str:
     matched = _GITHUB_OVER_SSH.match(remote)
 
     return _GITHUB_OVER_HTTPS.format(path=matched["path"]) if matched else remote
+
+
+def with_no_credential(said: str) -> str:
+    """`said` with every address in it free of the name and the token it was written
+    with, since what is refused goes to a console and into a run's log."""
+    return _WHO_ASKS.sub("", said)
 
 
 def what_is_declared(environment: Mapping[str, str], env_file: Path) -> str:
@@ -131,9 +140,9 @@ def the_deployed_branch_of(remote: str, declared: str) -> str:
             return branch
 
     raise Refused(
-        f"{_DECLARED_IN} has no entry for [{remote}], the repository this run stages "
-        f"the Target Service from, so Code-Fix would read another one or none. Declare "
-        f"it, in the environment or in [{_THE_ENV_FILE}]."
+        f"{_DECLARED_IN} has no entry for [{with_no_credential(remote)}], the repository "
+        f"this run stages the Target Service from, so Code-Fix would read another one or "
+        f"none. Declare it, in the environment or in [{_THE_ENV_FILE}]."
     )
 
 
@@ -161,7 +170,8 @@ def _each_declared(declared: str) -> list[tuple[str, str]]:
 
 def refuse_an_unpushed(shop: Path, declared: str) -> None:
     """Raises `Refused` unless `shop` is clean and at the tip, on its remote, of the
-    branch `declared` says is deployed (`the_deployed_branch_of`)."""
+    branch `declared` says is deployed (`the_deployed_branch_of`), and where the remote
+    does not answer."""
     if not (shop / ".git").exists():
         raise Refused(
             f"[{shop}] is not a checkout, so there is no way to tell whether "
@@ -187,7 +197,17 @@ def refuse_an_unpushed(shop: Path, declared: str) -> None:
     origin = git("remote", "get-url", "origin")
     remote = over_https(origin)
     branch = the_deployed_branch_of(origin, declared)
-    there = git("ls-remote", remote, f"refs/heads/{branch}").split("\t")[0]
+
+    try:
+        there = git("ls-remote", remote, f"refs/heads/{branch}").split("\t")[0]
+    except subprocess.CalledProcessError as unanswered:
+        # From nothing, because the error it would name holds the command, and the
+        # command holds the remote as it is written.
+        raise Refused(
+            f"[{with_no_credential(remote)}] did not say where {branch} is, so there is "
+            f"no telling whether what Code-Fix will read is what this run stages: "
+            f"{with_no_credential(unanswered.stderr.strip())}"
+        ) from None
 
     if here != there:
         raise Refused(
