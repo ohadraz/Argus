@@ -29,6 +29,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from typing import Any, NamedTuple
+from unittest.mock import Mock, create_autospec
 
 import psycopg
 import pytest
@@ -70,6 +71,10 @@ from psycopg_pool import ConnectionPool
 # What a worker's connections are called. Stated rather than imported, for the
 # reason `test_fencing` gives.
 THE_WORKER = "argus-worker"
+
+# How long, in seconds, a process asking after the schema waits to be let in.
+# Stated rather than imported: it is the package's own.
+LONG_ENOUGH_TO_CONNECT = 5
 
 # The service the incident a run is held for is about: any will do.
 DONT_CARE_SERVICE = "some-service"
@@ -277,6 +282,28 @@ def test_a_database_that_lets_nobody_in_is_said_in_the_stores_words(postgres: No
         ) \
         .then(
             an_error_was_raised(StoreUnavailable)
+        )
+
+
+@pytest.mark.unit
+def test_a_database_that_never_lets_the_question_in_is_given_up_on_as_out_of_reach() -> None:
+    # Left to the driver, a database that takes the connection and says nothing
+    # is waited for over two minutes, with nothing logged. Given up on, it is one
+    # out of reach, and whoever asked says so and asks again.
+    some_settings = DatabaseSettings()
+
+    Scenario() \
+        .given(
+            opening := create_autospec(connect, side_effect=psycopg.errors.ConnectionTimeout())
+        ) \
+        .when(
+            attempting(lambda: require_schema_at(some_settings, opening=opening))
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(StoreUnavailable),
+                _the_connection_was_waited_for(LONG_ENOUGH_TO_CONNECT, some_settings, opening)
+            )
         )
 
 
@@ -507,6 +534,16 @@ def _no_connection_is_named(application: str) -> Assertion[Any]:
                 f"Expected no connection named [{application}] left open, and the database "
                 f"holds {held}."
             )
+
+        return True
+
+    return assertion
+
+
+def _the_connection_was_waited_for(seconds: int, settings: DatabaseSettings,
+                                   opening: Mock) -> Assertion[Any]:
+    def assertion(_: Any) -> bool:
+        opening.assert_called_once_with(settings, {"connect_timeout": seconds})
 
         return True
 

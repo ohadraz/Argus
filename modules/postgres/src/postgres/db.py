@@ -58,6 +58,13 @@ _MAX_CONNECTIONS = 10
 # read, and nothing written under it.
 _ONE_MOMENT: Final = "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"
 
+# How long, in seconds, a process asking after the schema waits for the
+# database to take its connection, at each address its host resolves to. The
+# database answers in milliseconds or not at all, and whoever asks asks again:
+# left to the driver, one that takes a connection and says nothing is waited
+# for over two minutes, with no line logged to say so.
+_LONG_ENOUGH_TO_CONNECT: Final = 5
+
 # What a walk's checkpointer needs its connections to be, which is LangGraph's
 # to say: the settings its own `PostgresSaver.from_conn_string` opens a
 # connection with.
@@ -213,7 +220,11 @@ def connect(settings: DatabaseSettings,
     return psycopg.connect(settings.database_url, **dict(connection or {}))
 
 
-def require_schema_at(settings: DatabaseSettings) -> None:
+def require_schema_at(
+    settings: DatabaseSettings,
+    *,
+    opening: Callable[[DatabaseSettings, Mapping[str, Any]], psycopg.Connection] = connect
+) -> None:
     """Refuses to go on against a database with no schema, asked on a
     connection opened for the question and closed after it.
 
@@ -224,9 +235,11 @@ def require_schema_at(settings: DatabaseSettings) -> None:
     does.
 
     What the database fails is said in the store's words, so that a caller waits
-    for one out of reach (`StoreUnavailable`) and for nothing else.
+    for one out of reach (`StoreUnavailable`) and for nothing else. One that
+    takes longer than `_LONG_ENOUGH_TO_CONNECT` to let the question in is out of
+    reach too, and the caller is told so rather than left waiting.
     """
-    with translated(), connect(settings) as conn:
+    with translated(), opening(settings, {"connect_timeout": _LONG_ENOUGH_TO_CONNECT}) as conn:
         require_schema(conn)
 
 
