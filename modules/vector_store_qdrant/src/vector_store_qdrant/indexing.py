@@ -42,13 +42,7 @@ from qdrant_client.models import (
     VectorParams,
 )
 
-from vector_store_qdrant.searching import (
-    ClientFor,
-    QdrantSearch,
-    a_client_at,
-    as_filter,
-    failures_translated,
-)
+from vector_store_qdrant.searching import ClientFor, QdrantSearch, as_filter, failures_translated
 
 # Cosine, for every corpus. The embedders in use answer normalised vectors, so
 # cosine and dot product agree - and where they disagree, cosine is the one that
@@ -59,6 +53,20 @@ VECTOR_DISTANCE: Final = Distance.COSINE
 # caller asks for under one condition is unbounded from here, and a limit chosen
 # to look generous is one that silently truncates the day somebody writes more.
 MOST_POINTS_PER_PAGE: Final = 256
+
+# How long one request of the writing side may take. The vendor's client gives
+# up after five seconds where it is told nothing, which suits a search a walk is
+# waiting on. Building an index over a field takes the store longer than that
+# when it is busy, and a build given up on is reported as a store out of reach
+# while the store is still working. No walk waits on this side, so it is given
+# longer than a build should ever need.
+LONGEST_A_REQUEST_MAY_TAKE_SECONDS: Final = 60
+
+
+def a_client_for_filling_at(url: str) -> QdrantClient:
+    """The vendor's client onto the store at `url`, for the side that fills it: it
+    waits longer for an answer than the client a walk searches through."""
+    return QdrantClient(url=url, timeout=LONGEST_A_REQUEST_MAY_TAKE_SECONDS)
 
 
 class QdrantIndex:
@@ -232,7 +240,7 @@ def _rate_limits_and_unreadable_answers_translated() -> Iterator[None]:
 @contextmanager
 def the_index_at(url: str,
                  collection: str,
-                 client_for: ClientFor = a_client_at) -> Generator[QdrantIndex]:
+                 client_for: ClientFor = a_client_for_filling_at) -> Generator[QdrantIndex]:
     """One client onto the store, filling `collection`, for as long as the block
     runs."""
     client = client_for(url)

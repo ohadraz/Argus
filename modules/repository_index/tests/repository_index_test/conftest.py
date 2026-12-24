@@ -39,7 +39,7 @@ import pytest
 from argus_testkit import refuse_the_e2e_stacks_project
 from postgres import connect_from_env
 from qdrant_client import QdrantClient
-from vector_store_qdrant.indexing import QdrantIndex
+from vector_store_qdrant.indexing import QdrantIndex, a_client_for_filling_at
 
 # How long a cold container may take to answer. Generous, because the first
 # start on a machine that has never pulled the image is the slow one, and a
@@ -127,7 +127,7 @@ def _wait_until_it_answers(url: str) -> None:
 def _drop_every_collection(url: str) -> None:
     """Empties the store, by dropping every collection rather than the ones a
     test is expected to have made - so a collection nobody expected goes too."""
-    client = QdrantClient(url=url)
+    client = a_client_for_filling_at(url)
 
     try:
         for collection in client.get_collections().collections:
@@ -148,7 +148,7 @@ def client(qdrant: str) -> Iterator[QdrantClient]:
     Asked for directly only by a case about what the store made of a write -
     the index on a field - which is the vendor's account and no port's.
     """
-    client = QdrantClient(url=qdrant)
+    client = a_client_for_filling_at(qdrant)
 
     try:
         yield client

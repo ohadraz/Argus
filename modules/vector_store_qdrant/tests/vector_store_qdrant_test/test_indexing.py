@@ -41,7 +41,7 @@ from core.vector_store import (
     VectorStoreUnreachable,
     VectorStoreUnreadable,
 )
-from httpx import Headers
+from httpx import Client, Headers
 from qdrant_client import QdrantClient
 from qdrant_client.common.client_exceptions import ResourceExhaustedResponse
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
@@ -52,7 +52,7 @@ from qdrant_client.models import (
     PayloadIndexInfo,
     PayloadSchemaType,
 )
-from vector_store_qdrant.indexing import QdrantIndex
+from vector_store_qdrant.indexing import QdrantIndex, a_client_for_filling_at
 
 from vector_store_qdrant_test.framework.collection import THE_COLLECTION
 
@@ -202,6 +202,22 @@ def test_a_field_indexed_before_it_was_matched_by_prefix_is_indexed_again_keepin
         ))
 
 
+@pytest.mark.integration
+def test_the_side_that_fills_the_store_waits_longer_than_the_vendors_client_would(
+    qdrant: str
+) -> None:
+    # Told nothing, the vendor's client waits as long as the HTTP client beneath
+    # it does. A busy store takes longer than that to index a field, and a build
+    # given up on is said as a store out of reach while it is still working.
+    with Client() as told_nothing:
+        how_long_it_waits_by_itself = told_nothing.timeout.read
+
+    Scenario() \
+        .given(how_long_it_waits_by_itself) \
+        .when(lambda: a_client_for_filling_at(qdrant)) \
+        .then(_it_waits_longer_than(how_long_it_waits_by_itself))
+
+
 @pytest.mark.unit
 def test_a_field_already_indexed_for_prefixes_is_left_alone() -> None:
     # `ensure` runs before every write. An index dropped and built again each
@@ -272,6 +288,26 @@ def _exactly_these_ids(expected: set[str]) -> Assertion[list[Held]]:
         if ids != expected:
             raise AssertionError(
                 f"Expected exactly {sorted(expected)} held, and {sorted(ids)} were."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_waits_longer_than(seconds: float | None) -> Assertion[QdrantClient]:
+    """Closes the client once it has been read: nothing else holds it."""
+    def assertion(client: QdrantClient) -> bool:
+        waits = client.init_options["timeout"]
+        client.close()
+
+        if seconds is None:
+            raise AssertionError("Expected a limit to compare with, and there was none.")
+
+        if waits is None or waits <= seconds:
+            raise AssertionError(
+                f"Expected an answer waited for longer than [{seconds}] seconds, and "
+                f"the client was told [{waits}]."
             )
 
         return True
