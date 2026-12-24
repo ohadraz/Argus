@@ -1,7 +1,7 @@
 """Holding a deployment's autoscaler still through the platform (spec §7.3, §12.1,
 §13).
 
-The Argo CD adapter's autoscaler pin, the port's `AutoscalerPins` - the write
+The Argo CD adapter's autoscaler pin, the port's `autoscaler_pins` - the write
 tier's fifth action, and the first that *stops* something rather than adding or
 restoring something. It stops it by raising a floor: the controller is
 left running, with nowhere left to scale down to. Nothing is removed, nothing is
@@ -61,6 +61,7 @@ from mitigation_contract import (
     ChangeRefused,
     Made,
     NotMade,
+    OnAnApplication,
     Planned,
     a_change_made_since,
     a_refusal_saying_what_it_left,
@@ -693,3 +694,29 @@ def _where_the_autoscaler_is(application: str,
         ))
 
     return autoscaler
+
+
+class AutoscalerPinsOnArgoCd:
+    """The port's `autoscaler_pins` on one Argo CD server: each question answered
+    by the function of this module that asks the server."""
+
+    def __init__(self, server: ArgoCdServer) -> None:
+        self._server = server
+
+    def plan(self, asked: OnAnApplication, /) -> Planned[AutoscalerUndo]:
+        return plan_autoscaler_pin(asked.application, self._server)
+
+    def make(self, planned: Planned[AutoscalerUndo], mark: Mark, /) -> AutoscalerUndo:
+        return pin_autoscaler(planned, self._server, mark)
+
+    def was_made(self,
+                 planned: Planned[AutoscalerUndo],
+                 action_id: str,
+                 /) -> Made[AutoscalerUndo] | NotMade[AutoscalerUndo]:
+        return whether_it_was_made(planned, self._server, action_id)
+
+    def still_argus_s(self, record: AutoscalerUndo, action_id: str, /) -> ChangeFound:
+        return still_argus_s(record, self._server, action_id)
+
+    def put_back(self, record: AutoscalerUndo, mark: Mark, /) -> AutoscalingRestored:
+        return restore_autoscaler_floor(record, self._server, mark)

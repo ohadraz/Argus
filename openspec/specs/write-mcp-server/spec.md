@@ -138,7 +138,9 @@ question asked of every kind of change that leaves something to put back SHALL
 be one method, handed the kind's row of `THE_CHANGE_KINDS`, which SHALL be the
 one place the client and the incident's receipts read the kind's tools from, so
 that a mistyped argument, and a plan or a record of another kind, is a static
-type error.
+type error. The server SHALL register the tools of a change to the deployment
+platform from the same row, and SHALL refuse to start where a change the table
+names is not served, or is marked otherwise than its row says.
 
 #### Scenario: A write tool is called through the typed client
 - **GIVEN** the write server is running
@@ -151,6 +153,11 @@ type error.
 - **WHEN** the tier answers with a record that puts another kind of change back
 - **THEN** the client refuses the answer, naming the tool and the record it
   answered with, rather than handing on a record of a change nobody made
+
+#### Scenario: A change the table names is not served
+- **GIVEN** a row of `THE_CHANGE_KINDS` whose write no tool of the server's makes
+- **WHEN** the write server is built
+- **THEN** it raises, naming the tool, rather than starting without it
 
 ### Requirement: Every state-changing mitigation carries an undo descriptor
 The write tier SHALL return, with every mitigation that changed persistent

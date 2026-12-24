@@ -24,6 +24,9 @@ from deployment_platform.port import (
     DeploymentPlatformWrites,
     DeploymentRecord,
     Mark,
+    PlatformChange,
+    ToldByItsMark,
+    ToldByTheAccount,
 )
 from deployment_platform.refusing import a_platform_refusal
 
@@ -34,7 +37,10 @@ __all__ = [
     "DeploymentPlatformWrites",
     "DeploymentRecord",
     "Mark",
+    "PlatformChange",
     "PlatformRefused",
     "PlatformUnreachable",
+    "ToldByItsMark",
+    "ToldByTheAccount",
     "a_platform_refusal"
 ]

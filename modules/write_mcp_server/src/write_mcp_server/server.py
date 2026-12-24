@@ -22,40 +22,35 @@ was in. The process that serves it - its telemetry, its holds, its adapters - is
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Any
-
 from cache_store import CacheStore
 from code_host import BranchNotWritten, CodeHostWrites, PullRequestNotOpened
 from core import parse_iso
-from deployment_platform import DeploymentPlatformWrites, Mark
+from deployment_platform import DeploymentPlatformWrites
 from evidence_contract import FlagChange
 from fix_contract import OpenedPullRequest
 from flag_provider import FlagProviderUnavailable, FlagProviderWrites
-from mcp.server.mcpserver import Context
 from mcp_transport import WriteMcpEndpoint
 from mitigation_contract import (
-    AcceleratorPinRestored,
-    AcceleratorPinUndo,
-    AutoscalerUndo,
-    AutoscalingRestored,
+    ACCELERATOR_PINS,
+    AUTOSCALER_PINS,
+    ROLLBACKS,
+    SCALE_OUTS,
     CacheEntriesDiscarded,
-    CapacityRestored,
     ChangeFound,
-    ChangeRefused,
-    DeploymentRestored,
-    DeploymentRollbackUndo,
     FlagUndo,
     Made,
     NotMade,
     Planned,
-    ReplicaUndo,
     RestartedService,
 )
 
-from write_mcp_server import discarding, flag_state, marking, restarting
+from write_mcp_server import discarding, flag_state, restarting
+from write_mcp_server.changing import (
+    refuse_a_table_not_served,
+    serve_a_change_told_by_its_mark,
+    serve_a_change_told_by_the_account,
+)
 from write_mcp_server.fencing import FencedMCPServer, HoldForAChange
-from write_mcp_server.refusing import no_claim_to_compare_with
 
 # The failures this tier's tools raise on purpose, each in words written for
 # whoever reads them, and so said without their type: a provider that would
@@ -92,6 +87,14 @@ def build_server(endpoint: WriteMcpEndpoint,
     and the rest - with the seams a decorated function cannot carry - in a
     module per route beside this one.
 
+    The five tools of each of those platform changes are not written here. They
+    are registered from the kind's row of `mitigation_contract`'s table and the
+    port's member that makes it (`changing`), so a tool's name is found by the
+    row that says it. A flag's are written by hand: each takes something the
+    others do not, and its put-back is a plan and a write rather than a tool.
+    Every change the table names has to be served as its row says, the flag's
+    included, or the server is not built.
+
     Every tool that changes something is registered as a change, and made only
     for the claim that holds the run it is for - asked of `hold_for_a_change`
     (`fencing`). The reads are not: a stale walk reading the provider's
@@ -123,8 +126,8 @@ def build_server(endpoint: WriteMcpEndpoint,
     The changes that write to the deployment platform and leave something to
     put back are registered as marked too: each is made only for a call naming
     the action it is for, and every write it makes carries that action's mark
-    (`marking`). Read off the call's `Context`, which the SDK hands the tool and
-    leaves out of what the tool declares, so no caller is offered it as an
+    (`marking`). It is read off the call's `Context`, which the SDK hands the tool
+    and leaves out of what the tool declares, so no caller is offered it as an
     argument. A restart and a discard leave nothing to put back, and the flag
     provider and the repository record whose a change was in their own way.
     """
@@ -189,190 +192,6 @@ def build_server(endpoint: WriteMcpEndpoint,
         `restarting.restart_service`; this is registration only."""
         return restarting.restart_service(service, platform)
 
-    @mcp.tool()
-    def plan_rollback(application: str) -> Planned[DeploymentRollbackUndo]:
-        """Plans returning a deployment to the revision it ran before: the
-        entry it is on, the entry it would go back to, and whether the platform
-        reconciles it itself, dated by the platform's own clock.
-
-        Which revision is worked out behind the port and not asked for,
-        because nothing above it holds a deployment history to choose from: the
-        last entry of the stretch of one revision before the one running. A
-        read, and changes nothing. The behavior lives behind the deployment
-        platform's port; this is registration only."""
-        return platform.plan_rollback(application)
-
-    @mcp.change(marked=True)
-    def roll_back_deployment(planned: Planned[DeploymentRollbackUndo],
-                             ctx: Context[Any, Any]) -> DeploymentRollbackUndo:
-        """Returns a deployment to the entry its plan named, and reports what
-        that cost.
-
-        A generic mitigation (§13), admissible unasked for one specific
-        reason: the revision it applies was reviewed and ran before, so this
-        replays somebody's change rather than authoring one. It writes nothing
-        to the repository, and must not - that would be an infrastructure
-        change requiring approval.
-
-        Compared with the estate before anything is written: answered as made
-        where this action's rollback already landed, by the account Argus signs
-        in as; refused as changed since where anybody else moved the deployment
-        or its reconciliation since the plan; written only where it is as the
-        plan found it.
-
-        Mitigates without resolving. The repository still holds the change
-        that caused the incident, and the platform's own reconciliation has
-        been suspended so that it is not re-applied; both are recorded in the
-        descriptor returned, and both are what a withdrawal puts back. The
-        behavior lives behind the deployment platform's port; this is
-        registration only."""
-        return platform.roll_back_deployment(planned, _the_mark_of(ctx))
-
-    @mcp.change(marked=True)
-    def restore_deployment(
-        descriptor: DeploymentRollbackUndo,
-        ctx: Context[Any, Any]
-    ) -> DeploymentRestored:
-        """Puts back both of the things a rollback changed, where they are
-        still Argus's, and reports which of them it managed.
-
-        The revision the deployment was running, and the reconciliation that
-        had to be suspended to leave it. Both, or it is not undone: a
-        deployment whose revision is back while the platform is still not
-        reconciling it looks correct from every angle a reader has, and
-        silently receives nothing anybody ships to it.
-
-        Neither where somebody has changed the deployment since - a revision
-        they deployed, or images they set without a deployment. That is left
-        as they set it, with the reconciliation Argus suspended left
-        suspended, and the answer says what was found: putting it back would
-        overwrite them, and so would resuming sync.
-
-        Answers with which halves it managed rather than raising, because a
-        restore can half-succeed and the caller has to be able to say which
-        half is still changed - "the revision is back and reconciliation is
-        still suspended" is a sentence somebody can act on, where "it did not
-        work" is not.
-
-        The order is the platform's to dictate: automated sync refuses a
-        rollback, so the revision is put back before reconciliation is
-        re-enabled. The behavior lives behind the deployment platform's port;
-        this is registration only."""
-        return platform.restore_deployment(descriptor, _the_mark_of(ctx))
-
-    @mcp.tool()
-    def plan_scale_out(application: str) -> Planned[ReplicaUndo]:
-        """Plans giving a deployment more replicas than it is running: the
-        count it runs, the count it would be given, and whether the platform
-        reconciles it itself, dated by the platform's own clock.
-
-        How many is worked out behind the port and not asked for, for the
-        reason the scale-out gives. A read, and changes nothing. The behavior
-        lives behind the deployment platform's port; this is registration
-        only."""
-        return platform.plan_scale_out(application)
-
-    @mcp.change(marked=True)
-    def scale_out(planned: Planned[ReplicaUndo], ctx: Context[Any, Any]) -> ReplicaUndo:
-        """Gives a deployment the replicas its plan asked for, and reports what
-        that cost.
-
-        A generic mitigation (§13), and the only one that adds capacity rather
-        than restoring state - which changes nothing about what admits it: an
-        action is taken unasked because its kind is in the declared set, never
-        because it can be put back. Google SRE's own list of generic mitigations
-        names adding capacity beside draining, rolling back and restarting.
-
-        How many is not a parameter. The plan asked the platform what the
-        deployment is running and doubled that count, and the write bounds it
-        again by a ceiling the port declares - because a target is meaningless
-        without the count it replaces, and nothing above this port can read that
-        count. What the repository asks for is a different number as soon as
-        anybody has scaled. Both figures are reported back. Compared with the
-        estate before anything is written, as the rollback is.
-
-        There is no tool for the reverse, and there should not be. Being wrong
-        about adding capacity costs money; being wrong about removing it costs an
-        outage.
-
-        Mitigates without resolving. The repository still asks for the size that
-        was too small, the platform's own reconciliation has been suspended so
-        that nothing re-applies it, and the traffic that outgrew the deployment
-        is still arriving; the first two are recorded in the descriptor returned
-        and are what a withdrawal puts back. The behavior lives behind the
-        deployment platform's port; this is registration only."""
-        return platform.scale_out(planned, _the_mark_of(ctx))
-
-    @mcp.change(marked=True)
-    def restore_replica_count(descriptor: ReplicaUndo,
-                              ctx: Context[Any, Any]) -> CapacityRestored:
-        """Puts back both of the things a scale-out changed, where they are
-        still Argus's, and reports which of them it managed.
-
-        The count the deployment was running, and the reconciliation that had to
-        be suspended to leave it. Both, or it is not undone: a deployment back at
-        its declared size while the platform is still not reconciling it looks
-        correct from every angle a reader has, and silently receives nothing
-        anybody ships to it.
-
-        Neither where somebody has set the count since: that is left as they
-        set it, with the reconciliation Argus suspended left suspended, and the
-        answer says what was found. Where an autoscaler owns the count, the
-        count is left to it and only the sync is put back.
-
-        Answers with which halves it managed rather than raising, for the reason
-        the rollback's restore does: a restore can half-succeed, and the caller
-        has to be able to say which half is still changed.
-
-        The count is put back before reconciliation is re-enabled. The other
-        order would have the platform set the count itself, unverifiably, at a
-        moment nothing here chose. The behavior lives behind the deployment
-        platform's port; this is registration only."""
-        return platform.restore_replica_count(descriptor, _the_mark_of(ctx))
-
-    @mcp.tool()
-    def plan_autoscaler_pin(application: str) -> Planned[AutoscalerUndo]:
-        """Plans stopping a deployment's autoscaler moving the replica count
-        about: the floor it has, the floor it would be raised to, and whether
-        the platform reconciles it itself, dated by the platform's own clock.
-
-        How high is worked out behind the port and not asked for, for the
-        reason the pin gives. A read, and changes nothing. The behavior lives
-        behind the deployment platform's port; this is registration only."""
-        return platform.plan_autoscaler_pin(application)
-
-    @mcp.change(marked=True)
-    def pin_autoscaler(planned: Planned[AutoscalerUndo],
-                       ctx: Context[Any, Any]) -> AutoscalerUndo:
-        """Stops a deployment's autoscaler moving the replica count about, as
-        its plan said, and reports the floor it had.
-
-        A generic mitigation (§13), and the first that stops something rather
-        than adding or restoring something - which changes nothing about what
-        admits it: an action is taken unasked because its kind is in the declared
-        set, never because of the kind of change it makes.
-
-        What it stops is a control loop, and it stops it by raising the floor to
-        the ceiling: the controller is left running with nowhere left to scale
-        down to. Nothing is removed and the ceiling is never moved, which is what
-        makes this reversible - lowering a ceiling would reduce a deployment's
-        capacity, and nothing here does that autonomously.
-
-        How high is not a parameter, for a stronger version of the reason a
-        scale-out takes no count. There a target is meaningless without the count
-        it replaces; here the number is not Argus's to choose even in principle,
-        because the ceiling is a bound a human declared.
-
-        Mitigates without resolving. The repository still declares the floor the
-        controller was thrashing between, the platform's own reconciliation has
-        been suspended so that nothing re-applies it, and whatever the controller
-        was reacting to is still there; the first two are recorded in the
-        descriptor returned and are what a withdrawal puts back. Compared with
-        the estate before anything is written, as the rollback is. The behavior
-        lives behind the deployment platform's port; this is registration
-        only."""
-        return platform.pin_autoscaler(planned, _the_mark_of(ctx))
-
     @mcp.change(marked=False)
     def discard_cache_entries(keys: list[str]) -> CacheEntriesDiscarded:
         """Removes the named entries from the service's cache and reports how
@@ -405,90 +224,6 @@ def build_server(endpoint: WriteMcpEndpoint,
         The behavior lives in `discarding.discard_cache_entries`; this is
         registration only."""
         return discarding.discard_cache_entries(keys, store)
-
-    @mcp.change(marked=True)
-    def restore_autoscaler_floor(
-        descriptor: AutoscalerUndo,
-        ctx: Context[Any, Any]
-    ) -> AutoscalingRestored:
-        """Puts back both of the things a pin changed, where they are still
-        Argus's, and reports which of them it managed.
-
-        The floor the autoscaler had, and the reconciliation that had to be
-        suspended to leave it. Both, or it is not undone: an autoscaler back at
-        its declared floor while the platform is still not reconciling it looks
-        correct from every angle a reader has, and silently receives nothing
-        anybody ships to it.
-
-        Neither where somebody has set the floor since, or taken the autoscaler
-        away: that is left as they set it, with the reconciliation Argus
-        suspended left suspended, and the answer says what was found.
-
-        Answers with which halves it managed rather than raising, for the reason
-        the other two restores do: a restore can half-succeed, and the caller has
-        to be able to say which half is still changed.
-
-        The floor is put back before reconciliation is re-enabled. The other
-        order would have the platform re-apply the manifest itself,
-        unverifiably, at a moment nothing here chose. The behavior lives behind
-        the deployment platform's port; this is registration only."""
-        return platform.restore_autoscaler_floor(descriptor, _the_mark_of(ctx))
-
-    @mcp.tool()
-    def plan_accelerator_pin(application: str,
-                             accelerator: str) -> Planned[AcceleratorPinUndo]:
-        """Plans holding a deployment's pods to one accelerator card: the card
-        they are held to now, the card they would be held to, and whether the
-        platform reconciles the application itself, dated by the platform's own
-        clock.
-
-        Which card is a parameter because it is the one thing the action cannot
-        work out for itself: it comes from where the replicas started before
-        the onset, which the caller read and this tier never saw. A read, and
-        changes nothing. The behavior lives behind the deployment platform's
-        port; this is registration only."""
-        return platform.plan_accelerator_pin(application, accelerator)
-
-    @mcp.change(marked=True)
-    def pin_to_accelerator(planned: Planned[AcceleratorPinUndo],
-                           ctx: Context[Any, Any]) -> AcceleratorPinUndo:
-        """Holds a deployment's pods to the card its plan named, and reports the
-        card they were held to before.
-
-        A generic mitigation (§13): a drain, which Google SRE's list of generic
-        mitigations names beside rolling back, restarting and adding capacity.
-        The pods move off a class of hardware and nothing deployed changes.
-        Compared with the estate before anything is written, as the rollback
-        is.
-
-        Mitigates without resolving. The repository still declares a template
-        that lets the pods land on any card, the platform's own reconciliation
-        has been suspended so that nothing re-applies it, and the code that
-        behaves differently on the other card is still there; the first two are
-        recorded in the descriptor returned and are what a withdrawal puts back.
-        The behavior lives behind the deployment platform's port; this is
-        registration only."""
-        return platform.pin_to_accelerator(planned, _the_mark_of(ctx))
-
-    @mcp.change(marked=True)
-    def restore_accelerator_pin(
-        descriptor: AcceleratorPinUndo,
-        ctx: Context[Any, Any]
-    ) -> AcceleratorPinRestored:
-        """Puts back both of the things a pin to a card changed, where they are
-        still Argus's, and reports which of them it managed.
-
-        The card the pods were held to, or that they were held to none, and the
-        reconciliation that had to be suspended to leave it. Both, or it is not
-        undone - and neither where somebody has moved the pods since, which is
-        left as they set it with the reconciliation Argus suspended left
-        suspended. Answers with which halves it managed rather than raising, for
-        the reason the other restores do.
-
-        The pin is put back before reconciliation is re-enabled. The behavior
-        lives behind the deployment platform's port; this is registration
-        only."""
-        return platform.restore_accelerator_pin(descriptor, _the_mark_of(ctx))
 
     @mcp.tool()
     def get_recent_flag_changes(since: str) -> list[FlagChange]:
@@ -531,129 +266,6 @@ def build_server(endpoint: WriteMcpEndpoint,
         behavior lives in `flag_state.still_argus_s`; this is registration
         only."""
         return flag_state.still_argus_s(planned, descriptor, flags)
-
-    @mcp.tool()
-    def whether_rollback_was_made(planned: Planned[DeploymentRollbackUndo],
-                                  ctx: Context[Any, Any]
-                                  ) -> (Made[DeploymentRollbackUndo]
-                                        | NotMade[DeploymentRollbackUndo]):
-        """Answers whether the rollback a claim planned was made: made, with
-        when the platform says it was; not made where nothing landed, carrying
-        the plan where the claim's suspension of the sync stands; refused as
-        `roll_back_deployment` refuses it where it would - its compare reads
-        the sync switch under the claim the call names.
-
-        A read, asked holding no run, and refused without asking the platform
-        where the call names no claim. The behavior lives behind the
-        deployment platform's port."""
-        return _asked_under_the_claim(
-            ctx, f"the rollback of [{planned.descriptor.application}]",
-            lambda action_id: platform.whether_rollback_was_made(planned, action_id)
-        )
-
-    @mcp.tool()
-    def rollback_still_argus_s(descriptor: DeploymentRollbackUndo) -> ChangeFound:
-        """Answers whether a rollback Argus made is still as Argus left it - the
-        restore's own check, asked on its own, against the account Argus signs
-        in as.
-
-        A read, asked holding no run. The behavior lives behind the deployment
-        platform's port; this is registration only."""
-        return platform.rollback_still_argus_s(descriptor)
-
-    @mcp.tool()
-    def whether_scale_out_was_made(planned: Planned[ReplicaUndo],
-                                   ctx: Context[Any, Any]
-                                   ) -> Made[ReplicaUndo] | NotMade[ReplicaUndo]:
-        """Answers whether the scale-out a claim planned was made under the
-        claim the call names: made, with when its mark says; not made where
-        nothing landed, carrying the plan where the claim's suspension of the
-        sync stands; refused as `scale_out` refuses it where it would.
-
-        A read, asked holding no run, and refused without asking the platform
-        where the call names no claim. The behavior lives behind the
-        deployment platform's port."""
-        return _asked_under_the_claim(
-            ctx, f"the scale-out of [{planned.descriptor.application}]",
-            lambda action_id: platform.whether_scale_out_was_made(planned, action_id)
-        )
-
-    @mcp.tool()
-    def scale_out_still_argus_s(descriptor: ReplicaUndo,
-                                ctx: Context[Any, Any]) -> ChangeFound:
-        """Answers whether a scale-out Argus made is still as Argus left it,
-        under the claim the call names.
-
-        A read, asked holding no run, and answered that nobody can say,
-        without asking the platform, where the call names no claim. The
-        behavior lives behind the deployment platform's port."""
-        return _found_under_the_claim(
-            ctx, f"the scale-out of [{descriptor.application}]",
-            lambda action_id: platform.scale_out_still_argus_s(descriptor, action_id)
-        )
-
-    @mcp.tool()
-    def whether_autoscaler_pin_was_made(planned: Planned[AutoscalerUndo],
-                                        ctx: Context[Any, Any]
-                                        ) -> Made[AutoscalerUndo] | NotMade[AutoscalerUndo]:
-        """Answers whether the autoscaler pin a claim planned was made under the
-        claim the call names: made, with when its mark says; not made where
-        nothing landed, carrying the plan where the claim's suspension of the
-        sync stands; refused as `pin_autoscaler` refuses it where it would.
-
-        A read, asked holding no run, and refused without asking the platform
-        where the call names no claim. The behavior lives behind the
-        deployment platform's port."""
-        return _asked_under_the_claim(
-            ctx, f"the pin of [{planned.descriptor.application}]'s autoscaler",
-            lambda action_id: platform.whether_autoscaler_pin_was_made(planned, action_id)
-        )
-
-    @mcp.tool()
-    def autoscaler_pin_still_argus_s(descriptor: AutoscalerUndo,
-                                     ctx: Context[Any, Any]) -> ChangeFound:
-        """Answers whether an autoscaler pin Argus made is still as Argus left
-        it, under the claim the call names.
-
-        A read, asked holding no run, and answered that nobody can say,
-        without asking the platform, where the call names no claim. The
-        behavior lives behind the deployment platform's port."""
-        return _found_under_the_claim(
-            ctx, f"the pin of [{descriptor.application}]'s autoscaler",
-            lambda action_id: platform.autoscaler_pin_still_argus_s(descriptor, action_id)
-        )
-
-    @mcp.tool()
-    def whether_accelerator_pin_was_made(planned: Planned[AcceleratorPinUndo],
-                                         ctx: Context[Any, Any]
-                                         ) -> (Made[AcceleratorPinUndo]
-                                               | NotMade[AcceleratorPinUndo]):
-        """Answers whether the pin to a card a claim planned was made under the
-        claim the call names: made, with when its mark says; not made where
-        nothing landed, carrying the plan where the claim's suspension of the
-        sync stands; refused as `pin_to_accelerator` refuses it where it would.
-
-        A read, asked holding no run, and refused without asking the platform
-        where the call names no claim. The behavior lives behind the
-        deployment platform's port."""
-        return _asked_under_the_claim(
-            ctx, f"the pin of [{planned.descriptor.application}] to a card",
-            lambda action_id: platform.whether_accelerator_pin_was_made(planned, action_id)
-        )
-
-    @mcp.tool()
-    def accelerator_pin_still_argus_s(descriptor: AcceleratorPinUndo,
-                                      ctx: Context[Any, Any]) -> ChangeFound:
-        """Answers whether a pin to a card Argus made is still as Argus left
-        it, under the claim the call names.
-
-        A read, asked holding no run, and answered that nobody can say,
-        without asking the platform, where the call names no claim. The
-        behavior lives behind the deployment platform's port."""
-        return _found_under_the_claim(
-            ctx, f"the pin of [{descriptor.application}] to a card",
-            lambda action_id: platform.accelerator_pin_still_argus_s(descriptor, action_id)
-        )
 
     @mcp.tool()
     def was_flag_changed_by_others_since(flag: str, since: str) -> bool | None:
@@ -709,53 +321,15 @@ def build_server(endpoint: WriteMcpEndpoint,
         registration only."""
         return code.propose(head_branch, base_branch, title, body)
 
+    serve_a_change_told_by_the_account(mcp, ROLLBACKS, platform.rollbacks,
+                                       the_change="the rollback of {}")
+    serve_a_change_told_by_its_mark(mcp, SCALE_OUTS, platform.scale_outs,
+                                    the_change="the scale-out of {}")
+    serve_a_change_told_by_its_mark(mcp, AUTOSCALER_PINS, platform.autoscaler_pins,
+                                    the_change="the pin of {}'s autoscaler")
+    serve_a_change_told_by_its_mark(mcp, ACCELERATOR_PINS, platform.accelerator_pins,
+                                    the_change="the pin of {} to a card")
+
+    refuse_a_table_not_served(mcp)
+
     return mcp
-
-
-def _the_mark_of(ctx: Context[Any, Any]) -> Mark:
-    """The mark the call asking for a tool names, as `marking` reads it off the
-    call's `_meta`."""
-    return marking.the_mark_in(_the_meta_of(ctx))
-
-
-def _asked_under_the_claim[T](ctx: Context[Any, Any],
-                              the_change: str,
-                              ask: Callable[[str], T]) -> T:
-    """What `ask` answers under the claim the call names - and where it names
-    none, `the_change` refused without asking: whose mark a change carries is
-    the whole question, and nothing says it is anybody's."""
-    action_id = _the_action_of(ctx)
-
-    if action_id is None:
-        raise ChangeRefused(no_claim_to_compare_with(the_change))
-
-    return ask(action_id)
-
-
-def _found_under_the_claim(ctx: Context[Any, Any],
-                           the_change: str,
-                           ask: Callable[[str], ChangeFound]) -> ChangeFound:
-    """What `ask` finds under the claim the call names - and where it names
-    none, that nobody can say whether `the_change` still stands, without
-    asking."""
-    action_id = _the_action_of(ctx)
-
-    if action_id is None:
-        return ChangeFound(still_argus_s=None,
-                           found=no_claim_to_compare_with(the_change).words)
-
-    return ask(action_id)
-
-
-def _the_action_of(ctx: Context[Any, Any]) -> str | None:
-    """The claim the call asking for a read names, as `marking` reads it off the
-    call's `_meta` - `None` where it names none, which the read answers as a
-    question nobody can answer rather than refusing to be asked."""
-    return marking.the_action_in(_the_meta_of(ctx))
-
-
-def _the_meta_of(ctx: Context[Any, Any]) -> dict[str, Any] | None:
-    """The call's `_meta`, as a mapping, or `None` where it carried none."""
-    meta = ctx.request_context.meta
-
-    return dict(meta) if meta is not None else None

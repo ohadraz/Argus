@@ -44,11 +44,11 @@ from typing import Any, Final
 from unittest.mock import Mock, create_autospec
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, as_handed, the_answer_was
+from argus_testkit import Assertion, Scenario, all_of, as_handed, attempting, the_answer_was
 from cache_store import CacheStore
 from code_host import BranchNotWritten, CodeHostWrites, PullRequestNotOpened
 from core import Fence, to_iso
-from deployment_platform import DeploymentPlatformWrites
+from deployment_platform import DeploymentPlatformWrites, ToldByItsMark, ToldByTheAccount
 from evidence_contract import FlagChange
 from fix_contract import OpenedPullRequest
 from flag_provider import FlagProviderUnavailable, FlagProviderWrites
@@ -72,11 +72,14 @@ from mitigation_contract import (
     FlagUndo,
     Made,
     NotMade,
+    OnAnApplication,
+    OnAnApplicationsCard,
     Planned,
     ReplicaUndo,
     a_change_made_since,
 )
 from pydantic import BaseModel, TypeAdapter
+from write_mcp_server.changing import refuse_a_table_not_served
 from write_mcp_server.fencing import FencedMCPServer, HoldForAChange
 from write_mcp_server.server import build_server
 
@@ -161,9 +164,39 @@ EVERY_PLANNED_TOOL_AND_WHAT_IT_TAKES = [
     pytest.param("set_feature_flag", {"planned", "enabled"}, id="set_feature_flag")
 ]
 
-# Every write the platform's port has: the eight marked changes, and the
-# restart. A plan, and every read, asks none of them.
-EVERY_PLATFORM_WRITE = [*sorted(EVERY_MARKED), "restart"]
+# What the platform's port is asked behind each tool of a change to it: the
+# member that is the kind of change, and the question. Written out rather than
+# read off the table the tools are registered from, so that a kind served by
+# another's member, or a tool by another's question, is one these cases find.
+THE_PORT_S_QUESTION_BEHIND: Final = {
+    PLAN_ROLLBACK: ("rollbacks", "plan"),
+    "roll_back_deployment": ("rollbacks", "make"),
+    WHETHER_ROLLBACK_WAS_MADE: ("rollbacks", "was_made"),
+    ROLLBACK_STILL_ARGUS_S: ("rollbacks", "still_argus_s"),
+    "restore_deployment": ("rollbacks", "put_back"),
+    PLAN_SCALE_OUT: ("scale_outs", "plan"),
+    "scale_out": ("scale_outs", "make"),
+    WHETHER_SCALE_OUT_WAS_MADE: ("scale_outs", "was_made"),
+    SCALE_OUT_STILL_ARGUS_S: ("scale_outs", "still_argus_s"),
+    "restore_replica_count": ("scale_outs", "put_back"),
+    PLAN_AUTOSCALER_PIN: ("autoscaler_pins", "plan"),
+    "pin_autoscaler": ("autoscaler_pins", "make"),
+    WHETHER_AUTOSCALER_PIN_WAS_MADE: ("autoscaler_pins", "was_made"),
+    AUTOSCALER_PIN_STILL_ARGUS_S: ("autoscaler_pins", "still_argus_s"),
+    "restore_autoscaler_floor": ("autoscaler_pins", "put_back"),
+    PLAN_ACCELERATOR_PIN: ("accelerator_pins", "plan"),
+    "pin_to_accelerator": ("accelerator_pins", "make"),
+    WHETHER_ACCELERATOR_PIN_WAS_MADE: ("accelerator_pins", "was_made"),
+    ACCELERATOR_PIN_STILL_ARGUS_S: ("accelerator_pins", "still_argus_s"),
+    "restore_accelerator_pin": ("accelerator_pins", "put_back")
+}
+
+# Every write the platform's port has, as a stand-in for it records one asked:
+# the one behind each marked change, and the restart. A plan, and every read,
+# asks none of them.
+EVERY_PLATFORM_WRITE = {".".join(THE_PORT_S_QUESTION_BEHIND[tool]) for tool in EVERY_MARKED} | {
+    "restart"
+}
 
 SOME_FLAG = "monthly-spend-feature"
 SOME_MOMENT = datetime(2026, 9, 4, 22, 15, tzinfo=UTC)
@@ -249,6 +282,16 @@ def test_every_tool_the_tier_serves_but_its_reads_is_a_change() -> None:
 
 
 @pytest.mark.unit
+def test_every_change_the_table_names_is_served_as_its_row_says() -> None:
+    # The lists written out here say what the tier serves, so a kind added to the
+    # table and registered nowhere would leave them all true.
+    Scenario() \
+        .given(a_server := _a_server()) \
+        .when(attempting(lambda: refuse_a_table_not_served(a_server))) \
+        .then(the_answer_was(None))
+
+
+@pytest.mark.unit
 def test_every_change_that_writes_to_the_platform_is_marked() -> None:
     # The writes a plan precedes stay marked: a plan is handed to them, and the
     # mark is still what says a landed change was this claim's.
@@ -287,46 +330,46 @@ def test_a_plan_takes_what_its_caller_holds_and_its_write_takes_the_plan(
 
 @pytest.mark.unit
 @pytest.mark.parametrize(
-    ("tool", "arguments", "a_plan", "planned_as"),
+    ("tool", "asked_for", "a_plan", "planned_as"),
     [
-        pytest.param(PLAN_ROLLBACK, {"application": SOME_APPLICATION},
+        pytest.param(PLAN_ROLLBACK, OnAnApplication(application=SOME_APPLICATION),
                      lambda: _a_rollback_plan(),
                      Planned[DeploymentRollbackUndo], id="rollback"),
-        pytest.param(PLAN_SCALE_OUT, {"application": SOME_APPLICATION},
+        pytest.param(PLAN_SCALE_OUT, OnAnApplication(application=SOME_APPLICATION),
                      lambda: _a_plan_of(_a_scale_out()),
                      Planned[ReplicaUndo], id="scale-out"),
-        pytest.param(PLAN_AUTOSCALER_PIN, {"application": SOME_APPLICATION},
+        pytest.param(PLAN_AUTOSCALER_PIN, OnAnApplication(application=SOME_APPLICATION),
                      lambda: _a_plan_of(_an_autoscaler_pin()),
                      Planned[AutoscalerUndo], id="autoscaler-pin"),
         pytest.param(PLAN_ACCELERATOR_PIN,
-                     {"application": SOME_APPLICATION, "accelerator": SOME_CARD},
+                     OnAnApplicationsCard(application=SOME_APPLICATION, accelerator=SOME_CARD),
                      lambda: _a_plan_of(_an_accelerator_pin()),
                      Planned[AcceleratorPinUndo], id="accelerator-pin")
     ]
 )
 def test_a_platform_plan_is_the_port_s_read_holding_no_run_and_changes_nothing(
     tool: str,
-    arguments: dict[str, str],
+    asked_for: BaseModel,
     a_plan: Callable[[], BaseModel],
     planned_as: type[BaseModel]
 ) -> None:
     # Asked with no run held - the server's hold refuses to be asked - because
     # the walk plans before it claims. The port is asked with what the call
-    # named, in the order its intent takes it, and its plan crosses the wire
-    # whole, dated as the port dated it; nothing was asked to change.
+    # named, as the value its kind is asked for with, and its plan crosses the
+    # wire whole, dated as the port dated it; nothing was asked to change.
     a_platform = _a_platform()
-    getattr(a_platform, tool).return_value = a_plan()
+    _the_question_behind(tool, a_platform).return_value = a_plan()
 
     Scenario() \
         .given(
             a_server := _a_server(platform=a_platform)
         ) \
         .when(
-            lambda: _the_plan_answered(a_server, tool, planned_as, **arguments)
+            lambda: _the_plan_answered(a_server, tool, planned_as, **dict(asked_for))
         ) \
         .then(all_of(
             the_answer_was(a_plan()),
-            lambda _: _the_port_was_asked(getattr(a_platform, tool), tuple(arguments.values())),
+            lambda _: _the_port_was_asked(_the_question_behind(tool, a_platform), (asked_for,)),
             lambda _: _nothing_was_written_to(a_platform)
         ))
 
@@ -393,7 +436,7 @@ def test_a_marked_tool_hands_the_port_what_it_was_handed_under_the_action_its_ca
     # compare the estate with something nobody wrote down - and the port's
     # answer crosses back as itself.
     a_platform = _a_platform()
-    getattr(a_platform, tool).return_value = answered()
+    _the_question_behind(tool, a_platform).return_value = answered()
 
     Scenario() \
         .given(
@@ -405,7 +448,8 @@ def test_a_marked_tool_hands_the_port_what_it_was_handed_under_the_action_its_ca
         ) \
         .then(all_of(
             the_answer_was(answered()),
-            lambda _: _the_port_was_handed(getattr(a_platform, tool), handed(), SOME_ACTION_ID)
+            lambda _: _the_port_was_handed(_the_question_behind(tool, a_platform), handed(),
+                                           SOME_ACTION_ID)
         ))
 
 
@@ -538,10 +582,26 @@ def _a_provider_nobody_changed_anything_on() -> Mock:
 
 
 def _a_platform() -> Mock:
-    """The platform's port, answering nothing until a case says what."""
+    """The platform's port, answering nothing until a case says what.
+
+    Its four kinds of change are given to it one by one, each a stand-in for the
+    member's own type: the port declares them and holds none, so one built from
+    the port alone has no such member to ask."""
     platform: Mock = create_autospec(DeploymentPlatformWrites, instance=True)
+    platform.rollbacks = create_autospec(ToldByTheAccount, instance=True)
+    platform.scale_outs = create_autospec(ToldByItsMark, instance=True)
+    platform.autoscaler_pins = create_autospec(ToldByItsMark, instance=True)
+    platform.accelerator_pins = create_autospec(ToldByItsMark, instance=True)
 
     return platform
+
+
+def _the_question_behind(tool: str, platform: Mock) -> Mock:
+    """What `tool` asks of `platform`, as `THE_PORT_S_QUESTION_BEHIND` says."""
+    member, question = THE_PORT_S_QUESTION_BEHIND[tool]
+    asked: Mock = getattr(getattr(platform, member), question)
+
+    return asked
 
 
 def _a_flag_plan(*, was_enabled: bool) -> Planned[FlagUndo]:
@@ -907,7 +967,7 @@ def test_a_check_on_a_platform_change_is_the_port_s_holding_no_run_and_writing_n
     # the row recorded, under the call's claim where its check reads a mark, and
     # what it found crosses the wire as itself: `None` never becoming `False`.
     a_platform = _a_platform()
-    getattr(a_platform, tool).return_value = found
+    _the_question_behind(tool, a_platform).return_value = found
     a_change = a_change_argus_made()
 
     Scenario() \
@@ -921,7 +981,7 @@ def test_a_check_on_a_platform_change_is_the_port_s_holding_no_run_and_writing_n
         .then(all_of(
             the_answer_was(found),
             lambda _: _the_port_was_asked(
-                getattr(a_platform, tool),
+                _the_question_behind(tool, a_platform),
                 (a_change, SOME_ACTION_ID) if under_the_claim else (a_change,)
             ),
             lambda _: _nothing_was_written_to(a_platform)
@@ -970,7 +1030,7 @@ def test_a_check_on_a_marked_change_asks_the_port_under_the_claim_its_call_names
     # port as it was named: whose mark the change carries is the port's to
     # compare with it.
     a_platform = _a_platform()
-    getattr(a_platform, tool).return_value = ChangeFound(still_argus_s=True)
+    _the_question_behind(tool, a_platform).return_value = ChangeFound(still_argus_s=True)
     a_change = a_change_argus_made()
 
     Scenario() \
@@ -982,7 +1042,8 @@ def test_a_check_on_a_marked_change_asks_the_port_under_the_claim_its_call_names
                                    descriptor=a_change.model_dump(mode="json"))
         ) \
         .then(
-            lambda _: _the_port_was_asked(getattr(a_platform, tool), (a_change, claim))
+            lambda _: _the_port_was_asked(_the_question_behind(tool, a_platform),
+                                          (a_change, claim))
         )
 
 
@@ -1016,6 +1077,59 @@ def test_a_check_on_a_marked_change_naming_no_claim_is_nobody_can_say_without_as
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    ("tool", "arguments", "the_change"),
+    [
+        pytest.param(WHETHER_ROLLBACK_WAS_MADE, lambda: {"planned": _a_rollback_plan()},
+                     f"the rollback of [{SOME_APPLICATION}]", id="rollback-made"),
+        pytest.param(WHETHER_SCALE_OUT_WAS_MADE, lambda: {"planned": _a_plan_of(_a_scale_out())},
+                     f"the scale-out of [{SOME_APPLICATION}]", id="scale-out-made"),
+        pytest.param(WHETHER_AUTOSCALER_PIN_WAS_MADE,
+                     lambda: {"planned": _a_plan_of(_an_autoscaler_pin())},
+                     f"the pin of [{SOME_APPLICATION}]'s autoscaler", id="autoscaler-pin-made"),
+        pytest.param(WHETHER_ACCELERATOR_PIN_WAS_MADE,
+                     lambda: {"planned": _a_plan_of(_an_accelerator_pin())},
+                     f"the pin of [{SOME_APPLICATION}] to a card", id="accelerator-pin-made"),
+        pytest.param(SCALE_OUT_STILL_ARGUS_S, lambda: {"descriptor": _a_scale_out()},
+                     f"the scale-out of [{SOME_APPLICATION}]", id="scale-out-still"),
+        pytest.param(AUTOSCALER_PIN_STILL_ARGUS_S, lambda: {"descriptor": _an_autoscaler_pin()},
+                     f"the pin of [{SOME_APPLICATION}]'s autoscaler", id="autoscaler-pin-still"),
+        pytest.param(ACCELERATOR_PIN_STILL_ARGUS_S, lambda: {"descriptor": _an_accelerator_pin()},
+                     f"the pin of [{SOME_APPLICATION}] to a card", id="accelerator-pin-still")
+    ]
+)
+def test_a_read_naming_no_claim_says_which_change_nobody_could_be_asked_about(
+    tool: str,
+    arguments: Callable[[], dict[str, BaseModel]],
+    the_change: str
+) -> None:
+    # Two kinds of change to one deployment are two different things to look
+    # into, and these words are all a person is left with of which it was.
+    Scenario() \
+        .given(
+            a_server := _a_server()
+        ) \
+        .when(
+            lambda: _the_words_of(_asked(a_server, tool, None, **{
+                name: value.model_dump(mode="json") for name, value in arguments().items()
+            }))
+        ) \
+        .then(
+            _the_words_name(the_change)
+        )
+
+
+def _the_words_name(the_change: str) -> Assertion[str]:
+    def assertion(words: str) -> bool:
+        if the_change not in words:
+            raise AssertionError(f"Expected the answer to name [{the_change}], got [{words}].")
+
+        return True
+
+    return assertion
+
+
+@pytest.mark.unit
 def test_the_rollback_s_check_naming_no_claim_asks_the_port_with_the_change_alone() -> None:
     # Its check is against the account Argus signs in as, which is the
     # adapter's, and reads no mark - so a call naming no claim still asks the
@@ -1023,7 +1137,7 @@ def test_the_rollback_s_check_naming_no_claim_asks_the_port_with_the_change_alon
     # itself rather than as nobody can say.
     found = ChangeFound(still_argus_s=False, found=SOME_FINDING)
     a_platform = _a_platform()
-    a_platform.rollback_still_argus_s.return_value = found
+    a_platform.rollbacks.still_argus_s.return_value = found
     a_change = _a_rollback()
 
     Scenario() \
@@ -1036,7 +1150,7 @@ def test_the_rollback_s_check_naming_no_claim_asks_the_port_with_the_change_alon
         ) \
         .then(all_of(
             the_answer_was(found),
-            lambda _: _the_port_was_asked(a_platform.rollback_still_argus_s, (a_change,)),
+            lambda _: _the_port_was_asked(a_platform.rollbacks.still_argus_s, (a_change,)),
             lambda _: _nothing_was_written_to(a_platform)
         ))
 
@@ -1131,8 +1245,9 @@ def test_a_platform_change_made_is_found_made_and_dated_holding_no_run_and_writi
     # Asked with no run held - the server's hold refuses to be asked - and the
     # moment the port says it was made crosses the wire as itself.
     a_platform = _a_platform()
-    getattr(a_platform, tool).return_value = Made[Any](descriptor=a_plan().descriptor,
-                                                     made_at=AFTER_THE_PLAN)
+    _the_question_behind(tool, a_platform).return_value = Made[Any](
+        descriptor=a_plan().descriptor, made_at=AFTER_THE_PLAN
+    )
 
     Scenario() \
         .given(
@@ -1162,7 +1277,7 @@ def test_whether_a_platform_change_was_made_asks_the_port_under_the_claim_its_ca
     # the plan whole: the write's compare is the port's, and reads the claim's
     # marks.
     a_platform = _a_platform()
-    getattr(a_platform, tool).return_value = NotMade[Any](left_behind=None)
+    _the_question_behind(tool, a_platform).return_value = NotMade[Any](left_behind=None)
 
     Scenario() \
         .given(
@@ -1173,7 +1288,8 @@ def test_whether_a_platform_change_was_made_asks_the_port_under_the_claim_its_ca
                            planned=a_plan().model_dump(mode="json"))
         ) \
         .then(
-            lambda _: _the_port_was_asked(getattr(a_platform, tool), (a_plan(), claim))
+            lambda _: _the_port_was_asked(_the_question_behind(tool, a_platform),
+                                          (a_plan(), claim))
         )
 
 
@@ -1211,7 +1327,7 @@ def test_whether_a_platform_change_was_made_refused_by_the_port_comes_back_refus
     # the refusal crosses the wire of its own kind, which is what the walk
     # escalates on.
     a_platform = _a_platform()
-    getattr(a_platform, tool).side_effect = ChangeRefused(
+    _the_question_behind(tool, a_platform).side_effect = ChangeRefused(
         a_change_made_since(SOME_FINDING, left_behind=None, performed=False)
     )
 
@@ -1239,7 +1355,7 @@ def test_a_change_found_not_landed_carries_what_it_left_across_the_wire(
     # with - and nothing where nothing of the claim's is out there. A scale-out
     # stands for the four.
     a_platform = _a_platform()
-    a_platform.whether_scale_out_was_made.return_value = NotMade[ReplicaUndo](
+    a_platform.scale_outs.was_made.return_value = NotMade[ReplicaUndo](
         left_behind=left_behind
     )
 

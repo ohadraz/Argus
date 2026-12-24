@@ -1,6 +1,6 @@
 """Making a deployment larger through the platform (spec §7.3, §12.1, §13).
 
-The Argo CD adapter's scale-out, the port's `ScaleOuts` - the write tier's fourth
+The Argo CD adapter's scale-out, the port's `scale_outs` - the write tier's fourth
 action, and the only one that adds something rather than restoring something.
 Everything above the port sees an application name going in and a record of what
 changed coming back.
@@ -80,6 +80,7 @@ from mitigation_contract import (
     ChangeRefused,
     Made,
     NotMade,
+    OnAnApplication,
     Planned,
     ReplicaUndo,
     a_change_made_since,
@@ -747,3 +748,29 @@ def _said(restored: CapacityRestored, application: str) -> CapacityRestored:
 def _twice(replicas: int) -> int:
     """Double the count, up to the ceiling and never past it."""
     return min(replicas * 2, THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR)
+
+
+class ScaleOutsOnArgoCd:
+    """The port's `scale_outs` on one Argo CD server: each question answered by
+    the function of this module that asks the server."""
+
+    def __init__(self, server: ArgoCdServer) -> None:
+        self._server = server
+
+    def plan(self, asked: OnAnApplication, /) -> Planned[ReplicaUndo]:
+        return plan_scale_out(asked.application, self._server)
+
+    def make(self, planned: Planned[ReplicaUndo], mark: Mark, /) -> ReplicaUndo:
+        return scale_out(planned, self._server, mark)
+
+    def was_made(self,
+                 planned: Planned[ReplicaUndo],
+                 action_id: str,
+                 /) -> Made[ReplicaUndo] | NotMade[ReplicaUndo]:
+        return whether_it_was_made(planned, self._server, action_id)
+
+    def still_argus_s(self, record: ReplicaUndo, action_id: str, /) -> ChangeFound:
+        return still_argus_s(record, self._server, action_id)
+
+    def put_back(self, record: ReplicaUndo, mark: Mark, /) -> CapacityRestored:
+        return restore_replica_count(record, self._server, mark)

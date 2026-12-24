@@ -1,7 +1,7 @@
 """Holding a deployment to one accelerator card through the platform, and letting
 it go (spec §7.3, §12.1, §13).
 
-The Argo CD adapter's pin to a card, the port's `AcceleratorPins`.
+The Argo CD adapter's pin to a card, the port's `accelerator_pins`.
 
 A drain: the pods move off a class of hardware and nothing deployed changes. The
 platform is told which card the deployment's pods may be scheduled onto, and the
@@ -50,6 +50,7 @@ from mitigation_contract import (
     ChangeRefused,
     Made,
     NotMade,
+    OnAnApplicationsCard,
     Planned,
     a_change_made_since,
     a_refusal_saying_what_it_left,
@@ -598,3 +599,29 @@ def _said(restored: AcceleratorPinRestored, application: str) -> AcceleratorPinR
         })
 
     return restored
+
+
+class AcceleratorPinsOnArgoCd:
+    """The port's `accelerator_pins` on one Argo CD server: each question answered
+    by the function of this module that asks the server."""
+
+    def __init__(self, server: ArgoCdServer) -> None:
+        self._server = server
+
+    def plan(self, asked: OnAnApplicationsCard, /) -> Planned[AcceleratorPinUndo]:
+        return plan_accelerator_pin(asked.application, asked.accelerator, self._server)
+
+    def make(self, planned: Planned[AcceleratorPinUndo], mark: Mark, /) -> AcceleratorPinUndo:
+        return pin_to_accelerator(planned, self._server, mark)
+
+    def was_made(self,
+                 planned: Planned[AcceleratorPinUndo],
+                 action_id: str,
+                 /) -> Made[AcceleratorPinUndo] | NotMade[AcceleratorPinUndo]:
+        return whether_it_was_made(planned, self._server, action_id)
+
+    def still_argus_s(self, record: AcceleratorPinUndo, action_id: str, /) -> ChangeFound:
+        return still_argus_s(record, self._server, action_id)
+
+    def put_back(self, record: AcceleratorPinUndo, mark: Mark, /) -> AcceleratorPinRestored:
+        return restore_accelerator_pin(record, self._server, mark)

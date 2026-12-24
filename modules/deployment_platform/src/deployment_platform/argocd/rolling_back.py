@@ -1,6 +1,6 @@
 """Rolling a deployment back through the platform (spec §7.3, §12.1).
 
-The Argo CD adapter's rollback, the port's `Rollbacks` - the write tier's third
+The Argo CD adapter's rollback, the port's `rollbacks` - the write tier's third
 action. Everything above the port sees an application name going in and a
 record of what changed coming back.
 
@@ -75,6 +75,7 @@ from mitigation_contract import (
     DeploymentRollbackUndo,
     Made,
     NotMade,
+    OnAnApplication,
     Planned,
     a_change_made_since,
     a_refusal_saying_what_it_left,
@@ -1397,3 +1398,37 @@ def _said(restored: DeploymentRestored, application: str) -> DeploymentRestored:
         })
 
     return restored
+
+
+class RollbacksOnArgoCd:
+    """The port's `rollbacks` on one Argo CD server: each question answered by the
+    function of this module that asks the server.
+
+    `argus_account` is the account the server records Argus's own changes under,
+    which is how a rollback's entry in the history is told to be Argus's.
+    """
+
+    def __init__(self, server: ArgoCdServer, argus_account: str) -> None:
+        self._server = server
+        self._argus_account = argus_account
+
+    def plan(self, asked: OnAnApplication, /) -> Planned[DeploymentRollbackUndo]:
+        return plan_rollback(asked.application, self._server)
+
+    def make(self,
+             planned: Planned[DeploymentRollbackUndo],
+             mark: Mark,
+             /) -> DeploymentRollbackUndo:
+        return roll_back_deployment(planned, self._server, mark, self._argus_account)
+
+    def was_made(self,
+                 planned: Planned[DeploymentRollbackUndo],
+                 action_id: str,
+                 /) -> Made[DeploymentRollbackUndo] | NotMade[DeploymentRollbackUndo]:
+        return whether_it_was_made(planned, self._server, action_id, self._argus_account)
+
+    def still_argus_s(self, record: DeploymentRollbackUndo, /) -> ChangeFound:
+        return still_argus_s(record, self._server, self._argus_account)
+
+    def put_back(self, record: DeploymentRollbackUndo, mark: Mark, /) -> DeploymentRestored:
+        return restore_deployment(record, self._server, mark, self._argus_account)

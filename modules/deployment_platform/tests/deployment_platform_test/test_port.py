@@ -51,14 +51,23 @@ from deployment_platform.argocd.server import (
 )
 from evidence_contract import PodPlacement, RolloutProgress
 from mitigation_contract import (
+    THE_CHANGE_KINDS,
     AcceleratorPinRestored,
+    ActionKind,
     AutoscalingRestored,
     CapacityRestored,
     ChangeFound,
     DeploymentRestored,
     Made,
     NotMade,
+    OnAnApplication,
+    OnAnApplicationsCard,
+    PinAutoscaler,
+    PinToAccelerator,
     Planned,
+    PlatformChangeKind,
+    RollBackDeployment,
+    ScaleOut,
     UndoDescriptor,
 )
 
@@ -148,6 +157,12 @@ SOME_MARK = Mark(action_id="6f1c1d2e-0000-4000-8000-0000000000a1",
                  written_at=datetime(2026, 11, 25, 9, 30, 1, 417000, tzinfo=UTC))
 THE_MOMENT_THE_MARK_SAYS = SOME_MARK.written_at.replace(microsecond=0)
 
+# What an intent is asked for with: the application alone, or with the card its
+# pods are to be held to.
+FOR_THE_APPLICATION = OnAnApplication(application=SOME_APPLICATION)
+FOR_THE_APPLICATION_S_CARD = OnAnApplicationsCard(application=SOME_APPLICATION,
+                                                  accelerator=SOME_CARD)
+
 
 @dataclass(frozen=True)
 class _Reading:
@@ -219,11 +234,11 @@ EVERY_WAY_WHOSE_A_CHANGE_IS_TOLD = [
 
 # Every intent's plan, of an application each can be planned for.
 EVERY_PLAN = [
-    pytest.param(lambda platform: platform.plan_rollback(SOME_APPLICATION), id="rollback"),
-    pytest.param(lambda platform: platform.plan_scale_out(SOME_APPLICATION), id="scale-out"),
-    pytest.param(lambda platform: platform.plan_autoscaler_pin(SOME_APPLICATION),
+    pytest.param(lambda platform: platform.rollbacks.plan(FOR_THE_APPLICATION), id="rollback"),
+    pytest.param(lambda platform: platform.scale_outs.plan(FOR_THE_APPLICATION), id="scale-out"),
+    pytest.param(lambda platform: platform.autoscaler_pins.plan(FOR_THE_APPLICATION),
                  id="autoscaler-pin"),
-    pytest.param(lambda platform: platform.plan_accelerator_pin(SOME_APPLICATION, SOME_CARD),
+    pytest.param(lambda platform: platform.accelerator_pins.plan(FOR_THE_APPLICATION_S_CARD),
                  id="accelerator-pin")
 ]
 
@@ -470,15 +485,14 @@ def test_a_rollback_made_from_its_plan_is_found_made_and_still_argus_s() -> None
     # Argus's - and a walk resumed after its worker died finds what the write
     # answered, dated by the entry the platform recorded.
     def rolled_back() -> _Made:
-        planned = a_standing.platform.plan_rollback(SOME_APPLICATION)
-        answered = a_standing.platform.roll_back_deployment(planned, SOME_MARK)
+        planned = a_standing.platform.rollbacks.plan(FOR_THE_APPLICATION)
+        answered = a_standing.platform.rollbacks.make(planned, SOME_MARK)
         a_standing.finished()
         newest = a_standing.platform.deployments_of(SOME_APPLICATION)[-1]
 
         return _Made(answered=answered,
-                     found=a_standing.platform.whether_rollback_was_made(planned,
-                                                                       SOME_MARK.action_id),
-                     still=a_standing.platform.rollback_still_argus_s(answered),
+                     found=a_standing.platform.rollbacks.was_made(planned, SOME_MARK.action_id),
+                     still=a_standing.platform.rollbacks.still_argus_s(answered),
                      holds=(newest.revision, newest.made_by_argus))
 
     Scenario() \
@@ -494,11 +508,11 @@ def test_a_rollback_made_from_its_plan_is_found_made_and_still_argus_s() -> None
 @pytest.mark.integration
 def test_a_rollback_put_back_runs_what_it_left_and_syncs_itself_again() -> None:
     def rolled_back_and_put_back() -> _PutBack:
-        answered = a_standing.platform.roll_back_deployment(
-            a_standing.platform.plan_rollback(SOME_APPLICATION), SOME_MARK
+        answered = a_standing.platform.rollbacks.make(
+            a_standing.platform.rollbacks.plan(FOR_THE_APPLICATION), SOME_MARK
         )
         a_standing.finished()
-        restored = a_standing.platform.restore_deployment(answered, SOME_MARK)
+        restored = a_standing.platform.rollbacks.put_back(answered, SOME_MARK)
         a_standing.finished()
 
         return _PutBack(answered=restored,
@@ -519,14 +533,13 @@ def test_a_rollback_put_back_runs_what_it_left_and_syncs_itself_again() -> None:
 def test_a_scale_out_made_from_its_plan_is_found_made_and_still_argus_s() -> None:
     # Twice the count running, which is under the most Argus may ask for.
     def scaled_out() -> _Made:
-        planned = a_standing.platform.plan_scale_out(SOME_APPLICATION)
-        answered = a_standing.platform.scale_out(planned, SOME_MARK)
+        planned = a_standing.platform.scale_outs.plan(FOR_THE_APPLICATION)
+        answered = a_standing.platform.scale_outs.make(planned, SOME_MARK)
 
         return _Made(answered=answered,
-                     found=a_standing.platform.whether_scale_out_was_made(planned,
-                                                                        SOME_MARK.action_id),
-                     still=a_standing.platform.scale_out_still_argus_s(answered,
-                                                                     SOME_MARK.action_id),
+                     found=a_standing.platform.scale_outs.was_made(planned, SOME_MARK.action_id),
+                     still=a_standing.platform.scale_outs.still_argus_s(answered,
+                                                                      SOME_MARK.action_id),
                      holds=a_standing.platform.rollout_of(SOME_APPLICATION).replicas_wanted)
 
     Scenario() \
@@ -544,10 +557,10 @@ def test_a_scale_out_made_from_its_plan_is_found_made_and_still_argus_s() -> Non
 @pytest.mark.integration
 def test_a_scale_out_put_back_asks_for_the_count_it_found_and_syncs_itself_again() -> None:
     def scaled_out_and_put_back() -> _PutBack:
-        answered = a_standing.platform.scale_out(
-            a_standing.platform.plan_scale_out(SOME_APPLICATION), SOME_MARK
+        answered = a_standing.platform.scale_outs.make(
+            a_standing.platform.scale_outs.plan(FOR_THE_APPLICATION), SOME_MARK
         )
-        restored = a_standing.platform.restore_replica_count(answered, SOME_MARK)
+        restored = a_standing.platform.scale_outs.put_back(answered, SOME_MARK)
 
         return _PutBack(answered=restored,
                         holds=a_standing.platform.rollout_of(SOME_APPLICATION).replicas_wanted,
@@ -570,15 +583,14 @@ def test_an_autoscaler_pin_made_from_its_plan_is_found_made_and_still_argus_s() 
     # The floor raised to the ceiling, which is under the most Argus may ask
     # for, and the ceiling left where a person declared it.
     def pinned() -> _Made:
-        planned = a_standing.platform.plan_autoscaler_pin(SOME_APPLICATION)
-        answered = a_standing.platform.pin_autoscaler(planned, SOME_MARK)
+        planned = a_standing.platform.autoscaler_pins.plan(FOR_THE_APPLICATION)
+        answered = a_standing.platform.autoscaler_pins.make(planned, SOME_MARK)
 
         return _Made(answered=answered,
-                     found=a_standing.platform.whether_autoscaler_pin_was_made(
-                         planned, SOME_MARK.action_id
-                     ),
-                     still=a_standing.platform.autoscaler_pin_still_argus_s(answered,
-                                                                          SOME_MARK.action_id),
+                     found=a_standing.platform.autoscaler_pins.was_made(planned,
+                                                                      SOME_MARK.action_id),
+                     still=a_standing.platform.autoscaler_pins.still_argus_s(answered,
+                                                                           SOME_MARK.action_id),
                      holds=a_standing.server.autoscaler_bounds(SOME_APPLICATION, SOME_AUTOSCALER))
 
     Scenario() \
@@ -598,10 +610,10 @@ def test_an_autoscaler_pin_made_from_its_plan_is_found_made_and_still_argus_s() 
 @pytest.mark.integration
 def test_an_autoscaler_pin_put_back_lowers_the_floor_it_found_and_syncs_itself_again() -> None:
     def pinned_and_put_back() -> _PutBack:
-        answered = a_standing.platform.pin_autoscaler(
-            a_standing.platform.plan_autoscaler_pin(SOME_APPLICATION), SOME_MARK
+        answered = a_standing.platform.autoscaler_pins.make(
+            a_standing.platform.autoscaler_pins.plan(FOR_THE_APPLICATION), SOME_MARK
         )
-        restored = a_standing.platform.restore_autoscaler_floor(answered, SOME_MARK)
+        restored = a_standing.platform.autoscaler_pins.put_back(answered, SOME_MARK)
 
         return _PutBack(answered=restored,
                         holds=a_standing.server.autoscaler_bounds(SOME_APPLICATION,
@@ -624,15 +636,14 @@ def test_an_autoscaler_pin_put_back_lowers_the_floor_it_found_and_syncs_itself_a
 @pytest.mark.integration
 def test_a_pin_to_a_card_made_from_its_plan_is_found_made_and_still_argus_s() -> None:
     def pinned() -> _Made:
-        planned = a_standing.platform.plan_accelerator_pin(SOME_APPLICATION, SOME_CARD)
-        answered = a_standing.platform.pin_to_accelerator(planned, SOME_MARK)
+        planned = a_standing.platform.accelerator_pins.plan(FOR_THE_APPLICATION_S_CARD)
+        answered = a_standing.platform.accelerator_pins.make(planned, SOME_MARK)
 
         return _Made(answered=answered,
-                     found=a_standing.platform.whether_accelerator_pin_was_made(
-                         planned, SOME_MARK.action_id
-                     ),
-                     still=a_standing.platform.accelerator_pin_still_argus_s(answered,
-                                                                           SOME_MARK.action_id),
+                     found=a_standing.platform.accelerator_pins.was_made(planned,
+                                                                       SOME_MARK.action_id),
+                     still=a_standing.platform.accelerator_pins.still_argus_s(answered,
+                                                                            SOME_MARK.action_id),
                      holds=a_standing.server.accelerator_pin_of(SOME_APPLICATION))
 
     Scenario() \
@@ -650,10 +661,10 @@ def test_a_pin_to_a_card_put_back_holds_the_pods_to_none_and_syncs_itself_again(
     # Held to no card before it: "there was none" is what is put back, and a
     # put-back that read it as "nothing recorded" would leave the pin on.
     def pinned_and_put_back() -> _PutBack:
-        answered = a_standing.platform.pin_to_accelerator(
-            a_standing.platform.plan_accelerator_pin(SOME_APPLICATION, SOME_CARD), SOME_MARK
+        answered = a_standing.platform.accelerator_pins.make(
+            a_standing.platform.accelerator_pins.plan(FOR_THE_APPLICATION_S_CARD), SOME_MARK
         )
-        restored = a_standing.platform.restore_accelerator_pin(answered, SOME_MARK)
+        restored = a_standing.platform.accelerator_pins.put_back(answered, SOME_MARK)
 
         return _PutBack(answered=restored,
                         holds=a_standing.server.accelerator_pin_of(SOME_APPLICATION),
@@ -667,6 +678,38 @@ def test_a_pin_to_a_card_put_back_holds_the_pods_to_none_and_syncs_itself_again(
             holds=None,
             syncing_itself=True
         )))
+
+
+# The two cases above that each kind of change to the platform is held to, by the
+# action that makes it: one that makes it, and one that puts it back. Written out,
+# so that a kind the table gains is missing here until it has cases of its own.
+THE_CASES_OF_EACH_KIND: dict[type[ActionKind], tuple[Callable[[], None], Callable[[], None]]] = {
+    RollBackDeployment: (
+        test_a_rollback_made_from_its_plan_is_found_made_and_still_argus_s,
+        test_a_rollback_put_back_runs_what_it_left_and_syncs_itself_again
+    ),
+    ScaleOut: (
+        test_a_scale_out_made_from_its_plan_is_found_made_and_still_argus_s,
+        test_a_scale_out_put_back_asks_for_the_count_it_found_and_syncs_itself_again
+    ),
+    PinAutoscaler: (
+        test_an_autoscaler_pin_made_from_its_plan_is_found_made_and_still_argus_s,
+        test_an_autoscaler_pin_put_back_lowers_the_floor_it_found_and_syncs_itself_again
+    ),
+    PinToAccelerator: (
+        test_a_pin_to_a_card_made_from_its_plan_is_found_made_and_still_argus_s,
+        test_a_pin_to_a_card_put_back_holds_the_pods_to_none_and_syncs_itself_again
+    )
+}
+
+
+@pytest.mark.unit
+def test_every_kind_of_change_to_the_platform_is_made_and_put_back_here() -> None:
+    Scenario() \
+        .given(the_kinds := [kind.action for kind in THE_CHANGE_KINDS
+                             if isinstance(kind, PlatformChangeKind)]) \
+        .when(lambda: {kind for kind in the_kinds if kind not in THE_CASES_OF_EACH_KIND}) \
+        .then(the_answer_was(set()))
 
 
 def _an_application(**changed: Any) -> ApplicationState:

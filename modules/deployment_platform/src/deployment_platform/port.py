@@ -11,13 +11,18 @@ selector or a response body; those are an adapter's, and an adapter is named for
 its vendor.
 
 A change is asked for as an intent - a rollback, a scale-out, an autoscaler held
-still, pods held to one card - and each intent is five questions: what it would
-be, worked out and dated; make it as planned; whether a claim's was made; whether
-a made one still stands as Argus left it; and put it back. How many asks of the
-platform each takes, in what order, and what the platform has to be kept from
-doing meanwhile, is the adapter's: a platform that reconciles applications on its
-own has to be held off one while a change of Argus's stands, and one that does
-not has nothing to hold off.
+still, pods held to one card - and each intent is a member of the port, asked the
+same five questions as every other (`PlatformChange`): what it would be, worked
+out and dated; make it as planned; whether a claim's was made; whether a made one
+still stands as Argus left it; and put it back. One question is asked two ways,
+and a member's type says which: whether a made one stands is told by the mark it
+carries (`ToldByItsMark`) or by the account the platform recorded making it
+(`ToldByTheAccount`).
+
+How many asks of the platform each takes, in what order, and what the platform
+has to be kept from doing meanwhile, is the adapter's: a platform that reconciles
+applications on its own has to be held off one while a change of Argus's stands,
+and one that does not has nothing to hold off.
 """
 
 from __future__ import annotations
@@ -38,7 +43,11 @@ from mitigation_contract import (
     DeploymentRollbackUndo,
     Made,
     NotMade,
+    OnAnApplication,
+    OnAnApplicationsCard,
     Planned,
+    PlatformUndo,
+    PutBack,
     ReplicaUndo,
 )
 
@@ -121,221 +130,143 @@ class DeploymentPlatformReads(Protocol):
         ...
 
 
-class Rollbacks(Protocol):
-    """A deployment returned to the revision it ran before, and put back.
+class PlatformChange[Asked, Record: PlatformUndo, Answer: PutBack](Protocol):
+    """One kind of change to the platform that leaves something to put back, and
+    what Argus asks of each: every question but whether a made one still stands,
+    which the two kinds of it below ask each in its own way.
 
-    The revision it returns to was reviewed and ran before, so a rollback
-    replays somebody's change rather than authoring one, and writes nothing to
-    the repository it came from. Which revision is worked out from the
-    platform's own history and never asked for: the last of the stretch of one
-    revision before the one running.
+    `Asked` is what the change is asked for with, `Record` what it leaves behind,
+    which puts it back, and `Answer` what putting it back says.
 
-    Refusals are `ChangeRefused`, by the kind of refusal they are: exhausted
-    where there is nothing earlier to return to, changed since where anybody
-    else moved the deployment after the plan, and as the platform's failure says
-    where it would not answer.
+    Refusals are `ChangeRefused`, by the kind of refusal they are: exhausted where
+    there is nothing left to change, changed since where anybody else changed the
+    same thing after the plan, and as the platform's failure says where it would
+    not answer.
     """
 
-    def plan_rollback(self, application: str, /) -> Planned[DeploymentRollbackUndo]:
-        """The rollback of `application` to make, worked out and dated by the
-        platform's own clock - and nothing changed."""
+    def plan(self, asked: Asked, /) -> Planned[Record]:
+        """The change to make, worked out and dated by the platform's own clock -
+        and nothing changed."""
         ...
 
-    def roll_back_deployment(self,
-                             planned: Planned[DeploymentRollbackUndo],
-                             mark: Mark,
-                             /) -> DeploymentRollbackUndo:
-        """Makes the rollback `planned` describes, where the platform still
-        stands as the plan found it - answered as made, writing nothing, where
-        this claim's rollback already landed - and reports what it cost, dated
-        by when the platform made it. Whatever it leaves changed carries
-        `mark` where the platform has an object to put one on; the rollback's
-        own change the platform records as whose it was."""
+    def make(self, planned: Planned[Record], mark: Mark, /) -> Record:
+        """Makes the change `planned` describes, where the platform still stands
+        as the plan found it - answered as made, writing nothing, where this
+        claim's change already landed - and reports what it cost. Whatever it
+        leaves changed carries `mark` where the platform has an object to put
+        one on."""
         ...
 
-    def restore_deployment(self,
-                           descriptor: DeploymentRollbackUndo,
-                           mark: Mark,
-                           /) -> DeploymentRestored:
-        """Puts back what the rollback `descriptor` records changed, where it is
-        still Argus's, and says which of it was put back - nothing written over
-        a change of somebody's since."""
-        ...
-
-    def whether_rollback_was_made(self,
-                                  planned: Planned[DeploymentRollbackUndo],
-                                  action_id: str,
-                                  /) -> (Made[DeploymentRollbackUndo]
-                                         | NotMade[DeploymentRollbackUndo]):
-        """Whether the rollback the claim `action_id` planned was made - the
+    def was_made(self,
+                 planned: Planned[Record],
+                 action_id: str,
+                 /) -> Made[Record] | NotMade[Record]:
+        """Whether the change the claim `action_id` planned was made - the
         write's own compare, with the write left out, refusing where the write
         would. Changes nothing."""
         ...
 
-    def rollback_still_argus_s(self, descriptor: DeploymentRollbackUndo, /) -> ChangeFound:
-        """Whether the rollback `descriptor` records still stands as Argus left
-        it - the put-back's own check, asked on its own. Changes nothing."""
+    def put_back(self, record: Record, mark: Mark, /) -> Answer:
+        """Puts back what the change `record` tells of changed, where it is still
+        Argus's, and says which of it was put back - nothing written over a
+        change of somebody's since."""
         ...
 
 
-class ScaleOuts(Protocol):
-    """A deployment given more replicas than it is running, and put back.
+class ToldByItsMark[Asked, Record: PlatformUndo, Answer: PutBack](
+    PlatformChange[Asked, Record, Answer], Protocol
+):
+    """A change made to an object that can carry Argus's mark, so that whose it is
+    is asked under a claim: only the claim says which mark to look for."""
 
-    How many is worked out and never asked for: twice the count the platform says
-    is running, and never past `THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR`. There is
-    no intent for the reverse: being wrong about adding capacity costs money,
-    and being wrong about removing it costs an outage.
-
-    Refusals as `Rollbacks` has them - exhausted where the deployment is already
-    as large as Argus may make it.
-    """
-
-    def plan_scale_out(self, application: str, /) -> Planned[ReplicaUndo]:
-        """The scale-out of `application` to make, worked out and dated by the
-        platform's own clock - and nothing changed."""
-        ...
-
-    def scale_out(self, planned: Planned[ReplicaUndo], mark: Mark, /) -> ReplicaUndo:
-        """Makes the scale-out `planned` describes, as `roll_back_deployment`
-        makes a rollback."""
-        ...
-
-    def restore_replica_count(self, descriptor: ReplicaUndo, mark: Mark, /) -> CapacityRestored:
-        """Puts back what the scale-out `descriptor` records changed, as
-        `restore_deployment` puts back a rollback. A count an autoscaler owns is
-        the controller's, and nobody's to put back."""
-        ...
-
-    def whether_scale_out_was_made(self,
-                                   planned: Planned[ReplicaUndo],
-                                   action_id: str,
-                                   /) -> Made[ReplicaUndo] | NotMade[ReplicaUndo]:
-        """Whether the scale-out the claim `action_id` planned was made under
-        its mark, as `whether_rollback_was_made` asks of a rollback."""
-        ...
-
-    def scale_out_still_argus_s(self, descriptor: ReplicaUndo, action_id: str, /) -> ChangeFound:
-        """Whether the scale-out `descriptor` records still stands as the claim
-        `action_id` left it, as `rollback_still_argus_s` asks of a rollback."""
+    def still_argus_s(self, record: Record, action_id: str, /) -> ChangeFound:
+        """Whether the change `record` tells of still stands as the claim
+        `action_id` left it - the put-back's own check, asked on its own. Changes
+        nothing."""
         ...
 
 
-class AutoscalerPins(Protocol):
-    """A deployment's autoscaler held still, and let go.
+class ToldByTheAccount[Asked, Record: PlatformUndo, Answer: PutBack](
+    PlatformChange[Asked, Record, Answer], Protocol
+):
+    """A change the platform itself records by the account that made it, so that
+    whose it is needs no claim: the adapter knows the account Argus goes by."""
 
-    Held by raising its floor to its ceiling and no further: the controller is
-    left running with nowhere to scale down to, nothing is removed, and the
-    ceiling - a bound a human declared - is never moved. Nor is the floor raised
-    past `THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR`.
-
-    Refusals as `Rollbacks` has them - exhausted where there is no room left
-    between the floor and the ceiling - and one more: an application with no
-    autoscaler is refused, since a pin reported as made on a controller that does
-    not exist would be confirmed against a world that does not exist either.
-    """
-
-    def plan_autoscaler_pin(self, application: str, /) -> Planned[AutoscalerUndo]:
-        """The pin of `application`'s autoscaler to make, worked out and dated
-        by the platform's own clock - and nothing changed."""
-        ...
-
-    def pin_autoscaler(self, planned: Planned[AutoscalerUndo], mark: Mark, /) -> AutoscalerUndo:
-        """Makes the pin `planned` describes, as `roll_back_deployment` makes a
-        rollback."""
-        ...
-
-    def restore_autoscaler_floor(self,
-                                 descriptor: AutoscalerUndo,
-                                 mark: Mark,
-                                 /) -> AutoscalingRestored:
-        """Puts back what the pin `descriptor` records changed, as
-        `restore_deployment` puts back a rollback."""
-        ...
-
-    def whether_autoscaler_pin_was_made(self,
-                                        planned: Planned[AutoscalerUndo],
-                                        action_id: str,
-                                        /) -> Made[AutoscalerUndo] | NotMade[AutoscalerUndo]:
-        """Whether the pin the claim `action_id` planned was made under its
-        mark, as `whether_rollback_was_made` asks of a rollback."""
-        ...
-
-    def autoscaler_pin_still_argus_s(self,
-                                     descriptor: AutoscalerUndo,
-                                     action_id: str,
-                                     /) -> ChangeFound:
-        """Whether the pin `descriptor` records still stands as the claim
-        `action_id` left it, as `rollback_still_argus_s` asks of a rollback."""
+    def still_argus_s(self, record: Record, /) -> ChangeFound:
+        """Whether the change `record` tells of still stands as Argus left it -
+        the put-back's own check, asked on its own. Changes nothing."""
         ...
 
 
-class AcceleratorPins(Protocol):
-    """A deployment's pods held to one accelerator card, and let go.
-
-    A drain: the pods move off a class of hardware and nothing deployed changes.
-    Which card is the caller's, worked out from where the replicas ran before
-    the onset - a placement the platform's adapter never saw.
-
-    Refusals as `Rollbacks` has them - exhausted where the pods are already held
-    to the card asked for.
-    """
-
-    def plan_accelerator_pin(self,
-                             application: str,
-                             accelerator: str,
-                             /) -> Planned[AcceleratorPinUndo]:
-        """The pin of `application`'s pods to `accelerator` to make, worked out
-        and dated by the platform's own clock - and nothing changed."""
-        ...
-
-    def pin_to_accelerator(self,
-                           planned: Planned[AcceleratorPinUndo],
-                           mark: Mark,
-                           /) -> AcceleratorPinUndo:
-        """Makes the pin `planned` describes, as `roll_back_deployment` makes a
-        rollback."""
-        ...
-
-    def restore_accelerator_pin(self,
-                                descriptor: AcceleratorPinUndo,
-                                mark: Mark,
-                                /) -> AcceleratorPinRestored:
-        """Puts back what the pin `descriptor` records changed - the card the
-        pods were held to, or that they were held to none - as
-        `restore_deployment` puts back a rollback."""
-        ...
-
-    def whether_accelerator_pin_was_made(self,
-                                         planned: Planned[AcceleratorPinUndo],
-                                         action_id: str,
-                                         /) -> (Made[AcceleratorPinUndo]
-                                                | NotMade[AcceleratorPinUndo]):
-        """Whether the pin the claim `action_id` planned was made under its
-        mark, as `whether_rollback_was_made` asks of a rollback."""
-        ...
-
-    def accelerator_pin_still_argus_s(self,
-                                      descriptor: AcceleratorPinUndo,
-                                      action_id: str,
-                                      /) -> ChangeFound:
-        """Whether the pin `descriptor` records still stands as the claim
-        `action_id` left it, as `rollback_still_argus_s` asks of a rollback."""
-        ...
-
-
-class DeploymentPlatformWrites(DeploymentPlatformReads,
-                               Rollbacks,
-                               ScaleOuts,
-                               AutoscalerPins,
-                               AcceleratorPins,
-                               Protocol):
+class DeploymentPlatformWrites(DeploymentPlatformReads, Protocol):
     """What changing the platform can ask, beside everything reading can: each
     intent, and a restart.
 
     Every intent's change carries Argus's `Mark` wherever the platform has an
     object to put one on. A restart leaves nothing to put back, and carries
     none.
+
+    Each intent is declared as an attribute and not a property, so that a stand-in
+    for the port made from this declaration refuses an intent nobody gave it,
+    where one made from a property would answer whatever it was asked.
     """
+
+    # A deployment returned to the revision it ran before, and put back.
+    #
+    # The revision it returns to was reviewed and ran before, so a rollback
+    # replays somebody's change rather than authoring one, and writes nothing to
+    # the repository it came from. Which revision is worked out from the
+    # platform's own history and never asked for: the last of the stretch of one
+    # revision before the one running. Dated by when the platform made it, and
+    # recorded by the platform as whose it was.
+    #
+    # Exhausted where there is nothing earlier to return to.
+    rollbacks: ToldByTheAccount[OnAnApplication, DeploymentRollbackUndo, DeploymentRestored]
+
+    # A deployment given more replicas than it is running, and put back.
+    #
+    # How many is worked out and never asked for: twice the count the platform
+    # says is running, and never past `THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR`.
+    # There is no intent for the reverse: being wrong about adding capacity costs
+    # money, and being wrong about removing it costs an outage. A count an
+    # autoscaler owns is the controller's, and nobody's to put back.
+    #
+    # It mitigates and resolves nothing: the traffic that outgrew the deployment
+    # is still arriving, and the repository still asks for the size too small.
+    #
+    # Exhausted where the deployment is already as large as Argus may make it.
+    scale_outs: ToldByItsMark[OnAnApplication, ReplicaUndo, CapacityRestored]
+
+    # A deployment's autoscaler held still, and let go.
+    #
+    # Held by raising its floor to its ceiling and no further: the controller is
+    # left running with nowhere to scale down to, nothing is removed, and the
+    # ceiling - a bound a human declared - is never moved, since lowering it
+    # would take capacity away. Nor is the floor raised past
+    # `THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR`.
+    #
+    # It mitigates and resolves nothing: whatever the controller was reacting to
+    # is still there.
+    #
+    # Exhausted where there is no room left between the floor and the ceiling -
+    # and one refusal more: an application with no autoscaler is refused, since a
+    # pin reported as made on a controller that does not exist would be confirmed
+    # against a world that does not exist either.
+    autoscaler_pins: ToldByItsMark[OnAnApplication, AutoscalerUndo, AutoscalingRestored]
+
+    # A deployment's pods held to one accelerator card, and let go.
+    #
+    # A drain: the pods move off a class of hardware and nothing deployed changes.
+    # Which card is the caller's, worked out from where the replicas ran before
+    # the onset - a placement the platform's adapter never saw. What is put back
+    # is the card the pods were held to, or that they were held to none.
+    #
+    # It mitigates and resolves nothing: the code that behaves differently on the
+    # other card is still there.
+    #
+    # Exhausted where the pods are already held to the card asked for.
+    accelerator_pins: ToldByItsMark[OnAnApplicationsCard, AcceleratorPinUndo,
+                                    AcceleratorPinRestored]
 
     def restart(self, service: str, /) -> None:
         """Restarts the processes serving `service`."""
