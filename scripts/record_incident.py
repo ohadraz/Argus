@@ -1870,6 +1870,36 @@ def _moved(answers: list[Path], into: str, begins: int) -> None:
 _THE_OLD_WALK: Final = "-walk-set-aside"
 _THE_WALK_AFRESH: Final = "-walk-afresh"
 
+# Every name a run keeps answers under only while it runs.
+_THE_NAMES_KEPT_WHILE_RUNNING: Final = (
+    _THE_WRITE_UP_AFRESH, _THE_SYNOPSIS_AFRESH, _THE_OLD_SYNOPSIS, _THE_OLD_WALK, _THE_WALK_AFRESH
+)
+
+
+def _what_an_earlier_run_left(stored: str) -> list[Path]:
+    """Every file still under a name a run of `stored` keeps answers under only
+    while it runs: the answers, and whatever is stored beside them."""
+    return sorted(path for name in _THE_NAMES_KEPT_WHILE_RUNNING
+                  for path in RECORDINGS_DIR.glob(f"{stored}{name}*"))
+
+
+def _nothing_is_left_over(*sets: str) -> None:
+    """Refuses a capture while an earlier run's answers are still under the
+    names this one would use, for any of `sets`.
+
+    A run takes whatever is under those names for its own, and puts it in
+    place. Named and left where they are, since some may be answers that were
+    paid for and are nowhere else.
+    """
+    left = [path.name for stored in sets for path in _what_an_earlier_run_left(stored)]
+
+    if left:
+        raise RuntimeError(f"an earlier run left {left} in {RECORDINGS_DIR} - some may be answers "
+                           f"that were paid for, so nothing is touched. The set itself may be cut "
+                           f"short: a set-aside answer was taken out of it. Compare the set with "
+                           f"git and put back what is missing, move away anything else worth "
+                           f"keeping, delete the rest, and run again")
+
 
 def _the_walk_is_set_aside_from(stored: str, answer: int) -> int:
     """Moves the set's answers from its `answer`th on out of it, and says where
@@ -2571,9 +2601,14 @@ def _capture(recording: _Recording,
     # under this case's name.
     _no_walk_is_live()
 
-    if mode is _CaptureMode.POSTMORTEM_ONLY and recording.walk_from:
-        _the_walk_is_taken_from(stored_as(recording.walk_from), stored,
-                                whole=recording.the_whole_walk)
+    walk_from = (stored_as(recording.walk_from)
+                 if mode is _CaptureMode.POSTMORTEM_ONLY and recording.walk_from else None)
+
+    # Once no walk can still be adding to them, and before anything is moved.
+    _nothing_is_left_over(stored, *([walk_from] if walk_from else []))
+
+    if walk_from:
+        _the_walk_is_taken_from(walk_from, stored, whole=recording.the_whole_walk)
 
     # Where in the set what is recorded afresh goes.
     match mode:
@@ -3155,6 +3190,8 @@ def main() -> int:
     # recordings that would have worked. A walk that will not stop does end
     # it: nothing captured after it could be trusted.
     for position, recording in enumerate(asked_for):
+        left_before = _what_an_earlier_run_left(stored_as(recording.name))
+
         try:
             _capture(recording, arguments.service, mode,
                      over_a_moved_write_up=arguments.over_a_moved_write_up,
@@ -3180,8 +3217,9 @@ def main() -> int:
                     raise earlier from None
         finally:
             # A synopsis set aside and never recorded over goes back, wherever
-            # the capture stopped - nothing, where none was set aside.
-            if mode is _CaptureMode.SYNOPSIS_ONLY:
+            # the capture stopped - nothing, where none was set aside, and never
+            # one an earlier run left, which this capture did not set aside.
+            if mode is _CaptureMode.SYNOPSIS_ONLY and not left_before:
                 _the_old_synopsis_is_put_back(stored_as(recording.name))
 
     # The stack left quiet, for a `--hold` to be read against and for nothing
