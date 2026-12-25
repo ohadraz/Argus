@@ -49,7 +49,7 @@ from enum import Enum, auto
 from http import HTTPStatus
 from io import TextIOWrapper
 from pathlib import Path
-from typing import Any, Final, NamedTuple
+from typing import Any, Final, NamedTuple, assert_never
 
 import httpx2
 import psycopg
@@ -2351,6 +2351,78 @@ class _CaptureMode(Enum):
     GROUNDING_JUDGE_ONLY = auto()
 
 
+def _what_was_recorded_is_put_in_place(stored: str,
+                                       mode: _CaptureMode,
+                                       *, from_answer: int | None,
+                                       asked_for_it: bool,
+                                       begins: int,
+                                       shift: timedelta | None,
+                                       started_at: float) -> None:
+    """Ends a capture on disk, and says what the set now holds: what was
+    recorded over a stored set put in its place from `begins` on, moved back by
+    `shift`, or the old answers kept where nothing was asked for.
+
+    `asked_for_it` is whether the held call was let through to the real model,
+    and is read only for the captures that hold one. A `WHOLE` capture has two
+    endings: one recorded from an answer on holds a call and is spliced, and one
+    recorded from its first answer holds none, and has written over the old set
+    as it went.
+
+    Every mode is named, so that a mode added is one mypy refuses until it says
+    here what becomes of its answers.
+    """
+    match mode:
+        case _CaptureMode.WHOLE if from_answer is not None:
+            if asked_for_it:
+                _the_double_stops_recording()
+                in_place = _put_the_walk_in_place(stored, begins, shift)
+                print(f"recorded: {', '.join(in_place)}")
+            else:
+                _the_old_walk_is_put_back(stored)
+                print(f"recorded: nothing - the walk was not recorded from answer "
+                      f"[{from_answer}], and the old answers are put back")
+        case _CaptureMode.WHOLE:
+            discarded = _discard_what_was_not_answered_again(stored, started_at)
+            written = [path.stem for path in _the_set_named(stored)]
+            print(f"recorded: {', '.join(written) or 'nothing'}")
+            if discarded:
+                print(
+                    f"discarded: {', '.join(path.stem for path in discarded)} "
+                    f"- answers of a longer walk this run did not need"
+                )
+        case _CaptureMode.POSTMORTEM_ONLY:
+            if asked_for_it:
+                _the_double_stops_recording()
+                in_place = _put_the_write_up_in_place(stored, begins, shift)
+                print(f"recorded: {', '.join(in_place)}")
+            else:
+                print("recorded: nothing - the write-up was never asked for, and the old "
+                      "one is left in place")
+        case _CaptureMode.SYNOPSIS_ONLY:
+            if asked_for_it:
+                _the_double_stops_recording()
+                in_place = _put_the_synopsis_in_place(stored, begins, shift)
+                print(f"recorded: {', '.join(in_place)}")
+            else:
+                _the_old_synopsis_is_put_back(stored)
+                print("recorded: nothing - the synopsis was never asked for, and the old "
+                      "one is put back")
+        case _CaptureMode.REPLAY | _CaptureMode.GROUNDING_JUDGE_ONLY:
+            # The walk's own set was only read.
+            pass
+        case _:
+            assert_never(mode)
+
+
+def _the_next_unanswered_call_is_held() -> None:
+    """Has the walk's double hold the next call none of its answers is left
+    for, until it is released or the double is reset. A release lets every hold
+    go, so a walk released after this is held again only if this is called
+    again."""
+    with httpx2.Client(base_url=ANTHROPIC_DOUBLE_BASE_URL, timeout=10.0) as control:
+        control.post("/double-control/hold-when-dry").raise_for_status()
+
+
 def _the_doubles_state_is_kept(into: Path | None) -> None:
     """Writes what each model double says of the walk - what it served, what it
     was asked that its recording was not, what it was asked at all - into
@@ -2467,13 +2539,9 @@ def _capture(recording: _Recording,
     `state_into`, where given, keeps what each model double says of the walk
     there, as the walk is done with and before anything resets them.
     """
-    replaying = mode is _CaptureMode.REPLAY
-    postmortem_only = mode is _CaptureMode.POSTMORTEM_ONLY
-    synopsis_only = mode is _CaptureMode.SYNOPSIS_ONLY
-    grounding_judge_only = mode is _CaptureMode.GROUNDING_JUDGE_ONLY
     stored = stored_as(recording.name)
     # Whether the walk's own answers come from its stored set.
-    walk_replays = replaying or grounding_judge_only
+    walk_replays = mode in (_CaptureMode.REPLAY, _CaptureMode.GROUNDING_JUDGE_ONLY)
     # Handed to every refusal that resets a double, and called first on the
     # way out: whichever comes first keeps the state, and nothing after it
     # writes the emptied doubles over it.
@@ -2495,15 +2563,24 @@ def _capture(recording: _Recording,
     # under this case's name.
     _no_walk_is_live()
 
-    if postmortem_only and recording.walk_from:
+    if mode is _CaptureMode.POSTMORTEM_ONLY and recording.walk_from:
         _the_walk_is_taken_from(stored_as(recording.walk_from), stored,
                                 whole=recording.the_whole_walk)
 
-    begins = (_where_the_write_up_begins(stored) if postmortem_only
-              else _the_old_synopsis_is_set_aside(stored) if synopsis_only
-              else _the_walk_is_set_aside_from(stored, from_answer) if from_answer is not None
-              else 0)
-    afresh_only = postmortem_only or synopsis_only
+    # Where in the set what is recorded afresh goes.
+    match mode:
+        case _CaptureMode.WHOLE if from_answer is not None:
+            begins = _the_walk_is_set_aside_from(stored, from_answer)
+        case _CaptureMode.POSTMORTEM_ONLY:
+            begins = _where_the_write_up_begins(stored)
+        case _CaptureMode.SYNOPSIS_ONLY:
+            begins = _the_old_synopsis_is_set_aside(stored)
+        case _CaptureMode.WHOLE | _CaptureMode.REPLAY | _CaptureMode.GROUNDING_JUDGE_ONLY:
+            begins = 0
+        case _:
+            assert_never(mode)
+
+    afresh_only = mode in (_CaptureMode.POSTMORTEM_ONLY, _CaptureMode.SYNOPSIS_ONLY)
     # Whether part of the set replays and what follows it is recorded over it.
     spliced = afresh_only or from_answer is not None
 
@@ -2542,19 +2619,19 @@ def _capture(recording: _Recording,
         # were recorded, and the walk replaying them is in a world staged today.
         # The synopsis-only seeding is the whole set, its synopsis already set
         # aside, and so is a walk's recorded from an answer on.
-        if walk_replays or synopsis_only or from_answer is not None:
-            the_model_answers_from(recording.name)()
-        elif postmortem_only:
+        if mode is _CaptureMode.POSTMORTEM_ONLY:
             the_model_answers_from(recording.name, less_postmortem=True)()
+        elif walk_replays or spliced:
+            the_model_answers_from(recording.name)()
 
         # The shift the seeding just moved the set by, taken once and from the
         # suite's own reading, so the answers recorded afresh - the walk's,
         # the write-up's, the synopsis's or the grounding judge's alone - go back into
         # the anchor's world by exactly what brought the others out of it.
         shift = (how_far_the_world_has_moved_since(stored)
-                 if spliced or grounding_judge_only else None)
+                 if spliced or mode is _CaptureMode.GROUNDING_JUDGE_ONLY else None)
 
-        if not replaying and not dry:
+        if mode is not _CaptureMode.REPLAY and not dry:
             _arm_the_grounding_judge(stored)
 
         # After the seeding, never before it: seeding resets the double first,
@@ -2569,8 +2646,7 @@ def _capture(recording: _Recording,
             # write-up's is: the call recorded from can come seconds in. A call
             # finding the queue dry before the hold would be refused by the
             # double, not forwarded - a free rerun, never a paid one.
-            with httpx2.Client(base_url=ANTHROPIC_DOUBLE_BASE_URL, timeout=10.0) as control:
-                control.post("/double-control/hold-when-dry").raise_for_status()
+            _the_next_unanswered_call_is_held()
 
         incident_id = _an_incident_was_opened_by(
             service, recording.alert_name, staged.rule_uid, recording.scenario,
@@ -2583,9 +2659,9 @@ def _capture(recording: _Recording,
 
     print(f"incident [{incident_id}] drove scenario [{recording.scenario or 'none'}]")
 
-    asked_for_the_write_up = False
-    asked_for_the_synopsis = False
-    asked_for_the_walk = False
+    # Whether the held call was let through to the real model, for a mode that
+    # holds one: from then on there may be answers paid for, to put in place.
+    asked_for_it = False
 
     # The account is printed whatever happened to the walk. A walk that never
     # finished is the one whose timeline is worth reading - it is the only
@@ -2602,9 +2678,7 @@ def _capture(recording: _Recording,
             # recorded from then found the queue dry with nothing to catch it -
             # refused, and waited for until the walk's whole bound had passed.
             if from_answer is not None:
-                with httpx2.Client(base_url=ANTHROPIC_DOUBLE_BASE_URL,
-                                   timeout=10.0) as control:
-                    control.post("/double-control/hold-when-dry").raise_for_status()
+                _the_next_unanswered_call_is_held()
 
         if afresh_only:
             # Held rather than recorded straight away: the write-up is the one
@@ -2619,52 +2693,55 @@ def _capture(recording: _Recording,
             # the walk itself does it after this, in `resolved_by`, since the
             # write-up is then the walk's very next call. The synopsis is held
             # the same way, the write-up being replayed ahead of it.
-            with httpx2.Client(base_url=ANTHROPIC_DOUBLE_BASE_URL, timeout=10.0) as control:
-                control.post("/double-control/hold-when-dry").raise_for_status()
+            _the_next_unanswered_call_is_held()
 
         if recording.resolved_by:
             recording.resolved_by(incident_id)
 
-        if from_answer is not None:
-            _the_write_up_was_asked_for(incident_id, recording.may_take_seconds,
-                                        what=f"answer [{from_answer}]")
-            _the_held_call_is_the_answer(stored, from_answer, shift, dry=dry,
-                                         before_the_reset=keep_the_doubles_state)
+        match mode:
+            case _CaptureMode.WHOLE if from_answer is not None:
+                _the_write_up_was_asked_for(incident_id, recording.may_take_seconds,
+                                            what=f"answer [{from_answer}]")
+                _the_held_call_is_the_answer(stored, from_answer, shift, dry=dry,
+                                             before_the_reset=keep_the_doubles_state)
 
-            if dry:
-                return
+                if dry:
+                    return
 
-            _the_walk_is_recorded_afresh(stored)
-            asked_for_the_walk = True
-
-        if postmortem_only:
-            _the_write_up_was_asked_for(incident_id, recording.may_take_seconds)
-            _the_held_call_is_the_write_up(incident_id, recording.ends_as,
-                                           before_the_reset=keep_the_doubles_state)
-            _the_write_up_is_recorded_afresh(stored)
-            asked_for_the_write_up = True
-
-        if synopsis_only:
-            _the_write_up_was_asked_for(incident_id, recording.may_take_seconds,
-                                        what="synopsis")
-            _the_held_call_is_the_write_up(incident_id, recording.ends_as,
-                                           tool=OVERVIEW_TOOL_NAME,
-                                           before_the_reset=keep_the_doubles_state)
-            _the_write_up_was_asked_nothing_new(stored,
-                                                before_the_reset=keep_the_doubles_state,
-                                                refusing=not over_a_moved_write_up)
-            _the_write_up_is_recorded_afresh(stored, afresh=_THE_SYNOPSIS_AFRESH)
-            asked_for_the_synopsis = True
+                _the_walk_is_recorded_afresh(stored)
+                asked_for_it = True
+            case _CaptureMode.POSTMORTEM_ONLY:
+                _the_write_up_was_asked_for(incident_id, recording.may_take_seconds)
+                _the_held_call_is_the_write_up(incident_id, recording.ends_as,
+                                               before_the_reset=keep_the_doubles_state)
+                _the_write_up_is_recorded_afresh(stored)
+                asked_for_it = True
+            case _CaptureMode.SYNOPSIS_ONLY:
+                _the_write_up_was_asked_for(incident_id, recording.may_take_seconds,
+                                            what="synopsis")
+                _the_held_call_is_the_write_up(incident_id, recording.ends_as,
+                                               tool=OVERVIEW_TOOL_NAME,
+                                               before_the_reset=keep_the_doubles_state)
+                _the_write_up_was_asked_nothing_new(stored,
+                                                    before_the_reset=keep_the_doubles_state,
+                                                    refusing=not over_a_moved_write_up)
+                _the_write_up_is_recorded_afresh(stored, afresh=_THE_SYNOPSIS_AFRESH)
+                asked_for_it = True
+            case _CaptureMode.WHOLE | _CaptureMode.REPLAY | _CaptureMode.GROUNDING_JUDGE_ONLY:
+                # No call of theirs is held.
+                pass
+            case _:
+                assert_never(mode)
 
         _the_walk_came_to_a_stop(incident_id, recording.may_take_seconds)
 
         # Once the walk has stopped, and only then: a walk that never got as
         # far as the write-up asked the grounding judge nothing, and the set it
         # had before is still the last one taken.
-        if not replaying:
+        if mode is not _CaptureMode.REPLAY:
             _the_grounding_judge_s_set_is_this_run_s(stored, started_at)
 
-        if grounding_judge_only:
+        if mode is _CaptureMode.GROUNDING_JUDGE_ONLY:
             _the_replay_held_under_the_grounding_judge(stored, incident_id)
     finally:
         # First, before anything below resets the walk's double - and nothing,
@@ -2675,44 +2752,15 @@ def _capture(recording: _Recording,
         # stopped it: a refusal leaves the grounding judge's answers on disk all
         # the same. After the grounding-judge-only replay printed their flags, so
         # each is printed as it was raised.
-        if not replaying and shift is not None:
+        if mode is not _CaptureMode.REPLAY and shift is not None:
             _this_run_s_grounding_judging_moved_back(stored, shift, started_at)
 
         # Put in place before the walk is held to its case, whatever comes of it: a
         # capture refused is still kept on disk, as every one is, and git gives
         # the old answers back for nothing where the paid ones are gone.
-        if from_answer is not None and asked_for_the_walk:
-            _the_double_stops_recording()
-            in_place = _put_the_walk_in_place(stored, begins, shift)
-            print(f"recorded: {', '.join(in_place)}")
-        elif from_answer is not None:
-            _the_old_walk_is_put_back(stored)
-            print(f"recorded: nothing - the walk was not recorded from answer "
-                  f"[{from_answer}], and the old answers are put back")
-        elif postmortem_only and asked_for_the_write_up:
-            _the_double_stops_recording()
-            in_place = _put_the_write_up_in_place(stored, begins, shift)
-            print(f"recorded: {', '.join(in_place)}")
-        elif postmortem_only:
-            print("recorded: nothing - the write-up was never asked for, and the old "
-                  "one is left in place")
-        elif synopsis_only and asked_for_the_synopsis:
-            _the_double_stops_recording()
-            in_place = _put_the_synopsis_in_place(stored, begins, shift)
-            print(f"recorded: {', '.join(in_place)}")
-        elif synopsis_only:
-            _the_old_synopsis_is_put_back(stored)
-            print("recorded: nothing - the synopsis was never asked for, and the old "
-                  "one is put back")
-        elif not walk_replays:
-            discarded = _discard_what_was_not_answered_again(stored, started_at)
-            written = [path.stem for path in _the_set_named(stored)]
-            print(f"recorded: {', '.join(written) or 'nothing'}")
-            if discarded:
-                print(
-                    f"discarded: {', '.join(path.stem for path in discarded)} "
-                    f"- answers of a longer walk this run did not need"
-                )
+        _what_was_recorded_is_put_in_place(stored, mode, from_answer=from_answer,
+                                           asked_for_it=asked_for_it, begins=begins,
+                                           shift=shift, started_at=started_at)
 
         print("timeline:")
         for entry in _the_timeline_of(the_incidents_events(incident_id)):

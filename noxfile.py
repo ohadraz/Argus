@@ -235,7 +235,9 @@ def typecheck(session: nox.Session) -> None:
     directory and on the cross-module suites in tests/. Both, because a test is
     code: the assertions a suite makes about a type are worth as much as the
     type, and a helper that quietly stopped matching what it stands in for is a
-    test passing for the wrong reason. Each module ships a `py.typed`, which is
+    test passing for the wrong reason. And on the paid recorder, the one script
+    whose matches over its modes only mypy holds to naming every one of them.
+    Each module ships a `py.typed`, which is
     what lets a suite outside `modules/` see its types rather than an opaque
     `Any`. Skips gracefully if no modules exist yet. Uses `--all-packages` so
     every workspace member's dependencies are installed regardless of what a prior
@@ -255,7 +257,7 @@ def typecheck(session: nox.Session) -> None:
         session.skip("no modules/ yet - nothing to type-check")
     session.run(
         "uv", "run", "--all-packages", "python", "-m", "mypy", "modules",
-        "test_support", "tests",
+        "test_support", "tests", "scripts/record_incident.py",
         external=True
     )
     session.run(
