@@ -17,7 +17,7 @@ from collections.abc import Callable
 
 import pytest
 from agent_runtime import Bound, Budget, ToolCall, Turn
-from argus_testkit import Assertion, Scenario, calling, the_answer_was
+from argus_testkit import Assertion, Scenario, all_of, calling, the_answer_was
 
 
 @pytest.mark.unit
@@ -80,6 +80,38 @@ def test_tool_calls_are_counted_across_turns() -> None:
         ) \
         .then(
             _the_bounds_reached_were(Bound.TOOL_CALLS)
+        )
+
+
+@pytest.mark.unit
+def test_a_call_the_caller_does_not_count_is_charged_its_tokens_alone() -> None:
+    # A caller may require calls of the model that read nothing. The other calls
+    # of the same turn are counted as ever, and so is every token: a model that
+    # calls nothing else has to be stopped by something.
+    some_uncounted_tool = "some_tool_that_reads_nothing"
+    some_tool_call_bound = 3
+    counted_calls = some_tool_call_bound - 1
+    costing_each_way = 50
+    a_turn = _a_turn_asking_for(counted_calls, costing_each_way=costing_each_way)
+    a_turn_calling_it_too = a_turn.model_copy(update={"tool_calls": [
+        *a_turn.tool_calls,
+        ToolCall(id="toolu_dont_care", name=some_uncounted_tool, arguments={})
+    ]})
+
+    Scenario() \
+        .given(
+            some_budget := _a_budget(max_tool_calls=some_tool_call_bound),
+            calling(lambda: some_budget.record(a_turn_calling_it_too,
+                                               not_counting=(some_uncounted_tool,)))
+        ) \
+        .when(
+            lambda: some_budget
+        ) \
+        .then(
+            all_of(
+                _no_bound_was_reached(),
+                _the_tokens_charged_were(costing_each_way * 2)
+            )
         )
 
 

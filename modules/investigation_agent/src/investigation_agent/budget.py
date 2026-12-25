@@ -34,9 +34,10 @@ class InvestigationSettings(DeclaredSettings):
     #
     # How many retrievals the model may make in total, across every turn.
     # Counted in calls rather than turns, since a model may ask for several
-    # channels at once. Roughly four times what one round of the schedule this
-    # replaces would read, because the point of the change is that a model
-    # which needs a fourth look may take one.
+    # channels at once. An answer counts too, and weighing a person's lead does
+    # not: how many leads there are is not the model's doing. Roughly four times
+    # what one round of the schedule this replaces would read, because the point
+    # of the change is that a model which needs a fourth look may take one.
     investigation_max_tool_calls: int = Field(default=12, ge=1)
 
     # The ceiling on what one investigation may cost, both directions summed.

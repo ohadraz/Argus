@@ -23,6 +23,7 @@ import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from functools import partial
 from typing import Any, Final, NamedTuple, NoReturn
 
 from agent_runtime import (
@@ -532,7 +533,11 @@ class Investigator:
             ),
             converse=speak,
             transcript=transcript,
-            record=spend.record,
+            # A person's lead has to be weighed in the turn that answers, so a
+            # thread with many of them would reach the call bound by itself -
+            # and an answer past the bounds is taken with none of its checks.
+            # What people write is not the model's to be charged for.
+            record=partial(spend.record, not_counting=(WEIGH_TOOL,)),
             still_wanted=still_wanted
         )
 

@@ -2463,13 +2463,14 @@ def test_an_investigation_that_named_no_cause_still_carries_what_it_made_of_a_le
     # weighing, because no answer was taken here for it to disagree with.
     some_words = "some lead"
     some_reason = "the checkout flag moved at the onset"
-    two_calls = 2
+    # Reached by the read alone, a weighing not being counted.
+    one_call = 1
     investigation = an_investigation(
         a_model_that_says(
             a_turn_weighing("L1", Standing.SUPPORTED, reason=some_reason),
             a_turn_naming_no_cause()
         ),
-        budget=a_budget(tool_calls=two_calls)
+        budget=a_budget(tool_calls=one_call)
     )
 
     Scenario() \
@@ -2703,7 +2704,8 @@ def test_a_lead_weighed_only_before_the_last_turn_goes_back_unweighed_with_the_a
     two_calls = 2
     investigation = an_investigation(
         a_model_that_says(
-            a_turn_weighing("L1", Standing.UNVERIFIED),
+            _a_turn_of(a_turn_weighing("L1", Standing.UNVERIFIED),
+                       a_turn_calling(LOGS_TOOL, {WINDOW_START_ARG: "2026-08-20T10:30:00Z"})),
             a_turn_answering(an_explanation(summary=some_answer))
         ),
         budget=a_budget(tool_calls=two_calls)
@@ -2715,6 +2717,60 @@ def test_a_lead_weighed_only_before_the_last_turn_goes_back_unweighed_with_the_a
         .then(all_of(
             _the_candidates_say(some_answer),
             _the_leads_were_weighed_as([])
+        ))
+
+
+@pytest.mark.unit
+def test_an_answer_is_checked_however_many_leads_are_weighed_beside_it() -> None:
+    # A read and an answer are two calls of the three, so a turn remains and the
+    # answer is held to its checks. Counted with the weighings it would be past
+    # the bound, and taken with a subject of more than one name - for no reason
+    # but that people had written a lot.
+    three_calls = 3
+    some_leads = [a_lead(f"some lead {number}") for number in range(three_calls)]
+    every_lead_weighed = [a_turn_weighing(f"L{number}", Standing.SUPPORTED)
+                          for number, _lead in enumerate(some_leads, start=1)]
+    some_answer = "the checkout flag was switched off at the onset"
+    investigation = an_investigation(
+        a_model_that_says(
+            a_turn_calling(LOGS_TOOL, {WINDOW_START_ARG: "2026-08-20T10:30:00Z"}),
+            _a_turn_of(*every_lead_weighed,
+                       a_turn_answering(an_explanation(subject="metrics port name"))),
+            _a_turn_of(*every_lead_weighed,
+                       a_turn_answering(an_explanation(summary=some_answer)))
+        ),
+        budget=a_budget(tool_calls=three_calls)
+    )
+
+    Scenario() \
+        .given(calling(investigation.metrics_showed(a_window_that_starts_calm()))) \
+        .when(lambda: investigation.investigate(leads=lambda: some_leads)) \
+        .then(all_of(
+            _the_model_was_asked(investigation.model, times=3),
+            _the_candidates_say(some_answer)
+        ))
+
+
+@pytest.mark.unit
+def test_a_model_that_only_weighs_is_stopped_by_what_it_spends() -> None:
+    # Not counting a weighing takes away the bound such a model would have
+    # reached first, so the others have to hold it.
+    some_token_bound = 1_000
+    two_turns_reach_the_bound = some_token_bound // 2
+    a_turn_that_only_weighs = a_turn_weighing("L1", Standing.UNVERIFIED).model_copy(
+        update={"input_tokens": two_turns_reach_the_bound})
+    investigation = an_investigation(
+        a_model_that_says(a_turn_that_only_weighs, a_turn_that_only_weighs),
+        budget=a_budget(tokens=some_token_bound)
+    )
+
+    Scenario() \
+        .given(calling(investigation.metrics_showed(a_window_that_starts_calm()))) \
+        .when(lambda: investigation.investigate(leads=lambda: [a_lead()])) \
+        .then(all_of(
+            _the_model_was_asked(investigation.model, times=2),
+            _no_cause_was_determined(),
+            _the_summary_mentions(THE_TOKEN_BOUND)
         ))
 
 

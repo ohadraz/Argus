@@ -18,7 +18,7 @@ arithmetic over them is shared.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from enum import StrEnum
 
 from agent_runtime.turn import Turn
@@ -77,12 +77,17 @@ class Budget:
         # The longest answer so far, the room the next one is kept in reserve.
         self._dearest_output = 0
 
-    def record(self, turn: Turn) -> None:
+    def record(self, turn: Turn, *, not_counting: Collection[str] = ()) -> None:
         """Charges one turn against the budget.
 
         Calls are counted rather than turns. A model may ask for several
         channels at once, so a budget counting turns would let it read twice
         what it was allowed and still look healthy.
+
+        `not_counting` names the tools whose calls are not among those counted:
+        what the caller requires of the model for something other than reading.
+        Such a turn is charged its tokens all the same, so a model that calls
+        nothing else is still stopped.
 
         Tokens are counted in both directions. What the model was *sent* is
         most of the spend, because every turn resends the whole transcript -
@@ -108,7 +113,7 @@ class Budget:
         It was paid for once and is no part of the conversation, so it says
         nothing of what the next turn will cost.
         """
-        self._tool_calls += len(turn.tool_calls)
+        self._tool_calls += sum(call.name not in not_counting for call in turn.tool_calls)
         charged = turn.input_tokens + turn.output_tokens
         self._tokens += charged + turn.failed_attempt_tokens
         self._dearest_turn = max(self._dearest_turn, charged)

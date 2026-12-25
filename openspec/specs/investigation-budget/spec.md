@@ -13,6 +13,22 @@ call to the model SHALL be given the time left, retries included, and SHALL end 
 No single bound SHALL be relied on to imply the others: a wide window is cheap in calls
 and expensive in tokens, and a narrow one is the reverse.
 
+A call weighing a person's lead SHALL NOT be counted among the tool calls, so that how
+much people write never brings an answer to the bound, past which its checks are not
+made. Its turn's tokens and time SHALL be charged as any other's.
+
+#### Scenario: Weighing leads does not reach the tool-call bound
+- **GIVEN** an investigation two tool calls short of its configured maximum, shown more
+  leads than that
+- **WHEN** a turn weighs every lead and answers
+- **THEN** the turn counts as one call, and the answer is checked as any answer before
+  the last turn is
+
+#### Scenario: A model that only weighs is still stopped
+- **GIVEN** a model that weighs a lead on every turn and never answers
+- **WHEN** its tokens or its time reach the configured maximum
+- **THEN** the investigation ends
+
 #### Scenario: The tool-call bound ends the investigation
 - **GIVEN** a configured maximum of three tool calls
 - **WHEN** a turn without an answer brings the calls the model has made to three
