@@ -47,14 +47,12 @@ class Overviewing(Protocol):
                  judge: LLMClient,
                  document: str,
                  labels: frozenset[str],
-                 incident_id: str,
                  outage_ends_it: bool) -> Overview:
         ...
 
 
 def write_executive_synopsis(postmortem: PostmortemDocument,
                              *,
-                             incident_id: str,
                              service: str,
                              cost: PricedResponse,
                              figures: Mapping[str, str],
@@ -85,8 +83,7 @@ def write_executive_synopsis(postmortem: PostmortemDocument,
                                             responders=postmortem.responders),
                            disproven=postmortem.disproven_at is not None,
                            resolution=resolution, judge=judge, document=document,
-                           labels=labels, incident_id=incident_id,
-                           outage_ends_it=outage_ends_it)
+                           labels=labels, outage_ends_it=outage_ends_it)
 
     return ExecutiveSynopsisDocument(
         **cost.model_dump(),

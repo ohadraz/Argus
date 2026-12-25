@@ -27,6 +27,7 @@ from typing import Protocol, assert_never
 from chat_platform import ChatPlatformReads, Handshake, Irrelevant, Pressed, Written
 from conversation_contract import Report, ReportChannel
 from core.models import IncidentStatus, Reference
+from core.telemetry import ARGUS_INCIDENT_ID
 from incident_record import Accepted, EndedAsSaid, NotAccepted, NotAcceptedBecause, PersonsEnding
 
 logger = logging.getLogger(__name__)
@@ -113,6 +114,7 @@ def _ingest(written: Written, record: ChatRecord) -> None:
     if not record.ingest(incident_id, written.message, written.person_id, written.text):
         # The platform sent it again, believing the first went unanswered.
         logger.info("chat message ingested before", extra={
+            ARGUS_INCIDENT_ID: incident_id,
             "chat_message": written.message.value
         })
 
@@ -140,11 +142,13 @@ def _say_why_not(because: NotAcceptedBecause, incident_id: str | None, pressed: 
             logger.warning("press on no offer", extra={"chat_message": pressed.message.value})
         case NotAcceptedBecause.EXPIRED:
             # The person who still means it writes again.
-            logger.info("press on an expired offer",
-                        extra={"chat_message": pressed.message.value})
+            logger.info("press on an expired offer", extra={
+                ARGUS_INCIDENT_ID: incident_id,
+                "chat_message": pressed.message.value
+            })
         case NotAcceptedBecause.NOT_THEIRS:
             logger.info("offer pressed by someone else", extra={
-                "incident_id": incident_id,
+                ARGUS_INCIDENT_ID: incident_id,
                 "chat_message": pressed.message.value,
                 "person_id": pressed.person_id
             })
@@ -176,6 +180,6 @@ def _end(accepted: Accepted, pressed: Pressed, platform: ChatPlatformReads,
         # withdrawal, after the walk left it somewhere a withdrawal is refused.
         # That ending stands.
         logger.info("offer pressed on an ended incident", extra={
-            "incident_id": accepted.incident_id,
+            ARGUS_INCIDENT_ID: accepted.incident_id,
             "chat_message": pressed.message.value
         })

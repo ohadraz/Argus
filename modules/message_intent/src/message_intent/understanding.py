@@ -44,6 +44,7 @@ from typing import Final, Protocol
 from conversation_contract import Meaning, ThreadMessage
 from core.models import IncidentStatus, Reference
 from core.stored import RowUnreadable
+from core.telemetry import ARGUS_INCIDENT_ID
 from incident_events import (
     IncidentEvent,
     MessageUnderstood,
@@ -118,7 +119,7 @@ def understand(written: ThreadMessage,
     if meaning is None:
         # This is how anybody learns which message it was.
         logger.warning("message not classified", extra={
-            "incident_id": written.incident_id,
+            ARGUS_INCIDENT_ID: written.incident_id,
             "chat_message": written.message.value
         })
         _kept_unclassified(written, record)
@@ -245,7 +246,7 @@ def _the_answer_to(question: ThreadMessage,
 
     if answered is None:
         logger.warning("question not answered", extra={
-            "incident_id": question.incident_id,
+            ARGUS_INCIDENT_ID: question.incident_id,
             "chat_message": question.message.value
         })
 

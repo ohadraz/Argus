@@ -59,6 +59,7 @@ from conversation_contract import Meaning, ThreadMessage
 from core import new_id
 from core.models import IncidentStatus, Reference, a_chat_message
 from core.stored import NewerShape, RowUnreadable
+from core.telemetry import ARGUS_INCIDENT_ID
 from incident_events import (
     IncidentEvent,
     MessageUnderstood,
@@ -183,7 +184,7 @@ def test_a_message_the_model_could_not_classify_is_kept_unclassified_and_is_said
             _no_offer_was_made(happened),
             one_record_was_logged(caplog, "message_intent.understanding", logging.WARNING,
                                   "message not classified",
-                                  values={"incident_id": SOME_INCIDENT,
+                                  values={ARGUS_INCIDENT_ID: SOME_INCIDENT,
                                           "chat_message": SOME_MESSAGE.value})
         ))
 
@@ -393,7 +394,7 @@ def test_a_question_the_model_could_not_answer_is_told_so_and_said(
             _it_was_answered(happened, COULD_NOT_ANSWER),
             one_record_was_logged(caplog, "message_intent.understanding", logging.WARNING,
                                   "question not answered",
-                                  values={"incident_id": SOME_INCIDENT,
+                                  values={ARGUS_INCIDENT_ID: SOME_INCIDENT,
                                           "chat_message": SOME_MESSAGE.value})
         ))
 

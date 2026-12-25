@@ -373,7 +373,7 @@ def _the_claim_taken(attempt: AttemptFor,
         # out. What the read before it said still stands of the claim's is kept,
         # since that much is known.
         logger.warning("the action was asked for and its answer was lost",
-                       exc_info=True, extra={"incident_id": attempt.incident_id})
+                       exc_info=True)
 
         return nobody_can_say_whether_it_was_carried_out(attempt, resumption.ledger,
                                                          left_behind=left_behind)
@@ -468,7 +468,7 @@ def _whether_it_still_stands(attempt: AttemptFor,
         return resumption.estate.still_argus_s(planned, descriptor, replay=resumption.replay)
     except Exception as error:
         logger.warning("whether a resumed change still stands could not be read",
-                       exc_info=True, extra={"incident_id": attempt.incident_id})
+                       exc_info=True)
 
         return ChangeFound(still_argus_s=None, found=said_in_its_words(error))
 

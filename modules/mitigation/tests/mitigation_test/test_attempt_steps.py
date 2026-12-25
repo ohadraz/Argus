@@ -325,8 +325,8 @@ def test_a_resumed_claim_that_could_not_be_moved_on_is_logged_and_the_attempt_go
     # What a resumed attempt learnt of a claim is put on it so the next walk
     # to find it reads the answer rather than asking again. A write that fails
     # loses only that: the attempt carries on from what it learnt, so the
-    # failure is logged - with the incident and how far the claim was to be
-    # moved on - and nothing is raised to stop it.
+    # failure is logged - with how far the claim was to be moved on - and
+    # nothing is raised to stop it.
     Scenario() \
         .given(
             calling(lambda: caplog.set_level(logging.WARNING)),
@@ -340,8 +340,7 @@ def test_a_resumed_claim_that_could_not_be_moved_on_is_logged_and_the_attempt_go
             _nothing_was_raised(),
             one_record_was_logged(caplog, "mitigation.attempt_steps", logging.WARNING,
                                   "a resumed claim could not be moved on",
-                                  values={"incident_id": an_attempt_picked_up.incident_id,
-                                          "to": to},
+                                  values={"to": to},
                                   failure=RuntimeError)
         ))
 

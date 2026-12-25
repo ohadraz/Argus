@@ -34,7 +34,6 @@ from executive_synopsis_test.framework.builders import (
 )
 
 SOME_SERVICE = "io-shop"
-SOME_INCIDENT_ID = "6f1c2a8e-4b1d-4c6e-9a51-0d2f3b7e8c11"
 SOME_CURRENCY = "usd"
 SOME_TITLE = "Senior Kuki"
 
@@ -146,8 +145,7 @@ def test_the_overview_is_asked_of_the_postmortem_and_judged_against_it() -> None
                                 "said": SOME_FIGURES_SAID, "paging": Paging.ANSWERED,
                                 "disproven": False, "resolution": SOME_RESOLUTION,
                                 "judge": some_judge, "document": SOME_DOCUMENT,
-                                "labels": SOME_LABELS, "incident_id": SOME_INCIDENT_ID,
-                                "outage_ends_it": False})
+                                "labels": SOME_LABELS, "outage_ends_it": False})
         )
 
 
@@ -261,7 +259,7 @@ def _the_synopsis_of(postmortem: PostmortemDocument,
     asked.update(instead)
 
     return write_executive_synopsis(
-        postmortem, incident_id=SOME_INCIDENT_ID, service=SOME_SERVICE, cost=THEIR_COST,
+        postmortem, service=SOME_SERVICE, cost=THEIR_COST,
         figures=SOME_FIGURES, said=SOME_FIGURES_SAID, resolution=SOME_RESOLUTION,
         document=SOME_DOCUMENT, labels=SOME_LABELS,
         llm=_dont_care_llm(),
@@ -307,14 +305,13 @@ def _an_overview_of(overview: Overview,
                     judge: LLMClient,
                     document: str,
                     labels: frozenset[str],
-                    incident_id: str,
                     outage_ends_it: bool) -> Overview:
         if asked_into is not None:
             asked_into.take({"service": service, "symptom": symptom, "cause": cause,
                              "figures": figures, "said": said, "paging": paging,
                              "disproven": disproven, "resolution": resolution,
                              "judge": judge, "document": document, "labels": labels,
-                             "incident_id": incident_id, "outage_ends_it": outage_ends_it})
+                             "outage_ends_it": outage_ends_it})
 
         return overview
 

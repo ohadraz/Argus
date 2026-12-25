@@ -192,7 +192,7 @@ def test_a_provider_that_cannot_be_reached_is_said_with_why(
             one_record_was_logged(caplog, "oncall_source.engagement", logging.WARNING,
                                   "the on-call provider could not say what attention "
                                   "the incident took",
-                                  values={"incident_id": SOME_INCIDENT},
+                                  values={"platform_incident": SOME_INCIDENT},
                                   failure=OnCallPlatformUnavailable)
         )
 

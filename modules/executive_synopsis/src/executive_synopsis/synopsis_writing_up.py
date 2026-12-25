@@ -37,7 +37,6 @@ class Writing(Protocol):
                  postmortem: PostmortemDocument,
                  /,
                  *,
-                 incident_id: str,
                  service: str,
                  cost: PricedResponse,
                  figures: Mapping[str, str],
@@ -120,7 +119,6 @@ class SynopsisWriter:
 
         return self.writing(
             postmortem,
-            incident_id=incident_id,
             service=alert.service,
             cost=cost,
             figures=the_synopsis_figures(postmortem, alert, cost),

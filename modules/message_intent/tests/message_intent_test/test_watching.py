@@ -54,6 +54,7 @@ from conversation_contract import FailedSoFar, ThreadMessage
 from core import new_id
 from core.models import IncidentStatus, Reference, a_chat_message
 from core.stored import NewerShape
+from core.telemetry import ARGUS_INCIDENT_ID
 from incident_record import IncidentReads, IncidentStanding
 from message_intent.retrying import LONGEST_TRIED, MOST_COUNTED_FAILURES, tried_again_at
 from message_intent.watching import (
@@ -236,7 +237,9 @@ def test_a_message_that_has_failed_for_long_enough_is_given_up_on_and_done_with(
             _it_answers(1),
             _these_were_done(given_up_on, [written]),
             one_record_was_logged(caplog, "message_intent.watching", logging.WARNING,
-                                  "given up", values={"failures": so_far.counted})
+                                  "given up",
+                                  values={ARGUS_INCIDENT_ID: written.incident_id,
+                                          "failures": so_far.counted})
         ))
 
 
@@ -354,7 +357,8 @@ def test_a_message_already_counted_out_is_given_up_on_without_being_done_again(
             _these_were_done(done, []),
             _these_were_done(given_up_on, [written]),
             one_record_was_logged(caplog, THE_READER, logging.WARNING, "given up",
-                                  values={"failures": MOST_COUNTED_FAILURES})
+                                  values={ARGUS_INCIDENT_ID: written.incident_id,
+                                          "failures": MOST_COUNTED_FAILURES})
         ))
 
 

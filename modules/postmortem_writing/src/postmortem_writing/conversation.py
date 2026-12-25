@@ -223,7 +223,7 @@ def answer_worth_writing(llm: LLMClient,
         "stops_the_harm_asked": STOPS_THE_HARM_FIELD in submit.required,
         "why_it_did_not_help_asked": WHY_IT_DID_NOT_HELP_FIELD in submit.required,
         "cause_asked": cause_asked})
-    grounding = _the_grounding(grounding_for, judge, given, evidence.incident_id)
+    grounding = _the_grounding(grounding_for, judge, given)
     # The answer read last, its faults and what the judge flagged in it, kept if
     # the asking stops: none before the first turn comes back.
     so_far = Answered(SubmittedPostmortem(), [])
@@ -360,13 +360,12 @@ def _what_was_shown(asked: Transcript) -> str:
     return "\n".join(exchange.text for exchange in asked if isinstance(exchange, Ask))
 
 
-def _the_grounding(grounding_for: GroundingFor, judge: LLMClient, given: Given,
-                   incident_id: str) -> Flagging:
+def _the_grounding(grounding_for: GroundingFor, judge: LLMClient, given: Given) -> Flagging:
     """The grounding judge as the write-up's attempts call on it: once an
     answer the checks passed, with its flags as faults - or, on the answer
     kept, its doubts, for the review."""
     return grounding_for(judge, given.shown, given.labels | given.timeline_rows, WRITE_UP_SCOPE,
-                         incident_id, logger=logger, logged_as="postmortem claim not grounded")
+                         logger=logger, logged_as="postmortem claim not grounded")
 
 
 def _as_faults(flags: list[FlaggedClaim] | None) -> dict[str, list[str]]:

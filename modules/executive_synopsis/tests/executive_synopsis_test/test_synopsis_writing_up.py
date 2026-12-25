@@ -126,8 +126,7 @@ def test_a_synopsis_is_written_of_the_stored_postmortem_and_handed_back_as_writt
             the_answer_was(A_SYNOPSIS),
             _it_was_read_once(the_incidents, SOME_INCIDENT_ID),
             _written_of(a_writer, a_postmortem),
-            _written_with(a_writer, {"incident_id": SOME_INCIDENT_ID,
-                                     "service": SOME_ALERT.service})
+            _written_with(a_writer, {"service": SOME_ALERT.service})
         ))
 
 

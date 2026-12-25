@@ -81,7 +81,6 @@ def the_overview(llm: LLMClient,
                  judge: LLMClient,
                  document: str,
                  labels: frozenset[str],
-                 incident_id: str,
                  grounding_for: GroundingFor = Grounding,
                  outage_ends_it: bool) -> Overview:
     """The overview for the finished incident, asked of the model at most twice.
@@ -108,7 +107,7 @@ def the_overview(llm: LLMClient,
     """
     asked = overview_ask(service, symptom, cause, figures, paging, disproven=disproven,
                          resolution=resolution)
-    grounding = _the_grounding(grounding_for, judge, asked, document, labels, incident_id)
+    grounding = _the_grounding(grounding_for, judge, asked, document, labels)
     try:
         submitted = llm.converse(asked, [SUBMIT_EXECUTIVE_OVERVIEW])
         first, faults = _reading_of(submitted, figures, said)
@@ -149,7 +148,7 @@ def the_overview(llm: LLMClient,
 
 
 def _the_grounding(grounding_for: GroundingFor, judge: LLMClient, asked: Transcript,
-                   document: str, labels: frozenset[str], incident_id: str) -> Flagging:
+                   document: str, labels: frozenset[str]) -> Flagging:
     """The grounding judge as the overview's attempts call on it: on the first
     the checks passed, with its flags to send back. The last attempt is not
     judged.
@@ -160,7 +159,7 @@ def _the_grounding(grounding_for: GroundingFor, judge: LLMClient, asked: Transcr
     record = "\n".join([*(exchange.text for exchange in asked if isinstance(exchange, Ask)),
                         "", "The postmortem it is written from:", document])
 
-    return grounding_for(judge, record, labels, OVERVIEW_SCOPE, incident_id, logger=logger,
+    return grounding_for(judge, record, labels, OVERVIEW_SCOPE, logger=logger,
                          logged_as="executive overview claim not grounded")
 
 

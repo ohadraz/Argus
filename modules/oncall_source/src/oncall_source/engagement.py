@@ -101,7 +101,7 @@ def engagement_with(incident_id: str,
         incident = reported(incident_id)
     except OnCallPlatformUnavailable:
         logger.warning("the on-call provider could not say what attention the incident took",
-                       extra={"incident_id": incident_id}, exc_info=True)
+                       extra={"platform_incident": incident_id}, exc_info=True)
 
         return None
 

@@ -83,12 +83,11 @@ SO_FAR = "so far"
 # The same floor, said after an "at" of the overview's own.
 NO_LESS_THAN = "no less than"
 
-# The postmortem an overview is judged against, as its text says it, every
-# label its rows go by, and the incident it is of.
+# The postmortem an overview is judged against, as its text says it, and every
+# label its rows go by.
 SOME_LABEL = "T1"
 SOME_DOCUMENT = f"Timeline\n{SOME_LABEL} 10:02 The flag was turned off."
 SOME_LABELS = frozenset({SOME_LABEL})
-SOME_INCIDENT_ID = "some-incident"
 # A claim no line of the postmortem supports, said in an overview otherwise
 # fine, and why the judge says the postmortem does not.
 SOME_UNGROUNDED_CLAIM = "The flag was switched by hand."
@@ -420,8 +419,7 @@ def _the_overview_from(llm: LLMClient,
                         figures=SOME_FIGURES, said=said, paging=Paging.ANSWERED,
                         disproven=False, resolution=DONT_CARE_RESOLUTION,
                         document=SOME_DOCUMENT, labels=SOME_LABELS,
-                        incident_id=SOME_INCIDENT_ID, grounding_for=grounding_for,
-                        **asked_as_usual(**instead))
+                        grounding_for=grounding_for, **asked_as_usual(**instead))
 
 
 def _a_model_failing_with(failure: Exception) -> LLMClient:
@@ -539,8 +537,7 @@ def test_the_grounding_is_built_against_the_postmortem_s_rows_in_the_overview_s_
         .then(
             all_of(
                 built_with(a_grounding, judge=some_judge, rows_holding=SOME_LABELS,
-                           scope=OVERVIEW_SCOPE, incident_id=SOME_INCIDENT_ID,
-                           logger=THE_OVERVIEW_S_LOGGER,
+                           scope=OVERVIEW_SCOPE, logger=THE_OVERVIEW_S_LOGGER,
                            logged_as="executive overview claim not grounded"),
                 _its_rows_were(a_grounding, SOME_LABELS)
             )

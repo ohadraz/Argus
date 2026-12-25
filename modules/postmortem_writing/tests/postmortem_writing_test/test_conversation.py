@@ -2720,8 +2720,7 @@ def test_the_grounding_is_built_from_the_asks_and_rows_in_the_write_up_s_own_log
             all_of(
                 built_with(a_grounding, judge=some_judge,
                            rows_holding=[THE_FIRST_ROW, THE_FIRST_CANDIDATE],
-                           scope=WRITE_UP_SCOPE, incident_id=some_evidence.incident_id,
-                           logger=THE_CONVERSATION_S_LOGGER,
+                           scope=WRITE_UP_SCOPE, logger=THE_CONVERSATION_S_LOGGER,
                            logged_as="postmortem claim not grounded"),
                 _its_record_was_what_the_writer_was_asked(a_grounding, asks)
             )

@@ -46,6 +46,7 @@ from chat_platform import (
 )
 from conversation_contract import OfferedEnding, Report, ReportChannel
 from core.models import IncidentStatus, Reference, a_chat_message, a_chat_thread
+from core.telemetry import ARGUS_INCIDENT_ID
 from incident_record import (
     Accepted,
     EndedAsSaid,
@@ -107,7 +108,8 @@ def test_a_message_ingested_before_is_said(caplog: pytest.LogCaptureFixture) -> 
                                             platform=platform, record=record)) \
         .then(one_record_was_logged(caplog, "web_app.chat", logging.INFO,
                                     "chat message ingested before",
-                                    values={"chat_message": SOME_MESSAGE.value}))
+                                    values={ARGUS_INCIDENT_ID: SOME_ARGUS_INCIDENT,
+                                            "chat_message": SOME_MESSAGE.value}))
 
 
 @pytest.mark.unit
@@ -195,10 +197,11 @@ def test_an_accepted_offer_to_withdraw_withdraws_the_incident_as_the_record_cred
     (NotAccepted(NotAcceptedBecause.NO_OFFER), logging.WARNING, "press on no offer",
      {"chat_message": SOME_MESSAGE.value}),
     (NotAccepted(NotAcceptedBecause.EXPIRED, SOME_ARGUS_INCIDENT), logging.INFO,
-     "press on an expired offer", {"chat_message": SOME_MESSAGE.value}),
+     "press on an expired offer",
+     {ARGUS_INCIDENT_ID: SOME_ARGUS_INCIDENT, "chat_message": SOME_MESSAGE.value}),
     (NotAccepted(NotAcceptedBecause.NOT_THEIRS, SOME_ARGUS_INCIDENT), logging.INFO,
      "offer pressed by someone else",
-     {"incident_id": SOME_ARGUS_INCIDENT, "chat_message": SOME_MESSAGE.value,
+     {ARGUS_INCIDENT_ID: SOME_ARGUS_INCIDENT, "chat_message": SOME_MESSAGE.value,
       "person_id": SOME_PERSON})
 ], ids=["no-offer", "expired", "not-theirs"])
 def test_a_press_the_record_does_not_accept_ends_nothing_and_says_why(
@@ -235,7 +238,7 @@ def test_a_press_on_an_incident_that_has_already_ended_is_said(
                                             platform=platform, record=record)) \
         .then(one_record_was_logged(caplog, "web_app.chat", logging.INFO,
                                     "offer pressed on an ended incident",
-                                    values={"incident_id": SOME_ARGUS_INCIDENT,
+                                    values={ARGUS_INCIDENT_ID: SOME_ARGUS_INCIDENT,
                                             "chat_message": SOME_MESSAGE.value}))
 
 

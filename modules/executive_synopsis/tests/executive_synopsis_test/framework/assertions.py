@@ -16,15 +16,14 @@ from executive_synopsis_test.framework.builders import AGrounding
 
 
 def built_with(grounding: AGrounding, *, judge: LLMClient, rows_holding: Iterable[str],
-               scope: Sequence[str], incident_id: str, logger: str,
-               logged_as: str) -> Assertion[object]:
+               scope: Sequence[str], logger: str, logged_as: str) -> Assertion[object]:
     """That the grounding was built once: with the judge given, by identity,
     rows holding each of `rows_holding`, and the rest exactly as given."""
     def assertion(_: object) -> bool:
         built = grounding.built.only()
         missing = sorted(set(rows_holding) - built.rows)
-        wanted = (tuple(scope), incident_id, logger, logged_as)
-        got = (tuple(built.scope), built.incident_id, built.logger, built.logged_as)
+        wanted = (tuple(scope), logger, logged_as)
+        got = (tuple(built.scope), built.logger, built.logged_as)
         if built.judge is not judge or missing or got != wanted:
             raise AssertionError(
                 f"Expected the grounding built with {judge}, its rows holding "

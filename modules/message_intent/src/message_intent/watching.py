@@ -38,6 +38,7 @@ from conversation_contract import FailedSoFar, ThreadMessage
 from core import utc_now
 from core.models import IncidentStatus, Reference
 from core.replay import Replay
+from core.telemetry import ARGUS_INCIDENT_ID
 from incident_events import IncidentEvent
 from incident_record import (
     IncidentReads,
@@ -172,7 +173,7 @@ def _tried(owed: ThreadMessage,
     for where what became of it could not be kept. One already counted out is
     given up on without being done again: giving up on it was refused after its
     last failure, and may be refused now."""
-    said = {"incident_id": owed.incident_id, "chat_message": owed.message.value}
+    said = {ARGUS_INCIDENT_ID: owed.incident_id, "chat_message": owed.message.value}
     counted = put_off(owed.message, tried_again_at(now()))
 
     if counted is None:

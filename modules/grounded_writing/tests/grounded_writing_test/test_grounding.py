@@ -100,7 +100,6 @@ DID_NOT_ANSWER = "grounding judge did not answer"
 # Whose log a grounding's flags are said in, and in what words: the caller's.
 SOME_LOGGER = "some.writer"
 SOME_LOG_MESSAGE = "some claim not grounded"
-SOME_INCIDENT_ID = "some-incident"
 # The one field a writer has judged for where a sentence sits, and what the
 # writer was told does not belong in it.
 SOME_JUDGED_FIELD = "missed"
@@ -576,10 +575,10 @@ def test_a_grounding_says_each_doubt_in_its_caller_s_log_in_its_caller_s_words(
                                     _a_flag(SOME_OTHER_CLAIM, [SOME_OTHER_ROW])))) \
         .when(lambda: a_grounding.doubts_on(SOME_ANSWER)) \
         .then(_the_caller_s_log_said_in_order(caplog, [
-            {"incident_id": SOME_INCIDENT_ID, "fields": [SOME_FIELD], "quote": SOME_CLAIM,
-             "rows": [SOME_ROW], "why": SOME_REASON},
-            {"incident_id": SOME_INCIDENT_ID, "fields": [SOME_OTHER_FIELD],
-             "quote": SOME_OTHER_CLAIM, "rows": [SOME_OTHER_ROW], "why": SOME_REASON}
+            {"fields": [SOME_FIELD], "quote": SOME_CLAIM, "rows": [SOME_ROW],
+             "why": SOME_REASON},
+            {"fields": [SOME_OTHER_FIELD], "quote": SOME_OTHER_CLAIM,
+             "rows": [SOME_OTHER_ROW], "why": SOME_REASON}
         ]))
 
 
@@ -645,7 +644,7 @@ def _flags_from(judge: LLMClient,
 
 
 def _a_grounding(*, judge: LLMClient) -> Grounding:
-    return Grounding(judge, SOME_RECORD, SOME_ROWS, SOME_SCOPE, SOME_INCIDENT_ID,
+    return Grounding(judge, SOME_RECORD, SOME_ROWS, SOME_SCOPE,
                      logger=logging.getLogger(SOME_LOGGER), logged_as=SOME_LOG_MESSAGE)
 
 

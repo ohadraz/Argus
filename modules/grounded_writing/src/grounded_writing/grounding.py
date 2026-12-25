@@ -202,7 +202,6 @@ class GroundingFor(Protocol):
                  record: str,
                  rows: frozenset[str],
                  scope: Sequence[str],
-                 incident_id: str,
                  *,
                  logger: logging.Logger,
                  logged_as: str) -> Flagging: ...
@@ -224,7 +223,6 @@ class Grounding:
                  record: str,
                  rows: frozenset[str],
                  scope: Sequence[str],
-                 incident_id: str,
                  *,
                  logger: logging.Logger,
                  logged_as: str) -> None:
@@ -232,7 +230,6 @@ class Grounding:
         self._record = record
         self._rows = rows
         self._scope = scope
-        self._incident_id = incident_id
         self._logger = logger
         self._logged_as = logged_as
 
@@ -250,8 +247,8 @@ class Grounding:
 
         for flag in doubts or []:
             self._logger.warning(self._logged_as, extra={
-                "incident_id": self._incident_id, "fields": list(flag.fields),
-                "quote": flag.quote, "rows": list(flag.rows), "why": flag.why})
+                "fields": list(flag.fields), "quote": flag.quote,
+                "rows": list(flag.rows), "why": flag.why})
 
         return doubts
 

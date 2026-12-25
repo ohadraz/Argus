@@ -231,7 +231,7 @@ class Attempts:
                                    acted_from=claimed_at, announced=announced)
             except OutcomeUnknown:
                 logger.warning("the action was asked for and its answer was lost",
-                               exc_info=True, extra={"incident_id": attempt.incident_id})
+                               exc_info=True)
 
                 return nobody_can_say_whether_it_was_carried_out(attempt, self.ledger,
                                                                  left_behind=None)

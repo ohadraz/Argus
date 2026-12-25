@@ -435,7 +435,7 @@ def the_change_was_made(ledger: AttemptLedger,
     except Exception:
         logger.warning("the change could not be recorded as made before the wait",
                        exc_info=True,
-                       extra={"incident_id": incident_id, "hypothesis_id": hypothesis_id})
+                       extra={"hypothesis_id": hypothesis_id})
 
     announcement = ActionTaken(
         incident_id=incident_id,
@@ -472,7 +472,7 @@ def the_put_back_is_owed(ledger: AttemptLedger,
     except Exception:
         logger.warning("the put-back could not be recorded as owed before it was attempted",
                        exc_info=True,
-                       extra={"incident_id": incident_id, "hypothesis_id": hypothesis_id})
+                       extra={"hypothesis_id": hypothesis_id})
 
 
 @dataclass(frozen=True)
@@ -536,4 +536,4 @@ def the_claim_is_told_nobody_can_say(attempt: AttemptFor,
 def _the_claim_could_not_be_moved_on(attempt: AttemptFor, to: ActionProgress) -> None:
     """Logs the failure being handled as a claim that stayed where it was."""
     logger.warning("a resumed claim could not be moved on", exc_info=True,
-                   extra={"incident_id": attempt.incident_id, "to": to})
+                   extra={"to": to})
