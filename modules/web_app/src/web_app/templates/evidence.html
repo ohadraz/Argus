@@ -8,7 +8,12 @@
 
    These are the values out of the recorded events, never re-fetched at render
    time: the log store moves on, and a page that asked again would be showing
-   what the service says now instead of what Argus read. #}
+   what the service says now instead of what Argus read.
+
+   `hx-preserve` carries a table through a redraw as it is, so a new line of the
+   timeline does not build every row again, and a row somebody followed a link
+   to stays marked. It is matched by its id, which is made from its rows: a
+   table with one more is a new table, and drawn. #}
 <div class="evidence">
 
 {% if story.metrics %}
@@ -23,7 +28,8 @@
   <h2 id="metrics-read">Metrics it read</h2>
   <div id="metrics-frame" class="scroll" data-scroll="metrics"
        tabindex="0" role="region" aria-labelledby="metrics-read">
-  <table class="buckets" aria-labelledby="metrics-read">
+  <table id="metrics-{{ story.metrics | version }}" hx-preserve
+         class="buckets" aria-labelledby="metrics-read">
     <thead>
       <tr><th scope="col">minute (UTC)</th><th scope="col">errors</th><th scope="col">p50</th><th scope="col">p95</th><th scope="col">p99</th><th scope="col">requests</th><th scope="col">memory</th><th scope="col">CPU</th>{% if hit_ratio_was_read %}<th scope="col">cache hit ratio</th>{% endif %}{% if rule_was_read %}<th scope="col">alert rule's series</th>{% endif %}</tr>
     </thead>
@@ -75,7 +81,8 @@
   <h2 id="logs-read">Logs it read</h2>
   <div id="logs-frame" class="scroll" data-scroll="logs"
        tabindex="0" role="region" aria-labelledby="logs-read">
-  <table class="logs-table" aria-labelledby="logs-read">
+  <table id="logs-{{ story.logs | version }}" hx-preserve
+         class="logs-table" aria-labelledby="logs-read">
     <thead>
       <tr><th scope="col">time (UTC)</th><th scope="col">level</th><th scope="col">line</th></tr>
     </thead>
@@ -109,7 +116,8 @@
   <h2 id="flags-read">Feature flag history it read</h2>
   <div id="flags-frame" class="scroll" data-scroll="flags"
        tabindex="0" role="region" aria-labelledby="flags-read">
-  <table class="flags-table" aria-labelledby="flags-read">
+  <table id="flags-{{ story.flag_changes | version }}" hx-preserve
+         class="flags-table" aria-labelledby="flags-read">
     <thead>
       <tr><th scope="col">when (UTC)</th><th scope="col">flag</th><th scope="col">moved</th><th scope="col">who</th></tr>
     </thead>
@@ -145,7 +153,8 @@
   <h2 id="changes-read">Production changes it read</h2>
   <div id="changes-frame" class="scroll" data-scroll="changes"
        tabindex="0" role="region" aria-labelledby="changes-read">
-  <table class="changes-table" aria-labelledby="changes-read">
+  <table id="changes-{{ story.changes | version }}" hx-preserve
+         class="changes-table" aria-labelledby="changes-read">
     <thead>
       <tr><th scope="col">when (UTC)</th><th scope="col">kind</th><th scope="col">reference</th><th scope="col">what changed</th><th scope="col">who</th></tr>
     </thead>

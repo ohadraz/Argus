@@ -395,8 +395,10 @@
   // A table in a frame has a heading of its own that sticks, as tall as its
   // longest column name wraps to: three lines, for the metrics on a small screen.
   //
-  // Written on the table and not on its frame: the frame has an id, and a moment
-  // after a redraw htmx puts the style of whatever has one back to what was sent.
+  // Written on the table and not on its frame: the frame keeps its id from one
+  // redraw to the next, and a moment after one htmx puts the style of whatever
+  // did back to what was sent. A table whose rows changed has a new id, and one
+  // whose rows did not is carried over with its style.
   function fitTheHeadings() {
     document.querySelectorAll('.scroll > table').forEach(function (table) {
       table.style.setProperty(

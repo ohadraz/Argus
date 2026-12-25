@@ -17,7 +17,7 @@ from typing import Final
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
-from core import Clock, the_clock, utc_now
+from core import Clock, the_clock, to_iso, utc_now
 from core.models import Alert, IncidentStatus
 from fastapi.testclient import TestClient
 from incident_events import OnsetDetected
@@ -34,7 +34,7 @@ from playwright.sync_api import (
 from postgres import connect_from_env
 
 from web_app_test.framework.application import app
-from web_app_test.framework.incidents import an_incident_with_every_table
+from web_app_test.framework.incidents import SOME_MINUTE, an_incident_with_every_table
 
 DONT_CARE_ALERT: Final = Alert(service="dont-care-service", alert_name="DontCareAlert")
 
@@ -74,6 +74,8 @@ MORE_THAN_ENOUGH_PRESSES: Final = 60
 
 THE_LINK_TO_ITS_WALK: Final = "the whole walk"
 THE_TIMELINE: Final = "What Argus did"
+A_ROW_OF_THE_METRICS: Final = f"minute-{to_iso(SOME_MINUTE)}"
+THE_ROW_LINKED_TO: Final = "tr:target"
 THE_ROOM_OVER_A_LINKED_ROW: Final = (
     "getComputedStyle(document.querySelector('.timeline-table tbody tr')).scrollMarginTop")
 # What the page asks its server, by the method it does it with.
@@ -593,6 +595,27 @@ def test_a_press_answered_by_something_else_is_said_to_be_unconfirmed(page: Page
         ))
 
 
+@pytest.mark.component
+def test_a_poll_with_a_new_step_leaves_a_linked_row_marked(page: Page) -> None:
+    # Marked by the browser, as what the address leads to: a row put there in
+    # its place, the same to the letter, is not.
+    incident_id = an_incident_with_every_table()
+    lines_as_it_opened = 4
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(f"/incidents/{incident_id}#{A_ROW_OF_THE_METRICS}")),
+            calling(lambda: _a_step_recorded_on(incident_id))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _the_timeline_has_lines(lines_as_it_opened + 1),
+            _the_row_marked_is(A_ROW_OF_THE_METRICS)
+        ))
+
+
 def _a_running_incident(*, opened_at: datetime | None = None) -> str:
     with connect_from_env() as conn:
         return incidents.create(conn, DONT_CARE_ALERT, at=opened_at or utc_now())
@@ -733,6 +756,15 @@ def _the_timeline_has_lines(expected: int) -> Assertion[Page]:
     """So that a redraw that never came is not taken for one that kept the focus."""
     def assertion(page: Page) -> bool:
         expect(page.locator(".timeline-table .line")).to_have_count(expected)
+
+        return True
+
+    return assertion
+
+
+def _the_row_marked_is(expected: str) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        expect(page.locator(THE_ROW_LINKED_TO)).to_have_id(expected)
 
         return True
 

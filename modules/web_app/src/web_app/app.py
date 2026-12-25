@@ -413,6 +413,9 @@ templates.env.filters["confidence"] = said_as_a_confidence
 templates.env.filters["references"] = with_references
 templates.env.filters["marked_up"] = marked_up
 templates.env.filters["from_markdown"] = from_markdown
+# What a table's rows say, as one value: the table's id is made from it, so a
+# redraw keeps a table whose rows are the same and builds one whose are not.
+templates.env.filters["version"] = lambda rows: a_version_of(*rows)
 
 
 # The alerts' routes are declared before every other webhook's, and the order is

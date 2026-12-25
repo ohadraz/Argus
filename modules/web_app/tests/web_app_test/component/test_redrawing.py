@@ -4,7 +4,8 @@ A redraw replaces every element, and takes the reader's focus, their selection
 and the row they followed a link to with it. So a polled page carries a version
 of what it says, and the page's script skips a reply at the version
 already on screen. These hold the two halves of that: the version stands still
-while nothing happens, and moves when something does.
+while nothing happens, and moves when something does. A redraw that does come
+keeps what it can, and what it keeps is told by its id.
 """
 
 from __future__ import annotations
@@ -15,20 +16,31 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import utc_now
 from core.models import Alert, IncidentStatus
-from incident_events import OnsetDetected
+from incident_events import LogsRetrieved, OnsetDetected
 from incident_record.repository import events, incidents
 from postgres import connect_from_env
 
+from web_app_test.framework.incidents import an_incident_with_every_table
 from web_app_test.framework.reading import as_a_browser_builds, attribute_inside, page_at
 
 DONT_CARE_ALERT = Alert(service="dont-care-service", alert_name="DontCareAlert")
 DONT_CARE_ONSET = "2026-08-30T10:14Z"
+
+DONT_CARE_WINDOW: Final = "2026-08-30T10:14Z"
+A_LINE_NOBODY_READ_YET: Final = "2026-08-30T10:14:00Z ERROR some new line"
 
 THE_HISTORY: Final = "/history"
 WHAT_THE_HISTORY_POLLS: Final = "/history/list"
 
 # The `data-` attribute a polled page carries its version in.
 THE_VERSION: Final = "version"
+
+# Each table of the evidence an incident read, by what its id begins with.
+THE_METRICS: Final = "metrics"
+THE_LOGS: Final = "logs"
+THE_FLAGS: Final = "flags"
+THE_CHANGES: Final = "changes"
+A_TABLE_THAT_IS_KEPT: Final = ".//table[@hx-preserve]"
 
 # Where on the page it is looked for.
 THE_BODY: Final = ".//body"
@@ -162,6 +174,43 @@ def test_a_redraw_keeps_both_controls_as_they_are_for_the_same_incident(asked_fo
         ))
 
 
+@pytest.mark.component
+def test_a_redraw_keeps_each_table_whose_rows_are_the_same() -> None:
+    # A step says nothing in any of them, and rebuilding all of them for it
+    # took the page a third of a second, and the row a reader had followed a
+    # link to its highlight.
+    incident_id = an_incident_with_every_table()
+    the_page_opened = page_at(f"/incidents/{incident_id}")
+
+    Scenario() \
+        .given(
+            _a_step_recorded_on(incident_id)
+        ) \
+        .when(
+            lambda: page_at(f"/incidents/{incident_id}/walk")
+        ) \
+        .then(
+            _the_tables_with_new_rows_since(the_page_opened, are=set())
+        )
+
+
+@pytest.mark.component
+def test_a_redraw_replaces_the_table_that_has_a_new_row() -> None:
+    incident_id = an_incident_with_every_table()
+    the_page_opened = page_at(f"/incidents/{incident_id}")
+
+    Scenario() \
+        .given(
+            _a_line_read_on(incident_id)
+        ) \
+        .when(
+            lambda: page_at(f"/incidents/{incident_id}/walk")
+        ) \
+        .then(
+            _the_tables_with_new_rows_since(the_page_opened, are={THE_LOGS})
+        )
+
+
 def _a_running_incident() -> str:
     with connect_from_env() as conn:
         return incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
@@ -174,6 +223,16 @@ def _a_step_recorded_on(incident_id: str) -> OnsetDetected:
         events.record(conn, step)
 
     return step
+
+
+def _a_line_read_on(incident_id: str) -> LogsRetrieved:
+    read = LogsRetrieved(incident_id=incident_id, window_start=DONT_CARE_WINDOW,
+                         window_end=DONT_CARE_WINDOW, lines=[A_LINE_NOBODY_READ_YET])
+
+    with connect_from_env() as conn:
+        events.record(conn, read)
+
+    return read
 
 
 def _the_status_moved_on(incident_id: str) -> IncidentStatus:
@@ -223,6 +282,31 @@ def _the_version_of(page: str) -> str:
         raise AssertionError(f"Expected the page to carry one version, got {versions}.")
 
     return versions[0]
+
+
+def _the_tables_with_new_rows_since(earlier: str, *, are: set[str]) -> Assertion[str]:
+    def assertion(page: str) -> bool:
+        opened_with, now_with = _the_tables_kept_on(earlier), _the_tables_kept_on(page)
+        replaced = {table for table, its_id in now_with.items() if opened_with[table] != its_id}
+
+        if replaced != are:
+            raise AssertionError(f"Expected the redraw to replace {are}, it replaces {replaced}.")
+
+        return True
+
+    return assertion
+
+
+def _the_tables_kept_on(page: str) -> dict[str, str]:
+    """The id of each table of the evidence, insisting that each says it is to
+    be kept: htmx takes an element with no such word for a new one."""
+    ids = [table.attrib["id"] for table in as_a_browser_builds(page).findall(A_TABLE_THAT_IS_KEPT)]
+    kept = {each.partition("-")[0]: each for each in ids}
+
+    if len(ids) != len(kept) or kept.keys() != {THE_METRICS, THE_LOGS, THE_FLAGS, THE_CHANGES}:
+        raise AssertionError(f"Expected each table of the evidence kept by its id, got {ids}.")
+
+    return kept
 
 
 def _the_page_has(element: str) -> Assertion[str]:
