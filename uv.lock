@@ -889,6 +889,7 @@ dependencies = [
 argocd = [
     { name = "argus-http-applying" },
     { name = "httpx2" },
+    { name = "pydantic" },
 ]
 
 [package.dev-dependencies]
@@ -907,6 +908,7 @@ requires-dist = [
     { name = "argus-http-applying", marker = "extra == 'argocd'", editable = "modules/http_applying" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
     { name = "httpx2", marker = "extra == 'argocd'" },
+    { name = "pydantic", marker = "extra == 'argocd'", specifier = ">=2.0" },
 ]
 provides-extras = ["argocd"]
 

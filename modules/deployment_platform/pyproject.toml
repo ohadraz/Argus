@@ -16,6 +16,7 @@ dependencies = [
 argocd = [
     "argus-http_applying",
     "httpx2",
+    "pydantic>=2.0",
 ]
 
 

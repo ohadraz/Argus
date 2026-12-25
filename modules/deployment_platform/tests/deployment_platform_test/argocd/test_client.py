@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import logging
+import traceback
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta, timezone
@@ -39,6 +40,7 @@ from argus_testkit import (
     calling,
     one_record_was_logged,
     the_answer_was,
+    the_error_mentioned,
 )
 from core import AUTHORIZATION_HEADER, BEARER_SCHEME
 from deployment_platform import (
@@ -144,6 +146,8 @@ THE_DEPLOYMENT_SELECTORS = {
 THE_CARD_LABEL = "nvidia.com/gpu.product"
 SOME_CARD = "Tesla-V100-SXM2-16GB"
 SOME_OTHER_CARD = "NVIDIA-A100-SXM4-40GB"
+# A node of the cluster's.
+SOME_NODE = "gpu-node-1"
 
 # What a Deployment's pods start, by container name: the application's own
 # container and the init container that runs before it - and another chart's.
@@ -2123,6 +2127,196 @@ def test_a_read_whose_answer_could_not_be_read_applied_nothing() -> None:
         .then(_it_was_known_not_applied(expected=True))
 
 
+def _a_platform_whose_deployment_starts(container: dict[str, Any]) -> _Platform:
+    """The live Deployment and the one a revision renders, each starting
+    `container` alone."""
+    deployment = {
+        "kind": "Deployment",
+        "metadata": {"name": SOME_APPLICATION},
+        "spec": {"template": {"spec": {"containers": [container]}}}
+    }
+
+    return _Platform() \
+        .answering(GET, THE_RESOURCE, _ok(_a_managed_resource(deployment))) \
+        .answering(GET, THE_MANIFESTS, _ok({"manifests": [json.dumps(deployment)]}))
+
+
+def _a_platform_deployed(entry: dict[str, Any]) -> _Platform:
+    return _Platform().answering(GET, THE_APPLICATION, _ok(_an_application(history=[entry])))
+
+
+def _a_platform_made_of(*nodes: dict[str, Any]) -> _Platform:
+    return _Platform().answering(GET, THE_RESOURCE_TREE, _ok(_a_tree_of(*nodes)))
+
+
+SOME_ENTRY = {"id": SOME_HISTORY_ID, "revision": SOME_REVISION,
+              "deployedAt": SOME_MOMENT_AN_ENTRY_LANDED}
+SOME_CONTAINER = {"name": SOME_APPLICATION, "image": THE_IMAGES[SOME_APPLICATION]}
+DONT_CARE_REVISION = SOME_REVISION
+AN_AUTOSCALER_NODE = {"kind": "HorizontalPodAutoscaler", "name": SOME_AUTOSCALER.name,
+                      "namespace": SOME_AUTOSCALER.namespace}
+
+# Each answer with a null where a name, a revision or a moment belongs, the read
+# that asks for it, and the place it is in by the vendor's own names.
+EVERY_NULL_WHERE_A_WORD_BELONGS = [
+    pytest.param(_a_platform_deployed({**SOME_ENTRY, "revision": None}),
+                 lambda argo_cd: argo_cd.history_of(SOME_APPLICATION),
+                 "status.history.0.revision", id="an entry's revision, as a rollback reads it"),
+    pytest.param(_a_platform_deployed({**SOME_ENTRY, "revision": None}),
+                 lambda argo_cd: argo_cd.deployments_of(SOME_APPLICATION),
+                 "status.history.0.revision", id="an entry's revision, as a reader is told it"),
+    pytest.param(_a_platform_deployed({**SOME_ENTRY, "deployedAt": None}),
+                 lambda argo_cd: argo_cd.history_of(SOME_APPLICATION),
+                 "status.history.0.deployedAt", id="when an entry landed"),
+    pytest.param(_a_platform_whose_deployment_starts({**SOME_CONTAINER, "image": None}),
+                 lambda argo_cd: argo_cd.images_running(SOME_APPLICATION),
+                 "spec.template.spec.containers.0.image", id="an image running"),
+    pytest.param(_a_platform_whose_deployment_starts({**SOME_CONTAINER, "name": None}),
+                 lambda argo_cd: argo_cd.images_running(SOME_APPLICATION),
+                 "spec.template.spec.containers.0.name", id="a container running"),
+    pytest.param(_a_platform_whose_deployment_starts({**SOME_CONTAINER, "image": None}),
+                 lambda argo_cd: argo_cd.images_at(SOME_APPLICATION, DONT_CARE_REVISION),
+                 "spec.template.spec.containers.0.image", id="an image a revision renders"),
+    pytest.param(_a_platform_made_of({**AN_AUTOSCALER_NODE, "name": None}),
+                 lambda argo_cd: argo_cd.autoscaler_of(SOME_APPLICATION),
+                 "name", id="the autoscaler's name"),
+    pytest.param(_a_platform_made_of({**AN_AUTOSCALER_NODE, "namespace": None}),
+                 lambda argo_cd: argo_cd.autoscaler_of(SOME_APPLICATION),
+                 "namespace", id="the autoscaler's namespace"),
+    pytest.param(_a_platform_made_of({**_a_pod_on("dont-care", SOME_NODE,
+                                                  SOME_MOMENT_AN_ENTRY_LANDED), "name": None}),
+                 lambda argo_cd: argo_cd.placements_of(SOME_APPLICATION),
+                 "name", id="a placed pod's name")
+]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("platform", "read", "place"), EVERY_NULL_WHERE_A_WORD_BELONGS)
+def test_a_null_where_a_word_belongs_is_refused_by_its_place_and_never_read_as_one(
+    platform: _Platform, read: Callable[[ArgoCdClient], object], place: str
+) -> None:
+    # Read as text, a null is the word "None": a revision a rollback would weigh,
+    # an image no container starts, a namespace a write would be sent to.
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(attempting(lambda: read(argo_cd))) \
+        .then(all_of(
+            an_error_was_raised(DeploymentPlatformRefused),
+            the_error_mentioned(f"at {place}"),
+            _it_was_known_not_applied(expected=True)
+        ))
+
+
+# An answer that is not what Argo CD documents, and each read that asks for it.
+AN_APPLICATION_OF_NO_SHAPE = {"spec": None, "status": {"history": None}}
+A_TREE_OF_NO_SHAPE = {"nodes": None}
+EVERY_ANSWER_OF_NO_SHAPE = [
+    pytest.param(THE_APPLICATION, AN_APPLICATION_OF_NO_SHAPE,
+                 lambda argo_cd: argo_cd.is_syncing_itself(SOME_APPLICATION),
+                 id="whether it syncs itself"),
+    pytest.param(THE_APPLICATION, AN_APPLICATION_OF_NO_SHAPE,
+                 lambda argo_cd: argo_cd.deployments_of(SOME_APPLICATION), id="its deployments"),
+    pytest.param(THE_APPLICATION, AN_APPLICATION_OF_NO_SHAPE,
+                 lambda argo_cd: argo_cd.history_of(SOME_APPLICATION), id="its history"),
+    pytest.param(THE_RESOURCE_TREE, A_TREE_OF_NO_SHAPE,
+                 lambda argo_cd: argo_cd.newest_pod_started_at(SOME_APPLICATION),
+                 id="its newest pod"),
+    pytest.param(THE_RESOURCE_TREE, A_TREE_OF_NO_SHAPE,
+                 lambda argo_cd: argo_cd.autoscaler_of(SOME_APPLICATION), id="its autoscaler")
+]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("route", "answer", "read"), EVERY_ANSWER_OF_NO_SHAPE)
+def test_an_answer_of_no_shape_the_platform_documents_is_the_platform_s_failure(
+    route: str, answer: dict[str, Any], read: Callable[[ArgoCdClient], object]
+) -> None:
+    # Whoever asks catches the port's failure alone, so any other error would
+    # leave through every handler written for a platform that cannot be read.
+    platform = _Platform().answering(GET, route, _ok(answer))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(attempting(lambda: read(argo_cd))) \
+        .then(all_of(
+            an_error_was_raised(DeploymentPlatformRefused),
+            _it_was_known_not_applied(expected=True)
+        ))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("manifest", "place"), [
+    pytest.param({"spec": {"replicas": -1}}, "spec.replicas", id="wanted"),
+    pytest.param({"spec": {"replicas": 3}, "status": {"replicas": -1, "updatedReplicas": 3}},
+                 "replicas", id="serving"),
+    pytest.param({"spec": {"replicas": 3}, "status": {"replicas": 3, "updatedReplicas": -1}},
+                 "updatedReplicas", id="updated")
+])
+def test_a_negative_count_is_refused_rather_than_compared(
+    manifest: dict[str, Any], place: str
+) -> None:
+    # Whether a rollout converged is one count held against another, and a
+    # count of less than nothing would answer it all the same.
+    platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource(manifest)))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(attempting(lambda: argo_cd.rollout_of(SOME_APPLICATION))) \
+        .then(all_of(
+            an_error_was_raised(DeploymentPlatformRefused),
+            the_error_mentioned(f"at {place}")
+        ))
+
+
+@pytest.mark.integration
+def test_what_a_refused_answer_held_is_not_quoted_in_its_traceback() -> None:
+    # A caller logs the refusal with its traceback, and a live manifest may carry
+    # a secret somebody wrote into it.
+    some_secret = "kuki-db-password"
+    platform = _a_platform_whose_deployment_starts(
+        {**SOME_CONTAINER, "image": {"password": some_secret}}
+    )
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(attempting(lambda: argo_cd.images_running(SOME_APPLICATION))) \
+        .then(all_of(
+            an_error_was_raised(DeploymentPlatformRefused),
+            _its_traceback_does_not_say(some_secret)
+        ))
+
+
+@pytest.mark.integration
+def test_another_object_the_revision_renders_may_be_named_by_a_number() -> None:
+    # Nothing has held a rendered manifest to Kubernetes' types yet, and what a
+    # chart calls another object says nothing about the application's Deployment.
+    platform = _Platform().answering(GET, THE_MANIFESTS, _ok({"manifests": [
+        json.dumps({"kind": "Service", "metadata": {"name": 123}}),
+        json.dumps(_a_deployment_running(SOME_APPLICATION, THE_IMAGES))
+    ]}))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(lambda: argo_cd.images_at(SOME_APPLICATION, DONT_CARE_REVISION)) \
+        .then(the_answer_was(THE_IMAGES))
+
+
+@pytest.mark.integration
+def test_a_connection_lost_without_a_word_is_said_by_what_it_was() -> None:
+    # A transport's own error may say nothing at all, and "got no answer:" with
+    # nothing after it tells a reader less than its name does.
+    def losing_the_answer(request: httpx2.Request) -> httpx2.Response:
+        raise httpx2.ReadTimeout("")
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(losing_the_answer)) \
+        .when(attempting(lambda: argo_cd.is_syncing_itself(SOME_APPLICATION))) \
+        .then(all_of(
+            an_error_was_raised(DeploymentPlatformUnavailable),
+            the_error_mentioned("got no answer: ReadTimeout")
+        ))
+
+
 @pytest.mark.unit
 @pytest.mark.parametrize(
     "failure", [DeploymentPlatformUnavailable, DeploymentPlatformRefused],
@@ -2278,6 +2472,20 @@ def _it_was_known_not_applied(*, expected: bool) -> Assertion[Exception | None]:
                 f"Expected the failure to say the request was "
                 f"{'known not to have been' if expected else 'perhaps'} applied, "
                 f"and it said known_not_applied={error.known_not_applied}: [{error}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _its_traceback_does_not_say(unwanted: str) -> Assertion[BaseException | None]:
+    def assertion(error: BaseException | None) -> bool:
+        written = "" if error is None else "".join(traceback.format_exception(error))
+
+        if unwanted in written:
+            raise AssertionError(
+                f"Expected the error's traceback not to say [{unwanted}], got [{written}]."
             )
 
         return True
@@ -2469,7 +2677,6 @@ SOME_CONTAINERS_SET_BY_HAND = (
 )
 
 # Nodes, one carrying a card and one carrying none, and the pod serving.
-SOME_NODE = "gpu-node-1"
 SOME_NODES = (Node(name=SOME_NODE, card=SOME_CARD), Node(name="cpu-node-1"))
 DONT_CARE_WHEN_THE_POD_SERVING_STARTED = datetime(2026, 11, 25, 9, 6, 2, tzinfo=UTC)
 

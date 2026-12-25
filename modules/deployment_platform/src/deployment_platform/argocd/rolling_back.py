@@ -67,7 +67,7 @@ from datetime import datetime
 from enum import Enum, auto
 from typing import Final, Protocol, assert_never
 
-from core import parse_iso
+from core import parse_iso, said_in_its_words
 from mitigation_contract import (
     ChangeFound,
     ChangeRefused,
@@ -206,7 +206,7 @@ def plan_rollback(application: str,
         since = platform.now(application)
         history = platform.history_of(application)
     except DeploymentPlatformError as error:
-        raise _refusing(f"could not read [{application}]: {error}", error,
+        raise _refusing(f"could not read [{application}]: {said_in_its_words(error)}", error,
                         asked_to_change=False, left_behind=None) from error
 
     previous = _the_entry_to_return_to(history)
@@ -225,7 +225,8 @@ def plan_rollback(application: str,
         was_reconciling_itself = platform.is_syncing_itself(application)
     except DeploymentPlatformError as error:
         raise _refusing(
-            f"could not read whether [{application}] syncs itself: {error}", error,
+            f"could not read whether [{application}] syncs itself: "
+            f"{said_in_its_words(error)}", error,
             asked_to_change=False, left_behind=None
         ) from error
 
@@ -330,7 +331,7 @@ def roll_back_deployment(planned: Planned[DeploymentRollbackUndo],
         })
         raise _refusing(
             f"[{application}] could not be rolled back to history entry "
-            f"[{target_entry}]: {error}",
+            f"[{target_entry}]: {said_in_its_words(error)}",
             error,
             asked_to_change=True,
             left_behind=descriptor if descriptor.was_reconciling_itself else None
@@ -637,7 +638,7 @@ def _read_since_the_plan(planned: Planned[DeploymentRollbackUndo],
         history = platform.history_of(application)
     except DeploymentPlatformError as error:
         raise _refusing(
-            f"could not read what [{application}] is now: {error}", error,
+            f"could not read what [{application}] is now: {said_in_its_words(error)}", error,
             asked_to_change=False, left_behind=None
         ) from error
 
@@ -1242,7 +1243,8 @@ def still_argus_s(descriptor: DeploymentRollbackUndo,
         logger.warning("change ownership check failed", exc_info=True,
                        extra={"application": application})
         return ChangeFound(still_argus_s=None,
-                           found=f"could not read what [{application}] is now: {error}")
+                           found=f"could not read what [{application}] is now: "
+                                 f"{said_in_its_words(error)}")
 
     found = became.found
 

@@ -54,6 +54,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
+from core import said_in_its_words
 from mitigation_contract import (
     AutoscalerUndo,
     AutoscalingRestored,
@@ -148,7 +149,7 @@ def plan_autoscaler_pin(application: str,
         bounds = platform.autoscaler_bounds(application, autoscaler)
     except DeploymentPlatformError as error:
         raise _refusing(
-            f"could not read [{application}]'s autoscaler: {error}", error,
+            f"could not read [{application}]'s autoscaler: {said_in_its_words(error)}", error,
             asked_to_change=False, left_behind=None
         ) from error
 
@@ -169,7 +170,8 @@ def plan_autoscaler_pin(application: str,
         was_reconciling_itself = platform.is_syncing_itself(application)
     except DeploymentPlatformError as error:
         raise _refusing(
-            f"could not read whether [{application}] syncs itself: {error}", error,
+            f"could not read whether [{application}] syncs itself: "
+            f"{said_in_its_words(error)}", error,
             asked_to_change=False, left_behind=None
         ) from error
 
@@ -234,7 +236,7 @@ def pin_autoscaler(planned: Planned[AutoscalerUndo],
         })
         raise _refusing(
             f"[{application}]'s autoscaler floor could not be raised to "
-            f"[{asked_for}]: {error}",
+            f"[{asked_for}]: {said_in_its_words(error)}",
             error,
             asked_to_change=True,
             left_behind=descriptor if descriptor.was_reconciling_itself else None
@@ -307,7 +309,8 @@ def still_argus_s(descriptor: AutoscalerUndo,
                        extra={"application": application})
         return ChangeFound(
             still_argus_s=None,
-            found=f"could not read what [{application}]'s autoscaler is now: {error}"
+            found=f"could not read what [{application}]'s autoscaler is now: "
+                  f"{said_in_its_words(error)}"
         )
 
     compared = _compared(descriptor, found, action_id)
@@ -417,7 +420,8 @@ def _compared_with_the_plan(planned: Planned[AutoscalerUndo],
         found = _what_is_there(application, platform)
     except DeploymentPlatformError as error:
         raise _refusing(
-            f"could not read what [{application}]'s autoscaler is now: {error}", error,
+            f"could not read what [{application}]'s autoscaler is now: "
+            f"{said_in_its_words(error)}", error,
             asked_to_change=False, left_behind=None
         ) from error
 

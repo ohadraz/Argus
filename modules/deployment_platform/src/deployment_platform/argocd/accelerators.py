@@ -43,6 +43,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
+from core import said_in_its_words
 from mitigation_contract import (
     AcceleratorPinRestored,
     AcceleratorPinUndo,
@@ -121,7 +122,8 @@ def plan_accelerator_pin(application: str,
         was_pinned_to = platform.accelerator_pin_of(application)
     except DeploymentPlatformError as error:
         raise _refusing(
-            f"could not read which card [{application}] is held to: {error}", error,
+            f"could not read which card [{application}] is held to: "
+            f"{said_in_its_words(error)}", error,
             asked_to_change=False, left_behind=None
         ) from error
 
@@ -137,7 +139,8 @@ def plan_accelerator_pin(application: str,
         was_reconciling_itself = platform.is_syncing_itself(application)
     except DeploymentPlatformError as error:
         raise _refusing(
-            f"could not read whether [{application}] syncs itself: {error}", error,
+            f"could not read whether [{application}] syncs itself: "
+            f"{said_in_its_words(error)}", error,
             asked_to_change=False, left_behind=None
         ) from error
 
@@ -199,7 +202,7 @@ def pin_to_accelerator(planned: Planned[AcceleratorPinUndo],
             "application": application, "sync_suspended": descriptor.was_reconciling_itself
         })
         raise _refusing(
-            f"[{application}] could not be held to [{accelerator}]: {error}",
+            f"[{application}] could not be held to [{accelerator}]: {said_in_its_words(error)}",
             error,
             asked_to_change=True,
             left_behind=descriptor if descriptor.was_reconciling_itself else None
@@ -266,7 +269,8 @@ def still_argus_s(descriptor: AcceleratorPinUndo,
                        extra={"application": application})
         return ChangeFound(
             still_argus_s=None,
-            found=f"could not read which card [{application}] is held to now: {error}"
+            found=f"could not read which card [{application}] is held to now: "
+                  f"{said_in_its_words(error)}"
         )
 
     compared = _compared(descriptor, found, action_id)
@@ -377,7 +381,8 @@ def _compared_with_the_plan(planned: Planned[AcceleratorPinUndo],
         found = _what_is_there(application, platform)
     except DeploymentPlatformError as error:
         raise _refusing(
-            f"could not read which card [{application}] is held to now: {error}", error,
+            f"could not read which card [{application}] is held to now: "
+            f"{said_in_its_words(error)}", error,
             asked_to_change=False, left_behind=None
         ) from error
 

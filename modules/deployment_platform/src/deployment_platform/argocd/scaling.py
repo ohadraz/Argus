@@ -74,6 +74,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
+from core import said_in_its_words
 from mitigation_contract import (
     CapacityRestored,
     ChangeFound,
@@ -168,7 +169,7 @@ def plan_scale_out(application: str, platform: ArgoCdServer) -> Planned[ReplicaU
         running = platform.rollout_of(application).replicas_wanted
     except DeploymentPlatformError as error:
         raise _refusing(
-            f"could not read what [{application}] is running: {error}", error,
+            f"could not read what [{application}] is running: {said_in_its_words(error)}", error,
             asked_to_change=False, left_behind=None
         ) from error
 
@@ -178,7 +179,8 @@ def plan_scale_out(application: str, platform: ArgoCdServer) -> Planned[ReplicaU
         was_reconciling_itself = platform.is_syncing_itself(application)
     except DeploymentPlatformError as error:
         raise _refusing(
-            f"could not read whether [{application}] syncs itself: {error}", error,
+            f"could not read whether [{application}] syncs itself: "
+            f"{said_in_its_words(error)}", error,
             asked_to_change=False, left_behind=None
         ) from error
 
@@ -269,7 +271,8 @@ def scale_out(planned: Planned[ReplicaUndo],
             "application": application, "sync_suspended": undo.was_reconciling_itself
         })
         raise _refusing(
-            f"[{application}] could not be scaled to [{to_replicas}] replicas: {error}",
+            f"[{application}] could not be scaled to [{to_replicas}] replicas: "
+            f"{said_in_its_words(error)}",
             error,
             asked_to_change=True,
             left_behind=undo if undo.was_reconciling_itself else None
@@ -361,7 +364,8 @@ def still_argus_s(descriptor: ReplicaUndo,
         logger.warning("change ownership check failed", exc_info=True,
                        extra={"application": application})
         return ChangeFound(still_argus_s=None,
-                           found=f"could not read what [{application}] is now: {error}")
+                           found=f"could not read what [{application}] is now: "
+                                 f"{said_in_its_words(error)}")
 
     compared = _compared(descriptor, asked_for, found, action_id)
 
@@ -485,7 +489,7 @@ def _compared_with_the_plan(planned: Planned[ReplicaUndo],
         found = _what_is_there(application, platform)
     except DeploymentPlatformError as error:
         raise _refusing(
-            f"could not read what [{application}] is now: {error}", error,
+            f"could not read what [{application}] is now: {said_in_its_words(error)}", error,
             asked_to_change=False, left_behind=None
         ) from error
 
