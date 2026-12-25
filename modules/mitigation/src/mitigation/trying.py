@@ -963,7 +963,7 @@ def _undone(performed: Performed,
             # suspended still stands, and resuming it would overwrite that -
             # so a refutation would close the attempt with Argus's suspension
             # in place and nobody asked about it. A person decides it.
-            logger.warning("change left standing", extra={
+            logger.error("change left standing", extra={
                 "action_type": action_type, "subject": attempt.subject, "detail": attempt.detail
             })
 

@@ -4,6 +4,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, timedelta
+from functools import partial
 from typing import Any, Literal, TypedDict, Unpack, cast
 from unittest.mock import MagicMock, call, create_autospec
 
@@ -38,7 +39,14 @@ from mitigation import (
     Undone,
     Verdict,
 )
-from mitigation.kinds import ActionKind, KindOf, Performed, UndoableKind, UndoingKindOf
+from mitigation.kinds import (
+    ActionKind,
+    KindOf,
+    Performed,
+    UndoableKind,
+    UndoingKindOf,
+    undo_change,
+)
 from mitigation.receipting import ALERT_RULE_TOOL, METRICS_SUMMARY_TOOL
 from mitigation.tools import (
     ArrivalFor,
@@ -62,6 +70,7 @@ from mitigation_contract import (
     ChangeKind,
     ChangeRefused,
     DeploymentRef,
+    DeploymentRestored,
     DeploymentRollbackUndo,
     DiscardCacheEntries,
     Made,
@@ -107,6 +116,7 @@ from mitigation_test.framework.builders import (
     nobody_wants_it_any_more,
     receipts_nobody_reads,
     somebody_changed_it,
+    the_way_back,
     the_writes,
     wanted_all_along,
 )
@@ -1950,6 +1960,13 @@ def _a_kind_that_did(said: str, undo_descriptor: UndoDescriptor | None) -> Magic
     return kind
 
 
+def _a_deployment_left_suspended(found: str) -> DeploymentRestored:
+    """A rollback the write tier left as somebody set it, the reconciliation Argus
+    suspended still suspended."""
+    return DeploymentRestored(revision_put_back=False, reconciliation_put_back=False,
+                              left_because=found, reconciliation_still_suspended=True)
+
+
 def _a_kind_putting_it_back_as(ending: str) -> MagicMock:
     """A kind that ends the sentence of a change put back with these words."""
     kind: MagicMock = create_autospec(UndoableKind, instance=True)
@@ -2984,6 +3001,42 @@ def test_an_undo_that_failed_is_logged_as_an_error(caplog: pytest.LogCaptureFixt
 
 
 @pytest.mark.unit
+def test_a_change_left_standing_is_logged_as_one_error(caplog: pytest.LogCaptureFixture) -> None:
+    # Somebody else's rollout stands, and so does the suspension Argus made for
+    # its own: only a person can decide about that, and one thing to decide is
+    # one line. The real undo, because the second line was the kind's own.
+    some_finding = "somebody rolled it out again since"
+
+    Scenario() \
+        .given(
+            an_action := an_action_setting(DONT_CARE_FLAG, enabled=False),
+            undo := partial(undo_change, putting_back=the_way_back(
+                put_back=a_call_answering(ROLLBACKS, _a_deployment_left_suspended(some_finding))
+            ))
+        ) \
+        .when(
+            lambda: _a_mitigator(
+                undo=undo,
+                watch_the_service=_a_watch_settling(Verdict.REFUTED),
+                kinds=_every_action_is(
+                    _a_kind_that_did(DONT_CARE_WHAT_IT_DID, WHAT_THE_ROLLBACK_LEFT)
+                )
+            ).take(
+                an_admission_of(an_action),
+                **_asked_with()
+            )
+        ) \
+        .then(all_of(
+            the_verdict_is(Verdict.ESCALATED),
+            one_record_was_logged(caplog, THE_TRYING, logging.ERROR,
+                                  "change left standing",
+                                  values={"action_type": an_action.action_type,
+                                          "subject": SOME_APPLICATION}),
+            _nothing_else_was_logged_as_wrong(caplog, "change left standing")
+        ))
+
+
+@pytest.mark.unit
 def test_a_refuted_change_is_told_as_owed_back_with_what_the_watch_found_before_it_is_put_back(
 ) -> None:
     # Told before the put-back, so a worker that dies putting it back leaves a
@@ -3962,6 +4015,26 @@ def _the_arrival_was_chosen_for(arrivals: MagicMock, action: Action,
                 f"Expected the arrival chosen once, for [{action}] and keeping its "
                 f"receipts in [{replay}], got "
                 f"{arrivals.call_args_list}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _nothing_else_was_logged_as_wrong(caplog: pytest.LogCaptureFixture,
+                                      message: str) -> Assertion[object]:
+    """That of all this module's loggers said at a warning or above, `message` was
+    the whole of it, and was said once."""
+    def assertion(dont_care_answer: object) -> bool:
+        said = [
+            f"{record.name}: {record.getMessage()}" for record in caplog.records
+            if record.name.startswith("mitigation.") and record.levelno >= logging.WARNING
+        ]
+
+        if said != [f"{THE_TRYING}: {message}"]:
+            raise AssertionError(
+                f"Expected [{message}] to be the one thing logged as wrong, got {said}."
             )
 
         return True

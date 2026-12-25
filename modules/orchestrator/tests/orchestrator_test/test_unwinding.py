@@ -758,10 +758,10 @@ def test_a_change_the_unwind_could_not_settle_is_logged_as_an_error(
 
 
 @pytest.mark.unit
-def test_a_change_the_unwind_left_standing_is_logged_as_a_warning(
+def test_a_change_the_unwind_left_standing_is_logged_as_an_error(
     undo: MagicMock, caplog: pytest.LogCaptureFixture
 ) -> None:
-    # Settled - a second pass would decide the same - and still not tidy: the
+    # Settled - a second pass would decide the same - and still an error: the
     # subject is somebody else's now while the reconciliation Argus suspended
     # stays suspended, which a person has to decide about.
     some_application = "io-shop"
@@ -785,7 +785,7 @@ def test_a_change_the_unwind_left_standing_is_logged_as_a_warning(
             )
         ) \
         .then(
-            one_record_was_logged(caplog, _THE_UNWIND, logging.WARNING,
+            one_record_was_logged(caplog, _THE_UNWIND, logging.ERROR,
                                   "change left standing",
                                   values={"subject": some_application, "detail": some_detail})
         )

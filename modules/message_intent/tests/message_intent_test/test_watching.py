@@ -226,7 +226,8 @@ def test_a_message_that_has_failed_for_long_enough_is_given_up_on_and_done_with(
         look: _Look, dont_care_failing: str, so_far: FailedSoFar,
         caplog: pytest.LogCaptureFixture) -> None:
     # Done with: a look that only gave up has still changed the record, and
-    # looks again at once rather than waiting.
+    # looks again at once rather than waiting. An error, since what a person
+    # wrote is dropped for good and nothing else will say so.
     written = _a_person_writing("some words")
     given_up_on: list[ThreadMessage] = []
 
@@ -236,8 +237,7 @@ def test_a_message_that_has_failed_for_long_enough_is_given_up_on_and_done_with(
         .then(all_of(
             _it_answers(1),
             _these_were_done(given_up_on, [written]),
-            one_record_was_logged(caplog, "message_intent.watching", logging.WARNING,
-                                  "given up",
+            one_record_was_logged(caplog, THE_READER, logging.ERROR, "given up",
                                   values={ARGUS_INCIDENT_ID: written.incident_id,
                                           "failures": so_far.counted})
         ))
@@ -356,7 +356,7 @@ def test_a_message_already_counted_out_is_given_up_on_without_being_done_again(
             _it_answers(1),
             _these_were_done(done, []),
             _these_were_done(given_up_on, [written]),
-            one_record_was_logged(caplog, THE_READER, logging.WARNING, "given up",
+            one_record_was_logged(caplog, THE_READER, logging.ERROR, "given up",
                                   values={ARGUS_INCIDENT_ID: written.incident_id,
                                           "failures": MOST_COUNTED_FAILURES})
         ))

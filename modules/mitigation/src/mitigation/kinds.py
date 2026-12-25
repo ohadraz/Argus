@@ -1148,8 +1148,6 @@ def _left_as_somebody_set_it(subject: str,
     is.
     """
     if reconciliation_still_suspended:
-        logger.warning("change left standing", extra={"subject": subject, "found": found})
-
         return UndoAttempt(
             subject=subject,
             outcome=Undone.LEFT_STANDING,

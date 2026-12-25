@@ -237,7 +237,8 @@ def test_an_incident_s_own_pages_say_its_record_cannot_be_read(
     caplog: pytest.LogCaptureFixture
 ) -> None:
     # Whether a newer Argus wrote it too: that one mends itself once the
-    # upgrade is through, and the other needs somebody to look.
+    # upgrade is through, and the other needs somebody to look. An error either
+    # way: the page is refused until somebody upgrades or mends the record.
     unreadable = _an_incident_left(spoiled)
 
     Scenario() \
@@ -251,7 +252,7 @@ def test_an_incident_s_own_pages_say_its_record_cannot_be_read(
             _it_was_answered(500, "text/html"),
             _it_says(said.format(unreadable)),
             _it_says(THE_WAY_ON),
-            one_record_was_logged(caplog, THE_APP, logging.WARNING, ITS_PAGE_CANNOT_BE_SHOWN,
+            one_record_was_logged(caplog, THE_APP, logging.ERROR, ITS_PAGE_CANNOT_BE_SHOWN,
                                   {ARGUS_INCIDENT_ID: unreadable}, failure=failure)
         ))
 

@@ -181,7 +181,7 @@ def _tried(owed: ThreadMessage,
 
     if counted_out(counted):
         give_up(owed)
-        logger.warning("given up", extra={**said, "failures": counted})
+        logger.error("given up", extra={**said, "failures": counted})
 
         return True
 
@@ -220,8 +220,8 @@ def _kept_failing(owed: ThreadMessage,
         return False
 
     give_up(owed)
-    logger.warning("given up", extra={**said, "failures": so_far.counted,
-                                      "failing_since": so_far.since.isoformat()})
+    logger.error("given up", extra={**said, "failures": so_far.counted,
+                                    "failing_since": so_far.since.isoformat()})
 
     return True
 

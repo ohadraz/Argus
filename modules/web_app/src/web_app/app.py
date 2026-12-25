@@ -1004,15 +1004,16 @@ def _said_where_unreadable(incident_id: str) -> Iterator[None]:
     it found so, and whether that is because a newer Argus wrote it - which one
     of that release can show, and which mends itself once an upgrade is through.
 
-    A `500` still, since the record is there and Argus is what failed at it. Any
-    other failure - a database that does not answer - is raised as it is: it is
-    nothing about this incident.
+    A `500` still, since the record is there and Argus is what failed at it, and
+    logged as an error either way: the page is refused until somebody upgrades
+    this Argus or mends the record. Any other failure - a database that does not
+    answer - is raised as it is: it is nothing about this incident.
     """
     try:
         yield
     except RowUnreadable as failure:
-        logger.warning("incident cannot be shown: its record cannot be read",
-                       exc_info=True, extra={ARGUS_INCIDENT_ID: incident_id})
+        logger.exception("incident cannot be shown: its record cannot be read",
+                         extra={ARGUS_INCIDENT_ID: incident_id})
 
         raise HTTPException(
             status_code=500,

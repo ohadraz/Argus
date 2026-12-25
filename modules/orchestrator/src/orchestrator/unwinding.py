@@ -535,10 +535,9 @@ def _said_in_the_log(attempt: UndoAttempt) -> None:
     could not be is production possibly still the way the incident left it,
     with nothing else coming to put it back - somebody has to go and look.
 
-    A change left standing is between the two: settled, and still not tidy. The
-    subject was changed since Argus set it, or planned to, while the
-    reconciliation Argus suspended stays suspended, which a person has to decide
-    about.
+    A change left standing is an error too: it is settled, but the subject was
+    changed since Argus set it, or planned to, while the reconciliation Argus
+    suspended stays suspended, and only a person can decide about that.
 
     A change asked after and found not to be there had nothing put back, and is
     not logged as though it had."""
@@ -546,8 +545,8 @@ def _said_in_the_log(attempt: UndoAttempt) -> None:
         logger.error("change could not be put back",
                      extra={"subject": attempt.subject, "detail": attempt.detail})
     elif attempt.outcome is Undone.LEFT_STANDING:
-        logger.warning("change left standing",
-                       extra={"subject": attempt.subject, "detail": attempt.detail})
+        logger.error("change left standing",
+                     extra={"subject": attempt.subject, "detail": attempt.detail})
     elif attempt.outcome is Undone.NO_UNDO_WAS_OWED:
         logger.info("change not found, so nothing was put back",
                     extra={"subject": attempt.subject, "detail": attempt.detail})
