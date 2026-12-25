@@ -65,11 +65,12 @@ def pass_forever(pass_once: Callable[[], bool],
             again = pass_once()
             failed = 0
         except transient:
-            logger.warning("pass failed for now", exc_info=True, extra={"called": called})
+            logger.warning("pass failed for now", exc_info=True, extra={"loop": called})
         except Exception:
             failed += 1
-            logger.exception("pass failed", extra={"called": called, "tried": failed,
-                                                   "of": TRIES})
+            logger.exception("pass failed", extra={"loop": called,
+                                                   "consecutive_failures": failed,
+                                                   "max_failures": TRIES})
 
             if failed == TRIES:
                 raise

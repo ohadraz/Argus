@@ -34,6 +34,6 @@ def once_it_answers[T](ask: Callable[[], T],
         try:
             return ask()
         except transient:
-            logger.warning("not answered yet", exc_info=True, extra={"called": called})
+            logger.warning("not answered yet", exc_info=True, extra={"waiting_for": called})
 
         sleep(pause)

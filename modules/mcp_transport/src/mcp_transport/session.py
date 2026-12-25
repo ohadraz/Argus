@@ -201,9 +201,11 @@ class HeldSession:
         which is the only arrangement anyio permits, since a cancel scope exited
         by a task that did not enter it raises rather than closing.
 
-        A session that cannot be opened is published as the failure it was.
-        Callers see `McpUnreachable` rather than waiting for a connection that
-        is not coming, and the next rebuild request tries again.
+        A session that cannot be opened, or that drops once it is, is published
+        as the failure it was. Callers see `McpUnreachable` rather than waiting
+        for a connection that is not coming, and the next rebuild request tries
+        again. The log tells the two apart: one sends a reader to the address,
+        the other to a server that was there and went.
 
         Its HTTP client is one this opens and closes itself, waiting to read as
         long as any answer over it may take (`an_http_client_waiting`): one
@@ -217,6 +219,8 @@ class HeldSession:
         reads_for = max(self._answered_within, self._not_a_call_within)
 
         while True:
+            opened = False
+
             try:
                 async with (
                     self._http_client_waiting(reads_for) as http_client,
@@ -228,12 +232,13 @@ class HeldSession:
                     ) as session
                 ):
                     await session.initialize()
+                    opened = True
                     await self._publish(session, None)
                     await self._rebuild.wait()
                     self._rebuild.clear()
             except Exception as unreachable:
-                logger.warning("session could not be opened", exc_info=True,
-                               extra={"url": self._url})
+                logger.warning("session lost" if opened else "session could not be opened",
+                               exc_info=True, extra={"url": self._url})
                 await self._publish(None, unreachable)
                 await self._rebuild.wait()
                 self._rebuild.clear()

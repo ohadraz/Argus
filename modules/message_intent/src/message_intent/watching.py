@@ -131,7 +131,8 @@ def watch_once(not_understood: NotUnderstood,
     for long enough is given up on, and counted - it is done with.
     """
     return sum(_tried(written, put_off, understand_one, not_understood_yet, give_up, now,
-                      counts=counted_in_understanding, failing="message not understood")
+                      counts=counted_in_understanding, failing="message not understood",
+                      failed_at="understanding")
                for written in not_understood(now(), batch))
 
 
@@ -152,7 +153,8 @@ def answer_once(awaiting: AwaitingAnAnswer,
     depends on another's, so it holds back nothing.
     """
     return sum(_tried(question, put_off, answer_one, not_answered_yet, give_up, now,
-                      counts=counted_in_answering, failing="question not answered yet")
+                      counts=counted_in_answering, failing="question not answered yet",
+                      failed_at="answering")
                for question in awaiting(now(), batch))
 
 
@@ -164,10 +166,12 @@ def _tried(owed: ThreadMessage,
            now: Callable[[], datetime],
            *,
            counts: Counts,
-           failing: str) -> bool:
+           failing: str,
+           failed_at: str) -> bool:
     """Does what `owed` is owed, and says whether it is done with: done, or
     failed for long enough to be given up on. `counts` says which failures
-    count towards that, and `failing` is what a failure is said as.
+    count towards that, `failing` is what a failure is said as, and
+    `failed_at` names what was being done where it is given up on.
 
     Put off first, and raised where that is refused, so doing it is never paid
     for where what became of it could not be kept. One already counted out is
@@ -181,7 +185,8 @@ def _tried(owed: ThreadMessage,
 
     if counted_out(counted):
         give_up(owed)
-        logger.error("given up", extra={**said, "failures": counted})
+        logger.error("message given up on",
+                     extra={**said, "failed_at": failed_at, "failures": counted})
 
         return True
 
@@ -194,7 +199,7 @@ def _tried(owed: ThreadMessage,
         logger.warning(failing, exc_info=True, extra=said)
 
         return _kept_failing(owed, keep_failure, give_up, now(), said,
-                             counted=counts(failure))
+                             counted=counts(failure), failed_at=failed_at)
 
     return True
 
@@ -205,7 +210,8 @@ def _kept_failing(owed: ThreadMessage,
                   at: datetime,
                   said: dict[str, str],
                   *,
-                  counted: bool) -> bool:
+                  counted: bool,
+                  failed_at: str) -> bool:
     """Keeps that `owed` failed, `counted` against it or not, and gives up on
     it where it has failed for long enough; says whether it was given up on.
 
@@ -220,8 +226,9 @@ def _kept_failing(owed: ThreadMessage,
         return False
 
     give_up(owed)
-    logger.error("given up", extra={**said, "failures": so_far.counted,
-                                    "failing_since": so_far.since.isoformat()})
+    logger.error("message given up on",
+                 extra={**said, "failed_at": failed_at, "failures": so_far.counted,
+                        "failing_since": so_far.since.isoformat()})
 
     return True
 

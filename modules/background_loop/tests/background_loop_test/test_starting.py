@@ -64,8 +64,8 @@ def test_what_is_waited_for_is_said_as_a_warning_each_time(
         .when(lambda: once_it_answers(ask, called=SOME_QUESTION, pause=DONT_CARE_PAUSE,
                                       transient=(_OutOfReach,), sleep=dont_care_wait.take)) \
         .then(it_said(caplog, THE_WAIT,
-                      [Line(logging.WARNING, "not answered yet", SOME_QUESTION, _OutOfReach)]
-                      * len(twice_out_of_reach)))
+                      [Line(logging.WARNING, "not answered yet", _OutOfReach,
+                            waiting_for=SOME_QUESTION)] * len(twice_out_of_reach)))
 
 
 @pytest.mark.unit

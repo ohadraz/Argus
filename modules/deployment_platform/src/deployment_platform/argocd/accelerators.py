@@ -262,7 +262,7 @@ def still_argus_s(descriptor: AcceleratorPinUndo,
     try:
         found = _what_is_there(application, platform)
     except DeploymentPlatformError as error:
-        logger.warning("still-argus-s check failed", exc_info=True,
+        logger.warning("change ownership check failed", exc_info=True,
                        extra={"application": application})
         return ChangeFound(
             still_argus_s=None,

@@ -107,6 +107,12 @@ EACH_LOOK = [
     pytest.param(answer_once, "question not answered yet", id="answering")
 ]
 
+# And which of the two a message given up on is said to have failed at.
+EACH_LOOK_AND_WHAT_IT_FAILS_AT = [
+    pytest.param(watch_once, "understanding", id="understanding"),
+    pytest.param(answer_once, "answering", id="answering")
+]
+
 
 @dataclass(frozen=True)
 class _Kept:
@@ -217,13 +223,13 @@ def test_a_newer_row_is_kept_counted_where_a_message_was_being_understood_alone(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("look", "dont_care_failing"), EACH_LOOK)
+@pytest.mark.parametrize(("look", "failed_at"), EACH_LOOK_AND_WHAT_IT_FAILS_AT)
 @pytest.mark.parametrize("so_far", [
     FailedSoFar(counted=MOST_COUNTED_FAILURES, since=SOME_NOW),
     FailedSoFar(counted=0, since=SOME_NOW - LONGEST_TRIED)
 ], ids=["counted-enough", "failing-a-day"])
 def test_a_message_that_has_failed_for_long_enough_is_given_up_on_and_done_with(
-        look: _Look, dont_care_failing: str, so_far: FailedSoFar,
+        look: _Look, failed_at: str, so_far: FailedSoFar,
         caplog: pytest.LogCaptureFixture) -> None:
     # Done with: a look that only gave up has still changed the record, and
     # looks again at once rather than waiting. An error, since what a person
@@ -237,8 +243,9 @@ def test_a_message_that_has_failed_for_long_enough_is_given_up_on_and_done_with(
         .then(all_of(
             _it_answers(1),
             _these_were_done(given_up_on, [written]),
-            one_record_was_logged(caplog, THE_READER, logging.ERROR, "given up",
+            one_record_was_logged(caplog, THE_READER, logging.ERROR, "message given up on",
                                   values={ARGUS_INCIDENT_ID: written.incident_id,
+                                          "failed_at": failed_at,
                                           "failures": so_far.counted})
         ))
 
@@ -339,9 +346,9 @@ def test_a_message_that_cannot_be_put_off_is_not_done_and_the_refusal_is_raised(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("look", "dont_care_failing"), EACH_LOOK)
+@pytest.mark.parametrize(("look", "failed_at"), EACH_LOOK_AND_WHAT_IT_FAILS_AT)
 def test_a_message_already_counted_out_is_given_up_on_without_being_done_again(
-        look: _Look, dont_care_failing: str, caplog: pytest.LogCaptureFixture) -> None:
+        look: _Look, failed_at: str, caplog: pytest.LogCaptureFixture) -> None:
     # Giving up on it was refused after its last failure. Done again first, it
     # would be paid for on every try for as long as giving up is refused.
     written = _a_person_writing("some words")
@@ -356,8 +363,9 @@ def test_a_message_already_counted_out_is_given_up_on_without_being_done_again(
             _it_answers(1),
             _these_were_done(done, []),
             _these_were_done(given_up_on, [written]),
-            one_record_was_logged(caplog, THE_READER, logging.ERROR, "given up",
+            one_record_was_logged(caplog, THE_READER, logging.ERROR, "message given up on",
                                   values={ARGUS_INCIDENT_ID: written.incident_id,
+                                          "failed_at": failed_at,
                                           "failures": MOST_COUNTED_FAILURES})
         ))
 

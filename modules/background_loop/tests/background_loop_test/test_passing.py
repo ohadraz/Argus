@@ -196,12 +196,13 @@ class _TheCaseIsOver(BaseException):
     """What the pass after the last one a case is about raises."""
 
 
-def _slept_off(called: str, failure: type[BaseException]) -> Line:
-    return Line(logging.WARNING, "pass failed for now", called, failure)
+def _slept_off(loop: str, failure: type[BaseException]) -> Line:
+    return Line(logging.WARNING, "pass failed for now", failure, loop=loop)
 
 
-def _a_try_failed(called: str, failure: type[BaseException], *, tried: int) -> Line:
-    return Line(logging.ERROR, "pass failed", called, failure, tried=tried, of=TRIES)
+def _a_try_failed(loop: str, failure: type[BaseException], *, tried: int) -> Line:
+    return Line(logging.ERROR, "pass failed", failure, loop=loop,
+                consecutive_failures=tried, max_failures=TRIES)
 
 
 def _passes_that_come_out(ways: Sequence[bool | BaseException],

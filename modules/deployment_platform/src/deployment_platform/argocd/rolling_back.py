@@ -901,7 +901,7 @@ def restore_deployment(descriptor: DeploymentRollbackUndo,
     refs = _refs_of(descriptor)
 
     if refs is None:
-        logger.error("restore check impossible", extra={
+        logger.error("deployment not restored: whose change it is cannot be told", extra={
             "application": application, "unreadable": "a deployment's id"
         })
         return _said(_nothing_established(), application)
@@ -909,7 +909,7 @@ def restore_deployment(descriptor: DeploymentRollbackUndo,
     # No history entry is ever made by nobody, so with no account to look for,
     # Argus's own rollback would read as somebody else's and be left standing.
     if not argus_account:
-        logger.error("restore check impossible", extra={
+        logger.error("deployment not restored: whose change it is cannot be told", extra={
             "application": application, "missing": "argus_account"
         })
         return _said(_nothing_established(), application)
@@ -934,7 +934,7 @@ def restore_deployment(descriptor: DeploymentRollbackUndo,
             logger.warning("restore impossible mid-sync", extra={"application": application})
             return _said(_nothing_established(), application)
         case RollbackStanding.NOT_ESTABLISHED:
-            logger.error("restore check impossible", extra={
+            logger.error("deployment not restored: what it ran before cannot be read", extra={
                 "application": application, "missing": "the entry found running"
             })
             return _said(_nothing_established(), application)
@@ -1119,7 +1119,7 @@ def still_argus_s(descriptor: DeploymentRollbackUndo,
         became = _read_what_became_of(descriptor, refs, platform)
         syncing_now = platform.is_syncing_itself(application)
     except DeploymentPlatformError as error:
-        logger.warning("still-argus-s check failed", exc_info=True,
+        logger.warning("change ownership check failed", exc_info=True,
                        extra={"application": application})
         return ChangeFound(still_argus_s=None,
                            found=f"could not read what [{application}] is now: {error}")

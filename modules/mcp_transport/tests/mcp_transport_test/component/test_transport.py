@@ -1696,6 +1696,26 @@ def test_a_session_that_could_not_be_opened_is_logged_as_a_warning(
 
 
 @pytest.mark.component
+def test_a_session_that_dropped_once_opened_is_logged_as_lost(
+    a_double_of_its_own: RunningDouble,
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # Not as one that could not be opened, which sends a reader to the address
+    # and the order things started in. This one was open: the server was there,
+    # and went.
+    Scenario() \
+        .given(a_double_of_its_own) \
+        .when(
+            _asking(a_double_of_its_own, _asking_either_side_of_a_stop(a_double_of_its_own))
+        ) \
+        .then(
+            one_record_was_logged(caplog, "mcp_transport.session", logging.WARNING,
+                                  "session lost", values={"url": a_double_of_its_own.url},
+                                  failure=ExceptionGroup)
+        )
+
+
+@pytest.mark.component
 def test_a_call_asked_again_over_a_new_session_is_logged_as_a_warning(
     caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -1915,6 +1935,25 @@ def _asking_either_side_of_a_restart(
 
         return _Attempt(answer=client.call(DONT_CARE_TOOL, SOMETHING.validate_python,
                                            asking=Asking.READ))
+
+    return both_calls
+
+
+def _asking_either_side_of_a_stop(
+    double: RunningDouble
+) -> Callable[[McpClient], _Attempt]:
+    """A read answered over the session it opened, and one more asked once the
+    server is gone. A read is sent without a ping, so it is what finds out."""
+    def both_calls(client: McpClient) -> _Attempt:
+        client.call(DONT_CARE_TOOL, SOMETHING.validate_python, asking=Asking.READ)
+        double.stop()
+
+        try:
+            client.call(DONT_CARE_TOOL, SOMETHING.validate_python, asking=Asking.READ)
+        except McpUnreachable as failure:
+            return _Attempt(raised=failure)
+
+        return _Attempt()
 
     return both_calls
 

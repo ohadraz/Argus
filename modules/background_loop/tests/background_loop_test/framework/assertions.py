@@ -12,15 +12,17 @@ from argus_testkit import Assertion
 
 @dataclass(frozen=True)
 class Line:
-    """One line on the log: what it says and of what, the failure it carries, and
-    which try that was, where it was one."""
+    """One line on the log: what it says and the failure it carries; the loop it
+    is about, or what a process starting waits for; and, where the failure was a
+    try, how many in a row have failed and how many may."""
 
     level: int
     message: str
-    called: str
     failure: type[BaseException] | None
-    tried: int | None = None
-    of: int | None = None
+    loop: str | None = None
+    waiting_for: str | None = None
+    consecutive_failures: int | None = None
+    max_failures: int | None = None
 
 
 def it_said(caplog: pytest.LogCaptureFixture, logger: str,
@@ -30,10 +32,11 @@ def it_said(caplog: pytest.LogCaptureFixture, logger: str,
         said = [
             Line(level=record.levelno,
                  message=record.getMessage(),
-                 called=getattr(record, "called", "<nothing>"),
                  failure=record.exc_info[0] if record.exc_info else None,
-                 tried=getattr(record, "tried", None),
-                 of=getattr(record, "of", None))
+                 loop=getattr(record, "loop", None),
+                 waiting_for=getattr(record, "waiting_for", None),
+                 consecutive_failures=getattr(record, "consecutive_failures", None),
+                 max_failures=getattr(record, "max_failures", None))
             for record in caplog.records if record.name == logger
         ]
 

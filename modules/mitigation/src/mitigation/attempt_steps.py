@@ -536,4 +536,4 @@ def the_claim_is_told_nobody_can_say(attempt: AttemptFor,
 def _the_claim_could_not_be_moved_on(attempt: AttemptFor, to: ActionProgress) -> None:
     """Logs the failure being handled as a claim that stayed where it was."""
     logger.warning("a resumed claim could not be moved on", exc_info=True,
-                   extra={"to": to})
+                   extra={"progress_not_recorded": to})

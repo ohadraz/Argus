@@ -207,7 +207,7 @@ def still_argus_s(planned: Planned[FlagUndo],
     try:
         history = flags.changes_since(planned.since)
     except FlagProviderUnavailable as failure:
-        logger.warning("still-argus-s check failed", exc_info=True, extra={"flag": flag})
+        logger.warning("change ownership check failed", exc_info=True, extra={"flag": flag})
         return ChangeFound(
             still_argus_s=None,
             found=f"could not read what changed to flag [{flag}] since it was planned: "

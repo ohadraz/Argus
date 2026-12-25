@@ -340,7 +340,7 @@ def test_a_resumed_claim_that_could_not_be_moved_on_is_logged_and_the_attempt_go
             _nothing_was_raised(),
             one_record_was_logged(caplog, "mitigation.attempt_steps", logging.WARNING,
                                   "a resumed claim could not be moved on",
-                                  values={"to": to},
+                                  values={"progress_not_recorded": to},
                                   failure=RuntimeError)
         ))
 

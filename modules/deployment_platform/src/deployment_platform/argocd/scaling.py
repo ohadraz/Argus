@@ -358,7 +358,7 @@ def still_argus_s(descriptor: ReplicaUndo,
     try:
         found = _what_is_there(application, platform)
     except DeploymentPlatformError as error:
-        logger.warning("still-argus-s check failed", exc_info=True,
+        logger.warning("change ownership check failed", exc_info=True,
                        extra={"application": application})
         return ChangeFound(still_argus_s=None,
                            found=f"could not read what [{application}] is now: {error}")
@@ -603,7 +603,7 @@ def restore_replica_count(descriptor: ReplicaUndo,
     asked_for = descriptor.replicas_asked_for
 
     if asked_for is None:
-        logger.error("restore check impossible", extra={
+        logger.error("replica count not restored: whose change it is cannot be told", extra={
             "application": application, "missing": "replicas_asked_for"
         })
         return _said(_nothing_established(), application)
