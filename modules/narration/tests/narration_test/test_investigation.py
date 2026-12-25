@@ -218,6 +218,27 @@ def test_a_log_read_of_every_line_says_how_many_came_back_and_no_text() -> None:
 
 
 @pytest.mark.unit
+def test_a_log_read_counts_every_line_of_an_entry_that_runs_over_several() -> None:
+    # An error with its traceback comes back as one entry, and "1 log line" of
+    # it would be a wrong count.
+    some_lines_of_a_traceback = ["Traceback (most recent call last):",
+                                 "ZeroDivisionError: division by zero"]
+    some_entry = "\n".join([DONT_CARE_LOG_LINE, *some_lines_of_a_traceback])
+    the_lines_it_runs_over = 1 + len(some_lines_of_a_traceback)
+    some_read = LogsRetrieved(
+        incident_id=new_id(),
+        window_start=AN_EARLIER_MINUTE,
+        window_end=SOME_MINUTE,
+        lines=[some_entry, DONT_CARE_LOG_LINE]
+    )
+
+    Scenario() \
+        .given(some_read) \
+        .when(lambda: build_narration([some_read])) \
+        .then(the_only_line_reads(f"Read back {the_lines_it_runs_over + ONE_LINE} log lines"))
+
+
+@pytest.mark.unit
 def test_a_metrics_read_whose_rows_stop_is_said_as_an_absence() -> None:
     # The count is true and it is a count of the wrong thing. Six minutes were
     # read back, and all six are from before the incident: what the story has to

@@ -135,6 +135,11 @@ event whose effect on the metrics appears only afterwards, so the minutes a
 metrics summary flags as anomalous hold symptoms, and filtering to them would
 structurally exclude the line that explains the incident.
 
+What a window, and a text the read is narrowed to, select SHALL be a whole log
+entry: the line carrying its timestamp and every line without one that follows
+it. A line with no timestamp and no entry above it SHALL be left out of a
+windowed read, and the read SHALL say how many were.
+
 #### Scenario: Lines outside the window are excluded
 - **GIVEN** a scenario is active whose log entries span several minutes
 - **WHEN** `get_log_lines` is called with a window covering only some of those
@@ -147,6 +152,18 @@ structurally exclude the line that explains the incident.
 - **WHEN** `get_log_lines` is called with a window starting before that onset
 - **THEN** the causal entry is returned, not only the entries in the anomalous
   minutes
+
+#### Scenario: A traceback is returned with the line that announced it
+- **GIVEN** an error logged inside the window, whose traceback runs over lines
+  with no timestamp of their own
+- **WHEN** `get_log_lines` is called, whole or narrowed to a text only the
+  traceback holds
+- **THEN** the error is returned as one entry, with every line of it
+
+#### Scenario: Lines nothing dates are counted
+- **GIVEN** a log that begins with lines carrying no timestamp
+- **WHEN** `get_log_lines` is called with a window
+- **THEN** they are not returned, and the read says how many were left out
 
 #### Scenario: Omitting every time argument preserves unwindowed retrieval
 - **GIVEN** a scenario is active

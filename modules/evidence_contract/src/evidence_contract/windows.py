@@ -1,9 +1,15 @@
 from __future__ import annotations
 
-from typing import Self
+from typing import Final, Self
 
 from core import DeclaredSettings
 from pydantic import Field, model_validator
+
+# What the read tier's own word about a windowed read of the logs opens with,
+# ahead of the service's lines. A reader tells the two apart by it, and cannot
+# be fooled by a service writing the same: what a windowed read returns of the
+# service's opens with the time it was written.
+READ_TIER_NOTICE: Final = "WARN argus-read-mcp: "
 
 
 class EvidenceWindows(DeclaredSettings):

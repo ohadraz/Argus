@@ -68,12 +68,14 @@ from evidence_contract.unit import (
     Unit,
 )
 from evidence_contract.windows import (
+    READ_TIER_NOTICE,
     EvidenceWindows,
 )
 
 __all__ = [
     "HUNK_HEADER",
     "PATCH_LINE_INDENT",
+    "READ_TIER_NOTICE",
     "RULE_READING_FIELD",
     "WHAT_ENDS_A_FILE",
     "AlertRuleStanding",

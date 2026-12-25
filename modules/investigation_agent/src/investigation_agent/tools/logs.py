@@ -15,7 +15,7 @@ from typing import Final, NamedTuple
 
 from agent_runtime import ToolCall, ToolDefinition
 from core import parse_iso, to_iso
-from evidence_contract import EvidenceWindows
+from evidence_contract import READ_TIER_NOTICE, EvidenceWindows
 from incident_events import LogsRetrieved, Narrator, RetrievalRequested
 from investigation_contract import Reading, RetrievalChannel
 
@@ -131,8 +131,8 @@ def read_logs(call: ToolCall,
         containing=containing
     )
     try:
-        lines = fetch_logs(window_start=to_iso(start), window_end=to_iso(end),
-                           containing=containing)
+        returned = fetch_logs(window_start=to_iso(start), window_end=to_iso(end),
+                              containing=containing)
     except Exception as error:
         # Reported rather than raised, for the reason an inverted window is:
         # everything already retrieved has been paid for, and the model has
@@ -154,6 +154,11 @@ def read_logs(call: ToolCall,
             failure=error
         )
 
+    # What the read tier says of the read is neither shown as the service's nor
+    # published as it: only what the service logged is evidence.
+    notices = [item.removeprefix(READ_TIER_NOTICE) for item in returned
+               if item.startswith(READ_TIER_NOTICE)]
+    lines = [item for item in returned if not item.startswith(READ_TIER_NOTICE)]
     shown = _the_tail_within(lines, settings.log_most_characters)
     narrator.say(
         LogsRetrieved,
@@ -171,6 +176,7 @@ def read_logs(call: ToolCall,
     # Argus's own lines about the read before the fence, and only the service's
     # lines inside it - or, where it logged none, Argus's sentence saying so.
     said = [
+        *(f"{notice}." for notice in notices),
         f"Log lines from {to_iso(start)} to {to_iso(end)}{narrowed}.",
         *([] if shown.lines else [nothing])
     ]
@@ -192,7 +198,11 @@ def read_logs(call: ToolCall,
 
 class _Shown(NamedTuple):
     """What of a window's lines one read shows: its last lines, how many before
-    them were left out, and whether the last line itself was cut short."""
+    them were left out, and whether the last line itself was cut short.
+
+    An item of `lines` is an entry, which may run over several lines. `left_out`
+    counts lines, as the sentence said of it does.
+    """
 
     lines: list[str]
     left_out: int
@@ -220,11 +230,17 @@ def _the_tail_within(lines: Sequence[str], most_characters: int) -> _Shown:
 
     if not kept and lines:
         return _Shown(lines=[lines[-1][:most_characters]],
-                      left_out=len(lines) - 1,
+                      left_out=_lines_in(lines[:-1]),
                       last_line_cut=True)
 
-    return _Shown(lines=list(reversed(kept)), left_out=len(lines) - len(kept),
+    return _Shown(lines=list(reversed(kept)),
+                  left_out=_lines_in(lines[:len(lines) - len(kept)]),
                   last_line_cut=False)
+
+
+def _lines_in(entries: Sequence[str]) -> int:
+    """How many lines the entries run over, all together."""
+    return sum(entry.count("\n") + 1 for entry in entries)
 
 
 def _what_was_left_out(shown: _Shown, most_characters: int) -> str:

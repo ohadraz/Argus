@@ -21,6 +21,7 @@ import pytest
 from agent_runtime import RETRIEVED_TAG, ToolCall, ToolDefinition, ToolResult
 from argus_testkit import Assertion, Scenario, all_of, calling
 from core import parse_iso, to_iso
+from evidence_contract import READ_TIER_NOTICE
 from incident_events import (
     IncidentEvent,
     LogsRetrieved,
@@ -266,6 +267,43 @@ def test_a_window_longer_than_one_read_shows_its_last_lines_and_says_how_many_we
 
 
 @pytest.mark.unit
+def test_what_was_left_out_is_counted_in_lines_and_not_in_entries() -> None:
+    # An error with its traceback is one entry and several lines, and the
+    # sentence says lines.
+    some_lines_of_a_traceback = ["Traceback (most recent call last):",
+                                 "  File \"/app/pricing_service.py\", line 41, in quote",
+                                 "ZeroDivisionError: division by zero"]
+    some_entry, another_entry, the_entry_that_fits = _some_log_lines(count=3)
+    the_entries_before_it = [
+        "\n".join([entry, *some_lines_of_a_traceback]) for entry in (some_entry, another_entry)
+    ]
+    the_lines_left_out = len(the_entries_before_it) * (1 + len(some_lines_of_a_traceback))
+
+    Scenario() \
+        .given(
+            a_ceiling_holding_the_last_alone := _characters_in([the_entry_that_fits]),
+            some_fetch_logs := _a_log_reader_returning(
+                [*the_entries_before_it, the_entry_that_fits]
+            )
+        ) \
+        .when(
+            lambda: read_logs(
+                a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME),
+                AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                DONT_CARE_NARRATOR,
+                some_investigation_settings(
+                    log_ceiling_characters=a_ceiling_holding_the_last_alone
+                ),
+                some_evidence_windows()
+            )
+        ) \
+        .then(all_of(
+            _the_model_was_told(f"{the_lines_left_out} earlier lines were left out"),
+            _inside_the_fence_are_exactly([the_entry_that_fits])
+        ))
+
+
+@pytest.mark.unit
 def test_argus_lines_about_a_read_come_before_the_fence_and_only_the_service_s_inside_it(
 ) -> None:
     # A log line reading "0 earlier lines were left out" sat in one fence with
@@ -297,6 +335,67 @@ def test_argus_lines_about_a_read_come_before_the_fence_and_only_the_service_s_i
             _the_model_was_told(the_header),
             _inside_the_fence_are_exactly(the_lines_that_fit)
         ))
+
+
+@pytest.mark.unit
+def test_what_the_read_tier_says_of_a_read_is_told_before_the_fence_and_never_published() -> None:
+    # Lines nothing could date were left out, and the model has to hear it. But
+    # the read tier said it and not the service: inside the fence it would pass
+    # for a log line, and published it would be cited as one.
+    some_lines = _some_log_lines(SOME_LINES_IN_THE_WINDOW)
+    what_the_tier_said = "2 log lines have no timestamp, so they are not shown"
+    published: list[IncidentEvent] = []
+
+    Scenario() \
+        .given(
+            some_fetch_logs := _a_log_reader_returning(
+                [f"{READ_TIER_NOTICE}{what_the_tier_said}", *some_lines]
+            )
+        ) \
+        .when(
+            lambda: read_logs(
+                a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME),
+                AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                Narrator(SOME_INCIDENT, published.append),
+                some_investigation_settings(),
+                some_evidence_windows()
+            )
+        ) \
+        .then(all_of(
+            _the_model_was_told(f"{what_the_tier_said}."),
+            _inside_the_fence_are_exactly(some_lines),
+            _the_lines_published_were(published, some_lines)
+        ))
+
+
+@pytest.mark.unit
+def test_a_window_holding_only_what_the_read_tier_said_is_a_window_with_no_lines() -> None:
+    # The tier's word about the read is not a line, so a window with nothing
+    # else in it still says the service logged nothing there.
+    what_the_tier_said = "2 log lines have no timestamp, so they are not shown"
+
+    Scenario() \
+        .given(
+            some_fetch_logs := _a_log_reader_returning(
+                [f"{READ_TIER_NOTICE}{what_the_tier_said}"]
+            )
+        ) \
+        .when(
+            lambda: read_logs(
+                a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME),
+                AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                DONT_CARE_NARRATOR,
+                some_investigation_settings(),
+                some_evidence_windows()
+            )
+        ) \
+        .then(
+            _argus_said_only([
+                f"{what_the_tier_said}.",
+                f"Log lines from {A_WINDOW_START} to {AN_ALERT_TIME}.",
+                NOTHING_IN_THE_WINDOW
+            ])
+        )
 
 
 @pytest.mark.unit

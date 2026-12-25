@@ -47,8 +47,12 @@ class LogFetcher(Protocol):
     Always a window, never an alert anchor - by the time the loop reads logs it
     has an onset, and the point of two-phase retrieval is to spend the
     expensive phase around that onset. Keyword-only for `MetricsFetcher`'s
-    reason. `containing` narrows it to the lines holding that text, matched
-    without regard to case, and `None` reads every line.
+    reason. `containing` narrows it to the entries holding that text, matched
+    without regard to case, and `None` reads every one.
+
+    An item is one entry the service logged, all of its lines inside it - or,
+    ahead of them and opening with `READ_TIER_NOTICE`, the read tier's own word
+    about the read.
     """
 
     def __call__(self,

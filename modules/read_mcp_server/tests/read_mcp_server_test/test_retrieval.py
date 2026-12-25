@@ -67,6 +67,8 @@ SOME_SEED = 1
 
 SOME_SERVICE = "kukibuki-service"
 A_CHANGE_MINUTE = "2026-08-20T11:05:00Z"
+# The file an error's traceback names, which the line announcing it does not.
+SOME_FAULTING_FILE = "/app/pricing_service.py"
 A_WHILE = timedelta(hours=1)
 
 # How the read tier says it could not afford the window it was asked for. Spelt
@@ -187,15 +189,19 @@ def test_get_log_lines_clamps_an_over_span_window_and_reports_it() -> None:
 
 
 @pytest.mark.unit
-def test_get_log_lines_drops_lines_with_no_timestamp_when_windowed() -> None:
+def test_get_log_lines_leaves_out_lines_nothing_dates_and_says_how_many() -> None:
+    # A log whose oldest lines were rotated away can begin halfway through an
+    # entry. Nothing says when those lines were written, so no window can hold
+    # them - and a reader told nothing of them would take the log for whole.
     some_alert_time = _an_alert_time(seed=SOME_SEED)
     some_timeline = _a_log_timeline_around(some_alert_time, seed=SOME_SEED)
-    some_untimestamped_line = "ERROR target-service: legacy line with no timestamp"
-    some_lines = [*_some_log_lines_at(some_timeline), some_untimestamped_line]
+    what_is_left_of_an_older_entry = ["    return total / count",
+                                      "ZeroDivisionError: division by zero"]
+    some_lines = [*what_is_left_of_an_older_entry, *_some_log_lines_at(some_timeline)]
 
     Scenario() \
         .given(
-            some_alert_time, some_timeline, some_untimestamped_line
+            some_alert_time, some_timeline, what_is_left_of_an_older_entry
         ) \
         .when(
             lambda: get_log_lines(
@@ -206,9 +212,107 @@ def test_get_log_lines_drops_lines_with_no_timestamp_when_windowed() -> None:
         ) \
         .then(
             _the_lines_are([
+                "WARN argus-read-mcp: 2 log lines have no timestamp and no line above them "
+                "that has one, so nothing says when they were written and they are not shown",
                 _a_log_line_at(some_timeline.inside_lookback),
                 _a_log_line_at(some_timeline.inside_lookahead)
             ])
+        )
+
+
+@pytest.mark.unit
+def test_get_log_lines_counts_only_the_undated_lines_the_read_asked_for() -> None:
+    # Narrowed, the read is about the lines holding a text. How many others have
+    # no time is nothing its reader asked.
+    some_alert_time = _an_alert_time(seed=SOME_SEED)
+    some_timeline = _a_log_timeline_around(some_alert_time, seed=SOME_SEED)
+    some_error = "ZeroDivisionError"
+    some_lines = [
+        "    return total / count",
+        f"{some_error}: division by zero",
+        *_some_log_lines_at(some_timeline)
+    ]
+
+    Scenario() \
+        .given(
+            some_alert_time, some_timeline, some_lines
+        ) \
+        .when(
+            lambda: get_log_lines(
+                alert_time=an_iso_minute(some_alert_time),
+                containing=some_error,
+                fetch=lambda: some_lines,
+                settings=CONFIGURED_WINDOWS
+            )
+        ) \
+        .then(
+            _the_lines_are([
+                f'WARN argus-read-mcp: 1 log line containing "{some_error}" has no timestamp and '
+                f"no line above it that has one, so nothing says when it was written and it is "
+                f"not shown"
+            ])
+        )
+
+
+@pytest.mark.unit
+def test_get_log_lines_keeps_a_traceback_with_the_line_that_announced_it() -> None:
+    # Only the first line of an entry is stamped. Chosen line by line, an error
+    # came back without its traceback, and nothing said there had been one. The
+    # one before the window goes with its own line too, and leaves none behind.
+    some_alert_time = _an_alert_time(seed=SOME_SEED)
+    some_timeline = _a_log_timeline_around(some_alert_time, seed=SOME_SEED)
+    some_error_before_the_window = _an_error_with_a_traceback(some_timeline.too_early)
+    some_error_inside_it = _an_error_with_a_traceback(some_timeline.inside_lookback)
+    some_lines = [
+        *some_error_before_the_window,
+        *some_error_inside_it,
+        _a_log_line_at(some_timeline.inside_lookahead)
+    ]
+
+    Scenario() \
+        .given(
+            some_alert_time, some_timeline, some_lines
+        ) \
+        .when(
+            lambda: get_log_lines(
+                alert_time=an_iso_minute(some_alert_time),
+                fetch=lambda: some_lines,
+                settings=CONFIGURED_WINDOWS
+            )
+        ) \
+        .then(
+            _the_lines_are([
+                "\n".join(some_error_inside_it),
+                _a_log_line_at(some_timeline.inside_lookahead)
+            ])
+        )
+
+
+@pytest.mark.unit
+def test_get_log_lines_narrowed_to_a_text_in_a_traceback_returns_the_whole_entry() -> None:
+    # The name of the file at fault is in the traceback and never in the line
+    # that announced it. Returned alone, the line that matched says nothing of
+    # when, or of what failed.
+    some_alert_time = _an_alert_time(seed=SOME_SEED)
+    some_timeline = _a_log_timeline_around(some_alert_time, seed=SOME_SEED)
+    some_error = _an_error_with_a_traceback(some_timeline.inside_lookback)
+    a_text_only_the_traceback_holds = SOME_FAULTING_FILE
+    some_lines = [*some_error, _a_log_line_at(some_timeline.inside_lookahead)]
+
+    Scenario() \
+        .given(
+            some_alert_time, some_timeline, some_lines
+        ) \
+        .when(
+            lambda: get_log_lines(
+                alert_time=an_iso_minute(some_alert_time),
+                containing=a_text_only_the_traceback_holds,
+                fetch=lambda: some_lines,
+                settings=CONFIGURED_WINDOWS
+            )
+        ) \
+        .then(
+            _the_lines_are(["\n".join(some_error)])
         )
 
 
@@ -258,10 +362,10 @@ def test_get_log_lines_without_a_window_keeps_only_the_lines_containing_the_text
     some_untimestamped_line_saying_it = f"ERROR target-service: legacy {some_error.lower()}"
     some_untimestamped_line = "INFO target-service: legacy line with no timestamp"
     some_lines = [
-        _a_log_line_at(some_minute),
-        _a_log_line_saying(some_error, at=some_minute),
         some_untimestamped_line_saying_it,
-        some_untimestamped_line
+        some_untimestamped_line,
+        _a_log_line_at(some_minute),
+        _a_log_line_saying(some_error, at=some_minute)
     ]
 
     Scenario() \
@@ -277,8 +381,8 @@ def test_get_log_lines_without_a_window_keeps_only_the_lines_containing_the_text
         ) \
         .then(
             _the_lines_are([
-                _a_log_line_saying(some_error, at=some_minute),
-                some_untimestamped_line_saying_it
+                some_untimestamped_line_saying_it,
+                _a_log_line_saying(some_error, at=some_minute)
             ])
         )
 
@@ -806,6 +910,17 @@ def _a_log_line_at(minute: datetime) -> str:
 
 def _a_log_line_saying(words: str, at: datetime) -> str:
     return f"{an_iso_minute(at)} ERROR target-service: raised {words}"
+
+
+def _an_error_with_a_traceback(at: datetime) -> list[str]:
+    """One error as a service logs it: a stamped line, and a traceback whose
+    lines carry no time of their own."""
+    return [
+        f"{an_iso_minute(at)} ERROR target-service: request failed",
+        "Traceback (most recent call last):",
+        f'  File "{SOME_FAULTING_FILE}", line 41, in average',
+        "ZeroDivisionError: division by zero"
+    ]
 
 
 def _some_log_lines_at(timeline: _Timeline) -> list[str]:

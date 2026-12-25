@@ -206,11 +206,13 @@ def _register_telemetry(mcp: TracedMCPServer,
         `alert_time` is the incident's `T0` and derives the window from
         configured lookback/lookahead;
         `window_start`/`window_end` override it and are clamped to the
-        configured maximum span, with a leading notice line when that happens.
+        configured maximum span, with a leading notice line when that happens -
+        and another where lines were left out for having no time.
         All times are ISO-8601 strings, since an `@mcp.tool()` parameter must be
-        JSON-schema-representable. Passing nothing returns the whole log, which
-        is what `investigation_agent` still does.
-        `containing` keeps only the lines holding that text, matched without
+        JSON-schema-representable. Passing nothing returns the whole log;
+        `investigation_agent` always names a window.
+        One item is one entry, with every line of it inside.
+        `containing` keeps only the entries holding that text, matched without
         regard to case. The behavior itself - and the `fetch` injection
         seam a `Callable` default cannot have on a decorated function - lives in
         `retrieval.get_log_lines`; this is registration only."""
