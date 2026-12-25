@@ -913,12 +913,6 @@ def incident_walk(request: Request,
     Served on its own so a poll swaps exactly what can move. The fragment
     carries its own instruction to poll again, so an incident that ended a while
     ago answers without one and the polling stops - see `walk.html`.
-
-    `polled` tells the fragment it is the whole of the reply rather than part
-    of a page. The withdraw button lives in the sticky header and is refreshed
-    from here out of band, and an out-of-band swap only means anything in
-    content htmx is swapping in - rendered into the full page it would put a
-    second button on screen.
     """
     with connections() as work, _said_where_unreadable(incident_id):
         story = reads.read_story(work, incident_id)
@@ -930,8 +924,7 @@ def incident_walk(request: Request,
         {"incident": incident,
          "story": story,
          "version": a_version_of(incident, story),
-         "the_clock": clock,
-         "polled": True}
+         "the_clock": clock}
     )
 
 

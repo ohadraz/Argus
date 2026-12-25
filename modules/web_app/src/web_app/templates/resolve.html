@@ -1,10 +1,9 @@
 {# The other thing a person may tell Argus about an incident: that it is over.
 
-   Beside the withdraw button and shaped like it, and rendered into a slot that
-   always exists so the incident page's poll can swap it out of band. Shown
-   wherever the incident accepts a resolution - which includes the endings
-   Argus reached by stopping, because somebody carried on from there and is
-   exactly who comes back to report it over.
+   Beside the withdraw button and shaped like it. Shown wherever the incident
+   accepts a resolution - which includes the endings Argus reached by stopping,
+   because somebody carried on from there and is exactly who comes back to
+   report it over.
 
    A form rather than a bare button, for the note: optional, and what it says
    is the only account of why the incident is over. The answer reloads the
@@ -18,7 +17,7 @@
    `hx-preserve` carries the form through a redraw as it is, with the note
    half typed. It is matched by its id, which names the incident, so a newer
    incident's form is a new one and starts empty. #}
-<div id="resolve-slot" class="resolve-slot"{% if oob | default(false) %} hx-swap-oob="true"{% endif %}>
+<div class="resolve-slot">
   {% if incident.status.accepts_resolution() %}
   <form id="resolve-{{ incident.id }}"
         class="resolve-form"

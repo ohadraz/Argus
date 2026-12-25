@@ -124,6 +124,11 @@ class IncidentDetail(BaseModel):
     alert: Alert
     status: IncidentStatus
     created_at: datetime
+    # When it ended, or `None` while it runs. The page counts the elapsed time
+    # itself from these two; the seconds are what it shows until it does, and
+    # out of what the page's version is made of, or every poll would be a change.
+    finished_at: datetime | None
+    elapsed_seconds: int = Field(exclude=True)
     # Whether there may be more to tell: it is still being worked, or ended so
     # lately that Argus may not have finished. A page asks on while it holds.
     still_told: bool
@@ -173,8 +178,8 @@ def build_incident_detail(
     of `revisions` - the ones the incident read - by its short form, leading
     to its commit.
 
-    `now` is injected because whether the incident is still told is the one
-    value here that does not come out of the rows.
+    `now` is injected because how long the incident has been going, and whether
+    it is still told, are the values here that do not come out of the rows.
     """
     attached: dict[str, list[Attempt]] = {}
     unattributed: list[Attempt] = []
@@ -192,6 +197,8 @@ def build_incident_detail(
         alert=incident.alert,
         status=incident.status,
         created_at=incident.created_at,
+        finished_at=incident.ended_at,
+        elapsed_seconds=how_long_it_has_taken(incident, now()),
         still_told=_is_still_told(incident, now()),
         candidates=[
             _a_candidate(candidate, attached.get(candidate.id, []), minutes, logged,
@@ -200,6 +207,13 @@ def build_incident_detail(
         ],
         unattributed_attempts=unattributed
     )
+
+
+def how_long_it_has_taken(incident: Incident, now: datetime) -> int:
+    """The seconds from an incident's opening to its end, or to `now` while it
+    runs: counted on after it ended, they would be the age of the record rather
+    than the length of the incident."""
+    return int(((incident.ended_at or now) - incident.created_at).total_seconds())
 
 
 def _is_still_told(incident: Incident, now: datetime) -> bool:

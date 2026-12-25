@@ -199,7 +199,8 @@
     return badge && document.querySelector('h1').textContent.trim() + ': ' + badge.textContent;
   }
 
-  // The incident the front page is showing, and null on every other page.
+  // The incident the page is showing, and null on a page that shows none. Only
+  // the front page moves from one to another.
   var showing = null;
 
   // Asked once as the page opens, so the first redraw has one to compare with.

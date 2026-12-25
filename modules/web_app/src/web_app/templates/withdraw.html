@@ -1,14 +1,10 @@
-{# The control that stops Argus, on both pages that can show a running incident.
+{# The control that stops Argus, on both pages that can show a running incident,
+   and gone from them the moment the incident ends: a button offering to stop
+   something already stopped would be answered with a 409 nobody expected.
 
    In the header line rather than beside the timeline, because that line is
    sticky: an incident's tables scroll for pages, and a button to stop what is
    happening is no use at the top of a page nobody is looking at any more.
-
-   Rendered into a slot that always exists, so the incident page's poll can
-   swap it out of band and the button goes away by itself the moment the
-   incident ends - a button offering to stop something already stopped would be
-   answered with a 409 nobody expected. The front page needs none of that: its
-   whole section is what the poll replaces.
 
    It confirms first. Withdrawing ends an incident and puts back what Argus
    changed, and neither is something to do by brushing a key. The question
@@ -18,7 +14,7 @@
    `hx-preserve` carries the button through a redraw as it is, so one that is
    being answered stays switched off. It is matched by its id, which names the
    incident, so a newer incident's button is a new one. #}
-<div id="withdraw-slot" class="withdraw-slot"{% if oob | default(false) %} hx-swap-oob="true"{% endif %}>
+<div class="withdraw-slot">
   {% if not incident.status.is_terminal() %}
   <button id="withdraw-{{ incident.id }}"
           class="withdraw"

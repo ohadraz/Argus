@@ -127,22 +127,15 @@ def test_a_finished_incident_stops_counting_at_the_moment_it_finished() -> None:
     # the age of the record rather than the length of the incident.
     some_time_it_lasted = timedelta(minutes=2)
     some_while_after_it_ended = timedelta(hours=3)
-    a_finished_incident = _an_incident(IncidentStatus.RESOLVED)
     it_ended_at = _OPENED_AT + some_time_it_lasted
     long_afterwards = it_ended_at + some_while_after_it_ended
 
     Scenario() \
         .given(
-            a_transition_that_ended_it := StatusChanged(
-                incident_id=a_finished_incident.id,
-                at=it_ended_at,
-                to_status=IncidentStatus.RESOLVED
-            )
+            a_finished_incident := _an_incident(IncidentStatus.RESOLVED, ended_at=it_ended_at)
         ) \
         .when(lambda: build_live_incident(
-            a_finished_incident,
-            [a_transition_that_ended_it],
-            now=lambda: long_afterwards
+            a_finished_incident, _a_stream_with_nothing_published(), now=lambda: long_afterwards
         )) \
         .then(_it_has_been_running_for(int(some_time_it_lasted.total_seconds())))
 
@@ -698,13 +691,15 @@ def _a_stream_with_nothing_published() -> list[IncidentEvent]:
     return []
 
 
-def _an_incident(status: IncidentStatus, alert: Alert | None = None) -> Incident:
+def _an_incident(status: IncidentStatus,
+                 alert: Alert | None = None,
+                 ended_at: datetime | None = None) -> Incident:
     return Incident(
         id=new_id(),
         alert=alert or _an_alert(),
         status=status,
         created_at=_OPENED_AT,
-        ended_at=None
+        ended_at=ended_at
     )
 
 

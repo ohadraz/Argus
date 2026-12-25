@@ -31,7 +31,7 @@ from evidence_contract import (
     as_a_change,
     the_identity_of_change,
 )
-from incident_events import ChangesRetrieved, IncidentEvent, StatusChanged
+from incident_events import ChangesRetrieved, IncidentEvent
 from incident_record import Incident
 from narration import (
     BucketRow,
@@ -54,7 +54,7 @@ from postmortem_rendering import Run, a_reference, what_a_change_did
 from pydantic import BaseModel, Field
 
 from web_app.views.decorating import DecoratedLine, RowsHeld, decorated
-from web_app.views.incidents import build_incident_summary
+from web_app.views.incidents import build_incident_summary, how_long_it_has_taken
 
 
 class ChangeRow(BaseModel):
@@ -213,7 +213,6 @@ def build_live_incident(incident: Incident,
     not come out of the rows, and a clock reached for internally is a clock no
     test can hold still.
     """
-    finished_at = _when_it_finished(incident, events)
     story = build_story(events)
 
     return LiveIncident(
@@ -221,10 +220,10 @@ def build_live_incident(incident: Incident,
         alert=incident.alert,
         status=incident.status,
         created_at=incident.created_at,
-        finished_at=finished_at,
-        elapsed_seconds=int(((finished_at or now()) - incident.created_at).total_seconds()),
+        finished_at=incident.ended_at,
+        elapsed_seconds=how_long_it_has_taken(incident, now()),
         story=story,
-        version=a_version_of(build_incident_summary(incident), finished_at, story)
+        version=a_version_of(build_incident_summary(incident), incident.ended_at, story)
     )
 
 
@@ -310,32 +309,3 @@ def _when_the_last_step_was(events: Sequence[IncidentEvent]) -> datetime | None:
     """
     return max((event.at for event in events
                 if not a_narration_line(event).outside_the_walk), default=None)
-
-
-def _when_it_finished(incident: Incident,
-                      events: Sequence[IncidentEvent]) -> datetime | None:
-    """The moment a finished incident stopped, or `None` while it is running.
-
-    An elapsed time that kept climbing after the incident ended would report
-    the age of the record rather than the length of the incident.
-
-    Taken from the status change that ended it, falling back to the last thing
-    recorded at all: an incident can reach a terminal status without that
-    change appearing in its stream - it was resolved before the stream existed,
-    or by a path that publishes nothing - and a header that answered "still
-    going" for one of those would be wrong in the one way this field exists to
-    prevent.
-    """
-    if not incident.status.is_terminal():
-        return None
-
-    ended = [
-        event.at
-        for event in events
-        if isinstance(event, StatusChanged) and event.to_status.is_terminal()
-    ]
-
-    if ended:
-        return ended[-1]
-
-    return events[-1].at if events else incident.created_at

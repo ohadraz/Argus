@@ -524,6 +524,53 @@ def test_an_incident_no_longer_told_is_at_a_new_version() -> None:
         .then(_it_is_at_another_version_than(while_still_told))
 
 
+@pytest.mark.unit
+def test_an_incident_that_has_ended_took_as_long_as_it_ran() -> None:
+    # Counted on, it would be the age of the record rather than the length of
+    # the incident.
+    a_day_after_it_ended = _ENDED_AT + timedelta(days=1)
+
+    Scenario() \
+        .given(
+            an_incident_that_ended := _an_incident_that_ended()
+        ) \
+        .when(lambda: build_incident_detail(
+            an_incident_that_ended,
+            candidates=NOTHING_WAS_FORMED,
+            attempts=NOTHING_WAS_TRIED,
+            account=NOTHING_WAS_SAID,
+            now=lambda: a_day_after_it_ended
+        )) \
+        .then(_it_has_taken(_ENDED_AT - _OPENED_AT))
+
+
+@pytest.mark.unit
+def test_time_passing_is_not_a_new_version_of_an_incident() -> None:
+    # The page counts the seconds itself. In its version, they would have it
+    # redrawn at every poll, under whoever is reading it.
+    an_incident = _an_incident()
+    as_it_opened = build_incident_detail(
+        an_incident,
+        candidates=NOTHING_WAS_FORMED,
+        attempts=NOTHING_WAS_TRIED,
+        account=NOTHING_WAS_SAID,
+        now=lambda: _OPENED_AT
+    )
+
+    Scenario() \
+        .given(
+            as_it_opened
+        ) \
+        .when(lambda: build_incident_detail(
+            an_incident,
+            candidates=NOTHING_WAS_FORMED,
+            attempts=NOTHING_WAS_TRIED,
+            account=NOTHING_WAS_SAID,
+            now=lambda: _OPENED_AT + timedelta(minutes=1)
+        )) \
+        .then(_it_is_at_the_same_version_as(as_it_opened))
+
+
 def _an_incident_that_ended() -> Incident:
     return _an_incident().model_copy(update={"status": IncidentStatus.MITIGATED,
                                              "ended_at": _ENDED_AT})
@@ -535,6 +582,34 @@ def _the_incident_is_still_told(*, expected: bool) -> Assertion[IncidentDetail]:
             raise AssertionError(
                 f"Expected the incident's still being told to be [{expected}], "
                 f"got [{detail.still_told}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_has_taken(expected: timedelta) -> Assertion[IncidentDetail]:
+    def assertion(detail: IncidentDetail) -> bool:
+        if detail.elapsed_seconds != expected.total_seconds():
+            raise AssertionError(
+                f"Expected the incident to have taken [{expected.total_seconds():.0f}] seconds, "
+                f"got [{detail.elapsed_seconds}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_is_at_the_same_version_as(earlier: IncidentDetail) -> Assertion[IncidentDetail]:
+    def assertion(detail: IncidentDetail) -> bool:
+        now_at = a_version_of(detail)
+
+        if now_at != a_version_of(earlier):
+            raise AssertionError(
+                f"Expected the incident to be at version [{a_version_of(earlier)}] still, "
+                f"got [{now_at}]."
             )
 
         return True

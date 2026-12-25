@@ -25,16 +25,12 @@ from web_app_test.framework.reading import attribute_inside, page_at
 DONT_CARE_ALERT = Alert(service="dont-care-service", alert_name="DontCareAlert")
 DONT_CARE_ONSET: Final = "2026-08-30T10:14Z"
 
-# Each place that says an incident is running, and the part of it that does:
-# the pages as they are opened, and what each one's poll swaps in.
+# The part of a page that says an incident is running, and each place that has
+# one: the pages as they are opened, and what each one's poll swaps in.
 THE_HEADER_LINE: Final = ".//*[@class='alert']"
-THE_STATUS_LINE: Final = ".//*[@class='incident-status']"
 
-WHERE_IT_IS_SAID = pytest.mark.parametrize(("address", "line"), [
-    ("/", THE_HEADER_LINE),
-    ("/now", THE_HEADER_LINE),
-    ("/incidents/{}", THE_STATUS_LINE),
-    ("/incidents/{}/walk", THE_STATUS_LINE)
+WHERE_IT_IS_SAID = pytest.mark.parametrize("address", [
+    "/", "/now", "/incidents/{}", "/incidents/{}/walk"
 ], ids=["front-page", "front-page-poll", "incident-page", "incident-page-poll"])
 
 # The `data-` attribute the moment is carried in.
@@ -45,7 +41,7 @@ SOME_TIME_AGO: Final = timedelta(minutes=4)
 
 @pytest.mark.component
 @WHERE_IT_IS_SAID
-def test_a_running_incident_carries_when_its_last_step_was(address: str, line: str) -> None:
+def test_a_running_incident_carries_when_its_last_step_was(address: str) -> None:
     the_last_step = utc_now() - SOME_TIME_AGO
     incident_id = _an_incident_last_stepping_at(the_last_step)
 
@@ -57,13 +53,13 @@ def test_a_running_incident_carries_when_its_last_step_was(address: str, line: s
             lambda: page_at(address.format(incident_id))
         ) \
         .then(
-            _it_counts_from([the_last_step], inside=line)
+            _it_counts_from([the_last_step], inside=THE_HEADER_LINE)
         )
 
 
 @pytest.mark.component
 @WHERE_IT_IS_SAID
-def test_an_incident_that_has_ended_counts_from_nothing(address: str, line: str) -> None:
+def test_an_incident_that_has_ended_counts_from_nothing(address: str) -> None:
     # Nothing more is expected of it, so how long ago the last step was is no
     # sign of anything having stopped.
     incident_id = _an_incident_last_stepping_at(utc_now() - SOME_TIME_AGO)
@@ -77,14 +73,13 @@ def test_an_incident_that_has_ended_counts_from_nothing(address: str, line: str)
             lambda: page_at(address.format(incident_id))
         ) \
         .then(
-            _it_counts_from([], inside=line)
+            _it_counts_from([], inside=THE_HEADER_LINE)
         )
 
 
 @pytest.mark.component
 @WHERE_IT_IS_SAID
-def test_an_incident_with_no_step_recorded_counts_from_nothing(address: str,
-                                                               line: str) -> None:
+def test_an_incident_with_no_step_recorded_counts_from_nothing(address: str) -> None:
     incident_id = _an_incident_opened_at(utc_now())
 
     Scenario() \
@@ -95,7 +90,7 @@ def test_an_incident_with_no_step_recorded_counts_from_nothing(address: str,
             lambda: page_at(address.format(incident_id))
         ) \
         .then(
-            _it_counts_from([], inside=line)
+            _it_counts_from([], inside=THE_HEADER_LINE)
         )
 
 
