@@ -554,8 +554,8 @@ def restore_autoscaler_floor(descriptor: AutoscalerUndo,
     try:
         autoscaler = platform.autoscaler_of(application)
     except DeploymentPlatformError:
-        logger.error("restore check failed", exc_info=True,
-                     extra={"application": application, "read": "the autoscaler"})
+        logger.exception("restore check failed",
+                         extra={"application": application, "read": "the autoscaler"})
         return _said(_nothing_established(), application)
 
     if autoscaler is None:
@@ -569,8 +569,8 @@ def restore_autoscaler_floor(descriptor: AutoscalerUndo,
         marked_by = platform.mark_on(application, MarkedObject.AUTOSCALER)
         floor = platform.autoscaler_bounds(application, autoscaler).floor
     except DeploymentPlatformError:
-        logger.error("restore check failed", exc_info=True,
-                     extra={"application": application, "read": "the floor and its mark"})
+        logger.exception("restore check failed",
+                         extra={"application": application, "read": "the floor and its mark"})
         return _said(_nothing_established(), application)
 
     if floor == descriptor.min_replicas_asked_for:

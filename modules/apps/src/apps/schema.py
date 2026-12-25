@@ -21,8 +21,9 @@ from __future__ import annotations
 
 import argparse
 import logging
+import sys
 from collections.abc import Callable, Mapping, Sequence
-from typing import Final
+from typing import Final, TextIO
 
 from core import DeclaredSettings, the_clock
 from postgres import (
@@ -35,6 +36,7 @@ from postgres import (
     set_logins,
 )
 from pydantic import Field, SecretStr
+from telemetry import ConsoleFormatter
 
 logger = logging.getLogger(__name__)
 
@@ -156,21 +158,35 @@ def main(argv: Sequence[str] | None = None) -> None:
     URL carries a password, and a job whose ordinary output is a credential is a
     job whose output nobody can paste into an issue.
 
-    The one `main` that configures logging for itself. Every other process's
-    logging is set up by `telemetry` as its telemetry starts, and this job
-    starts none: it runs once, before anything there is to trace.
+    The one `main` that configures logging for itself (`the_console`). Every
+    other process's logging is set up by `telemetry` as its telemetry starts, and
+    this job starts none: it runs once, before anything there is to trace.
     """
 
     the_clock()
-    logging.basicConfig(level=logging.INFO)
+    logging.basicConfig(level=logging.INFO, handlers=[the_console(sys.stderr)])
 
     asked = _the_command_line().parse_args(argv)
     with connect(DatabaseSettings()) as conn:
         the_schema_applied(conn, destroy=asked.destroy, settings=SchemaSettings(),
                            logins=DatabaseLogins().by_role())
-        logger.info("schema %s to %s on %s:%s",
-                    "dropped and applied" if asked.destroy else "applied",
-                    conn.info.dbname, conn.info.host, conn.info.port)
+        logger.info("schema applied", extra={
+            "dropped_first": asked.destroy, "database": conn.info.dbname,
+            "host": conn.info.host, "port": conn.info.port
+        })
+
+
+def the_console(written_to: TextIO) -> logging.Handler:
+    """Where the job's lines go: `written_to`, each with the values it was
+    logged with after its message, as every other process's console has them.
+
+    `telemetry`'s formatter and nothing else of it: no signal is collected and
+    none is sent.
+    """
+    console = logging.StreamHandler(written_to)
+    console.setFormatter(ConsoleFormatter())
+
+    return console
 
 
 def _the_command_line() -> argparse.ArgumentParser:

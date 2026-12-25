@@ -114,7 +114,7 @@ from apps.adapters.oncall import OnCallSettings, the_oncall_platform_read
 from apps.starting.database import once_the_database_answers
 from apps.worker.tiers import fixes_over
 
-_logger = logging.getLogger(__name__)
+logger = logging.getLogger(__name__)
 
 
 class Reading(Protocol):
@@ -308,7 +308,7 @@ def the_store_for(settings: IncidentMemorySettings) -> Generator[VectorSearch | 
     which come from there: importing them imports the client.
     """
     if not settings.incident_memory_enabled:
-        _logger.info("incident memory disabled")
+        logger.info("incident memory disabled")
 
         yield None
 
@@ -814,7 +814,7 @@ def _recalling(settings: IncidentMemorySettings,
         try:
             return recall(described_as, service)
         except Exception:
-            _logger.warning("long-term memory could not be searched", exc_info=True)
+            logger.warning("long-term memory could not be searched", exc_info=True)
 
             return []
 

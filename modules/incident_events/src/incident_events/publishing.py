@@ -16,7 +16,7 @@ from core.telemetry import ARGUS_INCIDENT_ID
 
 from incident_events.stream import IncidentEvent
 
-_logger = logging.getLogger(__name__)
+logger = logging.getLogger(__name__)
 
 
 class Publisher(Protocol):
@@ -111,7 +111,7 @@ class Narrator:
             return
 
         if said.incident_id != self._incident_id:
-            _logger.warning("event names another incident", extra={
+            logger.warning("event names another incident", extra={
                 "event": type(said).__name__, ARGUS_INCIDENT_ID: self._incident_id,
                 "incident_named": said.incident_id
             })
@@ -147,6 +147,6 @@ def _say_unpublished(event: str, incident_id: str) -> None:
     on the incident has begun - its alert acknowledged - has no baggage to
     stamp it from.
     """
-    _logger.warning("event could not be published", exc_info=True, extra={
+    logger.warning("event could not be published", exc_info=True, extra={
         "event": event, ARGUS_INCIDENT_ID: incident_id
     })

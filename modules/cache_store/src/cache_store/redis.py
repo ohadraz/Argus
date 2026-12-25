@@ -18,7 +18,7 @@ from redis.exceptions import RedisError
 
 from cache_store.port import CacheStoreUnavailable, DiscardUnaccounted
 
-_logger = logging.getLogger(__name__)
+logger = logging.getLogger(__name__)
 
 # How long to wait for a store that may not be there. Short on purpose: losing a
 # cache is a slowdown by design, and a connect attempt that hangs for seconds
@@ -165,4 +165,4 @@ def _let_go(client: StoreClient) -> None:
     try:
         client.close()
     except Exception:
-        _logger.warning("the cache store's client could not be closed", exc_info=True)
+        logger.warning("the cache store's client could not be closed", exc_info=True)

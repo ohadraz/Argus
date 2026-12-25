@@ -57,7 +57,7 @@ from orchestrator.walk.ports import (
 from orchestrator.walk.routes import ESCALATED_ROUTE, FIXING_ROUTE, MITIGATING_ROUTE
 from orchestrator.walk.state import Disproven, IncidentState, NothingWorthTrying
 
-_logger = logging.getLogger(__name__)
+logger = logging.getLogger(__name__)
 
 # The read tier's name for the register, and the name it asks the service by -
 # what the round's own read of it is filed under (spec §4 principle 6).
@@ -371,7 +371,7 @@ def _what_the_provider_recorded(state: IncidentState,
             replay=replay
         )
     except Exception as unanswered:
-        _logger.warning("flag history could not be read", exc_info=True)
+        logger.warning("flag history could not be read", exc_info=True)
         # No minute, because there is none to name: this is the window the round
         # asked about rather than a minute being judged, and a field filled in to
         # look complete would put a moment on the page that nothing measured.
@@ -423,8 +423,8 @@ def _what_the_platform_recorded(state: IncidentState,
             replay=replay
         )
     except Exception as unanswered:
-        _logger.warning("deployment history could not be read", exc_info=True,
-                        extra={"service": state.alert.service})
+        logger.warning("deployment history could not be read", exc_info=True,
+                       extra={"service": state.alert.service})
         publish(
             RetrievalUnanswered(
                 incident_id=state.incident_id,
@@ -490,8 +490,8 @@ def _what_the_register_lists(state: IncidentState,
     try:
         return fetch_dependencies(state.alert.service)
     except Exception as unanswered:
-        _logger.warning("service register could not be read", exc_info=True,
-                        extra={"service": state.alert.service})
+        logger.warning("service register could not be read", exc_info=True,
+                       extra={"service": state.alert.service})
         publish(
             RetrievalUnanswered(
                 incident_id=state.incident_id,

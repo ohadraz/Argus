@@ -17,11 +17,19 @@ asserted with no database behind it.
 
 from __future__ import annotations
 
+import logging
+from io import StringIO
 from unittest.mock import MagicMock, call, create_autospec
 
 import psycopg
 import pytest
-from apps.schema import DatabaseLogins, DestructionRefused, SchemaSettings, the_schema_applied
+from apps.schema import (
+    DatabaseLogins,
+    DestructionRefused,
+    SchemaSettings,
+    the_console,
+    the_schema_applied,
+)
 from argus_testkit import (
     Assertion,
     Scenario,
@@ -169,6 +177,40 @@ def test_each_process_password_is_its_own_roles_login() -> None:
             the_answer_was(expected={role: SOME_PASSWORD if role is ProcessRole.WEB else None
                                      for role in ProcessRole})
         )
+
+
+@pytest.mark.unit
+def test_the_job_s_console_prints_the_values_a_line_was_logged_with() -> None:
+    # Which database it applied to, and whether it dropped it first, are values
+    # beside a fixed phrase, and this console is the only place they go: the
+    # job starts no telemetry.
+    written = StringIO()
+
+    Scenario() \
+        .given(a_line := _a_line_saying("some phrase", database="some-database",
+                                        dropped_first=True)) \
+        .when(lambda: the_console(written).handle(a_line)) \
+        .then(_it_wrote_a_line_ending(written, "some phrase database=some-database "
+                                               "dropped_first=True"))
+
+
+def _a_line_saying(phrase: str, **values: object) -> logging.LogRecord:
+    return logging.getLogger("apps_test.some_logger").makeRecord(
+        "apps_test.some_logger", logging.INFO, __file__, 0, phrase, (), None, extra=values
+    )
+
+
+def _it_wrote_a_line_ending(written: StringIO, expected: str) -> Assertion[object]:
+    def assertion(_result: object) -> bool:
+        line = written.getvalue().rstrip("\n")
+
+        if not line.endswith(expected):
+            raise AssertionError(f"Expected the console to write a line ending [{expected}], "
+                                 f"and it wrote [{line}].")
+
+        return True
+
+    return assertion
 
 
 def _a_connection() -> psycopg.Connection:

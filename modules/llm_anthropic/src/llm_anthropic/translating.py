@@ -181,7 +181,7 @@ _A_CLOSING_TAG_ENDS_IT: Final = re.compile(r"</[A-Za-z_][\w-]*>\s*$")
 # nothing to tell where it ends.
 _DECODED_AS: Final[Mapping[str, type]] = {ARRAY_TYPE: list, OBJECT_TYPE: dict}
 
-_logger = logging.getLogger(__name__)
+logger = logging.getLogger(__name__)
 
 # What a turn offers the API to keep, so the next turn does not pay for it
 # again. Five minutes, which is the shorter of the two lifetimes and the right
@@ -656,8 +656,8 @@ def _with_parameters_recovered(offer: ToolDefinition | None,
             if recovered is None:
                 continue
 
-            _logger.warning("tool argument recovered from tag form",
-                            extra={"tool": tool, "argument": other, "written_inside": name})
+            logger.warning("tool argument recovered from tag form",
+                           extra={"tool": tool, "argument": other, "written_inside": name})
 
             return {
                 **asked_for,

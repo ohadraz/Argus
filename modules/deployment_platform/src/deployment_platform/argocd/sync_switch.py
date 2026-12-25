@@ -133,8 +133,8 @@ def suspension_still_stands(application: str,
     try:
         syncing_now = platform.is_syncing_itself(application)
     except DeploymentPlatformError:
-        logger.error("restore check failed", exc_info=True,
-                     extra={"application": application, "read": "automated sync"})
+        logger.exception("restore check failed",
+                         extra={"application": application, "read": "automated sync"})
         return None
 
     return was_reconciling_itself and not syncing_now
@@ -150,8 +150,8 @@ def tried(application: str,
     try:
         call()
     except Exception:
-        logger.error("restore step failed", exc_info=True,
-                     extra={"application": application, "step": step})
+        logger.exception("restore step failed",
+                         extra={"application": application, "step": step})
         return False
 
     return True

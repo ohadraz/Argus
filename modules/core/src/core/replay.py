@@ -36,7 +36,7 @@ from core.ids import UuidStr, new_id
 from core.telemetry import ARGUS_INCIDENT_ID
 from core.timestamps import utc_now
 
-_logger = logging.getLogger(__name__)
+logger = logging.getLogger(__name__)
 
 # Whatever a tool call was handed or answered, as the JSON the log holds: a
 # model as its own JSON, and a list, a tuple or a mapping of them as theirs.
@@ -147,7 +147,7 @@ def record(entry: ReplayEntry, recorder: Recorder) -> bool:
 
 def _say_unrecorded(call_type: CallType, target: str, incident_id: str) -> None:
     """Logs that a call went unrecorded, with the failure that stopped it."""
-    _logger.warning("call could not be recorded", exc_info=True, extra={
+    logger.warning("call could not be recorded", exc_info=True, extra={
         "call_type": call_type,
         "target": target,
         ARGUS_INCIDENT_ID: incident_id

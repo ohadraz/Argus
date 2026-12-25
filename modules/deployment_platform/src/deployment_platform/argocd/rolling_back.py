@@ -917,8 +917,8 @@ def restore_deployment(descriptor: DeploymentRollbackUndo,
     try:
         found = _in_words_where_said(_read_what_became_of(descriptor, refs, platform).found)
     except DeploymentPlatformError:
-        logger.error("restore check failed", exc_info=True,
-                     extra={"application": application, "read": "the deployment"})
+        logger.exception("restore check failed",
+                         extra={"application": application, "read": "the deployment"})
         return _said(_nothing_established(), application)
 
     # Every standing by name, so the one branch that writes is reached by the one

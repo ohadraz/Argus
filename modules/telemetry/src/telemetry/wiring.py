@@ -54,7 +54,7 @@ from telemetry.destinations import Destination, Signal, destinations_for
 from telemetry.levels import apply_levels
 from telemetry.records import ConsoleFormatter, Redacted, StampedFromBaggage
 
-_logger = logging.getLogger(__name__)
+logger = logging.getLogger(__name__)
 
 # What a run directory is named by: when the process started, in UTC, then its
 # pid. Compact rather than ISO, because a colon is not a character every
@@ -136,7 +136,7 @@ class Telemetry:
 
     def __enter__(self) -> Telemetry:
         """What a `main` runs inside: the process's first line is that it started."""
-        _logger.info(_STARTED, extra={_SERVICE_KEY: self.service})
+        logger.info(_STARTED, extra={_SERVICE_KEY: self.service})
 
         return self
 
@@ -155,9 +155,9 @@ class Telemetry:
         logged just before.
         """
         if raised is None or _was_asked_for(raised):
-            _logger.info(_STOPPED, extra={_SERVICE_KEY: self.service})
+            logger.info(_STOPPED, extra={_SERVICE_KEY: self.service})
         else:
-            _logger.critical(_DIED, exc_info=raised, extra={_SERVICE_KEY: self.service})
+            logger.critical(_DIED, exc_info=raised, extra={_SERVICE_KEY: self.service})
 
         self.close()
 
@@ -277,7 +277,7 @@ def _closed_when_stopped(telemetry: Telemetry) -> None:
     (`compose/demo.yml`).
     """
     def flush_then_stop(signal_number: int, _frame: FrameType | None) -> None:
-        _logger.info(_STOPPED, extra={_SERVICE_KEY: telemetry.service})
+        logger.info(_STOPPED, extra={_SERVICE_KEY: telemetry.service})
         telemetry.close()
         signal.signal(signal_number, signal.SIG_DFL)
         signal.raise_signal(signal_number)
@@ -302,8 +302,8 @@ def _a_run_directory(settings: TelemetrySettings,
     try:
         run_directory.mkdir(parents=True, exist_ok=True)
     except OSError:
-        _logger.warning("telemetry not written to disk", exc_info=True,
-                        extra={"directory": str(run_directory)})
+        logger.warning("telemetry not written to disk", exc_info=True,
+                       extra={"directory": str(run_directory)})
 
         return None
 

@@ -611,8 +611,8 @@ def restore_replica_count(descriptor: ReplicaUndo,
     try:
         autoscaler = platform.autoscaler_of(application)
     except DeploymentPlatformError:
-        logger.error("restore check failed", exc_info=True,
-                     extra={"application": application, "read": "the autoscaler"})
+        logger.exception("restore check failed",
+                         extra={"application": application, "read": "the autoscaler"})
         return _said(_nothing_established(), application)
 
     if autoscaler is not None:
@@ -626,8 +626,8 @@ def restore_replica_count(descriptor: ReplicaUndo,
         marked_by = platform.mark_on(application, MarkedObject.DEPLOYMENT)
         running = platform.rollout_of(application).replicas_wanted
     except DeploymentPlatformError:
-        logger.error("restore check failed", exc_info=True,
-                     extra={"application": application, "read": "the count and its mark"})
+        logger.exception("restore check failed",
+                         extra={"application": application, "read": "the count and its mark"})
         return _said(_nothing_established(), application)
 
     if running == asked_for:

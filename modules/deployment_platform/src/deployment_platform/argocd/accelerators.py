@@ -492,8 +492,8 @@ def restore_accelerator_pin(descriptor: AcceleratorPinUndo,
         marked_by = platform.mark_on(application, MarkedObject.DEPLOYMENT)
         held_to = platform.accelerator_pin_of(application)
     except DeploymentPlatformError:
-        logger.error("restore check failed", exc_info=True,
-                     extra={"application": application, "read": "the pin and its mark"})
+        logger.exception("restore check failed",
+                         extra={"application": application, "read": "the pin and its mark"})
         return _said(_nothing_established(), application)
 
     if held_to == descriptor.pinned_to:
