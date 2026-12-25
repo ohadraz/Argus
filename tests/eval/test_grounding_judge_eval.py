@@ -23,8 +23,6 @@ overview is judged against.
 from __future__ import annotations
 
 import json
-import logging
-import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from fractions import Fraction
@@ -34,7 +32,7 @@ import pytest
 from agent_runtime import JUDGE_CLAIMS, FlaggedClaim, build_llm_client, is_quoted_in
 from argus_testkit.assertions import Assertion, at_least
 from argus_testkit.scenario import Scenario
-from grounded_writing import DID_NOT_ANSWER, flags_on
+from grounded_writing import flags_on
 from llm_anthropic import AnthropicSettings, to_tool
 from postmortem_writing import JUDGE_BRIEF, PostmortemSettings, judge_policy
 
@@ -74,11 +72,6 @@ MUST_FLAG = Fraction(9, 10)  # UNMEASURED
 
 ASKS = Path(__file__).resolve().parent / "grounding_asks"
 
-# Where the judge's code is heard saying it did not answer: the root logger, which
-# hears every module's. `_Hearing` tells the judge's record by its thread and its
-# words, so whichever module says it is heard, and one moved is not missed.
-THE_JUDGES_LOG = logging.getLogger()
-
 
 @dataclass(frozen=True)
 class Asked:
@@ -112,11 +105,10 @@ class Planted:
 
 @dataclass(frozen=True)
 class Judged:
-    """One judgement: whether the judge answered, the flags code kept, and
-    what it cost."""
+    """One judgement: the flags code kept - `None` where the judge did not
+    answer - and what it cost."""
 
-    answered: bool
-    flags: list[FlaggedClaim]
+    flags: list[FlaggedClaim] | None
     spent: Spend
 
 
@@ -244,9 +236,8 @@ def _the_real_judge_reads_repeatedly(asked: Asked) -> list[Judged]:
     Postmortem Writer would: through `flags_on`, with the judge's own model,
     effort and brief.
 
-    Each judgement is counted through a tally of its own, and listened for on
-    its own thread, so what it cost and whether it answered are its own and
-    not whatever the judgements beside it did.
+    Each judgement is counted through a tally of its own, so what it cost is its
+    own and not whatever the judgements beside it did.
     """
     settings = PostmortemSettings()
     client = build_llm_client(the_configured_models(),
@@ -256,32 +247,13 @@ def _the_real_judge_reads_repeatedly(asked: Asked) -> list[Judged]:
 
     def judge_once(_: int) -> Judged:
         tally = Tally(client)
-        hearing = _Hearing(threading.get_ident())
-        THE_JUDGES_LOG.addHandler(hearing)
+        flags = flags_on(tally, record=asked.record, answer=asked.answer, rows=asked.rows,
+                         scope=asked.scope)
 
-        try:
-            flags = flags_on(tally, record=asked.record, answer=asked.answer, rows=asked.rows,
-                             scope=asked.scope)
-        finally:
-            THE_JUDGES_LOG.removeHandler(hearing)
-
-        return Judged(answered=not hearing.heard, flags=flags, spent=tally.spent())
+        return Judged(flags=flags, spent=tally.spent())
 
     with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:
         return list(pool.map(judge_once, range(RUNS_PER_CASE)))
-
-
-class _Hearing(logging.Handler):
-    """Whether the judge's code said, on one thread, that it did not answer."""
-
-    def __init__(self, thread: int) -> None:
-        super().__init__(logging.WARNING)
-        self._thread = thread
-        self.heard = False
-
-    def emit(self, record: logging.LogRecord) -> None:
-        if record.thread == self._thread and record.getMessage() == DID_NOT_ANSWER:
-            self.heard = True
 
 
 def _scored(case: str, bar: Fraction, satisfy: Assertion[Judged]) -> Assertion[list[Judged]]:
@@ -295,7 +267,7 @@ def _scored(case: str, bar: Fraction, satisfy: Assertion[Judged]) -> Assertion[l
         the_samples_taken(
             THIS_EVAL,
             case,
-            [Outcome(_it_held(satisfy, one), one.spent, answered=one.answered)
+            [Outcome(_it_held(satisfy, one), one.spent, answered=one.flags is not None)
              for one in judged],
             the_setup_under_test()
         )
@@ -339,7 +311,7 @@ def _let_stand() -> Assertion[Judged]:
     """The judge answered, and kept no flag. A judge that did not answer let
     nothing stand: it judged nothing."""
     def assertion(judged: Judged) -> bool:
-        if not judged.answered:
+        if judged.flags is None:
             raise AssertionError("Expected the judge to answer; it did not.")
 
         if judged.flags:
@@ -364,7 +336,7 @@ def _flagged(planted: Planted, asked: Asked) -> Assertion[Judged]:
     as_cleared = asked.answer[planted.field]
 
     def assertion(judged: Judged) -> bool:
-        if not judged.answered:
+        if judged.flags is None:
             raise AssertionError("Expected the judge to answer; it did not.")
 
         on_the_change = [flag for flag in judged.flags

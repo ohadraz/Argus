@@ -1238,13 +1238,13 @@ class AGrounding:
     """A grounding that keeps what it was built with, every answer it is asked to
     judge and every answer kept it is asked for its doubts on, flags each answer
     it judges as the next of `flags` says, and doubts every answer kept with
-    `doubting`."""
+    `doubting` - `None`, in either, a judge that did not answer."""
 
     def __init__(self,
-                 flags: Sequence[list[FlaggedClaim]],
-                 doubting: Sequence[FlaggedClaim] = ()) -> None:
+                 flags: Sequence[list[FlaggedClaim] | None],
+                 doubting: Sequence[FlaggedClaim] | None = ()) -> None:
         self._flags = list(flags)
-        self._doubts = list(doubting)
+        self._doubts = None if doubting is None else list(doubting)
         self.built: Kept[Built] = Kept()
         self.judged: Kept[dict[str, str]] = Kept()
         self.doubted: Kept[dict[str, str]] = Kept()
@@ -1255,23 +1255,24 @@ class AGrounding:
         self.built.take(Built(judge, record, rows, scope, incident_id, logger.name, logged_as))
         return self
 
-    def flags_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim]:
+    def flags_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim] | None:
         self.judged.take(dict(answer))
         if not self._flags:
             raise AssertionError("The grounding was asked to judge more times than the test "
                                  "expected.")
         return self._flags.pop(0)
 
-    def doubts_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim]:
+    def doubts_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim] | None:
         self.doubted.take(dict(answer))
-        return list(self._doubts)
+        return None if self._doubts is None else list(self._doubts)
 
 
-def a_grounding_flagging(*flags: list[FlaggedClaim],
-                         doubting: Sequence[FlaggedClaim] = ()) -> AGrounding:
+def a_grounding_flagging(*flags: list[FlaggedClaim] | None,
+                         doubting: Sequence[FlaggedClaim] | None = ()) -> AGrounding:
     """A grounding flagging the first answer it judges with the first of
     `flags`, the second with the second, and so on - and doubting the answer
-    kept with `doubting`, none unless said."""
+    kept with `doubting`, none unless said. `None`, in either, is a judge that
+    did not answer."""
     return AGrounding(flags, doubting)
 
 

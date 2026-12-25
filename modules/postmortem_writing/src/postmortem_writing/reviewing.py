@@ -38,6 +38,11 @@ REVIEWED_AND_SHARED: Final = "Reviewed and shared"
 # What the checks still found, said of the answer kept.
 CHECK_FAULTS_LEFT: Final = "the answer still had faults the checks found"
 
+# Said where the grounding judge did not answer, so an analysis nobody read
+# against the record is never ticked as one that was read and found sound.
+NOT_READ_BY_THE_JUDGE: Final = ("the second model that checks this document's claims against the "
+                                "incident's record did not answer")
+
 # Why the asking stopped, each said as what it was: none is a fault the checks
 # found, and a model that never answered left no answer to find one in.
 ASKING_STOPPED: Final = {
@@ -53,7 +58,7 @@ def review_of(document: PostmortemDocument,
               reaches_a_cause: bool,
               rests_on_an_unrun_reading: bool | None = None,
               stopped: AskingStopped | None = None,
-              doubts: Sequence[FlaggedClaim] = ()) -> list[ReviewCriterion]:
+              doubts: Sequence[FlaggedClaim] | None = ()) -> list[ReviewCriterion]:
     """The five criteria, in Google's order, judged against `document`.
 
     `faults` are what the checks still found in the model's answer, and
@@ -92,7 +97,9 @@ def review_of(document: PostmortemDocument,
     is right, so a doubt is for a person to settle: an analysis complete but
     for its doubts is left to one, naming each, and one short already stays as
     it is, with the doubts said after its own reasons. Never a fault the checks
-    found, which a cross would say.
+    found, which a cross would say. `None` is a judge that did not answer, said
+    in the doubts' place and left to a person as they are: ticked, an analysis
+    nothing read against the record would look like one that was.
     """
     short = _what_the_analysis_lacks(document, faults, stopped, reaches_a_cause=reaches_a_cause)
     unrun = (_the_readings_it_rests_on(document,
@@ -116,8 +123,10 @@ def review_of(document: PostmortemDocument,
     else:
         analysis = _a_criterion(ANALYSIS_COMPLETE, short)
 
-    if doubts:
-        analysis = _with_the_doubts(analysis, doubts)
+    if doubts is None:
+        analysis = _left_to_a_person(analysis, [NOT_READ_BY_THE_JUDGE])
+    elif doubts:
+        analysis = _left_to_a_person(analysis, [_as_doubted(doubt) for doubt in doubts])
 
     return [
         _the_key_data_collected(document),
@@ -220,14 +229,14 @@ def _the_impact_assessed(document: PostmortemDocument) -> ReviewCriterion:
                            because=f"the loss is measured to {measured_to}; {end}")
 
 
-def _with_the_doubts(analysis: ReviewCriterion,
-                     doubts: Sequence[FlaggedClaim]) -> ReviewCriterion:
-    """The analysis with the judge's doubts said after its own reasons, joined
-    as `_a_criterion` joins them - and, where it was met, left to a person."""
+def _left_to_a_person(analysis: ReviewCriterion, why: Sequence[str]) -> ReviewCriterion:
+    """The analysis with `why` - the judge's doubts, or that it did not answer
+    - said after its own reasons, joined as `_a_criterion` joins them - and,
+    where it was met, left to a person."""
     return ReviewCriterion(criterion=analysis.criterion,
                            met=None if analysis.met else analysis.met,
                            because="; ".join([*([analysis.because] if analysis.because else []),
-                                              *(_as_doubted(doubt) for doubt in doubts)]))
+                                              *why]))
 
 
 def _as_doubted(doubt: FlaggedClaim) -> str:

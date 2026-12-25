@@ -59,6 +59,10 @@ from postmortem_writing.reviewing import (
 SOME_MOMENT = datetime(2026, 10, 11, 14, 3, tzinfo=UTC)
 SOME_FAULT = "the step [the divisor was zero] cites no evidence"
 
+# How the review says the grounding judge did not answer.
+THE_JUDGE_DID_NOT_ANSWER = ("the second model that checks this document's claims against "
+                            "the incident's record did not answer")
+
 # How long a stretch lasted, wherever nothing reads it.
 DONT_CARE_DURATION = timedelta(minutes=6)
 
@@ -511,6 +515,65 @@ def test_an_analysis_resting_on_a_reading_the_judge_also_doubts_is_left_for_a_pe
         .then(
             _says_because(ANALYSIS_COMPLETE, met=None,
                           because="the cause rests on F1, a reading of the source nothing ran; "
+                                  f'a claim the record may not hold: "{some_claim}"')
+        )
+
+
+@pytest.mark.unit
+def test_an_analysis_its_judge_never_read_is_left_for_a_person_saying_so() -> None:
+    # Ticked, it would read as an analysis that was read against the record and
+    # held. The timeline and the figures are code's, and no judge reads them.
+    Scenario() \
+        .given(
+            a_complete_document := _a_document()
+        ) \
+        .when(
+            lambda: review_of(a_complete_document, faults=[], reaches_a_cause=True, doubts=None)
+        ) \
+        .then(
+            all_of(
+                _says_because(ANALYSIS_COMPLETE, met=None, because=THE_JUDGE_DID_NOT_ANSWER),
+                _says_because(KEY_DATA_COLLECTED, met=True, because=None),
+                _says_because(IMPACT_ASSESSED, met=True, because=None)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_an_analysis_already_short_whose_judge_did_not_answer_stays_short_saying_both() -> None:
+    Scenario() \
+        .given(
+            a_complete_document := _a_document()
+        ) \
+        .when(
+            lambda: review_of(a_complete_document, faults=[SOME_FAULT], reaches_a_cause=True,
+                              doubts=None)
+        ) \
+        .then(
+            _says_because(ANALYSIS_COMPLETE, met=False,
+                          because="the answer still had faults the checks found; "
+                                  f"{THE_JUDGE_DID_NOT_ANSWER}")
+        )
+
+
+@pytest.mark.unit
+def test_an_analysis_whose_asking_stopped_on_a_flagged_claim_names_the_claim() -> None:
+    # Said only that the asking stopped, a reader is not told that a sentence
+    # of the page was sent back for correction and never corrected.
+    some_claim = "the fallback went off for everyone"
+
+    Scenario() \
+        .given(
+            a_complete_document := _a_document()
+        ) \
+        .when(
+            lambda: review_of(a_complete_document, faults=[], reaches_a_cause=True,
+                              stopped=AskingStopped.DID_NOT_ANSWER,
+                              doubts=[_a_doubt(some_claim)])
+        ) \
+        .then(
+            _says_because(ANALYSIS_COMPLETE, met=False,
+                          because="the model did not answer, so the asking stopped; "
                                   f'a claim the record may not hold: "{some_claim}"')
         )
 

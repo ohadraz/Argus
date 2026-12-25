@@ -28,6 +28,7 @@ import logging
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Final, NamedTuple, NoReturn, Protocol
 
 from agent_runtime import (
@@ -487,7 +488,7 @@ class CodeFix:
         # The one commit every read is made at, and the fix is cut from.
         read_at = branch_head(repository.deployed_branch, service=service)
         holds_what_ran = whether_it_holds_what_ran(read_at, deployed, contains, service=service)
-        submitted, uses_outside = _what_the_model_submitted(
+        submitted, uses_outside, unread = _what_the_model_submitted(
             hypothesis,
             service=service,
             settings=self.settings,
@@ -574,7 +575,7 @@ class CodeFix:
                 base_branch=repository.deployed_branch,
                 base_commit=read_at,
                 title=submitted.summary or f"fix for incident {incident_id}",
-                body=_the_case_for(submitted, hypothesis, incident_id, uses_outside),
+                body=_the_case_for(submitted, hypothesis, incident_id, uses_outside, unread),
                 brings_a_test=brings_a_test(submitted.files, repository.suite_naming),
                 reading=reading
             ))
@@ -657,10 +658,10 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
                               done: Sequence[WhatArgusDid],
                               now: Callable[[], float],
                               judge: ExplanationJudge
-                              ) -> tuple[SubmittedFix | AnswerToTheQuestion, list[CodeUse]]:
+                              ) -> _Ending:
     """The conversation, until the model submits and answers for its patch, or
     runs out of budget - with how the code outside that patch uses what it
-    changes.
+    changes, and why its judge never read its explanation, where it did not.
 
     A submission whose files leave out code the files they replace hold - a
     definition, or a function's body - is sent back first of all, saying what,
@@ -732,6 +733,27 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
     )
 
 
+class _Unread(StrEnum):
+    """Why the judge read no explanation of the fix in hand, each as the pull
+    request says it to whoever approves the fix."""
+
+    DID_NOT_ANSWER = "the model that checks it did not answer"
+    OUT_OF_TIME = "there was no time left to check it"
+    PAST_THE_BUDGET = ("it was submitted in a call past the fix's budget, where a claim found "
+                       "wrong could not have been sent back")
+
+
+class _Ending(NamedTuple):
+    """What the conversation came to: the fix, or the answer that holds it
+    back; how the code outside the patch uses what it changes; and why its judge
+    read no explanation of it - `None` where it read one, where there were no
+    words to read, and where nothing was submitted."""
+
+    submitted: SubmittedFix | AnswerToTheQuestion
+    outside: list[CodeUse]
+    unread: _Unread | None = None
+
+
 @dataclass(frozen=True)
 class _StillWriting:
     """Nothing submitted yet: the model is reading, or has only said things."""
@@ -739,12 +761,14 @@ class _StillWriting:
 
 @dataclass(frozen=True)
 class _Asked:
-    """A submission the question is open about, and how the code outside its
-    patch uses what it changes. A second submission replaces it, and is asked
-    about in turn."""
+    """A submission the question is open about, how the code outside its
+    patch uses what it changes, and why the judge read no explanation of it,
+    where it read none. A second submission replaces it, and is asked about in
+    turn."""
 
     fix: SubmittedFix
     outside: list[CodeUse]
+    unread: _Unread | None
 
 
 @dataclass(frozen=True)
@@ -820,6 +844,9 @@ class _Writing:
         self._explanation_sent_back = False
         # Whether the judge has been asked: once a walk, whatever came back.
         self._judge_asked = False
+        # Why it read nothing, where it was asked and did not: a later submission
+        # is not judged, so what was true of the first is true of the last.
+        self._judge_read_nothing: _Unread | None = None
         # Whether the budget is stretched past its bounds by one call, for the
         # rewrite of a submission sent back or for the answer to its question -
         # granted by the turn that sent it back or asked it, and spent by the
@@ -878,12 +905,11 @@ class _Writing:
             "the fix did not fit in the room the model had to write it"
         ) from cut_short
 
-    def on_turn(self, turn: Turn, /) -> Ended[tuple[SubmittedFix | AnswerToTheQuestion,
-                                                    list[CodeUse]]] | list[Exchange]:
+    def on_turn(self, turn: Turn, /) -> Ended[_Ending] | list[Exchange]:
         verdict = _the_verdict_in(turn)
 
         if verdict is not None:
-            return Ended((verdict, []))
+            return Ended(_Ending(verdict, []))
 
         submitted = _the_submission_in(turn)
         answered = _the_answer_in(turn)
@@ -957,7 +983,8 @@ class _Writing:
                 # Asked about rather than returned. A second submission
                 # replaces the first, and is asked about in turn.
                 self._phase = _Asked(submitted,
-                                     outside.read.uses if outside is not None else [])
+                                     outside.read.uses if outside is not None else [],
+                                     self._why_unread(submitted))
                 self._one_call_past_the_bounds = (bool(self._spend.bounds_reached())
                                                   and not self._answer_room_given)
                 self._answer_room_given = (self._answer_room_given
@@ -966,8 +993,8 @@ class _Writing:
         elif answered is not None and isinstance(self._phase, _Asked) and submitted is None:
             # The answer about the patch in hand. Yes holds it back; no lets it
             # be opened.
-            return Ended(((answered if answered.answer else self._phase.fix),
-                          self._phase.outside))
+            return Ended(_Ending(answered if answered.answer else self._phase.fix,
+                                 self._phase.outside, self._phase.unread))
         elif not_source:
             # A patch that cannot be read as the language it is written in,
             # which is a submission to recover from rather than one to
@@ -1094,8 +1121,9 @@ class _Writing:
         Not asked once the incident is no longer wanted: its call would be
         paid for on a fix nobody wants, and the walk stops before the next
         turn. Out of time, the submission goes unjudged and is asked its
-        question, said in a warning - the one place a skipped check is said to
-        have been skipped. Anything else reaches the caller."""
+        question, said in a warning; a judge that did not answer leaves it
+        unjudged the same way. Why is kept for the pull request
+        (`_why_unread`). Anything else reaches the caller."""
         explanation = submitted.explanation or ""
 
         if (self._judge_asked or self._stretching
@@ -1111,12 +1139,36 @@ class _Writing:
                             EXPLANATION_INSTRUCTION)
 
         try:
-            return self._judge(explanation, record=record,
-                               within=self._spend.seconds_left())
+            flagged = self._judge(explanation, record=record,
+                                  within=self._spend.seconds_left())
         except OutOfTime:
             logger.warning("explanation went unjudged, out of time")
+            self._judge_read_nothing = _Unread.OUT_OF_TIME
 
             return []
+
+        if flagged is None:
+            self._judge_read_nothing = _Unread.DID_NOT_ANSWER
+
+        return flagged or []
+
+    def _why_unread(self, submitted: SubmittedFix) -> _Unread | None:
+        """Why the judge has read no explanation of this fix, or `None`.
+
+        `None` too where the explanation has no words, which is nothing left
+        unchecked, and where the judge answered earlier in the walk: it read
+        this fix's explanation once, and a rewrite is not read again by design.
+        A judge never asked by the time a submission with words is asked its
+        question was kept from it by the budget alone - a submission inside it
+        is judged first - or by the incident no longer wanted, which ends the
+        walk before anything is opened."""
+        if not has_anything_to_quote(submitted.explanation or ""):
+            return None
+
+        if not self._judge_asked:
+            return _Unread.PAST_THE_BUDGET
+
+        return self._judge_read_nothing
 
     def ran_out(self) -> NoReturn:
         raise self._not_answered(self._spend.bounds_reached())
@@ -1532,7 +1584,8 @@ def _a_branch_for(incident_id: str) -> str:
 def _the_case_for(submitted: SubmittedFix,
                   hypothesis: Hypothesis | None,
                   incident_id: str,
-                  uses_outside: list[CodeUse]) -> str:
+                  uses_outside: list[CodeUse],
+                  unread: _Unread | None) -> str:
     """What a person reads before deciding whether to merge.
 
     The model's explanation, and the incident it came from, said plainly. The
@@ -1540,10 +1593,18 @@ def _the_case_for(submitted: SubmittedFix,
     proposed it and which incident it answers, so the change can be judged
     against something rather than taken on trust.
 
+    Under the explanation, that nothing checked it, where nothing did (`unread`):
+    it is the one part of a fix nothing runs, and unsaid, a reader takes it for
+    one that was read against the code and held.
+
     Beside the explanation, how the code the patch does not touch uses what it
     changes, said by the code itself - what a model got wrong when it said it,
     and what Code-Fix is told is published here.
     """
+    unchecked = [
+        "",
+        f"This explanation was not checked against what Code-Fix read: {unread}."
+    ] if unread is not None else []
     outside = [
         "",
         "How the code outside this patch uses what it changes, read by Argus off "
@@ -1553,6 +1614,7 @@ def _the_case_for(submitted: SubmittedFix,
 
     return "\n".join([
         submitted.explanation or "No explanation was given.",
+        *unchecked,
         *outside,
         "",
         "---",

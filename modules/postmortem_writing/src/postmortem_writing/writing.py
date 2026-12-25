@@ -122,7 +122,7 @@ class Review(Protocol):
                  reaches_a_cause: bool,
                  rests_on_an_unrun_reading: bool | None,
                  stopped: AskingStopped | None,
-                 doubts: Sequence[FlaggedClaim]) -> list[ReviewCriterion]: ...
+                 doubts: Sequence[FlaggedClaim] | None) -> list[ReviewCriterion]: ...
 
 
 def write_postmortem(evidence: IncidentEvidence,

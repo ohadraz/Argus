@@ -548,6 +548,25 @@ def test_the_grounding_is_built_against_the_postmortem_s_rows_in_the_overview_s_
 
 
 @pytest.mark.unit
+def test_an_overview_whose_judge_did_not_answer_is_sent_as_it_was_first_written() -> None:
+    # A judge nobody could reach is no reason to ask for it again, or to lose it.
+    Scenario() \
+        .given(
+            a_model := a_model_answering_in_turn({OVERVIEW_FIELD: A_GOOD_OVERVIEW}),
+            a_grounding := a_grounding_flagging(None)
+        ) \
+        .when(
+            lambda: _the_overview_from(a_model, grounding_for=a_grounding)
+        ) \
+        .then(
+            all_of(
+                _kept(A_GOOD_OVERVIEW_WRITTEN),
+                _judged(a_grounding, [{OVERVIEW_FIELD: A_GOOD_OVERVIEW}])
+            )
+        )
+
+
+@pytest.mark.unit
 def test_the_grounding_reads_no_overview_the_checks_sent_back() -> None:
     # The checks' faults are cheaper and certain; an overview they refuse is
     # rewritten before anyone reads its meaning - and the rewrite, the last

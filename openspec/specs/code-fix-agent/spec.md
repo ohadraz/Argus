@@ -135,6 +135,30 @@ replaced cannot be read, nothing SHALL be compared.
 - **WHEN** the submission is read
 - **THEN** it is not put back for it
 
+### Requirement: An explanation nobody checked says so
+Where the explanation judge read no explanation of a proposed fix, the pull
+request SHALL say, under the explanation, that it was not checked against what
+the agent read, and why: the judge did not answer, no time was left, or the
+explanation was submitted in a call granted past the budget. The fix SHALL be
+proposed all the same. An explanation with no words in it, and a rewrite of one
+the judge did read, SHALL carry no such line.
+
+#### Scenario: A judge that did not answer is said in the pull request
+- **GIVEN** a submission every check lets through
+- **WHEN** the explanation judge does not answer
+- **THEN** the pull request is opened, and its body says the explanation was not
+  checked because the model that checks it did not answer
+
+#### Scenario: A rewrite past the budget is not judged and says so
+- **GIVEN** a submission sent back on the last call the budget allows
+- **WHEN** it is submitted again in the call granted for that
+- **THEN** its explanation is not judged, and the pull request says it was not
+  checked
+
+#### Scenario: An explanation its judge found sound carries no line
+- **WHEN** the explanation judge answers and flags nothing
+- **THEN** the pull request says nothing of the check
+
 ### Requirement: A fix brings the test that proves it
 The system SHALL propose the test exposing the bug alongside the change that
 fixes it, in the same pull request, and SHALL withhold no path from the patch -

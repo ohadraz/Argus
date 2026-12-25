@@ -236,10 +236,12 @@ opening and names the first answer's faults again beside the new ones. There
 SHALL be no further attempt. Whatever is kept SHALL be written, with the review
 checklist recording what the checks found it fell short of; the grounding
 judge's flags on the answer kept SHALL be logged, and said in the review as
-doubts for a person to settle, never as faults the checks found - save where the
-asking stopped before a flagged claim could be corrected, where the review says
-that it stopped. A kept answer whose causal chain has four or more steps SHALL be
-put to the model once more for the order of its steps, and nothing else - save where
+doubts for a person to settle, never as faults the checks found. Where the judge
+was asked to read the answer kept and did not answer, the review SHALL say so and
+SHALL NOT mark the analysis complete. Where the asking stopped short after the
+judge flagged the answer kept, the review SHALL name each claim it flagged. A kept
+answer whose causal chain has four or more steps SHALL be put to the model once
+more for the order of its steps, and nothing else - save where
 the asking stopped short, the model not answering, out of reach or its request
 rejected, where the chain is kept as written. The document SHALL then be handed
 to the Communicator for delivery: the Postmortem Writer SHALL produce the
@@ -251,6 +253,19 @@ where it is read stay separate concerns.
   and the judge flags nothing
 - **THEN** the document is written with the review checks met, and the model
   is not asked for a second answer
+
+#### Scenario: A judge that did not answer leaves the analysis to a person
+- **GIVEN** an answer every check passes, and an analysis otherwise complete
+- **WHEN** the grounding judge asked to read it does not answer
+- **THEN** the document is written, the analysis is left for a person rather
+  than marked complete, and the review says the judge did not answer
+
+#### Scenario: A flagged claim never corrected is named where the asking stopped
+- **GIVEN** an answer the grounding judge flagged a claim of
+- **WHEN** the claim is sent back and the model does not answer, is out of reach
+  or its request is rejected
+- **THEN** the flagged answer is written, and the review says why the asking
+  stopped and names the claim
 
 #### Scenario: A second faulty answer is still written
 - **GIVEN** a first answer with a chain step citing nothing

@@ -25,9 +25,10 @@ matched as its label, whatever brackets or case the judge wrote it in.
 Which part of the answer a quote is from is worked out here, by finding it:
 asked of the judge, it would be one more thing for the judge to get wrong.
 
-A judge that does not answer judges nothing, and says so in the log - which
-is how a replay missing the judge's recording fails rather than passes
-unjudged. The answer it was to judge is the writer's either way.
+A judge that does not answer judges nothing, and hands back `None` rather
+than an empty list, which is a judge that found nothing to flag. It says so in
+the log too - which is how a replay missing the judge's recording fails rather
+than passes unjudged. The answer it was to judge is the writer's either way.
 """
 
 from __future__ import annotations
@@ -162,9 +163,10 @@ def flags_on(judge: LLMClient,
              record: str,
              answer: Mapping[str, str],
              rows: frozenset[str],
-             scope: Sequence[str]) -> list[FlaggedClaim]:
+             scope: Sequence[str]) -> list[FlaggedClaim] | None:
     """Every claim in `answer` the judge finds `record` does not support,
-    less those code can tell the judge got wrong.
+    less those code can tell the judge got wrong - or `None` where the judge
+    did not answer, and so judged nothing.
 
     `answer` is each part of it by field, as the judge is to read it - the
     caller decides what is shown, and a quote is looked for in exactly that.
@@ -176,7 +178,7 @@ def flags_on(judge: LLMClient,
         flagged = the_claims_flagged(judge.converse, _asked(record, answer, scope))
     except JudgeDidNotAnswer as failure:
         logger.warning(DID_NOT_ANSWER, extra={"failure": str(failure)})
-        return []
+        return None
 
     return [kept for flag in flagged
             if (kept := _kept(flag, answer, rows, record)) is not None]
@@ -184,11 +186,11 @@ def flags_on(judge: LLMClient,
 
 class Flagging(Protocol):
     """What a write-up's attempts call on: the flags on an answer, and the
-    doubts on the answer kept."""
+    doubts on the answer kept - each `None` where the judge did not answer."""
 
-    def flags_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim]: ...
+    def flags_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim] | None: ...
 
-    def doubts_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim]: ...
+    def doubts_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim] | None: ...
 
 
 class GroundingFor(Protocol):
@@ -234,18 +236,19 @@ class Grounding:
         self._logger = logger
         self._logged_as = logged_as
 
-    def flags_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim]:
-        """The judge's flags on `answer`."""
+    def flags_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim] | None:
+        """The judge's flags on `answer`, or `None` where it did not answer."""
         return flags_on(self._judge, record=self._record, answer=answer, rows=self._rows,
                         scope=self._scope)
 
-    def doubts_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim]:
+    def doubts_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim] | None:
         """The judge's flags on `answer`, the answer kept: each said in the
         writer's log with the judge's reason, and handed back for the review,
-        where a person settles it."""
+        where a person settles it. `None` where the judge did not answer, which
+        the review says too."""
         doubts = self.flags_on(answer)
 
-        for flag in doubts:
+        for flag in doubts or []:
             self._logger.warning(self._logged_as, extra={
                 "incident_id": self._incident_id, "fields": list(flag.fields),
                 "quote": flag.quote, "rows": list(flag.rows), "why": flag.why})

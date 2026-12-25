@@ -183,9 +183,11 @@ class Read(NamedTuple):
 
 class ExplanationJudge(Protocol):
     """The claims in an explanation its judge flags, against the record of
-    what Code-Fix was handed and read, in the time Code-Fix has left."""
+    what Code-Fix was handed and read, in the time Code-Fix has left - or
+    `None` where the judge did not answer."""
 
-    def __call__(self, explanation: str, *, record: str, within: float) -> list[FlaggedClaim]: ...
+    def __call__(self, explanation: str, *, record: str,
+                 within: float) -> list[FlaggedClaim] | None: ...
 
 
 class ExplanationJudgeFor(Protocol):
@@ -235,14 +237,15 @@ def claims_flagged_in_the_explanation(converse: Conversation,
                                       explanation: str,
                                       *,
                                       record: str,
-                                      within: float) -> list[FlaggedClaim]:
+                                      within: float) -> list[FlaggedClaim] | None:
     """The claims in `explanation` the judge, over `converse`, flags against
     `record` - those quoting the explanation, in the order flagged - asked in
     the `within` seconds Code-Fix has left.
 
     Neither message is marked to be cached: an explanation is judged once. A
-    judge that did not answer flags nothing and is said in the log, with what
-    failed; anything else, the time running out included, reaches the caller.
+    judge that did not answer is `None`, never an empty list, which is a judge
+    that found nothing to flag; it is said in the log as well, with what failed.
+    Anything else, the time running out included, reaches the caller.
     """
     asked: Transcript = [
         Ask(text=f"The record:\n{record}"),
@@ -254,7 +257,7 @@ def claims_flagged_in_the_explanation(converse: Conversation,
         flagged = the_claims_flagged(converse, asked, within=within)
     except JudgeDidNotAnswer as failure:
         logger.warning(DID_NOT_ANSWER, extra={"failure": str(failure)})
-        return []
+        return None
 
     return [flag for flag in flagged if is_quoted_in(flag.quote, explanation)]
 

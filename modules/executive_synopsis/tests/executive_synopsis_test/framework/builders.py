@@ -198,9 +198,9 @@ class Built(NamedTuple):
 class AGrounding:
     """A grounding that keeps what it was built with, every answer it is asked to
     judge and every answer it is asked for its doubts on, and flags each answer
-    it judges as the next of `flags` says."""
+    it judges as the next of `flags` says - `None`, a judge that did not answer."""
 
-    def __init__(self, flags: Sequence[list[FlaggedClaim]]) -> None:
+    def __init__(self, flags: Sequence[list[FlaggedClaim] | None]) -> None:
         self._flags = list(flags)
         self.built: Kept[Built] = Kept()
         self.judged: Kept[dict[str, str]] = Kept()
@@ -212,19 +212,19 @@ class AGrounding:
         self.built.take(Built(judge, record, rows, scope, incident_id, logger.name, logged_as))
         return self
 
-    def flags_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim]:
+    def flags_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim] | None:
         self.judged.take(dict(answer))
         if not self._flags:
             raise AssertionError("The grounding was asked to judge more times than the test "
                                  "expected.")
         return self._flags.pop(0)
 
-    def doubts_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim]:
+    def doubts_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim] | None:
         self.doubted.take(dict(answer))
         return []
 
 
-def a_grounding_flagging(*flags: list[FlaggedClaim]) -> AGrounding:
+def a_grounding_flagging(*flags: list[FlaggedClaim] | None) -> AGrounding:
     """A grounding flagging the first answer it judges with the first of
     `flags`, the second with the second, and so on."""
     return AGrounding(flags)

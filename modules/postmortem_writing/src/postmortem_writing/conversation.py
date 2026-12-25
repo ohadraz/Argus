@@ -142,12 +142,15 @@ class Answered(NamedTuple):
     asking stopped where it stopped short, and what the grounding judge still
     doubts in it - each apart from the faults, since the review says each in
     words of its own, and a doubt is for a person to settle, never a fault the
-    checks found."""
+    checks found. `doubts` is `None` where the judge was asked to read this
+    answer and did not answer: nobody read it, which is not nothing to doubt.
+    Where the asking stopped before a claim it flagged could be corrected, the
+    claim is a doubt too: it is in the answer kept."""
 
     answer: SubmittedPostmortem
     faults: list[str]
     stopped: AskingStopped | None = None
-    doubts: Sequence[FlaggedClaim] = ()
+    doubts: Sequence[FlaggedClaim] | None = ()
 
 
 def answer_worth_writing(llm: LLMClient,
@@ -177,7 +180,9 @@ def answer_worth_writing(llm: LLMClient,
     back as a fault like any other, once. On the answer kept
     a flag withholds nothing: it is a doubt, said in the log with the judge's
     reason and returned apart from the faults, for the review to leave to a
-    person - nothing has measured how often the judge is right.
+    person - nothing has measured how often the judge is right. A judge that
+    did not answer sends nothing back, and the answer is kept with that said to
+    the review (`Answered.doubts`).
 
     `grounding_for` is how the judge is called on: a seam, so this module's suite
     holds what the judge is handed and when, and leaves the grounding to its own.
@@ -186,8 +191,9 @@ def answer_worth_writing(llm: LLMClient,
     an API that rejects the request ends the asking rather than the walk: the
     incident is over and its record is worth more than the run it would cost.
     The answer read last is kept, with its faults - or none, where no turn came
-    back - and why the asking stopped, and is not asked again, since what was
-    refused or rejected once would be again. A rejection is logged as an
+    back - with every claim the judge flagged in it as a doubt, since none was
+    corrected, and with why the asking stopped, and is not asked again, since
+    what was refused or rejected once would be again. A rejection is logged as an
     error all the same: it is a request built wrong, or in a replay a
     recording that no longer matches. A model that cannot be reached for now
     is not caught: the run is tried again from the write-up, which an outage
@@ -218,18 +224,22 @@ def answer_worth_writing(llm: LLMClient,
         "why_it_did_not_help_asked": WHY_IT_DID_NOT_HELP_FIELD in submit.required,
         "cause_asked": cause_asked})
     grounding = _the_grounding(grounding_for, judge, given, evidence.incident_id)
-    # The answer read last and its faults, kept if the asking stops: none
-    # before the first turn comes back.
-    so_far: tuple[SubmittedPostmortem, list[str]] = (SubmittedPostmortem(), [])
+    # The answer read last, its faults and what the judge flagged in it, kept if
+    # the asking stops: none before the first turn comes back.
+    so_far = Answered(SubmittedPostmortem(), [])
 
     try:
         submitted = llm.converse(asked, [submit])
         first = _reading_of(submitted, evidence.leads, given, figures, off_the_page,
                             evidence.pull_request)
-        so_far = (first.answer, _every_one_of(first.faults))
-        told = first.faults or _the_faults_in(grounding, first.shown)
+        flags = [] if first.faults else grounding.flags_on(first.shown)
+        so_far = Answered(first.answer, _every_one_of(first.faults),
+                          doubts=_as_the_page_says(flags, figures, off_the_page))
+        told = first.faults or _as_faults(flags)
         if not told:
-            return _finished(llm, (first.answer, []), cause_asked=cause_asked)
+            # No flags, or no answer from the judge: which of the two is the
+            # review's to say.
+            return _finished(llm, so_far, cause_asked=cause_asked)
 
         faults = _every_one_of(told)
         logger.warning("postmortem answer rejected", extra={"faults": faults})
@@ -238,25 +248,25 @@ def answer_worth_writing(llm: LLMClient,
         resubmitted = llm.converse(asked_again, [submit])
         second = _reading_of(resubmitted, evidence.leads, given, figures, off_the_page,
                              evidence.pull_request)
-        so_far = (second.answer, _every_one_of(second.faults))
         # Judged only where the checks passed, and its flags sent back only
         # where they never were: a claim told once and written again is kept,
         # and doubted for the review.
-        doubts: list[FlaggedClaim] = []
         if second.faults:
-            found = second.faults
+            flags, found = [], second.faults
         elif _GROUNDING not in told:
-            found = _the_faults_in(grounding, second.shown)
+            flags = grounding.flags_on(second.shown)
+            found = _as_faults(flags)
         else:
-            doubts = _as_the_page_says(grounding.doubts_on(second.shown), figures, off_the_page)
-            found = {}
+            flags, found = grounding.doubts_on(second.shown), {}
+        so_far = Answered(second.answer, _every_one_of(second.faults),
+                          doubts=_as_the_page_says(flags, figures, off_the_page))
         # Untold is what a check found that found nothing in the first answer:
         # a fault quotes the answer, so one it was told of in other words is
         # new text and the same fault.
         untold = _every_one_of({check: said for check, said in found.items()
                                 if check not in told})
         if not untold:
-            return _finished(llm, so_far, cause_asked=cause_asked, doubts=doubts)
+            return _finished(llm, so_far, cause_asked=cause_asked)
 
         logger.warning("postmortem answer rejected", extra={"faults": untold})
 
@@ -277,20 +287,26 @@ def answer_worth_writing(llm: LLMClient,
 
         return _stopped(so_far, unreachable, cause_asked=cause_asked)
 
-    return _finished(llm, (third.answer, _every_one_of(third.faults)), cause_asked=cause_asked,
-                     doubts=[] if third.faults else _as_the_page_says(
-                         grounding.doubts_on(third.shown), figures, off_the_page))
+    flags = [] if third.faults else grounding.doubts_on(third.shown)
+
+    return _finished(llm,
+                     Answered(third.answer, _every_one_of(third.faults),
+                              doubts=_as_the_page_says(flags, figures, off_the_page)),
+                     cause_asked=cause_asked)
 
 
-def _as_the_page_says(doubts: list[FlaggedClaim],
+def _as_the_page_says(doubts: list[FlaggedClaim] | None,
                       figures: dict[str, Figure],
-                      off_the_page: date | None) -> list[FlaggedClaim]:
+                      off_the_page: date | None) -> list[FlaggedClaim] | None:
     """Each doubt's quote with the figures it names written in, as the page
     says its sentence: the judge quotes the answer as it reads it, placeholders
     kept, and a reader of the review shown `{Gbac1.7}` cannot find the sentence
     on the page. A quote from the two sentences the summary carries is written
     as the summary says them, each instant dated against `off_the_page`, where
-    it needs one."""
+    it needs one. `None`, a judge that did not answer, stays `None`."""
+    if doubts is None:
+        return None
+
     in_the_summary = {CAUSE_IN_PLAIN_WORDS_FIELD, STILL_AT_RISK_FIELD}
 
     return [doubt.model_copy(update={"quote": (
@@ -300,20 +316,19 @@ def _as_the_page_says(doubts: list[FlaggedClaim],
             for doubt in doubts]
 
 
-def _stopped(so_far: tuple[SubmittedPostmortem, list[str]],
+def _stopped(so_far: Answered,
              stopped: ModelDidNotAnswer | RequestRejected | ModelUnavailable,
              *,
              cause_asked: bool) -> Answered:
-    """The answer read last, with its faults and why the asking stopped - in
-    the log in the failure's own words, and to the review as which of the
-    three it was.
+    """The answer read last, with its faults, what the judge flagged in it, and
+    why the asking stopped - in the log in the failure's own words, and to the
+    review as which of the three it was. What was flagged was sent back and never
+    corrected, so the review names it as it does any doubt on an answer kept.
 
     Its chain is not put in order: that is one more request to a model that
     has just not answered or could not be reached, or to an API that has just
     rejected one, and a chain left as written is what an order not given
     leaves anyway."""
-    answer, faults = so_far
-
     if isinstance(stopped, RequestRejected):
         logger.error("postmortem asking stopped", extra={"failure": str(stopped)})
         why = AskingStopped.REJECTED
@@ -324,7 +339,10 @@ def _stopped(so_far: tuple[SubmittedPostmortem, list[str]],
         logger.warning("postmortem asking stopped", extra={"failure": str(stopped)})
         why = AskingStopped.DID_NOT_ANSWER
 
-    return Answered(answer if cause_asked else _with_no_cause_named(answer), faults, why)
+    return so_far._replace(
+        answer=so_far.answer if cause_asked else _with_no_cause_named(so_far.answer),
+        stopped=why
+    )
 
 
 class _Reading(NamedTuple):
@@ -351,25 +369,20 @@ def _the_grounding(grounding_for: GroundingFor, judge: LLMClient, given: Given,
                          incident_id, logger=logger, logged_as="postmortem claim not grounded")
 
 
-def _the_faults_in(grounding: Flagging, shown: dict[str, str]) -> dict[str, list[str]]:
+def _as_faults(flags: list[FlaggedClaim] | None) -> dict[str, list[str]]:
     """The judge's flags on an answer, as faults filed under the grounding
-    check - or none."""
-    flags = grounding.flags_on(shown)
+    check - or none, where it raised none or did not answer."""
     return {_GROUNDING: faults_of(flags)} if flags else {}
 
 
-def _finished(llm: LLMClient,
-              reading: tuple[SubmittedPostmortem, list[str]],
-              *,
-              cause_asked: bool,
-              doubts: Sequence[FlaggedClaim] = ()) -> Answered:
+def _finished(llm: LLMClient, kept: Answered, *, cause_asked: bool) -> Answered:
     """The answer kept: its chain in order, and - where the model was not asked
     what the cause was - the cause fields as the document writes them, with
-    the judge's doubts on it."""
-    answer, faults = _with_its_chain_in_order(llm, reading)
+    what the judge said of it."""
+    answer, faults = _with_its_chain_in_order(llm, (kept.answer, kept.faults))
 
-    return Answered(answer if cause_asked else _with_no_cause_named(answer), faults,
-                    doubts=doubts)
+    return kept._replace(answer=answer if cause_asked else _with_no_cause_named(answer),
+                         faults=faults)
 
 
 def _with_no_cause_named(answer: SubmittedPostmortem) -> SubmittedPostmortem:

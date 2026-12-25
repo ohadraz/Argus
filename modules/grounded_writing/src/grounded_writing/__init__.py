@@ -47,7 +47,6 @@ from grounded_writing.figures_written import (
     written_in,
 )
 from grounded_writing.grounding import (
-    DID_NOT_ANSWER,
     Flagging,
     Grounding,
     GroundingFor,
@@ -61,7 +60,6 @@ __all__ = [
     "AROUND_A_WORD",
     "A_FIGURE_NAME",
     "A_NUMBER_LOGGED",
-    "DID_NOT_ANSWER",
     "Figure",
     "FigureKind",
     "Flagging",

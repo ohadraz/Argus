@@ -438,11 +438,12 @@ def test_the_judge_flags_nobody_paged_said_as_nobody_knowing_or_taking_part() ->
 
 
 @pytest.mark.unit
-def test_a_judge_that_cannot_be_had_judges_nothing_and_logs_what_failed(
+def test_a_judge_that_cannot_be_had_is_no_answer_and_logs_what_failed(
     caplog: pytest.LogCaptureFixture
 ) -> None:
     # The answer is the writer's; the judge only ever sends one back. A judge
-    # nobody could reach is no reason to lose the answer, or the walk. Said
+    # nobody could reach is no reason to lose the answer, or the walk - and is
+    # not one that read it and flagged nothing, so the caller is told which. Said
     # with the failure's own words, so the log says what failed. Which failures are a
     # judge not answering is `agent_runtime`'s, and its suite says each.
     caplog.set_level(logging.WARNING, logger=THE_JUDGE_S_LOGGER)
@@ -456,7 +457,7 @@ def test_a_judge_that_cannot_be_had_judges_nothing_and_logs_what_failed(
         ) \
         .then(
             all_of(
-                _flagged([]),
+                _flagged(None),
                 one_record_was_logged(caplog, THE_JUDGE_S_LOGGER, logging.WARNING,
                                       DID_NOT_ANSWER, values={"failure": SOME_MESSAGE})
             )
@@ -595,6 +596,23 @@ def test_a_grounding_hands_back_the_doubts_its_judge_raised_on_the_answer_kept()
 
 
 @pytest.mark.unit
+def test_a_grounding_whose_judge_did_not_answer_on_the_answer_kept_hands_back_no_answer() -> None:
+    # Not an empty list: nothing doubted is what a judge that read the answer
+    # says, and the review ticks on it.
+    Scenario() \
+        .given(
+            a_grounding := _a_grounding(
+                judge=_a_judge_failing_with(ModelUnavailable(SOME_MESSAGE)))
+        ) \
+        .when(
+            lambda: a_grounding.doubts_on(SOME_ANSWER)
+        ) \
+        .then(
+            _flagged(None)
+        )
+
+
+@pytest.mark.unit
 def test_the_judge_is_asked_the_record_first_in_a_block_of_its_own_marked_to_be_cached() -> None:
     # The record is the same on every read of a write-up and the answer is
     # not: in one block with the answer, the record was written to the cache at
@@ -621,7 +639,8 @@ def test_the_judge_is_asked_the_answer_and_what_is_not_judged_after_the_record_u
                                             not_holding=SOME_RECORD))
 
 
-def _flags_from(judge: LLMClient, answer: dict[str, str] = SOME_ANSWER) -> list[FlaggedClaim]:
+def _flags_from(judge: LLMClient,
+                answer: dict[str, str] = SOME_ANSWER) -> list[FlaggedClaim] | None:
     return flags_on(judge, record=SOME_RECORD, answer=answer, rows=SOME_ROWS, scope=SOME_SCOPE)
 
 
@@ -661,8 +680,8 @@ def _a_judge_whose_calls_are_kept() -> Mock:
     return judging
 
 
-def _asked_with_no_bound(judge: Mock) -> Assertion[list[FlaggedClaim]]:
-    def assertion(_: list[FlaggedClaim]) -> bool:
+def _asked_with_no_bound(judge: Mock) -> Assertion[list[FlaggedClaim] | None]:
+    def assertion(_: list[FlaggedClaim] | None) -> bool:
         bounds = [called.kwargs.get("within") for called in judge.converse.call_args_list]
 
         if bounds != [None]:
@@ -675,8 +694,8 @@ def _asked_with_no_bound(judge: Mock) -> Assertion[list[FlaggedClaim]]:
     return assertion
 
 
-def _flagged(expected: list[FlaggedClaim]) -> Assertion[list[FlaggedClaim]]:
-    def assertion(flags: list[FlaggedClaim]) -> bool:
+def _flagged(expected: list[FlaggedClaim] | None) -> Assertion[list[FlaggedClaim] | None]:
+    def assertion(flags: list[FlaggedClaim] | None) -> bool:
         if flags != expected:
             raise AssertionError(f"Expected the flags [{expected}], got [{flags}].")
 
@@ -685,9 +704,9 @@ def _flagged(expected: list[FlaggedClaim]) -> Assertion[list[FlaggedClaim]]:
     return assertion
 
 
-def _flagged_once_quoting(quote: str) -> Assertion[list[FlaggedClaim]]:
-    def assertion(flags: list[FlaggedClaim]) -> bool:
-        if [flag.quote for flag in flags] != [quote]:
+def _flagged_once_quoting(quote: str) -> Assertion[list[FlaggedClaim] | None]:
+    def assertion(flags: list[FlaggedClaim] | None) -> bool:
+        if [flag.quote for flag in flags or []] != [quote]:
             raise AssertionError(
                 f"Expected one flag kept, quoting [{quote}], got [{flags}].")
 
@@ -696,8 +715,9 @@ def _flagged_once_quoting(quote: str) -> Assertion[list[FlaggedClaim]]:
     return assertion
 
 
-def _asked_with(asked: Kept[Transcript], expected: list[str]) -> Assertion[list[FlaggedClaim]]:
-    def assertion(_: list[FlaggedClaim]) -> bool:
+def _asked_with(asked: Kept[Transcript],
+                expected: list[str]) -> Assertion[list[FlaggedClaim] | None]:
+    def assertion(_: list[FlaggedClaim] | None) -> bool:
         said = "\n".join(exchange.text for exchange in asked.taken[0]
                          if isinstance(exchange, Ask))
         missing = [text for text in expected if text not in said]
@@ -716,8 +736,8 @@ def _the_asks_of(asked: Kept[Transcript]) -> list[Ask]:
 
 
 def _the_first_ask_was_the_record_alone_marked_cached(
-        asked: Kept[Transcript]) -> Assertion[list[FlaggedClaim]]:
-    def assertion(_: list[FlaggedClaim]) -> bool:
+        asked: Kept[Transcript]) -> Assertion[list[FlaggedClaim] | None]:
+    def assertion(_: list[FlaggedClaim] | None) -> bool:
         asks = _the_asks_of(asked)
 
         if len(asks) != 2:
@@ -745,8 +765,8 @@ def _the_first_ask_was_the_record_alone_marked_cached(
 
 
 def _the_second_ask_held_unmarked(asked: Kept[Transcript], holding: list[str], *,
-                                  not_holding: str) -> Assertion[list[FlaggedClaim]]:
-    def assertion(_: list[FlaggedClaim]) -> bool:
+                                  not_holding: str) -> Assertion[list[FlaggedClaim] | None]:
+    def assertion(_: list[FlaggedClaim] | None) -> bool:
         asks = _the_asks_of(asked)
 
         if len(asks) != 2:
@@ -812,10 +832,10 @@ def _faults_saying(*expected: list[str]) -> Assertion[list[str]]:
 
 def _the_caller_s_log_said_in_order(
         caplog: pytest.LogCaptureFixture,
-        expected: list[dict[str, object]]) -> Assertion[list[FlaggedClaim]]:
+        expected: list[dict[str, object]]) -> Assertion[list[FlaggedClaim] | None]:
     """One WARNING record in the caller's log, in its words, for each of
     `expected`, in order, each carrying every value in it."""
-    def assertion(_: list[FlaggedClaim]) -> bool:
+    def assertion(_: list[FlaggedClaim] | None) -> bool:
         said = [record for record in caplog.records
                 if record.name == SOME_LOGGER and record.levelno == logging.WARNING
                 and record.getMessage() == SOME_LOG_MESSAGE]

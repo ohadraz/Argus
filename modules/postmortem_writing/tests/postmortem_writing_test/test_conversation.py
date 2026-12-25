@@ -145,6 +145,9 @@ SOME_UNGROUNDED_CLAIM = "the flag was switched by hand"
 A_ROOT_CAUSE_CLAIMING_IT = f"The cause was that {SOME_UNGROUNDED_CLAIM}."
 A_GROUNDED_ROOT_CAUSE = "The cause was the flag change the record holds."
 SOME_REASON_IT_IS_NOT = "no row says who switched it"
+# The judge's flag on that claim, in the root cause and against no row.
+A_FLAG_ON_THE_CLAIM = FlaggedClaim(quote=SOME_UNGROUNDED_CLAIM, rows=(),
+                                   why=SOME_REASON_IT_IS_NOT, fields=(ROOT_CAUSE_FIELD,))
 THE_CONVERSATION_S_LOGGER = "postmortem_writing.conversation"
 
 DONT_CARE_STEP = "dont care which step"
@@ -2543,6 +2546,158 @@ def test_an_answer_kept_on_its_first_reading_is_doubted_by_nobody() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("answers", "flags", "doubting"), [
+    pytest.param([an_answer(root_cause=A_GROUNDED_ROOT_CAUSE)], [None], [], id="the-first"),
+    pytest.param([an_answer_without(ROOT_CAUSE_FIELD),
+                  an_answer(root_cause=A_GROUNDED_ROOT_CAUSE)],
+                 [None], [], id="the-second-first-judged-there"),
+    pytest.param([an_answer(root_cause=A_ROOT_CAUSE_CLAIMING_IT),
+                  an_answer(root_cause=A_GROUNDED_ROOT_CAUSE)],
+                 [[A_FLAG_ON_THE_CLAIM]], None, id="the-second-after-flags"),
+    pytest.param([an_answer_without(ROOT_CAUSE_FIELD),
+                  an_answer(root_cause=A_ROOT_CAUSE_CLAIMING_IT),
+                  an_answer(root_cause=A_GROUNDED_ROOT_CAUSE)],
+                 [[A_FLAG_ON_THE_CLAIM]], None, id="the-third")
+])
+def test_an_answer_kept_whose_judge_did_not_answer_says_so_whichever_answer_it_is(
+        answers: list[dict[str, Any]],
+        flags: list[list[FlaggedClaim] | None],
+        doubting: list[FlaggedClaim] | None) -> None:
+    # Kept, since a silent judge is no reason to lose it, and handed on as
+    # unread rather than as read with nothing to doubt.
+    Scenario() \
+        .given(
+            a_model := a_model_answering_in_turn(*answers),
+            a_grounding := a_grounding_flagging(*flags, doubting=doubting)
+        ) \
+        .when(
+            lambda: answer_worth_writing(a_model, an_evidence_bundle(), a_measured_incident(),
+                                         grounding_for=a_grounding, **asked_as_usual())
+        ) \
+        .then(
+            all_of(
+                _answered_with(ROOT_CAUSE_FIELD, A_GROUNDED_ROOT_CAUSE),
+                _found_no_fault(),
+                _doubting_exactly(None)
+            )
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("answers", "flags"), [
+    pytest.param([an_answer_without(ROOT_CAUSE_FIELD), an_answer_without(ROOT_CAUSE_FIELD)],
+                 [], id="the-second"),
+    pytest.param([an_answer_without(ROOT_CAUSE_FIELD),
+                  an_answer(root_cause=A_ROOT_CAUSE_CLAIMING_IT),
+                  an_answer_without(ROOT_CAUSE_FIELD)],
+                 [[A_FLAG_ON_THE_CLAIM]], id="the-third")
+])
+def test_an_answer_kept_with_faults_says_nothing_of_a_judge_never_asked_of_it(
+        answers: list[dict[str, Any]], flags: list[list[FlaggedClaim] | None]) -> None:
+    # Its faults say what is wrong with it. That no judge read it is by design,
+    # and is not a judge that did not answer.
+    Scenario() \
+        .given(
+            a_model := a_model_answering_in_turn(*answers),
+            a_grounding := a_grounding_flagging(*flags, doubting=None)
+        ) \
+        .when(
+            lambda: answer_worth_writing(a_model, an_evidence_bundle(), a_measured_incident(),
+                                         grounding_for=a_grounding, **asked_as_usual())
+        ) \
+        .then(
+            all_of(
+                _kept_faults(at_least=1),
+                _doubting_exactly([]),
+                _not_asked_for_doubts(a_grounding)
+            )
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("failure", "stopped"), [
+    pytest.param(ModelRefused(SOME_REASON), AskingStopped.DID_NOT_ANSWER, id="refused"),
+    pytest.param(ModelUnavailable(SOME_REASON), AskingStopped.OUT_OF_REACH, id="out-of-reach"),
+    pytest.param(RequestRejected(SOME_REASON), AskingStopped.REJECTED, id="rejected")
+])
+@pytest.mark.parametrize("answers", [
+    pytest.param([an_answer(root_cause=A_ROOT_CAUSE_CLAIMING_IT)], id="the-second-ask"),
+    pytest.param([an_answer_without(ROOT_CAUSE_FIELD),
+                  an_answer(root_cause=A_ROOT_CAUSE_CLAIMING_IT)], id="the-third-ask")
+])
+def test_a_claim_flagged_in_the_answer_kept_when_the_asking_stopped_is_a_doubt_on_it(
+        answers: list[dict[str, Any]], failure: Exception, stopped: AskingStopped) -> None:
+    # The claim was sent back and the ask to correct it came to nothing, so it
+    # is still in the answer kept. The judge is not asked again: it has read
+    # this answer.
+    Scenario() \
+        .given(
+            a_model := _a_model_answering_then(*answers, failing_with=failure),
+            a_grounding := a_grounding_flagging([A_FLAG_ON_THE_CLAIM])
+        ) \
+        .when(
+            lambda: answer_worth_writing(a_model, an_evidence_bundle(), a_measured_incident(),
+                                         grounding_for=a_grounding,
+                                         **asked_as_usual(outage_ends_it=True))
+        ) \
+        .then(
+            all_of(
+                _answered_with(ROOT_CAUSE_FIELD, A_ROOT_CAUSE_CLAIMING_IT),
+                _the_faults_were([]),
+                _stopped_as(stopped),
+                _doubting_exactly([A_FLAG_ON_THE_CLAIM]),
+                _not_asked_for_doubts(a_grounding)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_claim_flagged_when_the_asking_stopped_is_quoted_with_its_figure_written_in() -> None:
+    # As a doubt on an answer read through is: the page says 1,297.31, which is
+    # what A1 is, and never "{A1}".
+    a_root_cause_naming_a_figure = "The widest was short by {A1}."
+
+    Scenario() \
+        .given(
+            a_model := _a_model_answering_then(
+                an_answer(root_cause=a_root_cause_naming_a_figure),
+                failing_with=ModelRefused(DONT_CARE_REASON)),
+            a_grounding := a_grounding_flagging([_a_flag_on(a_root_cause_naming_a_figure)])
+        ) \
+        .when(
+            lambda: answer_worth_writing(
+                a_model, an_evidence_bundle().model_copy(update={"alert_finding": SOME_FINDING}),
+                a_measured_incident(), grounding_for=a_grounding, **asked_as_usual())
+        ) \
+        .then(
+            _doubting_exactly([_a_flag_on("The widest was short by 1,297.31.")])
+        )
+
+
+@pytest.mark.unit
+def test_an_answer_with_faults_kept_when_the_asking_stopped_carries_no_doubt() -> None:
+    # The checks refused it, so no judge read it, and the judge's silence is
+    # not said of it either.
+    Scenario() \
+        .given(
+            a_model := _a_model_answering_then(an_answer_without(ROOT_CAUSE_FIELD),
+                                               failing_with=ModelRefused(DONT_CARE_REASON)),
+            a_grounding := a_grounding_flagging(doubting=None)
+        ) \
+        .when(
+            lambda: answer_worth_writing(a_model, an_evidence_bundle(), a_measured_incident(),
+                                         grounding_for=a_grounding, **asked_as_usual())
+        ) \
+        .then(
+            all_of(
+                _kept_faults(at_least=1),
+                _stopped_as(AskingStopped.DID_NOT_ANSWER),
+                _doubting_exactly([])
+            )
+        )
+
+
+@pytest.mark.unit
 def test_the_grounding_is_built_from_the_asks_and_rows_in_the_write_up_s_own_log() -> None:
     # Its record is what the writer was asked, its rows the labels the answer
     # could cite - the narration's and the evidence's alike - and its flags
@@ -2881,13 +3036,15 @@ def _not_asked_for_doubts(grounding: AGrounding) -> Assertion[Reading]:
     return assertion
 
 
-def _doubting_exactly(expected: list[FlaggedClaim]) -> Assertion[Reading]:
-    """That the answer kept carries exactly these doubts, apart from its faults."""
+def _doubting_exactly(expected: list[FlaggedClaim] | None) -> Assertion[Reading]:
+    """That the answer kept carries exactly these doubts, apart from its faults -
+    `None`, that its judge did not answer."""
     def assertion(reading: Reading) -> bool:
-        if list(reading.doubts) != expected:
+        doubts = None if reading.doubts is None else list(reading.doubts)
+
+        if doubts != expected:
             raise AssertionError(
-                f"Expected the answer kept to carry the doubts {expected}, got "
-                f"{reading.doubts}.")
+                f"Expected the answer kept to carry the doubts {expected}, got {doubts}.")
 
         return True
 

@@ -26,7 +26,7 @@ says on its face that it is partial.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Sized
+from collections.abc import Callable, Sequence, Sized
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import cast
@@ -554,6 +554,32 @@ def test_the_review_is_handed_what_the_judge_doubts_apart_from_the_faults() -> N
                 _reviewed_as_written(a_reviewer, []),
                 _reviewed_doubting(a_reviewer, [some_doubt, another_doubt])
             )
+        )
+
+
+@pytest.mark.unit
+def test_the_review_is_told_where_the_judge_did_not_answer() -> None:
+    # Handed on as it is, and never as an empty list, which the review reads as
+    # an answer read and nothing doubted.
+    a_reviewer = _reviewing_that_returns([])
+
+    Scenario() \
+        .given(
+            an_answer_nobody_judged := _asking_that_answers(a_submitted_answer(), doubts=None)
+        ) \
+        .when(
+            lambda: write_postmortem(an_evidence_bundle(),
+                                     some_sources(),
+                                     _dont_care_llm(),
+                                     measure=_measuring_that_returns(
+                                         a_measured_incident()),
+                                     ask=an_answer_nobody_judged,
+                                     disclose=_disclosing_that_returns([]),
+                                     review=a_reviewer,
+                                     **asked_as_usual())
+        ) \
+        .then(
+            _reviewed_doubting(a_reviewer, None)
         )
 
 
@@ -2165,10 +2191,10 @@ def _reports_the_readings(deploys: ChannelReading, flags: ChannelReading,
 def _asking_that_answers(answer: SubmittedPostmortem,
                          faults: list[str] | None = None,
                          stopped: AskingStopped | None = None,
-                         doubts: list[FlaggedClaim] | None = None) -> MagicMock:
+                         doubts: Sequence[FlaggedClaim] | None = ()) -> MagicMock:
     asking = create_autospec(answer_worth_writing)
     asking.return_value = Answered(answer, faults if faults is not None else [], stopped,
-                                   doubts if doubts is not None else [])
+                                   doubts)
 
     return cast(MagicMock, asking)
 
@@ -2284,10 +2310,11 @@ def _reviewed_as_written(reviewing: MagicMock,
 
 
 def _reviewed_doubting(reviewing: MagicMock,
-                       doubts: list[FlaggedClaim]) -> Assertion[PostmortemDocument]:
-    """The review was handed exactly these flags as the judge's doubts."""
+                       doubts: list[FlaggedClaim] | None) -> Assertion[PostmortemDocument]:
+    """The review was handed exactly these flags as the judge's doubts - `None`,
+    that the judge did not answer."""
     def assertion(dont_care_document: PostmortemDocument) -> bool:
-        told = list(reviewing.call_args.kwargs.get("doubts", ()))
+        told = reviewing.call_args.kwargs["doubts"]
 
         if told != doubts:
             raise AssertionError(

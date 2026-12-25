@@ -327,6 +327,12 @@ SOME_FLAGGED_CLAIM = FlaggedClaim(quote=SOME_UNSUPPORTED_SENTENCE, rows=(),
 SOME_REWRITTEN_EXPLANATION = (
     f"{SOME_SOUND_EXPLANATION.removesuffix('.')}, so the page that shows it should load again."
 )
+# What the pull request says of an explanation no judge read, and why none did -
+# words rather than sentences, for the reason the warning above pins words.
+WHAT_NOT_CHECKED_IS = "was not checked against what Code-Fix read"
+THE_JUDGE_DID_NOT_ANSWER = "did not answer"
+NO_TIME_WAS_LEFT = "no time left"
+PAST_THE_BUDGET = "past the fix's budget"
 # Explanations no flag could be kept in: nothing is left of them once a quote
 # is matched in them, so a judge asked of one is paid for nothing.
 AN_EMPTY_EXPLANATION = ""
@@ -5311,6 +5317,38 @@ def _the_proposal_explained(repository: _Repository, explanation: str) -> Assert
     return assertion
 
 
+def _the_pull_request_said_it_was_not_checked(repository: _Repository,
+                                              why: str) -> Assertion[Any]:
+    """That one line of the pull request says its explanation was not checked,
+    and why."""
+    def assertion(_: Any) -> bool:
+        body = repository.open_pull_request.call_args.kwargs["body"]
+        said = [line for line in body.splitlines() if WHAT_NOT_CHECKED_IS in line]
+
+        if len(said) != 1 or why not in said[0]:
+            raise AssertionError(
+                f"Expected one line of the pull request saying its explanation "
+                f"[{WHAT_NOT_CHECKED_IS}], and why: [{why}]. Got {said} in [{body!r}].")
+
+        return True
+
+    return assertion
+
+
+def _the_pull_request_said_nothing_of_the_check(repository: _Repository) -> Assertion[Any]:
+    def assertion(_: Any) -> bool:
+        body = repository.open_pull_request.call_args.kwargs["body"]
+
+        if WHAT_NOT_CHECKED_IS in body:
+            raise AssertionError(
+                f"Expected the pull request to say nothing of its explanation's check, "
+                f"got [{body!r}].")
+
+        return True
+
+    return assertion
+
+
 def _the_line_saying(use: CodeUse) -> str:
     """How one use of the changed code is said, to the model and on the pull
     request: where it is, the function it is in, and what it does."""
@@ -7237,9 +7275,134 @@ def test_a_submission_its_judge_ran_out_of_time_on_is_logged_as_a_warning(
         )
 
 
-def a_judge_finding(*finding: list[FlaggedClaim]) -> Any:
+@pytest.mark.unit
+@pytest.mark.parametrize(("a_judge_reading_nothing", "why"), [
+    pytest.param(lambda: a_judge_finding(None), THE_JUDGE_DID_NOT_ANSWER, id="did-not-answer"),
+    pytest.param(lambda: a_judge_out_of_time(), NO_TIME_WAS_LEFT, id="out-of-time")
+])
+def test_a_pull_request_whose_explanation_its_judge_never_read_says_so_and_why(
+        a_judge_reading_nothing: Callable[[], Any], why: str) -> None:
+    # It is opened all the same, and whoever approves it reads the explanation
+    # as one that was checked unless they are told it was not.
+    a_repo = a_repository()
+    a_model = a_model_that(submits_a_fix_touching(SOME_PATH, explanation=SOME_SOUND_EXPLANATION),
+                           answers_it_works_on_its_own())
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                conversations=a_model.conversations,
+                judge=a_judge_for(a_judge_reading_nothing()),
+                **a_repo.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(
+            all_of(
+                _the_proposal_explained(a_repo, SOME_SOUND_EXPLANATION),
+                _the_pull_request_said_it_was_not_checked(a_repo, why)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_pull_request_whose_rewrite_came_past_the_budget_says_nobody_checked_it() -> None:
+    # The first submission is sent back by the group check on the last call, so
+    # no judge read it, and its rewrite falls where none is asked: a claim found
+    # wrong there would have no call left to be corrected in.
+    one_call = 1
+    a_repo = a_repository(holding=[SOME_PATH, SOME_READER, SOME_CHECKER])
+    a_model = a_model_that(submits_a_fix_touching(SOME_PATH, explanation=SOME_GROUP),
+                           submits_a_fix_touching(SOME_PATH, explanation=SOME_SOUND_EXPLANATION),
+                           answers_it_works_on_its_own())
+    a_judge = a_judge_finding()
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                **a_configuration(max_tool_calls=one_call),
+                conversations=a_model.conversations,
+                judge=a_judge_for(a_judge),
+                **a_repo.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(
+            all_of(
+                _judged_only(a_judge, []),
+                _the_proposal_explained(a_repo, SOME_SOUND_EXPLANATION),
+                _the_pull_request_said_it_was_not_checked(a_repo, PAST_THE_BUDGET)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_pull_request_submitted_again_after_a_silent_judge_says_nobody_checked_it() -> None:
+    # The judge is asked once a walk, so the fix sent in the first one's place
+    # is not judged either, and the reason is still the first ask's.
+    a_repo = a_repository()
+    a_model = a_model_that(submits_a_fix_touching(SOME_PATH, explanation=SOME_SOUND_EXPLANATION),
+                           submits_a_fix_touching(SOME_PATH,
+                                                  explanation=SOME_REWRITTEN_EXPLANATION),
+                           answers_it_works_on_its_own())
+    a_judge = a_judge_finding(None)
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                conversations=a_model.conversations,
+                judge=a_judge_for(a_judge),
+                **a_repo.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(
+            all_of(
+                _judged_only(a_judge, [SOME_SOUND_EXPLANATION]),
+                _the_proposal_explained(a_repo, SOME_REWRITTEN_EXPLANATION),
+                _the_pull_request_said_it_was_not_checked(a_repo, THE_JUDGE_DID_NOT_ANSWER)
+            )
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("explanations", "findings"), [
+    pytest.param([SOME_SOUND_EXPLANATION], [[]], id="flagged-nothing"),
+    pytest.param([SOME_FLAGGED_EXPLANATION, SOME_REWRITTEN_EXPLANATION], [[SOME_FLAGGED_CLAIM]],
+                 id="rewritten-after-its-flags"),
+    pytest.param([AN_EMPTY_EXPLANATION], [], id="nothing-to-read"),
+    pytest.param([AN_EXPLANATION_OF_QUOTE_MARKS_AND_A_DASH_ALONE], [], id="no-words-to-read")
+])
+def test_a_pull_request_says_nothing_of_the_check_where_the_judge_answered_or_had_no_words_to_read(
+        explanations: list[str], findings: list[list[FlaggedClaim]]) -> None:
+    # A rewrite is not read again, by design: the judge answered in this walk.
+    # And an explanation with no words has none left unchecked.
+    a_repo = a_repository()
+    a_model = a_model_that(*(submits_a_fix_touching(SOME_PATH, explanation=explanation)
+                             for explanation in explanations),
+                           answers_it_works_on_its_own())
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                conversations=a_model.conversations,
+                judge=a_judge_for(a_judge_finding(*findings)),
+                **a_repo.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(
+            _the_pull_request_said_nothing_of_the_check(a_repo)
+        )
+
+
+def a_judge_finding(*finding: list[FlaggedClaim] | None) -> Any:
     """A judge of a submission's explanation, finding these claims unsupported
-    in each explanation it is handed, in turn.
+    in each explanation it is handed, in turn - `None`, not answering.
 
     Runs out past them with an error saying so, as `_Model` does: an
     explanation judged more times than a test scripted is a loop that judged

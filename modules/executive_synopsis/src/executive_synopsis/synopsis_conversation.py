@@ -100,7 +100,8 @@ def the_overview(llm: LLMClient,
     sent back once, like any fault. The last attempt is not judged: a flag on
     it would withhold nothing - the overview the checks passed is sent - and
     the synopsis has no review for a doubt to be read on, so a read of it
-    would change nothing anyone reads.
+    would change nothing anyone reads. A judge that did not answer sends
+    nothing back either, and is said in its own log alone, for the same reason.
 
     `grounding_for` is how the judge is called on: a seam, so this module's suite
     holds what the judge is handed and when, and leaves the grounding to its own.
@@ -113,7 +114,7 @@ def the_overview(llm: LLMClient,
         first, faults = _reading_of(submitted, figures, said)
         if not faults:
             faults = faults_of(grounding.flags_on(
-                {OVERVIEW_FIELD: _overview_from(submitted) or ""}))
+                {OVERVIEW_FIELD: _overview_from(submitted) or ""}) or [])
         if not faults:
             return Overview(text=first)
 

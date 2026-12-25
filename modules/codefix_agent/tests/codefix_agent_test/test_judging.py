@@ -478,11 +478,12 @@ def test_a_flag_citing_a_row_the_record_does_not_label_is_kept() -> None:
 
 
 @pytest.mark.unit
-def test_a_judge_that_did_not_answer_flags_nothing_and_logs_what_failed(
+def test_a_judge_that_did_not_answer_is_no_answer_and_logs_what_failed(
     caplog: pytest.LogCaptureFixture
 ) -> None:
     # The fix is Code-Fix's either way: a judge nobody could reach is no reason
-    # to hold back a pull request.
+    # to hold back a pull request. It is not one that read the explanation and
+    # flagged nothing either, and the pull request says which.
     caplog.set_level(logging.WARNING, logger=THE_JUDGE_S_LOGGER)
 
     Scenario() \
@@ -497,7 +498,7 @@ def test_a_judge_that_did_not_answer_flags_nothing_and_logs_what_failed(
         ) \
         .then(
             all_of(
-                the_answer_was([]),
+                the_answer_was(None),
                 one_record_was_logged(caplog, THE_JUDGE_S_LOGGER, logging.WARNING,
                                       DID_NOT_ANSWER, values={"failure": SOME_MESSAGE})
             )
