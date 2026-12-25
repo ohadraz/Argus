@@ -87,7 +87,7 @@ def _nothing_outside(_files: dict[str, str],
                      /,
                      *,
                      service: str) -> CodeOutsideThePatch:
-    return CodeOutsideThePatch(uses=[], defined={})
+    return CodeOutsideThePatch(uses=[], defined={}, gone={})
 
 
 def _a_judge_flagging_nothing(incident_id: str, recorder: Recorder) -> Callable[..., list[Any]]:

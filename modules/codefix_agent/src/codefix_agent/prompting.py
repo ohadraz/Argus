@@ -188,11 +188,8 @@ def _the_source_in(content: str) -> str:
     file's text that were never the file's; a tag anywhere else is the file's
     own, and stays.
 
-    Shared by the two readers below rather than done in one of them, because
-    they have to agree: the entry is dropped or kept by what the content *is*,
-    and the content is written out by the same reading. A strip in one place
-    only would judge an entry by its wrapping and then write the unwrapped
-    thing, or the reverse.
+    Done as the file is read off the submission, so that whatever judges the
+    content and whatever writes it out have the same text.
     """
     without = content.rstrip()
     if without.endswith(_A_CLOSING_CONTENT_TAG):
@@ -210,52 +207,61 @@ def _unfenced(content: str) -> str:
     return "\n".join(lines[1:-1]) + "\n"
 
 
-def _is_only_a_placeholder(content: str) -> bool:
-    """Whether this is the model eliding a file rather than writing one.
+def the_paths_whose_content_is_a_placeholder(files: Iterable[ProposedFile]) -> list[str]:
+    """Which of these files stand in for a file rather than being one.
 
     A real answer, and the most expensive kind to accept: `PLACEHOLDER`, eleven
     characters, offered as the whole new contents of an 11KB module beside an
     explanation that named the fault correctly. Written out it replaces the
-    module with one word, and nothing else here would have stopped it - the
-    content is a string, it is not empty, and a bare name is valid Python, so
-    parsing proves nothing.
+    module with one word, and parsing proves nothing: a bare name is valid
+    Python. Dropped from the patch instead, the rest was proposed without it - a
+    test and no fix, with nothing saying so. So it is said, and the submission
+    sent back.
 
     What gives it away is that a module somebody wrote always *does* something:
-    an import, a definition, an assignment. A file that is nothing but bare
-    expressions is an elision - `PLACEHOLDER`, `TODO`, `...` - and a docstring
-    is the one exception, which is why a string constant is allowed to stand
-    alone. That is the whole line between the two, and it is the reason this
+    an import, a definition, an assignment. A module that is nothing but bare
+    expressions is an elision - `PLACEHOLDER`, `TODO`, `...` - and a docstring is
+    the one exception, because a package's own file is often that and nothing
+    else. That is the whole line between the two, and it is the reason this
     tests for what a module has rather than for how short it is: a length is a
     number somebody would have to defend.
 
-    Anything that will not parse is not judged here. A file that is not Python is
-    a different failure and this has no business deciding it - but it is a failure
-    somebody has to decide, which for a while nobody did: `(see above)` parses as
-    nothing, so it was neither an elision nor source and was written out as a
-    module. `the_paths_whose_content_is_not_source` is where that is judged now,
-    and a reader of this function should expect to find it there rather than
-    conclude the case is unhandled.
+    In a file that is not Python only a lone word is one. A list of
+    requirements reads as bare expressions too, and is a file somebody wrote.
+
+    A file of comments, a docstring where a module was, and nothing at all are
+    not judged here: each is a file somebody could mean, and what gives it away is
+    the file it replaces (`CodeOutsideThePatch.gone`). Nor is content that does
+    not parse, which is `the_paths_whose_content_is_not_source`'s.
     """
+    return [proposed.path for proposed in files if _stands_in_for_a_file(proposed)]
+
+
+def _stands_in_for_a_file(proposed: ProposedFile) -> bool:
     try:
-        parsed = ast.parse(content)
+        statements = ast.parse(proposed.content).body
     except (SyntaxError, ValueError):
         return False
 
-    if not parsed.body:
-        return False
+    if not proposed.path.endswith(_A_PYTHON_SUFFIX):
+        return (len(statements) == 1 and isinstance(statements[0], ast.Expr)
+                and isinstance(statements[0].value, ast.Name))
 
-    return all(
-        isinstance(statement, ast.Expr)
-        and not isinstance(statement.value, ast.Constant)
-        for statement in parsed.body
-    )
+    return (all(isinstance(statement, ast.Expr) for statement in statements)
+            and not all(_is_a_string(statement) for statement in statements))
+
+
+def _is_a_string(statement: ast.stmt) -> bool:
+    """Whether a statement is a string standing alone, as a docstring does."""
+    return (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant)
+            and isinstance(statement.value.value, str))
 
 
 def the_paths_whose_content_is_not_source(files: Iterable[ProposedFile]) -> list[str]:
     """Which of these files carry something that is not Python at all.
 
-    The failure `_is_only_a_placeholder` names and declines: a module elided as a
-    bare expression is that function's business, and one elided as prose - `(see
+    The failure `the_paths_whose_content_is_a_placeholder` leaves: a module elided as
+    a bare expression is that function's business, and one elided as prose - `(see
     above)`, pointing at a patch the model wrote into its explanation - parses as
     nothing and so was judged by nobody. It reached a branch, and the fix grader
     found a shop that would not import.
@@ -447,7 +453,8 @@ class SubmittedFix(BaseModel):
         readable content is the dangerous one: written out it would put an empty
         file over the module it was fixing, which is a patch that deletes the
         thing it was sent to repair. A path that is missing has nowhere to go at
-        all.
+        all. What the text says is not asked here: a file sent as `PLACEHOLDER`
+        is kept, so that the loop can say which file it was and send it back.
 
         Dropped rather than refused, one entry at a time, so a model that got
         three files right and one wrong proposes the three.
@@ -468,7 +475,6 @@ class SubmittedFix(BaseModel):
             if isinstance(entry, dict)
             and isinstance(entry.get(PATH_FIELD), str)
             and isinstance(entry.get(CONTENT_FIELD), str)
-            and not _is_only_a_placeholder(_the_source_in(entry[CONTENT_FIELD]))
         ]
 
 

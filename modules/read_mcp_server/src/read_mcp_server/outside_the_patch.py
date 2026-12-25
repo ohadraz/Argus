@@ -19,13 +19,18 @@ mattered. A changed function in a test file writes none either, for the same
 reason: its keywords build fixtures. Python only: a file the tree cannot parse
 says nothing it could be wrong about, so it is passed over rather than guessed
 at.
+
+What a replaced file no longer holds is read off the same two trees, the other
+way round. Code-Fix sends whole files, and a file sent with its code left out is
+valid Python that deletes what it leaves out, be it a whole function or a
+function's body: nothing in the patch shows it, and the file it replaces does.
 """
 
 from __future__ import annotations
 
 import ast
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from typing import Final, NamedTuple
 
 from fix_contract import CodeOutsideThePatch, CodeUse
@@ -50,6 +55,13 @@ _BUILDS_A_COPY: Final = frozenset({"replace", "_replace"})
 _A_FUNCTION: Final = (ast.FunctionDef, ast.AsyncFunctionDef)
 _A_DEFINITION: Final = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 
+# A package's own file, whose imports are what the package offers.
+_A_PACKAGE_S_FILE: Final = "__init__.py"
+# What the name of a test starts with, for pytest and unittest alike.
+_A_TEST_STARTS_WITH: Final = "test"
+# How a function still named, whose body is what was left out, is said.
+_ITS_BODY: Final = "{name} (its body)"
+
 Parents = dict[ast.AST, ast.AST]
 
 
@@ -67,9 +79,11 @@ def code_outside_the_patch(source: Mapping[str, str],
                            patch: Mapping[str, str],
                            suite_naming: SuiteNaming) -> CodeOutsideThePatch:
     """Every use, in the files `patch` does not touch, of what it changes in
-    the files of `source` it replaces - and every function and class those
-    untouched files define, with each file defining it. `suite_naming` says which
-    of the patch's files are tests, whose keywords write no field."""
+    the files of `source` it replaces - every function and class those
+    untouched files define, with each file defining it, and what each replaced
+    file no longer holds. `suite_naming` says which of the patch's files are
+    tests, whose keywords write no field and whose tests are counted rather than
+    named."""
     outside = {path: (text, tree) for path, text in sorted(source.items())
                if path not in patch and (tree := _parsed(path, text)) is not None}
     classes = {node.name
@@ -88,7 +102,160 @@ def code_outside_the_patch(source: Mapping[str, str],
             defined.setdefault(name, []).append(path)
 
     return CodeOutsideThePatch(uses=sorted(uses, key=lambda use: (use.path, use.line)),
-                               defined=defined)
+                               defined=defined,
+                               gone=_what_is_gone(source, patch, suite_naming))
+
+
+def _what_is_gone(source: Mapping[str, str],
+                  patch: Mapping[str, str],
+                  suite_naming: SuiteNaming) -> dict[str, list[str]]:
+    """What each file `patch` replaces no longer holds, by path: the names it no
+    longer defines, then the functions left with no body, each in the order the
+    file defined them - no entry for a file that lost nothing."""
+    gone: dict[str, list[str]] = {}
+
+    for path, text in patch.items():
+        before, after = _parsed(path, source.get(path, "")), _parsed(path, text)
+
+        if before is None or after is None:
+            continue
+
+        lost = (_the_tests_lost(before, after) if suite_naming.is_a_test_file(path)
+                else _the_names_lost(before, after, path))
+        lost += [_ITS_BODY.format(name=name) for name in _the_functions_emptied(before, after)]
+        if lost:
+            gone[path] = lost
+
+    return gone
+
+
+def _the_names_lost(before: ast.Module, after: ast.Module, path: str) -> list[str]:
+    """What `before` defines whose name `after` does not bind at all - a class
+    alone where the whole of it is gone, without its methods.
+
+    Bound in any way counts as still there: a function that moved to another
+    module and is imported back is one its callers still find. An import is not
+    itself something a module defines, except in a package's own file, which is
+    read for what it imports."""
+    bound = set(_names_bound_in(after.body, imports=True, attributes=True))
+    defined = dict.fromkeys(_names_bound_in(
+        before.body, imports=path.rsplit("/", 1)[-1] == _A_PACKAGE_S_FILE, attributes=False
+    ))
+    lost = [name for name in defined if name not in bound]
+
+    return [name for name in lost if name.rpartition(".")[0] not in lost]
+
+
+def _the_tests_lost(before: ast.Module, after: ast.Module) -> list[str]:
+    """The tests `before` holds and `after` does not, where `after` holds fewer -
+    none where it holds as many: a renamed test is not a lost one."""
+    had, has = _tests_in(before), _tests_in(after)
+
+    return [name for name in had if name not in has] if len(has) < len(had) else []
+
+
+def _the_functions_emptied(before: ast.Module, after: ast.Module) -> list[str]:
+    """Each function and method that did something in `before` and in `after` is
+    its name alone. Whatever the count of tests, in a test file: a test with no
+    body passes. One that was a stub already lost nothing."""
+    did, does = _which_functions_do_something(before), _which_functions_do_something(after)
+
+    return [name for name, something in did.items() if something and does.get(name) is False]
+
+
+def _which_functions_do_something(tree: ast.Module) -> dict[str, bool]:
+    """Each function a module defines, a method as `Class.method`, and whether
+    any definition of it has a body. Any, since one name may have several: each
+    overload's is a stub, and a property's setter has the getter's name."""
+    doing: dict[str, bool] = {}
+
+    for name, function in _functions_in(tree.body):
+        doing[name] = doing.get(name, False) or _does_something(function)
+
+    return doing
+
+
+def _functions_in(statements: Sequence[ast.stmt],
+                  within: str = "") -> Iterator[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef]]:
+    """Each function `statements` define, with its name, under an `if` or a `try`
+    included. What a function defines inside itself is its body."""
+    for statement in statements:
+        if isinstance(statement, _A_FUNCTION):
+            yield f"{within}{statement.name}", statement
+        elif isinstance(statement, ast.ClassDef):
+            yield from _functions_in(statement.body, f"{within}{statement.name}.")
+        else:
+            yield from _functions_in(_statements_inside(statement), within)
+
+
+def _does_something(function: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    """Whether a function's body holds anything but a docstring, `...` or `pass`."""
+    return not all(isinstance(statement, ast.Pass)
+                   or (isinstance(statement, ast.Expr)
+                       and isinstance(statement.value, ast.Constant))
+                   for statement in function.body)
+
+
+def _tests_in(tree: ast.Module) -> list[str]:
+    """Each test a file holds, a class's as `Class.test`."""
+    return [name for name in dict.fromkeys(
+        _names_bound_in(tree.body, imports=False, attributes=False)
+    ) if name.rpartition(".")[2].startswith(_A_TEST_STARTS_WITH)]
+
+
+def _names_bound_in(statements: Sequence[ast.stmt],
+                    *,
+                    imports: bool,
+                    attributes: bool,
+                    within: str = "") -> Iterator[str]:
+    """Each name `statements` bind: a function, a class and what its body binds
+    as `Class.name`, and a top-level name assigned. With `imports`, what an
+    import binds too, and with `attributes`, what a class's body assigns.
+
+    A name bound under an `if` or a `try` is bound: which branch runs is not
+    something the text says."""
+    for statement in statements:
+        if isinstance(statement, _A_DEFINITION):
+            yield f"{within}{statement.name}"
+
+            if isinstance(statement, ast.ClassDef):
+                yield from _names_bound_in(statement.body, imports=imports,
+                                           attributes=attributes,
+                                           within=f"{within}{statement.name}.")
+        elif isinstance(statement, ast.Import | ast.ImportFrom):
+            if imports:
+                yield from (f"{within}{alias.asname or alias.name.split('.')[0]}"
+                            for alias in statement.names)
+        elif isinstance(statement, ast.Assign | ast.AnnAssign | ast.TypeAlias):
+            if attributes or not within:
+                yield from (f"{within}{name}" for name in _names_assigned_by(statement))
+        else:
+            yield from _names_bound_in(_statements_inside(statement), imports=imports,
+                                       attributes=attributes, within=within)
+
+
+def _names_assigned_by(statement: ast.Assign | ast.AnnAssign | ast.TypeAlias) -> list[str]:
+    """Each plain name an assignment gives a value or a type, unpacked ones
+    included."""
+    targets = (statement.targets if isinstance(statement, ast.Assign)
+               else [statement.name if isinstance(statement, ast.TypeAlias) else statement.target])
+
+    return [node.id for target in targets for node in ast.walk(target)
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)]
+
+
+def _statements_inside(statement: ast.stmt) -> list[ast.stmt]:
+    """The statements a compound statement holds, every branch of it - none for
+    a simple one."""
+    inside: list[ast.stmt] = []
+
+    for child in ast.iter_child_nodes(statement):
+        if isinstance(child, ast.stmt):
+            inside.append(child)
+        elif isinstance(child, ast.ExceptHandler | ast.match_case):
+            inside.extend(child.body)
+
+    return inside
 
 
 def _what_it_changes(source: Mapping[str, str],

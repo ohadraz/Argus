@@ -106,18 +106,31 @@ class CodeUse(BaseModel):
 
 
 class CodeOutsideThePatch(BaseModel):
-    """What the code a patch does not change does with what it changes, and
-    every name that code defines.
+    """What the code a patch does not change does with what it changes, every
+    name that code defines, and what the files the patch replaces no longer
+    hold.
 
     The facts a model gets wrong when it speaks of code it did not change - a
     reader that checks a stored figure counted among the ones that trust it -
     so the tree says them instead. `defined` maps each function and class
     defined outside the patch's files to every file defining it: how a
     sentence about code outside the patch is recognised.
+
+    `gone` maps each file the patch replaces to what it defined and no longer
+    does: its functions, classes and top-level names, and a class's methods as
+    `Class.method`. A patch is whole files, so one sent with part of its code
+    left out reads as one that removes that part, and only the file it replaces
+    says so. A test file is held to how many tests it has, since a test renamed
+    is not a test lost: its tests are here only where it has fewer, the ones no
+    longer there. After them, in any file, each function that did something and
+    is now a name over nothing, as `name (its body)` - an entry of its own, so
+    a function first left out whole and then sent hollow is two losses. A file
+    that lost nothing is not here, nor is one that is not Python.
     """
 
     uses: list[CodeUse]
     defined: dict[str, list[str]]
+    gone: dict[str, list[str]]
 
 
 class ProposedFix(BaseModel):

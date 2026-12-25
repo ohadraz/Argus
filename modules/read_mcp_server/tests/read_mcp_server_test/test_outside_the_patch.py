@@ -8,6 +8,9 @@ changes is a fact the tree holds, so the tree says it: the fields the patch's
 changed functions now write, every read of them outside the patch, every call of
 a function whose definition the patch changes - and every name defined outside
 the patch's files, which is how a sentence about code outside it is recognised.
+
+And what a replaced file no longer defines, since a whole file sent with part of
+its code left out is one that deletes it.
 """
 
 from __future__ import annotations
@@ -71,7 +74,8 @@ def test_every_read_outside_the_patch_of_a_field_it_now_writes_says_what_its_lin
                     CodeUse(name="month", path=SUMMARY, line=2, function="average",
                             does="divides with it: account.month // count")
                 ],
-                defined=DONT_CARE_DEFINED
+                defined=DONT_CARE_DEFINED,
+                gone={}
             ))
         )
 
@@ -102,7 +106,8 @@ def test_a_field_the_patch_now_sets_by_assignment_is_one_it_writes() -> None:
                     CodeUse(name="month", path=SUMMARY, line=2, function="average",
                             does="divides with it: account.month // count")
                 ],
-                defined=DONT_CARE_DEFINED
+                defined=DONT_CARE_DEFINED,
+                gone={}
             ))
         )
 
@@ -128,7 +133,7 @@ def test_a_field_the_patch_writes_as_it_did_before_is_not_one_it_changes() -> No
             )
         ) \
         .then(
-            the_answer_was(CodeOutsideThePatch(uses=[], defined=DONT_CARE_DEFINED))
+            the_answer_was(CodeOutsideThePatch(uses=[], defined=DONT_CARE_DEFINED, gone={}))
         )
 
 
@@ -161,7 +166,8 @@ def test_a_field_written_through_a_local_is_written_as_the_locals_value() -> Non
                     CodeUse(name="month", path=RECONCILIATION, line=2, function="reconcile",
                             does="compares it with bought(account)")
                 ],
-                defined=DONT_CARE_DEFINED
+                defined=DONT_CARE_DEFINED,
+                gone={}
             ))
         )
 
@@ -190,7 +196,7 @@ def test_a_function_the_patch_adds_changes_nothing_the_code_outside_it_uses() ->
             )
         ) \
         .then(
-            the_answer_was(CodeOutsideThePatch(uses=[], defined=DONT_CARE_DEFINED))
+            the_answer_was(CodeOutsideThePatch(uses=[], defined=DONT_CARE_DEFINED, gone={}))
         )
 
 
@@ -222,7 +228,8 @@ def test_every_call_outside_the_patch_of_a_function_whose_definition_it_changes_
                             does="calls it: figure = average(account, 3)")
                 ],
                 defined={"record": [LEDGER], "reconcile": [RECONCILIATION],
-                         "render": [PAGE]}
+                         "render": [PAGE]},
+                gone={}
             ))
         )
 
@@ -367,7 +374,8 @@ def test_a_changed_function_writes_what_the_functions_of_its_file_it_calls_write
                     CodeUse(name="month", path=SUMMARY, line=2, function="average",
                             does="divides with it: account.month // count")
                 ],
-                defined=DONT_CARE_DEFINED
+                defined=DONT_CARE_DEFINED,
+                gone={}
             ))
         )
 
@@ -401,7 +409,8 @@ def test_a_changed_function_writes_what_a_chain_of_functions_of_its_file_writes(
                     CodeUse(name="month", path=SUMMARY, line=2, function="average",
                             does="divides with it: account.month // count")
                 ],
-                defined=DONT_CARE_DEFINED
+                defined=DONT_CARE_DEFINED,
+                gone={}
             ))
         )
 
@@ -432,7 +441,7 @@ def test_a_field_a_function_wrote_through_another_before_is_written_as_it_was() 
                                            PYTEST_S_NAMING)
         ) \
         .then(
-            the_answer_was(CodeOutsideThePatch(uses=[], defined=DONT_CARE_DEFINED))
+            the_answer_was(CodeOutsideThePatch(uses=[], defined=DONT_CARE_DEFINED, gone={}))
         )
 
 
@@ -454,7 +463,7 @@ def test_a_keyword_passed_to_a_call_that_builds_nothing_is_no_field() -> None:
         ) \
         .then(
             the_answer_was(CodeOutsideThePatch(
-                uses=[], defined={**DONT_CARE_DEFINED, "first": [some_reader]}
+                uses=[], defined={**DONT_CARE_DEFINED, "first": [some_reader]}, gone={}
             ))
         )
 
@@ -481,7 +490,8 @@ def test_a_keyword_passed_to_a_class_the_source_defines_is_a_field() -> None:
                     CodeUse(name="month", path=SUMMARY, line=2, function="average",
                             does="divides with it: account.month // count")
                 ],
-                defined={**DONT_CARE_DEFINED, "Account": [some_accounts]}
+                defined={**DONT_CARE_DEFINED, "Account": [some_accounts]},
+                gone={}
             ))
         )
 
@@ -509,7 +519,8 @@ def test_a_method_of_a_changed_functions_name_is_not_that_function() -> None:
             the_answer_was(CodeOutsideThePatch(
                 uses=[],
                 defined={"record": [LEDGER], "reconcile": [RECONCILIATION],
-                         "render": [PAGE]}
+                         "render": [PAGE]},
+                gone={}
             ))
         )
 
@@ -541,7 +552,8 @@ def test_a_changed_function_called_through_its_module_is_called() -> None:
                 uses=[CodeUse(name="average", path=PAGE, line=5, function="render",
                               does="calls it: return summary.average(account, 3)")],
                 defined={"record": [LEDGER], "reconcile": [RECONCILIATION],
-                         "render": [PAGE]}
+                         "render": [PAGE]},
+                gone={}
             ))
         )
 
@@ -576,7 +588,8 @@ def test_a_changed_method_called_through_an_object_is_called() -> None:
                 uses=[CodeUse(name="average", path=PAGE, line=2, function="render",
                               does="calls it: return summary.average(account)")],
                 defined={"record": [LEDGER], "reconcile": [RECONCILIATION],
-                         "render": [PAGE]}
+                         "render": [PAGE]},
+                gone={}
             ))
         )
 
@@ -613,7 +626,8 @@ def test_what_a_line_does_with_a_field_is_said_by_the_kind_of_expression_it_sits
             the_answer_was(CodeOutsideThePatch(
                 uses=[CodeUse(name="month", path=some_reader, line=2, function="reader",
                               does=does)],
-                defined={"reader": [some_reader]}
+                defined={"reader": [some_reader]},
+                gone={}
             ))
         )
 
@@ -650,7 +664,8 @@ def test_a_field_set_against_a_one_line_function_of_its_file_says_what_that_retu
             the_answer_was(CodeOutsideThePatch(
                 uses=[CodeUse(name="month", path=some_reader, line=6, function="reader",
                               does=does, set_against_a_call=True)],
-                defined={"bought": [some_reader], "reader": [some_reader]}
+                defined={"bought": [some_reader], "reader": [some_reader]},
+                gone={}
             ))
         )
 
@@ -683,7 +698,8 @@ def test_what_a_function_returns_is_quoted_as_its_source_spells_it_on_one_line()
                               does="compares it with bought(account), where bought(account) "
                                    "returns sum(purchase.price for purchase in "
                                    "account.purchases)", set_against_a_call=True)],
-                defined={"bought": [some_reader], "reader": [some_reader]}
+                defined={"bought": [some_reader], "reader": [some_reader]},
+                gone={}
             ))
         )
 
@@ -713,7 +729,8 @@ def test_a_field_divided_by_a_one_line_function_of_its_file_is_not_set_against_i
                 uses=[CodeUse(name="month", path=some_reader, line=6, function="reader",
                               does="divides with it: account.month // bought(account), where "
                                    "bought(account) returns len(account.purchases)")],
-                defined={"bought": [some_reader], "reader": [some_reader]}
+                defined={"bought": [some_reader], "reader": [some_reader]},
+                gone={}
             ))
         )
 
@@ -741,7 +758,8 @@ def test_a_field_set_against_a_function_of_more_than_a_return_says_only_the_call
             the_answer_was(CodeOutsideThePatch(
                 uses=[CodeUse(name="month", path=some_reader, line=7, function="reader",
                               does="compares it with bought(account)")],
-                defined={"bought": [some_reader], "reader": [some_reader]}
+                defined={"bought": [some_reader], "reader": [some_reader]},
+                gone={}
             ))
         )
 
@@ -762,7 +780,8 @@ def test_a_read_outside_any_function_has_no_function_to_name() -> None:
             the_answer_was(CodeOutsideThePatch(
                 uses=[CodeUse(name="month", path=some_module, line=1, function=None,
                               does="reads it: FIGURE = ACCOUNT.month")],
-                defined={}
+                defined={},
+                gone={}
             ))
         )
 
@@ -787,7 +806,8 @@ def test_every_name_defined_outside_the_patch_is_listed_with_every_file_defining
                 uses=[],
                 defined={"Summary": [some_admin_summary],
                          "average": [some_admin_summary, SUMMARY],
-                         "reconcile": [RECONCILIATION]}
+                         "reconcile": [RECONCILIATION]},
+                gone={}
             ))
         )
 
@@ -809,7 +829,8 @@ def test_a_file_that_does_not_parse_is_passed_over() -> None:
                     CodeUse(name="month", path=SUMMARY, line=2, function="average",
                             does="divides with it: account.month // count")
                 ],
-                defined=DONT_CARE_DEFINED
+                defined=DONT_CARE_DEFINED,
+                gone={}
             ))
         )
 
@@ -824,6 +845,248 @@ def test_a_patch_to_files_that_are_not_python_changes_nothing_the_tree_can_follo
         .then(
             the_answer_was(CodeOutsideThePatch(
                 uses=[],
-                defined={"record": [LEDGER], **DONT_CARE_DEFINED}
+                defined={"record": [LEDGER], **DONT_CARE_DEFINED},
+                gone={}
             ))
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("left_out", "gone"), [
+    ("def refund(account, price):\n    return account\n", ["refund"]),
+    ("class LedgerClosed(Exception):\n    pass\n", ["LedgerClosed"]),
+    ("class Entry:\n    def price(self):\n        return 0\n\n"
+     "    def day(self):\n        return 1\n", ["Entry"]),
+    ("ROUNDING: int = 2\n", ["ROUNDING"]),
+    ("OPENS, CLOSES = 9, 17\n", ["OPENS", "CLOSES"]),
+    ("type Cents = int\n", ["Cents"]),
+    ("try:\n    from fast import total\nexcept ImportError:\n    def total(account):\n"
+     "        return 0\n", ["total"])
+], ids=["function", "class", "class-with-methods", "constant", "unpacked", "type-alias",
+        "defined-under-a-try"])
+def test_what_a_replaced_file_no_longer_defines_is_named(left_out: str, gone: list[str]) -> None:
+    # A patch is whole files. One sent with part of its code left out is valid
+    # Python that deletes that part, and the file it replaces is all that says so.
+    Scenario() \
+        .when(
+            lambda: code_outside_the_patch(
+                {LEDGER: f"{LEDGER_WRITING_THE_TOTAL}\n\n{left_out}"},
+                {LEDGER: LEDGER_WRITING_THE_MONTH_TOO},
+                PYTEST_S_NAMING
+            ).gone
+        ) \
+        .then(the_answer_was({LEDGER: gone}))
+
+
+@pytest.mark.unit
+def test_a_method_a_replaced_file_no_longer_defines_is_named_with_its_class() -> None:
+    the_whole_class = (
+        "class Ledger:\n"
+        "    def record(self, price):\n"
+        "        return price\n\n"
+        "    def refund(self, price):\n"
+        "        return -price\n"
+    )
+    the_class_without_its_refund = (
+        "class Ledger:\n"
+        "    def record(self, price):\n"
+        "        return price + 0\n\n"
+        "    # ... the rest of the class is unchanged ...\n"
+    )
+
+    Scenario() \
+        .when(
+            lambda: code_outside_the_patch({LEDGER: the_whole_class},
+                                           {LEDGER: the_class_without_its_refund},
+                                           PYTEST_S_NAMING).gone
+        ) \
+        .then(the_answer_was({LEDGER: ["Ledger.refund"]}))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("elided", [
+    "# ... rest of the file is unchanged ...\n",
+    '"""Unchanged."""\n',
+    ""
+], ids=["a-comment", "a-docstring", "nothing"])
+def test_a_replaced_file_sent_as_no_code_at_all_has_lost_all_it_defined(elided: str) -> None:
+    Scenario() \
+        .when(
+            lambda: code_outside_the_patch(THE_SHOP, {LEDGER: elided}, PYTEST_S_NAMING).gone
+        ) \
+        .then(the_answer_was({LEDGER: ["record"]}))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("still_there", [
+    "from shop.summary import record\n",
+    "from shop.summary import record_a_sale as record\n",
+    "record = print\n"
+], ids=["imported-back", "imported-under-its-name", "assigned"])
+def test_a_name_a_replaced_file_still_binds_is_not_gone(still_there: str) -> None:
+    # What matters to a caller is that the name is there: a function moved to
+    # another module and imported back is one its callers still find.
+    Scenario() \
+        .when(
+            lambda: code_outside_the_patch(THE_SHOP, {LEDGER: still_there}, PYTEST_S_NAMING).gone
+        ) \
+        .then(the_answer_was({}))
+
+
+@pytest.mark.unit
+def test_an_import_a_module_no_longer_needs_is_not_something_it_defined() -> None:
+    Scenario() \
+        .when(
+            lambda: code_outside_the_patch(
+                {LEDGER: f"from dataclasses import replace\n\n{LEDGER_WRITING_THE_TOTAL}"},
+                {LEDGER: LEDGER_WRITING_THE_TOTAL},
+                PYTEST_S_NAMING
+            ).gone
+        ) \
+        .then(the_answer_was({}))
+
+
+@pytest.mark.unit
+def test_what_a_package_no_longer_imports_is_gone_from_it() -> None:
+    # A package's own file is read for what it imports, so leaving an import out
+    # breaks whoever imports it from there as leaving out a function does.
+    a_package = "src/shop/__init__.py"
+
+    Scenario() \
+        .when(
+            lambda: code_outside_the_patch(
+                {a_package: "from shop.ledger import record\nfrom shop.summary import average\n"},
+                {a_package: "from shop.ledger import record\n"},
+                PYTEST_S_NAMING
+            ).gone
+        ) \
+        .then(the_answer_was({a_package: ["average"]}))
+
+
+@pytest.mark.unit
+def test_a_test_file_with_as_many_tests_has_lost_none_whatever_they_are_called() -> None:
+    # A renamed test is not a lost one, and a fix renames the test of the
+    # behaviour it changes. Its helpers are its own business too.
+    a_test_file = "tests/shop/test_ledger.py"
+
+    Scenario() \
+        .when(
+            lambda: code_outside_the_patch(
+                {a_test_file: "def an_account():\n    ...\n\n\n"
+                              "def test_a_sale_fails_on_an_empty_month():\n    ...\n"},
+                {a_test_file: "def test_a_sale_is_recorded_in_an_empty_month():\n    ...\n"},
+                PYTEST_S_NAMING
+            ).gone
+        ) \
+        .then(the_answer_was({}))
+
+
+@pytest.mark.unit
+def test_a_test_file_with_fewer_tests_has_lost_the_ones_no_longer_there() -> None:
+    a_test_file = "tests/shop/test_ledger.py"
+
+    Scenario() \
+        .when(
+            lambda: code_outside_the_patch(
+                {a_test_file: "def test_a_sale_is_recorded():\n    ...\n\n\n"
+                              "class TestRefunds:\n"
+                              "    def test_a_refund_is_recorded(self):\n        ...\n\n\n"
+                              "def test_a_sale_keeps_its_day():\n    ...\n"},
+                {a_test_file: "def test_a_sale_is_recorded():\n    ...\n\n\n"
+                              "# ... the other tests are unchanged ...\n\n\n"
+                              "def test_a_sale_in_an_empty_month():\n    ...\n"},
+                PYTEST_S_NAMING
+            ).gone
+        ) \
+        .then(the_answer_was({
+            a_test_file: ["TestRefunds.test_a_refund_is_recorded", "test_a_sale_keeps_its_day"]
+        }))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("hollow", [
+    "...", "pass", '"""Unchanged."""', '"""Unchanged."""\n        ...'
+], ids=["an-ellipsis", "pass", "a-docstring", "a-docstring-and-an-ellipsis"])
+def test_a_function_sent_as_its_name_alone_has_lost_its_body(hollow: str) -> None:
+    # Its name is still there for whoever calls it, and what it did is not: valid
+    # Python that names all the file did, and answers every call with nothing.
+    the_whole_file = (
+        "def record(price):\n"
+        "    if price:\n"
+        "        return price\n\n\n"
+        "class Ledger:\n"
+        "    def refund(self, price):\n"
+        "        return -price\n"
+    )
+    the_file_with_no_bodies = (
+        "def record(price):\n"
+        f"        {hollow}\n\n\n"
+        "class Ledger:\n"
+        "    def refund(self, price):\n"
+        f"        {hollow}\n"
+    )
+
+    Scenario() \
+        .when(
+            lambda: code_outside_the_patch({LEDGER: the_whole_file},
+                                           {LEDGER: the_file_with_no_bodies},
+                                           PYTEST_S_NAMING).gone
+        ) \
+        .then(the_answer_was({LEDGER: ["record (its body)", "Ledger.refund (its body)"]}))
+
+
+@pytest.mark.unit
+def test_a_test_sent_as_its_name_alone_has_lost_its_body_whatever_the_count() -> None:
+    # A test with no body passes, so an emptied one is worse than one left out -
+    # and the file holds as many tests as it did.
+    a_test_file = "tests/shop/test_ledger.py"
+    a_test_with_a_body = "def test_a_sale_is_recorded():\n    assert record(3) == 3\n"
+
+    Scenario() \
+        .when(
+            lambda: code_outside_the_patch(
+                {a_test_file: f"{a_test_with_a_body}\n\n"
+                              "def test_a_refund_is_recorded():\n    assert refund(3) == -3\n"},
+                {a_test_file: f"{a_test_with_a_body}\n\n"
+                              "def test_a_refund_is_recorded():\n    ...\n"},
+                PYTEST_S_NAMING
+            ).gone
+        ) \
+        .then(the_answer_was({a_test_file: ["test_a_refund_is_recorded (its body)"]}))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("the_same_before_and_after", [
+    "class Source(Protocol):\n    def read(self) -> str: ...\n",
+    "@overload\ndef total(of: int) -> int: ...\n@overload\ndef total(of: str) -> str: ...\n"
+    "def total(of):\n    return of\n"
+], ids=["a-port", "overloads"])
+def test_a_function_that_was_a_stub_already_has_lost_nothing(
+        the_same_before_and_after: str) -> None:
+    # What a stub does is somewhere else, and a file defining one is whole.
+    Scenario() \
+        .when(
+            lambda: code_outside_the_patch(
+                {LEDGER: f"{the_same_before_and_after}\n\n{LEDGER_WRITING_THE_TOTAL}"},
+                {LEDGER: f"{the_same_before_and_after}\n\n{LEDGER_WRITING_THE_MONTH_TOO}"},
+                PYTEST_S_NAMING
+            ).gone
+        ) \
+        .then(the_answer_was({}))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("path", "before", "after"), [
+    ("src/shop/refunds.py", None, "def refund(account):\n    ...\n"),
+    ("deploy/scrape.yaml", "port: metrics\npath: /metrics\n", "port: metrics\n"),
+    (LEDGER, "def (account:\n", LEDGER_WRITING_THE_TOTAL)
+], ids=["a-new-file", "not-python", "replacing-what-does-not-parse"])
+def test_a_file_there_is_nothing_to_compare_with_has_lost_nothing(
+        path: str, before: str | None, after: str) -> None:
+    source = {path: before} if before is not None else {}
+
+    Scenario() \
+        .when(
+            lambda: code_outside_the_patch(source, {path: after}, PYTEST_S_NAMING).gone
+        ) \
+        .then(the_answer_was({}))

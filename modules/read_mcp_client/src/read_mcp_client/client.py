@@ -476,12 +476,13 @@ class ReadTier:
                                    service: str) -> CodeOutsideThePatch:
         """Reads how `service`'s own code at `ref` uses what a patch -
         `files`, each path's whole new content - changes, line by line with what
-        each line does, and every function and class defined outside the patch's
-        files.
+        each line does, every function and class defined outside the patch's
+        files, and what each file the patch replaces no longer defines.
 
         For Code-Fix rather than for its model: what each line outside a patch does
         with what the patch changes is the syntax tree's to say, so a submission
-        speaking of several of those pieces at once is sent back with these rows.
+        speaking of several of those pieces at once is sent back with these rows -
+        and one whose files leave out what they defined, with the names.
 
         Raises rather than answering that nothing uses what changed when the source
         could not be read - the silent answer says the patch touches nothing anybody

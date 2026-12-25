@@ -220,7 +220,8 @@ def test_the_code_outside_a_patch_is_read_off_the_services_own_source_at_the_ref
     some_answer = CodeOutsideThePatch(
         uses=[CodeUse(name="month", path="src/io_shop/spend_summary.py", line=1,
                       function="average", does="returns it")],
-        defined={"average": ["src/io_shop/spend_summary.py"]}
+        defined={"average": ["src/io_shop/spend_summary.py"]},
+        gone={}
     )
     code = a_code_host_whose_source_is({
         **some_service_source, "src/target_app/scenarios.py": "def stage(): ...\n"
@@ -244,6 +245,64 @@ def test_the_code_outside_a_patch_is_read_off_the_services_own_source_at_the_ref
                 _the_source_was_read_at(code, SOME_REPOSITORY, some_ref),
                 _the_analysis_was_given(analyse, some_service_source, some_patch, some_naming)
             )
+        )
+
+
+@pytest.mark.unit
+def test_a_file_a_patch_replaces_is_read_wherever_it_is_in_the_repository() -> None:
+    # No path is withheld from a patch, so a file outside the service's own
+    # directories can be sent with its code left out like any other - and only
+    # the file it replaces says so. The ones it does not replace stay unread.
+    a_script = "scripts/rebuild_totals.py"
+    some_source = "def rebuild(account): ...\n"
+    some_patch = {a_script: "# unchanged\n"}
+    some_naming = SuiteNaming(("check_*.py",))
+    code = a_code_host_whose_source_is({
+        a_script: some_source, "src/target_app/scenarios.py": "def stage(): ...\n"
+    })
+    analyse = create_autospec(
+        code_outside_the_patch,
+        return_value=CodeOutsideThePatch(uses=[], defined={}, gone={a_script: ["rebuild"]})
+    )
+
+    Scenario() \
+        .when(
+            lambda: read_code_outside_the_patch(
+                some_patch,
+                DONT_CARE_REF,
+                a_repository(SOME_REPOSITORY, source_paths=("src/io_shop",),
+                             suite_naming=some_naming),
+                code=code,
+                analyse=analyse
+            )
+        ) \
+        .then(_the_analysis_was_given(analyse, {a_script: some_source}, some_patch, some_naming))
+
+
+@pytest.mark.unit
+def test_what_the_service_does_with_a_file_replaced_outside_its_directories_is_said() -> None:
+    # The service's code can call what a file outside its own directories defines,
+    # and a sentence about those callers is as easy to get wrong.
+    a_tool = "tools/pricing.py"
+    a_page = "src/io_shop/page.py"
+    code = a_code_host_whose_source_is({
+        a_tool: "def scale(price):\n    return price\n",
+        a_page: "from tools.pricing import scale\n\n\n"
+                "def shown(price):\n    return scale(price)\n"
+    })
+
+    Scenario() \
+        .when(
+            lambda: read_code_outside_the_patch(
+                {a_tool: "def scale(price):\n    return price * 2\n"},
+                DONT_CARE_REF,
+                a_repository(source_paths=("src/io_shop",)),
+                code=code
+            ).uses
+        ) \
+        .then(
+            the_answer_was([CodeUse(name="scale", path=a_page, line=5, function="shown",
+                                    does="calls it: return scale(price)")])
         )
 
 

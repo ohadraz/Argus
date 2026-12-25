@@ -103,6 +103,7 @@ from codefix_agent.prompting import (
     SubmittedFix,
     brings_a_test,
     changes_only_configuration,
+    the_paths_whose_content_is_a_placeholder,
     the_paths_whose_content_is_not_source,
 )
 from codefix_agent.receipts import (
@@ -661,6 +662,12 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
     runs out of budget - with how the code outside that patch uses what it
     changes.
 
+    A submission whose files leave out code the files they replace hold - a
+    definition, or a function's body - is sent back first of all, saying what,
+    since a file sent with part of its code left out reads as one that removes
+    it. Sent again without the same code, the removal was meant and the
+    submission goes on.
+
     A submission whose explanation speaks of several pieces of code outside
     its patch at once is sent back before it is asked anything, with what those
     pieces do as the code says it. Every slip of that kind was a sentence about
@@ -802,6 +809,12 @@ class _Writing:
         self._reads: list[Read] = []
         self._handed: list[ThreadMessage] = []
         self._phase: _Phase = _StillWriting()
+        # Everything the model has been told its files leave out, by the file it
+        # is gone from: told once, what is still gone was meant to go.
+        self._told_gone: set[tuple[str, str]] = set()
+        # Whether a call past the bounds has been given for a submission sent
+        # back for what its files leave out.
+        self._room_for_what_is_gone_given = False
         # Whether a submission has been sent back for its explanation, by the
         # group check or the judge - after which the group check reads no other.
         self._explanation_sent_back = False
@@ -878,23 +891,46 @@ class _Writing:
         results: list[ToolResult]
         # The calls that read the repository - the only results ever withheld.
         reads: set[str] = set()
+        files = submitted.files if submitted is not None else []
+        not_source = the_paths_whose_content_is_not_source(files)
+        placeholders = the_paths_whose_content_is_a_placeholder(files)
 
-        if submitted is not None and submitted.files and not (
-            the_paths_whose_content_is_not_source(submitted.files)
-        ) and (brings_a_test(submitted.files, self._suite_naming) or changes_only_configuration(
-            proposed.path for proposed in submitted.files
-        )):
+        if submitted is not None and files and not not_source and not placeholders and (
+            brings_a_test(files, self._suite_naming)
+            or changes_only_configuration(proposed.path for proposed in files)
+        ):
             outside = _the_code_outside(submitted, self._read_at, self._code_outside,
                                         self._list_files, service=self._service)
+            untold = self._not_told_of(outside.read.gone) if outside is not None else {}
             group = (the_group_outside(submitted.explanation or "", submitted.patch(),
                                        outside.listing, outside.read.defined)
-                     if outside is not None and not self._explanation_sent_back else None)
-            # Judged only where the group check let it through, and before the
-            # stretch is reckoned, so the room either is given in counts the
+                     if outside is not None and not untold and not self._explanation_sent_back
+                     else None)
+            # Judged only where the checks before it let it through, and before
+            # the stretch is reckoned, so the room either is given in counts the
             # time the judge took.
-            flagged = self._the_claims_flagged(submitted) if group is None else []
+            flagged = self._the_claims_flagged(submitted) if not untold and group is None else []
 
-            if outside is not None and group is not None:
+            if untold:
+                # Sent back ahead of every check on the words, and before the
+                # one judging a walk has is spent on a patch that may be half a
+                # file. By name rather than once: the same names gone again are
+                # meant to be, and another file left out is another mistake -
+                # told alone, or a removal already meant is asked about twice.
+                # The room for a rewrite past the bounds is given once all the
+                # same, so a model leaving out something new each time runs out,
+                # and what it left out is never opened.
+                logger.warning("patch leaves out what its files define",
+                               extra={"paths": sorted(untold)})
+                self._told_gone |= {(path, name) for path, names in untold.items()
+                                    for name in names}
+                self._phase = _SentBack()
+                self._one_call_past_the_bounds = (bool(self._spend.bounds_reached())
+                                                  and not self._answer_room_given
+                                                  and not self._room_for_what_is_gone_given)
+                self._room_for_what_is_gone_given |= self._one_call_past_the_bounds
+                results = _sent_back(turn, _that_leaves_code_out(turn, untold))
+            elif outside is not None and group is not None:
                 # Sent back before it is asked anything, with what the code
                 # outside the patch does said by the code itself - once, as an
                 # empty patch is, before it is believed: a rewrite that still
@@ -932,9 +968,7 @@ class _Writing:
             # be opened.
             return Ended(((answered if answered.answer else self._phase.fix),
                           self._phase.outside))
-        elif submitted is not None and submitted.files and (
-            not_source := the_paths_whose_content_is_not_source(submitted.files)
-        ):
+        elif not_source:
             # A patch that cannot be read as the language it is written in,
             # which is a submission to recover from rather than one to
             # propose. Sent back for the reason an empty one is: the model has
@@ -942,7 +976,14 @@ class _Writing:
             logger.warning("patch is not source", extra={"paths": not_source})
             self._phase = _SentBack()
             results = _sent_back(turn, _that_is_not_source(turn, not_source))
-        elif submitted is not None and submitted.files:
+        elif placeholders:
+            # A file that parses and stands in for the one it names. Dropped, the
+            # rest of the patch was proposed without the file the fix is in, so
+            # it is sent back every time, as one that is not source is.
+            logger.warning("patch holds a placeholder", extra={"paths": placeholders})
+            self._phase = _SentBack()
+            results = _sent_back(turn, _that_is_a_placeholder(turn, placeholders))
+        elif files:
             # A patch to code that brings no test, which proves nothing however
             # sound it is. Sent back every time, as one that is not source is: a
             # model that keeps sending it runs out, and no pull request is
@@ -1024,6 +1065,14 @@ class _Writing:
 
         return told_next(sent, nothing_asked=(THE_QUESTION_A_SUBMISSION_IS_ASKED if question_open
                                               else _A_TURN_THAT_ASKED_FOR_NOTHING))
+
+    def _not_told_of(self, gone: Mapping[str, Sequence[str]]) -> dict[str, list[str]]:
+        """What of `gone` the model has not been told of yet, by file - no entry
+        for a file it has been told all of."""
+        untold = {path: [name for name in names if (path, name) not in self._told_gone]
+                  for path, names in gone.items()}
+
+        return {path: names for path, names in untold.items() if names}
 
     def _the_claims_flagged(self, submitted: SubmittedFix) -> list[FlaggedClaim]:
         """The claims the judge flags in `submitted`'s explanation - or none,
@@ -1203,6 +1252,51 @@ def _that_is_not_source(turn: Turn, paths: list[str]) -> ToolResult:
             f"with something nothing can read. Submit again with that file's "
             f"whole new text as the value of its content, and nothing referring "
             f"to text written anywhere else."
+        ),
+        failed=True
+    )
+
+
+def _that_is_a_placeholder(turn: Turn, paths: list[str]) -> ToolResult:
+    """The submission sent back because a file's content stands in for the file.
+
+    A failure naming the paths, as one that is not source is, and for its
+    reasons.
+    """
+    submitting = the_call(turn, SUBMIT_TOOL_NAME)
+
+    return ToolResult(
+        call_id=submitting.id if submitting is not None else "",
+        content=(
+            f"The content submitted for {', '.join(paths)} is a placeholder and not "
+            f"the file - written out, it would replace the whole file with it. "
+            f"Submit again with that file's whole new text as the value of its "
+            f"content, beside every other file the fix touches."
+        ),
+        failed=True
+    )
+
+
+def _that_leaves_code_out(turn: Turn, gone: Mapping[str, Sequence[str]]) -> ToolResult:
+    """The submission sent back with what its files leave out, file by file:
+    `gone`, what it was not told of before.
+
+    A failure rather than a remark, as a patch that is not source is: something
+    to recover from. Both readings are named, and what to do under each: told
+    only that code is missing, a model that meant to remove it would put it
+    back.
+    """
+    submitting = the_call(turn, SUBMIT_TOOL_NAME)
+    rows = "\n".join(f"  {path}: {', '.join(names)}" for path, names in gone.items())
+
+    return ToolResult(
+        call_id=submitting.id if submitting is not None else "",
+        content=(
+            "That submission was not opened. Each file you send replaces the whole "
+            f"file, and yours leave out code these files hold now:\n{rows}\n\n"
+            "If you left it out by mistake, submit again with the whole content of "
+            "every file the fix touches. If you meant to remove it, submit the same "
+            "files again."
         ),
         failed=True
     )

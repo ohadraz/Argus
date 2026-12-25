@@ -194,6 +194,18 @@ A_PLACEHOLDER_WHERE_SOURCE_BELONGS = "(see above)"
 WHAT_IS_NOT_SOURCE = "not source"
 WHAT_NO_TEST_IS = "brought no test"
 
+# What stood where a module's content belongs and is valid Python, which is why
+# parsing it proves nothing - and what a submission holding one is told, in words
+# rather than the sentence, for the reason the warning above pins words.
+A_BARE_WORD = "PLACEHOLDER"
+WHAT_A_PLACEHOLDER_IS = "is a placeholder"
+
+# What a submission whose files leave out code the files they replace hold is told,
+# and names a file might have lost.
+WHAT_LEAVING_CODE_OUT_IS = "leave out code"
+SOME_NAME_LEFT_OUT = "render_spend_summary"
+ANOTHER_NAME_LEFT_OUT = "average_spend_per_item"
+
 # What the files the evidence names are listed under, and what one the
 # repository does not hold is said to be.
 FILES_NAMED_IN_THE_EVIDENCE = "Files named in the evidence:"
@@ -284,11 +296,13 @@ SOME_SOUND_FILES = [{PATH_FIELD: SOME_PATH, CONTENT_FIELD: SOME_FIXED_SOURCE},
                     {PATH_FIELD: SOME_TEST_PATH, CONTENT_FIELD: SOME_TEST_SOURCE}]
 
 # Every submission its files send back before it is asked anything, by its files
-# and its explanation: one whose content is not source, one bringing no test, and
-# one with no files.
+# and its explanation: one whose content is not source, one that is a placeholder,
+# one bringing no test, and one with no files.
 SUBMISSIONS_THEIR_FILES_SEND_BACK = [
     pytest.param([{PATH_FIELD: SOME_PATH, CONTENT_FIELD: A_PLACEHOLDER_WHERE_SOURCE_BELONGS}],
                  DONT_CARE_EXPLANATION, id="not-source"),
+    pytest.param([{PATH_FIELD: SOME_PATH, CONTENT_FIELD: A_BARE_WORD}, *SOME_SOUND_FILES[1:]],
+                 DONT_CARE_EXPLANATION, id="a-placeholder"),
     pytest.param(SOME_SOUND_FILES[:1], DONT_CARE_EXPLANATION, id="no-test"),
     pytest.param([], DONT_CARE_EXPLANATION, id="no-files")
 ]
@@ -3291,6 +3305,224 @@ def test_a_patch_changing_configuration_and_code_still_brings_a_test() -> None:
 
 
 @pytest.mark.unit
+def test_a_placeholder_is_sent_back_rather_than_left_out_of_the_patch() -> None:
+    # Dropped in silence, the rest of the patch was proposed without it: a test,
+    # and no fix beside it. The model has decided what to write and is one turn
+    # from writing it, as where the content is not source at all.
+    repository = a_repository()
+    model = a_model_that(
+        submits_a_fix_whose_content_is(A_BARE_WORD),
+        submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own()
+    )
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                conversations=model.conversations,
+                **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(
+            all_of(
+                _a_result_said(model, f"{SOME_PATH} {WHAT_A_PLACEHOLDER_IS}"),
+                _the_patch_written_was(repository, {SOME_PATH: SOME_FIXED_SOURCE,
+                                                    SOME_TEST_PATH: SOME_TEST_SOURCE})
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_submission_leaving_out_what_its_file_defines_is_sent_back_with_the_names() -> None:
+    # A file sent as one function and a comment for the rest is valid Python,
+    # brings its test, and deletes everything it left out. Only the file it
+    # replaces says so, and it is said before the judge is asked: a walk has one
+    # judging, and this explanation may be of half a file.
+    repository = a_repository()
+    repository.code_outside.side_effect = [_a_patch_leaving_out(SOME_NAME_LEFT_OUT),
+                                           _a_patch_leaving_out()]
+    model = a_model_that(
+        submits_a_fix_touching(SOME_PATH, explanation=SOME_FLAGGED_EXPLANATION),
+        submits_a_fix_touching(SOME_PATH, explanation=SOME_SOUND_EXPLANATION),
+        answers_it_works_on_its_own()
+    )
+    a_judge = a_judge_finding([])
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                conversations=model.conversations,
+                judge=a_judge_for(a_judge),
+                **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(
+            all_of(
+                _a_result_said(model, WHAT_LEAVING_CODE_OUT_IS),
+                _a_result_said(model, f"{SOME_PATH}: {SOME_NAME_LEFT_OUT}"),
+                _the_conversation_said(model, THE_QUESTION_A_SUBMISSION_IS_ASKED, times=1),
+                _judged_only(a_judge, [SOME_SOUND_EXPLANATION]),
+                _the_patch_written_was(repository, {SOME_PATH: SOME_FIXED_SOURCE,
+                                                    SOME_TEST_PATH: SOME_TEST_SOURCE})
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_removal_that_was_meant_is_proposed_the_second_time() -> None:
+    # A fix may take a function away, and nothing in the patch says which of the
+    # two it was. So it is asked once, by sending it back, and believed.
+    repository = a_repository(whose_code_outside_is=_a_patch_leaving_out(SOME_NAME_LEFT_OUT))
+    model = a_model_that(
+        submits_a_fix_touching(SOME_PATH), submits_a_fix_touching(SOME_PATH),
+        answers_it_works_on_its_own()
+    )
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                conversations=model.conversations,
+                **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(
+            all_of(
+                _the_conversation_said(model, WHAT_LEAVING_CODE_OUT_IS, times=1),
+                _the_patch_written_was(repository, {SOME_PATH: SOME_FIXED_SOURCE,
+                                                    SOME_TEST_PATH: SOME_TEST_SOURCE})
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_submission_leaving_out_something_else_is_sent_back_again() -> None:
+    # What is believed is the removal the model was asked about. Other code left
+    # out beside it is another mistake, and nobody was asked of it - said alone,
+    # since the removal still there was meant and is not asked about twice.
+    repository = a_repository()
+    repository.code_outside.side_effect = [
+        _a_patch_leaving_out(SOME_NAME_LEFT_OUT),
+        _a_patch_leaving_out(SOME_NAME_LEFT_OUT, ANOTHER_NAME_LEFT_OUT),
+        _a_patch_leaving_out(SOME_NAME_LEFT_OUT)
+    ]
+    model = a_model_that(
+        submits_a_fix_touching(SOME_PATH), submits_a_fix_touching(SOME_PATH),
+        submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own()
+    )
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                conversations=model.conversations,
+                **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(
+            all_of(
+                _the_conversation_said(model, f"{SOME_PATH}: {SOME_NAME_LEFT_OUT}\n", times=1),
+                _the_conversation_said(model, f"{SOME_PATH}: {ANOTHER_NAME_LEFT_OUT}\n", times=1),
+                _the_conversation_said(model, THE_QUESTION_A_SUBMISSION_IS_ASKED, times=1),
+                _a_pull_request_was_opened(repository)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_submission_sent_back_for_its_files_may_still_be_sent_back_for_its_words() -> None:
+    # One check spends nothing of another's: the first says nothing of the
+    # explanation, so the rewrite's is read as a first one's is.
+    repository = a_repository(holding=[SOME_PATH, SOME_READER, SOME_CHECKER])
+    repository.code_outside.side_effect = [_a_patch_leaving_out(SOME_NAME_LEFT_OUT),
+                                           _a_patch_leaving_out(), _a_patch_leaving_out()]
+    model = a_model_that(
+        submits_a_fix_touching(SOME_PATH, explanation=SOME_GROUP),
+        submits_a_fix_touching(SOME_PATH, explanation=SOME_GROUP),
+        submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own()
+    )
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                conversations=model.conversations,
+                **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(
+            all_of(
+                _the_conversation_said(model, WHAT_LEAVING_CODE_OUT_IS, times=1),
+                _the_conversation_said(model, SPOKEN_OF_TOGETHER, times=1),
+                _a_pull_request_was_opened(repository)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_submission_leaving_code_out_on_the_last_call_is_still_rewritten_and_asked() -> None:
+    # The rewrite is part of the submission, as it is for the checks on its words.
+    one_call = 1
+    repository = a_repository()
+    repository.code_outside.side_effect = [_a_patch_leaving_out(SOME_NAME_LEFT_OUT),
+                                           _a_patch_leaving_out()]
+    model = a_model_that(
+        submits_a_fix_touching(SOME_PATH), submits_a_fix_touching(SOME_PATH),
+        answers_it_works_on_its_own()
+    )
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                **a_configuration(max_tool_calls=one_call),
+                conversations=model.conversations,
+                **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(_a_pull_request_was_opened(repository))
+
+
+@pytest.mark.unit
+def test_a_model_leaving_something_new_out_past_its_last_call_opens_nothing() -> None:
+    # The room for a rewrite is given once. Given each time, a model that never
+    # sends the whole file is never stopped; and what it left out is not opened
+    # on its running out.
+    one_call = 1
+    repository = a_repository()
+    repository.code_outside.side_effect = [_a_patch_leaving_out(SOME_NAME_LEFT_OUT),
+                                           _a_patch_leaving_out(ANOTHER_NAME_LEFT_OUT)]
+    model = a_model_that(submits_a_fix_touching(SOME_PATH), submits_a_fix_touching(SOME_PATH))
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: _a_code_fix(
+                    **a_configuration(max_tool_calls=one_call),
+                    conversations=model.conversations,
+                    **repository.ports()
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+                )
+            )
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(FixNotAnswered),
+                the_error_mentioned(WHAT_A_WALK_ENDING_ON_A_SENT_BACK_SAYS),
+                _no_branch_was_written(repository)
+            )
+        )
+
+
+@pytest.mark.unit
 def test_a_submission_speaking_of_code_outside_its_patch_as_a_group_is_sent_back() -> None:
     # What every slip of this kind was: each reader said right on its own, then
     # one sentence about all of them that counted among them the one checking
@@ -3299,7 +3531,7 @@ def test_a_submission_speaking_of_code_outside_its_patch_as_a_group_is_sent_back
     # and only the one written without the group is asked.
     repository = a_repository(
         holding=[SOME_PATH, SOME_READER, SOME_CHECKER],
-        whose_code_outside_is=CodeOutsideThePatch(uses=[SOME_USE], defined={})
+        whose_code_outside_is=CodeOutsideThePatch(uses=[SOME_USE], defined={}, gone={})
     )
     model = a_model_that(
         submits_a_fix_touching(SOME_PATH, explanation=SOME_GROUP),
@@ -3716,7 +3948,7 @@ def test_the_fix_proposed_carries_what_the_code_outside_its_patch_does_with_it()
     # The rows go where the explanation goes: beside it in the pull request, and
     # into the write-up, which slipped the same way from a survey of readers.
     repository = a_repository(
-        whose_code_outside_is=CodeOutsideThePatch(uses=[SOME_USE], defined={})
+        whose_code_outside_is=CodeOutsideThePatch(uses=[SOME_USE], defined={}, gone={})
     )
     model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
 
@@ -3743,7 +3975,7 @@ def test_the_uses_outside_the_patch_come_back_saying_whether_their_files_ran_as_
     # whichever way it answered: the write-up applies these lines to what ran
     # only where their files ran as the branch holds them.
     repository = a_repository(
-        whose_code_outside_is=CodeOutsideThePatch(uses=[SOME_USE], defined={})
+        whose_code_outside_is=CodeOutsideThePatch(uses=[SOME_USE], defined={}, gone={})
     )
     model = a_model_that(submits_a_fix_touching(SOME_PATH),
                          answers_it_needs_code_outside() if needs_code_outside
@@ -3771,7 +4003,7 @@ def test_the_pull_request_says_what_the_code_outside_its_patch_does_with_it() ->
     # decides whether to merge reads what the code outside the patch does from
     # the code, not from the model's survey of it.
     repository = a_repository(
-        whose_code_outside_is=CodeOutsideThePatch(uses=[SOME_USE], defined={})
+        whose_code_outside_is=CodeOutsideThePatch(uses=[SOME_USE], defined={}, gone={})
     )
     model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
 
@@ -5683,6 +5915,12 @@ def a_model_that_is_cut_short() -> _Model:
     ])
 
 
+def _a_patch_leaving_out(*names: str) -> CodeOutsideThePatch:
+    """What the read tier answers of a patch whose module leaves out `names` - or,
+    with none, of one that left nothing out."""
+    return CodeOutsideThePatch(uses=[], defined={}, gone={SOME_PATH: [*names]} if names else {})
+
+
 class _RepositoryPorts(TypedDict):
     """The ports the loop reaches the repository through, as the fields a
     `CodeFix` is built from."""
@@ -5809,7 +6047,8 @@ def a_repository(holding: list[str] | None = None,
         whose_index_says,
         containing_what_ran=containing_what_ran,
         serving=serving or [],
-        whose_code_outside_is=whose_code_outside_is or CodeOutsideThePatch(uses=[], defined={})
+        whose_code_outside_is=whose_code_outside_is or CodeOutsideThePatch(uses=[], defined={},
+                                                                                    gone={})
     )
 
 
@@ -6124,6 +6363,53 @@ def test_a_patch_whose_content_is_not_source_is_logged_as_a_warning(
 
 
 @pytest.mark.unit
+def test_a_patch_holding_a_placeholder_is_logged_as_a_warning(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    model = a_model_that(
+        submits_a_fix_whose_content_is(A_BARE_WORD),
+        submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own()
+    )
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(
+            one_record_was_logged(caplog, "codefix_agent.proposing", logging.WARNING,
+                                  "patch holds a placeholder", values={"paths": [SOME_PATH]})
+        )
+
+
+@pytest.mark.unit
+def test_a_patch_leaving_code_out_is_logged_as_a_warning(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    repository = a_repository(whose_code_outside_is=_a_patch_leaving_out(SOME_NAME_LEFT_OUT))
+    model = a_model_that(
+        submits_a_fix_touching(SOME_PATH), submits_a_fix_touching(SOME_PATH),
+        answers_it_works_on_its_own()
+    )
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                conversations=model.conversations,
+                **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(
+            one_record_was_logged(caplog, "codefix_agent.proposing", logging.WARNING,
+                                  "patch leaves out what its files define",
+                                  values={"paths": [SOME_PATH]})
+        )
+
+
+@pytest.mark.unit
 def test_a_patch_bringing_no_test_is_logged_as_a_warning(
     caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -6335,7 +6621,8 @@ def test_a_submission_its_files_send_back_is_never_judged(
                 _judged_only(a_judge, [SOME_SOUND_EXPLANATION]),
                 _a_pull_request_was_opened(a_repo),
                 *(_the_record_judged_against_lacked(a_judge, said)
-                  for said in [WHAT_NO_TEST_IS, WHAT_IS_NOT_SOURCE])
+                  for said in [WHAT_NO_TEST_IS, WHAT_IS_NOT_SOURCE,
+                               WHAT_A_PLACEHOLDER_IS])
             )
         )
 

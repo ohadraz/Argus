@@ -17,7 +17,7 @@ import json
 
 import pytest
 from agent_runtime import RETRIEVED_TAG, ToolDefinition, fenced
-from argus_testkit.assertions import Assertion, all_of
+from argus_testkit.assertions import Assertion, all_of, the_answer_was
 from argus_testkit.scenario import Scenario
 from codefix_agent.prompting import (
     ANSWER_QUESTION,
@@ -27,10 +27,13 @@ from codefix_agent.prompting import (
     REPORT_TOOL_NAME,
     SUBMIT_FIX,
     SUMMARY_FIELD,
+    ProposedFile,
     SubmittedFix,
+    the_paths_whose_content_is_a_placeholder,
 )
 
 SOME_PATH = "src/io_shop/spend_summary.py"
+SOME_TEST_PATH = "tests/io_shop/test_spend_summary.py"
 SOME_CONTENT = "def average_spend_per_item_this_month(account):\n    return 0\n"
 # A file read as data rather than run, so a tag in it is not judged as Python.
 SOME_CONFIGURATION_PATH = "deploy/values-production.yaml"
@@ -495,47 +498,73 @@ def _the_description_of(field: str, mentions: str) -> Assertion[ToolDefinition]:
 
 
 @pytest.mark.unit
-def test_a_file_that_is_only_a_placeholder_word_is_dropped() -> None:
+def test_a_file_that_is_only_a_placeholder_word_is_kept_to_be_sent_back() -> None:
     # A real answer: `PLACEHOLDER`, eleven characters, offered as the whole new
     # contents of an 11KB module - beside an explanation that correctly named the
     # fault and the fix. Written out, it replaces the module with one word.
-    #
-    # Nothing caught it. The content was a string, it was not empty, and it is
-    # valid Python - a bare name is an expression statement - so parsing it
-    # proves nothing either. What gives it away is that a module the model claims
-    # to have rewritten in full always contains something: an import, a
-    # definition, an assignment. A file that is only a bare word is the model
-    # eliding the work, and the one thing worse than losing the patch is writing
-    # it.
+    # Dropped here, the rest of the patch was proposed without the file the fix
+    # is in, and nothing said so. So the reading keeps it, and the loop says
+    # which file it was.
+    a_module = "src/io_shop/pricing_service.py"
+
     Scenario() \
         .when(
             lambda: SubmittedFix.model_validate({
                 "summary": "dont care",
                 "files": [
-                    {"path": "src/io_shop/pricing_service.py", "content": "PLACEHOLDER"},
+                    {"path": a_module, "content": "PLACEHOLDER"},
                     {"path": SOME_PATH, "content": SOME_CONTENT}
                 ]
             })
         ) \
-        .then(_the_patch_is({SOME_PATH: SOME_CONTENT}))
+        .then(_the_patch_is({a_module: "PLACEHOLDER", SOME_PATH: SOME_CONTENT}))
 
 
 @pytest.mark.unit
-def test_a_module_that_is_only_its_docstring_is_kept() -> None:
-    # The rule above has to let this through: a package's `__init__.py` is often
-    # a docstring and nothing else, and it is a real file somebody wrote. A
-    # docstring is a string constant, where a placeholder is a bare name, and
-    # that is the line between them.
-    an_init = '"""The shop\'s pricing, as the account page asks for it."""\n'
-
+@pytest.mark.parametrize(("path", "content"), [
+    (SOME_PATH, "PLACEHOLDER"),
+    (SOME_PATH, "TODO\n"),
+    (SOME_PATH, "...\n"),
+    (SOME_PATH, '"""What a shopper has spent."""\n\n...\n'),
+    (SOME_CONFIGURATION_PATH, "PLACEHOLDER\n")
+], ids=["a-word", "another-word", "an-ellipsis", "a-docstring-and-an-ellipsis",
+        "a-word-that-is-not-python"])
+def test_a_file_whose_content_stands_in_for_it_is_named(path: str, content: str) -> None:
+    # A module somebody wrote always does something: an import, a definition, an
+    # assignment. One that is nothing but bare expressions is the model leaving
+    # the work out, and every one of these parses as Python.
     Scenario() \
         .when(
-            lambda: SubmittedFix.model_validate({
-                "summary": "dont care",
-                "files": [{"path": "src/io_shop/__init__.py", "content": an_init}]
-            })
+            lambda: the_paths_whose_content_is_a_placeholder([
+                ProposedFile(path=path, content=content),
+                ProposedFile(path=SOME_TEST_PATH, content=SOME_CONTENT)
+            ])
         ) \
-        .then(_the_patch_is({"src/io_shop/__init__.py": an_init}))
+        .then(the_answer_was([path]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("path", "content"), [
+    (SOME_PATH, SOME_CONTENT),
+    ("src/io_shop/__init__.py", '"""The shop\'s pricing, as the account page asks for it."""\n'),
+    ("src/io_shop/__init__.py", ""),
+    (SOME_PATH, "# ... rest of the file is unchanged ...\n"),
+    (SOME_PATH, "(see above)"),
+    ("requirements.txt", "flask\nnumpy>=2\n")
+], ids=["a-module", "a-docstring-alone", "nothing", "comments-alone", "not-source",
+        "a-list-of-requirements"])
+def test_a_file_that_may_be_what_was_meant_is_not_called_a_placeholder(
+        path: str, content: str) -> None:
+    # A package's own file is often a docstring and nothing else, or nothing at
+    # all. Where one of these does stand in for a module, the file it replaces
+    # is what says so; and what does not parse is judged as not source.
+    Scenario() \
+        .when(
+            lambda: the_paths_whose_content_is_a_placeholder(
+                [ProposedFile(path=path, content=content)]
+            )
+        ) \
+        .then(the_answer_was([]))
 
 
 def _the_tool_is_called(name: str) -> Assertion[ToolDefinition]:

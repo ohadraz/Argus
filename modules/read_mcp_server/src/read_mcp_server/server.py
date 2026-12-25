@@ -430,13 +430,14 @@ def _register_rollouts_and_code(mcp: TracedMCPServer,
                                    ref: str) -> CodeOutsideThePatch:
         """Returns how the service's own code at `ref` uses what a patch -
         `files`, each path's whole new content - changes, line by line with what
-        each line does, and every function and class defined outside the
-        patch's files.
+        each line does, every function and class defined outside the patch's
+        files, and what each file the patch replaces no longer holds.
 
-        Read by Code-Fix before its submission is asked anything: a sentence
-        about several pieces of code outside the patch is sent back with these
-        rows, because what each of those lines does is the syntax tree's to say
-        and not the model's. Not offered to a model. A source that could not be
+        Read by Code-Fix before its submission is asked anything: a file sent
+        with its code left out is sent back with what it lost, and a sentence
+        about several pieces of code outside the patch with these rows, because
+        what each of those lines does is the syntax tree's to say and not the
+        model's. Not offered to a model. A source that could not be
         read raises rather than answering that nothing uses what changed. The
         behavior lives in `repository.read_code_outside_the_patch`; this is
         registration only."""

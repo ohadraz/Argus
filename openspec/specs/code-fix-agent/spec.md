@@ -59,6 +59,21 @@ submission that follows is usually the fix written out properly. A file that
 never arrives as source SHALL end the run as one that never answered, so that no
 branch carries a file nothing can read.
 
+A submitted file whose whole content stands in for the file - a bare word, or
+`...` - SHALL be put back in the same way and never dropped, because the files
+left would be proposed as a fix without the one the fix is in. A Python file that
+is only its docstring is a file, and is kept.
+
+A submission whose Python files leave out code the files they replace hold SHALL
+be put back saying what is missing, by file: functions, classes, methods and
+top-level names no longer defined, and functions whose body is gone. What was
+already told and is still gone was meant to go, and SHALL NOT be told again; a
+submission missing nothing else SHALL go on. A test file SHALL be held to the
+number of its tests instead of their names, since a renamed test is not a lost
+one, but a test whose body is gone SHALL be told whatever the number. A replaced
+file SHALL be compared wherever it is in the repository. Where the source being
+replaced cannot be read, nothing SHALL be compared.
+
 #### Scenario: A file with no readable content is dropped
 - **GIVEN** a submission naming a path whose content is not text
 - **WHEN** the submission is read
@@ -83,6 +98,42 @@ branch carries a file nothing can read.
 - **WHEN** the reading ends
 - **THEN** the run is reported as one that never answered, and no branch is
   written and no pull request opened
+
+#### Scenario: A placeholder is put back rather than dropped
+- **GIVEN** a submission of two files, one of them the word `PLACEHOLDER`
+- **WHEN** the submission is read
+- **THEN** the file that is a placeholder is named to the model, and nothing is
+  proposed until it arrives as a file
+
+#### Scenario: A file sent with its code left out is put back with the names
+- **GIVEN** a submission whose module holds one function of the three the file
+  on the branch defines
+- **WHEN** the submission is read
+- **THEN** it is put back naming the two that are gone, before its explanation is
+  judged and before it is asked its question
+
+#### Scenario: A function sent as its name alone is put back
+- **GIVEN** a submission whose module still names a function of the file it
+  replaces, with `...` where its body was
+- **WHEN** the submission is read
+- **THEN** it is put back saying that function's body is missing
+
+#### Scenario: Something else left out is put back on its own
+- **GIVEN** a submission put back for one name, and submitted again with that
+  name still gone and another one gone too
+- **WHEN** the submission is read
+- **THEN** it is put back naming the second alone
+
+#### Scenario: A removal that was meant is accepted the second time
+- **GIVEN** a submission put back for the names it no longer defines
+- **WHEN** the same files are submitted again
+- **THEN** the submission is asked its question, and those are the files proposed
+
+#### Scenario: A renamed test is not a lost one
+- **GIVEN** a submission whose test file has as many tests as the one it
+  replaces, one of them under another name
+- **WHEN** the submission is read
+- **THEN** it is not put back for it
 
 ### Requirement: A fix brings the test that proves it
 The system SHALL propose the test exposing the bug alongside the change that

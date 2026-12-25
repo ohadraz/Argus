@@ -123,11 +123,15 @@ def read_code_outside_the_patch(
         code_outside_the_patch
     )
 ) -> CodeOutsideThePatch:
-    """How the service's own code at `ref` uses what `patch` changes, and every
-    name that code defines outside the patch's files.
+    """How the service's own code at `ref` uses what `patch` changes, every
+    name that code defines outside the patch's files, and what the files the
+    patch replaces no longer hold.
 
     One read of the source, as a search reads it and scoped as a search is
     scoped: the rig that stages incidents is not where the patch's readers live.
+    A file the patch replaces is read wherever it is, because no path is
+    withheld from a patch: any of them can be sent with its code left out, and
+    the service's code can use what any of them changes.
     What each line does is the syntax tree's to say, in `outside_the_patch`.
 
     Raises `RepositoryUnreadable` when the source could not be fetched. No uses
@@ -138,7 +142,7 @@ def read_code_outside_the_patch(
 
     return analyse(
         {path: source for path, source in held.items()
-         if _is_the_service_s_own(path, repository)},
+         if path in patch or _is_the_service_s_own(path, repository)},
         patch,
         repository.suite_naming
     )

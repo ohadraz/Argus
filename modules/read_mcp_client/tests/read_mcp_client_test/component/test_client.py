@@ -375,7 +375,8 @@ def test_the_code_outside_a_patch_reaches_the_caller_through_the_client(
 ) -> None:
     # The patch crosses the protocol one way, whole files keyed by path, and the
     # rows and the map of names to files cross it back - the half no unit test
-    # reaches: a row lost on the way is a use of what changed that nobody hears of.
+    # reaches: a row lost on the way is a use of what changed that nobody hears of,
+    # and a name lost is code a patch deletes unseen.
     some_ledger = "src/io_shop/ledger.py"
     some_summary = "src/io_shop/summary.py"
 
@@ -383,7 +384,8 @@ def test_the_code_outside_a_patch_reaches_the_caller_through_the_client(
         .given(
             calling(_github_archives(running_read_mcp, {
                 some_ledger: "def record(account, price):\n"
-                             "    return replace(account, total=account.total + price)\n",
+                             "    return replace(account, total=account.total + price)\n\n\n"
+                             "def refund(account): ...\n",
                 some_summary: "def average(account, count):\n"
                               "    return account.month // count\n"
             }))
@@ -401,7 +403,8 @@ def test_the_code_outside_a_patch_reaches_the_caller_through_the_client(
             the_answer_was(CodeOutsideThePatch(
                 uses=[CodeUse(name="month", path=some_summary, line=2, function="average",
                               does="divides with it: account.month // count")],
-                defined={"average": [some_summary]}
+                defined={"average": [some_summary]},
+                gone={some_ledger: ["refund"]}
             ))
         )
 
