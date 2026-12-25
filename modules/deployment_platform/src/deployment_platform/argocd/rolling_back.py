@@ -393,6 +393,178 @@ class _Compared:
     left_behind: DeploymentRollbackUndo | None
 
 
+@dataclass(frozen=True)
+class _SinceThePlan:
+    """What the platform shows has happened to an application since a rollback of
+    it was planned, read once, and what that comes to - each conclusion by its
+    name, so a refusal asks for the one it is about.
+
+    What of the claim's is out there (`left_behind`) is a conclusion too, so every
+    refusal that follows the reads carries it.
+    """
+
+    descriptor: DeploymentRollbackUndo
+    # The two deployments the plan names, each with its entry where the history
+    # still holds it.
+    was_on: _Deployment
+    rolled_back_to: _Deployment
+    syncing_now: bool
+    switch: Switch
+    # The suspension under this claim's mark is in place now.
+    suspension_stands: bool
+    requested: RequestedSync | None
+    # The platform's last run, only where it started since the plan.
+    last_run_since: SyncRun | None
+    history: list[HistoryEntry]
+
+    @property
+    def newest(self) -> HistoryEntry | None:
+        return self.history[-1] if self.history else None
+
+    @property
+    def entries(self) -> list[HistoryEntry]:
+        """The entries since the plan, by identity: those after the one found
+        running, which was the newest when the plan read it. Where it has left
+        the history, all of it - carrying too much of the claim's is safe."""
+        found_running = self.was_on.entry
+
+        return (self.history if found_running is None
+                else self.history[self.history.index(found_running) + 1:])
+
+    @property
+    def this_rollback_s(self) -> list[HistoryEntry]:
+        return [entry for entry in self.entries
+                if entry.made_by_argus and self.rolled_back_to.is_applied_by(entry)]
+
+    @property
+    def somebody_s(self) -> list[HistoryEntry]:
+        return [entry for entry in self.entries if entry not in self.this_rollback_s]
+
+    @property
+    def named(self) -> list[HistoryEntry]:
+        """The entries since the plan naming an account. Only one of these can be
+        Argus's rollback, so only one leaves whose it is an open question; one
+        naming nobody is somebody's change."""
+        return [entry for entry in self.entries if entry.initiated_by]
+
+    @property
+    def a_named_account_synced(self) -> bool:
+        return (
+            (self.requested is not None and self.requested.initiated_by is not None)
+            or (self.last_run_since is not None
+                and self.last_run_since.initiated_by is not None)
+        )
+
+    @property
+    def asked(self) -> bool:
+        """Whether the sync asked and not yet finished is one applying what the
+        plan returns to, asked by Argus's account - which, pending, is the
+        rollback whose answer was lost."""
+        return (self.requested is not None and bool(self.requested.made_by_argus)
+                and self.rolled_back_to.is_applied_by(self.requested))
+
+    @property
+    def this_rollback_s_run(self) -> SyncRun | None:
+        """The last run since the plan, where it is one applying what the plan
+        returns to asked by Argus's account - however it stands."""
+        run = self.last_run_since
+
+        if run is None or not run.made_by_argus or not self.rolled_back_to.is_applied_by(run):
+            return None
+
+        return run
+
+    @property
+    def landing_run(self) -> SyncRun | None:
+        """This rollback's run, where it is running or done - a sync that failed
+        made nothing, and one terminated - by somebody, or by the platform's own
+        sync timeout where one is set - is not Argus's to read as done."""
+        run = self.this_rollback_s_run
+
+        if run is None or run.phase not in (SyncPhase.RUNNING, SyncPhase.SUCCEEDED):
+            return None
+
+        return run
+
+    @property
+    def under_way(self) -> bool:
+        return self.asked or self.landing_run is not None
+
+    @property
+    def stopped(self) -> bool:
+        """Whether this rollback's own run is being terminated or ended so, which
+        only somebody does, or the platform's own sync timeout."""
+        run = self.this_rollback_s_run
+
+        return run is not None and run.phase in _STOPPED
+
+    @property
+    def performed(self) -> bool:
+        """Whether the rollback was asked, is running or is done - or was stopped,
+        which only a sync that was asked can be: the change itself has been made,
+        whatever came of it after."""
+        return bool(self.this_rollback_s) or self.under_way or self.stopped
+
+    @property
+    def left_behind(self) -> DeploymentRollbackUndo | None:
+        """The plan, where this claim's suspension or rollback is out there."""
+        return self.descriptor if self.performed or self.suspension_stands else None
+
+    @property
+    def somebody_asked(self) -> bool:
+        return (self.requested is not None and self.requested.initiated_by is not None
+                and not self.asked)
+
+    @property
+    def somebody_ran(self) -> bool:
+        """Whether another account started a sync since the plan, however it
+        ended - or this rollback's own was stopped."""
+        return self.stopped or (
+            self.last_run_since is not None
+            and self.last_run_since.initiated_by is not None
+            and not self.last_run_since.made_by_argus
+        )
+
+    @property
+    def somebody_acted(self) -> bool:
+        return bool(self.somebody_s) or self.somebody_asked or self.somebody_ran
+
+    @property
+    def nobody_else_s(self) -> bool:
+        return self.was_on.entry is not None and not self.somebody_acted
+
+    @property
+    def made(self) -> bool:
+        """Whether this rollback is already made, and nobody else has acted."""
+        return self.nobody_else_s and (
+            self.newest in self.this_rollback_s
+            # The history gains its entry only once the sync finishes.
+            or (self.under_way and self.newest == self.was_on.entry)
+        )
+
+    @property
+    def still_as_found(self) -> bool:
+        """The compare the swap is made on: the entry found running, by its number
+        and of its revision, still the newest, and nothing of this rollback's."""
+        return (self.nobody_else_s and not self.this_rollback_s and not self.under_way
+                and self.newest == self.was_on.entry)
+
+    @property
+    def stands_as_found(self) -> bool:
+        """Whether the revision and the sync stand as the plan found them,
+        whoever put them there."""
+        return (self.newest is not None
+                and self.syncing_now is self.descriptor.was_reconciling_itself
+                and self.was_on.is_applied_by(self.newest))
+
+    @property
+    def stands_as_left(self) -> bool:
+        """Whether the revision and the sync stand as the rollback leaves them,
+        whoever put them there."""
+        return (self.newest is not None and not self.syncing_now
+                and self.rolled_back_to.is_applied_by(self.newest))
+
+
 def _compared_with_the_plan(planned: Planned[DeploymentRollbackUndo],
                             platform: ArgoCdServer,
                             claim: Mark | str,
@@ -402,20 +574,52 @@ def _compared_with_the_plan(planned: Planned[DeploymentRollbackUndo],
     comparison `roll_back_deployment` makes before it writes, raising as it
     raises - with the entry the rollback returns to. The write and the claimed
     read share it, so the two cannot come to read one estate two ways."""
-    descriptor = planned.descriptor
-    application = descriptor.application
-    rolled_back_to = descriptor.rolled_back_to
+    refs = _refs_or_refused(planned.descriptor)
+    found = _read_since_the_plan(planned, refs, platform, claim)
+
+    _refuse_beside_the_platform_s_own_sync(found)
+
+    if not knows_argus_s_account:
+        _refuse_where_a_named_account_acted(found)
+
+    _refuse_what_changed_since(found)
+    _refuse_another_entry_than_the_rule_s(found)
+
+    return refs.rolled_back_to.entry_id, _Compared(
+        switch=found.switch,
+        made=found.made,
+        made_at=(_when_argus_s_rollback_landed(found.this_rollback_s, found.landing_run)
+                 if found.made else None),
+        left_behind=found.left_behind
+    )
+
+
+def _refs_or_refused(descriptor: DeploymentRollbackUndo) -> _Refs:
+    """Both deployments `descriptor` names, read - refused where either names no
+    entry, before anything is asked of the platform."""
     refs = _refs_of(descriptor)
 
-    if refs is None:
-        named, what = ((rolled_back_to, "returns to")
-                       if _entry_ref_of(rolled_back_to) is None
-                       else (descriptor.was_on, "found running"))
-        raise RollbackRefused(a_refusal_saying_what_it_left(
-            f"the rollback of [{application}] {what} [{named.id}], which "
-            f"names no entry of the platform's history",
-            left_behind=None
-        ))
+    if refs is not None:
+        return refs
+
+    named, what = ((descriptor.rolled_back_to, "returns to")
+                   if _entry_ref_of(descriptor.rolled_back_to) is None
+                   else (descriptor.was_on, "found running"))
+    raise RollbackRefused(a_refusal_saying_what_it_left(
+        f"the rollback of [{descriptor.application}] {what} [{named.id}], which "
+        f"names no entry of the platform's history",
+        left_behind=None
+    ))
+
+
+def _read_since_the_plan(planned: Planned[DeploymentRollbackUndo],
+                         refs: _Refs,
+                         platform: ArgoCdServer,
+                         claim: Mark | str) -> _SinceThePlan:
+    """Every read the comparison makes, in the one order it may make them -
+    refused where one never came back."""
+    descriptor = planned.descriptor
+    application = descriptor.application
 
     # The mark before the switch it speaks for, and the deployment last of all: a
     # person's edit leaves the mark in place, and one of their deployments that
@@ -437,186 +641,148 @@ def _compared_with_the_plan(planned: Planned[DeploymentRollbackUndo],
             asked_to_change=False, left_behind=None
         ) from error
 
-    # What of this claim's is out there is worked out before any refusal that
-    # follows the reads, so every one of them carries it: the suspension under
-    # this claim's mark, and the rollback itself - asked and not yet finished,
-    # running, done or stopped, or in the history.
-    requested, last_run = operations.requested, operations.last_run
-    target = _Deployment(refs.rolled_back_to, _the_entry_of(refs.rolled_back_to, history))
-    suspension_stands = this_claim_s_suspension_stands(
-        was_reconciling_itself=descriptor.was_reconciling_itself, syncing_now=syncing_now,
-        marked_by=switch_marked_by, claim=claim
-    )
-    asked = _asked_by_argus(operations, target)
-    run = _run_by_argus_since(operations, target, planned.since)
-    rollback_under_way = asked or run is not None
-    # Asked, running or done - or stopped, which only a sync that was asked can
-    # be: the change itself has been made, whatever came of it after.
-    stopped = (last_run is not None and last_run.started_at >= planned.since
-               and bool(last_run.made_by_argus) and target.is_applied_by(last_run)
-               and last_run.phase in _STOPPED)
+    last_run = operations.last_run
 
-    # Since the plan by identity: the entries after the one found running,
-    # which was the newest when the plan read it. Where it has left the
-    # history, all of it - carrying too much of the claim's is safe.
-    found_running = _the_entry_of(refs.was_on, history)
-    since_the_plan = (history if found_running is None
-                      else history[history.index(found_running) + 1:])
-    this_rollback_s = [entry for entry in since_the_plan
-                       if entry.made_by_argus and target.is_applied_by(entry)]
-    performed = bool(this_rollback_s) or rollback_under_way or stopped
-    left_behind = descriptor if performed or suspension_stands else None
-
-    # The platform's own sync, still being run: nobody's change, and nothing to
-    # roll back beside - the platform refuses a rollback asked while it runs,
-    # in words that say nothing of what lands.
-    if requested is not None and requested.initiated_by is None:
-        raise RollbackRefused(a_refusal_saying_what_it_left(
-            f"[{application}] is in the middle of a sync of its own, to revision "
-            f"[{requested.revision}], and a rollback asked beside it could not be "
-            f"told apart from it",
-            left_behind
-        ))
-
-    # Only a named entry can be Argus's rollback, so only one leaves whose it is
-    # an open question; one naming nobody is somebody's change, found below.
-    named_since = [entry for entry in since_the_plan if entry.initiated_by]
-    named_sync_since = (
-        (requested is not None and requested.initiated_by is not None)
-        or (last_run is not None and last_run.initiated_by is not None
-            and last_run.started_at >= planned.since)
-    )
-
-    if not knows_argus_s_account and (named_since or named_sync_since):
-        raise RollbackRefused(with_what_it_left(
-            f"[{application}] has {_who_deployed(named_since)} since the plan"
-            f"{_and_who_asked(requested)}, and with no account of Argus's to look "
-            f"for, nobody can say whether any of it was this rollback",
-            left_behind
-        ))
-
-    somebody_s = [entry for entry in since_the_plan if entry not in this_rollback_s]
-    somebody_asked = (requested is not None and requested.initiated_by is not None
-                      and not asked)
-    # A sync another account started since the plan, however it ended; and this
-    # rollback's own sync being terminated or ended by termination, which only
-    # somebody does.
-    somebody_ran = stopped or (
-        last_run is not None and last_run.started_at >= planned.since
-        and last_run.initiated_by is not None and not last_run.made_by_argus
-    )
-    newest = history[-1] if history else None
-
-    switch = the_switch(was_reconciling_itself=descriptor.was_reconciling_itself,
-                        syncing_now=syncing_now, marked_by=switch_marked_by, claim=claim)
-    somebody_acted = bool(somebody_s) or somebody_asked or somebody_ran
-    nobody_else_s = found_running is not None and not somebody_acted
-    made = nobody_else_s and (
-        newest in this_rollback_s
-        # The history gains its entry only once the sync finishes.
-        or (rollback_under_way and newest == found_running)
-    )
-    # The compare the swap is made on: the entry found running, by its number
-    # and of its revision, still the newest.
-    still_as_found = (nobody_else_s and not this_rollback_s and not rollback_under_way
-                      and newest == found_running)
-
-    if switch is Switch.CHANGED_SINCE or not (made or still_as_found) or (
-            made and switch is Switch.TO_SUSPEND):
-        where_it_stands = _where_it_was_overtaken(
-            descriptor, newest, found_running,
-            as_found=(newest is not None and syncing_now is descriptor.was_reconciling_itself
-                      and _Deployment(refs.was_on, found_running).is_applied_by(newest)),
-            as_left=(newest is not None and not syncing_now and target.is_applied_by(newest)),
-            landed=this_rollback_s,
-            under_way=rollback_under_way,
-            somebody_acted=somebody_acted
-        )
-        raise RollbackRefused(a_change_made_since(
-            f"[{application}] is running revision "
-            f"[{newest.revision if newest is not None else None}] with "
-            f"{_who_deployed(somebody_s)} since the plan"
-            f"{_and_who_asked(requested) if somebody_asked else ''}"
-            f"{_and_who_ran(last_run) if somebody_ran else ''}, and "
-            f"{'is' if syncing_now else 'is not'} syncing itself, {where_it_stands}",
-            left_behind,
-            performed=performed
-        ))
-
-    # Only the branch that writes holds the plan to the rule, over the history
-    # as the plan found it: its newest is still the entry found running. A
-    # rollback already made writes nothing, and the platform may since have
-    # trimmed an entry the rule reads.
-    the_rule_s = _the_entry_to_return_to(history) if still_as_found else None
-
-    if still_as_found and (the_rule_s is None
-                           or _entry_ref_of_entry(the_rule_s) != refs.rolled_back_to):
-        raise RollbackRefused(a_refusal_saying_what_it_left(
-            f"the rollback of [{application}] asks to return to entry "
-            f"[{rolled_back_to.id}] of revision [{rolled_back_to.revision}], which is not "
-            f"the entry before entry [{descriptor.was_on.id}] of revision "
-            f"[{descriptor.was_on.revision}] that it found running",
-            left_behind
-        ))
-
-    return refs.rolled_back_to.entry_id, _Compared(
-        switch=switch,
-        made=made,
-        made_at=_when_argus_s_rollback_landed(this_rollback_s, run) if made else None,
-        left_behind=left_behind
+    return _SinceThePlan(
+        descriptor=descriptor,
+        was_on=_Deployment(refs.was_on, _the_entry_of(refs.was_on, history)),
+        rolled_back_to=_Deployment(refs.rolled_back_to,
+                                   _the_entry_of(refs.rolled_back_to, history)),
+        syncing_now=syncing_now,
+        switch=the_switch(
+            was_reconciling_itself=descriptor.was_reconciling_itself, syncing_now=syncing_now,
+            marked_by=switch_marked_by, claim=claim
+        ),
+        suspension_stands=this_claim_s_suspension_stands(
+            was_reconciling_itself=descriptor.was_reconciling_itself, syncing_now=syncing_now,
+            marked_by=switch_marked_by, claim=claim
+        ),
+        requested=operations.requested,
+        last_run_since=(last_run if last_run is not None
+                        and last_run.started_at >= planned.since else None),
+        history=history
     )
 
 
-def _where_it_was_overtaken(descriptor: DeploymentRollbackUndo,
-                            newest: HistoryEntry | None,
-                            found_running: HistoryEntry | None,
-                            *,
-                            as_found: bool,
-                            as_left: bool,
-                            landed: list[HistoryEntry],
-                            under_way: bool,
-                            somebody_acted: bool) -> str:
+def _refuse_beside_the_platform_s_own_sync(found: _SinceThePlan) -> None:
+    """The platform's own sync, still being run: nobody's change, and nothing to
+    roll back beside - the platform refuses a rollback asked while it runs, in
+    words that say nothing of what lands."""
+    if found.requested is None or found.requested.initiated_by is not None:
+        return
+
+    raise RollbackRefused(a_refusal_saying_what_it_left(
+        f"[{found.descriptor.application}] is in the middle of a sync of its own, to revision "
+        f"[{found.requested.revision}], and a rollback asked beside it could not be "
+        f"told apart from it",
+        found.left_behind
+    ))
+
+
+def _refuse_where_a_named_account_acted(found: _SinceThePlan) -> None:
+    """With no account of Argus's to look for: whatever a named account did since
+    the plan may be this rollback, and nobody can say."""
+    if not found.named and not found.a_named_account_synced:
+        return
+
+    raise RollbackRefused(with_what_it_left(
+        f"[{found.descriptor.application}] has {_who_deployed(found.named)} since the plan"
+        f"{_and_who_asked(found.requested)}, and with no account of Argus's to look "
+        f"for, nobody can say whether any of it was this rollback",
+        found.left_behind
+    ))
+
+
+def _refuse_what_changed_since(found: _SinceThePlan) -> None:
+    """Anything but this rollback already made or the estate as the plan found it
+    - with the switch where that leaves it, which for one already made is no
+    longer to suspend - is somebody's change since."""
+    if (found.switch is not Switch.CHANGED_SINCE
+            and (found.still_as_found
+                 or (found.made and found.switch is not Switch.TO_SUSPEND))):
+        return
+
+    newest = found.newest
+    raise RollbackRefused(a_change_made_since(
+        f"[{found.descriptor.application}] is running revision "
+        f"[{newest.revision if newest is not None else None}] with "
+        f"{_who_deployed(found.somebody_s)} since the plan"
+        f"{_and_who_asked(found.requested) if found.somebody_asked else ''}"
+        f"{_and_who_ran(found.last_run_since) if found.somebody_ran else ''}, and "
+        f"{'is' if found.syncing_now else 'is not'} syncing itself, "
+        f"{_where_it_was_overtaken(found)}",
+        found.left_behind,
+        performed=found.performed
+    ))
+
+
+def _refuse_another_entry_than_the_rule_s(found: _SinceThePlan) -> None:
+    """Only the branch that writes holds the plan to the rule, over the history
+    as the plan found it: its newest is still the entry found running. A
+    rollback already made writes nothing, and the platform may since have
+    trimmed an entry the rule reads."""
+    if not found.still_as_found:
+        return
+
+    the_rule_s = _the_entry_to_return_to(found.history)
+
+    if (the_rule_s is not None
+            and _entry_ref_of_entry(the_rule_s) == found.rolled_back_to.ref):
+        return
+
+    was_on, rolled_back_to = found.descriptor.was_on, found.descriptor.rolled_back_to
+    raise RollbackRefused(a_refusal_saying_what_it_left(
+        f"the rollback of [{found.descriptor.application}] asks to return to entry "
+        f"[{rolled_back_to.id}] of revision [{rolled_back_to.revision}], which is not "
+        f"the entry before entry [{was_on.id}] of revision "
+        f"[{was_on.revision}] that it found running",
+        found.left_behind
+    ))
+
+
+def _where_it_was_overtaken(found: _SinceThePlan) -> str:
     """Where a deployment somebody has overtaken since the rollback's plan stands,
     as the end of the sentence saying what it runs.
 
-    Where the revision and the sync stand as the rollback leaves them (`as_left`),
-    only whose the deployment is and the mark on the sync say who put them there,
-    so whichever is not this rollback's is what is said - or that somebody else has
-    acted since, or that the history no longer holds the entry the plan found
-    running (`found_running`), which leaves nothing to compare with. Where they
-    stand as the plan found them (`as_found`), what this rollback did before
-    somebody put them back is said: its entries in the history (`landed`), and
-    with none of those that somebody else has acted since - asked before whether a
-    sync of the rollback is still `under_way`, since the platform keeps the request
-    of one somebody is terminating - or the suspension alone, by this action's
-    mark. Anywhere else is where neither would have them."""
-    the_rollback = (f"the rollback from [{descriptor.was_on.revision}] to "
-                    f"[{descriptor.rolled_back_to.revision}]")
+    Where the revision and the sync stand as the rollback leaves them
+    (`stands_as_left`), only whose the deployment is and the mark on the sync say
+    who put them there, so whichever is not this rollback's is what is said - or
+    that somebody else has acted since, or that the history no longer holds the
+    entry the plan found running, which leaves nothing to compare with. Where they
+    stand as the plan found them (`stands_as_found`), what this rollback did before
+    somebody put them back is said: its entries in the history, and with none of
+    those that somebody else has acted since - asked before whether a sync of the
+    rollback is still `under_way`, since the platform keeps the request of one
+    somebody is terminating - or the suspension alone, by this action's mark.
+    Anywhere else is where neither would have them."""
+    newest = found.newest
+    the_rollback = (f"the rollback from [{found.descriptor.was_on.revision}] to "
+                    f"[{found.descriptor.rolled_back_to.revision}]")
 
-    if as_left and newest is not None:
-        if newest not in landed:
+    if found.stands_as_left and newest is not None:
+        if newest not in found.this_rollback_s:
             return (f"which is where {the_rollback} leaves it, put there by {_whose(newest)} "
                     f"and not by this rollback")
 
-        if somebody_acted:
+        if found.somebody_acted:
             return f"which is where {the_rollback} leaves it, but not untouched since"
 
-        if found_running is None:
+        if found.was_on.entry is None:
             return (f"which is where {the_rollback} leaves it, though the history no longer "
                     f"holds the entry it found running")
 
         return (f"which is where {the_rollback} leaves it, without this action's mark on "
                 f"the sync")
 
-    if as_found:
-        if landed:
+    if found.stands_as_found:
+        if found.this_rollback_s:
             return (f"which is where {the_rollback} found it, and the rollback was made and "
                     f"undone since")
 
-        if somebody_acted:
+        if found.somebody_acted:
             return f"which is where {the_rollback} found it, but not untouched since"
 
-        if under_way:
+        if found.under_way:
             return (f"which is where {the_rollback} found it, with the rollback asked for and "
                     f"not yet in the history")
 
@@ -732,35 +898,6 @@ def _when_argus_s_rollback_landed(entries: list[HistoryEntry],
             return None
 
     return run.started_at if run is not None else None
-
-
-def _asked_by_argus(operations: SyncOperations, target: _Deployment) -> bool:
-    """Whether the sync asked and not yet finished is one applying `target`
-    asked by Argus's account - which, pending, is the rollback whose answer was
-    lost."""
-    requested = operations.requested
-
-    return (requested is not None and bool(requested.made_by_argus)
-            and target.is_applied_by(requested))
-
-
-def _run_by_argus_since(operations: SyncOperations,
-                        target: _Deployment,
-                        since: datetime) -> SyncRun | None:
-    """The last sync the platform ran, where it is one applying `target` asked
-    by Argus's account, started at or after `since`, and running or done - a
-    sync that failed made nothing, and one terminated - by somebody, or by the
-    platform's own sync timeout where one is set - is not Argus's to read as
-    done."""
-    run = operations.last_run
-
-    if run is None or not run.made_by_argus or not target.is_applied_by(run):
-        return None
-
-    if run.started_at < since or run.phase not in (SyncPhase.RUNNING, SyncPhase.SUCCEEDED):
-        return None
-
-    return run
 
 
 def _and_who_asked(requested: RequestedSync | None) -> str:
