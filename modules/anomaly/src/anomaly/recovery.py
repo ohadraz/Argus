@@ -469,52 +469,15 @@ def _the_unwell_minutes(buckets: Sequence[MetricBucket],
 
 def clear_minutes_a_recovery_has_to_show(departures: Sequence[bool]) -> int:
     """How many clear minutes in a row this service has to hold before a
-    recovery counts.
+    recovery counts, given which of its minutes departed: one more than the
+    longest gap between departures that `departures` shows more than once, so
+    one where no gap recurs.
 
-    One more than the longest gap between departures that this window shows more
-    than once. That is the whole rule, and it is a measurement rather than a
-    setting: a gap the service has already taken twice is a length that proves
-    nothing, because the service has twice been exactly that well and gone back.
-    One minute past it is the shortest stretch the window holds no counterexample
-    to.
-
-    So a step - departed, acted on, back - asks for one minute, which is every
-    minute of evidence there is. A service departing every other minute asks for
-    two and never shows them. One failing minute in five asks for six. No number
-    is picked, which is what makes this hold for a cycle nobody staged: a rule
-    fitted to two bad minutes for one good confirms a useless action on a service
-    clear four minutes in six, and a rule fitted to that one is wrong about the
-    next ratio.
-
-    **Recurring** is what makes the rule safe, and it is the correction. The
-    longest gap outright is moved arbitrarily far by one sample: a well service
-    draws the occasional minute clear of a bar derived from its own quietest half
-    - fifty-seven of five hundred windows of the quiet builder carry one - and a
-    single stray minute an hour from the incident makes a single gap of an hour.
-    Reading that would ask for sixty-one clear minutes of a service with nothing
-    wrong with it, and refuse the mitigation that fixed it. One gap cannot recur,
-    however long it is. That is the third statistic in this module sunk by one
-    sample - `_subsided_threshold` read a ceiling off the worst minute, and
-    `_the_incidents_own_level` read a level off the whole window - and the first
-    that is structurally immune rather than bounded against it.
-
-    It is also what makes the gaps safe to read off the whole incident rather than
-    only the minutes before the action - from where it first persisted, not from
-    the calm before it; see `_departures_from_the_incident` for why that cut is
-    needed as well. The obvious hazard there is self-defeat:
-    the clear stretch a recovery is accruing becomes the window's longest gap and
-    inflates the number it is being judged against, so a service doing everything
-    right is never believed. Measured on a service that shed its rise and held,
-    the longest gap outright asks for 14 clear minutes at thirteen minutes held
-    and 22 at twenty-one. Recurrence answers 1 at every hold, because that
-    trailing stretch happens once. And reading the whole window is worth having:
-    a rhythm that began shortly before the action has repeated only after it, and
-    gaps bounded at the action would not see it.
-
-    Off the departures rather than the minutes at the incident's level, because
-    where this matters most that second vector is empty - see
-    `_stays_clear_of_the_incident`. A gap between departures is a fact about the
-    service either way, and the level is what the gap is then judged against.
+    A gap the service has already taken twice proves nothing, because it has
+    twice been exactly that well and gone back. Recurring, rather than the
+    longest gap outright: one stray minute an hour from the incident makes a
+    gap of an hour, and the clear stretch a recovery is accruing is itself the
+    longest gap there is. Neither happens twice (spec §16).
     """
     return 1 + _the_longest_gap_the_service_keeps_taking(departures)
 
@@ -687,85 +650,16 @@ def _subsided_threshold(values: Sequence[float | None],
     """What a minute has to have fallen below to count as no longer the
     incident, or `inf` where this series never was the incident.
 
-    A signal that never departed in this window has no incident level, and
-    asking whether it has fallen back from one is asking a question with no
-    answer. The old spelling answered it anyway, by flooring at the bar
-    `find_onset` uses - on the reasoning that a minute which never departed has
-    certainly subsided. That step is only safe while the departure bar sits
-    above ordinary noise, and for a sampled error rate it does not: the bar is
-    derived from the window's lowest half by value, whose own upper quantile is
-    still below the middle of the series, so on a rate quantised into
-    half-percent steps the measured spread is one step or exactly zero. The bar
-    then lands a few thousandths above a baseline that ordinary minutes clear
-    five times over, and every calm minute reads as still being the incident.
+    Between the departure bar and the incident's own level
+    (`_the_incidents_own_level`), and never below that bar.
 
-    What that cost was a real mitigation: the deployment rollback ends an
-    incident whose error rate never moved at all - the cache fallback is
-    designed behaviour - so recovery was being judged on a signal that had no
-    incident in it, and a shop back at its baseline on every other measure was
-    refused.
-
-    So a series that never reached the incident level is excluded rather than
-    floored. `inf` says that plainly: no minute can exceed it, so this signal
-    contributes nothing to whether the incident is still going on - which is
-    what the reasoning above always meant.
-
-    Whether it reached that level is the onset's question, and it is asked the
-    onset's way: a run of departed minutes long enough to be a state. §16 says
-    this is the one question the section asks twice - once to date an onset, once
-    to exclude a series from recovery - so the two answers have to agree, and
-    anything else here is a second spelling of a rule stated elsewhere.
-
-    It was spelled a second way, and the difference is what a maximum is. Asking
-    whether the series' worst minute cleared the bar by more than the series can
-    resolve made the exclusion turn on one sample, and a maximum is the one
-    statistic a single sample moves arbitrarily far. A shop drawing one to four
-    failures in two hundred requests draws eight occasionally; that minute lifted
-    the maximum past the margin, admitted a series with no incident in it, and
-    left recovery judged against a ceiling a fifth of the way up from the bar to
-    that outlier - which ordinary jitter sits above. Every rollback was then
-    refused for as long as the minute took to leave the window: six hours, on 21%
-    of clock positions against the fixture, and on any incident that leaves one
-    of the five judged signals flat.
-
-    The margin is not missed. It already lives in the departure bar, whose
-    spread `departing` floors at two of whatever the quiet stretch resolves, so a
-    minute inside its own noise does not depart in the first place and never
-    reaches the run this asks about.
-
-    Deliberately not `find_onset`'s allowance for a run still going when the
-    window ends. That allowance credits a final run of any length, so one noisy
-    last minute would admit an otherwise-flat series - this same defect at the
-    tail instead of the middle. What the strict bar trades for that is named
-    rather than hidden: a relapse that is one minute old when the confirming poll
-    lands is not credited here. The departed side's own allowance in
-    `_stays_clear_of_the_incident` already lets that minute pass, and the
-    reassurance offered there - that a real relapse is a run of two by the next
-    poll - covers a verdict being denied and not one being granted, because
-    `CONFIRMED` leaves the loop and there is no next poll. That is a known limit
-    of the recovery end, not of this exclusion.
-
-    A run is compared by length rather than by value, so where a sum of floats
-    happens to round decides nothing here. A minute a thousandth of a step above
-    the bar departs, and one departed minute is not an incident whatever its
-    arithmetic came to.
-
-    The ceiling below was read off the worst minute too, and that was the same
-    statistic this exclusion stopped trusting, at the other half of one function.
-    There a maximum decided whether a signal had departed at all; here it decided
-    how far it had to have fallen back, so a spike raised the ceiling instead of
-    lowering it and confirmed early where the other defect refused. The two are
-    not equally bad: a refusal can be waited out, and a false `CONFIRMED` closes
-    the incident and stops. Measured on a plateau at five times its baseline with
-    one minute far above it, the ceiling landed above the plateau itself and a
-    service that had not moved read as recovered.
-
-    So the level comes from the departed minutes, as §16 says it does - "the
-    incident from the minutes that departed", plural - and it is their median for
-    the reason the baseline is a median rather than a mean. One extreme minute
-    moves a mean and moves a median not at all. Which way that cuts is worth
-    stating: recovery becomes harder to claim on a spiky incident and identical
-    on a flat one.
+    A series that never departed for long enough to be a state has no level to
+    fall back from, and `inf` leaves it out of the judgement: no minute exceeds
+    it. The departure bar is not used in its place: on a rate that moves in
+    coarse steps it sits just above the baseline, and calm minutes would read as
+    the incident. Whether it departed is asked of a run of minutes and never of
+    the worst one, which a single noisy sample moves arbitrarily far
+    (spec §16).
     """
     departed = departure_threshold(the_readings_in(values), thresholds, THE_QUIETEST_MINUTES)
     above = minutes_above(values, departed)

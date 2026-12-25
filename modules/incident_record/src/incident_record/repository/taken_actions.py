@@ -62,94 +62,26 @@ def claim(
     *,
     planned: Planned[Any] | None
 ) -> ClaimAnswer:
-    """Takes the right to act on one candidate, and answers with the claim's id
-    where it got it (spec §11.1, §13); `AlreadyClaimed` where an earlier
-    attempt holds the candidate; `SubjectOpen` where another change to the
-    same subject may still stand. The id is what the action's writes are
-    marked with, so the platform can say afterwards which action a change was.
+    """Takes the right to act on one candidate, before anything is done
+    (spec §11.1, §13).
 
-    One open change per subject, across incidents, and the database refuses
-    the second (`action_open_once_per_subject_idx`): two changes open on one
-    subject undo each other - one's put-back takes the other's away, and one's
-    wait measures the other's change. The candidate's own claim is asked
-    first, as the insert's arbiter, so a walk resumed on its candidate is
-    answered as already claimed, never as standing in its own way. Refused for
-    the subject, the claim names the incident whose change is open there - this
-    one's own included - and where that change stopped being open before it
-    could be read, asks once more; refused again with none to name, it names
-    none. The insert runs in a savepoint, so a refusal costs the caller's
-    transaction nothing.
+    `Claimed` with the claim's id, which the action's writes are marked with;
+    `AlreadyClaimed` where an earlier attempt holds the candidate, asked first,
+    so a walk resumed on its candidate is never refused by its own change;
+    `SubjectOpen` where another change to the same subject may still stand,
+    naming its incident, or none where that change closed before it could be
+    named. A refusal costs the caller's transaction nothing, and committing is
+    the caller's.
 
-    Written *before* the action is taken, which is what makes it a claim rather
-    than a record: the unique index on the incident and the candidate is what
-    refuses a second insert, so a walk resumed inside this node is told by the
-    database that the action already belongs to an earlier attempt. Reading
-    first and acting after would let two workers both find nothing and both
-    act - the race the run's own claim already declines to call unlikely.
+    `subject` is `None` for a candidate that names none. `at` is when the claim
+    is written, on the caller's clock: when the action was taken is
+    `when_it_was_taken`'s to say. `planned` is the change the claim is to make
+    and when the platform said what it was worked out from, `None` for a kind
+    that plans nothing and for a claim whose plan was refused.
 
-    The row carries no outcome yet, because nothing has happened yet.
-    `complete` fills that in.
-
-    `subject` is written here rather than there, and that is the point of its
-    being on the claim: the claim is the write that happens *before* anything
-    is done, and the one case this table exists to answer is a worker that
-    stopped in between. A row found with no outcome has to say what change may
-    be out there, and the alternative - recovering it afterwards from the undo
-    descriptor of an action that may never have reached the provider - is the
-    reconstruction the column exists to avoid.
-
-    Nullable, because a candidate naming no subject is a real candidate: the
-    walk already refuses to act on one, and a row is written for what was
-    claimed rather than for what was well-formed.
-
-    `hypothesis_id` is required rather than defaulted, because every caller has
-    it: an action is taken *for* a candidate, and the node taking it is holding
-    that candidate when it writes the row. A default would let a call site that
-    does not know which candidate it is acting for compile, and the row it wrote
-    would be indistinguishable from one where the association genuinely does not
-    apply.
-
-    `action_type` is the tag going in and a bare `str` coming back out, on
-    `TakenAction`. That asymmetry is deliberate: every caller here is holding an
-    action Argus is about to take, so nothing is lost by refusing a kind that
-    does not exist - while a row already written is history, and one recorded
-    before a tag was renamed still has to come back out of the table.
-
-    `complete` holds the same asymmetry for the outcome, and reading it out is
-    where the two halves meet: a spelling Argus can write is a spelling Argus
-    reads, so the one state a reader cannot resolve is a row this version did
-    not write.
-
-    Whether the action leaves anything to put back is derived from the kind
-    rather than taken as an argument, because it *is* the kind: passing it
-    would let a caller write a row claiming a restart can be restored. It is
-    written with the claim, before anything happens, for the reason `subject`
-    is - the row this table exists for is one a worker stopped after writing,
-    and its `undo_descriptor` is then NULL either because there was never
-    anything to record or because nobody got to record it.
-
-    `at` is when the claim is written, on the caller's clock rather than the
-    database's: every other instant of the incident is the caller's, a replay's
-    simulated one included. It is not when the action was taken - the claim is
-    written before the agent taking it is called in - and a reader dating the
-    action asks its announcement (`when_it_was_taken`).
-
-    `planned` is the change the claim is taken to make, worked out before it,
-    and when the platform said what it was worked out from - one value, so the
-    two are written together or not at all, here and by nothing after, for the
-    reason `subject` is: a resumed walk finding the row asks the estate whether
-    it is as the plan found it, as the plan asked for, or neither, and only a
-    plan written before anything moved can be asked that. A second claim on a
-    held candidate writes nothing, its plan included: the plan belongs to the
-    claim that holds the candidate. Never into `undo_descriptor`, which says
-    something of Argus's is out there and would send a withdrawal to put back a
-    change never made. `None` for a kind that plans nothing, and for a claim
-    whose plan was refused.
-
-    The realm the subject is a name in is the kind's platform
-    (`ActionKind.platform`), written beside it: a flag and an application can be
-    called alike, and only a change in the same realm is a change to the same
-    thing.
+    All of it is written with the claim and not after, because the row exists
+    for a worker that stopped in between: what it says of the change that may be
+    out there is then all anybody has.
     """
     realm = the_kind(action_type).platform if subject is not None else None
     columns = (
