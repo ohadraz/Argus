@@ -26,7 +26,7 @@ from functools import partial
 from typing import Any, Final, assert_never
 
 import httpx2
-from core import AUTHORIZATION_HEADER, BEARER_SCHEME, AdapterSettings
+from core import AUTHORIZATION_HEADER, BEARER_SCHEME, AdapterSettings, parse_iso
 from evidence_contract import PodPlacement, RolloutProgress
 from http_applying import known_not_applied, the_date_on
 
@@ -624,7 +624,7 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
                 last_run=None if run is None else SyncRun(
                     revision=_the_revision_synced_by(run[_OPERATION]),
                     initiated_by=run_by,
-                    started_at=datetime.fromisoformat(str(run[_STARTED_AT])),
+                    started_at=parse_iso(str(run[_STARTED_AT])),
                     phase=_the_phase_of(run),
                     made_by_argus=_whether_argus_started(run_by, argus),
                     applied=_what_a_sync_applies(run[_OPERATION])
@@ -1186,7 +1186,7 @@ def _when_it_was_created(created_at: str | None) -> datetime | None:
         return None
 
     try:
-        return datetime.fromisoformat(created_at)
+        return parse_iso(created_at)
     except ValueError:
         return None
 

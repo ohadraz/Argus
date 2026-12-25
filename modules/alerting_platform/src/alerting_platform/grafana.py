@@ -31,11 +31,10 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Callable, Sequence
-from datetime import datetime
 from typing import Any, Final, Protocol
 
 import httpx2
-from core import AUTHORIZATION_HEADER, BEARER_SCHEME, AdapterSettings, where_out_of_shape
+from core import AUTHORIZATION_HEADER, BEARER_SCHEME, AdapterSettings, parse_iso, where_out_of_shape
 from evidence_contract import RuleLine, RuleSeries, SeriesQuery, Unit, WorseWhen
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
@@ -442,7 +441,7 @@ def the_evaluation_of(rule: str, *, fetch: FetchFromGrafana) -> RuleEvaluation:
         return RuleEvaluation(
             rule=rule,
             is_normal=state.state == INACTIVE,
-            evaluated_at=datetime.fromisoformat(state.last_evaluation),
+            evaluated_at=parse_iso(state.last_evaluation),
             range_seconds=max(
                 (
                     step.relative_time_range.from_

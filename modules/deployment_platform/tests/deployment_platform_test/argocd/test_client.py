@@ -1277,6 +1277,28 @@ def test_raising_the_floor_merge_patches_the_floor_alone_as_text_beside_the_mark
 
 
 @pytest.mark.integration
+def test_a_pod_s_start_said_with_no_zone_is_read_as_utc() -> None:
+    # A placement is put either side of an onset, which has a zone - and a moment
+    # that has none cannot be compared with one that does.
+    platform = _Platform().answering(GET, THE_RESOURCE_TREE, _ok(_a_placed_tree(
+        nodes=[_a_pod_on("io-shop-a", "gpu-1", "2026-10-07T09:00:00")],
+        hosts=[_a_host("gpu-1", SOME_CARD)]
+    )))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(lambda: argo_cd.placements_of(SOME_APPLICATION)) \
+        .then(the_answer_was([
+            PodPlacement(
+                pod="io-shop-a",
+                node="gpu-1",
+                accelerator=SOME_CARD,
+                started_at=datetime(2026, 10, 7, 9, 0, tzinfo=UTC)
+            )
+        ]))
+
+
+@pytest.mark.integration
 def test_each_pods_node_and_card_are_read_from_the_tree() -> None:
     # The node off the pod's own info, and the card off the host of that name:
     # the tree says the two things in two places, and only together do they say
@@ -1723,6 +1745,33 @@ def test_the_last_sync_run_is_read_off_the_application_s_operation_state(
                           "initiatedBy": {"username": SOME_ACCOUNT}},
             "phase": phase,
             "startedAt": SOME_SYNC_START
+        }}
+    }))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(lambda: argo_cd.sync_operations_of(SOME_APPLICATION)) \
+        .then(the_answer_was(SyncOperations(
+            requested=None,
+            last_run=SyncRun(revision=SOME_REVISION, initiated_by=SOME_ACCOUNT,
+                             started_at=THE_SYNC_START_READ, phase=read_as,
+                             made_by_argus=SOME_ACCOUNT_IS_ARGUS_S)
+        )))
+
+
+@pytest.mark.integration
+def test_a_sync_s_start_said_with_no_zone_is_read_as_utc() -> None:
+    # The rollback's check compares it with the moment its plan was read, which
+    # has a zone - and a moment that has none cannot be compared with one that
+    # does.
+    dont_care_phase, read_as = "Running", SyncPhase.RUNNING
+    platform = _Platform().answering(GET, THE_APPLICATION, _ok({
+        **_an_application(),
+        "status": {"operationState": {
+            "operation": {"sync": {"revision": SOME_REVISION},
+                          "initiatedBy": {"username": SOME_ACCOUNT}},
+            "phase": dont_care_phase,
+            "startedAt": SOME_SYNC_START.removesuffix("Z")
         }}
     }))
 

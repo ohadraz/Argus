@@ -67,6 +67,7 @@ from datetime import datetime
 from enum import Enum, auto
 from typing import Final, Protocol, assert_never
 
+from core import parse_iso
 from mitigation_contract import (
     ChangeFound,
     ChangeRefused,
@@ -892,7 +893,7 @@ def _when_argus_s_rollback_landed(entries: list[HistoryEntry],
     """
     if entries:
         try:
-            return datetime.fromisoformat(entries[0].deployed_at)
+            return parse_iso(entries[0].deployed_at)
         except ValueError:
             return None
 

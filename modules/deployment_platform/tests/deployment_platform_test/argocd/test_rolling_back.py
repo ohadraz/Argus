@@ -1076,6 +1076,21 @@ def test_a_rollback_made_whose_entry_says_a_time_that_is_not_one_is_answered_und
 
 
 @pytest.mark.unit
+def test_a_rollback_made_whose_entry_says_its_time_with_no_zone_is_dated_in_utc() -> None:
+    # Read as the platform's clock, which is UTC: a later look at the history
+    # compares it with moments that have a zone, and one that has none cannot be.
+    its_entry = _argus_s_rollback_since_the_plan()
+    with_no_zone = replace(its_entry, deployed_at=its_entry.deployed_at.removesuffix("Z"))
+    platform = a_platform(history=[*_two_deployments(), with_no_zone],
+                          syncing_itself=False, marked_by=THIS_CLAIM)
+
+    Scenario() \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
+        .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
+        .then(_it_answered_with(_dated(planned.descriptor, AFTER_THE_PLAN)))
+
+
+@pytest.mark.unit
 def test_asking_whether_it_syncs_itself_is_a_read_and_changes_nothing() -> None:
     # A timed-out read took nothing with it, so the platform is reported as
     # gone and the estate as untouched.

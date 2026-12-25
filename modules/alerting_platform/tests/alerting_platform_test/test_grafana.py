@@ -96,6 +96,8 @@ SOME_OTHER_RULE = "some-other-rule"
 SOME_FOLDER = "some-folder"
 SOME_GROUP = "some-group"
 SOME_EVALUATION = datetime(2026, 10, 6, 10, 20, tzinfo=UTC)
+# As Grafana writes it: RFC 3339, in UTC.
+SOME_EVALUATION_AS_SERVED = SOME_EVALUATION.isoformat().replace("+00:00", "Z")
 
 DONT_CARE_PATH = "/some/path"
 SOME_BASE_URL = "http://grafana.invalid"
@@ -135,6 +137,19 @@ def test_a_firing_rule_is_not_normal_as_of_its_last_evaluation() -> None:
             _it_reads_normal(expected=False),
             _it_was_evaluated_at(SOME_EVALUATION)
         ))
+
+
+@pytest.mark.unit
+def test_an_evaluation_said_with_no_zone_is_read_as_utc() -> None:
+    # A caller compares it with the moment an action was made, which has a zone -
+    # and a moment that has none cannot be compared with one that does.
+    with_no_zone = SOME_EVALUATION_AS_SERVED.removesuffix("Z")
+
+    Scenario() \
+        .when(
+            lambda: the_evaluation_of(SOME_RULE, fetch=a_grafana_holding(evaluated=with_no_zone))
+        ) \
+        .then(_it_was_evaluated_at(SOME_EVALUATION))
 
 
 @pytest.mark.unit
@@ -876,6 +891,7 @@ def a_grafana_holding(state: str | None = INACTIVE,
                       keep_firing_for: str | None = "0s",
                       pending: str | None = "0s",
                       health: str = HEALTHY,
+                      evaluated: str = SOME_EVALUATION_AS_SERVED,
                       others_firing: tuple[str, ...] = (),
                       missing: str | None = None,
                       steps: tuple[dict[str, Any], ...] | None = None,
@@ -887,6 +903,8 @@ def a_grafana_holding(state: str | None = INACTIVE,
     Each answer is served at its own path alone, the group's at the folder and
     group the definition names - so a read asked anywhere else fails the test
     that made it rather than finding an answer meant for another.
+
+    `evaluated` is when every rule listed was last evaluated, as Grafana says it.
 
     `others_firing` are rules listed, firing, in a group ahead of this one's;
     `missing` is a field dropped from whichever answer carries it. `steps` and
@@ -919,8 +937,6 @@ def a_grafana_holding(state: str | None = INACTIVE,
         definition[ANNOTATIONS] = {DASHBOARD_UID_ANNOTATION: linked_to[0],
                                    PANEL_ID_ANNOTATION: linked_to[1]}
     group: dict[str, Any] = {INTERVAL: interval_seconds}
-    # As Grafana writes it: RFC 3339, in UTC.
-    evaluated = SOME_EVALUATION.isoformat().replace("+00:00", "Z")
     own: list[dict[str, Any]] = (
         []
         if state is None
