@@ -144,6 +144,7 @@ from investigation_agent_test.framework.builders.model import (
     a_turn_answering,
     a_turn_calling,
     a_turn_saying,
+    a_turn_that_cannot_be_used,
     a_turn_that_was_cut_short,
     a_turn_the_model_declined,
     a_turn_weighing,
@@ -206,6 +207,7 @@ PYDANTIC_S_OWN_WORDS = ["validation error", "pydantic", "input_value"]
 # "it said no", so the distinction has to survive as far as the summary.
 THE_ANSWER_WAS_CUT_SHORT = "cut short"
 THE_MODEL_DECLINED = "declined"
+THE_ANSWER_COULD_NOT_BE_USED = "could not be used"
 
 
 # The share of answers given confidently while nothing is wrong - the series a
@@ -826,6 +828,33 @@ def test_a_refusal_ends_the_investigation_however_much_budget_is_left() -> None:
 
 
 @pytest.mark.unit
+def test_an_answer_that_cannot_be_used_ends_the_investigation_saying_so() -> None:
+    # An ending of its own: nothing was concluded from the evidence, and a
+    # reader told a bound was reached or the model declined would look in the
+    # wrong place. Without the adapter's words, which are for the log.
+    once_and_never_asked_again = 1
+    some_adapters_words = "the model did not complete its turn (stop_reason=some_ending)"
+    investigation = an_investigation(
+        a_model_that_says(a_turn_that_cannot_be_used(some_adapters_words)))
+
+    Scenario() \
+        .given(
+            calling(investigation.metrics_showed(a_window_that_starts_calm()))
+        ) \
+        .when(
+            lambda: investigation.investigate()
+        ) \
+        .then(
+            all_of(
+                _no_cause_was_determined(),
+                _the_summary_mentions(THE_ANSWER_COULD_NOT_BE_USED),
+                _the_summary_avoids(some_adapters_words),
+                _the_model_was_asked(investigation.model, times=once_and_never_asked_again)
+            )
+        )
+
+
+@pytest.mark.unit
 def test_what_the_investigation_read_comes_back_with_its_answer() -> None:
     # What a later round needs and cannot work out for itself. A round is
     # bought by a refutation, and it must not pay again for evidence this one
@@ -1189,6 +1218,28 @@ def test_a_turn_cut_short_is_charged_for_what_it_generated() -> None:
         ) \
         .then(
             _the_tokens_charged_were(some_budget, some_truncated_output)
+        )
+
+
+@pytest.mark.unit
+def test_an_answer_that_cannot_be_used_is_charged_for_what_it_generated() -> None:
+    # Billed in full for nothing, as a turn cut short is.
+    some_unusable_output = 9_000
+    some_budget = a_budget()
+    investigation = an_investigation(
+        a_model_that_says(a_turn_that_cannot_be_used(output_tokens=some_unusable_output)),
+        budget=some_budget
+    )
+
+    Scenario() \
+        .given(
+            calling(investigation.metrics_showed(a_window_that_starts_calm()))
+        ) \
+        .when(
+            lambda: investigation.investigate()
+        ) \
+        .then(
+            _the_tokens_charged_were(some_budget, some_unusable_output)
         )
 
 
@@ -1649,11 +1700,12 @@ def test_what_each_deployment_changed_is_handed_back_with_the_findings() -> None
     [
         lambda: an_investigation(a_model_that_is_always_cut_short()),
         lambda: an_investigation(a_model_that_says(a_turn_the_model_declined())),
+        lambda: an_investigation(a_model_that_says(a_turn_that_cannot_be_used())),
         lambda: an_investigation(
             a_model_that_never_stops_reading(), budget=a_budget(tool_calls=1)
         )
     ],
-    ids=["cut-short", "declined", "ran-out"]
+    ids=["cut-short", "declined", "unusable", "ran-out"]
 )
 def test_an_investigation_that_named_no_cause_still_carries_the_placement(
     an_investigation_naming_no_cause: Callable[[], Investigation]
@@ -1686,10 +1738,11 @@ def test_an_investigation_that_named_no_cause_still_carries_the_placement(
     [
         lambda diff: an_investigation(a_model_that_says(diff, a_turn_that_was_cut_short())),
         lambda diff: an_investigation(a_model_that_says(diff, a_turn_the_model_declined())),
+        lambda diff: an_investigation(a_model_that_says(diff, a_turn_that_cannot_be_used())),
         lambda diff: an_investigation(a_model_that_says(diff, diff), budget=a_budget(tool_calls=1)),
         lambda diff: an_investigation(a_model_that_says(diff, OutOfTime(DONT_CARE_REASON)))
     ],
-    ids=["cut-short", "declined", "ran-out", "out-of-time"]
+    ids=["cut-short", "declined", "unusable", "ran-out", "out-of-time"]
 )
 def test_an_investigation_that_named_no_cause_still_hands_back_what_each_deployment_changed(
     an_investigation_that_read_a_diff_and_then: Callable[[Turn], Investigation]
@@ -3928,6 +3981,9 @@ def test_a_later_round_numbers_its_candidates_on_from_the_earlier_rounds() -> No
         (lambda: an_investigation(a_model_that_says(a_turn_the_model_declined())),
          lambda investigation: investigation.metrics_showed(a_window_that_starts_calm()),
          an_alert()),
+        (lambda: an_investigation(a_model_that_says(a_turn_that_cannot_be_used())),
+         lambda investigation: investigation.metrics_showed(a_window_that_starts_calm()),
+         an_alert()),
         (lambda: an_investigation(
             a_model_that_never_stops_reading(), budget=a_budget(tool_calls=1)),
          lambda investigation: investigation.metrics_showed(a_window_that_starts_calm()),
@@ -3940,7 +3996,8 @@ def test_a_later_round_numbers_its_candidates_on_from_the_earlier_rounds() -> No
              "MCP tool call [get_metrics_summary] failed: timed out")),
          an_alert(started_at=None))
     ],
-    ids=["cut-short", "declined", "ran-out", "nothing-to-say", "nothing-could-be-read"]
+    ids=["cut-short", "declined", "unusable", "ran-out", "nothing-to-say",
+         "nothing-could-be-read"]
 )
 def test_a_round_that_named_no_cause_numbers_its_candidate_on_too(
     an_investigation_naming_no_cause: Callable[[], Investigation],
@@ -4763,8 +4820,11 @@ def test_a_turn_cut_short_is_logged_as_a_warning(caplog: pytest.LogCaptureFixtur
 
 
 @pytest.mark.unit
-def test_a_refusal_is_logged_as_a_warning(caplog: pytest.LogCaptureFixture) -> None:
-    investigation = an_investigation(a_model_that_says(a_turn_the_model_declined()))
+def test_a_refusal_is_logged_as_a_warning_with_why_it_was_made(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    some_category = "cyber"
+    investigation = an_investigation(a_model_that_says(a_turn_the_model_declined(some_category)))
 
     Scenario() \
         .given(
@@ -4775,7 +4835,32 @@ def test_a_refusal_is_logged_as_a_warning(caplog: pytest.LogCaptureFixture) -> N
         ) \
         .then(
             one_record_was_logged(caplog, THE_INVESTIGATION, logging.WARNING,
-                                  "model declined to answer")
+                                  "model declined to answer",
+                                  values={"category": some_category})
+        )
+
+
+@pytest.mark.unit
+def test_an_answer_that_cannot_be_used_is_logged_as_an_error_in_the_adapters_words(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # An error, because the likeliest reason is Argus's own to put right: a
+    # schema the model cannot fit, or an ending the adapter has not learnt.
+    some_adapters_words = "the model did not complete its turn (stop_reason=some_ending)"
+    investigation = an_investigation(
+        a_model_that_says(a_turn_that_cannot_be_used(some_adapters_words)))
+
+    Scenario() \
+        .given(
+            calling(investigation.metrics_showed(a_window_that_starts_calm()))
+        ) \
+        .when(
+            lambda: investigation.investigate()
+        ) \
+        .then(
+            one_record_was_logged(caplog, THE_INVESTIGATION, logging.ERROR,
+                                  "model answer could not be used",
+                                  values={"failure": some_adapters_words})
         )
 
 

@@ -41,6 +41,7 @@ from agent_runtime import (
     Ended,
     Exchange,
     FlaggedClaim,
+    ModelDidNotAnswer,
     ModelPolicy,
     ModelRefused,
     OutOfTime,
@@ -162,7 +163,8 @@ class FixNotAnswered(Exception):
     wrong one widens a budget that was never the problem. An answer too large
     to write arrives here too - at the model's whole output ceiling that is a
     fix that cannot be expressed as whole files, which is a different
-    afternoon again.
+    afternoon again. So does one that came back in a form nothing can be read
+    from.
 
     Raised rather than returned because the caller's move differs: a verdict
     ends the question, where this is a job that did not get done and may be
@@ -887,6 +889,7 @@ class _Writing:
         # reason - and nothing the model wrote: a refusal comes with no
         # words, and that one reached the walk, Slack and the postmortem as
         # "(stop_reason=refusal)". Kept as the cause, for the log.
+        logger.warning("model declined to write a fix", extra={"category": declined.category})
         raise FixDeclined("the model declined to write a fix") from declined
 
     def cut_short(self, cut_short: AnswerTruncated, /) -> NoReturn:
@@ -904,6 +907,17 @@ class _Writing:
         raise FixNotAnswered(
             "the fix did not fit in the room the model had to write it"
         ) from cut_short
+
+    def unusable(self, unusable: ModelDidNotAnswer, /) -> NoReturn:
+        # Neither a bound nor a verdict: the answer came and could not be read,
+        # after being asked for again where that could help. Said without the
+        # adapter's words, for the reason a refusal is, and logged as an error
+        # with them, since what is wrong is Argus's to put right.
+        logger.error("model answer could not be used", extra={"failure": str(unusable)})
+
+        raise FixNotAnswered(
+            "the model's answer came back in a form that could not be used"
+        ) from unusable
 
     def on_turn(self, turn: Turn, /) -> Ended[_Ending] | list[Exchange]:
         verdict = _the_verdict_in(turn)

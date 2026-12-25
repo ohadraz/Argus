@@ -34,6 +34,7 @@ from agent_runtime import (
     Conversations,
     Ended,
     Exchange,
+    ModelDidNotAnswer,
     ModelPolicy,
     ModelRefused,
     OutOfTime,
@@ -609,10 +610,25 @@ class _Investigating:
         )
 
     def declined(self, declined: ModelRefused, /) -> Findings:
-        logger.warning("model declined to answer")
+        logger.warning("model declined to answer", extra={"category": declined.category})
 
         return self._ended(
             [_declined(self._alert, self._incident_id, self._earlier_candidates,
+                       self._narrator)],
+            self._weighed
+        )
+
+    def unusable(self, unusable: ModelDidNotAnswer, /) -> Findings:
+        # Charged as a turn cut short is, and ended rather than asked again:
+        # where sending the request again could help, it was sent again before
+        # this was raised. An error in the log, because the likeliest reason is
+        # Argus's to put right - a schema the model cannot fit its answer in, or
+        # an ending the adapter has to learn.
+        self._spend.record(unusable.billed)
+        logger.error("model answer could not be used", extra={"failure": str(unusable)})
+
+        return self._ended(
+            [_unusable(self._alert, self._incident_id, self._earlier_candidates,
                        self._narrator)],
             self._weighed
         )
@@ -1374,6 +1390,30 @@ def _declined(alert: Alert,
         earlier_candidates,
         "the model declined to answer, and asking again would put the same "
         "evidence to it"
+    )
+    say_formed(narrator, undetermined)
+
+    return undetermined
+
+
+def _unusable(alert: Alert,
+              incident_id: str,
+              earlier_candidates: int,
+              narrator: Narrator) -> Hypothesis:
+    """The candidate, said as formed, when the model's answer came back in a
+    form nothing can be read from.
+
+    Its own ending, because it says nothing about the evidence or the budget,
+    and a reader told of either would look in the wrong place. Without the
+    provider's word for it, which is in the log: what a person needs is that no
+    cause was looked at and set aside here.
+    """
+    undetermined = undetermined_hypothesis(
+        alert,
+        incident_id,
+        earlier_candidates,
+        "the model's answer came back in a form that could not be used, so "
+        "nothing was concluded from the evidence"
     )
     say_formed(narrator, undetermined)
 

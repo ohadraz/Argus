@@ -25,6 +25,7 @@ from unittest.mock import Mock, create_autospec
 import pytest
 from agent_runtime import (
     RETRIEVED_TEXT_IS_DATA,
+    AnswerMalformed,
     AnswerTruncated,
     Ask,
     Conversation,
@@ -2772,6 +2773,28 @@ def test_a_declined_fix_carries_none_of_the_adapters_words() -> None:
         ) \
         .then(all_of(
             an_error_was_raised(FixDeclined),
+            _the_error_did_not_mention(some_adapters_words)
+        ))
+
+
+@pytest.mark.unit
+def test_an_answer_that_cannot_be_used_is_a_fix_that_did_not_finish() -> None:
+    # Not a verdict on the code, which nobody finished reading, and not the
+    # adapter's words, which reach the walk, Slack and the postmortem.
+    some_adapters_words = "the model did not complete its turn (stop_reason=some_ending)"
+    model = _Model([AnswerMalformed(some_adapters_words)])
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+                )
+            )
+        ) \
+        .then(all_of(
+            an_error_was_raised(FixNotAnswered),
+            the_error_mentioned("could not be used"),
             _the_error_did_not_mention(some_adapters_words)
         ))
 
@@ -6355,6 +6378,52 @@ def test_a_tool_call_that_failed_is_logged_as_a_warning(
                                   "tool call failed",
                                   values={"tool": READ_FILE_TOOL},
                                   failure=FileNotFoundError)
+        )
+
+
+@pytest.mark.unit
+def test_a_declined_fix_is_logged_as_a_warning_with_why_it_was_declined(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # The one place the reason is said: what people read of a refusal is that
+    # there was one.
+    some_category = "cyber"
+    model = _Model([ModelRefused("dont care", category=some_category)])
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+                )
+            )
+        ) \
+        .then(
+            one_record_was_logged(caplog, "codefix_agent.proposing", logging.WARNING,
+                                  "model declined to write a fix",
+                                  values={"category": some_category})
+        )
+
+
+@pytest.mark.unit
+def test_an_answer_that_cannot_be_used_is_logged_as_an_error_in_the_adapters_words(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    some_adapters_words = "the model did not complete its turn (stop_reason=some_ending)"
+    model = _Model([AnswerMalformed(some_adapters_words)])
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+                )
+            )
+        ) \
+        .then(
+            one_record_was_logged(caplog, "codefix_agent.proposing", logging.ERROR,
+                                  "model answer could not be used",
+                                  values={"failure": some_adapters_words})
         )
 
 

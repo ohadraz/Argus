@@ -31,7 +31,7 @@ from agent_runtime import (
     Transcript,
     Turn,
 )
-from agent_runtime.client import AnswerTruncated, LLMClient
+from agent_runtime.client import AnswerTruncated, LLMClient, ModelRefused
 from agent_runtime.traced_client import TracedLLMClient
 from argus_testkit import (
     Assertion,
@@ -43,6 +43,7 @@ from argus_testkit import (
 )
 from core.telemetry import (
     ARGUS_AGENT,
+    ARGUS_REFUSAL_CATEGORY,
     ERROR_TYPE,
     GEN_AI_CLIENT_INFERENCE_USAGE_CACHE_READ_INPUT_TOKENS,
     GEN_AI_CLIENT_INFERENCE_USAGE_CACHE_WRITE_INPUT_TOKENS,
@@ -369,6 +370,29 @@ def test_a_call_the_model_did_not_complete_is_an_error_span_carrying_what_it_cos
                     GEN_AI_USAGE_OUTPUT_TOKENS: 16_000
                 })
             )
+        )
+
+
+@pytest.mark.unit
+def test_a_refusal_is_an_error_span_saying_why_it_was_made() -> None:
+    some_category = "cyber"
+    some_refusal = ModelRefused("the model did not complete its turn", category=some_category)
+
+    Scenario() \
+        .given(
+            observed := observing()
+        ) \
+        .when(
+            attempting(
+                lambda: (_a_traced_client(_a_client_that_fails(some_refusal), observed)
+                         .converse(DONT_CARE_TRANSCRIPT, []))
+            )
+        ) \
+        .then(
+            _the_span_carries(observed, {
+                ERROR_TYPE: "ModelRefused",
+                ARGUS_REFUSAL_CATEGORY: some_category
+            })
         )
 
 

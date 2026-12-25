@@ -103,10 +103,14 @@ class Budget:
         counts alone would be wrong by the largest factor in the table while
         looking precise. What this bounds is how much the model read and
         wrote, and these two are all of that.
+
+        An attempt that failed before this turn is charged to the total alone.
+        It was paid for once and is no part of the conversation, so it says
+        nothing of what the next turn will cost.
         """
         self._tool_calls += len(turn.tool_calls)
         charged = turn.input_tokens + turn.output_tokens
-        self._tokens += charged
+        self._tokens += charged + turn.failed_attempt_tokens
         self._dearest_turn = max(self._dearest_turn, charged)
         self._dearest_output = max(self._dearest_output, turn.output_tokens)
 

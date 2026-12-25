@@ -18,6 +18,7 @@ from core.replay import Replay
 from agent_runtime.client import LLMClient, ModelProvider
 from agent_runtime.model_policy import ModelPolicy
 from agent_runtime.recorded_client import RecordedLLMClient
+from agent_runtime.retried_client import RetriedLLMClient
 from agent_runtime.traced_client import TracedLLMClient
 
 
@@ -53,6 +54,10 @@ def build_llm_client(provider: ModelProvider,
     and not the recorder's write. The span names the provider by the name the
     provider gives itself.
 
+    And asked again, always, where an answer did not fit its schema
+    (`RetriedLLMClient`): outside both, so that each of the two calls has a span
+    and a receipt of its own.
+
     Positional after the provider, because `ClientFor` is: a caller holding a
     factory bound to its provider asks it for `(replay, policy)`. Both are
     required: `None` for a caller keeping no receipt says so, and a policy names
@@ -66,8 +71,8 @@ def build_llm_client(provider: ModelProvider,
     )
 
     if replay is None:
-        return answering
+        return RetriedLLMClient(answering)
 
-    return RecordedLLMClient(
+    return RetriedLLMClient(RecordedLLMClient(
         answering, replay, target=policy.model, room=policy.max_output_tokens
-    )
+    ))

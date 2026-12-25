@@ -148,6 +148,27 @@ def test_a_turn_holding_nothing_verbatim_is_written_as_turns_always_were() -> No
 
 
 @pytest.mark.unit
+def test_a_turn_after_a_failed_attempt_reads_back_as_it_was_written() -> None:
+    # Left out where there was none, as the case above pins, and kept where
+    # there was: a turn written down keeps the count.
+    some_input_tokens = 1_200
+    some_failed_attempt_tokens = 4_004
+
+    Scenario() \
+        .given(
+            some_turn := Turn(text=DONT_CARE_TEXT, tool_calls=[], input_tokens=some_input_tokens,
+                              output_tokens=DONT_CARE_OUTPUT_TOKENS,
+                              failed_attempt_tokens=some_failed_attempt_tokens)
+        ) \
+        .when(
+            lambda: Turn.model_validate(some_turn.model_dump(mode="json"))
+        ) \
+        .then(
+            the_answer_was(some_turn)
+        )
+
+
+@pytest.mark.unit
 def test_a_turn_holding_its_blocks_verbatim_reads_back_as_it_was_written() -> None:
     # Stored and restored as any field is: a resumed walk sends back what the
     # model sent, not a copy that lost a block or reordered one.

@@ -13,9 +13,9 @@ from agent_runtime.turn import Turn
 class ModelDidNotAnswer(Exception):
     """Nothing usable came back from the model.
 
-    The base of a three-way split, because the three ways differ in what a
-    caller should do next. Catch this to mean "there is no answer"; catch a
-    subclass to decide whether trying again could help.
+    The base of a split, because the ways differ in what a caller should do
+    next. Catch this to mean "there is no answer"; catch a subclass to decide
+    whether trying again could help.
 
     Named for the model rather than for any one shape of answer: what a turn
     was supposed to contain is the caller's business, and "the model declined"
@@ -57,11 +57,24 @@ class ModelRefused(ModelDidNotAnswer):
     Not malformed - this is a complete, well-formed response that says no.
     Kept separate because it is the one outcome retrying cannot fix: the same
     evidence will be declined again. Escalate instead.
+
+    `category` is the provider's word for why, where it gave one. For the log
+    and the trace, which are read by whoever has to decide whether the request
+    or the provider's policy is what needs looking at. It is the provider's
+    vocabulary, so nothing in Argus decides on it and nobody is shown it.
     """
+
+    def __init__(self,
+                 message: str,
+                 billed: Turn | None = None,
+                 category: str | None = None) -> None:
+        super().__init__(message, billed)
+        self.category = category
 
 
 class AnswerTruncated(ModelDidNotAnswer):
-    """The model ran out of output room before finishing.
+    """The model ran out of room before finishing - the room its answer was
+    given, or its whole context window.
 
     Separate from the others because nothing is wrong with the model or the
     request - there was simply not enough room. It is the one failure here
@@ -86,6 +99,28 @@ class TurnPaused(ModelDidNotAnswer):
     precisely because it cannot. A pause that arrives anyway means an
     assumption about what was offered is wrong, and that should be loud rather
     than quietly mistaken for a turn that finished.
+    """
+
+
+class AnswerMalformed(ModelDidNotAnswer):
+    """What the model wrote does not fit the schema it was asked in.
+
+    Said by the provider, which checked, and not by a caller that read the
+    answer: what came back may be cut short or empty, and a tool call in it was
+    never made. The one failure here the same request can be cured of by being
+    sent again, which `RetriedLLMClient` does once for every caller - so one
+    reaching a caller is the second, or a first that left no time for another.
+    """
+
+
+class EndingUnknown(ModelDidNotAnswer):
+    """The model's turn ended in a way Argus has no name for.
+
+    A provider may add a way to end a turn at any time. Read as an ordinary
+    ending, whatever it means goes unnoticed, and what came with it is taken for
+    an answer - a call half written, or none at all. So a turn is finished only
+    where its ending is one Argus knows for a finished one, and this is every
+    other: a word for the adapter to learn.
     """
 
 

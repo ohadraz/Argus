@@ -20,6 +20,7 @@ from typing import Any, cast
 from unittest.mock import Mock, create_autospec
 
 from agent_runtime import (
+    AnswerMalformed,
     AnswerTruncated,
     Conversation,
     ModelDidNotAnswer,
@@ -209,13 +210,27 @@ def a_turn_that_was_cut_short(output_tokens: int = NO_TOKENS,
     )
 
 
-def a_turn_the_model_declined() -> ModelRefused:
-    """A complete, well-formed turn that says no.
+def a_turn_the_model_declined(category: str | None = None) -> ModelRefused:
+    """A complete, well-formed turn that says no, for the provider's reason
+    where one is named.
 
     Asking again is asking the same question of the same evidence, so this one
     is final however much budget is left.
     """
-    return ModelRefused("the model declined to answer")
+    return ModelRefused("the model declined to answer", category=category)
+
+
+def a_turn_that_cannot_be_used(said: str = "the answer did not fit its schema",
+                               output_tokens: int = NO_TOKENS) -> AnswerMalformed:
+    """A turn nothing can be read from, in the adapter's words.
+
+    Reaching the loop, it has been asked for again already, so this one is
+    final too - and billed, as a turn cut short is.
+    """
+    return AnswerMalformed(
+        said,
+        billed=Turn(text="", tool_calls=[], input_tokens=NO_TOKENS, output_tokens=output_tokens)
+    )
 
 
 def an_explanation(summary: str = "a feature flag was toggled on just before the errors began",

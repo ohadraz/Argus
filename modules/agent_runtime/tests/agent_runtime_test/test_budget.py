@@ -376,6 +376,82 @@ def test_the_room_after_a_turn_is_the_bound_less_the_spend_the_resend_and_an_ans
         )
 
 
+@pytest.mark.unit
+def test_an_attempt_that_failed_before_a_turn_is_charged_with_it() -> None:
+    # It was billed, so a bound that did not count it would let a run spend
+    # past what it was given.
+    some_failed_attempt_tokens = 4_004
+    a_turn = _a_turn_charged(sent=2_000, wrote=300)
+    a_turn_sent_twice = a_turn.model_copy(
+        update={"failed_attempt_tokens": some_failed_attempt_tokens})
+    what_the_turn_cost = a_turn.input_tokens + a_turn.output_tokens
+
+    Scenario() \
+        .given(
+            some_budget := _a_budget(),
+            calling(lambda: some_budget.record(a_turn_sent_twice))
+        ) \
+        .when(
+            lambda: some_budget
+        ) \
+        .then(
+            _the_tokens_charged_were(what_the_turn_cost + some_failed_attempt_tokens)
+        )
+
+
+@pytest.mark.unit
+def test_an_attempt_that_failed_before_a_turn_takes_its_cost_from_the_room_once() -> None:
+    # It is no part of the conversation: the next request does not resend it,
+    # and it is no guide to how long the next answer will be.
+    some_token_bound = 20_000
+    some_failed_attempt_tokens = 4_004
+    a_turn = _a_turn_charged(sent=2_000, wrote=300)
+    a_turn_sent_twice = a_turn.model_copy(
+        update={"failed_attempt_tokens": some_failed_attempt_tokens})
+    what_the_turn_cost = a_turn.input_tokens + a_turn.output_tokens
+    what_the_next_request_resends = what_the_turn_cost
+    the_longest_answer = a_turn.output_tokens
+
+    Scenario() \
+        .given(
+            some_budget := _a_budget(max_tokens=some_token_bound),
+            calling(lambda: some_budget.record(a_turn_sent_twice))
+        ) \
+        .when(
+            lambda: some_budget.room_after(a_turn_sent_twice)
+        ) \
+        .then(
+            the_answer_was(some_token_bound - what_the_turn_cost - some_failed_attempt_tokens
+                           - what_the_next_request_resends - the_longest_answer)
+        )
+
+
+@pytest.mark.unit
+def test_an_attempt_that_failed_does_not_make_the_next_turn_look_dearer() -> None:
+    # One more turn of this turn's size fits in what is left, and one of both
+    # attempts' together would not: counted as the dearest turn so far, they
+    # would have the model told a turn too soon that it is on its last.
+    a_turn = _a_turn_charged(sent=2_000, wrote=300)
+    what_the_turn_cost = a_turn.input_tokens + a_turn.output_tokens
+    what_the_failed_attempt_cost = what_the_turn_cost
+    a_turn_sent_twice = a_turn.model_copy(
+        update={"failed_attempt_tokens": what_the_failed_attempt_cost})
+    a_bound_one_more_turn_fits = (
+        what_the_turn_cost + what_the_failed_attempt_cost + what_the_turn_cost + 1)
+
+    Scenario() \
+        .given(
+            some_budget := _a_budget(max_tokens=a_bound_one_more_turn_fits),
+            calling(lambda: some_budget.record(a_turn_sent_twice))
+        ) \
+        .when(
+            lambda: some_budget
+        ) \
+        .then(
+            _it_is_not_the_last_turn_available()
+        )
+
+
 def _no_bound_was_reached() -> Assertion[Budget]:
     """An investigation the loop may carry on with - nothing has run out."""
     def assertion(budget: Budget) -> bool:

@@ -1,7 +1,7 @@
 """The loop an agent drives a model in, until its policy says it has ended.
 
 What is the loop's: whether to go on, whether the incident is still wanted,
-asking the model, the two ways a turn can fail to arrive, charging the turn and
+asking the model, the ways a turn can fail to arrive, charging the turn and
 keeping it, and putting what the model is told next after it. Everything else
 - what a turn means, what it is told, and every ending - is the agent's policy,
 handed in. Both agents ran their own copy of this loop.
@@ -17,11 +17,14 @@ from collections.abc import Sequence
 
 import pytest
 from agent_runtime import (
+    AnswerMalformed,
     AnswerTruncated,
     Ask,
     Conversation,
     Ended,
+    EndingUnknown,
     Exchange,
+    ModelDidNotAnswer,
     ModelRefused,
     ModelUnavailable,
     Notice,
@@ -29,6 +32,7 @@ from agent_runtime import (
     ToolDefinition,
     Transcript,
     Turn,
+    TurnPaused,
     converse_until,
 )
 from argus_testkit import (
@@ -59,6 +63,7 @@ RAN_OUT = "ran out"
 STOPPED = "stopped"
 CUT_SHORT = "cut short"
 DECLINED = "declined"
+UNUSABLE = "unusable"
 OUT_OF_TIME = "out of time"
 ANSWERED = "answered"
 # Turns enough that a policy given them never runs out within a test.
@@ -128,13 +133,20 @@ def test_the_model_is_asked_with_the_conversation_so_far_and_the_policy_s_tools(
 @pytest.mark.parametrize("failure, ending", [
     (AnswerTruncated(DONT_CARE_REASON), CUT_SHORT),
     (ModelRefused(DONT_CARE_REASON), DECLINED),
+    (AnswerMalformed(DONT_CARE_REASON), UNUSABLE),
+    (TurnPaused(DONT_CARE_REASON), UNUSABLE),
+    (EndingUnknown(DONT_CARE_REASON), UNUSABLE),
     (OutOfTime(DONT_CARE_REASON), OUT_OF_TIME)
-], ids=["truncated", "refused", "out-of-time"])
+], ids=["truncated", "refused", "malformed", "paused", "unknown", "out-of-time"])
 def test_a_turn_that_never_arrived_ends_as_the_policy_says_and_is_charged_nothing(
         failure: Exception, ending: str) -> None:
     # The failure itself is handed on: the Investigator charges what a
     # truncation was billed, and Code-Fix raises from it. Charging it is the
     # policy's, so the loop charges nothing, and nothing arrived to keep.
+    #
+    # Every way a model can fail to answer has an ending. Those an agent has
+    # nothing of its own to say about share one, because a failure the loop let
+    # past would end the whole run over a turn.
     #
     # Out of time is an ending of its own rather than running out: the agent's
     # bound ran out inside a call, or a retry could not be waited for inside it,
@@ -275,6 +287,10 @@ class _ScriptedPolicy:
     def declined(self, declined: ModelRefused, /) -> str:
         self._keeping.take(declined)
         return DECLINED
+
+    def unusable(self, unusable: ModelDidNotAnswer, /) -> str:
+        self._keeping.take(unusable)
+        return UNUSABLE
 
     def out_of_time(self, out_of_time: OutOfTime, /) -> str:
         self._keeping.take(out_of_time)

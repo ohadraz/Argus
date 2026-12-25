@@ -2,9 +2,10 @@
 
 One client interface, one port a process hands its chosen provider through,
 and a set of failures named separately because they are not the same event: a
-model that refused, one that was cut off mid-answer, and one that never spoke
-each leave the caller somewhere different, and a single exception would make
-every caller guess which had happened.
+model that refused, one that was cut off mid-answer, one whose answer did not
+fit its schema, and one that never spoke each leave the caller somewhere
+different, and a single exception would make every caller guess which had
+happened.
 
 The values a conversation is made of live here too - the transcript and its
 turns, the tools a model is offered, the budget that bounds a loop, the claims
@@ -23,9 +24,11 @@ from agent_runtime.budget import Bound, Budget
 from agent_runtime.building import build_llm_client
 from agent_runtime.calls import the_call, the_calls
 from agent_runtime.client import (
+    AnswerMalformed,
     AnswerTruncated,
     ClientFor,
     Conversation,
+    EndingUnknown,
     LLMClient,
     ModelDidNotAnswer,
     ModelProvider,
@@ -61,6 +64,7 @@ from agent_runtime.model_policy import (
 )
 from agent_runtime.recorded_client import RecordedLLMClient
 from agent_runtime.replying import told_next
+from agent_runtime.retried_client import RetriedLLMClient
 from agent_runtime.retrieved import RETRIEVED_TAG, RETRIEVED_TEXT_IS_DATA, fenced
 from agent_runtime.sending_back import sent_back
 from agent_runtime.tool_definition import ToolDefinition
@@ -71,6 +75,7 @@ from agent_runtime.turns import Ended, TurnPolicy, converse_until
 from agent_runtime.withholding import TOO_LARGE_TO_SEND, Sent, tokens_at_most, within_room
 
 __all__ = [
+    "AnswerMalformed",
     "AnswerTruncated",
     "Ask",
     "AsksUntilAnswered",
@@ -82,6 +87,7 @@ __all__ = [
     "DEFAULT_EFFORT",
     "DEFAULT_MAX_OUTPUT_TOKENS",
     "Ended",
+    "EndingUnknown",
     "Exchange",
     "FLAGS_FIELD",
     "FlaggedClaim",
@@ -103,6 +109,7 @@ __all__ = [
     "Reasoning",
     "RecordedLLMClient",
     "RequestRejected",
+    "RetriedLLMClient",
     "SUPPORTED_FIELD",
     "Sent",
     "TOO_LARGE_TO_SEND",

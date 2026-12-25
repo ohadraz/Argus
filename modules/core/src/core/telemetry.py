@@ -138,6 +138,10 @@ ERROR_TYPE: Final = "error.type"
 ARGUS_AGENT: Final = "argus.agent"
 ARGUS_INCIDENT_ID: Final = "argus.incident.id"
 
+# Why the provider says it declined a call, in its own word. The conventions'
+# finish reason says that it declined and has no place for why.
+ARGUS_REFUSAL_CATEGORY: Final = "argus.refusal.category"
+
 # Which claimed run of the incident a log record was written in. Two walks of
 # one incident share its trace, so this is what tells their records apart.
 ARGUS_RUN_ID: Final = "argus.run.id"

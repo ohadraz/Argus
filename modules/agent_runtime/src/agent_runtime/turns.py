@@ -1,7 +1,7 @@
 """The loop an agent drives a model in, until its policy says it has ended.
 
 The mechanism is said here once: whether to go on, whether the incident is
-still wanted, asking the model, the two ways a turn can fail to arrive,
+still wanted, asking the model, the ways a turn can fail to arrive,
 charging the turn and keeping it, and putting what the model is told next
 after it. Everything else - what a turn means, what the model is told, the
 tools it is offered, and every way the loop ends - is the agent's, in the
@@ -19,7 +19,13 @@ from typing import Protocol
 
 from core.still_wanted import StillWanted
 
-from agent_runtime.client import AnswerTruncated, Conversation, ModelRefused, OutOfTime
+from agent_runtime.client import (
+    AnswerTruncated,
+    Conversation,
+    ModelDidNotAnswer,
+    ModelRefused,
+    OutOfTime,
+)
 from agent_runtime.tool_definition import ToolDefinition
 from agent_runtime.transcript import Exchange
 from agent_runtime.turn import Turn
@@ -60,6 +66,12 @@ class TurnPolicy[T](Protocol):
         """The ending where the model declined to answer."""
         ...
 
+    def unusable(self, unusable: ModelDidNotAnswer, /) -> T:
+        """The ending where what came back is no answer in any other way: it did
+        not fit its schema, asked again where there was time to, or the turn
+        ended in a way Argus does not know or never offered."""
+        ...
+
     def out_of_time(self, out_of_time: OutOfTime, /) -> T:
         """The ending where the agent's time ran out during a call, or a retry
         could not be waited for inside it - which can happen before its budget
@@ -94,8 +106,8 @@ def converse_until[T](policy: TurnPolicy[T],
     `transcript` is the conversation so far, and is added to as it goes: each
     turn, then what the model is told next. `record` charges each turn, before
     the policy reads it. A turn that never arrived is charged nothing here:
-    what a truncation was billed (`AnswerTruncated.billed`) is the policy's to
-    charge, in its `cut_short`, or not.
+    what it was billed (`ModelDidNotAnswer.billed`) is the policy's to charge,
+    in its ending, or not.
 
     Each call is given the time the policy says is left, so no call outlasts
     the agent it is made for.
@@ -110,6 +122,8 @@ def converse_until[T](policy: TurnPolicy[T],
             return policy.cut_short(cut_short)
         except ModelRefused as declined:
             return policy.declined(declined)
+        except ModelDidNotAnswer as unusable:
+            return policy.unusable(unusable)
         except OutOfTime as out_of_time:
             return policy.out_of_time(out_of_time)
 

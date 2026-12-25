@@ -226,10 +226,10 @@ the alert states none, and the alert does not say when it fired. It SHALL NOT re
 hypothesis manufactured to fill the field, and the outcome SHALL be distinguishable from
 a confident answer. The reported
 reason SHALL say which ending it was: the configured bounds that ran out, each named; the
-model's turn cut short before it finished; the model declining to answer; the
-investigation stopped because the incident is no longer wanted; no departure from the
-baseline lasting long enough to be an onset, or no metrics retrieved; or metrics that
-could not be read. That an onset
+model's turn cut short before it finished; the model declining to answer; the model's
+answer coming back in a form that could not be used; the investigation stopped because
+the incident is no longer wanted; no departure from the baseline lasting long enough to
+be an onset, or no metrics retrieved; or metrics that could not be read. That an onset
 is only a lower bound SHALL be said in the opening message, not as a reason.
 
 #### Scenario: A spent budget escalates
@@ -243,6 +243,12 @@ is only a lower bound SHALL be said in the opening message, not as a reason.
 - **WHEN** the loop finishes
 - **THEN** it reports no determined cause and says the turn was cut short, rather than
   that a bound was reached
+
+#### Scenario: A turn that ended in no known way is not read as an answer
+- **GIVEN** a model whose turn ends for a reason Argus has no name for
+- **WHEN** the loop finishes
+- **THEN** it reports no determined cause and says the answer could not be used, and
+  nothing that came with the turn is acted on
 
 ### Requirement: The loop retrieves change events as a third input
 The system SHALL offer change-event retrieval to the model as one of its tools, over a

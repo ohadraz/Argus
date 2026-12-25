@@ -111,7 +111,7 @@ A call that failed SHALL set the span's status to error and carry `error.type`, 
 
 #### Scenario: A failed call
 - **WHEN** a model call raises `ModelDidNotAnswer`
-- **THEN** its span has error status, `error.type` naming the exception, the token counts the exception carried, and a finish reason of `length` for a truncated answer, `content_filter` for a refusal and `error` for any other failure
+- **THEN** its span has error status, `error.type` naming the exception, the token counts the exception carried, and a finish reason of `length` for a truncated answer, `content_filter` for a refusal and `error` for any other failure - and, for a refusal the provider gave a category for, that category as `argus.refusal.category`
 
 ### Requirement: An MCP tool call is a span
 Each MCP tool call SHALL produce a CLIENT span named `tools/call <tool>`, carrying the tool name and the server it was made to. A call that failed SHALL set error status and `error.type`.

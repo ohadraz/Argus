@@ -29,8 +29,10 @@ import httpx2
 import pytest
 from agent_runtime import (
     DEFAULT_MAX_OUTPUT_TOKENS,
+    AnswerMalformed,
     AnswerTruncated,
     Ask,
+    EndingUnknown,
     ModelDidNotAnswer,
     ModelPolicy,
     ModelRefused,
@@ -40,11 +42,12 @@ from agent_runtime import (
     RequestRejected,
     ToolDefinition,
     Turn,
+    TurnPaused,
     build_llm_client,
 )
 from anthropic.lib.streaming import MessageStream, MessageStreamManager
 from anthropic.resources import Messages
-from anthropic.types import Message, StopReason, TextBlock, ThinkingBlock
+from anthropic.types import Message, RefusalStopDetails, TextBlock, ThinkingBlock
 from argus_testkit import (
     Assertion,
     Scenario,
@@ -62,6 +65,7 @@ from llm_anthropic import (
     BETA_HEADER,
     BLOCK_BINDING_KEY,
     CONTENT_KEY,
+    CONTEXT_WINDOW_STOP_REASON,
     DETAILS_KEY,
     DROP_BLOCK,
     EFFORT_ON_THE_WIRE,
@@ -78,12 +82,15 @@ from llm_anthropic import (
     MODEL,
     MODEL_KEY,
     OVERLOADED_ERROR_TYPE,
+    PAUSED_STOP_REASON,
     PREFIX_MISMATCH_BEHAVIOR_KEY,
     RATE_LIMIT_ERROR_TYPE,
     REFUSAL_STOP_REASON,
     RETRY_AFTER_HEADER,
     ROLE_KEY,
+    SCHEMA_FAILED_STOP_REASON,
     SPEND_CAP_ERROR_CODE,
+    STOP_SEQUENCE_STOP_REASON,
     SUMMARISED_THINKING,
     SYSTEM_KEY,
     SYSTEM_ROLE,
@@ -97,6 +104,7 @@ from llm_anthropic import (
     TOOL_CHOICE_KEY,
     TOOL_RESULT_TYPE,
     TOOL_USE_ID_KEY,
+    TOOL_USE_STOP_REASON,
     TRANSPORT_RETRIES,
     TRUNCATED_STOP_REASON,
     TYPE_FIELD,
@@ -1731,6 +1739,111 @@ def _the_request_sent(api: Mock, expected: list[dict[str, object]]) -> Assertion
 # The regression this guards is the expensive kind of silent. Drop the counts
 # and every request still succeeds, every suite still passes, and only a loop
 # retrying on a bound that cannot move notices - by not stopping.
+#
+# And which turns did not answer. The endings that are an answer are the ones
+# listed, and every other is a failure, a word the API adds tomorrow included:
+# listed the other way round, a new ending passes for an answer.
+
+
+# What the turn wrote before it stopped, whatever stopped it.
+AS_FAR_AS_IT_GOT: Final = "as far as it got before"
+# Not one of the API's words, standing for one it may add.
+AN_ENDING_NOBODY_KNOWS: Final = "some_ending_added_since"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("stop_reason", [
+    END_TURN_STOP_REASON, TOOL_USE_STOP_REASON, STOP_SEQUENCE_STOP_REASON
+])
+def test_a_turn_that_finished_is_an_answer(stop_reason: str) -> None:
+    Scenario() \
+        .given(
+            client := _a_client_of(_an_api_that_stops_at(stop_reason))
+        ) \
+        .when(
+            lambda: _asked(client, within=None)
+        ) \
+        .then(
+            _the_turn_said(AS_FAR_AS_IT_GOT)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("stop_reason, failure", [
+    (TRUNCATED_STOP_REASON, AnswerTruncated),
+    (CONTEXT_WINDOW_STOP_REASON, AnswerTruncated),
+    (REFUSAL_STOP_REASON, ModelRefused),
+    (PAUSED_STOP_REASON, TurnPaused),
+    (SCHEMA_FAILED_STOP_REASON, AnswerMalformed),
+    (AN_ENDING_NOBODY_KNOWS, EndingUnknown),
+    (None, EndingUnknown)
+])
+def test_a_turn_that_ended_any_other_way_is_the_failure_its_ending_means(
+        stop_reason: str | None, failure: type[ModelDidNotAnswer]) -> None:
+    # Every one of these wrote something, which is why the ending has to be
+    # read: half an answer looks like a whole one. And every one was billed.
+    some_input_tokens = 2_890
+    some_output_tokens = 141
+
+    Scenario() \
+        .given(
+            client := _a_client_of(_an_api_that_stops_at(
+                stop_reason, input_tokens=some_input_tokens, output_tokens=some_output_tokens
+            ))
+        ) \
+        .when(
+            lambda: _what_was_raised_by(client)
+        ) \
+        .then(
+            all_of(
+                _raised_as(failure),
+                _the_failure_was_billed(
+                    input_tokens=some_input_tokens, output_tokens=some_output_tokens
+                )
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_refusal_carries_the_apis_word_for_why_and_does_not_say_it() -> None:
+    # Beside the failure's own words and never in them: those reach the
+    # incident's timeline, and the category is for whoever reads the log.
+    some_category: Final = "cyber"
+
+    Scenario() \
+        .given(
+            client := _a_client_of(_an_api_that_stops_at(
+                REFUSAL_STOP_REASON,
+                details=RefusalStopDetails(type="refusal", category=some_category)
+            ))
+        ) \
+        .when(
+            lambda: _what_was_raised_by(client)
+        ) \
+        .then(
+            all_of(
+                _it_was_refused_for(some_category),
+                _the_failure_does_not_say(some_category)
+            )
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("details", [
+    None, RefusalStopDetails(type="refusal", category=None)
+], ids=["no-details", "details-naming-none"])
+def test_a_refusal_the_api_gave_no_reason_for_carries_none(
+        details: RefusalStopDetails | None) -> None:
+    Scenario() \
+        .given(
+            client := _a_client_of(_an_api_that_stops_at(REFUSAL_STOP_REASON, details=details))
+        ) \
+        .when(
+            lambda: _what_was_raised_by(client)
+        ) \
+        .then(
+            _it_was_refused_for(None)
+        )
 
 
 @pytest.mark.unit
@@ -1843,14 +1956,47 @@ def _the_failure_was_billed(input_tokens: int,
     return assertion
 
 
-def _an_api_that_stops_at(stop_reason: StopReason,
-                          input_tokens: int,
-                          output_tokens: int,
+def _it_was_refused_for(category: str | None) -> Assertion[Exception | None]:
+    def assertion(raised: Exception | None) -> bool:
+        if not isinstance(raised, ModelRefused) or raised.category != category:
+            raise AssertionError(
+                f"Expected a refusal for [{category}], got [{raised!r}] for "
+                f"[{getattr(raised, 'category', None)}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_failure_does_not_say(unwanted: str) -> Assertion[Exception | None]:
+    def assertion(raised: Exception | None) -> bool:
+        if unwanted in str(raised):
+            raise AssertionError(
+                f"Expected the failure not to say [{unwanted}], got [{raised}].")
+
+        return True
+
+    return assertion
+
+
+def _a_client_of(api: Mock) -> AnthropicLLMClient:
+    return AnthropicLLMClient(settings_that_reach_no_api(),
+                              a_policy_naming_the_adapters_model(), client=api)
+
+
+def _an_api_that_stops_at(stop_reason: str | None,
+                          input_tokens: int = DONT_CARE_TOKENS,
+                          output_tokens: int = DONT_CARE_TOKENS,
                           cache_read_tokens: int | None = None,
-                          cache_write_tokens: int | None = None) -> Mock:
-    """An SDK client whose turn ends for a reason that is not an answer, its
-    counts as Anthropic writes them: `input_tokens` the uncached remainder, and
-    the cache counts absent unless given.
+                          cache_write_tokens: int | None = None,
+                          details: RefusalStopDetails | None = None) -> Mock:
+    """An SDK client whose turn ends for this reason, its counts as Anthropic
+    writes them: `input_tokens` the uncached remainder, and the cache counts
+    absent unless given.
+
+    Any reason at all, one the SDK has no name for included: it reads a response
+    without checking it, so a word the API added reaches the adapter as it is.
 
     Specced against `anthropic.Anthropic` so a rename of the client's own
     surface fails here rather than passing against a mock that would answer to
@@ -1858,15 +2004,16 @@ def _an_api_that_stops_at(stop_reason: StopReason,
     truncated turn really does carry the part it managed to write - what makes
     it a failure is the stop reason, not an absence.
     """
+    how_it_ended: dict[str, object] = {"stop_reason": stop_reason, "stop_details": details}
     api = Mock(spec=anthropic.Anthropic)
     api.messages.create.return_value = a_message_as_anthropic_writes(
-        [TextBlock(type=TEXT_TYPE, text="as far as it got before")],
-        stop_reason=stop_reason,
+        [TextBlock(type=TEXT_TYPE, text=AS_FAR_AS_IT_GOT)],
+        stop_reason=END_TURN_STOP_REASON,
         input_tokens=input_tokens,
         output_tokens=output_tokens,
         cache_read_tokens=cache_read_tokens,
         cache_write_tokens=cache_write_tokens
-    )
+    ).model_copy(update=how_it_ended)
 
     return api
 

@@ -20,11 +20,11 @@ invisible to everyone above - `Replay` swallows that, as narration does.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Final
 
 from core.replay import ADDED_KEY, CONTINUES_KEY, TRANSCRIPT_KEY, CallType, Replay
 
-from agent_runtime.client import LLMClient, ModelDidNotAnswer
+from agent_runtime.client import LLMClient, ModelDidNotAnswer, ModelRefused
 from agent_runtime.model_policy import DEFAULT_MAX_OUTPUT_TOKENS
 from agent_runtime.tool_definition import ToolDefinition
 from agent_runtime.transcript import Transcript
@@ -39,6 +39,9 @@ from agent_runtime.turn import Turn
 _WHAT_IT_COST = {
     "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"
 }
+
+# What a refusal's receipt says why it was declined under.
+CATEGORY_KEY: Final = "category"
 
 
 class RecordedLLMClient:
@@ -177,10 +180,15 @@ def _what_went_wrong(error: Exception) -> dict[str, Any]:
     Only a failure the interface defines carries them. Anything else reaching
     here failed before the model answered, so there is no report to copy and
     none is invented.
+
+    A refusal says why the provider declined, where it gave a reason.
     """
     recorded: dict[str, Any] = {"error": type(error).__name__, "detail": str(error)}
 
     if isinstance(error, ModelDidNotAnswer):
         recorded.update(error.billed.model_dump(mode="json", include=_WHAT_IT_COST))
+
+    if isinstance(error, ModelRefused) and error.category is not None:
+        recorded[CATEGORY_KEY] = error.category
 
     return recorded

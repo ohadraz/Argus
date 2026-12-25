@@ -23,7 +23,7 @@ from typing import Any, Final
 import pytest
 from agent_runtime import Ask, ToolDefinition, ToolResult, ToolResults, Transcript, Turn
 from agent_runtime.client import AnswerTruncated, LLMClient, ModelRefused
-from agent_runtime.recorded_client import RecordedLLMClient
+from agent_runtime.recorded_client import CATEGORY_KEY, RecordedLLMClient
 from argus_testkit import (
     Assertion,
     Scenario,
@@ -178,6 +178,27 @@ def test_a_call_the_model_did_not_complete_is_recorded_too() -> None:
                 _the_failure_recorded_was(recorded, some_refusal),
                 the_same_error_reached_the_caller(some_refusal)
             )
+        )
+
+
+@pytest.mark.unit
+def test_a_refusal_is_recorded_with_why_it_was_made() -> None:
+    # A receipt saying only that the model refused leaves whoever reads it to
+    # guess whether the evidence or the question was the trouble.
+    some_category = "cyber"
+    some_refusal = ModelRefused("the model did not complete its turn", category=some_category)
+
+    Scenario() \
+        .given(
+            recorded := a_recorder_that_keeps_what_it_is_given()
+        ) \
+        .when(
+            lambda: _what_was_raised_by(
+                _a_recorded_client(_a_client_that_fails(some_refusal), recorded)
+            )
+        ) \
+        .then(
+            _the_refusal_recorded_was_for(recorded, some_category)
         )
 
 
@@ -539,6 +560,20 @@ def _the_failure_recorded_was(recorded: KeptEntries, failure: Exception) -> Asse
         if response.get("error") != expected:
             raise AssertionError(
                 f"Expected the entry to record a [{expected}], got {response}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_refusal_recorded_was_for(recorded: KeptEntries, category: str) -> Assertion[Any]:
+    def assertion(_result: Any) -> bool:
+        response = recorded.only().response
+
+        if response.get(CATEGORY_KEY) != category:
+            raise AssertionError(
+                f"Expected the entry to record a refusal for [{category}], got {response}."
             )
 
         return True

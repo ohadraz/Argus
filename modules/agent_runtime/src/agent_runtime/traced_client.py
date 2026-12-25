@@ -27,6 +27,7 @@ from typing import Any
 
 from core.telemetry import (
     ARGUS_AGENT,
+    ARGUS_REFUSAL_CATEGORY,
     ERROR_TYPE,
     FINISH_REASON_CONTENT_FILTER,
     FINISH_REASON_ERROR,
@@ -187,6 +188,9 @@ class TracedLLMClient:
                 })
                 span.set_status(Status(StatusCode.ERROR, str(error)))
                 self._duration.record(self._clock() - started_at, failed)
+
+                if isinstance(error, ModelRefused) and error.category is not None:
+                    span.set_attribute(ARGUS_REFUSAL_CATEGORY, error.category)
 
                 if isinstance(error, ModelDidNotAnswer):
                     span.set_attributes(_what_it_cost(error.billed))

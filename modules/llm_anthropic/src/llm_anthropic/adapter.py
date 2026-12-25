@@ -37,7 +37,9 @@ import anthropic
 import httpx2
 from agent_runtime import (
     DEFAULT_MAX_OUTPUT_TOKENS,
+    AnswerMalformed,
     AnswerTruncated,
+    EndingUnknown,
     LLMClient,
     ModelDidNotAnswer,
     ModelPolicy,
@@ -261,13 +263,24 @@ TOOL_USE_STOP_REASON: Final = "tool_use"
 REFUSAL_STOP_REASON: Final = "refusal"
 TRUNCATED_STOP_REASON: Final = "max_tokens"
 PAUSED_STOP_REASON: Final = "pause_turn"
+STOP_SEQUENCE_STOP_REASON: Final = "stop_sequence"
+CONTEXT_WINDOW_STOP_REASON: Final = "model_context_window_exceeded"
+# Only a 5.6 model answers with this one, and the SDK's own type does not list
+# it yet: Anthropic's reference for the Messages API does.
+SCHEMA_FAILED_STOP_REASON: Final = "schema_enforcement_failed"
 
-# The stop reasons that mean the model did not finish its turn. Each is its own
-# type because they differ in what to do next; anything not listed is a turn
-# that ended normally and is read as one.
-_STOP_REASON_ERRORS: dict[str, type[ModelDidNotAnswer]] = {
-    REFUSAL_STOP_REASON: ModelRefused,
+# The stop reasons of a turn that finished, and the whole of them: any other is
+# no answer, one added by Anthropic after this was written included.
+_FINISHED: Final = frozenset({END_TURN_STOP_REASON, TOOL_USE_STOP_REASON,
+                              STOP_SEQUENCE_STOP_REASON})
+
+# The stop reasons known to mean the model did not finish its turn. Each is its
+# own type because they differ in what to do next; one in neither list is
+# `EndingUnknown`. A refusal is not here, since it says more than its reason.
+_STOP_REASON_ERRORS: Final[Mapping[str, type[ModelDidNotAnswer]]] = {
     TRUNCATED_STOP_REASON: AnswerTruncated,
+    CONTEXT_WINDOW_STOP_REASON: AnswerTruncated,
+    SCHEMA_FAILED_STOP_REASON: AnswerMalformed,
     PAUSED_STOP_REASON: TurnPaused
 }
 
@@ -350,6 +363,25 @@ def _said(failed: Exception) -> Exception:
                                 f"{said_in_its_words(failed)}")
 
     return failed
+
+
+def _why_it_is_no_answer(answer: Message) -> ModelDidNotAnswer:
+    """The failure a turn that did not finish is raised as.
+
+    Billed as it is built, because this is the only place the counts exist. The
+    API reports them on a response that is then never returned, so a failure
+    raised without them takes what the attempt cost with it - and a turn stopped
+    at its cap cost a whole cap of output."""
+    said = f"the model did not complete its turn (stop_reason={answer.stop_reason})"
+    billed = what_it_cost(answer)
+
+    if answer.stop_reason == REFUSAL_STOP_REASON:
+        return ModelRefused(
+            said, billed=billed,
+            category=answer.stop_details.category if answer.stop_details is not None else None
+        )
+
+    return _STOP_REASON_ERRORS.get(answer.stop_reason or "", EndingUnknown)(said, billed=billed)
 
 
 def _one_attempt(client: anthropic.Anthropic,
@@ -691,10 +723,10 @@ class AnthropicLLMClient:
         the same message arrives either way, and the simpler request is the
         one whose failures are easier to read.
 
-        A turn that is not a turn raises rather than returning: a refusal, a
-        truncated answer, or a pause. The three differ in what to do next, so
-        each is its own type, and none of them is a `Turn` a loop could
-        mistake for progress.
+        A turn that is not a turn raises rather than returning: a refusal, an
+        answer cut short or outside its schema, a pause, or an ending not known
+        here. They differ in what to do next, so each is its own type, and none
+        of them is a `Turn` a loop could mistake for progress.
 
         `within` is how long the turn may take, retries and all: past it the
         turn is `OutOfTime`, and given none at all it asks nothing.
@@ -705,17 +737,8 @@ class AnthropicLLMClient:
 
         answer = self._answered(transcript, offered, room, within, bound_to)
 
-        error_type = _STOP_REASON_ERRORS.get(answer.stop_reason or "")
-        if error_type is not None:
-            # Billed before it is raised, because this is the only place the
-            # counts exist. The API reports them on a response this method
-            # then declines to return, so a failure raised without them takes
-            # what the attempt cost with it - and a turn stopped at its cap
-            # cost a whole cap of output.
-            raise error_type(
-                f"the model did not complete its turn (stop_reason={answer.stop_reason})",
-                billed=what_it_cost(answer)
-            )
+        if answer.stop_reason not in _FINISHED:
+            raise _why_it_is_no_answer(answer)
 
         return to_turn(answer, tools, bound_to=bound_to)
 
