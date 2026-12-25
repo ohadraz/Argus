@@ -37,9 +37,8 @@ from pydantic import BaseModel, Field
 # A walk shown with no revision the incident read to say short.
 _NO_REVISIONS: Final[Mapping[str, ShownRevision]] = MappingProxyType({})
 
-# How long after an incident ends its page goes on asking for more. The status
-# ends before Argus does: putting a change back, Code-Fix and the write-up all
-# come after it.
+# How long after an incident ends its page goes on asking for more, whether or
+# not Argus is still at work on it.
 _STILL_TOLD_FOR: Final = timedelta(minutes=30)
 
 
@@ -129,8 +128,11 @@ class IncidentDetail(BaseModel):
     # out of what the page's version is made of, or every poll would be a change.
     finished_at: datetime | None
     elapsed_seconds: int = Field(exclude=True)
-    # Whether there may be more to tell: it is still being worked, or ended so
-    # lately that Argus may not have finished. A page asks on while it holds.
+    # Whether Argus has work left on it, which it may past the ending: putting
+    # a change back, Code-Fix and the write-up all come after it.
+    still_at_work: bool
+    # Whether there may be more to tell: Argus is still at work on it, or it
+    # ended lately. A page asks on while it holds.
     still_told: bool
     candidates: list[Candidate]
     unattributed_attempts: list[Attempt]
@@ -154,7 +156,9 @@ def build_incident_detail(
     minutes: Sequence[str] = (),
     logged: Sequence[str] = (),
     revisions: Mapping[str, ShownRevision] = _NO_REVISIONS,
-    now: Callable[[], datetime] = utc_now
+    now: Callable[[], datetime] = utc_now,
+    *,
+    still_at_work: bool
 ) -> IncidentDetail:
     """Arranges an incident's rows into the walk a reader follows.
 
@@ -178,6 +182,9 @@ def build_incident_detail(
     of `revisions` - the ones the incident read - by its short form, leading
     to its commit.
 
+    `still_at_work` is whether Argus has work left on the incident, ended or
+    not, which the incident's own row does not say.
+
     `now` is injected because how long the incident has been going, and whether
     it is still told, are the values here that do not come out of the rows.
     """
@@ -199,7 +206,8 @@ def build_incident_detail(
         created_at=incident.created_at,
         finished_at=incident.ended_at,
         elapsed_seconds=how_long_it_has_taken(incident, now()),
-        still_told=_is_still_told(incident, now()),
+        still_at_work=still_at_work,
+        still_told=still_at_work or _is_still_told(incident, now()),
         candidates=[
             _a_candidate(candidate, attached.get(candidate.id, []), minutes, logged,
                          opened=to_iso(incident.created_at), revisions=revisions)
@@ -217,8 +225,8 @@ def how_long_it_has_taken(incident: Incident, now: datetime) -> int:
 
 
 def _is_still_told(incident: Incident, now: datetime) -> bool:
-    """Whether Argus may have more to say of an incident: always while it is
-    being worked, and for a while after it ended."""
+    """Whether an incident may have more to say for itself, whoever is at work
+    on it: always until it ends, and for a while after."""
     return incident.ended_at is None or now - incident.ended_at < _STILL_TOLD_FOR
 
 

@@ -104,6 +104,7 @@ DONT_CARE_DETAIL = "dont care"
 DONT_CARE_MESSAGE = Reference(source="dont-care", kind="dont-care", value="dont-care")
 DONT_CARE_PERSON_ID = "dont-care-person-id"
 DONT_CARE_WORDS = "dont care what they wrote"
+DONT_CARE_WHETHER_AT_WORK = False
 
 
 @pytest.mark.unit
@@ -116,7 +117,8 @@ def test_a_running_incident_counts_the_time_since_it_opened() -> None:
     Scenario() \
         .given(a_running_incident := _an_incident(IncidentStatus.INVESTIGATING)) \
         .when(lambda: build_live_incident(
-            a_running_incident, _a_stream_with_nothing_published(), now=lambda: a_moment_later
+            a_running_incident, _a_stream_with_nothing_published(), now=lambda: a_moment_later,
+            still_at_work=DONT_CARE_WHETHER_AT_WORK
         )) \
         .then(_it_has_been_running_for(int(some_time_running.total_seconds())))
 
@@ -135,7 +137,8 @@ def test_a_finished_incident_stops_counting_at_the_moment_it_finished() -> None:
             a_finished_incident := _an_incident(IncidentStatus.RESOLVED, ended_at=it_ended_at)
         ) \
         .when(lambda: build_live_incident(
-            a_finished_incident, _a_stream_with_nothing_published(), now=lambda: long_afterwards
+            a_finished_incident, _a_stream_with_nothing_published(), now=lambda: long_afterwards,
+            still_at_work=DONT_CARE_WHETHER_AT_WORK
         )) \
         .then(_it_has_been_running_for(int(some_time_it_lasted.total_seconds())))
 
@@ -254,7 +257,8 @@ def test_a_live_incident_is_shown_with_the_alert_it_opened_on() -> None:
             )
         ) \
         .when(lambda: build_live_incident(
-            an_incident_opened_on_it, _a_stream_with_nothing_published(), now=lambda: _OPENED_AT
+            an_incident_opened_on_it, _a_stream_with_nothing_published(), now=lambda: _OPENED_AT,
+            still_at_work=DONT_CARE_WHETHER_AT_WORK
         )) \
         .then(_it_opened_on(an_alert))
 
@@ -656,11 +660,13 @@ def test_two_polls_showing_the_same_thing_carry_the_same_version() -> None:
     Scenario() \
         .given(
             what_the_first_poll_showed := build_live_incident(
-                an_incident, a_stream_both_polls_read, now=lambda: _OPENED_AT
+                an_incident, a_stream_both_polls_read, now=lambda: _OPENED_AT,
+                still_at_work=DONT_CARE_WHETHER_AT_WORK
             )
         ) \
         .when(lambda: build_live_incident(
-            an_incident, a_stream_both_polls_read, now=lambda: a_poll_later
+            an_incident, a_stream_both_polls_read, now=lambda: a_poll_later,
+            still_at_work=DONT_CARE_WHETHER_AT_WORK
         )) \
         .then(_it_is_the_same_version_as(what_the_first_poll_showed))
 
@@ -677,13 +683,33 @@ def test_a_poll_that_has_something_new_to_show_carries_a_new_version() -> None:
     Scenario() \
         .given(
             what_the_first_poll_showed := build_live_incident(
-                an_incident, a_stream_first_polled, now=lambda: _OPENED_AT
+                an_incident, a_stream_first_polled, now=lambda: _OPENED_AT,
+                still_at_work=DONT_CARE_WHETHER_AT_WORK
             )
         ) \
         .when(lambda: build_live_incident(
-            an_incident, a_stream_with_a_minute_more, now=lambda: _OPENED_AT
+            an_incident, a_stream_with_a_minute_more, now=lambda: _OPENED_AT,
+            still_at_work=DONT_CARE_WHETHER_AT_WORK
         )) \
         .then(_it_is_a_different_version_from(what_the_first_poll_showed))
+
+
+@pytest.mark.unit
+def test_argus_being_done_with_an_incident_is_a_new_version() -> None:
+    # Nothing else changes with it, so without it in the version the page would
+    # go on saying that Argus is finishing up.
+    an_incident = _an_incident(IncidentStatus.RESOLVED, ended_at=_OPENED_AT)
+
+    Scenario() \
+        .given(
+            while_argus_was_at_work := build_live_incident(
+                an_incident, _a_stream_with_nothing_published(), still_at_work=True
+            )
+        ) \
+        .when(lambda: build_live_incident(
+            an_incident, _a_stream_with_nothing_published(), still_at_work=False
+        )) \
+        .then(_it_is_a_different_version_from(while_argus_was_at_work))
 
 
 def _a_stream_with_nothing_published() -> list[IncidentEvent]:

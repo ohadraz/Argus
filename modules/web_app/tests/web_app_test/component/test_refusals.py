@@ -33,7 +33,7 @@ from fastapi.testclient import TestClient
 from httpx2 import Response
 from incident_events import OnsetDetected
 from incident_record import CurrentIncidentUnreadable
-from incident_record.repository import events, incidents
+from incident_record.repository import events, incidents, runs
 from postgres import StoreUnavailable, connect_from_env, translating
 from psycopg import sql
 from web_app.app import connections_of
@@ -64,6 +64,8 @@ ITS_PAGE_CANNOT_BE_SHOWN: Final = "incident cannot be shown: its record cannot b
 # A kind of event no release of this one publishes.
 SOME_KIND_YET_TO_COME: Final = "some-kind-of-event-yet-to-come"
 SOME_ONSET: Final = "2026-08-30T10:03:00Z"
+# And a state none of its runs is left in.
+SOME_STATE_YET_TO_COME: Final = "some-state-yet-to-come"
 
 # The tables a page's reads are stopped at, and how long a read waits there
 # before its database is taken not to have answered.
@@ -100,6 +102,12 @@ def _with_a_line_a_newer_argus_wrote(conn: psycopg.Connection, incident_id: str)
     events.record(conn, OnsetDetected(incident_id=incident_id, onset=SOME_ONSET))
     conn.execute("UPDATE incident_event SET kind = %s WHERE incident_id = %s",
                  (SOME_KIND_YET_TO_COME, incident_id))
+
+
+def _with_a_run_a_newer_argus_moved_on(conn: psycopg.Connection, incident_id: str) -> None:
+    run_id = runs.enqueue(conn, incident_id)
+    conn.execute("UPDATE incident_run SET state = %s WHERE id = %s",
+                 (SOME_STATE_YET_TO_COME, run_id))
 
 
 # What leaves an incident's record unreadable, written onto a readable one.
@@ -190,14 +198,16 @@ def test_there_is_no_incident_by_part_of_an_id(method: str, address: str) -> Non
 @pytest.mark.component
 @pytest.mark.parametrize("spoiled", [
     _with_no_readable_alert, _with_an_alert_a_newer_argus_wrote,
-    _with_a_line_nobody_can_read, _with_a_line_a_newer_argus_wrote
-], ids=["its-row", "its-row-newer", "a-line", "a-line-newer"])
+    _with_a_line_nobody_can_read, _with_a_line_a_newer_argus_wrote,
+    _with_a_run_a_newer_argus_moved_on
+], ids=["its-row", "its-row-newer", "a-line", "a-line-newer", "its-run-newer"])
 @pytest.mark.parametrize("address", [THE_FRONT_PAGE, ITS_POLL], ids=["front-page", "its-poll"])
 def test_the_front_page_says_there_is_an_incident_it_cannot_read(
     address: str, spoiled: Spoiling, caplog: pytest.LogCaptureFixture
 ) -> None:
-    # Any line of its account as much as its row: either would otherwise take
-    # the page everybody opens down for as long as that incident is current.
+    # Any line of its account, and how far its run has got, as much as its row:
+    # any of them would otherwise take the page everybody opens down for as long
+    # as that incident is current.
     _a_readable_incident()
     unreadable = _an_incident_left(spoiled)
 
@@ -262,11 +272,14 @@ def test_an_incident_s_own_pages_say_its_record_cannot_be_read(
     (_with_a_line_nobody_can_read, "the record of incident {} cannot be read"),
     (_with_a_line_a_newer_argus_wrote,
      "the record of incident {} was written by a newer Argus than this one, "
+     "which cannot read it"),
+    (_with_a_run_a_newer_argus_moved_on,
+     "the record of incident {} was written by a newer Argus than this one, "
      "which cannot read it")
-], ids=["nobody-can-read-it", "a-newer-argus-wrote-it"])
+], ids=["nobody-can-read-it", "a-newer-argus-wrote-it", "a-newer-argus-moved-its-run-on"])
 @pytest.mark.parametrize("address", [ITS_PAGE, ITS_WALK, ITS_POSTMORTEM],
                          ids=["page", "walk", "postmortem"])
-def test_a_page_telling_an_incident_s_account_says_where_a_line_of_it_cannot_be_read(
+def test_a_page_telling_an_incident_s_account_says_where_a_part_of_it_cannot_be_read(
     address: str, spoiled: Spoiling, said: str
 ) -> None:
     unreadable = _an_incident_left(spoiled)

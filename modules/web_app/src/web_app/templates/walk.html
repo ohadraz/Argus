@@ -4,10 +4,11 @@
    The polling attributes live on this fragment rather than on the page around
    it, so the reply to a poll carries its own instruction to poll again. The
    status ends before Argus does - putting a change back, Code-Fix and the
-   write-up come after it - so an incident that has ended is asked about for a
-   while yet, more slowly. After that a reply simply arrives without the
-   instruction. That is how the polling stops: the page does not have to be
-   told, and there is no timer left running behind a finished incident.
+   write-up come after it - so an incident that has ended is asked about for as
+   long as Argus is at work on it, and for a while in any case, more slowly.
+   After that a reply simply arrives without the instruction. That is how the
+   polling stops: the page does not have to be told, and there is no timer left
+   running behind a finished incident.
 
    `data-version` is what the page compares a reply against, as on the front
    page: a reply at the version already on screen is not swapped in. Whether to

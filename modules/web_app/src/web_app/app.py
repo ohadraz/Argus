@@ -947,7 +947,6 @@ def postmortem_page(request: Request,
         incident = _an_incident_or_404(work, incident_id)
         postmortem = reads.read_postmortem(work, incident, _the_address_of(request))
         resolution = reads.read_resolution(work, incident_id)
-        may_come = reads.read_whether_a_postmortem_may_come(work, incident)
 
     # Where nothing has been written, the page still names the incident and who
     # ended it, in the words the document would have used.
@@ -956,7 +955,7 @@ def postmortem_page(request: Request,
         "postmortem.html",
         {"incident": incident,
          "postmortem": postmortem,
-         "may_come": may_come,
+         "may_come": reads.a_postmortem_may_come(incident),
          "title": postmortem.title if postmortem else a_title(None, incident.alert),
          "resolved": (the_person_who_resolved(resolution)
                       if postmortem is None and resolution else None),

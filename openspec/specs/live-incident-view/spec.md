@@ -20,7 +20,7 @@ Argus's front door - the incident happening now, narrated as it happens, with th
 
 ### Requirement: A running incident is headed by what it is and how long it has been going
 
-The live view SHALL show the alert, the service it fired on, when it started, the incident's current status and the time elapsed since it opened. While the incident is running the status SHALL be visibly live rather than static, and it SHALL stop being so once the incident finishes.
+The live view SHALL show the alert, the service it fired on, when it started, the incident's current status and the time elapsed since it opened. While the incident is running the status SHALL be visibly live rather than static, and it SHALL stop being so once the incident finishes. While Argus is still at work on an incident that has finished, the header SHALL say that it is finishing up.
 
 #### Scenario: An incident that has just opened
 
@@ -29,8 +29,13 @@ The live view SHALL show the alert, the service it fired on, when it started, th
 
 #### Scenario: An incident that has finished
 
-- **WHEN** the incident shown has reached a terminal status
+- **WHEN** the incident shown has reached a terminal status and its run is over
 - **THEN** the header stops indicating activity and the elapsed time stops advancing
+
+#### Scenario: Argus works on past the ending
+
+- **WHEN** the incident shown has reached a terminal status and its run is not over
+- **THEN** the header says that Argus is finishing up, and the elapsed time stops advancing
 
 ### Requirement: The view narrates what Argus did, in the order it did it
 

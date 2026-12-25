@@ -14,7 +14,8 @@ from incident_events import (
     LogsRetrieved,
     MetricsRetrieved,
 )
-from incident_record.repository import events, incidents, postmortems
+from incident_record import Run
+from incident_record.repository import events, incidents, postmortems, runs
 from postgres import connect_from_env
 from postmortem_contract import (
     ActionItem,
@@ -31,6 +32,8 @@ from postmortem_contract import (
 
 DONT_CARE_ALERT: Final = Alert(service="dont-care-service", alert_name="DontCareAlert")
 DONT_CARE_WORDS: Final = "dont care"
+DONT_CARE_WORKER: Final = "dont-care-worker"
+A_GENEROUS_LEASE: Final = timedelta(minutes=5)
 SOME_MINUTE: Final = datetime(2026, 10, 11, 14, 11, tzinfo=UTC)
 THE_MINUTE_AFTER: Final = SOME_MINUTE + timedelta(minutes=1)
 SOME_REACH: Final = timedelta(minutes=5)
@@ -41,6 +44,25 @@ A_REPLACEMENT_STARTED_AT: Final = THE_MINUTE_AFTER.timestamp()
 THE_LABELS_IT_CITES_BY: Final = ["A1", "C1", "M1", "T1", "P1", "L1", "D1", "S1", "R1", "U1",
                                  "Q1"]
 THE_NUMBER_OF_AN_ACTION_ITEM: Final = "AI-1"
+
+
+def an_incident_waiting_for_a_worker(opened_at: datetime | None = None) -> str:
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=opened_at or utc_now())
+        runs.enqueue(conn, incident_id)
+
+        return incident_id
+
+
+def a_worker_takes_the_run() -> Run:
+    """The one run that is waiting, taken as a worker takes it."""
+    with connect_from_env() as conn:
+        taken = runs.claim(conn, DONT_CARE_WORKER, A_GENEROUS_LEASE)
+
+    if taken is None:
+        raise AssertionError("Expected a run waiting to be taken, there was none.")
+
+    return taken
 
 
 def an_incident_with_every_table() -> str:

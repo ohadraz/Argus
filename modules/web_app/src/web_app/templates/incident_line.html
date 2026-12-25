@@ -18,9 +18,16 @@
       <strong>{{ incident.alert.service }}</strong></h1>
   <span class="status {{ incident.status }}">{{ incident.status }}</span>
   {# Live while it runs and static once it has finished, so a glance at the
-     screen answers "is this still going" without reading the status word. #}
+     screen answers "is this still going" without reading the status word.
+     Argus works on past the ending - a change put back, the code fix, the
+     postmortem - so there may be more to come of one that is over, and a run
+     that died then has stopped as much as one that died before. #}
   {% if not incident.status.is_terminal() %}
   <span class="live">live</span>
+  {% elif incident.still_at_work %}
+  <span class="finishing">finishing up</span>
+  {% endif %}
+  {% if incident.still_at_work or not incident.status.is_terminal() %}
   {% with last_step_at = story.last_step_at %}{% include "since.html" %}{% endwith %}
   {% endif %}
   {# The incident's own name. A demo run twice looks identical on screen

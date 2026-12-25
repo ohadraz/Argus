@@ -54,7 +54,7 @@ def read_incident(work: UnitOfWork,
     `None` rather than an empty detail: an id that never existed has no walk to
     be empty, and the caller owes a reader that distinction.
 
-    Five reads rather than one join, because each is a repository's own
+    A read for each rather than one join, because each is a repository's own
     question and the join belongs to the view, which is where the answers are
     arranged for somebody to look at. `minutes` and `logged` are the rows the
     page beside the walk holds, for its findings to lead to, and `revisions`
@@ -72,7 +72,8 @@ def read_incident(work: UnitOfWork,
         account=reads.account(incident_id),
         minutes=minutes,
         logged=logged,
-        revisions=revisions or {}
+        revisions=revisions or {},
+        still_at_work=reads.still_at_work(incident_id)
     )
 
 
@@ -84,20 +85,23 @@ def read_live_incident(work: UnitOfWork) -> LiveIncident | None:
     running, else the newest there is" is a question about the rows, and
     answering it here would be this page deciding what counts as current.
 
-    Raises `CurrentIncidentUnreadable` where that incident's row, or any line of
-    its account, cannot be read.
+    Raises `CurrentIncidentUnreadable` where that incident's row, any line of
+    its account, or how far its run has got cannot be read.
     """
     incident = incidents_on_show_on(work).current()
 
     if incident is None:
         return None
 
+    reads = incident_reads_on(work)
+
     try:
-        account = incident_reads_on(work).account(incident.id)
+        account = reads.account(incident.id)
+        still_at_work = reads.still_at_work(incident.id)
     except RowUnreadable as failure:
         raise CurrentIncidentUnreadable(incident.id) from failure
 
-    return build_live_incident(incident, account)
+    return build_live_incident(incident, account, still_at_work=still_at_work)
 
 
 def read_story(work: UnitOfWork, incident_id: str) -> Story:
@@ -127,8 +131,7 @@ def read_postmortem(work: UnitOfWork,
     return render(postmortem, incident.alert, reads.account(incident.id), address_of)
 
 
-def read_whether_a_postmortem_may_come(work: UnitOfWork,
-                                       incident: IncidentDetail) -> bool:
+def a_postmortem_may_come(incident: IncidentDetail) -> bool:
     """Whether a postmortem not written yet may still be: Argus writes one as
     the last of its work on an incident, and none for one that was withdrawn.
 
@@ -136,8 +139,7 @@ def read_whether_a_postmortem_may_come(work: UnitOfWork,
     run failed will never have one, and one whose run waits for the model may
     have it hours later.
     """
-    return (incident.status is not IncidentStatus.WITHDRAWN
-            and incident_reads_on(work).still_at_work(incident.id))
+    return incident.status is not IncidentStatus.WITHDRAWN and incident.still_at_work
 
 
 def read_synopsis(work: UnitOfWork,

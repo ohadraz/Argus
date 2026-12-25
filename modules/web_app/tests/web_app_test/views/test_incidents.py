@@ -47,6 +47,7 @@ _ENDED_AT = _OPENED_AT + timedelta(minutes=10)
 NOTHING_WAS_TRIED: list[TakenAction] = []
 NOTHING_WAS_SAID: list[IncidentEvent] = []
 NOTHING_WAS_FORMED: list[Hypothesis] = []
+DONT_CARE_WHETHER_AT_WORK = False
 
 REFUTED = Verdict.REFUTED
 CONFIRMED = Verdict.CONFIRMED
@@ -71,7 +72,8 @@ def test_an_attempt_is_shown_against_the_candidate_it_was_taken_for() -> None:
             an_incident,
             candidates=[the_first_candidate, the_second_candidate],
             attempts=each_candidate_was_tried_once,
-            account=NOTHING_WAS_SAID
+            account=NOTHING_WAS_SAID,
+            still_at_work=DONT_CARE_WHETHER_AT_WORK
         )) \
         .then(_the_attempts_shown_per_candidate_are(
             [("first", [REFUTED]), ("second", [CONFIRMED])]
@@ -100,7 +102,8 @@ def test_an_attempt_is_dated_by_its_announcement_as_the_postmortem_dates_it() ->
             an_incident,
             candidates=[some_candidate],
             attempts=[an_attempt],
-            account=its_announcement
+            account=its_announcement,
+            still_at_work=DONT_CARE_WHETHER_AT_WORK
         )) \
         .then(_the_first_attempt_was_taken_at(announced_at))
 
@@ -121,7 +124,8 @@ def test_a_candidate_the_walk_never_reached_is_shown_as_untried() -> None:
             an_incident,
             candidates=[a_candidate_never_reached],
             attempts=NOTHING_WAS_TRIED,
-            account=NOTHING_WAS_SAID
+            account=NOTHING_WAS_SAID,
+            still_at_work=DONT_CARE_WHETHER_AT_WORK
         )) \
         .then(all_of(_the_first_candidate_was_tested(expected=False),
                      _the_first_candidate_resulted_in(None),
@@ -157,7 +161,8 @@ def test_an_attempt_is_shown_put_back_as_its_row_says_it_was() -> None:
             candidates=[the_restored_candidate, the_left_candidate,
                         the_unrestored_candidate, the_confirmed_candidate],
             attempts=one_of_each,
-            account=NOTHING_WAS_SAID
+            account=NOTHING_WAS_SAID,
+            still_at_work=DONT_CARE_WHETHER_AT_WORK
         )) \
         .then(_the_attempts_were_undone([Undone.RESTORED, Undone.LEFT_AS_FOUND, None, None]))
 
@@ -179,7 +184,8 @@ def test_an_attempt_with_no_verdict_yet_is_shown_as_undecided_rather_than_undone
             an_incident,
             candidates=[a_candidate_being_acted_on],
             attempts=an_attempt_the_service_has_not_answered,
-            account=NOTHING_WAS_SAID
+            account=NOTHING_WAS_SAID,
+            still_at_work=DONT_CARE_WHETHER_AT_WORK
         )) \
         .then(all_of(_the_attempts_shown_per_candidate_are([("in flight", [None])]),
                      _the_attempts_were_undone([None]),
@@ -207,7 +213,8 @@ def test_an_attempt_with_no_verdict_on_an_incident_that_is_over_awaits_none(
             an_incident,
             candidates=[a_candidate_acted_on],
             attempts=an_attempt_nobody_will_answer,
-            account=NOTHING_WAS_SAID
+            account=NOTHING_WAS_SAID,
+            still_at_work=DONT_CARE_WHETHER_AT_WORK
         )) \
         .then(
             _the_attempts_await_a_verdict([False])
@@ -232,7 +239,8 @@ def test_an_attempt_naming_no_candidate_is_still_shown() -> None:
             an_incident,
             candidates=[some_candidate],
             attempts=an_attempt_attributed_to_nothing,
-            account=NOTHING_WAS_SAID
+            account=NOTHING_WAS_SAID,
+            still_at_work=DONT_CARE_WHETHER_AT_WORK
         )) \
         .then(all_of(_the_attempts_shown_per_candidate_are([("a-flag", [])]),
                      _the_unattributed_attempts_are([CONFIRMED])))
@@ -255,7 +263,8 @@ def test_a_candidate_is_shown_with_the_move_it_blamed() -> None:
             an_incident,
             candidates=[a_candidate_blaming_a_toggle],
             attempts=NOTHING_WAS_TRIED,
-            account=NOTHING_WAS_SAID
+            account=NOTHING_WAS_SAID,
+            still_at_work=DONT_CARE_WHETHER_AT_WORK
         )) \
         .then(_the_only_candidate_moved(was="OFF", now="ON"))
 
@@ -281,7 +290,8 @@ def test_a_candidate_carries_the_evidence_it_was_formed_from() -> None:
             an_incident,
             candidates=[a_candidate_that_cited_two_things],
             attempts=NOTHING_WAS_TRIED,
-            account=NOTHING_WAS_SAID
+            account=NOTHING_WAS_SAID,
+            still_at_work=DONT_CARE_WHETHER_AT_WORK
         )) \
         .then(_the_first_candidate_cites(["error rate rose at 10:14",
                                           "a-flag was enabled at 10:13"]))
@@ -308,7 +318,8 @@ def test_a_finding_naming_a_minute_the_page_holds_leads_to_it() -> None:
             attempts=NOTHING_WAS_TRIED,
             account=NOTHING_WAS_SAID,
             minutes=[the_minute_read],
-            logged=[the_minute_logged]
+            logged=[the_minute_logged],
+            still_at_work=DONT_CARE_WHETHER_AT_WORK
         )) \
         .then(_the_first_finding_leads_to(the_minute_read, the_minute_logged))
 
@@ -334,7 +345,8 @@ def test_an_instant_a_candidate_names_is_said_as_the_timeline_says_it(named: str
             an_incident,
             candidates=[a_candidate_naming_an_instant],
             attempts=NOTHING_WAS_TRIED,
-            account=NOTHING_WAS_SAID
+            account=NOTHING_WAS_SAID,
+            still_at_work=DONT_CARE_WHETHER_AT_WORK
         )) \
         .then(_the_first_candidate_says(f"the deploy at {said} broke it"))
 
@@ -360,7 +372,8 @@ def test_an_instant_a_finding_names_is_said_as_its_candidate_says_one(named: str
             an_incident,
             candidates=[a_candidate_citing_an_instant],
             attempts=NOTHING_WAS_TRIED,
-            account=NOTHING_WAS_SAID
+            account=NOTHING_WAS_SAID,
+            still_at_work=DONT_CARE_WHETHER_AT_WORK
         )) \
         .then(_the_first_candidate_cites([f"the deploy at {said} broke it"]))
 
@@ -387,7 +400,8 @@ def test_a_revision_a_candidate_names_is_said_short_and_leads_to_its_commit() ->
             attempts=NOTHING_WAS_TRIED,
             account=NOTHING_WAS_SAID,
             revisions={some_revision: ShownRevision(short=some_revision[:7],
-                                                    address=some_commit)}
+                                                    address=some_commit)},
+            still_at_work=DONT_CARE_WHETHER_AT_WORK
         )) \
         .then(_the_first_candidate_names(
             summary=f"The deploy of {some_revision[:7]} broke it",
@@ -420,7 +434,8 @@ def test_a_revision_a_candidate_moved_from_or_to_is_said_short_and_leads_to_its_
             revisions={
                 some_revision: ShownRevision(short=some_revision[:7], address=some_commit),
                 some_earlier_revision: ShownRevision(short=some_earlier_revision[:7],
-                                                     address=some_earlier_commit)}
+                                                     address=some_earlier_commit)},
+            still_at_work=DONT_CARE_WHETHER_AT_WORK
         )) \
         .then(_the_first_candidate_moved(
             was=some_earlier_revision[:7], now=some_revision[:7],
@@ -450,7 +465,8 @@ def test_an_incident_that_formed_no_candidate_is_shown_as_empty() -> None:
             an_incident_that_explained_nothing,
             candidates=NOTHING_WAS_FORMED,
             attempts=NOTHING_WAS_TRIED,
-            account=NOTHING_WAS_SAID
+            account=NOTHING_WAS_SAID,
+            still_at_work=DONT_CARE_WHETHER_AT_WORK
         )) \
         .then(_the_attempts_shown_per_candidate_are([]))
 
@@ -464,8 +480,8 @@ def test_an_incident_that_formed_no_candidate_is_shown_as_empty() -> None:
 ], ids=["just-ended", "inside-the-window", "at-its-end", "long-ago"])
 def test_an_incident_is_still_told_for_half_an_hour_after_it_ended(
         ended_ago: timedelta, *, still_told: bool) -> None:
-    # The put-back, Code-Fix and the write-up all come after the status says it
-    # is over, and a page that stopped listening there never showed them.
+    # With Argus done with it. What people do comes after that - a comment on
+    # the proposal, a ruling in the chat - and is told on the page as well.
     Scenario() \
         .given(
             an_incident_that_ended := _an_incident_that_ended()
@@ -475,9 +491,31 @@ def test_an_incident_is_still_told_for_half_an_hour_after_it_ended(
             candidates=NOTHING_WAS_FORMED,
             attempts=NOTHING_WAS_TRIED,
             account=NOTHING_WAS_SAID,
-            now=lambda: _ENDED_AT + ended_ago
+            now=lambda: _ENDED_AT + ended_ago,
+            still_at_work=False
         )) \
         .then(_the_incident_is_still_told(expected=still_told))
+
+
+@pytest.mark.unit
+def test_an_ended_incident_is_told_for_as_long_as_argus_is_at_work_on_it() -> None:
+    # The put-back, Code-Fix and the write-up all come after the status says it
+    # is over, and a write-up that waits for the model may be hours coming.
+    a_day_after_it_ended = _ENDED_AT + timedelta(days=1)
+
+    Scenario() \
+        .given(
+            an_incident_that_ended := _an_incident_that_ended()
+        ) \
+        .when(lambda: build_incident_detail(
+            an_incident_that_ended,
+            candidates=NOTHING_WAS_FORMED,
+            attempts=NOTHING_WAS_TRIED,
+            account=NOTHING_WAS_SAID,
+            now=lambda: a_day_after_it_ended,
+            still_at_work=True
+        )) \
+        .then(_the_incident_is_still_told(expected=True))
 
 
 @pytest.mark.unit
@@ -491,7 +529,8 @@ def test_an_incident_still_running_is_still_told_however_long_it_takes() -> None
             candidates=NOTHING_WAS_FORMED,
             attempts=NOTHING_WAS_TRIED,
             account=NOTHING_WAS_SAID,
-            now=lambda: _OPENED_AT + timedelta(days=1)
+            now=lambda: _OPENED_AT + timedelta(days=1),
+            still_at_work=False
         )) \
         .then(_the_incident_is_still_told(expected=True))
 
@@ -507,7 +546,8 @@ def test_an_incident_no_longer_told_is_at_a_new_version() -> None:
         candidates=NOTHING_WAS_FORMED,
         attempts=NOTHING_WAS_TRIED,
         account=NOTHING_WAS_SAID,
-        now=lambda: _ENDED_AT
+        now=lambda: _ENDED_AT,
+        still_at_work=False
     )
 
     Scenario() \
@@ -519,7 +559,8 @@ def test_an_incident_no_longer_told_is_at_a_new_version() -> None:
             candidates=NOTHING_WAS_FORMED,
             attempts=NOTHING_WAS_TRIED,
             account=NOTHING_WAS_SAID,
-            now=lambda: _ENDED_AT + timedelta(days=1)
+            now=lambda: _ENDED_AT + timedelta(days=1),
+            still_at_work=False
         )) \
         .then(_it_is_at_another_version_than(while_still_told))
 
@@ -539,7 +580,8 @@ def test_an_incident_that_has_ended_took_as_long_as_it_ran() -> None:
             candidates=NOTHING_WAS_FORMED,
             attempts=NOTHING_WAS_TRIED,
             account=NOTHING_WAS_SAID,
-            now=lambda: a_day_after_it_ended
+            now=lambda: a_day_after_it_ended,
+            still_at_work=DONT_CARE_WHETHER_AT_WORK
         )) \
         .then(_it_has_taken(_ENDED_AT - _OPENED_AT))
 
@@ -554,7 +596,8 @@ def test_time_passing_is_not_a_new_version_of_an_incident() -> None:
         candidates=NOTHING_WAS_FORMED,
         attempts=NOTHING_WAS_TRIED,
         account=NOTHING_WAS_SAID,
-        now=lambda: _OPENED_AT
+        now=lambda: _OPENED_AT,
+        still_at_work=DONT_CARE_WHETHER_AT_WORK
     )
 
     Scenario() \
@@ -566,7 +609,8 @@ def test_time_passing_is_not_a_new_version_of_an_incident() -> None:
             candidates=NOTHING_WAS_FORMED,
             attempts=NOTHING_WAS_TRIED,
             account=NOTHING_WAS_SAID,
-            now=lambda: _OPENED_AT + timedelta(minutes=1)
+            now=lambda: _OPENED_AT + timedelta(minutes=1),
+            still_at_work=DONT_CARE_WHETHER_AT_WORK
         )) \
         .then(_it_is_at_the_same_version_as(as_it_opened))
 
@@ -939,7 +983,8 @@ def test_an_attempt_refuted_and_never_put_back_is_shown_as_not_put_back(
             an_incident,
             candidates=[a_candidate_acted_on],
             attempts=an_attempt,
-            account=NOTHING_WAS_SAID
+            account=NOTHING_WAS_SAID,
+            still_at_work=DONT_CARE_WHETHER_AT_WORK
         )) \
         .then(all_of(
             _the_attempts_were_not_put_back([not_put_back]),

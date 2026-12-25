@@ -306,8 +306,12 @@ nav { margin-left: auto; display: flex; gap: 22px; font-size: .8em;
 .live { color: var(--amber); font-size: .78em; letter-spacing: .16em;
         text-transform: uppercase; }
 /* Nothing is live on a page Argus has stopped answering. */
-.stale .live, .stale .since { display: none; }
+.stale .live, .stale .finishing, .stale .since { display: none; }
 .stale .status::before { animation: none; }
+/* Over, and Argus still at it: in the hand `live` is said in, and none of its
+   colour, since nothing is live. */
+.finishing { font-size: .78em; letter-spacing: .16em; text-transform: uppercase;
+             opacity: .8; }
 .elapsed, .since { font-variant-numeric: tabular-nums; opacity: .75; }
 /* Empty until there is something to say, and an empty item in the header
    line would still take its gap. */

@@ -54,7 +54,7 @@ from postmortem_rendering import Run, a_reference, what_a_change_did
 from pydantic import BaseModel, Field
 
 from web_app.views.decorating import DecoratedLine, RowsHeld, decorated
-from web_app.views.incidents import build_incident_summary, how_long_it_has_taken
+from web_app.views.incidents import how_long_it_has_taken
 
 
 class ChangeRow(BaseModel):
@@ -121,16 +121,29 @@ class LiveIncident(BaseModel):
     # When it stopped, or `None` while it runs. The page counts the elapsed
     # time itself from these two, so that the seconds advance smoothly between
     # polls rather than in the two-second steps the server can supply.
+    # The seconds are a clock rather than something the page says, so they are
+    # out of what its version is made of.
     finished_at: datetime | None
-    elapsed_seconds: int
+    elapsed_seconds: int = Field(exclude=True)
+    # Whether Argus has work left on it, which it may past the ending: putting
+    # a change back, Code-Fix and the write-up all come after it.
+    still_at_work: bool
     story: Story
-    # What this incident's page currently says, as one value. The page polls
-    # every two seconds and almost every poll returns exactly what is already
-    # on screen; re-rendering it anyway destroys everything the reader is doing
-    # inside it - a scrolled table jumps to its first row, a minute they
-    # followed a link to scrolls away, and the status badge's pulse restarts
-    # mid-breath. Comparing this says whether there is anything to swap.
-    version: str
+
+    @property
+    def version(self) -> str:
+        """What this incident's page currently says, as one value.
+
+        The page polls every two seconds and almost every poll returns exactly
+        what is already on screen; re-rendering it anyway destroys everything
+        the reader is doing inside it - a scrolled table jumps to its first
+        row, a minute they followed a link to scrolls away, and the status
+        badge's pulse restarts mid-breath. Comparing this says whether there is
+        anything to swap.
+
+        Of the whole model, so that nothing the page shows can be left out.
+        """
+        return a_version_of(self)
 
 
 def build_story(events: Sequence[IncidentEvent]) -> Story:
@@ -206,8 +219,12 @@ def build_story(events: Sequence[IncidentEvent]) -> Story:
 
 def build_live_incident(incident: Incident,
                         events: Sequence[IncidentEvent],
-                        now: Callable[[], datetime] = utc_now) -> LiveIncident:
+                        now: Callable[[], datetime] = utc_now,
+                        *,
+                        still_at_work: bool) -> LiveIncident:
     """Arranges one incident into the screen somebody watches it on.
+
+    `still_at_work` is whether Argus has work left on it, ended or not.
 
     `now` is injected because the elapsed time is the one value here that does
     not come out of the rows, and a clock reached for internally is a clock no
@@ -222,25 +239,24 @@ def build_live_incident(incident: Incident,
         created_at=incident.created_at,
         finished_at=incident.ended_at,
         elapsed_seconds=how_long_it_has_taken(incident, now()),
-        story=story,
-        version=a_version_of(build_incident_summary(incident), incident.ended_at, story)
+        still_at_work=still_at_work,
+        story=story
     )
 
 
-def a_version_of(*shown: BaseModel | datetime | None) -> str:
+def a_version_of(*shown: BaseModel) -> str:
     """A short value that changes exactly when what a page shows does.
 
     Everything the page renders goes in except an elapsed time, which is a
     clock rather than a fact about the incident and is counted by the browser
-    for that reason. Including it would make every poll a change, which is the
-    same as having no version at all.
+    for that reason: a model leaves it out of its own dump. Including it would
+    make every poll a change, which is the same as having no version at all.
 
     A hash rather than a counter: there is no writer to keep a counter, and the
     question being asked - "is this the same page I am already showing?" - is
     answered by the content itself.
     """
-    said = "|".join(each.model_dump_json() if isinstance(each, BaseModel) else str(each)
-                    for each in shown)
+    said = "|".join(each.model_dump_json() for each in shown)
 
     return sha256(said.encode()).hexdigest()[:16]
 

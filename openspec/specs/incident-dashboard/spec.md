@@ -69,7 +69,7 @@ A request for an incident the database does not hold SHALL be answered as not fo
 
 ### Requirement: An incident that cannot be read does not take the front page down
 
-Where the row of the incident the front page would show, or any event of its account, cannot be read, the page SHALL say that there is an incident Argus cannot read, and which, link to the history, and go on polling. It SHALL NOT show another incident in its place, or say that nothing is happening. The failure is logged. Any other failure to read SHALL stay a failure.
+Where the row of the incident the front page would show, any event of its account, or the state of its run cannot be read, the page SHALL say that there is an incident Argus cannot read, and which, link to the history, and go on polling. It SHALL NOT show another incident in its place, or say that nothing is happening. The failure is logged. Any other failure to read SHALL stay a failure.
 
 #### Scenario: The row of the incident to show cannot be read
 
@@ -102,7 +102,7 @@ Where the record of an incident cannot be read, its page, its walk, its postmort
 
 ### Requirement: A live incident updates while it runs
 
-While an incident is still running, the page SHALL keep itself current by polling, so a walk can be watched as it happens rather than read afterwards. It SHALL go on polling, more slowly, for 30 minutes after the incident ends, because Argus works on past the ending: putting a change back, the code fix and the postmortem all come after it. Then it stops.
+While an incident is still running, the page SHALL keep itself current by polling, so a walk can be watched as it happens rather than read afterwards. It SHALL go on polling, more slowly, after the incident ends, because Argus works on past the ending: putting a change back, the code fix and the postmortem all come after it. It stops once the incident's run is over and 30 minutes have passed since the ending.
 
 #### Scenario: A candidate is refuted while being watched
 
@@ -111,7 +111,7 @@ While an incident is still running, the page SHALL keep itself current by pollin
 
 #### Scenario: Nothing has happened for a while
 
-- **WHEN** an incident is still running and its last step, the alert being received counting as one, was more than 30 seconds ago
+- **WHEN** Argus is still at work on an incident and its last step, the alert being received counting as one, was more than 30 seconds ago
 - **THEN** the page says how long ago that was, whatever people have written in the chat since
 
 #### Scenario: An incident that has just ended
@@ -119,9 +119,14 @@ While an incident is still running, the page SHALL keep itself current by pollin
 - **WHEN** the incident being shown reached a terminal status less than 30 minutes ago
 - **THEN** the page goes on polling, more slowly than while it ran
 
+#### Scenario: Argus is still at work long after the ending
+
+- **WHEN** the incident being shown reached a terminal status 30 minutes ago or more and its run is not over
+- **THEN** the page goes on polling, and says that Argus is finishing up
+
 #### Scenario: An incident that ended long ago
 
-- **WHEN** the incident being shown reached a terminal status 30 minutes ago or more
+- **WHEN** the incident being shown reached a terminal status 30 minutes ago or more and its run is over
 - **THEN** the page stops polling
 
 ### Requirement: The walk is shown as a walk
