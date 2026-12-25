@@ -89,10 +89,18 @@ class RolloutProgress(BaseModel):
         scale-up took, which is exactly when a scale-out mitigation is waiting to
         be judged.
 
+        With nothing serving there is no replica to be on it, so a deployment
+        asked to run some has not converged: one that takes every pod down before
+        starting the new ones is there in the middle of each rollout. Asked to run
+        none, it has.
+
         Here rather than at each caller because two spellings of one comparison
         drift apart, and the two callers are a tier that reports and an agent
         that waits - the pair least likely to notice they had come to disagree.
         """
+        if self.replicas_serving == 0:
+            return self.replicas_wanted == 0
+
         return self.replicas_updated >= self.replicas_serving
 
     @property

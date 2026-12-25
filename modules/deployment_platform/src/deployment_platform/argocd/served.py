@@ -87,7 +87,9 @@ WRITTEN_AT_ANNOTATION: Final = "argus/written-at"
 
 # Kubernetes' vocabulary for the parts of a Deployment and an autoscaler read here.
 REPLICAS: Final = "replicas"
-UPDATED_REPLICAS: Final = "updatedReplicas"
+_UPDATED_REPLICAS: Final = "updatedReplicas"
+_GENERATION: Final = "generation"
+_OBSERVED_GENERATION: Final = "observedGeneration"
 _PAUSED: Final = "paused"
 MIN_REPLICAS: Final = "minReplicas"
 _MAX_REPLICAS: Final = "maxReplicas"
@@ -298,10 +300,19 @@ class SizeSpec(ServedShape):
     paused: StrictBool | None = Field(default=None, alias=_PAUSED)
 
 
-class SizedDeployment(ServedShape):
-    """A Deployment, for how far its rollout has got. Its status is read once
-    the count it is held against is known, as `RolloutStatus`."""
+class GenerationMetadata(ServedShape):
+    """A Deployment's metadata, for its generation: the number Kubernetes raises
+    each time the spec is changed."""
 
+    generation: int | None = Field(default=None, alias=_GENERATION)
+
+
+class SizedDeployment(ServedShape):
+    """A Deployment, for how far its rollout has got. Its status is kept as it
+    came, because an empty one is read apart from one that says anything - which
+    is read as `RolloutStatus`."""
+
+    metadata: GenerationMetadata | None = Field(default=None, alias=METADATA)
     spec: SizeSpec = Field(alias=SPEC)
     status: dict[str, JsonValue] = Field(default_factory=dict, alias=_STATUS)
 
@@ -314,12 +325,12 @@ class Condition(ServedShape):
 
 
 class RolloutStatus(ServedShape):
-    """A Deployment's status, for its counts and its conditions. What a status
-    not saying a count comes to is its reader's to decide, so both are asked
-    for here."""
+    """A Deployment's status, for its counts, its conditions and the generation
+    they are of. Kubernetes writes no count of zero, so one left out is zero."""
 
-    replicas: int = Field(ge=0, alias=REPLICAS)
-    updated_replicas: int = Field(ge=0, alias=UPDATED_REPLICAS)
+    observed_generation: int | None = Field(default=None, alias=_OBSERVED_GENERATION)
+    replicas: int = Field(default=0, ge=0, alias=REPLICAS)
+    updated_replicas: int = Field(default=0, ge=0, alias=_UPDATED_REPLICAS)
     conditions: list[Condition] = Field(default_factory=list, alias=_CONDITIONS)
 
 

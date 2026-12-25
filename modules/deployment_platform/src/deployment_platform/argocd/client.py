@@ -52,12 +52,12 @@ from deployment_platform.argocd.served import (
     SPEC,
     SYNC_POLICY,
     TEMPLATE,
-    UPDATED_REPLICAS,
     WRITTEN_AT_ANNOTATION,
     AddressedNode,
     AskedOperation,
     BoundedAutoscaler,
     DeployedApplication,
+    GenerationMetadata,
     Initiator,
     Landed,
     LandedFrom,
@@ -354,28 +354,45 @@ class _OneServer[S: ArgoCdServerSettings]:
         platform finds a live resource by group, kind, namespace and name, and
         refuses a request that leaves them out.
 
-        A manifest carrying no rollout status reads as converged, and that is a
-        decision rather than a fallback: nothing in it says any replica is lagging.
-        A manifest that does not say how many replicas it was asked for is refused,
-        because a guessed count is how a rollout nobody can read becomes one
-        reported as converged.
+        A manifest carrying no rollout status, or an empty one, reads as converged,
+        and that is a decision rather than a fallback: nothing in it says any
+        replica is lagging. In a status that says anything, a count left out is
+        zero, which is how Kubernetes writes one.
+
+        A status of the generation before the Deployment's own says nothing of the
+        change made since, so no replica is counted as having reached it. A manifest
+        that does not say how many replicas it was asked for is refused, because a
+        guessed count is how a rollout nobody can read becomes one reported as
+        converged.
         """
         what = f"[{application}]'s running Deployment"
         deployment = _read_as(SizedDeployment, self._the_live_deployment(application), what)
         wanted = deployment.spec.replicas
-        # What the status does not say is as was asked for. A null is not that:
-        # it is a count nobody can read, and stays one.
-        status = _read_as(
-            RolloutStatus,
-            {REPLICAS: wanted, UPDATED_REPLICAS: wanted, **deployment.status},
-            f"{what}'s status"
-        )
+        is_paused = bool(deployment.spec.paused)
+
+        if not deployment.status:
+            return RolloutProgress(
+                replicas_wanted=wanted,
+                replicas_serving=wanted,
+                replicas_updated=wanted,
+                is_paused=is_paused
+            )
+
+        status = _read_as(RolloutStatus, deployment.status, f"{what}'s status")
+
+        if _is_behind(status, deployment.metadata):
+            # Written before the change being asked about: its updated replicas
+            # are on the template before, and its failure is of the rollout before.
+            # Nor has a pause stopped a change the controller has yet to look at.
+            return RolloutProgress(
+                replicas_wanted=wanted, replicas_serving=status.replicas, replicas_updated=0
+            )
 
         return RolloutProgress(
             replicas_wanted=wanted,
             replicas_serving=status.replicas,
             replicas_updated=status.updated_replicas,
-            is_paused=bool(deployment.spec.paused),
+            is_paused=is_paused,
             has_failed=_cannot_finish(status)
         )
 
@@ -1103,6 +1120,18 @@ def _whether_argus_started(initiated_by: str | None, argus: str) -> bool | None:
         return None
 
     return initiated_by.casefold() == argus.casefold()
+
+
+def _is_behind(status: RolloutStatus, metadata: GenerationMetadata | None) -> bool:
+    """Whether the status is known to describe a generation before the
+    Deployment's own. Known only where both are said: with either missing,
+    nothing says the status is old."""
+    return (
+        status.observed_generation is not None
+        and metadata is not None
+        and metadata.generation is not None
+        and status.observed_generation < metadata.generation
+    )
 
 
 def _cannot_finish(status: RolloutStatus) -> bool:

@@ -97,6 +97,38 @@ def test_more_replicas_updated_than_serving_has_still_converged() -> None:
 
 
 @pytest.mark.unit
+def test_a_fleet_with_nothing_running_has_not_converged() -> None:
+    # None of nothing lagging is not every replica having arrived. A deployment
+    # that takes every pod down before starting the new ones is here part way
+    # through each rollout, and a rollback read as finished here would be judged
+    # by minutes in which the service was not running at all.
+    Scenario() \
+        .given(nothing_running := 0) \
+        .when(
+            lambda: RolloutProgress(
+                replicas_wanted=SOME_FLEET_SIZE,
+                replicas_serving=nothing_running,
+                replicas_updated=nothing_running
+            )
+        ) \
+        .then(_it_reports_converged(expected=False))
+
+
+@pytest.mark.unit
+def test_a_fleet_asked_to_run_nothing_has_converged_with_nothing_running() -> None:
+    Scenario() \
+        .given(nothing := 0) \
+        .when(
+            lambda: RolloutProgress(
+                replicas_wanted=nothing,
+                replicas_serving=nothing,
+                replicas_updated=nothing
+            )
+        ) \
+        .then(_it_reports_converged(expected=True))
+
+
+@pytest.mark.unit
 def test_a_deployment_still_short_of_the_replicas_it_was_told_to_run() -> None:
     # The other arrival, and the one a scale-out waits for. Doubling a fleet from
     # six to twelve is accepted the moment the count is written, and the six new

@@ -859,6 +859,129 @@ def test_a_deployment_reporting_no_rollout_status_reads_as_converged() -> None:
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize(
+    ("status", "serving", "updated"),
+    [
+        ({"replicas": 3}, 3, 0),
+        ({"updatedReplicas": 2}, 0, 2),
+        ({"conditions": [{"type": "Progressing", "status": "True"}]}, 0, 0),
+        ({"observedGeneration": 4}, 0, 0)
+    ],
+    ids=[
+        "no replica updated yet",
+        "no replica counted yet",
+        "conditions and no count",
+        "a generation observed and no count"
+    ]
+)
+def test_a_count_the_status_leaves_out_is_zero(
+    status: dict[str, Any], serving: int, updated: int
+) -> None:
+    # Kubernetes writes no count of zero, so in a status that says anything the
+    # one missing is zero. Read as the count asked for, a rollout that has not
+    # replaced a single pod reads as finished.
+    platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
+        "spec": {"replicas": 3},
+        "status": status
+    })))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(lambda: argo_cd.rollout_of(SOME_APPLICATION)) \
+        .then(the_answer_was(RolloutProgress(
+            replicas_wanted=3,
+            replicas_serving=serving,
+            replicas_updated=updated,
+            is_paused=False,
+            has_failed=False
+        )))
+
+
+@pytest.mark.integration
+def test_a_deployment_scaled_to_nothing_has_converged() -> None:
+    # Every count of it is zero, so its status writes none of them.
+    platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
+        "spec": {"replicas": 0},
+        "status": {"observedGeneration": 4}
+    })))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(lambda: argo_cd.rollout_of(SOME_APPLICATION).has_converged) \
+        .then(the_answer_was(expected=True))
+
+
+@pytest.mark.integration
+def test_a_status_of_the_generation_before_says_nothing_of_the_change_just_made() -> None:
+    # The moment after a rollback is written: the status still counts every
+    # replica as updated and still says the rollout before it failed, both of the
+    # generation before. None has reached the new one, and nothing has stopped it.
+    platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
+        "metadata": {"generation": 5},
+        "spec": {"replicas": 3, "paused": True},
+        "status": {
+            "observedGeneration": 4,
+            "replicas": 3,
+            "updatedReplicas": 3,
+            "conditions": [{"type": "Progressing", "status": "False"}]
+        }
+    })))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(lambda: argo_cd.rollout_of(SOME_APPLICATION)) \
+        .then(the_answer_was(RolloutProgress(
+            replicas_wanted=3,
+            replicas_serving=3,
+            replicas_updated=0,
+            is_paused=False,
+            has_failed=False
+        )))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("metadata", "observed"),
+    [
+        ({"generation": 5}, {"observedGeneration": 5}),
+        ({"generation": 5}, {"observedGeneration": 6}),
+        ({"generation": 5}, {}),
+        ({}, {"observedGeneration": 4}),
+        ({}, {})
+    ],
+    ids=[
+        "observed",
+        "observed past the one read",
+        "a status naming no generation",
+        "a deployment naming no generation",
+        "neither naming one"
+    ]
+)
+def test_a_status_not_known_to_be_behind_is_read_as_it_stands(
+    metadata: dict[str, int], observed: dict[str, int]
+) -> None:
+    # Behind is established by the two numbers together. With either missing
+    # nothing says the counts are old, and a platform that serves neither would
+    # otherwise have no rollout that ever finished.
+    platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
+        "metadata": metadata,
+        "spec": {"replicas": 3},
+        "status": {"replicas": 3, "updatedReplicas": 3, **observed}
+    })))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(lambda: argo_cd.rollout_of(SOME_APPLICATION)) \
+        .then(the_answer_was(RolloutProgress(
+            replicas_wanted=3,
+            replicas_serving=3,
+            replicas_updated=3,
+            is_paused=False,
+            has_failed=False
+        )))
+
+
+@pytest.mark.integration
 def test_a_paused_rollout_says_so() -> None:
     platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
         "spec": {"replicas": 3, "paused": True},
