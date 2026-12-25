@@ -263,13 +263,14 @@ The system SHALL send a refused overview back once, through the call's own tool
 result, and SHALL give up after a second refusal, a model that does not answer,
 or a request the model's API rejects - logging the rejection as an error. A model
 that cannot be reached SHALL fail the run, to be tried again, and give the
-overview up only on the run's last try. An overview the checks pass SHALL be read
-by the grounding judge against the postmortem and the ask that defines each
-figure it names: a claim neither supports is sent back once like any refusal,
-and on the second attempt the judge's flags are logged rather than refused. A
-synopsis given up SHALL be stored without an overview, and the system SHALL publish on
-the incident's timeline that the executive synopsis was withheld and why. That
-event SHALL carry no figure.
+overview up only on the run's last try. A first overview the checks pass SHALL be
+read by the grounding judge against the postmortem and the ask that defines each
+figure it names: a claim neither supports is sent back once like any refusal. The
+second attempt SHALL NOT be judged, since a flag on it would withhold nothing and
+the synopsis has no review for a doubt to be read on. A synopsis given up SHALL be
+stored without an overview, and the system SHALL publish on the incident's
+timeline that the executive synopsis was withheld and why. That event SHALL carry
+no figure.
 
 #### Scenario: Two refusals withhold the synopsis
 - **GIVEN** a model whose overview is refused twice

@@ -1,9 +1,8 @@
 """What is kept of an incident once it is over.
 
-Three fields do the finding and one does the telling. The description is what a
-later incident is compared against, the service and the alert name are what a
-search narrows to before it compares anything, and `tried` is the whole reason
-any of it is stored.
+Two fields do the finding and one does the telling. The service is what a search
+narrows to before it compares anything, the description is what a later incident
+is compared against, and `tried` is the whole reason any of it is stored.
 
 Deliberately not a summary. Nothing here says what the cause turned out to be,
 because a later investigation derives that from its own evidence and would be
@@ -25,9 +24,10 @@ class RememberedIncident(BaseModel):
     mean the same thing are rarely spelled the same way, and the alert name
     alone is the spelling.
 
-    `service` and `alert_name` are kept beside it as themselves rather than only
-    inside the description, because narrowing to them is an exact question and a
-    vector store answers exact questions badly.
+    `service` is kept beside it as itself rather than only inside the
+    description, because narrowing to it is an exact question and a vector store
+    answers exact questions badly. `alert_name` is kept as itself too and
+    narrows nothing: a like incident may have been paged under another name.
     """
 
     incident_id: str

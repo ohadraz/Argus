@@ -235,9 +235,11 @@ that where the second answer made no call the third ask starts again from the
 opening and names the first answer's faults again beside the new ones. There
 SHALL be no further attempt. Whatever is kept SHALL be written, with the review
 checklist recording what the checks found it fell short of; the grounding
-judge's flags on the answer kept SHALL be logged and never recorded in the
-review. A kept answer whose causal chain has four or more steps SHALL be put to
-the model once more for the order of its steps, and nothing else - save where
+judge's flags on the answer kept SHALL be logged, and said in the review as
+doubts for a person to settle, never as faults the checks found - save where the
+asking stopped before a flagged claim could be corrected, where the review says
+that it stopped. A kept answer whose causal chain has four or more steps SHALL be
+put to the model once more for the order of its steps, and nothing else - save where
 the asking stopped short, the model not answering, out of reach or its request
 rejected, where the chain is kept as written. The document SHALL then be handed
 to the Communicator for delivery: the Postmortem Writer SHALL produce the
