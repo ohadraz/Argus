@@ -19,11 +19,14 @@ as `None` rather than as an empty list nobody can tell from the first.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from http import HTTPStatus
 from typing import Any, Final
 
 import httpx2
 
+from code_host.failures import RepositoryUnreadable
+from code_host.github.answers import text_in, what_went_wrong
 from code_host.github.headers import headers_for
 from code_host.github.outages import unread
 from code_host.github.reading import HttpGet
@@ -91,7 +94,8 @@ def paths_changed_between(base: str,
     Read as complete, a rebase or a formatting sweep would leave most of the
     repository unindexed while the watermark recorded the index as current -
     absence of evidence arriving as evidence of absence, which this codebase
-    refuses everywhere else.
+    refuses everywhere else. `None` for the same reason where either side
+    arrives with no list of files at all.
 
     `None` too where the repository does not hold one of the commits - GitHub
     answers that comparison 404. The commit an index was last built from can
@@ -103,29 +107,54 @@ def paths_changed_between(base: str,
     Raises `RepositoryUnreadable` when the comparison could not be made for any
     other reason, for the reason reading the source does: an empty answer
     would have a catch-up pass record the index as current over passages
-    nobody updated.
+    nobody updated. One that does not say how the two stand, or lists a file
+    without its name, is refused for it too: the first hides that the other
+    side has to be asked for, and the second that a file changed. So is one with
+    a null where its files go.
     """
     compared = _compared(base, head, settings, get, repository=repository)
     if compared is None:
         return None
-    sides = [compared.get(FILES_FIELD, [])]
+    sides = [files_listed_in(compared)]
 
-    if compared.get(RELATION_FIELD) in (BEHIND, DIVERGED):
+    if compared[RELATION_FIELD] in (BEHIND, DIVERGED):
         reversed_comparison = _compared(head, base, settings, get, repository=repository)
         if reversed_comparison is None:
             return None
-        sides.append(reversed_comparison.get(FILES_FIELD, []))
+        sides.append(files_listed_in(reversed_comparison))
 
-    if any(len(files) >= MOST_FILES_A_COMPARISON_LISTS for files in sides):
+    whole = [files for files in sides
+             if files is not None and len(files) < MOST_FILES_A_COMPARISON_LISTS]
+    if len(whole) < len(sides):
         return None
 
     return list(dict.fromkeys(
         path
-        for files in sides
+        for files in whole
         for entry in files
-        for path in (entry.get(FILENAME_FIELD), entry.get(PREVIOUS_FILENAME_FIELD))
+        for path in (text_in(entry, FILENAME_FIELD), entry.get(PREVIOUS_FILENAME_FIELD))
         if isinstance(path, str)
     ))
+
+
+def files_listed_in(compared: Mapping[str, Any]) -> list[Any] | None:
+    """The files a comparison lists, or `None` where it does not say which there
+    are: GitHub documents the list as one it may leave out.
+
+    None left out where the head is the base, or behind it: it changed nothing
+    since the two parted, whether or not a list says so.
+
+    Raises `RepositoryUnreadable` for a null or anything else that is no list,
+    which GitHub never documents there.
+    """
+    if FILES_FIELD not in compared:
+        return [] if compared[RELATION_FIELD] in (IDENTICAL, BEHIND) else None
+
+    files = compared[FILES_FIELD]
+    if not isinstance(files, list):
+        raise RepositoryUnreadable(f"GitHub's answer has no list for [{FILES_FIELD}]")
+
+    return files
 
 
 def _compared(base: str,
@@ -134,8 +163,9 @@ def _compared(base: str,
               get: HttpGet,
               *,
               repository: str) -> dict[str, Any] | None:
-    """GitHub's comparison of the two commits, as it sent it, or `None` where
-    the repository holds no such commit."""
+    """GitHub's comparison of the two commits, as it sent it and checked for how
+    they stand and for its files, or `None` where the repository holds no such
+    commit."""
     url = (
         f"{settings.github_api_url}/repos/{repository}"
         f"/compare/{base}{BETWEEN}{head}"
@@ -147,13 +177,15 @@ def _compared(base: str,
         )
         response.raise_for_status()
         compared: dict[str, Any] = response.json()
+        text_in(compared, RELATION_FIELD)
+        files_listed_in(compared)
     except Exception as error:
         if (isinstance(error, httpx2.HTTPStatusError)
                 and error.response.status_code == HTTPStatus.NOT_FOUND):
             return None
         raise unread(
             f"could not compare [{base}] with [{head}] in "
-            f"[{repository}]: {error}",
+            f"[{repository}]: {what_went_wrong(error)}",
             error
         ) from error
 

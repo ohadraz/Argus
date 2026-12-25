@@ -18,7 +18,12 @@ from unittest.mock import create_autospec
 
 import httpx2
 import pytest
-from argus_testkit.assertions import Assertion, an_error_was_raised
+from argus_testkit.assertions import (
+    Assertion,
+    all_of,
+    an_error_was_raised,
+    the_error_mentioned,
+)
 from argus_testkit.scenario import Scenario, attempting
 from code_host import RepositoryUnreadable
 from code_host.github.containing import the_branch_contains
@@ -126,6 +131,32 @@ def test_a_comparison_that_could_not_be_made_raises() -> None:
             )
         ) \
         .then(an_error_was_raised(RepositoryUnreadable))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("answer", [{"files": []}, {"status": None, "files": []}],
+                         ids=["missing", "null"])
+def test_a_comparison_that_does_not_say_how_the_two_stand_raises(answer: dict[str, Any]) -> None:
+    # Not `False`, for the same reason: an answer that never said is not one that
+    # said no.
+    compared = create_autospec(httpx2.get)
+    compared.return_value = httpx2.Response(
+        status_code=200, json=answer, request=httpx2.Request("GET", "http://github.invalid/")
+    )
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: the_branch_contains(
+                    DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(), get=compared,
+                    repository=DONT_CARE_REPOSITORY
+                )
+            )
+        ) \
+        .then(all_of(
+            an_error_was_raised(RepositoryUnreadable),
+            the_error_mentioned("GitHub's answer has no text for [status]")
+        ))
 
 
 def _the_answer_is(*, expected: bool) -> Assertion[bool]:

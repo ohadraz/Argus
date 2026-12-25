@@ -30,6 +30,7 @@ from decimal import Decimal
 from typing import Any, Final
 
 import httpx2
+from core import said_in_its_words
 
 from pay_band_source.bamboohr_settings import BambooHrSettings
 from pay_band_source.port import (
@@ -67,8 +68,8 @@ MIDPOINT: Final = "mid"
 MAXIMUM: Final = "max"
 CURRENCY_CODE: Final = "currencyCode"
 
-# What reading an answer in a shape other than the one above raises: a field
-# missing, a value of another kind than the field holds, a figure that is no
+# What reading an answer in a shape other than the one above raises: a body that is
+# no JSON, a field missing, a value of another kind than the field holds, a figure that is no
 # number. Each is the source answering something this cannot read, which is
 # `PayBandSourceUnavailable` - never a raw error out of the middle of the reading,
 # which every caller lets through to fail the whole write-up.
@@ -97,30 +98,31 @@ def pay_bands(settings: BambooHrSettings,
             "be read"
         )
 
-    answered = _read(settings, asking)
+    answered = _asked(settings, asking)
 
     try:
-        return _as_bands_by_title(answered)
+        return _as_bands_by_title(answered.json())
     except _A_SHAPE_THIS_CANNOT_READ as error:
         raise PayBandSourceUnavailable(
             f"the HR source answered in a shape this cannot read: {error!r}"
         ) from error
 
 
-def _read(settings: BambooHrSettings, asking: AskHrSource) -> Any:
-    """The source's answer, parsed but not yet read: whatever JSON it sent."""
+def _asked(settings: BambooHrSettings, asking: AskHrSource) -> httpx2.Response:
+    """The source's answer, not yet read."""
     try:
         answer = asking(f"{settings.hr_base_url}{THE_PAY_BANDS}",
                         auth=(settings.hr_api_key, _ANY_PASSWORD),
                         timeout=settings.hr_timeout_seconds)
-        answer.raise_for_status()
 
-        return answer.json()
+        return answer.raise_for_status()
     # `InvalidURL` too, since it is neither an `HTTPError` nor a `ValueError`:
-    # a base URL the client cannot parse is refused before anything is sent.
+    # a base URL the client cannot parse is refused before anything is sent. And
+    # `ValueError`, for a host no name can be spelled as, which fails to encode
+    # only as it is dialled.
     except (httpx2.HTTPError, httpx2.InvalidURL, ValueError) as error:
         raise PayBandSourceUnavailable(
-            f"the HR source could not be read: {error}"
+            f"the HR source could not be read: {said_in_its_words(error)}"
         ) from error
 
 

@@ -16,10 +16,11 @@ reads the other's half of the answer.
 
 from __future__ import annotations
 
-from typing import Any, Final
+from typing import Final
 
 import httpx2
 
+from code_host.github.answers import text_in, what_went_wrong
 from code_host.github.comparing import AHEAD, BETWEEN, IDENTICAL, RELATION_FIELD
 from code_host.github.headers import headers_for
 from code_host.github.outages import unread
@@ -42,7 +43,8 @@ def the_branch_contains(ref: str,
 
     Raises `RepositoryUnreadable` rather than answering `False`. Told that what
     ran is not on the branch, Code-Fix hedges every claim it makes about the
-    code, and a repository nobody could reach established no such thing.
+    code, and a repository nobody could reach established no such thing. Nor
+    did an answer that does not say how the two stand.
     """
     url = (
         f"{settings.github_api_url}/repos/{repository}"
@@ -52,14 +54,14 @@ def the_branch_contains(ref: str,
     try:
         response = get(url, headers=headers_for(settings), timeout=CONTAINING_TIMEOUT_SECONDS)
         response.raise_for_status()
-        compared: dict[str, Any] = response.json()
+        relation = text_in(response.json(), RELATION_FIELD)
     except Exception as error:
         raise unread(
             f"could not tell whether [{ref}] contains [{revision}] in "
-            f"[{repository}]: {error}",
+            f"[{repository}]: {what_went_wrong(error)}",
             error
         ) from error
 
     # The two of the four words that put the revision in the ref's history: the
     # ref has moved past it, or is it.
-    return compared.get(RELATION_FIELD) in (AHEAD, IDENTICAL)
+    return relation in (AHEAD, IDENTICAL)

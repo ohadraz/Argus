@@ -417,6 +417,57 @@ def test_a_repository_that_could_not_be_compared_raises() -> None:
 
 
 @pytest.mark.unit
+def test_a_comparison_that_came_with_no_list_of_files_rules_nothing_out() -> None:
+    # Said to have changed no file, the deploy is ruled out as the cause by an
+    # answer that never said so - and said to have changed a great deal, it is made
+    # likelier by one.
+    code = a_code_host_finding(has_an_unlisted_side=True)
+
+    Scenario() \
+        .when(
+            lambda: what_a_deployment_changed(
+                SOME_SERVICE,
+                THE_REVISION_DEPLOYED,
+                platform=an_application_deployed_twice(),
+                code=code,
+                repository=a_repository()
+            )
+        ) \
+        .then(all_of(
+            _the_answer_does_not_mention("changed no file"),
+            _the_answer_does_not_mention("changed a great deal"),
+            _the_answer_mentions("what this deployment changed is not known")
+        ))
+
+
+@pytest.mark.unit
+def test_a_side_with_no_list_of_files_is_said_beside_the_side_that_has_one() -> None:
+    # What is listed is one side of two. Said alone, it reads as all of it.
+    code = a_code_host_finding(
+        ChangedFile(path=THE_SOURCE_FILE, status="modified"),
+        relation=Relation.DIVERGED,
+        has_an_unlisted_side=True
+    )
+
+    Scenario() \
+        .when(
+            lambda: what_a_deployment_changed(
+                SOME_SERVICE,
+                THE_REVISION_DEPLOYED,
+                platform=an_application_deployed_twice(),
+                code=code,
+                repository=a_repository()
+            )
+        ) \
+        .then(all_of(
+            _the_answer_mentions(THE_SOURCE_FILE),
+            _the_answer_does_not_mention("changed a great deal"),
+            _the_answer_mentions("what else this deployment changed is not known"),
+            _not_every_file_is_listed()
+        ))
+
+
+@pytest.mark.unit
 def test_a_deploy_ahead_of_the_one_before_it_is_said_as_it_always_was() -> None:
     # The ordinary deploy, and every recording's: nothing in what the model is
     # shown of it moves.
@@ -745,6 +796,7 @@ def a_changed_file(path: str,
 
 def a_code_host_finding(*files: ChangedFile,
                         more_files_than_listed: bool = False,
+                        has_an_unlisted_side: bool = False,
                         relation: Relation = Relation.AHEAD,
                         merge_base: str | None = None,
                         taken_away: tuple[ChangedFile, ...] = ()) -> Any:
@@ -762,6 +814,7 @@ def a_code_host_finding(*files: ChangedFile,
         head=THE_REVISION_DEPLOYED,
         files=tuple(files),
         more_files_than_listed=more_files_than_listed,
+        has_an_unlisted_side=has_an_unlisted_side,
         relation=relation,
         merge_base=merge_base,
         taken_away=taken_away
@@ -818,6 +871,20 @@ def _the_answer_mentions(wanted: str) -> Assertion[DeploymentChanges]:
             raise AssertionError(
                 f"Expected the answer to mention [{wanted}], and it says "
                 f"{answered.said}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _not_every_file_is_listed() -> Assertion[DeploymentChanges]:
+    """The answer not claiming to name everything the two revisions differ in."""
+    def assertion(changes: DeploymentChanges) -> bool:
+        if changes.lists_every_file:
+            raise AssertionError(
+                "Expected the answer to say it does not list every file, and it "
+                "says it does."
             )
 
         return True

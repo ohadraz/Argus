@@ -46,8 +46,10 @@ from collections.abc import Callable, Mapping
 from typing import Any, Final
 
 import httpx2
+from pydantic import Field
 
 from code_host.failures import BranchNotWritten
+from code_host.github.answers import GitHubsShape
 from code_host.github.headers import write_headers_for
 from code_host.github.retries import (
     HttpGet,
@@ -85,6 +87,24 @@ TYPE_FIELD: Final = "type"
 # distinguishes a file from a subdirectory or a submodule.
 FILE_MODE: Final = "100644"
 FILE_TYPE: Final = "blob"
+
+
+class _GitObject(GitHubsShape):
+    """What GitHub answers a git object it holds or was given with, for its id."""
+
+    sha: str = Field(alias=SHA_FIELD)
+
+
+class _Commit(GitHubsShape):
+    """A commit, for the tree it points at."""
+
+    tree: _GitObject = Field(alias=TREE_FIELD)
+
+
+class _Ref(GitHubsShape):
+    """A ref, for the commit it points at."""
+
+    points_at: _GitObject = Field(alias=OBJECT_FIELD)
 
 
 def commit_to_new_branch(branch: str,
@@ -177,14 +197,12 @@ def _tree_of(commit: str,
     try:
         response = get(url, headers=write_headers_for(settings), timeout=REQUEST_TIMEOUT_SECONDS)
         response.raise_for_status()
-        answered: dict[str, Any] = response.json()
-        tree = answered[TREE_FIELD][SHA_FIELD]
+
+        return _Commit.model_validate(response.json()).tree.sha
     except Exception as error:
         raise BranchNotWritten(
             f"could not read the tree of commit [{commit}] at [{url}]: {said_of(error)}"
         ) from error
-
-    return str(tree)
 
 
 def _write_tree(files: Mapping[str, str],
@@ -267,12 +285,10 @@ def _written(url: str,
             timeout=REQUEST_TIMEOUT_SECONDS
         )
         response.raise_for_status()
-        answered: dict[str, Any] = response.json()
-        written = answered[SHA_FIELD]
+
+        return _GitObject.model_validate(response.json()).sha
     except Exception as error:
         raise BranchNotWritten(f"{refused}: {said_of(error)}") from error
-
-    return str(written)
 
 
 def _create_branch(branch: str,
@@ -331,8 +347,7 @@ def _the_branch_holding(branch: str,
     if response.status_code != httpx2.codes.OK:
         return None
 
-    found: dict[str, Any] = response.json()
-    at = str(found[OBJECT_FIELD][SHA_FIELD])
+    at = _Ref.model_validate(response.json()).points_at.sha
     holding = _tree_of(at, settings, get, repository=repository)
 
     if holding != tree:

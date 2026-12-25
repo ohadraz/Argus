@@ -27,7 +27,12 @@ from unittest.mock import create_autospec
 
 import httpx2
 import pytest
-from argus_testkit.assertions import Assertion, all_of, an_error_was_raised
+from argus_testkit.assertions import (
+    Assertion,
+    all_of,
+    an_error_was_raised,
+    the_error_mentioned,
+)
 from argus_testkit.scenario import Scenario, attempting
 from code_host import ChangedFile, Relation, RepositoryUnreadable, SourceDifference
 from code_host.github.comparing import MOST_FILES_A_COMPARISON_LISTS
@@ -520,6 +525,155 @@ def test_a_side_taken_away_at_the_api_s_ceiling_says_there_were_more_than_it_lis
         )
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(("answer", "field"), [
+    ({"files": []}, "status"),
+    ({"status": None, "files": []}, "status"),
+    ({"status": "ahead", "files": [{"status": "modified"}]}, "filename"),
+    ({"status": "ahead", "files": [{"filename": None, "status": "modified"}]}, "filename"),
+    ({"status": "ahead", "files": [{"filename": THE_SOURCE_FILE}]}, "status"),
+    ({"status": "ahead", "files": [{"filename": THE_SOURCE_FILE, "status": None}]}, "status")
+], ids=["no-relation", "a-null-relation", "a-file-with-no-name", "a-file-with-a-null-name",
+        "a-file-with-no-status", "a-file-with-a-null-status"])
+def test_a_comparison_missing_what_it_is_read_by_is_refused(answer: dict[str, Any],
+                                                            field: str) -> None:
+    # A deploy back whose answer never says it went back reads as one that
+    # changed nothing, and a null name as a file called `None`, which a model
+    # could go and open.
+    compared = create_autospec(httpx2.get)
+    compared.return_value = httpx2.Response(
+        status_code=200, json=answer, request=httpx2.Request("GET", "http://github.invalid/")
+    )
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: the_difference_between(
+                    DONT_CARE_BASE,
+                    DONT_CARE_HEAD,
+                    some_settings(),
+                    get=compared,
+                    repository=DONT_CARE_REPOSITORY
+                )
+            )
+        ) \
+        .then(all_of(
+            an_error_was_raised(RepositoryUnreadable),
+            the_error_mentioned(f"GitHub's answer has no text for [{field}]")
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("first", "second"), [
+    ({"status": "ahead"}, {}),
+    ({"status": "diverged"}, {"status": "diverged", "files": []}),
+    ({"status": "behind", "files": []}, {"status": "ahead"})
+], ids=["ahead", "diverged", "the-side-taken-away"])
+def test_a_comparison_with_no_list_of_files_says_a_side_was_not_listed(
+        first: dict[str, Any], second: dict[str, Any]) -> None:
+    # GitHub may leave the list out, which is not a list of none: taken for one,
+    # the deploy changed nothing and is ruled out as the cause. Nor is it a list
+    # cut off, which says a great deal changed.
+    compared = two_comparisons(first, second)
+
+    Scenario() \
+        .when(
+            lambda: the_difference_between(
+                DONT_CARE_BASE,
+                DONT_CARE_HEAD,
+                some_settings(),
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
+            )
+        ) \
+        .then(all_of(
+            _the_files_that_changed_are([]),
+            _what_was_taken_away_is([]),
+            _a_side_was_not_listed(),
+            _no_list_was_cut_off()
+        ))
+
+
+@pytest.mark.unit
+def test_a_deploy_that_went_back_brought_nothing_with_no_list_to_say_so() -> None:
+    # A head behind its base changed nothing since the two parted. Read as not
+    # known, a deploy whose every file was listed is said to have more.
+    compared = two_comparisons(
+        {"status": "behind"},
+        {"status": "ahead",
+         "files": [{"filename": THE_SOURCE_FILE, "status": "modified"}]}
+    )
+
+    Scenario() \
+        .when(
+            lambda: the_difference_between(
+                DONT_CARE_BASE,
+                DONT_CARE_HEAD,
+                some_settings(),
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
+            )
+        ) \
+        .then(all_of(
+            _the_files_that_changed_are([]),
+            _what_was_taken_away_is([ChangedFile(path=THE_SOURCE_FILE, status="modified")]),
+            _every_file_was_listed()
+        ))
+
+
+@pytest.mark.unit
+def test_a_commit_compared_with_itself_lists_every_file_with_no_list_to_say_so() -> None:
+    compared = create_autospec(httpx2.get)
+    compared.return_value = httpx2.Response(
+        status_code=200, json={"status": "identical"},
+        request=httpx2.Request("GET", "http://github.invalid/")
+    )
+
+    Scenario() \
+        .when(
+            lambda: the_difference_between(
+                THE_REVISION_DEPLOYED,
+                THE_REVISION_DEPLOYED,
+                some_settings(),
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
+            )
+        ) \
+        .then(all_of(
+            _the_files_that_changed_are([]),
+            _every_file_was_listed()
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("first", "second"), [
+    ({"status": "ahead", "files": None}, {}),
+    ({"status": "ahead", "files": {}}, {}),
+    ({"status": "behind", "files": []}, {"status": "ahead", "files": None})
+], ids=["a-null", "an-object", "a-null-on-the-side-taken-away"])
+def test_a_comparison_whose_files_are_no_list_is_refused(first: dict[str, Any],
+                                                         second: dict[str, Any]) -> None:
+    # A list GitHub left out is documented; anything else in its place is not.
+    compared = two_comparisons(first, second)
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: the_difference_between(
+                    DONT_CARE_BASE,
+                    DONT_CARE_HEAD,
+                    some_settings(),
+                    get=compared,
+                    repository=DONT_CARE_REPOSITORY
+                )
+            )
+        ) \
+        .then(all_of(
+            an_error_was_raised(RepositoryUnreadable),
+            the_error_mentioned("GitHub's answer has no list for [files]")
+        ))
+
+
 def _the_files_that_changed_are(paths: list[str]) -> Assertion[SourceDifference]:
     """Which files the deployment touched, and no others."""
     def assertion(difference: SourceDifference) -> bool:
@@ -604,10 +758,40 @@ def _there_were_more_files_than_were_listed() -> Assertion[SourceDifference]:
 def _every_file_was_listed() -> Assertion[SourceDifference]:
     """The answer saying it is the whole change."""
     def assertion(difference: SourceDifference) -> bool:
+        if difference.more_files_than_listed or difference.has_an_unlisted_side:
+            raise AssertionError(
+                f"Expected the difference to report itself as the whole change, "
+                f"and it reports more files than it listed "
+                f"[{difference.more_files_than_listed}], and a side with no list "
+                f"[{difference.has_an_unlisted_side}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _a_side_was_not_listed() -> Assertion[SourceDifference]:
+    """The answer saying a list of files never came."""
+    def assertion(difference: SourceDifference) -> bool:
+        if not difference.has_an_unlisted_side:
+            raise AssertionError(
+                "Expected the difference to report a side it was sent no list of "
+                "files for, and it reports every side as listed."
+            )
+
+        return True
+
+    return assertion
+
+
+def _no_list_was_cut_off() -> Assertion[SourceDifference]:
+    """The answer not claiming that a great deal changed."""
+    def assertion(difference: SourceDifference) -> bool:
         if difference.more_files_than_listed:
             raise AssertionError(
-                "Expected the difference to report itself as the whole change, "
-                "and it reports that more files changed than it listed."
+                "Expected no list to be reported as cut off, and the difference "
+                "reports that more files changed than it listed."
             )
 
         return True

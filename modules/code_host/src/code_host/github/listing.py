@@ -23,6 +23,7 @@ from typing import Any, Final
 import httpx2
 
 from code_host.failures import RepositoryUnreadable
+from code_host.github.answers import text_in, what_went_wrong
 from code_host.github.headers import headers_for
 from code_host.github.outages import unread
 from code_host.github.reading import HttpGet
@@ -65,7 +66,9 @@ def list_repository_files(ref: str,
     considers too large comes back well-formed, complete-looking and short, with
     the fact that it gave up recorded in a flag beside the entries; a caller that
     missed the flag would conclude that a file it cannot see is a file that does
-    not exist.
+    not exist. Raises too for an answer with no tree in it or without the flag,
+    and for an entry that does not say what it is or where: read past, each is a
+    file nobody hears of.
     """
     url = f"{_the_address_of(repository, settings)}/git/trees/{ref}"
 
@@ -78,14 +81,24 @@ def list_repository_files(ref: str,
         )
         response.raise_for_status()
         answered: dict[str, Any] = response.json()
+        files = [
+            text_in(entry, PATH_FIELD)
+            for entry in answered[TREE_FIELD]
+            if text_in(entry, ENTRY_TYPE_FIELD) == FILE_ENTRY_TYPE
+        ]
+        truncated = answered.get(TRUNCATED_FIELD)
+        if not isinstance(truncated, bool):
+            raise RepositoryUnreadable(
+                f"GitHub's answer has no true or false for [{TRUNCATED_FIELD}]"
+            )
     except Exception as error:
         raise unread(
             f"could not list the files of [{repository}] at "
-            f"[{ref}]: {error}",
+            f"[{ref}]: {what_went_wrong(error)}",
             error
         ) from error
 
-    if answered.get(TRUNCATED_FIELD):
+    if truncated:
         logger.warning("repository listing truncated", extra={"ref": ref})
 
         raise RepositoryUnreadable(
@@ -94,11 +107,7 @@ def list_repository_files(ref: str,
             f"taken to be absent"
         )
 
-    return [
-        str(entry[PATH_FIELD])
-        for entry in answered.get(TREE_FIELD, [])
-        if entry.get(ENTRY_TYPE_FIELD) == FILE_ENTRY_TYPE
-    ]
+    return files
 
 
 def read_repository_file(path: str,
@@ -137,7 +146,7 @@ def read_repository_file(path: str,
         held = None if isinstance(answered, list) else base64.b64decode(answered[CONTENT_FIELD])
     except Exception as error:
         raise unread(
-            f"could not read [{path}] at [{ref}]: {error}",
+            f"could not read [{path}] at [{ref}]: {what_went_wrong(error)}",
             error
         ) from error
 

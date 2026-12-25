@@ -37,7 +37,15 @@ from itertools import takewhile
 from typing import Any, Final
 
 import httpx2
-from core import AUTHORIZATION_HEADER, AdapterSettings, parse_iso, said_with_its_type, to_iso
+from core import (
+    AUTHORIZATION_HEADER,
+    AdapterSettings,
+    parse_iso,
+    said_in_its_words,
+    said_with_its_type,
+    text_under,
+    to_iso,
+)
 from evidence_contract import FlagChange, flag_state_name
 from http_applying import known_not_applied, the_date_on
 from mitigation_contract import FlagState, FlagUndo
@@ -99,14 +107,15 @@ EVENT_CREATED_BY: Final = "createdBy"
 ENABLED_EVENT: Final = "feature-environment-enabled"
 DISABLED_EVENT: Final = "feature-environment-disabled"
 
-# What reading an answer in a shape other than the ones above raises: a field
-# missing, a value of another kind than the field holds, a moment that is no
-# moment, a count no whole number holds - JSON's `1e999` reads as infinity,
-# which `int` refuses with an `OverflowError`. Each is
+# What reading an answer in a shape other than the ones above raises: a body that
+# is no JSON, or one nested past what the parser follows, a field missing, a
+# value of another kind than the field holds, a moment that is no moment, a count
+# no whole number holds - JSON's `1e999` reads as infinity, which `int` refuses
+# with an `OverflowError`. Each is
 # `FlagProviderUnavailable` - never a raw error, which every caller of a read
 # lets through, past the answer each has for a provider nobody could read.
 _A_SHAPE_THIS_CANNOT_READ: Final = (AttributeError, LookupError, TypeError, ValueError,
-                                    ArithmeticError)
+                                    ArithmeticError, RecursionError)
 
 # The method the admin write is made with, as the classification of its
 # failure is asked about it.
@@ -200,25 +209,23 @@ class UnleashFrontend:
         )
 
         try:
-            body = self._evaluation()
+            answered = self._evaluation()
         except Exception as error:
-            raise FlagProviderUnavailable(f"{the_evaluation_unreadable}: {error}") from error
+            raise FlagProviderUnavailable(
+                f"{the_evaluation_unreadable}: {said_in_its_words(error)}"
+            ) from error
 
         with _in_a_shape_this_reads(the_evaluation_unreadable):
-            return _the_enabled_in(body)
+            return _the_enabled_in(answered.json())
 
-    def _evaluation(self) -> dict[str, Any]:
-        """The provider's evaluation answer, as it sent it, failing as it failed.
+    def _evaluation(self) -> httpx2.Response:
+        """The provider's evaluation answer, not yet read, failing as it failed.
 
         Read by the write adapter beside it too, which confirms its own writes by
         this read and has to say what went wrong in the provider's words rather
         than in an outage's.
         """
-        response = self._client.get(EVALUATION_PATH)
-        response.raise_for_status()
-        body: dict[str, Any] = response.json()
-
-        return body
+        return self._client.get(EVALUATION_PATH).raise_for_status()
 
 
 class Unleash:
@@ -264,12 +271,13 @@ class Unleash:
         try:
             response = self._admin.get(path)
             response.raise_for_status()
-            feature = response.json()
         except Exception as error:
-            raise FlagProviderUnavailable(f"{the_flag_unreadable}: {error}") from error
+            raise FlagProviderUnavailable(
+                f"{the_flag_unreadable}: {said_in_its_words(error)}"
+            ) from error
 
         with _in_a_shape_this_reads(the_flag_unreadable):
-            enabled = self._enabled_here_in(feature)
+            enabled = self._enabled_here_in(response.json())
             read_at = the_date_on(response)
 
         if enabled is None:
@@ -310,7 +318,7 @@ class Unleash:
         except Exception as error:
             raise FlagWriteFailed(
                 f"could not set flag [{flag}] {flag_state_name(enabled=enabled)} at "
-                f"[{self._settings.base_url}{path}]: {error}",
+                f"[{self._settings.base_url}{path}]: {said_in_its_words(error)}",
                 known_not_applied=known_not_applied(_THE_WRITE, error),
                 left_behind=None
             ) from error
@@ -428,11 +436,13 @@ class Unleash:
         try:
             response = self._admin.get(EVENTS_PATH, params=query)
             response.raise_for_status()
-            body: dict[str, Any] = response.json()
         except Exception as error:
-            raise FlagProviderUnavailable(f"{self._the_history_unreadable()}: {error}") from error
+            raise FlagProviderUnavailable(
+                f"{self._the_history_unreadable()}: {said_in_its_words(error)}"
+            ) from error
 
         with _in_a_shape_this_reads(self._the_history_unreadable()):
+            body: dict[str, Any] = response.json()
             page: list[dict[str, Any]] = body[EVENTS]
 
             return page, int(body[EVENTS_TOTAL])
@@ -446,12 +456,13 @@ class Unleash:
 
         for attempt in range(_EVALUATION_ATTEMPTS):
             try:
-                body = self._frontend._evaluation()
+                answered = self._frontend._evaluation()
             except Exception as error:
-                raise FlagWriteFailed(f"{unconfirmed}: {error}", left_behind=undo) from error
+                raise FlagWriteFailed(f"{unconfirmed}: {said_in_its_words(error)}",
+                                      left_behind=undo) from error
 
             try:
-                evaluating = flag in _the_enabled_in(body)
+                evaluating = flag in _the_enabled_in(answered.json())
             except _A_SHAPE_THIS_CANNOT_READ as error:
                 raise FlagWriteFailed(_said_unreadable(unconfirmed, error),
                                       left_behind=undo) from error
@@ -500,10 +511,11 @@ class Unleash:
         """One log row in the provider's shape, as the vendor-neutral fact it
         records. Deterministic mapping, never a model: a hallucinated toggle is a
         write to the wrong flag."""
-        actor = event.get(EVENT_CREATED_BY)
+        actor = (text_under(event, EVENT_CREATED_BY)
+                 if event.get(EVENT_CREATED_BY) is not None else None)
 
         return FlagChange(
-            flag=event[EVENT_FLAG],
+            flag=text_under(event, EVENT_FLAG),
             enabled=event[EVENT_TYPE] == ENABLED_EVENT,
             occurred_at=to_iso(parse_iso(event[EVENT_CREATED_AT])),
             actor=actor,

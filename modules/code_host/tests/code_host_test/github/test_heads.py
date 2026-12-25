@@ -19,11 +19,17 @@ from unittest.mock import create_autospec
 
 import httpx2
 import pytest
-from argus_testkit.assertions import Assertion, an_error_was_raised
+from argus_testkit.assertions import (
+    Assertion,
+    all_of,
+    an_error_was_raised,
+    the_error_mentioned,
+)
 from argus_testkit.scenario import Scenario, attempting
 from code_host import RepositoryUnreadable
 from code_host.github.heads import the_head_of
 
+from code_host_test.framework.assertions import the_logged_chain_left_out
 from code_host_test.framework.settings import DONT_CARE_REPOSITORY, some_settings
 
 THE_DEPLOYED_BRANCH = "main"
@@ -83,6 +89,36 @@ def test_a_branch_that_could_not_be_read_is_refused_rather_than_answered() -> No
             )
         ) \
         .then(an_error_was_raised(RepositoryUnreadable))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("answer", [
+    {}, {"sha": None}, {"sha": [THE_COMMIT_IT_POINTS_AT]}
+], ids=["missing", "null", "not-text"])
+def test_an_answer_that_names_no_commit_is_refused_by_the_field_that_should(
+        answer: dict[str, Any]) -> None:
+    # Read as text, a null is a head at the commit `None`: it differs from the
+    # indexed one, so every pass would try to build an index at it. And the field
+    # alone is said - what the answer held instead is not for a log.
+    repository = create_autospec(httpx2.get)
+    repository.return_value = httpx2.Response(
+        status_code=200, json=answer, request=httpx2.Request("GET", "http://github.invalid/")
+    )
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: the_head_of(
+                    DONT_CARE_BRANCH, some_settings(), get=repository,
+                    repository=DONT_CARE_REPOSITORY
+                )
+            )
+        ) \
+        .then(all_of(
+            an_error_was_raised(RepositoryUnreadable),
+            the_error_mentioned("GitHub's answer is not in the shape it documents at sha"),
+            the_logged_chain_left_out(THE_COMMIT_IT_POINTS_AT)
+        ))
 
 
 def _the_head_is(sha: str) -> Assertion[str]:

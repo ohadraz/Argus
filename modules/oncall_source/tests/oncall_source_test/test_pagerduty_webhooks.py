@@ -16,10 +16,18 @@ The payloads are PagerDuty's V3 shape as a real account sent them (the spike of
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import Any
 
 import pytest
-from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    the_error_mentioned,
+)
 from oncall_source.pagerduty_webhooks import (
     AGENT,
     DATA,
@@ -34,6 +42,7 @@ from oncall_source.pagerduty_webhooks import (
     SIGNATURE_HEADER,
     SUMMARY,
     TYPE,
+    USER_AGENT,
     parse_delivery,
 )
 from oncall_source.port import (
@@ -261,6 +270,62 @@ def test_a_delivery_pagerduty_signed_in_none_of_its_shapes_is_unreadable(
         .when(attempting(lambda: parse_delivery(some_delivery, _signed(some_delivery),
                                                 SOME_SECRET))) \
         .then(an_error_was_raised(OnCallDeliveryUnreadable))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("held", [None, ["some-held-value"]], ids=["null", "a-list"])
+@pytest.mark.parametrize(("field", "an_event_of"), [
+    pytest.param(EVENT_TYPE, lambda held: {EVENT_TYPE: held, DATA: {ID: SOME_INCIDENT}},
+                 id="the-event-type"),
+    pytest.param(ID, lambda held: {EVENT_TYPE: RESOLVED_EVENT, DATA: {ID: held}},
+                 id="the-incident"),
+    pytest.param(ID, lambda held: {EVENT_TYPE: RESOLVED_EVENT, DATA: {
+        ID: SOME_INCIDENT, RESOLVE_REASON: {TYPE: MERGE_RESOLVE_REASON, INCIDENT: {ID: held}}}},
+                 id="the-merge-target")
+])
+def test_a_field_pagerduty_always_fills_and_did_not_is_unreadable_by_its_name_alone(
+        field: str, an_event_of: Callable[[object], dict[str, Any]], held: object) -> None:
+    # Each says which incident, or what became of it. Turned into text, a null is
+    # an incident called `None`, or an event that is nothing to act on - a
+    # person's resolution lost in silence.
+    some_delivery = _an_envelope_of(an_event_of(held))
+
+    Scenario() \
+        .given(some_delivery) \
+        .when(attempting(lambda: parse_delivery(some_delivery, _signed(some_delivery),
+                                                SOME_SECRET))) \
+        .then(all_of(
+            an_error_was_raised(OnCallDeliveryUnreadable),
+            the_error_mentioned(f"[{field}] is {type(held).__name__}, not text"),
+            _it_left_out("some-held-value")
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("called", [{SUMMARY: None}, {}, {SUMMARY: ""}],
+                         ids=["null", "missing", "empty"])
+def test_a_person_pagerduty_gives_no_name_is_credited_by_their_id(called: dict[str, Any]) -> None:
+    # PagerDuty documents a summary as one that may be null. The resolution is
+    # still a person's, and refusing it would leave the incident open over what
+    # they are called.
+    some_persons_id = "PXPGF42"
+    some_delivery = _a_resolution(agent={TYPE: USER_AGENT, ID: some_persons_id, **called})
+
+    Scenario() \
+        .given(some_delivery) \
+        .when(lambda: parse_delivery(some_delivery, _signed(some_delivery), SOME_SECRET)) \
+        .then(_it_reads_as(ResolvedByAPerson(platform_incident=SOME_INCIDENT,
+                                             by=some_persons_id)))
+
+
+def _it_left_out(held: str) -> Assertion[Exception | None]:
+    def assertion(error: Exception | None) -> bool:
+        if held in str(error):
+            raise AssertionError(f"Expected the failure to leave out [{held}], got [{error}].")
+
+        return True
+
+    return assertion
 
 
 def _a_resolution(agent: dict[str, Any] | None,

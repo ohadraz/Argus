@@ -34,7 +34,15 @@ from collections.abc import Callable, Sequence
 from typing import Any, Final, Protocol
 
 import httpx2
-from core import AUTHORIZATION_HEADER, BEARER_SCHEME, AdapterSettings, parse_iso, where_out_of_shape
+from core import (
+    AUTHORIZATION_HEADER,
+    BEARER_SCHEME,
+    AdapterSettings,
+    parse_iso,
+    said_in_its_words,
+    said_with_its_type,
+    where_out_of_shape,
+)
 from evidence_contract import RuleLine, RuleSeries, SeriesQuery, Unit, WorseWhen
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
@@ -219,18 +227,29 @@ def fetch_from_grafana(path: str,
     try:
         response = get(url, headers=headers, timeout=REQUEST_TIMEOUT_SECONDS)
         response.raise_for_status()
+    except Exception as error:
+        raise AlertRuleUnreadable(
+            f"could not read [{url}]: {said_in_its_words(error)}"
+        ) from error
+
+    try:
         body: dict[str, Any] = response.json()
     except Exception as error:
-        raise AlertRuleUnreadable(f"could not read [{url}]: {error}") from error
+        raise AlertRuleUnreadable(
+            f"could not read [{url}]: its answer is not JSON: {said_with_its_type(error)}"
+        ) from error
 
     return body
 
 
 class _GrafanasShape(BaseModel):
     """A slice of one of Grafana's answers as its provisioning API documents
-    it: the fields read here, by Grafana's own names, and nothing else."""
+    it: the fields read here, by Grafana's own names, and nothing else.
 
-    model_config = ConfigDict(frozen=True, extra="ignore")
+    Out of shape, it says where and never what it held: a failure is logged with
+    everything that caused it."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore", hide_input_in_errors=True)
 
 
 # A rule's definition is read for two things that fail apart. Its standing
@@ -460,9 +479,14 @@ def the_evaluation_of(rule: str, *, fetch: FetchFromGrafana) -> RuleEvaluation:
         )
     except AlertRuleUnreadable:
         raise
-    except Exception as error:
+    except _QueryNotText as error:
         raise AlertRuleUnreadable(
             f"Grafana's answers for rule [{rule}] could not be read: {error}"
+        ) from error
+    except Exception as error:
+        raise AlertRuleUnreadable(
+            f"Grafana's answers for rule [{rule}] could not be read: "
+            f"{said_with_its_type(error)}"
         ) from error
 
 

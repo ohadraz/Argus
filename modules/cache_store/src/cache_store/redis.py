@@ -13,7 +13,7 @@ import logging
 from collections.abc import Callable, Sequence
 from typing import Any, Final, Protocol
 
-from core import AdapterSettings
+from core import AdapterSettings, said_in_its_words, said_with_its_type
 from redis.exceptions import RedisError
 
 from cache_store.port import CacheStoreUnavailable, DiscardUnaccounted
@@ -115,7 +115,7 @@ class RedisStore:
         try:
             client = self._connect(self._cache_url)
         except (RedisError, ValueError) as error:
-            raise CacheStoreUnavailable(f"{error}") from error
+            raise CacheStoreUnavailable(said_in_its_words(error)) from error
 
         # Asked before the discard, so a store that is not there is told apart
         # from one that went once the discard was on its way - after which the
@@ -127,7 +127,7 @@ class RedisStore:
             # label, or one over 63 characters - fails to encode only as the
             # client first dials it, which is here.
             _let_go(client)
-            raise CacheStoreUnavailable(f"{error}") from error
+            raise CacheStoreUnavailable(said_in_its_words(error)) from error
 
         # Redis's own way of removing keys without blocking on the memory,
         # and the one place in Argus that asks for it; everything above
@@ -143,12 +143,16 @@ class RedisStore:
         # Everything raised once it is sent is `DiscardUnaccounted`, whatever it
         # is: the entries may have gone, and "may have gone" said of a discard
         # that did nothing over-reports harmlessly, where an error crossing the
-        # port raw would say nothing of them at all.
+        # port raw would say nothing of them at all. The store's failure and the
+        # connection's are in words of their own; a reply that is no count fails
+        # here, and is said with its type.
         try:
             discarded = int(client.unlink(*keys))
         except Exception as error:
             _let_go(client)
-            raise DiscardUnaccounted(f"{error}") from error
+            said = (said_in_its_words(error) if isinstance(error, RedisError | OSError)
+                    else said_with_its_type(error))
+            raise DiscardUnaccounted(said) from error
 
         _let_go(client)
 

@@ -13,14 +13,17 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import Mock
 
+import httpx2
 import pytest
 from argus_testkit import (
     Assertion,
     Scenario,
+    all_of,
     an_error_was_raised,
     as_handed,
     attempting,
     the_answer_was,
+    the_error_mentioned,
 )
 from log_source import LogSourceUnavailable
 from log_source.target_service import LOGS_PATH, TargetServiceLogSettings, target_service_logs
@@ -90,6 +93,24 @@ def test_a_body_that_is_not_a_list_of_lines_is_unavailable_not_lines(some_body: 
                                             get=a_service_answering(some_body))) \
         .when(attempting(lambda: fetch())) \
         .then(an_error_was_raised(LogSourceUnavailable))
+
+
+@pytest.mark.unit
+def test_a_body_that_is_not_json_is_said_to_be_no_list_of_lines() -> None:
+    # A login page answered 200. The service was reached; what it said is no
+    # lines.
+    Scenario() \
+        .given(fetch := target_service_logs(
+            _some_settings(),
+            get=lambda url, **dont_care: httpx2.Response(
+                HTTPStatus.OK, text="<html>login</html>", request=httpx2.Request("GET", url)
+            )
+        )) \
+        .when(attempting(lambda: fetch())) \
+        .then(all_of(
+            an_error_was_raised(LogSourceUnavailable),
+            the_error_mentioned("are not a list of lines: JSONDecodeError: ")
+        ))
 
 
 @pytest.mark.unit

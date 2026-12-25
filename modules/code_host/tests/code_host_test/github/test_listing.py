@@ -22,7 +22,12 @@ from unittest.mock import create_autospec
 
 import httpx2
 import pytest
-from argus_testkit.assertions import Assertion, all_of, an_error_was_raised
+from argus_testkit.assertions import (
+    Assertion,
+    all_of,
+    an_error_was_raised,
+    the_error_mentioned,
+)
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting
 from code_host import RepositoryUnreadable
@@ -396,6 +401,74 @@ def test_a_file_that_is_not_text_is_refused_rather_than_mangled() -> None:
         .then(
             all_of(
                 an_error_was_raised(RepositoryUnreadable)
+            )
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("answer", "said"), [
+    ({TRUNCATED_FIELD: False}, "KeyError: 'tree'"),
+    ({TRUNCATED_FIELD: False, TREE_FIELD: [{ENTRY_TYPE_FIELD: FILE_ENTRY_TYPE}]},
+     "GitHub's answer has no text for [path]"),
+    ({TRUNCATED_FIELD: False,
+      TREE_FIELD: [{PATH_FIELD: None, ENTRY_TYPE_FIELD: FILE_ENTRY_TYPE}]},
+     "GitHub's answer has no text for [path]"),
+    ({TRUNCATED_FIELD: False, TREE_FIELD: [{PATH_FIELD: DONT_CARE_PATH}]},
+     "GitHub's answer has no text for [type]"),
+    ({TRUNCATED_FIELD: False, TREE_FIELD: [{PATH_FIELD: DONT_CARE_PATH, ENTRY_TYPE_FIELD: None}]},
+     "GitHub's answer has no text for [type]"),
+    ({TREE_FIELD: []}, "GitHub's answer has no true or false for [truncated]"),
+    ({TREE_FIELD: [], TRUNCATED_FIELD: None},
+     "GitHub's answer has no true or false for [truncated]")
+], ids=["no-tree", "a-file-with-no-path", "a-file-with-a-null-path", "an-entry-of-no-kind",
+        "an-entry-of-a-null-kind", "no-word-on-whether-it-is-whole", "a-null-for-whether-it-is"])
+def test_a_listing_missing_what_it_is_read_by_is_refused(answer: dict[str, Any],
+                                                         said: str) -> None:
+    # Read past, the first is a repository with nothing in it, a null path is a
+    # file called `None`, an entry of no kind is a file nobody hears of, and a
+    # listing that never says it is whole is taken for one.
+    repository = a_repository_holding("dont/care.py")
+    repository.get.return_value = httpx2.Response(
+        status_code=200, json=answer, request=httpx2.Request("GET", "http://github.invalid/")
+    )
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: list_repository_files(DONT_CARE_REF, some_settings(), repository.get,
+                                              repository=DONT_CARE_REPOSITORY)
+            )
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(RepositoryUnreadable),
+                the_error_mentioned(said)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_file_answered_with_no_content_is_said_with_the_type_of_what_failed() -> None:
+    # The key alone says nothing of what went wrong.
+    repository = a_repository_whose_file_says("dont care source")
+    repository.get.return_value = httpx2.Response(
+        status_code=200, json={}, request=httpx2.Request("GET", "http://github.invalid/")
+    )
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: read_repository_file(
+                    DONT_CARE_PATH, DONT_CARE_REF, some_settings(), repository.get,
+                    repository=DONT_CARE_REPOSITORY
+                )
+            )
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(RepositoryUnreadable),
+                _it_said(f"could not read [{DONT_CARE_PATH}] at [{DONT_CARE_REF}]: "
+                         f"KeyError: 'content'")
             )
         )
 

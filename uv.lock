@@ -198,6 +198,7 @@ version = "0.1.0"
 source = { editable = "modules/alert_source" }
 dependencies = [
     { name = "argus-core" },
+    { name = "pydantic" },
 ]
 
 [package.dev-dependencies]
@@ -207,7 +208,10 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "argus-core", editable = "modules/core" }]
+requires-dist = [
+    { name = "argus-core", editable = "modules/core" },
+    { name = "pydantic", specifier = ">=2.0" },
+]
 
 [package.metadata.requires-dev]
 dev = [

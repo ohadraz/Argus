@@ -29,6 +29,7 @@ import httpx2
 from fix_contract import OpenedPullRequest
 
 from code_host.failures import PullRequestNotOpened
+from code_host.github.answers import what_went_wrong
 from code_host.github.headers import write_headers_for
 from code_host.github.retries import HttpGet, HttpPost, Sleep, said_of, with_retries
 from code_host.github.settings import GitHubSettings
@@ -222,7 +223,7 @@ def _as_an_opened_pull_request(response: httpx2.Response,
     except Exception as error:
         raise PullRequestNotOpened(
             f"[{url}] answered {response.status_code} with something that was "
-            f"not a pull request: {error}"
+            f"not a pull request: {what_went_wrong(error)}"
         ) from error
 
     number = answered.get(NUMBER_FIELD)

@@ -92,6 +92,11 @@ class SourceDifference:
     rewrote a repository would otherwise arrive as one that touched the handful of
     files that happened to fit.
 
+    `has_an_unlisted_side` is for a comparison that came with no list of files for
+    either of the two directions it is asked in, which is not a list of none. Apart
+    from the flag above, because a list that never came says nothing of how much
+    changed.
+
     `relation` is how `head` stands to `base`, and `merge_base` where their lines
     of history part. `files` is what `head` changed since then - which, for a
     head not ahead of its base, is not all of what differs: `taken_away` is what
@@ -104,6 +109,7 @@ class SourceDifference:
     head: str
     files: tuple[ChangedFile, ...]
     more_files_than_listed: bool
+    has_an_unlisted_side: bool = False
     relation: Relation | None = None
     merge_base: str | None = None
     taken_away: tuple[ChangedFile, ...] = ()

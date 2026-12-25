@@ -18,11 +18,19 @@ docs.slack.dev documents them, trimmed to the fields parsed.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    the_error_mentioned,
+)
 from chat_platform.port import (
     ChatDeliveryUnreadable,
     ChatDeliveryUnverified,
@@ -42,6 +50,7 @@ from chat_platform.slack_deliveries import (
     CONFIRM_ACTION,
     EVENT,
     EVENT_CALLBACK,
+    ID,
     MESSAGE_EVENT,
     PAYLOAD,
     SUBTYPE,
@@ -51,6 +60,7 @@ from chat_platform.slack_deliveries import (
     TYPE,
     URL_VERIFICATION,
     USER,
+    VALUE,
     parse_delivery,
 )
 from core.models import a_chat_message, a_chat_thread
@@ -391,6 +401,78 @@ def test_an_interaction_slack_signed_in_none_of_its_shapes_is_unreadable(
                                                 _signed(some_delivery, form=True),
                                                 SOME_SECRET, NOW))) \
         .then(an_error_was_raised(ChatDeliveryUnreadable))
+
+
+def _a_reply_with(field: str, value: object) -> bytes:
+    """The reply `_a_reply` is, with one field holding `value`."""
+    return an_event({TYPE: MESSAGE_EVENT, CHANNEL: SOME_CHANNEL, USER: SOME_PERSON,
+                     TEXT: "some words", TS: SOME_REPLY, THREAD_TS: SOME_THREAD, field: value})
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("held", [None, ["some-held-value"]], ids=["null", "a-list"])
+@pytest.mark.parametrize(("field", "a_delivery_of", "form"), [
+    pytest.param(CHALLENGE,
+                 lambda held: json.dumps({TYPE: URL_VERIFICATION, CHALLENGE: held}).encode(),
+                 False, id="the-challenge"),
+    pytest.param(TS, lambda held: _a_reply_with(TS, held), False, id="a-replys-id"),
+    pytest.param(CHANNEL, lambda held: _a_reply_with(CHANNEL, held), False,
+                 id="a-replys-channel"),
+    pytest.param(ID, lambda held: an_interaction({**_a_confirm(), CHANNEL: {ID: held}}), True,
+                 id="a-presss-channel"),
+    pytest.param(ID, lambda held: an_interaction({**_a_confirm(), USER: {ID: held}}), True,
+                 id="who-pressed"),
+    pytest.param(VALUE,
+                 lambda held: an_interaction({**_a_confirm(), ACTIONS: [
+                     {ACTION_ID: CONFIRM_ACTION, VALUE: held}]}),
+                 True, id="the-buttons-value")
+])
+def test_a_field_slack_always_fills_and_did_not_is_unreadable_by_its_name_alone(
+        field: str, a_delivery_of: Callable[[object], bytes], held: object, *, form: bool) -> None:
+    # Each names a place, a person or a message. Turned into text, a null names
+    # one called `None`, and an incident is looked for there. By its name alone:
+    # what a delivery held is not for a log.
+    some_delivery = a_delivery_of(held)
+
+    Scenario() \
+        .given(some_delivery) \
+        .when(attempting(lambda: parse_delivery(some_delivery, _signed(some_delivery, form=form),
+                                                SOME_SECRET, NOW))) \
+        .then(all_of(
+            an_error_was_raised(ChatDeliveryUnreadable),
+            the_error_mentioned(f"[{field}] is {type(held).__name__}, not text"),
+            _it_left_out("some-held-value")
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("some_delivery", [
+    pytest.param(_a_reply_with(TEXT, None), id="null"),
+    pytest.param(an_event({TYPE: MESSAGE_EVENT, CHANNEL: SOME_CHANNEL, USER: SOME_PERSON,
+                           TS: SOME_REPLY, THREAD_TS: SOME_THREAD}), id="missing")
+])
+def test_a_reply_with_no_text_says_nothing(some_delivery: bytes) -> None:
+    # A person wrote, and an image alone has no words: never the word `None`,
+    # which would be read as what they meant.
+    Scenario() \
+        .given(some_delivery) \
+        .when(lambda: parse_delivery(some_delivery, _signed(some_delivery), SOME_SECRET, NOW)) \
+        .then(_it_is_parsed_as(Written(
+            thread=a_chat_thread(THE_CHAT_PLATFORM, SOME_CHANNEL, SOME_THREAD),
+            message=a_chat_message(THE_CHAT_PLATFORM, SOME_CHANNEL, SOME_REPLY),
+            person_id=SOME_PERSON,
+            text=""
+        )))
+
+
+def _it_left_out(held: str) -> Assertion[Exception | None]:
+    def assertion(error: Exception | None) -> bool:
+        if held in str(error):
+            raise AssertionError(f"Expected the failure to leave out [{held}], got [{error}].")
+
+        return True
+
+    return assertion
 
 
 def _a_reply() -> bytes:

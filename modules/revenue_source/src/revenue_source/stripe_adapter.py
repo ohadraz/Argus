@@ -20,6 +20,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any, Final
 
+from core import text_under
 from stripe import HTTPClient, RequestsClient, StripeClient, StripeError
 
 from revenue_source.port import Charge, RevenueSourceUnavailable
@@ -205,7 +206,7 @@ def _as_a_charge(reported: Mapping[str, Any]) -> Charge:
     """
     return Charge(
         succeeded=reported[STATUS] == SUCCEEDED,
-        currency=str(reported[CURRENCY]),
+        currency=text_under(reported, CURRENCY),
         amount=_in_major_units(reported[AMOUNT]),
         refunded=_in_major_units(reported[AMOUNT_REFUNDED])
     )

@@ -156,20 +156,23 @@ def _said(service: str, difference: SourceDifference) -> DeploymentChanges:
     A deploy that is not ahead of the one before it is said by how it stands to
     it, and what it took away before what it brought (`_the_sides`). The budgets
     count both sides, in that order.
+
+    Said to have changed no file only where the comparison listed everything it
+    found: one that came with no list of them rules nothing out.
     """
     opening = [
         f"Deployment of revision {difference.head} to {service}, compared against "
         f"{difference.base} - the revision deployed before it."
     ]
 
-    if not difference.files and not difference.taken_away:
+    if (not difference.files and not difference.taken_away
+            and not difference.has_an_unlisted_side):
         opening.append(
             "It changed no file at all: the two revisions are identical, so "
             "nothing this deployment carried can account for the symptoms."
         )
 
-        return DeploymentChanges(opening=opening,
-                                 lists_every_file=not difference.more_files_than_listed)
+        return DeploymentChanges(opening=opening, lists_every_file=True)
 
     files_left = MOST_FILES_NAMED
     lines_left = MOST_PATCH_LINES_ALL_TOLD
@@ -216,7 +219,9 @@ def _said(service: str, difference: SourceDifference) -> DeploymentChanges:
         opening=opening,
         sides=sides,
         notices=_whatever_was_left_out(difference, unnamed, unshown),
-        lists_every_file=not difference.more_files_than_listed and not unnamed
+        lists_every_file=(not difference.more_files_than_listed
+                          and not difference.has_an_unlisted_side
+                          and not unnamed)
     )
 
 
@@ -267,6 +272,17 @@ def _whatever_was_left_out(difference: SourceDifference,
     fit, and a cause gets attributed to the last of them.
     """
     notices = []
+
+    if difference.has_an_unlisted_side:
+        # Not that it changed a great deal, which a list that never came does
+        # not say.
+        notices.append(
+            "The comparison does not say which files it found, so what else this "
+            "deployment changed is not known."
+            if difference.files or difference.taken_away else
+            "The comparison does not say which files it found, so what this "
+            "deployment changed is not known."
+        )
 
     if difference.more_files_than_listed:
         notices.append(

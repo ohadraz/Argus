@@ -14,6 +14,7 @@ carries, are the metrics source's to say.
 from __future__ import annotations
 
 import logging
+import traceback
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from unittest.mock import create_autospec
@@ -83,7 +84,12 @@ from alerting_platform.grafana import (
     the_series_the_rule_watches,
 )
 from argus_testkit import as_handed
-from argus_testkit.assertions import Assertion, all_of, an_error_was_raised
+from argus_testkit.assertions import (
+    Assertion,
+    all_of,
+    an_error_was_raised,
+    the_error_mentioned,
+)
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting
 from core import AUTHORIZATION_HEADER, BEARER_SCHEME
@@ -855,6 +861,71 @@ def test_a_rule_grafana_will_not_define_is_logged_as_a_warning(
                                   values={"rule": SOME_RULE},
                                   failure=AlertRuleUnreadable)
         )
+
+
+@pytest.mark.unit
+def test_an_answer_that_is_not_json_is_said_to_be_none() -> None:
+    # Grafana was reached, or whatever stands before it was. The parser's words
+    # alone say nothing of either.
+    a_get_answering_a_page = create_autospec(httpx2.get)
+    a_get_answering_a_page.return_value = httpx2.Response(
+        200, text="<html>Bad Gateway</html>", request=a_request()
+    )
+
+    Scenario() \
+        .when(
+            attempting(lambda: fetch_from_grafana(
+                DONT_CARE_PATH, a_settings(), get=a_get_answering_a_page
+            ))
+        ) \
+        .then(the_error_mentioned(
+            f"could not read [{SOME_BASE_URL}{DONT_CARE_PATH}]: "
+            f"its answer is not JSON: JSONDecodeError: "
+        ))
+
+
+@pytest.mark.unit
+def test_an_evaluation_at_no_moment_is_said_with_the_type_of_what_failed() -> None:
+    Scenario() \
+        .when(
+            attempting(lambda: the_evaluation_of(
+                SOME_RULE, fetch=a_grafana_holding(evaluated="the day before yesterday")
+            ))
+        ) \
+        .then(all_of(
+            an_error_was_raised(AlertRuleUnreadable),
+            the_error_mentioned(
+                f"Grafana's answers for rule [{SOME_RULE}] could not be read: ValueError: "
+            )
+        ))
+
+
+@pytest.mark.unit
+def test_an_answer_out_of_shape_is_logged_without_what_it_held() -> None:
+    # A failure is logged with everything that caused it, the model's refusal
+    # among it - and that quotes the whole answer a field was missing from.
+    Scenario() \
+        .when(
+            attempting(lambda: the_evaluation_of(
+                SOME_RULE, fetch=a_grafana_holding(missing=FOLDER_UID)
+            ))
+        ) \
+        .then(all_of(
+            an_error_was_raised(AlertRuleUnreadable),
+            _its_logged_chain_left_out(SOME_GROUP)
+        ))
+
+
+def _its_logged_chain_left_out(held: str) -> Assertion[Exception | None]:
+    def assertion(error: Exception | None) -> bool:
+        logged = "".join(traceback.format_exception(error)) if error is not None else ""
+
+        if held in logged:
+            raise AssertionError(f"Expected the logged failure to leave out [{held}], got {logged}")
+
+        return True
+
+    return assertion
 
 
 def a_settings(token: str = "") -> GrafanaSettings:

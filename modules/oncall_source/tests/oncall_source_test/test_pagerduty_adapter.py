@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import logging
+import traceback
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -772,6 +773,41 @@ def test_notes_in_a_shape_this_cannot_read_are_reported_unreadable() -> None:
         .then(
             _the_source_said_it_could_not_be_read()
         )
+
+
+@pytest.mark.unit
+def test_an_answer_out_of_shape_is_logged_without_what_it_held() -> None:
+    # A failure is logged with everything that caused it, the model's refusal
+    # among it - and a note is what a person wrote.
+    what_a_person_wrote = "rolled the flag back by hand"
+
+    Scenario() \
+        .given(
+            a_provider := _a_provider_answering({
+                _the_notes_on(SOME_INCIDENT): [{CONTENT: [what_a_person_wrote]}]
+            })
+        ) \
+        .when(
+            attempting(lambda: resolution_note(SOME_INCIDENT,
+                                               settings=_settings_with(api_key="dont care"),
+                                               client_of=a_provider))
+        ) \
+        .then(all_of(
+            _the_source_said_it_could_not_be_read(),
+            _its_logged_chain_left_out(what_a_person_wrote)
+        ))
+
+
+def _its_logged_chain_left_out(held: str) -> Assertion[Any]:
+    def assertion(error: Any) -> bool:
+        logged = "".join(traceback.format_exception(error)) if error is not None else ""
+
+        if held in logged:
+            raise AssertionError(f"Expected the logged failure to leave out [{held}], got {logged}")
+
+        return True
+
+    return assertion
 
 
 @pytest.mark.unit

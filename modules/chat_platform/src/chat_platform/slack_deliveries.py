@@ -24,6 +24,7 @@ from datetime import datetime, timedelta
 from typing import Any, Final
 from urllib.parse import parse_qs
 
+from core import text_under
 from core.models import a_chat_message, a_chat_thread
 
 from chat_platform.port import (
@@ -124,7 +125,7 @@ def _what_it_says(body: bytes, headers: Mapping[str, str]) -> Delivery:
     envelope = json.loads(body)
 
     if envelope.get(TYPE) == URL_VERIFICATION:
-        return Handshake(challenge=str(envelope[CHALLENGE]))
+        return Handshake(challenge=text_under(envelope, CHALLENGE))
 
     if envelope.get(TYPE) != EVENT_CALLBACK:
         return Irrelevant(why=f"an envelope of type [{envelope.get(TYPE)}]")
@@ -157,18 +158,18 @@ def _a_message(event: Mapping[str, Any]) -> Delivery:
         return Irrelevant(why="a message no person wrote")
 
     thread = event.get(THREAD_TS)
-    ts = str(event[TS])
+    ts = text_under(event, TS)
 
     if not thread or thread == ts:
         return Irrelevant(why="a message in no thread")
 
-    channel = str(event[CHANNEL])
+    channel = text_under(event, CHANNEL)
 
     return Written(
         thread=a_chat_thread(SLACK, channel, str(thread)),
         message=a_chat_message(SLACK, channel, ts),
         person_id=str(event[USER]),
-        text=str(event.get(TEXT, ""))
+        text=str(event.get(TEXT) or "")
     )
 
 
@@ -191,12 +192,12 @@ def _a_press(payload: Mapping[str, Any]) -> Delivery:
     if not thread:
         return Irrelevant(why="a press on a message in no thread")
 
-    channel = str(payload[CHANNEL][ID])
+    channel = text_under(payload[CHANNEL], ID)
 
     return Pressed(
         thread=a_chat_thread(SLACK, channel, str(thread)),
-        person_id=str(payload[USER][ID]),
-        message=a_chat_message(SLACK, channel, str(action[VALUE]))
+        person_id=text_under(payload[USER], ID),
+        message=a_chat_message(SLACK, channel, text_under(action, VALUE))
     )
 
 

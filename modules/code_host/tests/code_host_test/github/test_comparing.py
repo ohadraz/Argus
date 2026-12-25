@@ -22,7 +22,12 @@ from unittest.mock import create_autospec
 
 import httpx2
 import pytest
-from argus_testkit.assertions import Assertion, all_of, an_error_was_raised
+from argus_testkit.assertions import (
+    Assertion,
+    all_of,
+    an_error_was_raised,
+    the_error_mentioned,
+)
 from argus_testkit.scenario import Scenario, attempting
 from code_host import RepositoryUnreadable
 from code_host.github.comparing import (
@@ -318,6 +323,152 @@ def test_a_push_ahead_of_the_last_one_is_one_comparison() -> None:
             )
         ) \
         .then(_only_one_comparison_was_asked(compared))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("answer", "field"), [
+    ({"files": [{"filename": SOME_FILE_EDITED, "status": "modified"}]}, "status"),
+    ({"status": None, "files": [{"filename": SOME_FILE_EDITED, "status": "modified"}]}, "status"),
+    ({"status": "ahead", "files": [{"status": "modified"}]}, "filename"),
+    ({"status": "ahead", "files": [{"filename": None, "status": "modified"}]}, "filename")
+], ids=["no-relation", "a-null-relation", "a-file-with-no-name", "a-file-with-a-null-name"])
+def test_a_comparison_missing_what_says_what_changed_is_refused(answer: dict[str, Any],
+                                                                field: str) -> None:
+    # Read past, each leaves passages standing that the push changed: the other
+    # side is never asked for, or a file that changed is never named - and the
+    # index is recorded as current over them.
+    compared = create_autospec(httpx2.get)
+    compared.return_value = httpx2.Response(
+        status_code=200, json=answer, request=httpx2.Request("GET", "http://github.invalid/")
+    )
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: paths_changed_between(
+                    DONT_CARE_BASE,
+                    DONT_CARE_HEAD,
+                    some_settings(),
+                    get=compared,
+                    repository=DONT_CARE_REPOSITORY
+                )
+            )
+        ) \
+        .then(all_of(
+            an_error_was_raised(RepositoryUnreadable),
+            the_error_mentioned(f"GitHub's answer has no text for [{field}]")
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("relation", ["ahead", "diverged"])
+def test_a_comparison_with_no_list_of_files_says_it_cannot_say(relation: str) -> None:
+    # GitHub may leave the list out, which is not a list of none: taken for one,
+    # the index is recorded as current over whatever the push changed.
+    compared = two_comparisons({"status": relation}, {"status": "ahead", "files": []})
+
+    Scenario() \
+        .when(
+            lambda: paths_changed_between(
+                DONT_CARE_BASE,
+                DONT_CARE_HEAD,
+                some_settings(),
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
+            )
+        ) \
+        .then(_nothing_can_be_said_about_what_changed())
+
+
+@pytest.mark.unit
+def test_a_push_that_went_back_names_the_other_side_with_no_list_of_its_own() -> None:
+    # A head behind its base changed nothing since the two parted, so the list
+    # that is missing is one of none.
+    compared = two_comparisons(
+        {"status": "behind"},
+        {"status": "ahead",
+         "files": [{"filename": SOME_FILE_EDITED, "status": "modified"}]}
+    )
+
+    Scenario() \
+        .when(
+            lambda: paths_changed_between(
+                DONT_CARE_BASE,
+                DONT_CARE_HEAD,
+                some_settings(),
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
+            )
+        ) \
+        .then(_the_paths_changed_are([SOME_FILE_EDITED]))
+
+
+@pytest.mark.unit
+def test_an_other_side_with_no_list_of_files_says_it_cannot_say() -> None:
+    compared = two_comparisons({"status": "behind", "files": []}, {"status": "ahead"})
+
+    Scenario() \
+        .when(
+            lambda: paths_changed_between(
+                DONT_CARE_BASE,
+                DONT_CARE_HEAD,
+                some_settings(),
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
+            )
+        ) \
+        .then(_nothing_can_be_said_about_what_changed())
+
+
+@pytest.mark.unit
+def test_a_commit_compared_with_itself_changed_nothing_with_no_list_to_say_so() -> None:
+    compared = create_autospec(httpx2.get)
+    compared.return_value = httpx2.Response(
+        status_code=200, json={"status": "identical"},
+        request=httpx2.Request("GET", "http://github.invalid/")
+    )
+
+    Scenario() \
+        .when(
+            lambda: paths_changed_between(
+                AN_EARLIER_COMMIT,
+                AN_EARLIER_COMMIT,
+                some_settings(),
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
+            )
+        ) \
+        .then(_the_paths_changed_are([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("first", "second"), [
+    ({"status": "ahead", "files": None}, {}),
+    ({"status": "identical", "files": None}, {}),
+    ({"status": "ahead", "files": {}}, {}),
+    ({"status": "behind", "files": []}, {"status": "ahead", "files": None})
+], ids=["a-null", "a-null-between-one-commit-and-itself", "an-object", "a-null-on-the-other-side"])
+def test_a_comparison_whose_files_are_no_list_is_refused(first: dict[str, Any],
+                                                         second: dict[str, Any]) -> None:
+    # A list GitHub left out is documented; anything else in its place is not.
+    compared = two_comparisons(first, second)
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: paths_changed_between(
+                    DONT_CARE_BASE,
+                    DONT_CARE_HEAD,
+                    some_settings(),
+                    get=compared,
+                    repository=DONT_CARE_REPOSITORY
+                )
+            )
+        ) \
+        .then(all_of(
+            an_error_was_raised(RepositoryUnreadable),
+            the_error_mentioned("GitHub's answer has no list for [files]")
+        ))
 
 
 def _the_paths_changed_are(paths: list[str]) -> Assertion[list[str] | None]:

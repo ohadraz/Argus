@@ -16,7 +16,7 @@ from typing import Any, Final, Protocol
 from urllib.parse import quote
 
 import httpx2
-from core import AdapterSettings
+from core import AdapterSettings, said_in_its_words, said_with_its_type, text_under
 from evidence_contract import ServiceDependency
 
 from service_register.port import ServiceRegisterUnavailable
@@ -136,10 +136,18 @@ def fetch_registered_service(
     try:
         response = get(url, timeout=REQUEST_TIMEOUT_SECONDS)
         response.raise_for_status()
-        body = response.json()
+    # `ValueError` too: a host no name can be spelled as fails to encode only as
+    # it is dialled.
     except (httpx2.HTTPError, httpx2.InvalidURL, ValueError) as error:
         raise ServiceRegisterUnavailable(
-            f"could not read the service register at [{url}]: {error}"
+            f"could not read the service register at [{url}]: {said_in_its_words(error)}"
+        ) from error
+
+    try:
+        body = response.json()
+    except ValueError as error:
+        raise ServiceRegisterUnavailable(
+            f"the service register at [{url}] answered no listing: {said_with_its_type(error)}"
         ) from error
 
     if not isinstance(body, dict):
@@ -191,7 +199,8 @@ def what_a_service_depends_on(service: str,
         return [_a_dependency_from(entry) for entry in listed]
     except _NOT_A_LISTING as error:
         raise ServiceRegisterUnavailable(
-            f"the service register's answer for [{service}] is not a listing: {error}"
+            f"the service register's answer for [{service}] is not a listing: "
+            f"{said_with_its_type(error)}"
         ) from error
 
 
@@ -199,11 +208,11 @@ def _a_dependency_from(entry: dict[str, Any]) -> ServiceDependency:
     """One register entry as the type Mitigation weighs, or the reason it is
     not one."""
     dependency = ServiceDependency(
-        name=entry[NAME_FIELD],
-        purpose=entry[PURPOSE_FIELD],
-        host=entry[HOST_FIELD],
-        owner=entry[OWNER_FIELD],
-        ownership=entry[OWNERSHIP_FIELD]
+        name=text_under(entry, NAME_FIELD),
+        purpose=text_under(entry, PURPOSE_FIELD),
+        host=text_under(entry, HOST_FIELD),
+        owner=text_under(entry, OWNER_FIELD),
+        ownership=text_under(entry, OWNERSHIP_FIELD)
     )
 
     if not dependency.name.strip():

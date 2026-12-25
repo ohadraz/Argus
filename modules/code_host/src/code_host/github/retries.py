@@ -30,7 +30,8 @@ from collections.abc import Callable
 from typing import Final
 
 import httpx2
-from core import said_in_its_words
+
+from code_host.github.answers import what_went_wrong
 
 logger = logging.getLogger(__name__)
 
@@ -116,7 +117,7 @@ def said_of(error: Exception) -> str:
 
         return f"GitHub answered {answered.status_code} {answered.reason_phrase}".rstrip()
 
-    return said_in_its_words(error)
+    return what_went_wrong(error)
 
 
 def _a_passing_fault(error: BaseException | None) -> bool:

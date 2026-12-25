@@ -26,6 +26,7 @@ from argus_testkit import (
     as_handed,
     attempting,
     nothing_was_collected,
+    the_error_mentioned,
 )
 from argus_testkit.collecting import Kept
 from pay_band_source import PayBand
@@ -299,6 +300,21 @@ def test_an_answer_in_a_shape_this_cannot_read_is_a_source_that_could_not_be_rea
         .then(
             _the_source_said_it_could_not_be_read()
         )
+
+
+@pytest.mark.unit
+def test_an_answer_that_is_not_json_is_said_to_be_in_a_shape_this_cannot_read() -> None:
+    # A login page answered 200. The source was reached; what it said is no
+    # document of its.
+    Scenario() \
+        .given(a_source := _a_source_answering_bytes(b"<html>login</html>")) \
+        .when(
+            attempting(lambda: pay_bands(settings=_settings_with(SOME_KEY), asking=a_source))
+        ) \
+        .then(all_of(
+            _the_source_said_it_could_not_be_read(),
+            the_error_mentioned("answered in a shape this cannot read: JSONDecodeError(")
+        ))
 
 
 @pytest.mark.unit

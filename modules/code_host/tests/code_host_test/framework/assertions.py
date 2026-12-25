@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import traceback
 from typing import Any
 
 from argus_testkit.assertions import Assertion
@@ -14,6 +15,20 @@ def github_was_asked(sent_by: Any, *, times: int) -> Assertion[Any]:
             raise AssertionError(
                 f"Expected GitHub asked [{times}] times, it was asked [{sent_by.call_count}]."
             )
+
+        return True
+
+    return assertion
+
+
+def the_logged_chain_left_out(held: str) -> Assertion[Exception | None]:
+    """Asserts that the failure, logged with everything that caused it, says
+    nothing of `held`: what an answer held is not for a log."""
+    def assertion(error: Exception | None) -> bool:
+        logged = "".join(traceback.format_exception(error)) if error is not None else ""
+
+        if held in logged:
+            raise AssertionError(f"Expected the logged failure to leave out [{held}], got {logged}")
 
         return True
 

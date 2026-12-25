@@ -16,10 +16,12 @@ a commit id, and everything that reads code at a commit is elsewhere here.
 
 from __future__ import annotations
 
-from typing import Any, Final
+from typing import Final
 
 import httpx2
+from pydantic import Field
 
+from code_host.github.answers import GitHubsShape, what_went_wrong
 from code_host.github.headers import headers_for
 from code_host.github.outages import unread
 from code_host.github.reading import HttpGet
@@ -36,6 +38,12 @@ BRANCH_REF_PREFIX: Final = "heads/"
 HEAD_TIMEOUT_SECONDS: Final = 10.0
 
 
+class _Commit(GitHubsShape):
+    """GitHub's answer for a commit, for the one field read here: its id."""
+
+    sha: str = Field(alias=SHA_FIELD)
+
+
 def the_head_of(branch: str,
                 settings: GitHubReadSettings,
                 get: HttpGet = httpx2.get,
@@ -46,7 +54,8 @@ def the_head_of(branch: str,
     Raises `RepositoryUnreadable` rather than answering emptily. Nothing
     sensible is available instead: an empty string compared against the
     indexed commit would differ from it, and a catch-up pass would then try to
-    build an index at a commit that does not exist, every pass, forever.
+    build an index at a commit that does not exist, every pass, forever. An
+    answer that names no commit, or a null one, is refused for the same reason.
     """
     url = (
         f"{settings.github_api_url}/repos/{repository}"
@@ -58,12 +67,11 @@ def the_head_of(branch: str,
             url, headers=headers_for(settings), timeout=HEAD_TIMEOUT_SECONDS
         )
         response.raise_for_status()
-        answered: dict[str, Any] = response.json()
 
-        return str(answered[SHA_FIELD])
+        return _Commit.model_validate(response.json()).sha
     except Exception as error:
         raise unread(
             f"could not read where [{branch}] points in "
-            f"[{repository}]: {error}",
+            f"[{repository}]: {what_went_wrong(error)}",
             error
         ) from error

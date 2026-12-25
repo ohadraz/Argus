@@ -131,9 +131,10 @@ class _PagerDutysShape(BaseModel):
     fields read here, by PagerDuty's own names, and nothing else.
 
     No union but `X | None` and no mapping, so `where_out_of_shape` names each
-    place by PagerDuty's names alone."""
+    place by PagerDuty's names alone. Out of shape, it says where and never what
+    it held: a failure is logged with everything that caused it."""
 
-    model_config = ConfigDict(frozen=True, extra="ignore")
+    model_config = ConfigDict(frozen=True, extra="ignore", hide_input_in_errors=True)
 
 
 class _Dated(_PagerDutysShape):

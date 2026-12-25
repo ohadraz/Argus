@@ -894,6 +894,96 @@ def _the_branch_was_created_last(repository: _Repository) -> Assertion[Any]:
     return assertion
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize("a_commit", [
+    {"sha": SOME_BASE_COMMIT}, {"sha": SOME_BASE_COMMIT, "tree": None},
+    {"sha": SOME_BASE_COMMIT, "tree": {}}, {"sha": SOME_BASE_COMMIT, "tree": {"sha": None}}
+], ids=["no-tree", "a-null-tree", "a-tree-with-no-id", "a-tree-with-a-null-id"])
+def test_a_base_whose_tree_is_not_named_has_nothing_written_over_it(
+        a_commit: dict[str, Any]) -> None:
+    # Read as text, a null is a tree called `None`, and the fix would be written
+    # over it.
+    repository = a_repository_holding(SOME_BASE_COMMIT)
+    repository.get.side_effect = lambda dont_care_url, **_: _an_answer(a_commit)
+
+    Scenario() \
+        .when(attempting(lambda: commit_to_new_branch(
+            branch=DONT_CARE_BRANCH,
+            base_commit=SOME_BASE_COMMIT,
+            files=DONT_CARE_FILES,
+            message=DONT_CARE_MESSAGE,
+            settings=some_repository_settings(),
+            get=repository.get,
+            post=repository.post,
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
+        ))) \
+        .then(
+            all_of(
+                an_error_was_raised(BranchNotWritten),
+                the_error_mentioned("GitHub's answer is not in the shape it documents at tree"),
+                _nothing_was_written(repository)
+            )
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("endpoint", [TREES, COMMITS], ids=["the-tree", "the-commit"])
+@pytest.mark.parametrize("answer", [{}, {"sha": None}], ids=["no-id", "a-null-id"])
+def test_an_object_written_and_not_named_leaves_no_branch_behind(endpoint: str,
+                                                                 answer: dict[str, Any]) -> None:
+    # There is nothing to point the next write at: a branch would be asked for at
+    # a commit called `None`.
+    repository = a_repository_holding(SOME_BASE_COMMIT)
+    repository.post.side_effect = _writing_but_answering(endpoint, answer)
+
+    Scenario() \
+        .when(attempting(lambda: commit_to_new_branch(
+            branch=DONT_CARE_BRANCH,
+            base_commit=SOME_BASE_COMMIT,
+            files=DONT_CARE_FILES,
+            message=DONT_CARE_MESSAGE,
+            settings=some_repository_settings(),
+            get=repository.get,
+            post=repository.post,
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
+        ))) \
+        .then(
+            all_of(
+                an_error_was_raised(BranchNotWritten),
+                the_error_mentioned("GitHub's answer is not in the shape it documents at sha"),
+                _no_branch_was_created(repository)
+            )
+        )
+
+
+def _writing_but_answering(endpoint: str, answer: dict[str, Any]) -> _Answering:
+    """A repository that takes every write, and answers one endpoint's with
+    `answer`."""
+    answering = _writing()
+
+    def answered(url: str, **called: Any) -> httpx2.Response:
+        if url.endswith(endpoint):
+            return _an_answer(answer, status_code=201)
+
+        return answering(url, **called)
+
+    return answered
+
+
+def _nothing_was_written(repository: _Repository) -> Assertion[Any]:
+    def assertion(_: Any) -> bool:
+        written = [made.args[0] for made in repository.post.call_args_list]
+
+        if written:
+            raise AssertionError(f"Expected nothing to be written, and {written} were.")
+
+        return True
+
+    return assertion
+
+
 def _no_branch_was_created(repository: _Repository) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
         created = _posted(repository, REFS)

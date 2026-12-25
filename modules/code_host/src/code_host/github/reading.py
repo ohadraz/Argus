@@ -25,6 +25,7 @@ from typing import Final
 
 import httpx2
 
+from code_host.github.answers import what_went_wrong
 from code_host.github.headers import headers_for
 from code_host.github.outages import unread
 from code_host.github.settings import GitHubReadSettings
@@ -76,7 +77,7 @@ def the_source_at(ref: str,
     except Exception as error:
         raise unread(
             f"could not read the source of [{repository}] at "
-            f"[{ref}]: {error}",
+            f"[{ref}]: {what_went_wrong(error)}",
             error
         ) from error
 

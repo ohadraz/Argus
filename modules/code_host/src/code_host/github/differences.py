@@ -35,19 +35,20 @@ from typing import Any, Final
 
 import httpx2
 
+from code_host.github.answers import text_in, what_went_wrong
 from code_host.github.comparing import (
     AHEAD,
     BEHIND,
     BETWEEN,
     DIVERGED,
     FILENAME_FIELD,
-    FILES_FIELD,
     IDENTICAL,
     MERGE_BASE_FIELD,
     MOST_FILES_A_COMPARISON_LISTS,
     PREVIOUS_FILENAME_FIELD,
     RELATION_FIELD,
     SHA_FIELD,
+    files_listed_in,
 )
 from code_host.github.headers import headers_for
 from code_host.github.outages import unread
@@ -115,23 +116,28 @@ def the_difference_between(base: str,
     or from a branch cut before the one that ran - asked the other way round as
     well. GitHub lists what the head changed since the two lines parted, and a
     deploy back to an ancestor changed nothing since then: listed alone, it read
-    as a deploy that changed no file at all, which rules it out as a cause.
+    as a deploy that changed no file at all, which rules it out as a cause. So
+    does one whose answer never says how the two stand, or has a null where its
+    files go, which is refused. One that leaves its files out, as GitHub may, is
+    said to have a side it did not list.
     """
     compared = _compared(base, head, settings, get, repository=repository)
-    listed = compared.get(FILES_FIELD, [])
-    relation = compared.get(RELATION_FIELD)
-    away = (_compared(head, base, settings, get, repository=repository).get(FILES_FIELD, [])
+    listed = files_listed_in(compared)
+    relation: str = compared[RELATION_FIELD]
+    away = (files_listed_in(_compared(head, base, settings, get, repository=repository))
             if relation in (BEHIND, DIVERGED) else [])
 
     return SourceDifference(
         base=base,
         head=head,
-        files=tuple(_a_changed_file_from(entry) for entry in listed),
-        more_files_than_listed=any(len(side) >= MOST_FILES_A_COMPARISON_LISTS
+        files=tuple(_a_changed_file_from(entry) for entry in listed or ()),
+        more_files_than_listed=any(len(side or ()) >= MOST_FILES_A_COMPARISON_LISTS
                                    for side in (listed, away)),
-        relation=_RELATIONS.get(relation) if isinstance(relation, str) else None,
+        has_an_unlisted_side=listed is None or away is None,
+        relation=_RELATIONS.get(relation),
         merge_base=_text_or_nothing((compared.get(MERGE_BASE_FIELD) or {}).get(SHA_FIELD)),
-        taken_away=tuple(_as_the_deploy_did_it(_a_changed_file_from(entry)) for entry in away)
+        taken_away=tuple(_as_the_deploy_did_it(_a_changed_file_from(entry))
+                         for entry in away or ())
     )
 
 
@@ -141,7 +147,8 @@ def _compared(base: str,
               get: HttpGet,
               *,
               repository: str) -> dict[str, Any]:
-    """GitHub's comparison of the two commits, as it sent it."""
+    """GitHub's comparison of the two commits, as it sent it and checked for how
+    they stand and for its files."""
     url = (
         f"{settings.github_api_url}/repos/{repository}"
         f"/compare/{base}{BETWEEN}{head}"
@@ -153,10 +160,12 @@ def _compared(base: str,
         )
         response.raise_for_status()
         compared: dict[str, Any] = response.json()
+        text_in(compared, RELATION_FIELD)
+        files_listed_in(compared)
     except Exception as error:
         raise unread(
             f"could not read what changed between [{base}] and [{head}] in "
-            f"[{repository}]: {error}",
+            f"[{repository}]: {what_went_wrong(error)}",
             error
         ) from error
 
@@ -230,13 +239,14 @@ def _the_other_way_round(patch: str) -> str:
 def _a_changed_file_from(entry: dict[str, Any]) -> ChangedFile:
     """One entry of the comparison, as this module's own shape.
 
-    The path and the status are required: an entry the API sends without them is
-    malformed rather than incomplete, and reading it as a file named `None` would
-    put that in front of a model as something it could go and open.
+    The path and the status are required: an entry the API sends without them, or
+    with a null for either, is malformed rather than incomplete, and reading it as
+    a file named `None` would put that in front of a model as something it could
+    go and open.
     """
     return ChangedFile(
-        path=str(entry[FILENAME_FIELD]),
-        status=str(entry[STATUS_FIELD]),
+        path=text_in(entry, FILENAME_FIELD),
+        status=text_in(entry, STATUS_FIELD),
         patch=_text_or_nothing(entry.get(PATCH_FIELD)),
         previous_path=_text_or_nothing(entry.get(PREVIOUS_FILENAME_FIELD))
     )

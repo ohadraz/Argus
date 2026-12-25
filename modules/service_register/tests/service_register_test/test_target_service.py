@@ -11,19 +11,23 @@ can be decided from.
 
 from __future__ import annotations
 
+import traceback
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any
 from unittest.mock import Mock
 
+import httpx2
 import pytest
 from argus_testkit import (
     Assertion,
     Scenario,
+    all_of,
     an_error_was_raised,
     as_handed,
     attempting,
     the_answer_was,
+    the_error_mentioned,
 )
 from evidence_contract import Ownership, ServiceDependency
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
@@ -147,6 +151,60 @@ def test_an_answer_that_is_not_a_register_listing_is_unavailable(some_body: obje
                                                  get=a_register_answering(some_body))) \
         .when(attempting(lambda: register.dependencies_of(SOME_SERVICE))) \
         .then(an_error_was_raised(ServiceRegisterUnavailable))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("an_entry", "said"), [
+    pytest.param(_an_entry_without(HOST_FIELD), f"KeyError: '{HOST_FIELD}'", id="missing"),
+    pytest.param(_an_entry_with(HOST_FIELD, None),
+                 f"TypeError: [{HOST_FIELD}] is NoneType, not text", id="null"),
+    pytest.param(_an_entry_with(HOST_FIELD, [SOME_DEPENDENCY.purpose]),
+                 f"TypeError: [{HOST_FIELD}] is list, not text", id="not-text")
+])
+def test_an_entry_that_cannot_be_read_is_said_by_the_registers_own_field(
+        an_entry: dict[str, Any], said: str) -> None:
+    # With the type of what failed, since the field alone says nothing of what
+    # went wrong, and without what the entry held.
+    Scenario() \
+        .given(register := TargetServiceRegister(_some_registry_settings(),
+                                                 get=a_register_answering(
+                                                     _a_listing_of(an_entry)))) \
+        .when(attempting(lambda: register.dependencies_of(SOME_SERVICE))) \
+        .then(all_of(
+            an_error_was_raised(ServiceRegisterUnavailable),
+            the_error_mentioned(f"is not a listing: {said}"),
+            _its_logged_chain_left_out(SOME_DEPENDENCY.purpose)
+        ))
+
+
+@pytest.mark.unit
+def test_a_body_that_is_not_json_is_said_to_be_no_listing() -> None:
+    # A login page answered 200. The register was read; what it said is no
+    # listing.
+    Scenario() \
+        .given(register := TargetServiceRegister(
+            _some_registry_settings(),
+            get=lambda url, **dont_care: httpx2.Response(
+                HTTPStatus.OK, text="<html>login</html>", request=httpx2.Request("GET", url)
+            )
+        )) \
+        .when(attempting(lambda: register.dependencies_of(SOME_SERVICE))) \
+        .then(all_of(
+            an_error_was_raised(ServiceRegisterUnavailable),
+            the_error_mentioned("answered no listing: JSONDecodeError: ")
+        ))
+
+
+def _its_logged_chain_left_out(held: str) -> Assertion[Exception | None]:
+    def assertion(error: Exception | None) -> bool:
+        logged = "".join(traceback.format_exception(error)) if error is not None else ""
+
+        if held in logged:
+            raise AssertionError(f"Expected the logged failure to leave out [{held}], got {logged}")
+
+        return True
+
+    return assertion
 
 
 @pytest.mark.unit

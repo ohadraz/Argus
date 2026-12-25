@@ -11,6 +11,7 @@ from typing import Any, Final
 from urllib.parse import urlsplit
 
 from core.models import ALERT_FIRING, NOTIFICATION_KEY, AlarmClaim, Alert, Reference
+from pydantic import ValidationError
 
 from alert_source.failures import AlertUnreadable
 from alert_source.port import OnlyResolved
@@ -91,7 +92,8 @@ class GrafanaAlerts:
         Anything that is not a notification in Grafana's shape - not JSON, not
         an object, alerts that are not a list of objects, an alert missing a
         field the `Alert` needs - is `AlertUnreadable`, saying what was wrong as
-        the error that found it."""
+        the error that found it, and never what the notification held: the words
+        go back to the sender and into the log, with whatever caused them."""
         try:
             payload = json.loads(body)
 
@@ -102,6 +104,15 @@ class GrafanaAlerts:
                 return OnlyResolved()
 
             return parse_grafana_alert(payload)
+        # From nothing: logged as the cause, pydantic's error quotes every value
+        # it refused.
+        except ValidationError as refused:
+            raise AlertUnreadable.where_refused(refused) from None
+        # Said by its `repr`, this quotes the whole text it could not read.
+        except (UnicodeDecodeError, UnicodeEncodeError) as not_text:
+            raise AlertUnreadable(
+                f"a notification is [{not_text.encoding}] text: {not_text.reason}"
+            ) from not_text
         # `AttributeError` too: alerts that are a string, or a list of strings,
         # meet `.get` on something that is no object.
         except (AttributeError, LookupError, TypeError, ValueError) as unreadable:
@@ -190,11 +201,19 @@ def _the_rule_linked_from(generator_url: str | None) -> str | None:
     `.../alerting/grafana/<uid>/view`, and its documentation shows
     `.../alerting/<uid>/edit`. Whatever follows the uid is not read. A link with
     no `/alerting/` in it names no rule this can read.
+
+    Raises `ValueError` for one that is no link, naming the field alone: Python's
+    own words for it quote the address.
     """
     if not generator_url:
         return None
 
-    _, found, rest = urlsplit(generator_url).path.partition(THE_ALERTING_PATH)
+    try:
+        path = urlsplit(generator_url).path
+    except ValueError:
+        raise ValueError(f"[{GENERATOR_URL}] is not a link") from None
+
+    _, found, rest = path.partition(THE_ALERTING_PATH)
     segments = [segment for segment in rest.split("/") if segment]
 
     if segments[:1] == [GRAFANA_MANAGED]:

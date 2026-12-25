@@ -27,6 +27,7 @@ from argus_testkit import (
     as_handed,
     attempting,
     the_answer_was,
+    the_error_mentioned,
 )
 from cache_store import CacheStoreUnavailable, DiscardUnaccounted
 from cache_store.redis import RedisSettings, RedisStore, StoreClient, a_redis_at
@@ -122,6 +123,39 @@ def test_a_reply_to_the_discard_that_is_no_count_is_unaccounted() -> None:
         .given(store := _a_redis_reached_through(client)) \
         .when(attempting(lambda: store.discard(SOME_KEYS))) \
         .then(an_error_was_raised(DiscardUnaccounted))
+
+
+@pytest.mark.unit
+def test_a_reply_that_is_no_count_is_said_with_the_type_of_what_failed() -> None:
+    # Nothing the store said, so its words alone read as the store's.
+    client = _a_store_client()
+    client.unlink.return_value = A_REPLY_THAT_IS_NO_COUNT
+
+    Scenario() \
+        .given(store := _a_redis_reached_through(client)) \
+        .when(attempting(lambda: store.discard(SOME_KEYS))) \
+        .then(the_error_mentioned("ValueError: "))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("asked", "raised"), [
+    pytest.param("ping", CacheStoreUnavailable, id="before-the-discard"),
+    pytest.param("unlink", DiscardUnaccounted, id="once-it-was-asked-for")
+])
+def test_a_store_lost_with_no_words_is_said_by_the_type_of_what_failed(
+        asked: str, raised: type[Exception]) -> None:
+    # A bare timeout says nothing, and a failure that says nothing reaches a
+    # person as a sentence stopping at its own colon.
+    client = _a_store_client()
+    getattr(client, asked).side_effect = TimeoutError()
+
+    Scenario() \
+        .given(store := _a_redis_reached_through(client)) \
+        .when(attempting(lambda: store.discard(SOME_KEYS))) \
+        .then(all_of(
+            an_error_was_raised(raised),
+            the_error_mentioned(TimeoutError.__name__)
+        ))
 
 
 @pytest.mark.unit

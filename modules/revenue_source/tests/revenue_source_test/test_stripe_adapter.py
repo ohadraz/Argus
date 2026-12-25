@@ -34,6 +34,7 @@ from argus_testkit import (
     as_handed,
     attempting,
     nothing_was_collected,
+    the_error_mentioned,
 )
 from revenue_source import Charge, RevenueSourceUnavailable
 from revenue_source.stripe_adapter import (
@@ -279,6 +280,26 @@ def test_a_charge_in_a_shape_this_cannot_read_is_a_source_that_could_not_be_read
         .then(
             _the_source_said_it_could_not_be_read()
         )
+
+
+@pytest.mark.unit
+def test_a_charge_in_a_null_currency_is_refused_by_the_providers_own_field() -> None:
+    # Turned into text, it is money in a currency called `None`, which no rate
+    # converts.
+    Scenario() \
+        .given(provider := _a_provider_reporting(
+            {**_a_reported_charge(of=DONT_CARE_AMOUNT), CURRENCY: None})) \
+        .when(
+            attempting(lambda: list(charges_between(
+                SOME_WINDOW_START, SOME_WINDOW_END,
+                settings=_settings_with(api_key=DONT_CARE_KEY),
+                client_of=provider,
+                http_client_of=_an_http_client)))
+        ) \
+        .then(all_of(
+            _the_source_said_it_could_not_be_read(),
+            the_error_mentioned(f"[{CURRENCY}] is NoneType, not text")
+        ))
 
 
 @pytest.mark.unit

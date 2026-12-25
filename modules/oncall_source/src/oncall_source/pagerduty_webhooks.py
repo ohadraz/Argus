@@ -19,6 +19,8 @@ import json
 from collections.abc import Mapping
 from typing import Any, Final
 
+from core import text_under
+
 from oncall_source.port import (
     Delivery,
     Irrelevant,
@@ -91,13 +93,13 @@ def _what_it_says(body: bytes) -> Delivery:
     not act on is irrelevant whatever else it carries.
     """
     event = json.loads(body)[EVENT]
-    event_type = str(event[EVENT_TYPE])
+    event_type = text_under(event, EVENT_TYPE)
 
     if event_type not in (REOPENED_EVENT, RESOLVED_EVENT):
         return Irrelevant(event=event_type)
 
     data = event[DATA]
-    incident = str(data[ID])
+    incident = text_under(data, ID)
 
     if event_type == REOPENED_EVENT:
         return Reopened(platform_incident=incident)
@@ -124,15 +126,22 @@ def _a_resolution(incident: str,
     """
     if resolve_reason and resolve_reason.get(TYPE) == MERGE_RESOLVE_REASON:
         return Merged(platform_incident=incident,
-                      into=str(resolve_reason[INCIDENT][ID]))
+                      into=text_under(resolve_reason[INCIDENT], ID))
 
     if agent and agent.get(TYPE) == USER_AGENT:
-        return ResolvedByAPerson(platform_incident=incident, by=str(agent[SUMMARY]))
+        return ResolvedByAPerson(platform_incident=incident, by=_the_person(agent))
 
     return ResolvedWithoutAPerson(
         platform_incident=incident,
         resolved_by=str(agent[SUMMARY]) if agent and agent.get(SUMMARY) else None
     )
+
+
+def _the_person(agent: Mapping[str, Any]) -> str:
+    """The person as PagerDuty names them, or by their id where it gives them no
+    name: it documents the summary as one that may be null and the id as always
+    there, and a person's resolution is worth more than what they are called."""
+    return text_under(agent, SUMMARY if agent.get(SUMMARY) else ID)
 
 
 def _verify(body: bytes, headers: Mapping[str, str], secret: str) -> None:

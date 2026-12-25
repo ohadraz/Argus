@@ -23,6 +23,7 @@ its own name, and its `record` - "keep this call's receipt" - reads as that only
 beside it. A bare `record` in the kernel's namespace would say nothing.
 """
 
+from core.answers import text_under
 from core.clock import Clock, the_clock_named_by
 from core.config import AdapterSettings, DeclaredSettings, TelemetrySettings
 from core.failures import said_in_its_words, said_with_its_type, where_out_of_shape
@@ -57,6 +58,7 @@ __all__ = [
     "said_in_its_words",
     "said_with_its_type",
     "sleep_on_the_clock",
+    "text_under",
     "the_clock",
     "the_clock_named_by",
     "to_iso",

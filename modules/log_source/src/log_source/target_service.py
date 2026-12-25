@@ -8,7 +8,7 @@ from collections.abc import Callable
 from typing import Any, Final
 
 import httpx2
-from core import AdapterSettings
+from core import AdapterSettings, said_in_its_words, said_with_its_type
 
 from log_source.port import LogSource, LogSourceUnavailable
 
@@ -54,10 +54,18 @@ def target_service_logs(settings: TargetServiceLogSettings,
         try:
             response = get(url, timeout=LOGS_REQUEST_TIMEOUT_SECONDS)
             response.raise_for_status()
-            body = response.json()
+        # `ValueError` too: a host no name can be spelled as fails to encode only
+        # as it is dialled.
         except (httpx2.HTTPError, httpx2.InvalidURL, ValueError) as failure:
             raise LogSourceUnavailable(
-                f"the logs at [{url}] could not be read: {failure}"
+                f"the logs at [{url}] could not be read: {said_in_its_words(failure)}"
+            ) from failure
+
+        try:
+            body = response.json()
+        except ValueError as failure:
+            raise LogSourceUnavailable(
+                f"the logs at [{url}] are not a list of lines: {said_with_its_type(failure)}"
             ) from failure
 
         return _the_lines_in(body, url)

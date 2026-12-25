@@ -27,6 +27,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import traceback
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -1623,6 +1624,94 @@ def test_an_unconfigured_provider_is_the_demos() -> None:
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+# ---------------------------------------------------------------------------
+# What a failure is said as
+# ---------------------------------------------------------------------------
+
+
+# The three reads, each by the route it asks and the words its failure begins
+# with.
+THE_READS = [
+    pytest.param(THE_EVALUATION, lambda unleash: unleash.enabled(),
+                 f"could not read flag state from [{DONT_CARE_BASE_URL}{THE_EVALUATION}]",
+                 id="the-evaluation"),
+    pytest.param(_the_feature(SOME_FLAG), lambda unleash: unleash.state_of(SOME_FLAG),
+                 f"could not read flag [{SOME_FLAG}] at "
+                 f"[{DONT_CARE_BASE_URL}{_the_feature(SOME_FLAG)}]",
+                 id="a-flags-state"),
+    pytest.param(THE_EVENT_SEARCH, lambda unleash: unleash.changes_since(SINCE),
+                 f"could not read flag history at [{DONT_CARE_BASE_URL}{THE_EVENT_SEARCH}]",
+                 id="the-history")
+]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("route", "read", "unreadable"), THE_READS)
+def test_an_answer_that_is_not_json_is_said_to_be_in_a_shape_this_cannot_read(
+        route: str, read: Callable[[Unleash], object], unreadable: str) -> None:
+    # A login page answered 200: the provider was reached, and what came back is
+    # no answer of its. The parser's words alone read as an outage.
+    provider = _Provider().answering(GET, route, _answering_text("<html>login</html>"))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(attempting(lambda: read(unleash))) \
+        .then(all_of(
+            an_error_was_raised(FlagProviderUnavailable),
+            _it_began(f"{unreadable}: an answer in a shape this cannot read: "
+                      f"{json.JSONDecodeError.__name__}: ")
+        ))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("route", "read", "unreadable"), THE_READS)
+def test_a_request_that_failed_with_no_words_is_said_by_its_type(
+        route: str, read: Callable[[Unleash], object], unreadable: str) -> None:
+    # What the shared client raises where no connection came free in time. In its
+    # own words alone, the failure would stop at its own colon.
+    provider = _Provider().answering(GET, route, _failing_with(httpx2.PoolTimeout("")))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(attempting(lambda: read(unleash))) \
+        .then(_it_said(f"{unreadable}: {httpx2.PoolTimeout.__name__}"))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("missing", ["featureName", "createdBy"], ids=["the-flag", "the-actor"])
+def test_a_change_holding_something_that_is_not_text_is_said_by_the_providers_field_alone(
+        missing: str) -> None:
+    # By the provider's own name, and without what was held: a failure is logged
+    # with everything that caused it.
+    held = "some-held-value"
+    provider = _Provider().answering(GET, THE_EVENT_SEARCH, _recording(
+        {**_an_enabling_of(SOME_FLAG, at=INSIDE_THE_WINDOW), missing: [held]}
+    ))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(attempting(lambda: unleash.changes_since(SINCE))) \
+        .then(all_of(
+            _it_said(
+                f"could not read flag history at [{DONT_CARE_BASE_URL}{THE_EVENT_SEARCH}]: "
+                f"an answer in a shape this cannot read: TypeError: [{missing}] is list, not text"
+            ),
+            _its_logged_chain_left_out(held)
+        ))
+
+
+def _its_logged_chain_left_out(held: str) -> Assertion[Exception | None]:
+    def assertion(error: Exception | None) -> bool:
+        logged = "".join(traceback.format_exception(error)) if error is not None else ""
+
+        if held in logged:
+            raise AssertionError(f"Expected the logged failure to leave out [{held}], got {logged}")
+
+        return True
+
+    return assertion
 
 
 def _what_changed(changes: list[FlagChange]) -> list[tuple[str, bool]]:

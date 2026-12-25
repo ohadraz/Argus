@@ -15,14 +15,18 @@ from __future__ import annotations
 
 import json
 import logging
+import traceback
 
 import pytest
 from alert_source import AlertUnreadable, OnlyResolved
 from alert_source.grafana import (
     ALERTS,
+    ANNOTATIONS,
+    GENERATOR_URL,
     GRAFANA_SOURCE,
     LABELS,
     RESOLVED,
+    STALE_ENTRIES_FOUND_ANNOTATION,
     STATUS,
     GrafanaAlerts,
     parse_grafana_alert,
@@ -99,6 +103,59 @@ def test_a_delivery_it_cannot_read_says_what_was_wrong_as_the_error_that_found_i
         .then(all_of(
             an_error_was_raised(AlertUnreadable),
             _it_says(repr(KeyError(LABELS)))
+        ))
+
+
+@pytest.mark.unit
+def test_a_field_the_alert_refuses_is_said_by_its_name_and_never_by_what_it_held() -> None:
+    # What a notification holds is the estate's, and a refusal goes into the log
+    # and back to whoever sent it.
+    held = "kuki-secret"
+    a_notification = json.dumps(a_grafana_payload(starts_at=held)).encode()
+
+    Scenario() \
+        .when(attempting(lambda: GrafanaAlerts().parse_delivery(a_notification,
+                                                                DONT_CARE_HEADERS))) \
+        .then(all_of(
+            an_error_was_raised(AlertUnreadable),
+            _it_mentions("started_at: "),
+            _the_logged_chain_left_out(held)
+        ))
+
+
+@pytest.mark.unit
+def test_an_alert_refused_as_a_whole_says_the_rule_it_broke_and_nothing_it_held() -> None:
+    held = "kuki-secret"
+    a_payload = a_grafana_payload(service=held, stale_entry_keys=("some:key",))
+    a_payload[ALERTS][0][ANNOTATIONS][STALE_ENTRIES_FOUND_ANNOTATION] = "2"
+
+    Scenario() \
+        .when(attempting(lambda: GrafanaAlerts().parse_delivery(json.dumps(a_payload).encode(),
+                                                                DONT_CARE_HEADERS))) \
+        .then(all_of(
+            an_error_was_raised(AlertUnreadable),
+            _it_mentions("carries 1 stale entry keys and reports 2"),
+            _the_logged_chain_left_out(held)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("body", "said"), [
+    (b'{"alerts": "kuki-secret \xff"}', "a notification is [utf-8] text: invalid start byte"),
+    (json.dumps(a_grafana_payload(group_key="kuki-secret \ud800")).encode(),
+     "a notification is [utf-8] text: surrogates not allowed"),
+    (json.dumps(a_grafana_payload(generator_url="http://[kuki-secret]/alerting/x")).encode(),
+     repr(ValueError(f"[{GENERATOR_URL}] is not a link")))
+], ids=["a-body-that-is-not-text", "a-key-that-is-not-text", "a-link-that-is-not-one"])
+def test_a_notification_python_cannot_read_is_said_without_what_it_held(body: bytes,
+                                                                        said: str) -> None:
+    # Python's own errors for these quote the text they were given.
+    Scenario() \
+        .when(attempting(lambda: GrafanaAlerts().parse_delivery(body, DONT_CARE_HEADERS))) \
+        .then(all_of(
+            an_error_was_raised(AlertUnreadable),
+            _it_says(said),
+            _the_logged_chain_left_out("kuki-secret")
         ))
 
 
@@ -616,6 +673,30 @@ def _it_says(expected: str) -> Assertion[Exception | None]:
     def assertion(error: Exception | None) -> bool:
         if str(error) != expected:
             raise AssertionError(f"Expected the refusal to say [{expected}], got [{error}].")
+
+        return True
+
+    return assertion
+
+
+def _it_mentions(expected: str) -> Assertion[Exception | None]:
+    def assertion(error: Exception | None) -> bool:
+        if expected not in str(error):
+            raise AssertionError(f"Expected the refusal to mention [{expected}], got [{error}].")
+
+        return True
+
+    return assertion
+
+
+def _the_logged_chain_left_out(held: str) -> Assertion[Exception | None]:
+    """Asserts that the refusal, logged with everything that caused it, says
+    nothing of `held`."""
+    def assertion(error: Exception | None) -> bool:
+        logged = "".join(traceback.format_exception(error)) if error is not None else ""
+
+        if held in logged:
+            raise AssertionError(f"Expected the logged refusal to leave out [{held}], got {logged}")
 
         return True
 
