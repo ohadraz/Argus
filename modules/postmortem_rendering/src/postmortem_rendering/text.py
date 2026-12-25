@@ -12,10 +12,10 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Sequence
 from typing import Final
 
+from postmortem_rendering.card_text import card_said
 from postmortem_rendering.lines import Line
 from postmortem_rendering.rendering import RenderedPostmortem
 from postmortem_rendering.section_keys import SectionKey
-from postmortem_rendering.synopsis_text import card_said
 
 # Between the cells of a table's row.
 _CELLS: Final = " | "

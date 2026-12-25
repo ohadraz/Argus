@@ -119,12 +119,11 @@ PARAMS: Final = "params"
 # A Prometheus query's PromQL, in the query step's model.
 EXPR: Final = "expr"
 
-# The expression types followed, and one that is not: a math step changes what
-# is compared, so the query behind it is not the series the rule fires on.
+# The expression types followed. A math step is not one: it changes what is
+# compared, so the query behind it is not the series the rule fires on.
 THRESHOLD: Final = "threshold"
 REDUCE: Final = "reduce"
 CLASSIC_CONDITIONS: Final = "classic_conditions"
-MATH: Final = "math"
 
 # A threshold's evaluator types that have one bad side. The range evaluators
 # (`within_range`, `outside_range` and their `_included` variants) have two, and
@@ -133,7 +132,6 @@ GT: Final = "gt"
 GTE: Final = "gte"
 LT: Final = "lt"
 LTE: Final = "lte"
-OUTSIDE_RANGE: Final = "outside_range"
 WORSE_WHEN: Final[dict[str, WorseWhen]] = {
     GT: "above",
     GTE: "above",

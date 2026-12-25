@@ -5,9 +5,9 @@ in `Point` and `Chunk`, and everything below it is the store's port - so what is
 stored and what is retrieved stay this module's vocabulary to translate, and no
 vendor's shape leaks up into the indexing or down out of it.
 
-Four questions, and they are the four a re-index asks: what does this file
-already have here, what does it say, put these, and forget those - and a fifth
-a whole pass asks first, which files are here at all. And one a reader asks:
+Three questions, and they are the three a re-index asks: what does this file
+already have here, put these, and forget those - and a fourth a whole pass asks
+first, which files are here at all. And one a reader asks:
 what is near this, inside the service's own source.
 
 The collection is made on the first write rather than declared somewhere. A
@@ -122,14 +122,6 @@ def paths_held(index: VectorIndex) -> set[str]:
     once.
     """
     return {str(held.payload[PATH_FIELD]) for held in index.held([], with_payload=True)}
-
-
-def chunks_held_for(index: VectorIndex, path: str) -> list[Chunk]:
-    """What the store has for this file, said back as the passages it holds."""
-    return [
-        _a_chunk_from(held.payload)
-        for held in index.held([_the_file(path)], with_payload=True)
-    ]
 
 
 def nearest(search: VectorSearch,

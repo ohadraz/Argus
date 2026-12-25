@@ -13,10 +13,9 @@ restart, so that call is lost after sending, said so, and left to the walk. A
 caller says which kind of call each is (`Asking`): a read changes nothing, and is
 never lost after sending.
 
-Both surfaces run over that one session. `call` blocks the calling thread until
-the answer arrives; `acall` awaits it, so a route on a FastAPI loop reaches a
-tool without blocking its loop - and without the `RuntimeError` that opening an
-event loop per call raised the moment a caller already had one.
+`call` blocks the calling thread until the answer arrives. The session lives on
+a loop of its own and no call opens another, so a caller already on an event loop
+is answered rather than met by the `RuntimeError` a loop per call would raise.
 
 Every call is traced across the boundary, this half here and the other in
 `server`, two halves of one convention. The client makes each call a span and
@@ -340,27 +339,6 @@ class McpClient:
         """
         with self._a_tool_call(name) as meta:
             answer = self._submitted(name, kwargs, meta, asking).result()
-
-        return returns(answer)
-
-    async def acall[T](self,
-                       name: str,
-                       returns: Callable[[Any], T],
-                       *,
-                       asking: Asking,
-                       **kwargs: object) -> T:
-        """The same call, awaited rather than waited on.
-
-        For a caller that already has an event loop - an async route, an async
-        node - where `call` would block that loop's thread for the length of a
-        retrieval. Nothing in Argus needs this yet, and it is here rather than
-        waiting to be needed because the alternative it replaces failed loudly
-        and this one would fail quietly. `asking` is `call`'s.
-        """
-        with self._a_tool_call(name) as meta:
-            answer = await asyncio.wrap_future(
-                self._submitted(name, kwargs, meta, asking)
-            )
 
         return returns(answer)
 

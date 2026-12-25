@@ -887,24 +887,6 @@ def test_a_change_asked_once_whose_ping_waited_out_its_bound_is_sent_over_a_new_
 
 
 @pytest.mark.component
-def test_a_call_awaited_not_to_be_asked_twice_that_got_no_answer_is_lost_after_sending(
-    running_double: RunningDouble
-) -> None:
-    # The awaited surface takes the same word and keeps it the same way: a
-    # caller on an event loop is not a caller that may restart twice.
-    Scenario() \
-        .given(running_double) \
-        .when(
-            _asking_with_no_patience(running_double, STALLING_TOOL, ITS_FIRST_ASKING,
-                                     _stalling_awaited_once_only_and_counting(running_double))
-        ) \
-        .then(all_of(
-            _what_was_raised_was(LostAfterSending),
-            _the_tool_was_asked(times=1)
-        ))
-
-
-@pytest.mark.component
 def test_a_call_not_to_be_asked_twice_over_a_session_whose_server_stopped_is_unreachable(
     a_double_of_its_own: RunningDouble
 ) -> None:
@@ -1514,13 +1496,12 @@ def test_a_caller_that_already_has_an_event_loop_is_answered_rather_than_crashed
     """The hard failure the old transport was one async caller away from.
 
     Opening an event loop per call raises `RuntimeError` when the caller already
-    has one, which is every route in `web_app`. Nothing there reaches a tool
-    today; the day something does, it gets an answer.
+    has one. The session has a loop of its own, so the call is answered.
     """
     Scenario() \
         .given(running_double) \
         .when(
-            _awaiting(running_double, DONT_CARE_TOOL)
+            _asking_from_inside_a_loop(running_double, DONT_CARE_TOOL)
         ) \
         .then(
             _the_answer_is(["something"])
@@ -2239,22 +2220,6 @@ def _stalling_once_only_and_counting(double: RunningDouble) -> Callable[[McpClie
     return stalling
 
 
-def _stalling_awaited_once_only_and_counting(
-    double: RunningDouble
-) -> Callable[[McpClient], _Attempt]:
-    def stalling(client: McpClient) -> _Attempt:
-        async def from_inside_a_loop() -> object:
-            return await client.acall(STALLING_TOOL, SOMETHING.validate_python,
-                                      asking=Asking.CHANGE_ASKED_ONCE,
-                                      seconds=LONGER_THAN_THE_TEST_WILL_WAIT)
-
-        attempt = _on_a_daemon_thread(lambda: asyncio.run(from_inside_a_loop()))
-
-        return attempt._replace(asked=_times_stalled_on(double))
-
-    return stalling
-
-
 def _stalling_and_counting(double: RunningDouble,
                            kind: Asking = Asking.CHANGE) -> Callable[[McpClient], _Attempt]:
     """`STALLING_TOOL` asked as `kind` of call - a change that may be asked
@@ -2482,11 +2447,10 @@ def _the_count_is(expected: int) -> Assertion[_Attempt]:
     return assertion
 
 
-def _awaiting(double: RunningDouble, tool: str) -> Callable[[], _Attempt]:
+def _asking_from_inside_a_loop(double: RunningDouble, tool: str) -> Callable[[], _Attempt]:
     """The same call, made from inside a running event loop."""
     async def from_inside_a_loop(client: McpClient) -> _Attempt:
-        return _Attempt(answer=await client.acall(tool, SOMETHING.validate_python,
-                                                  asking=Asking.READ))
+        return _Attempt(answer=client.call(tool, SOMETHING.validate_python, asking=Asking.READ))
 
     def step() -> _Attempt:
         with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE,

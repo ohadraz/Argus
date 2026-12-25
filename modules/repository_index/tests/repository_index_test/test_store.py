@@ -32,7 +32,6 @@ from repository_index.indexing import Point
 from repository_index.store import (
     PATH_FIELD,
     Found,
-    chunks_held_for,
     forget,
     ids_held_for,
     in_scope,
@@ -58,6 +57,10 @@ ANOTHER_TEXT = "def total() -> None: ..."
 # refuse a vector that disagrees with the collection it is going into, which is
 # itself worth having pinned.
 SOME_WIDTH = 4
+# What a reader asks with where any passage stored is to come back, and room for
+# a second one, so that a case expecting one passage finds the one too many.
+A_VECTOR_NEAR_ENOUGH_TO_ALL = [1.0, 0.0, 0.0, 0.0]
+ROOM_FOR_ONE_TOO_MANY = 2
 
 
 @pytest.mark.integration
@@ -389,7 +392,10 @@ def _forgotten_then_held(store: QdrantIndex,
 
 
 def _the_only_chunk_held_for(store: QdrantIndex, path: str) -> Chunk:
-    [chunk] = chunks_held_for(store, path)
+    [chunk] = [found.chunk for found in nearest(store, A_VECTOR_NEAR_ENOUGH_TO_ALL,
+                                                limit=ROOM_FOR_ONE_TOO_MANY, floor=None,
+                                                source_paths=())
+               if found.chunk.path == path]
 
     return chunk
 

@@ -53,10 +53,8 @@ from alerting_platform.grafana import (
     LAST_EVALUATION,
     LT,
     LTE,
-    MATH,
     MILLISECONDS_UNIT,
     MODEL,
-    OUTSIDE_RANGE,
     PANEL_ID_ANNOTATION,
     PANELS,
     PARAMS,
@@ -120,6 +118,11 @@ PENDING = "pending"
 # And its other words for how the rule's last evaluation went, `nodata` among
 # them, likewise the framework's.
 ERRORED = "error"
+
+# Grafana's words for an expression step and a threshold's evaluator that Argus
+# does not follow, and so never names.
+A_MATH_STEP = "math"
+A_RANGE_EVALUATOR = "outside_range"
 
 
 @pytest.mark.unit
@@ -721,7 +724,7 @@ def test_a_rule_firing_inside_or_outside_a_range_has_no_one_direction() -> None:
                 SOME_RULE, fetch=a_grafana_defining(
                     a_query("A", SOME_QUERY),
                     a_reduce("B", of="A"),
-                    a_threshold("C", of="B", evaluator=OUTSIDE_RANGE),
+                    a_threshold("C", of="B", evaluator=A_RANGE_EVALUATOR),
                     condition="C"
                 )
             )
@@ -1027,7 +1030,7 @@ def a_reduce(ref_id: str, of: str) -> dict[str, Any]:
 
 
 def a_math(ref_id: str, expression: str) -> dict[str, Any]:
-    return an_expression(ref_id, {TYPE: MATH, EXPRESSION: expression})
+    return an_expression(ref_id, {TYPE: A_MATH_STEP, EXPRESSION: expression})
 
 
 def a_threshold(ref_id: str, of: str, evaluator: str, at: object = 0.8) -> dict[str, Any]:

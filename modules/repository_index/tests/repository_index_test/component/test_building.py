@@ -43,7 +43,7 @@ from core.embedding import Embedder
 from repository_index.building import index_repository
 from repository_index.chunking import Chunk
 from repository_index.records import get
-from repository_index.store import chunks_held_for, ids_held_for
+from repository_index.store import ids_held_for, nearest
 from vector_store_qdrant.indexing import QdrantIndex
 
 from repository_index_test.framework.builders import (
@@ -70,6 +70,10 @@ SOME_EDITED_SOURCE = "def summary() -> int:\n    return 1\n"
 # `SOME_SOURCE` after two lines were added above it: `summary` is word for word
 # what it was, two lines further down.
 SOME_SOURCE_PUSHED_DOWN = "# a note somebody added at the top\n\n" + SOME_SOURCE
+# What a reader asks with where every passage is to come back: `_an_embedder`'s
+# width, and more passages than any case here stores.
+A_VECTOR_NEAR_ENOUGH_TO_ALL = [1.0]
+MORE_THAN_ANY_CASE_STORES = 100
 
 
 @pytest.mark.component
@@ -403,7 +407,10 @@ def _indexed_then_held(store: QdrantIndex,
     them."""
     _indexed(store, records, files)
 
-    return chunks_held_for(store, path)
+    return [found.chunk for found in nearest(store, A_VECTOR_NEAR_ENOUGH_TO_ALL,
+                                             limit=MORE_THAN_ANY_CASE_STORES, floor=None,
+                                             source_paths=())
+            if found.chunk.path == path]
 
 
 def _a_code_host_whose_source_is(files: dict[str, str], *, unreadable: bool) -> Any:
