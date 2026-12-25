@@ -84,6 +84,7 @@
     frames(restore);
     elapse();
     announceTheStatus();
+    dropWhatIsAnswered();
     // A browser without `moveBefore` takes the focus from a control the redraw
     // carried over as it was.
     giveTheFocusBackTo(focused);
@@ -98,6 +99,10 @@
   // here once a redraw has taken that element off the page.
   var answeredAt = now();
 
+  // The control whose press Argus did not confirm, by its id, while the page is
+  // saying so.
+  var unconfirmed = null;
+
   document.addEventListener('htmx:beforeRequest', function (event) {
     var reply = event.detail.xhr;
 
@@ -107,19 +112,51 @@
     }
 
     var pressed = document.activeElement;
+    var control = event.detail.elt;
     var about = showing;
 
     // Emptied as a control is pressed, so the same refusal twice is said twice.
     say('refusal', '');
+    unconfirmed = null;
 
     reply.addEventListener('loadend', function () {
-      if (!wentThrough(reply)) { say('refusal', whyNot(reply, about)); }
+      if (wentThrough(reply)) {
+        showWhatItDid(reply, control);
+      } else {
+        say('refusal', whyNot(reply, about));
+        unconfirmed = about === showing && !refusedOutright(reply) ? control.id : null;
+        // A poll may have had the answer before the press did.
+        dropWhatIsAnswered();
+      }
 
       // A control is switched off while it is being answered, and a browser
       // takes the focus from what is switched off.
       giveTheFocusBackTo(pressed);
     });
   });
+
+  // The press is done, and the page shows it at once rather than at its next
+  // poll. The control stays off until the answer takes it away: pressed again it
+  // would be refused, which reads as though the first press had failed. Where
+  // Argus has the page reload, that shows it.
+  function showWhatItDid(reply, control) {
+    if (reply.getResponseHeader('HX-Refresh')) { return; }
+
+    control.disabled = true;
+    document.querySelectorAll('[hx-get]').forEach(function (polled) {
+      htmx.ajax('GET', polled.getAttribute('hx-get'), {source: polled});
+    });
+  }
+
+  // "Argus did not confirm this" is answered once a redraw has taken the
+  // control away: the status beside it says what became of the incident. A
+  // refusal is an answer already, and stays.
+  function dropWhatIsAnswered() {
+    if (unconfirmed === null || document.getElementById(unconfirmed)) { return; }
+
+    say('refusal', '');
+    unconfirmed = null;
+  }
 
   // By the status rather than by htmx's `successful`, which it leaves unset on
   // a reply that has the page reload - what "resolved" is answered with.
@@ -143,11 +180,16 @@
         new Date(answeredAt).toISOString().slice(11, 19) + ' UTC. What it shows may be out of date.');
   }
 
-  // Only a 4xx is certainly "not done". After a crash or a lost connection the
-  // press may have gone through, and the incident's status is what says whether
-  // it did - on this page only while it shows that incident and still asks.
+  // Only a 4xx is certainly "not done".
+  function refusedOutright(reply) {
+    return reply.status >= 400 && reply.status < 500;
+  }
+
+  // After a crash or a lost connection the press may have gone through, and the
+  // incident's status is what says whether it did - on this page only while it
+  // shows that incident and still asks.
   function whyNot(reply, about) {
-    if (reply.status >= 400 && reply.status < 500) {
+    if (refusedOutright(reply)) {
       return 'Not done: ' + theReasonIn(reply) + '.';
     }
 

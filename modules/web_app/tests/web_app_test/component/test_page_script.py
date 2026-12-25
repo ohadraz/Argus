@@ -11,7 +11,7 @@ for is answered here, by the application itself.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Final
 
@@ -76,6 +76,12 @@ THE_LINK_TO_ITS_WALK: Final = "the whole walk"
 THE_TIMELINE: Final = "What Argus did"
 THE_ROOM_OVER_A_LINKED_ROW: Final = (
     "getComputedStyle(document.querySelector('.timeline-table tbody tr')).scrollMarginTop")
+# What the page asks its server, by the method it does it with.
+A_POLL: Final = "GET"
+A_PRESS: Final = "POST"
+
+WITHDRAW: Final = "withdraw"
+THE_STATUS: Final = ".status"
 THE_TIMER: Final = ".elapsed"
 HOW_LONG_AGO_THE_LAST_STEP_WAS: Final = ".since"
 # What has the focus, whether it had it before, and whether any of a few points of
@@ -98,26 +104,54 @@ WHERE_THE_FOCUS_IS: Final = """() => {
 }"""
 THE_CONNECTION_LINE: Final = "#connection"
 THE_REFUSAL_LINE: Final = "#refusal"
+NOT_CONFIRMED: Final = ("Argus did not confirm this. The status on this page will say whether it "
+                        "was done.")
 
 
 class _TheServer:
-    """The application as the browser reaches it, until it stops answering."""
+    """The application as the browser reaches it, until something goes wrong on
+    the way there or back."""
 
     def __init__(self, client: TestClient) -> None:
         self._client = client
-        self._answers = True
+        self._unanswered: Collection[str] = ()
+        self._answers_lost: Collection[str] = ()
+        self._answers_held: Collection[str] = ()
+        self._held: list[Route] = []
 
-    def stops_answering(self) -> None:
-        self._answers = False
+    def stops_answering(self, asked: Collection[str] = (A_POLL, A_PRESS)) -> None:
+        self._unanswered = asked
+
+    def loses_its_answer_to(self, asked: str) -> None:
+        """What was asked is done, and the connection goes before that is said."""
+        self._answers_lost = (asked,)
+
+    def holds_its_answer_to(self, asked: str) -> None:
+        """What was asked is done, and that is not said yet."""
+        self._answers_held = (asked,)
+
+    def loses_the_answers_it_held(self) -> None:
+        for route in self._held:
+            route.abort("connectionreset")
 
     def answer(self, route: Route) -> None:
-        if not self._answers:
+        asked = route.request
+
+        if asked.method in self._unanswered:
             route.abort("connectionrefused")
             return
 
-        asked = route.request
         answered = self._client.request(asked.method, asked.url, headers=asked.headers,
                                         content=asked.post_data_buffer)
+
+        if asked.method in self._answers_lost:
+            route.abort("connectionreset")
+            return
+
+        if asked.method in self._answers_held:
+            self._held.append(route)
+            return
+
         route.fulfill(status=answered.status_code, headers=dict(answered.headers),
                       body=answered.content)
 
@@ -320,7 +354,7 @@ def test_a_refused_press_is_said_on_the_page(page: Page) -> None:
             calling(lambda: _it_ends(incident_id))
         ) \
         .when(
-            lambda: _after_pressing("withdraw", page)
+            lambda: _after_pressing(WITHDRAW, page)
         ) \
         .then(
             _it_says(THE_REFUSAL_LINE, f"Not done: incident {incident_id} has already ended.")
@@ -377,6 +411,110 @@ def test_nothing_is_pinned_in_a_low_window(address: str,
         ))
 
 
+@pytest.mark.component
+def test_a_press_that_worked_is_shown_without_waiting_for_a_poll(page: Page) -> None:
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE))
+        ) \
+        .when(
+            lambda: _after_pressing(WITHDRAW, page)
+        ) \
+        .then(all_of(
+            _it_says(THE_STATUS, IncidentStatus.WITHDRAWN),
+            _there_is_no_button(WITHDRAW)
+        ))
+
+
+@pytest.mark.component
+def test_a_press_that_worked_cannot_be_repeated(page: Page, server: _TheServer) -> None:
+    # Pressed again it is refused, as an incident that has already ended, which
+    # reads as though the first press had failed.
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: server.stops_answering([A_POLL])),
+            calling(lambda: _after_pressing(WITHDRAW, page))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(
+            _the_button_is_off(WITHDRAW)
+        )
+
+
+@pytest.mark.component
+def test_a_press_nobody_confirmed_is_said_to_be_one_until_the_page_knows(
+    page: Page, server: _TheServer
+) -> None:
+    # It never arrived, so the incident goes on and nothing answers it.
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: server.stops_answering([A_PRESS])),
+            calling(lambda: _after_pressing(WITHDRAW, page))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(
+            _it_says(THE_REFUSAL_LINE, NOT_CONFIRMED)
+        )
+
+
+@pytest.mark.component
+def test_a_press_nobody_confirmed_is_answered_by_the_incident_having_ended(
+    page: Page, server: _TheServer
+) -> None:
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: server.loses_its_answer_to(A_PRESS)),
+            calling(lambda: _after_pressing(WITHDRAW, page))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _it_says(THE_STATUS, IncidentStatus.WITHDRAWN),
+            _it_says(THE_REFUSAL_LINE, "")
+        ))
+
+
+@pytest.mark.component
+def test_a_press_the_page_has_already_shown_is_not_said_to_be_unconfirmed(
+    page: Page, server: _TheServer
+) -> None:
+    # The answer to a press may be longer coming than a poll is, and be lost
+    # then. No later redraw would take the words away: nothing changes any more.
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: server.holds_its_answer_to(A_PRESS)),
+            calling(lambda: _having_pressed(WITHDRAW, page)),
+            calling(lambda: _after_one_poll(page)),
+            calling(server.loses_the_answers_it_held)
+        ) \
+        .when(
+            lambda: _once_dealt_with(A_PRESS, page)
+        ) \
+        .then(all_of(
+            _it_says(THE_STATUS, IncidentStatus.WITHDRAWN),
+            _it_says(THE_REFUSAL_LINE, "")
+        ))
+
+
 def _a_running_incident(*, opened_at: datetime | None = None) -> str:
     with connect_from_env() as conn:
         return incidents.create(conn, DONT_CARE_ALERT, at=opened_at or utc_now())
@@ -418,14 +556,30 @@ def _after(how_long: timedelta, page: Page) -> Page:
 
 def _after_one_poll(page: Page) -> Page:
     """The page once it has asked again, dealt with what came back and settled."""
-    page.evaluate("""() => {
-        document.addEventListener(
-            'htmx:afterRequest', () => { window.dealtWith = true; }, {once: true});
-    }""")
-    page.clock.run_for(LONG_ENOUGH_FOR_ONE_POLL // timedelta(milliseconds=1))
-    page.wait_for_function("() => window.dealtWith",
+    _noting_what_is_dealt_with(A_POLL, page)
+    _after(LONG_ENOUGH_FOR_ONE_POLL, page)
+    _once_dealt_with(A_POLL, page)
+
+    return _after(LONG_ENOUGH_FOR_A_REDRAW_TO_SETTLE, page)
+
+
+def _noting_what_is_dealt_with(asked: str, page: Page) -> None:
+    """Has the page note when it has dealt with what comes of its next poll, or
+    of its next press."""
+    page.evaluate("""asked => {
+        window.dealtWith = {...window.dealtWith, [asked]: false};
+        document.addEventListener('htmx:beforeRequest', event => {
+            if (event.detail.requestConfig.verb !== asked) { return; }
+
+            event.detail.xhr.addEventListener(
+                'loadend', () => { window.dealtWith[asked] = true; });
+        });
+    }""", asked.lower())
+
+
+def _once_dealt_with(asked: str, page: Page) -> Page:
+    page.wait_for_function("asked => window.dealtWith[asked]", arg=asked.lower(),
                            timeout=THE_LONGEST_A_POLL_TAKES // timedelta(milliseconds=1))
-    page.clock.run_for(LONG_ENOUGH_FOR_A_REDRAW_TO_SETTLE // timedelta(milliseconds=1))
 
     return page
 
@@ -435,9 +589,32 @@ def _the_room_over_a_linked_row_is_noted(page: Page) -> None:
 
 
 def _after_pressing(button: str, page: Page) -> Page:
+    _having_pressed(button, page)
+
+    return _once_dealt_with(A_PRESS, page)
+
+
+def _having_pressed(button: str, page: Page) -> None:
+    _noting_what_is_dealt_with(A_PRESS, page)
     page.get_by_role("button", name=button).click()
 
-    return page
+
+def _there_is_no_button(name: str) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        expect(page.get_by_role("button", name=name)).to_have_count(0)
+
+        return True
+
+    return assertion
+
+
+def _the_button_is_off(name: str) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        expect(page.get_by_role("button", name=name)).to_be_disabled()
+
+        return True
+
+    return assertion
 
 
 def _the_focus_is_on(expected: str) -> Assertion[Page]:
