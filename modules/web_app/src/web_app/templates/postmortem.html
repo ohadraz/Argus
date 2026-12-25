@@ -66,6 +66,19 @@
 {%- endfor -%}
 {%- endmacro %}
 
+{# Rows of evidence, each under the label the prose cites it by. `heading` is
+   the id of what heads the table, `kind` the class of a table drawn unlike the
+   rest, and `cell` the class its words are set in where they keep their lines. #}
+{% macro evidence_table(rows, heading, kind=none, cell=none) -%}
+<table class="evidence-read{% if kind %} {{ kind }}{% endif %}" aria-labelledby="{{ heading }}">
+  <tbody>
+  {% for row in rows %}
+    <tr id="{{ row.label }}"><th scope="row" class="label">{{ row.label }}</th><td{% if cell %} class="{{ cell }}"{% endif %}>{{ said(row.said) }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{%- endmacro %}
+
 {% block content %}
 {% set the_incident = url_for("incident_page", incident_id=incident.id) | string %}
 {# The title is the way back to the incident it is about. #}
@@ -256,11 +269,7 @@
 {# What the alert said, under the label the prose cites it by. #}
 {% if detection.said %}
 <h3 id="heading-alert-said">{{ detection.said_heading }}</h3>
-<table class="evidence-read" aria-labelledby="heading-alert-said">
-  <tbody>
-    <tr id="{{ detection.said.label }}"><th scope="row" class="label">{{ detection.said.label }}</th><td>{{ said(detection.said.said) }}</td></tr>
-  </tbody>
-</table>
+{{ evidence_table([detection.said], "heading-alert-said") }}
 {% endif %}
 </section>
 
@@ -368,13 +377,7 @@
    ] %}
 <h3 id="heading-read-{{ loop.index }}">{{ heading }}</h3>
 {% if rows %}
-<table class="evidence-read" aria-labelledby="heading-read-{{ loop.index }}">
-  <tbody>
-  {% for row in rows %}
-    <tr id="{{ row.label }}"><th scope="row" class="label">{{ row.label }}</th><td>{{ said(row.said) }}</td></tr>
-  {% endfor %}
-  </tbody>
-</table>
+{{ evidence_table(rows, "heading-read-" ~ loop.index) }}
 {% endif %}
 {% if absent %}
 <p class="empty">{{ absent }}</p>
@@ -384,61 +387,31 @@
    lines - and no heading at all where none was looked into. #}
 {% if supporting.deployment_changes %}
 <h3 id="heading-deployment-changes">{{ supporting.deployment_changes_heading }}</h3>
-<table class="evidence-read diffs-read" aria-labelledby="heading-deployment-changes">
-  <tbody>
-  {% for row in supporting.deployment_changes %}
-    <tr id="{{ row.label }}"><th scope="row" class="label">{{ row.label }}</th><td class="diff">{{ said(row.said) }}</td></tr>
-  {% endfor %}
-  </tbody>
-</table>
+{{ evidence_table(supporting.deployment_changes, "heading-deployment-changes", kind="diffs-read", cell="diff") }}
 {% endif %}
 {# What Code-Fix read in the source, headed as the reading nothing ran that it
    is - and no heading at all where it said nothing. #}
 {% if supporting.code_read %}
 <h3 id="heading-code-read">{{ supporting.code_read_heading }}</h3>
-<table class="evidence-read" aria-labelledby="heading-code-read">
-  <tbody>
-  {% for row in supporting.code_read %}
-    <tr id="{{ row.label }}"><th scope="row" class="label">{{ row.label }}</th><td class="keeps-lines">{{ said(row.said) }}</td></tr>
-  {% endfor %}
-  </tbody>
-</table>
+{{ evidence_table(supporting.code_read, "heading-code-read", cell="keeps-lines") }}
 {% endif %}
 {# Each file Code-Fix's reading names that ran as other text than it read, a
    line to each of its lines as a diff's - and no heading where there is none. #}
 {% if supporting.as_it_ran %}
 <h3 id="heading-as-it-ran">{{ supporting.as_it_ran_heading }}</h3>
-<table class="evidence-read diffs-read" aria-labelledby="heading-as-it-ran">
-  <tbody>
-  {% for row in supporting.as_it_ran %}
-    <tr id="{{ row.label }}"><th scope="row" class="label">{{ row.label }}</th><td class="diff">{{ said(row.said) }}</td></tr>
-  {% endfor %}
-  </tbody>
-</table>
+{{ evidence_table(supporting.as_it_ran, "heading-as-it-ran", kind="diffs-read", cell="diff") }}
 {% endif %}
 {# How the code outside Code-Fix's patch uses what it changes, a line of code
    to a row, read off the code - and no heading where there is none. #}
 {% if supporting.uses_outside %}
 <h3 id="heading-uses-outside">{{ supporting.uses_outside_heading }}</h3>
-<table class="evidence-read" aria-labelledby="heading-uses-outside">
-  <tbody>
-  {% for row in supporting.uses_outside %}
-    <tr id="{{ row.label }}"><th scope="row" class="label">{{ row.label }}</th><td>{{ said(row.said) }}</td></tr>
-  {% endfor %}
-  </tbody>
-</table>
+{{ evidence_table(supporting.uses_outside, "heading-uses-outside") }}
 {% endif %}
 {# What the metrics show of a cause confirmed to be the load, a series to a
    row, measured by Argus - and no heading for any other cause. #}
 {% if supporting.cause_measured %}
 <h3 id="heading-cause-measured">{{ supporting.cause_measured_heading }}</h3>
-<table class="evidence-read" aria-labelledby="heading-cause-measured">
-  <tbody>
-  {% for row in supporting.cause_measured %}
-    <tr id="{{ row.label }}"><th scope="row" class="label">{{ row.label }}</th><td>{{ said(row.said) }}</td></tr>
-  {% endfor %}
-  </tbody>
-</table>
+{{ evidence_table(supporting.cause_measured, "heading-cause-measured") }}
 {% endif %}
 <h3>{{ supporting.assumptions_heading }}</h3>
 {% if supporting.assumptions %}
