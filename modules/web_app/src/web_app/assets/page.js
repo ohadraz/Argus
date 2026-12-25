@@ -45,13 +45,20 @@
   document.addEventListener('htmx:beforeSwap', function (event) {
     var target = event.detail.target;
     var said = event.detail.serverResponse || '';
-    var arriving = /data-version="([^"]*)"/.exec(said);
+    var arriving = theVersionIn(said);
     var toldTheTime = /data-now="([^"]*)"\s+data-speed="([^"]*)"/.exec(said);
 
     // From every answer, one that is not swapped in included: most are not.
     if (toldTheTime) { setTheClock(toldTheTime[1], toldTheTime[2]); }
 
-    if (target && arriving && target.getAttribute('data-version') === arriving[1]) {
+    // Not Argus's: a sign-in page of whatever stands in front of it, say. Swapped
+    // in, it would take the incident off the page, and the asking with it.
+    if (event.detail.requestConfig.verb === 'get' && arriving === null) {
+      event.detail.shouldSwap = false;
+      return;
+    }
+
+    if (target && arriving !== null && target.getAttribute('data-version') === arriving) {
       event.detail.shouldSwap = false;
       return;
     }
@@ -90,6 +97,13 @@
     giveTheFocusBackTo(focused);
   });
 
+  // Every answer to a poll carries one, so what has none is not Argus's.
+  function theVersionIn(said) {
+    var version = /data-version="([^"]*)"/.exec(said);
+
+    return version && version[1];
+  }
+
   // htmx drops a failed reply without a word, so a page whose server has died
   // looks like one with nothing new to say: "live", and a clock still running.
   // What went wrong is said in the two lines at the foot of the window.
@@ -107,7 +121,9 @@
     var reply = event.detail.xhr;
 
     if (event.detail.requestConfig.verb === 'get') {
-      reply.addEventListener('loadend', function () { heard(wentThrough(reply)); });
+      reply.addEventListener('loadend', function () {
+        heard(wentThrough(reply) && theVersionIn(reply.responseText) !== null);
+      });
       return;
     }
 
@@ -120,7 +136,7 @@
     unconfirmed = null;
 
     reply.addEventListener('loadend', function () {
-      if (wentThrough(reply)) {
+      if (wentThrough(reply) && saysWhatWasPressed(reply)) {
         showWhatItDid(reply, control);
       } else {
         say('refusal', whyNot(reply, about));
@@ -156,6 +172,16 @@
 
     say('refusal', '');
     unconfirmed = null;
+  }
+
+  // Argus answers a press with the incident it was about. A sign-in page in the
+  // way answers with a success too, and has done nothing.
+  function saysWhatWasPressed(reply) {
+    try {
+      return 'incident_id' in JSON.parse(reply.responseText);
+    } catch (notArguss) {
+      return false;
+    }
   }
 
   // By the status rather than by htmx's `successful`, which it leaves unset on

@@ -80,7 +80,11 @@ THE_ROOM_OVER_A_LINKED_ROW: Final = (
 A_POLL: Final = "GET"
 A_PRESS: Final = "POST"
 
+# What a tunnel or a proxy may answer with in place of Argus, and as a success.
+A_SIGN_IN_PAGE: Final = "<!doctype html><title>Sign in</title><h1>Sign in to go on</h1>"
+
 WITHDRAW: Final = "withdraw"
+THE_INCIDENT: Final = ".alert h1"
 THE_STATUS: Final = ".status"
 THE_TIMER: Final = ".elapsed"
 HOW_LONG_AGO_THE_LAST_STEP_WAS: Final = ".since"
@@ -116,6 +120,7 @@ class _TheServer:
         self._client = client
         self._unanswered: Collection[str] = ()
         self._answers_lost: Collection[str] = ()
+        self._in_front: str | None = None
         self._answers_held: Collection[str] = ()
         self._held: list[Route] = []
 
@@ -134,8 +139,19 @@ class _TheServer:
         for route in self._held:
             route.abort("connectionreset")
 
+    def is_behind(self, page: str) -> None:
+        """Something else answers for it, whatever is asked, with a page of its own."""
+        self._in_front = page
+
+    def is_reached_again(self) -> None:
+        self._in_front = None
+
     def answer(self, route: Route) -> None:
         asked = route.request
+
+        if self._in_front is not None:
+            route.fulfill(content_type="text/html", body=self._in_front)
+            return
 
         if asked.method in self._unanswered:
             route.abort("connectionrefused")
@@ -515,6 +531,68 @@ def test_a_press_the_page_has_already_shown_is_not_said_to_be_unconfirmed(
         ))
 
 
+@pytest.mark.component
+def test_an_answer_that_is_not_argus_s_leaves_the_incident_on_the_page(
+    page: Page, server: _TheServer
+) -> None:
+    # Taken for the incident, it would stand in its place for good: the asking
+    # goes with what an answer replaces.
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: server.is_behind(A_SIGN_IN_PAGE))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _it_says(THE_INCIDENT, f"{DONT_CARE_ALERT.alert_name} on {DONT_CARE_ALERT.service}"),
+            _it_is_said_to_be_out_of_date
+        ))
+
+
+@pytest.mark.component
+def test_a_page_goes_on_once_argus_answers_it_again(page: Page, server: _TheServer) -> None:
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: server.is_behind(A_SIGN_IN_PAGE)),
+            calling(lambda: _after_one_poll(page)),
+            calling(server.is_reached_again)
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(
+            _it_says(THE_CONNECTION_LINE, "")
+        )
+
+
+@pytest.mark.component
+def test_a_press_answered_by_something_else_is_said_to_be_unconfirmed(page: Page,
+                                                                      server: _TheServer) -> None:
+    # A success like any other to go by its status, and nothing was done: the
+    # button has to be there to press again.
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: server.is_behind(A_SIGN_IN_PAGE))
+        ) \
+        .when(
+            lambda: _after_pressing(WITHDRAW, page)
+        ) \
+        .then(all_of(
+            _it_says(THE_REFUSAL_LINE, NOT_CONFIRMED),
+            _the_button_is_on(WITHDRAW)
+        ))
+
+
 def _a_running_incident(*, opened_at: datetime | None = None) -> str:
     with connect_from_env() as conn:
         return incidents.create(conn, DONT_CARE_ALERT, at=opened_at or utc_now())
@@ -597,6 +675,22 @@ def _after_pressing(button: str, page: Page) -> Page:
 def _having_pressed(button: str, page: Page) -> None:
     _noting_what_is_dealt_with(A_PRESS, page)
     page.get_by_role("button", name=button).click()
+
+
+def _it_is_said_to_be_out_of_date(page: Page) -> bool:
+    expect(page.locator(THE_CONNECTION_LINE)).to_contain_text(
+        "This page has not been able to update since")
+
+    return True
+
+
+def _the_button_is_on(name: str) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        expect(page.get_by_role("button", name=name)).to_be_enabled()
+
+        return True
+
+    return assertion
 
 
 def _there_is_no_button(name: str) -> Assertion[Page]:
