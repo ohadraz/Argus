@@ -94,12 +94,10 @@ from deployment_platform import DeploymentPlatformRefused, DeploymentPlatformUna
 from deployment_platform.argocd.rolling_back import (
     NoEarlierRevision,
     RollbackRefused,
-    RollbackStanding,
     plan_rollback,
     restore_deployment,
     roll_back_deployment,
     still_argus_s,
-    what_became_of_the_rollback,
     whether_it_was_made,
 )
 from deployment_platform.argocd.server import (
@@ -245,6 +243,9 @@ THE_RUN_FAILED = "the rollback's run failed"
 # revision it did not roll back to - not a change since: Argus's account is
 # Argus's, whichever walk or person used it.
 ARGUS_S_ACCOUNT_ELSEWHERE = "Argus's account, of a deployment this rollback did not return to"
+# Why nobody can say whose a rollback is while a sync that is nobody else's change,
+# and not this rollback, is still being run.
+A_SYNC_THAT_IS_NOT_THIS_ROLLBACK = "in the middle of a sync that is not this rollback"
 # The platform in the middle of a sync of its own - asked by nobody, to the
 # revision it already runs - as an automated sync is.
 THE_PLATFORM_MID_SYNC = SyncOperations(
@@ -3406,84 +3407,7 @@ def _a_platform_mid_way_through_argus_s_rollback(operations: SyncOperations) -> 
 
 
 @pytest.mark.unit
-def test_a_rollback_whose_newest_entry_is_argus_s_and_runs_its_images_stands_as_argus_s(
-) -> None:
-    platform = a_platform_as_the_rollback_left_it()
-
-    Scenario() \
-        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: what_became_of_the_rollback(a_descriptor, platform)) \
-        .then(_it_stands(RollbackStanding.STILL_ARGUS_S))
-
-
-@pytest.mark.unit
-def test_a_deployment_back_on_the_revision_argus_found_stands_as_already_back() -> None:
-    # Whoever put it there, running what that revision renders.
-    platform = a_platform_as_the_rollback_left_it(
-        newest=_a_deployment(THE_NEXT_ENTRY, THE_REVISION_RUNNING, initiated_by=SOME_PERSON)
-    )
-
-    Scenario() \
-        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: what_became_of_the_rollback(a_descriptor, platform)) \
-        .then(_it_stands(RollbackStanding.ALREADY_BACK))
-
-
-@pytest.mark.unit
-def test_the_platform_in_a_sync_of_its_own_stands_as_mid_sync() -> None:
-    platform = a_platform_as_the_rollback_left_it(operations=THE_PLATFORM_MID_SYNC)
-
-    Scenario() \
-        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: what_became_of_the_rollback(a_descriptor, platform)) \
-        .then(_it_stands(RollbackStanding.MID_SYNC))
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("under_way", EVERY_WAY_ARGUS_S_ROLLBACK_IS_UNDER_WAY)
-def test_argus_s_own_rollback_not_yet_in_the_history_stands_as_under_way(
-    under_way: SyncOperations
-) -> None:
-    # Not the platform's own sync, and not the deployment already back: the
-    # history has no entry of it yet, so the revision it reads is the one the
-    # rollback is going away from - and the images too, while it rolls out.
-    platform = _a_platform_mid_way_through_argus_s_rollback(under_way)
-
-    Scenario() \
-        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: what_became_of_the_rollback(a_descriptor, platform)) \
-        .then(_it_stands(RollbackStanding.UNDER_WAY))
-
-
-@pytest.mark.unit
-def test_argus_s_own_rollback_somebody_is_terminating_is_said_as_what_was_found() -> None:
-    # The platform keeps this rollback's request while its run is terminated,
-    # so the request alone reads as Argus's change on its way - but only
-    # somebody terminates a sync, as the write reads it. The run is read before
-    # the request.
-    platform = _a_platform_terminating_this_rollback()
-
-    Scenario() \
-        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: what_became_of_the_rollback(a_descriptor, platform)) \
-        .then(_it_was_found_somebody_s(THE_REVISION_BEFORE_IT))
-
-
-@pytest.mark.unit
-def test_argus_s_own_rollback_somebody_terminated_is_said_as_what_was_found() -> None:
-    # No entry of the rollback, and the deployment still on the revision Argus
-    # found - which alone reads as already back. The run says somebody stopped
-    # it, as the write reads it.
-    platform = _a_platform_where_somebody_terminated_this_rollback()
-
-    Scenario() \
-        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: what_became_of_the_rollback(a_descriptor, platform)) \
-        .then(_it_was_found_somebody_s(THE_REVISION_BEFORE_IT))
-
-
-@pytest.mark.unit
-def test_argus_s_rollback_asked_again_after_a_terminated_run_stands_as_under_way() -> None:
+def test_argus_s_rollback_asked_again_after_a_terminated_run_is_still_argus_s() -> None:
     # The platform clears a request once its run ends, so one standing beside an
     # ended run was asked after it: Argus's rollback, asked again since somebody
     # terminated the last run of it. The request is the newer, and says the
@@ -3500,79 +3424,8 @@ def test_argus_s_rollback_asked_again_after_a_terminated_run_stands_as_under_way
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: what_became_of_the_rollback(a_descriptor, platform)) \
-        .then(_it_stands(RollbackStanding.UNDER_WAY))
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("phase", EVERY_WAY_SOMEBODY_STOPS_A_PUT_BACK)
-def test_a_put_back_somebody_terminated_is_said_as_what_was_found(phase: SyncPhase) -> None:
-    # Argus's own sync back to the revision it found, stopped by somebody: not
-    # the put-back whose answer was lost, and not already back. The run is read
-    # before the request the platform keeps beside it.
-    platform = a_platform_as_the_rollback_left_it(operations=_a_run(
-        phase, started_at=AFTER_THE_PLAN, revision=THE_REVISION_RUNNING
-    ))
-
-    Scenario() \
-        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: what_became_of_the_rollback(a_descriptor, platform)) \
-        .then(_it_was_found_somebody_s(THE_REVISION_RUNNING))
-
-
-@pytest.mark.unit
-def test_a_revision_somebody_deployed_since_is_said_as_what_was_found() -> None:
-    platform = a_platform_as_the_rollback_left_it(
-        newest=_a_deployment(THE_NEXT_ENTRY, A_REVISION_SOMEBODY_ELSE_DEPLOYED,
-                             initiated_by=SOME_PERSON)
-    )
-
-    Scenario() \
-        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: what_became_of_the_rollback(a_descriptor, platform)) \
-        .then(_it_was_found_somebody_s(A_REVISION_SOMEBODY_ELSE_DEPLOYED, SOME_PERSON))
-
-
-@pytest.mark.unit
-def test_images_set_by_hand_on_argus_s_entry_are_said_as_what_was_found() -> None:
-    # A `kubectl set image` leaves no entry in the history, and changes exactly
-    # the images.
-    platform = a_platform_as_the_rollback_left_it(
-        images_running={SOME_CONTAINER: AN_IMAGE_SET_BY_HAND}
-    )
-
-    Scenario() \
-        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: what_became_of_the_rollback(a_descriptor, platform)) \
-        .then(_it_was_found_somebody_s(AN_IMAGE_SET_BY_HAND))
-
-
-@pytest.mark.unit
-def test_a_sync_somebody_else_asked_for_still_being_run_is_said_as_what_was_found() -> None:
-    platform = a_platform_as_the_rollback_left_it(operations=SyncOperations(
-        requested=RequestedSync(revision=A_REVISION_SOMEBODY_ELSE_DEPLOYED,
-                                initiated_by=SOME_PERSON),
-        last_run=None
-    ))
-
-    Scenario() \
-        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: what_became_of_the_rollback(a_descriptor, platform)) \
-        .then(_it_was_found_somebody_s(A_REVISION_SOMEBODY_ELSE_DEPLOYED, SOME_PERSON))
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("read", EVERY_READ_THE_CHECK_MAKES)
-def test_the_check_raises_where_a_read_never_came_back(read: str) -> None:
-    # Raised as the platform raised it, so whoever asked writes nothing on it -
-    # and says nothing it cannot establish.
-    platform = a_platform_as_the_rollback_left_it()
-    getattr(platform, read).side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
-
-    Scenario() \
-        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(attempting(lambda: what_became_of_the_rollback(a_descriptor, platform))) \
-        .then(an_error_was_raised(DeploymentPlatformUnavailable))
+        .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
+        .then(it_is_still_argus_s())
 
 
 @pytest.mark.unit
@@ -3779,6 +3632,20 @@ def test_a_rollback_while_the_platform_runs_a_sync_of_its_own_is_a_change_since(
 
 
 @pytest.mark.unit
+def test_a_rollback_while_a_sync_of_the_platform_s_own_runs_with_the_switch_off_is_nobody_s_to_say(
+) -> None:
+    # Asked by nobody, and the sync Argus suspended still off: nobody has
+    # turned it on again, so this is no change of anybody's - and what the sync
+    # lands is not known until it finishes.
+    platform = a_platform_as_the_rollback_left_it(operations=THE_PLATFORM_MID_SYNC)
+
+    Scenario() \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
+        .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
+        .then(nobody_can_say(A_SYNC_THAT_IS_NOT_THIS_ROLLBACK))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("read", EVERY_READ_STILL_ARGUS_S_MAKES)
 def test_a_rollback_whose_platform_could_not_be_read_is_nobody_s_to_say(read: str) -> None:
     # Not "changed since": a read that never came back found nothing.
@@ -3827,25 +3694,6 @@ def test_a_rollback_naming_a_deployment_by_no_number_is_nobody_s_to_say(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("named_by_no_number", EVERY_DEPLOYMENT_NAMED_BY_NO_NUMBER)
-def test_a_rollback_naming_a_deployment_by_no_number_stands_as_not_established(
-    named_by_no_number: dict[str, Any]
-) -> None:
-    # The check both callers share says it as it says an entry found running
-    # that the history no longer holds: what being back, or still Argus's,
-    # would be cannot be read.
-    a_descriptor = _a_descriptor(was_reconciling_itself=True).model_copy(
-        update=named_by_no_number
-    )
-    platform = a_platform_as_the_rollback_left_it()
-
-    Scenario() \
-        .given(a_descriptor) \
-        .when(lambda: what_became_of_the_rollback(a_descriptor, platform)) \
-        .then(_it_stands(RollbackStanding.NOT_ESTABLISHED))
-
-
-@pytest.mark.unit
 def test_a_rollback_with_no_account_to_look_for_is_nobody_s_to_say() -> None:
     # No history entry is ever made by nobody, so with no account of Argus's to
     # look for, its own rollback would read as somebody else's.
@@ -3883,54 +3731,6 @@ def test_asking_whether_a_rollback_is_still_argus_s_writes_nothing(
         .then(_no_write_was_asked(platform))
 
 
-def _it_stands(expected: RollbackStanding) -> Assertion[RollbackStanding | str]:
-    def assertion(standing: RollbackStanding | str) -> bool:
-        if standing is not expected:
-            raise AssertionError(f"Expected the rollback to stand [{expected}], got [{standing}].")
-
-        return True
-
-    return assertion
-
-
-def _it_was_found_somebody_s(*mentioning: str) -> Assertion[RollbackStanding | str]:
-    """Somebody's change since, said - naming each of `mentioning`."""
-    def assertion(standing: RollbackStanding | str) -> bool:
-        if not isinstance(standing, str):
-            raise AssertionError(
-                f"Expected the rollback found somebody's change since, got [{standing}]."
-            )
-
-        missing = [each for each in mentioning if each not in standing]
-
-        if missing:
-            raise AssertionError(
-                f"Expected what was found to name {list(mentioning)}, got [{standing}]."
-            )
-
-        return True
-
-    return assertion
-
-
-@pytest.mark.unit
-def test_argus_s_sync_to_another_revision_stands_as_mid_sync() -> None:
-    # A sync of Argus's own, to neither revision this rollback names: not this
-    # rollback under way, and not its put-back - nothing that can be asked
-    # beside.
-    platform = _a_platform_mid_way_through_argus_s_rollback(SyncOperations(
-        requested=RequestedSync(revision=AN_OLDER_REVISION, initiated_by=SOME_ARGUS_ACCOUNT,
-                                made_by_argus=True,
-                                applied=_applying(AN_OLDER_REVISION)),
-        last_run=None
-    ))
-
-    Scenario() \
-        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: what_became_of_the_rollback(a_descriptor, platform)) \
-        .then(_it_stands(RollbackStanding.MID_SYNC))
-
-
 @pytest.mark.unit
 def test_argus_s_sync_to_another_revision_is_nobody_s_to_say() -> None:
     # Argus's own account, syncing a revision this claim's rollback never
@@ -3946,7 +3746,7 @@ def test_argus_s_sync_to_another_revision_is_nobody_s_to_say() -> None:
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
-        .then(nobody_can_say())
+        .then(nobody_can_say(A_SYNC_THAT_IS_NOT_THIS_ROLLBACK))
 
 
 @pytest.mark.unit

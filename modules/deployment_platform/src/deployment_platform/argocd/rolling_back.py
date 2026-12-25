@@ -352,8 +352,7 @@ def whether_it_was_made(planned: Planned[DeploymentRollbackUndo],
     """Whether the rollback `planned` describes was made - the write's own
     compare on the plan, made, as the plan found it, or changed since, with the
     write left out, for a walk resumed after the worker that claimed it died.
-    Not `what_became_of_the_rollback`, which asks a different question of a
-    different moment.
+    Not `still_argus_s`, which asks a different question of a different moment.
 
     Made is answered with what the write would answer, dated as it dates it:
     by Argus's entry, else by the start of Argus's run of it, else `None` for a
@@ -1110,10 +1109,23 @@ def restore_deployment(descriptor: DeploymentRollbackUndo,
     )
 
 
-def what_became_of_the_rollback(descriptor: DeploymentRollbackUndo,
-                                platform: ArgoCdServer) -> RollbackStanding | str:
+@dataclass(frozen=True)
+class _WhatBecame:
+    """Where a rollback was `found` to stand, and the syncs and the history that
+    say so."""
+
+    found: RollbackStanding | str | _ArgusSAccountElsewhere
+    operations: SyncOperations
+    history: list[HistoryEntry]
+
+
+def _read_what_became_of(descriptor: DeploymentRollbackUndo,
+                         refs: _Refs,
+                         platform: ArgoCdServer) -> _WhatBecame:
     """Where the rollback `descriptor` records stands now, or - where it is
-    somebody's change since - what was found, said.
+    somebody's change since - what was found, said; with the syncs and the history
+    that say so. Raises `DeploymentPlatformError` where any read fails, so the
+    caller can write nothing on it.
 
     One check for its two callers - the put-back, before it writes anything,
     and a walk resumed after the worker that made the rollback died, before it
@@ -1136,11 +1148,14 @@ def what_became_of_the_rollback(descriptor: DeploymentRollbackUndo,
     itself still under way; Argus's applying anything else, and the platform's
     own, are nobody else's change and nothing a put-back can be asked beside. A
     sync somebody else asked for and that is still being run is their change.
-    Then the history, then the images: those the platform renders for the revision
-    the newest entry says it should be on, and the Deployment's own last of all.
-    A render takes the platform long enough for somebody's deployment to finish
-    under it, so the syncs and the history are read again once it is back, and
-    those are what the answer is made of.
+
+    Then the images, where the syncs and the history say it is for them to
+    settle: those the platform renders for the revision the newest entry says it
+    should be on, and the Deployment's own last of all. A render takes the
+    platform long enough for somebody's deployment to finish under it, so the
+    syncs and the history are read again once it is back, and those are what the
+    answer is made of. There are two revisions a render is ever asked for, the one
+    found running and the one returned to, so there are two at most.
 
     The newest entry is back where Argus found it where it applies what the
     entry found running applied. It is Argus's rollback only where it applies
@@ -1149,40 +1164,7 @@ def what_became_of_the_rollback(descriptor: DeploymentRollbackUndo,
     is somebody's change, said as what was found. One by Argus's account
     applying anything else is not this rollback, and is said so. Whose an entry
     or a sync is, the platform says (`made_by_argus`), and with no account of
-    Argus's configured nothing is Argus's. Raises `DeploymentPlatformError`
-    where any read fails, so the caller can write nothing on it. Either
-    deployment named by an id that names no entry is not established, and
-    nothing is read.
-    """
-    refs = _refs_of(descriptor)
-
-    if refs is None:
-        return RollbackStanding.NOT_ESTABLISHED
-
-    return _in_words_where_said(_read_what_became_of(descriptor, refs, platform).found)
-
-
-@dataclass(frozen=True)
-class _WhatBecame:
-    """Where a rollback was `found` to stand, and the syncs and the history that
-    say so."""
-
-    found: RollbackStanding | str | _ArgusSAccountElsewhere
-    operations: SyncOperations
-    history: list[HistoryEntry]
-
-
-def _read_what_became_of(descriptor: DeploymentRollbackUndo,
-                         refs: _Refs,
-                         platform: ArgoCdServer) -> _WhatBecame:
-    """Where the rollback stands by what the platform says now - the syncs first,
-    then the history straight after them, then the images where the two say it is
-    for the images to settle.
-
-    No render stands between the history the answer is made of and the answer:
-    each is followed by both reads again, and what they say then is what counts.
-    There are two revisions a render is ever asked for, the one found running and
-    the one returned to, so there are two at most."""
+    Argus's configured nothing is Argus's."""
     application = descriptor.application
     rendered: dict[str, dict[str, str]] = {}
 
@@ -1216,7 +1198,7 @@ def still_argus_s(descriptor: DeploymentRollbackUndo,
                   argus_account: str) -> ChangeFound:
     """Whether the rollback `descriptor` records is still as Argus left it, for
     a walk resumed after the worker that made it died - answered from
-    `what_became_of_the_rollback`, the put-back's own check.
+    `_read_what_became_of`, the put-back's own check.
 
     Still Argus's, or Argus's own rollback still under way - whose arrival the
     watch waits on - is Argus's to watch. Already back where Argus found it,
@@ -1323,7 +1305,7 @@ def _what_became_of(descriptor: DeploymentRollbackUndo,
                     history: list[HistoryEntry]
                     ) -> (RollbackStanding | str | _ArgusSAccountElsewhere
                           | _ForItsImagesToSettle):
-    """`what_became_of_the_rollback`, as far as the syncs `operations` and the
+    """`_read_what_became_of`, as far as the syncs `operations` and the
     `history` already read say it, which is all but the images - with a newest
     entry by Argus's account of another deployment kept apart from somebody's
     change, for `still_argus_s` to say nobody can answer it."""
