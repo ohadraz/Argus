@@ -23,7 +23,9 @@ from typing import Any
 import pytest
 from agent_runtime import (
     Ask,
+    ModelPolicy,
     Notice,
+    Reasoning,
     ToolCall,
     ToolDefinition,
     ToolResult,
@@ -43,6 +45,8 @@ from argus_testkit import (
 )
 from core.telemetry import (
     ARGUS_AGENT,
+    ARGUS_BRIEF_DIGEST,
+    ARGUS_EFFORT,
     ARGUS_REFUSAL_CATEGORY,
     ERROR_TYPE,
     GEN_AI_CLIENT_INFERENCE_USAGE_CACHE_READ_INPUT_TOKENS,
@@ -72,6 +76,8 @@ from agent_runtime_test.framework.observing import Observed, attributes_of, obse
 SOME_MODEL = "claude-opus-5"
 SOME_PROVIDER = "anthropic"
 SOME_ROOM = 16_000
+# The policy a traced client was built under, where the case is not about it.
+SOME_POLICY = ModelPolicy(model=SOME_MODEL, max_output_tokens=SOME_ROOM)
 
 DONT_CARE_TRANSCRIPT: Transcript = [Ask(text="dont care what was asked")]
 
@@ -105,6 +111,51 @@ def test_a_call_is_a_client_span_named_for_the_operation_and_the_model() -> None
                     GEN_AI_REQUEST_MAX_TOKENS: SOME_ROOM
                 })
             )
+        )
+
+
+@pytest.mark.unit
+def test_a_call_says_on_its_span_how_hard_it_was_asked_and_under_which_brief() -> None:
+    # On the span and on no measurement: every wording a brief ever has would
+    # start a series of its own on the metrics' backend.
+    some_policy = ModelPolicy(model=SOME_MODEL, effort=Reasoning.HIGHER,
+                              brief="some standing brief")
+
+    Scenario() \
+        .given(
+            observed := observing()
+        ) \
+        .when(
+            lambda: _a_traced_client(_a_client_that_answers(a_turn_that_said("dont care")),
+                                     observed, policy=some_policy)
+            .converse(DONT_CARE_TRANSCRIPT, [])
+        ) \
+        .then(
+            all_of(
+                _the_span_carries(observed, {
+                    ARGUS_EFFORT: some_policy.effort.value,
+                    ARGUS_BRIEF_DIGEST: some_policy.brief_digest
+                }),
+                _no_measurement_is_labelled(observed, ARGUS_EFFORT, ARGUS_BRIEF_DIGEST)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_call_with_no_brief_names_none_on_its_span() -> None:
+    a_policy_with_no_brief = ModelPolicy(model=SOME_MODEL)
+
+    Scenario() \
+        .given(
+            observed := observing()
+        ) \
+        .when(
+            lambda: _a_traced_client(_a_client_that_answers(a_turn_that_said("dont care")),
+                                     observed, policy=a_policy_with_no_brief)
+            .converse(DONT_CARE_TRANSCRIPT, [])
+        ) \
+        .then(
+            _the_span_does_not_carry(observed, ARGUS_BRIEF_DIGEST)
         )
 
 
@@ -549,12 +600,13 @@ def _a_clock_reading(*seconds: float) -> Any:
 
 def _a_traced_client(client: LLMClient,
                      observed: Observed,
-                     clock: Any = None) -> TracedLLMClient:
+                     clock: Any = None,
+                     policy: ModelPolicy = SOME_POLICY) -> TracedLLMClient:
     if clock is None:
-        return TracedLLMClient(client, SOME_MODEL, SOME_PROVIDER, room=SOME_ROOM,
+        return TracedLLMClient(client, policy, SOME_PROVIDER,
                                tracer=observed.tracer, meter=observed.meter)
 
-    return TracedLLMClient(client, SOME_MODEL, SOME_PROVIDER, room=SOME_ROOM,
+    return TracedLLMClient(client, policy, SOME_PROVIDER,
                            tracer=observed.tracer, meter=observed.meter, clock=clock)
 
 
@@ -598,6 +650,36 @@ def _the_span_carries(observed: Observed, expected: dict[str, Any]) -> Assertion
                 f"Expected the span to carry these, and {wrong} differed "
                 f"(expected, got) among {carried}."
             )
+
+        return True
+
+    return assertion
+
+
+def _the_span_does_not_carry(observed: Observed, attribute: str) -> Assertion[Any]:
+    def assertion(_result: Any) -> bool:
+        carried = dict(observed.only_span().attributes or {})
+
+        if attribute in carried:
+            raise AssertionError(
+                f"Expected no [{attribute}] on the span, got [{carried[attribute]}].")
+
+        return True
+
+    return assertion
+
+
+def _no_measurement_is_labelled(observed: Observed, *attributes: str) -> Assertion[Any]:
+    """That the call was measured, and no point of it carries any of these."""
+    def assertion(_result: Any) -> bool:
+        labels = [attributes_of(point)
+                  for metric in (GEN_AI_CLIENT_OPERATION_DURATION, GEN_AI_CLIENT_TOKEN_USAGE)
+                  for point in observed.points_of(metric)]
+
+        if not labels or any(attribute in labelled
+                             for attribute in attributes for labelled in labels):
+            raise AssertionError(
+                f"Expected the call measured with none of {attributes}, got {labels}.")
 
         return True
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
+from hashlib import sha256
 from typing import Final
 
 from pydantic import BaseModel
@@ -50,6 +51,11 @@ DEFAULT_EFFORT: Final = Reasoning.HIGH
 # fixes impossible rather than merely tight, and no retry can help because
 # the same request overflows the same ceiling every time.
 DEFAULT_MAX_OUTPUT_TOKENS: Final = 16_000
+
+# How much of a brief's digest is kept. Twelve hex characters, as the evals keep
+# of theirs: long enough that no two briefs Argus will ever have share one, and
+# short enough to compare by eye.
+_BRIEF_DIGEST_LENGTH: Final = 12
 
 
 class ModelPolicy(BaseModel):
@@ -111,3 +117,17 @@ class ModelPolicy(BaseModel):
     # What is kept from one incident to the next, its brief, is kept either way.
     # Off by default, because a loop resends all it has said on every turn.
     asked_once: bool = False
+
+    @property
+    def brief_digest(self) -> str | None:
+        """A short name for the brief's exact words, or `None` for an agent with
+        no brief.
+
+        What a call's receipt and span say of the brief, since both are kept per
+        call and the brief is the same one every time: two calls under one brief
+        name it alike, and a word edited in it names it differently.
+        """
+        if not self.brief:
+            return None
+
+        return sha256(self.brief.encode("utf-8")).hexdigest()[:_BRIEF_DIGEST_LENGTH]

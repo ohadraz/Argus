@@ -28,7 +28,8 @@ from agent_runtime import (
     Turn,
     build_llm_client,
 )
-from argus_testkit import Assertion, Scenario, the_answer_was
+from agent_runtime.recorded_client import BRIEF_DIGEST_KEY, EFFORT_KEY
+from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core.replay import Replay
 
 from agent_runtime_test.framework.llm import a_turn_that_said
@@ -92,8 +93,12 @@ def test_a_caller_that_asked_to_keep_a_receipt_is_handed_one_that_does() -> None
 def test_a_malformed_answer_is_asked_for_again_with_a_receipt_of_each_call() -> None:
     # Two calls were made and two were billed, so an incident's receipts that
     # held only the one that answered would not add up to what it cost.
+    #
+    # Each says how it was asked, too: the same way, since it is one request
+    # sent twice.
     a_malformed_answer = AnswerMalformed("dont care")
     dont_care_answer = a_turn_that_said("dont care what it said")
+    some_policy = ModelPolicy(model="claude-haiku-4-5", effort=Reasoning.LOW, brief=SOME_BRIEF)
 
     Scenario() \
         .given(
@@ -102,11 +107,12 @@ def test_a_malformed_answer_is_asked_for_again_with_a_receipt_of_each_call() -> 
         ) \
         .when(
             lambda: _asked(build_llm_client(_a_provider(a_malformed_answer, dont_care_answer),
-                                            an_incident_keeping_its_receipts, DONT_CARE_POLICY))
+                                            an_incident_keeping_its_receipts, some_policy))
         ) \
-        .then(
-            _the_receipts_kept_were(recorded, calls=2, model=DONT_CARE_MODEL)
-        )
+        .then(all_of(
+            _the_receipts_kept_were(recorded, calls=2, model=some_policy.model),
+            _each_receipt_says_it_was_asked_under(recorded, some_policy)
+        ))
 
 
 @pytest.mark.unit
@@ -188,6 +194,23 @@ def _the_provider_was_asked_under(provider: _AProvider,
                 f"Expected the provider asked for one client under [{policy}], got "
                 f"{provider.asked_under}."
             )
+
+        return True
+
+    return assertion
+
+
+def _each_receipt_says_it_was_asked_under(recorded: KeptEntries,
+                                          policy: ModelPolicy) -> Assertion[object]:
+    def assertion(_: object) -> bool:
+        expected = (policy.effort.value, policy.brief_digest)
+        said = [(entry.request.get(EFFORT_KEY), entry.request.get(BRIEF_DIGEST_KEY))
+                for entry in recorded.taken]
+
+        if any(one != expected for one in said):
+            raise AssertionError(
+                f"Expected every receipt to say {expected}, the effort and the brief's "
+                f"digest, got {said}.")
 
         return True
 

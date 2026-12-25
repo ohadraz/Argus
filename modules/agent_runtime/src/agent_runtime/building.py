@@ -35,13 +35,12 @@ def build_llm_client(provider: ModelProvider,
     answered.
 
     The wrapping happens here rather than at the call site because this is the
-    one place that holds the policy and the client at once. `RecordedLLMClient`
-    needs to be told which model it is recording and how much room that
-    model's answers get, and neither is askable through the `LLMClient` it
-    wraps - a Protocol with a policy on it would be a Protocol every caller
-    could read one off. Both come off the policy this client was built with,
-    so the receipt says what the call was given rather than what a decorator
-    assumed.
+    one place that holds the policy and the client at once. A receipt and a span
+    say which model was asked, how hard it was asked to think, under which brief
+    and with how much room, and none of it is askable through the `LLMClient`
+    they wrap - a Protocol with a policy on it would be a Protocol every caller
+    could read one off. So both are handed the policy this client was built
+    with, and say what the call was given rather than what a decorator assumed.
 
     Without a `Replay` the client is not wrapped in a recorder rather than
     wrapped around one that discards: an agent that is not recording should not
@@ -63,16 +62,9 @@ def build_llm_client(provider: ModelProvider,
     required: `None` for a caller keeping no receipt says so, and a policy names
     the model, which nobody gets without choosing.
     """
-    answering = TracedLLMClient(
-        provider.client(policy),
-        model=policy.model,
-        provider=provider.name,
-        room=policy.max_output_tokens
-    )
+    answering = TracedLLMClient(provider.client(policy), policy, provider=provider.name)
 
     if replay is None:
         return RetriedLLMClient(answering)
 
-    return RetriedLLMClient(RecordedLLMClient(
-        answering, replay, target=policy.model, room=policy.max_output_tokens
-    ))
+    return RetriedLLMClient(RecordedLLMClient(answering, replay, policy))

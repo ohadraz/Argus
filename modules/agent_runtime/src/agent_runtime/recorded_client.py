@@ -25,7 +25,7 @@ from typing import Any, Final
 from core.replay import ADDED_KEY, CONTINUES_KEY, TRANSCRIPT_KEY, CallType, Replay
 
 from agent_runtime.client import LLMClient, ModelDidNotAnswer, ModelRefused
-from agent_runtime.model_policy import DEFAULT_MAX_OUTPUT_TOKENS
+from agent_runtime.model_policy import ModelPolicy
 from agent_runtime.tool_definition import ToolDefinition
 from agent_runtime.transcript import Transcript
 from agent_runtime.turn import Turn
@@ -43,32 +43,28 @@ _WHAT_IT_COST = {
 # What a refusal's receipt says why it was declined under.
 CATEGORY_KEY: Final = "category"
 
+# Where a request says how hard the model was asked to think, on Argus's own
+# scale, and which brief it was asked under (`ModelPolicy.brief_digest`). Every
+# receipt holds both, a call with no brief a null; one holding neither was
+# written before they were kept.
+EFFORT_KEY: Final = "effort"
+BRIEF_DIGEST_KEY: Final = "brief_digest"
+
 
 class RecordedLLMClient:
     """Wraps an `LLMClient`, writing down what passed through it.
 
-    `target` is supplied rather than asked of the client, because the Protocol
-    has no model to ask for - and it should not grow one. What Argus is
-    configured to call is deployment knowledge, held where the client is built.
-
-    `room` is the same fact about the same policy, and arrives the same way for
-    the same reason: how much the wrapped client allows an answer is not
-    askable through the interface, and a receipt is worth keeping only if it
-    says what the call was actually given. It defaults to `ModelPolicy`'s own
-    default room, which is what a client built under a policy naming none is
-    given - the one declaration of that figure, referenced rather than
-    repeated.
+    `policy` is the one the wrapped client was built under. Supplied rather than
+    asked of the client, because the Protocol has no model to ask for, no room,
+    no effort and no brief - and it should not grow them. A receipt is worth
+    keeping only if it says what the call was actually given, and that is
+    deployment knowledge, held where the client is built.
     """
 
-    def __init__(self,
-                 client: LLMClient,
-                 replay: Replay,
-                 target: str,
-                 room: int = DEFAULT_MAX_OUTPUT_TOKENS) -> None:
+    def __init__(self, client: LLMClient, replay: Replay, policy: ModelPolicy) -> None:
         self._client = client
         self._replay = replay
-        self._target = target
-        self._room = room
+        self._policy = policy
         # The last request recorded - its entry's id and its conversation as
         # recorded - which a call continuing it names instead of repeating.
         self._last: tuple[str, list[Any]] | None = None
@@ -86,6 +82,11 @@ class RecordedLLMClient:
         without the conversation that produced it is an answer to a question
         nobody kept, and without the tools it is an answer whose options are
         unknown.
+
+        The effort is recorded beside them, and the brief as its digest: two
+        calls under different briefs are two different questions, and with
+        neither said they read as one asked twice. The digest rather than the
+        words, which are code and the same on every call an agent makes.
 
         `max_tokens` is handed on exactly as it arrived, `None` included. A
         default of this decorator's own would not be a convenience but the last
@@ -116,7 +117,10 @@ class RecordedLLMClient:
         asked = {
             **self._the_conversation_as_recorded(conversation),
             "tools": [tool.model_dump(mode="json") for tool in tools],
-            "max_tokens": max_tokens if max_tokens is not None else self._room
+            "max_tokens": (max_tokens if max_tokens is not None
+                           else self._policy.max_output_tokens),
+            EFFORT_KEY: self._policy.effort.value,
+            BRIEF_DIGEST_KEY: self._policy.brief_digest
         }
 
         try:
@@ -148,7 +152,7 @@ class RecordedLLMClient:
         recorder did not take it."""
         written = self._replay.record(
             call_type=CallType.LLM,
-            target=self._target,
+            target=self._policy.model,
             request=request,
             response=response
         )

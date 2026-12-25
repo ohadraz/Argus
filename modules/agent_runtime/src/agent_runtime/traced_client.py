@@ -27,6 +27,8 @@ from typing import Any
 
 from core.telemetry import (
     ARGUS_AGENT,
+    ARGUS_BRIEF_DIGEST,
+    ARGUS_EFFORT,
     ARGUS_REFUSAL_CATEGORY,
     ERROR_TYPE,
     FINISH_REASON_CONTENT_FILTER,
@@ -86,7 +88,7 @@ from agent_runtime.client import (
     ModelDidNotAnswer,
     ModelRefused,
 )
-from agent_runtime.model_policy import DEFAULT_MAX_OUTPUT_TOKENS
+from agent_runtime.model_policy import ModelPolicy
 from agent_runtime.tool_definition import ToolDefinition
 from agent_runtime.transcript import Ask, Exchange, Notice, ToolResults, Transcript
 from agent_runtime.turn import Turn
@@ -105,11 +107,12 @@ class TracedLLMClient:
     long it took, what it was billed, and what the provider's cache served and
     was written.
 
-    `model`, `provider` and `room` are supplied rather than asked of the
-    client, as `RecordedLLMClient`'s are: the Protocol has none of them to ask
-    for, and should not grow them. Which agent a call belongs to is not
-    supplied at all - it is read off the baggage the agent's span set, since a
-    client is built once and handed around, and was never told whose it is.
+    `policy`, the one the client was built under, and `provider` are supplied
+    rather than asked of the client, as `RecordedLLMClient`'s is: the Protocol
+    has neither to ask for, and should not grow them. Which agent a call belongs
+    to is not supplied at all - it is read off the baggage the agent's span set,
+    since a client is built once and handed around, and was never told whose it
+    is.
 
     `tracer` and `meter` default to the process's own, which is what makes the
     decorator free to wrap unconditionally: until `telemetry` installs an
@@ -119,16 +122,14 @@ class TracedLLMClient:
 
     def __init__(self,
                  client: LLMClient,
-                 model: str,
+                 policy: ModelPolicy,
                  provider: str,
-                 room: int = DEFAULT_MAX_OUTPUT_TOKENS,
                  tracer: Tracer | None = None,
                  meter: Meter | None = None,
                  clock: Clock = time.monotonic) -> None:
         self._client = client
-        self._model = model
+        self._policy = policy
         self._provider = provider
-        self._room = room
         self._tracer = tracer if tracer is not None else trace.get_tracer(_SCOPE)
         measured_by = meter if meter is not None else metrics.get_meter(_SCOPE)
         self._duration = measured_by.create_histogram(
@@ -160,16 +161,19 @@ class TracedLLMClient:
         `max_tokens` is handed on exactly as it arrived, `None` included - the
         same reasoning as the recorder's: a figure invented here would be a
         policy nobody above could overrule. The span records the room the call
-        actually got. `within` is handed on as it arrived, too.
+        actually got, and how the policy asked. `within` is handed on as it
+        arrived, too.
         """
         measured = self._what_every_measurement_carries()
+        room = max_tokens if max_tokens is not None else self._policy.max_output_tokens
 
         with self._tracer.start_as_current_span(
-            f"{GEN_AI_CHAT_OPERATION} {self._model}",
+            f"{GEN_AI_CHAT_OPERATION} {self._policy.model}",
             kind=SpanKind.CLIENT,
             attributes={
                 **measured,
-                GEN_AI_REQUEST_MAX_TOKENS: max_tokens if max_tokens is not None else self._room,
+                **self._how_it_was_asked(),
+                GEN_AI_REQUEST_MAX_TOKENS: room,
                 GEN_AI_INPUT_MESSAGES: json.dumps(_messages_of(transcript))
             },
             # Said here rather than left to the SDK, so that the status says
@@ -211,6 +215,20 @@ class TracedLLMClient:
 
             return turn
 
+    def _how_it_was_asked(self) -> dict[str, AttributeValue]:
+        """The effort, and the brief's digest where there is a brief.
+
+        On the span alone. A digest is a new value for every wording a brief
+        ever has, and as a metric's label each would start a series of its own.
+        """
+        asked: dict[str, AttributeValue] = {ARGUS_EFFORT: self._policy.effort.value}
+        digest = self._policy.brief_digest
+
+        if digest is not None:
+            asked[ARGUS_BRIEF_DIGEST] = digest
+
+        return asked
+
     def _what_every_measurement_carries(self) -> dict[str, AttributeValue]:
         """The attributes a call's span and both its metric points share.
 
@@ -221,7 +239,7 @@ class TracedLLMClient:
         attributes: dict[str, AttributeValue] = {
             GEN_AI_OPERATION_NAME: GEN_AI_CHAT_OPERATION,
             GEN_AI_PROVIDER_NAME: self._provider,
-            GEN_AI_REQUEST_MODEL: self._model
+            GEN_AI_REQUEST_MODEL: self._policy.model
         }
         agent = baggage.get_baggage(ARGUS_AGENT)
 

@@ -21,9 +21,23 @@ from __future__ import annotations
 from typing import Any, Final
 
 import pytest
-from agent_runtime import Ask, ToolDefinition, ToolResult, ToolResults, Transcript, Turn
+from agent_runtime import (
+    Ask,
+    ModelPolicy,
+    Reasoning,
+    ToolDefinition,
+    ToolResult,
+    ToolResults,
+    Transcript,
+    Turn,
+)
 from agent_runtime.client import AnswerTruncated, LLMClient, ModelRefused
-from agent_runtime.recorded_client import CATEGORY_KEY, RecordedLLMClient
+from agent_runtime.recorded_client import (
+    BRIEF_DIGEST_KEY,
+    CATEGORY_KEY,
+    EFFORT_KEY,
+    RecordedLLMClient,
+)
 from argus_testkit import (
     Assertion,
     Scenario,
@@ -43,6 +57,8 @@ from agent_runtime_test.framework.replay import (
 
 SOME_INCIDENT_ID = "3cd00c42-6c21-4209-9d22-8f2f89455386"
 SOME_MODEL = "claude-opus-5"
+# The policy a recorded client was built under, where the case is not about it.
+SOME_POLICY = ModelPolicy(model=SOME_MODEL)
 
 DONT_CARE_TRANSCRIPT: Transcript = [Ask(text="dont care what was asked")]
 SOME_CALL_ID = "toolu_01"
@@ -247,6 +263,53 @@ def test_a_call_that_produced_no_turn_still_records_what_it_cost() -> None:
 
 
 @pytest.mark.unit
+def test_every_call_is_recorded_with_its_effort_and_the_brief_it_was_asked_under() -> None:
+    # The same conversation under another brief is another question, and one
+    # asked at another effort may well be answered differently. Every call and
+    # not the opening alone: a later one is recorded as what it added, and what
+    # it was asked under is not to be looked for in another row.
+    some_policy = ModelPolicy(model=SOME_MODEL, effort=Reasoning.HIGHER,
+                              brief="some standing brief")
+    a_turn = a_turn_that_said("checking the logs first")
+
+    Scenario() \
+        .given(
+            recorded := a_recorder_that_keeps_what_it_is_given(),
+            client := _a_recorded_client(_a_client_that_answers(a_turn), recorded,
+                                         policy=some_policy),
+            calling(lambda: client.converse(DONT_CARE_TRANSCRIPT, [_a_tool()]))
+        ) \
+        .when(
+            lambda: client.converse([*DONT_CARE_TRANSCRIPT, a_turn], [_a_tool()])
+        ) \
+        .then(
+            _each_entry_was_asked(recorded, calls=2, effort=some_policy.effort,
+                                  brief_digest=some_policy.brief_digest)
+        )
+
+
+@pytest.mark.unit
+def test_a_call_with_no_brief_is_recorded_as_having_none() -> None:
+    # Said rather than left out: a receipt without the key was written before
+    # it was kept, and that is not the same as an agent told nothing.
+    a_policy_with_no_brief = ModelPolicy(model=SOME_MODEL)
+
+    Scenario() \
+        .given(
+            recorded := a_recorder_that_keeps_what_it_is_given()
+        ) \
+        .when(
+            lambda: (_a_recorded_client(_a_client_that_answers(a_turn_that_said("dont care")),
+                                        recorded, policy=a_policy_with_no_brief)
+                     .converse(DONT_CARE_TRANSCRIPT, [_a_tool()]))
+        ) \
+        .then(
+            _each_entry_was_asked(recorded, calls=1, effort=a_policy_with_no_brief.effort,
+                                  brief_digest=None)
+        )
+
+
+@pytest.mark.unit
 def test_a_call_continuing_the_last_records_only_what_it_added() -> None:
     # Every call resends the whole conversation, so recording each whole stores
     # its opening once per turn - quadratic, and worst for whole files. A call
@@ -291,7 +354,7 @@ def test_a_call_after_a_refused_write_is_recorded_whole() -> None:
         .given(
             client := RecordedLLMClient(_a_client_that_answers(a_turn),
                                         Replay(SOME_INCIDENT_ID, recorded.take),
-                                        target=SOME_MODEL),
+                                        SOME_POLICY),
             calling(lambda: client.converse(DONT_CARE_TRANSCRIPT, [_a_tool()]))
         ) \
         .when(
@@ -450,8 +513,10 @@ def _a_client_that_remembers_its_room() -> _AClientThatRemembersItsRoom:
     return _AClientThatRemembersItsRoom()
 
 
-def _a_recorded_client(client: LLMClient, recorded: KeptEntries) -> RecordedLLMClient:
-    return RecordedLLMClient(client, Replay(SOME_INCIDENT_ID, recorded.take), target=SOME_MODEL)
+def _a_recorded_client(client: LLMClient,
+                       recorded: KeptEntries,
+                       policy: ModelPolicy = SOME_POLICY) -> RecordedLLMClient:
+    return RecordedLLMClient(client, Replay(SOME_INCIDENT_ID, recorded.take), policy)
 
 
 def _a_tool() -> ToolDefinition:
@@ -511,6 +576,26 @@ def _no_room_was_asked_for(client: _AClientThatRemembersItsRoom) -> Assertion[An
                 f"Expected the wrapped client to be left to its own policy for room, "
                 f"and it was asked for [{client.room}]."
             )
+
+        return True
+
+    return assertion
+
+
+def _each_entry_was_asked(recorded: KeptEntries,
+                          *,
+                          calls: int,
+                          effort: Reasoning,
+                          brief_digest: str | None) -> Assertion[Any]:
+    """An entry a call, each saying this effort and this brief - and saying that
+    there was no brief, where there was none."""
+    def assertion(_result: Any) -> bool:
+        expected = {EFFORT_KEY: effort.value, BRIEF_DIGEST_KEY: brief_digest}
+        got = [{key: entry.request[key] for key in expected if key in entry.request}
+               for entry in recorded.taken]
+
+        if got != [expected] * calls:
+            raise AssertionError(f"Expected {calls} entries each asked with {expected}, got {got}.")
 
         return True
 

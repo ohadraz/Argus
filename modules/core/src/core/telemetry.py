@@ -138,6 +138,14 @@ ERROR_TYPE: Final = "error.type"
 ARGUS_AGENT: Final = "argus.agent"
 ARGUS_INCIDENT_ID: Final = "argus.incident.id"
 
+# How a model call was asked: how hard the model was asked to think, on Argus's
+# own scale, and a short digest of the brief it was asked under. The convention's
+# `gen_ai.request.reasoning.level` is the exact word the provider was sent, which
+# only the provider's adapter knows; and it has a place for a brief's words and
+# none for a name of them.
+ARGUS_EFFORT: Final = "argus.effort"
+ARGUS_BRIEF_DIGEST: Final = "argus.brief.digest"
+
 # Why the provider says it declined a call, in its own word. The conventions'
 # finish reason says that it declined and has no place for why.
 ARGUS_REFUSAL_CATEGORY: Final = "argus.refusal.category"

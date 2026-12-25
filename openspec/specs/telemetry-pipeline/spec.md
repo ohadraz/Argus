@@ -103,6 +103,8 @@ Each model call SHALL produce a span named `chat <model>`, of kind CLIENT, carry
 - `gen_ai.response.finish_reasons`;
 - the full input and output messages, as `gen_ai.input.messages` and `gen_ai.output.messages`.
 
+It SHALL also carry the effort the call was asked with, on Argus's own scale, as `argus.effort`, and - where the agent has a brief - a short digest of the brief's words as `argus.brief.digest`.
+
 A call that failed SHALL set the span's status to error and carry `error.type`, plus whatever token counts the failure reported.
 
 #### Scenario: A completed call
@@ -157,6 +159,18 @@ Records logged through stdlib `logging` SHALL be exported as OTel log records, w
 #### Scenario: A log line inside a walk
 - **WHEN** code running inside a walk logs at INFO
 - **THEN** the log record in `logs.jsonl` carries the walk's trace id and `argus.incident.id`
+
+### Requirement: A recorded model call says how it was asked
+A model call's `replay_log` request SHALL carry the effort it was asked with and a short digest of the brief it was asked under, null for an agent with no brief, beside the conversation, the tools and the room. The digest SHALL be the one its span carries. A row written before these were kept SHALL still be read.
+
+#### Scenario: Two calls under different briefs
+- **GIVEN** two calls that differ in the brief alone
+- **WHEN** both are recorded
+- **THEN** their requests carry different digests
+
+#### Scenario: A request sent again
+- **WHEN** a call is sent a second time because its answer did not fit its schema
+- **THEN** each of the two rows carries the effort and the digest
 
 ### Requirement: The replay log does not record latency
 A `replay_log` row and a `ReplayEntry` SHALL NOT carry a duration. The time a call took is telemetry, and is carried by that call's span.
