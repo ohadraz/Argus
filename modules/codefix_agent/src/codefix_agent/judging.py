@@ -28,15 +28,17 @@ left out: only results whose call is a read are kept.
 
 And the request departs from the measured one twice: the record and the
 explanation go as two user messages, where the prototype sent one message of
-two blocks; and the adapter marks the brief and the request to be cached, so
-each judgement writes its whole request to the cache at $5 a million tokens
-rather than paying $4 for it uncached, and never reads it back - as the
-postmortem's judge does. A submission judged costs the judge's own tokens at
-that rate: 8K-101K in, 2K-6K out, $0.09-0.60 a submission ($1.33 for the nine
-measured, at the measured $4 rate). A send-back costs about $0.10 more: the
-resubmission's output (feature-flag-toggle: 3,861 tokens, $0.077), that turn
-written to the cache by the request after it (3,602 tokens, $0.018 - as
-silent-data-corruption's was: 7,454 out, 7,323 written next), and a cache read.
+two blocks; and the adapter marks the brief to be cached, so its 1.7K tokens
+are written to the cache at $5 a million, or read back at $0.20 where another
+submission was judged minutes before. The rest is paid for at the $4 it costs
+uncached: the judge is asked once a walk (`asked_once`), and a request kept for
+a next one that never comes is a quarter more for nothing - $0.93 of the $6.87
+that the 28 judgements recorded by 2026-12-25 cost. A submission judged costs
+the judge's own tokens: 9K-101K in, 2K-6K out, $0.10-0.50 a submission ($1.33
+for the nine measured). A send-back costs about $0.10 more: the resubmission's
+output (feature-flag-toggle: 3,861 tokens, $0.077), that turn written to the
+cache by the request after it (3,602 tokens, $0.018 - as silent-data-corruption's
+was: 7,454 out, 7,323 written next), and a cache read.
 The tool list does not change, so the rest of the cache stands.
 """
 
@@ -198,10 +200,10 @@ class ExplanationJudgeFor(Protocol):
 
 def explanation_judge_policy(model: str, effort: Reasoning) -> ModelPolicy:
     """The judge's model at the deployment's choice of model and effort, under
-    its standing brief, for one tool call per turn - with no output bound of
-    its own, as measured."""
+    its standing brief, for one tool call per turn, in a conversation of one
+    request - with no output bound of its own, as measured."""
     return ModelPolicy(model=model, effort=effort, brief=EXPLANATION_JUDGE_BRIEF,
-                       one_tool_call_per_turn=True)
+                       one_tool_call_per_turn=True, asked_once=True)
 
 
 def the_record(opening: str,

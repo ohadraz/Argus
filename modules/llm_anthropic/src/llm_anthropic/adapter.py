@@ -178,6 +178,7 @@ MESSAGES_PATH: Final = "/v1/messages"
 
 # The request's fields this module writes by key rather than by keyword.
 SYSTEM_KEY: Final = "system"
+CACHE_CONTROL_KEY: Final = "cache_control"
 TOOL_CHOICE_KEY: Final = "tool_choice"
 
 # And the rest of a request's and an answer's words that a file reading or
@@ -843,6 +844,10 @@ class AnthropicLLMClient:
         closes includes the whole tool list, which is the larger half of the
         saving for an agent carrying many tools.
 
+        An agent asked once sends the second alone. The first is a write at a
+        quarter over the input rate for a next turn to read back, and it has
+        no next turn.
+
         The `system` key is absent rather than empty when an agent has nothing
         standing to say. An empty block would still be a breakpoint, and a
         breakpoint on nothing is a write premium charged every incident against
@@ -874,6 +879,11 @@ class AnthropicLLMClient:
             sent[THINKING_KEY] = {**SUMMARISED_THINKING,
                                   BLOCK_BINDING_KEY: {PREFIX_MISMATCH_BEHAVIOR_KEY: DROP_BLOCK}}
             sent[EXTRA_HEADERS_KEY] = {BETA_HEADER: THINKING_BINDING_BETA}
+
+        # Taken off rather than never put on, so every other agent's request is
+        # built as it was.
+        if self._policy.asked_once:
+            del asked[CACHE_CONTROL_KEY]
 
         # Absent rather than set to the API's default for every other agent:
         # the same meaning, but a different request, and every cached prefix

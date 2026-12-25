@@ -578,7 +578,9 @@ def test_an_explanation_sent_back_asks_each_claim_corrected_or_cut_and_the_rest_
 
 
 @pytest.mark.unit
-def test_the_judge_works_under_its_own_brief_one_call_a_turn() -> None:
+def test_the_judge_works_under_its_own_brief_one_call_a_turn_and_is_asked_once() -> None:
+    # Asked once a walk, so its request is never kept for a next one: 28 recorded
+    # judgements paid a quarter more to keep theirs, and none was read back.
     Scenario() \
         .when(
             lambda: explanation_judge_policy(SOME_MODEL, SOME_EFFORT)
@@ -586,7 +588,8 @@ def test_the_judge_works_under_its_own_brief_one_call_a_turn() -> None:
         .then(
             the_answer_was(ModelPolicy(model=SOME_MODEL, effort=SOME_EFFORT,
                                        brief=EXPLANATION_JUDGE_BRIEF,
-                                       one_tool_call_per_turn=True))
+                                       one_tool_call_per_turn=True,
+                                       asked_once=True))
         )
 
 

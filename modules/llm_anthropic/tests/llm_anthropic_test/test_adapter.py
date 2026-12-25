@@ -1071,6 +1071,34 @@ def test_a_turn_asks_for_what_it_sent_to_be_cached() -> None:
         )
 
 
+@pytest.mark.unit
+def test_an_agent_asked_once_asks_for_its_brief_alone_to_be_cached() -> None:
+    # Nothing is asked after it that could read the request back, and a cache
+    # write costs a quarter more than sending the same tokens. Its brief is
+    # another matter: the next incident's request opens with the same one.
+    an_api = an_api_that_answers()
+    an_agent_asked_once = AnthropicLLMClient(
+        settings_that_reach_no_api(),
+        policy=ModelPolicy(model=MODEL, brief=SOME_BRIEF, asked_once=True),
+        client=an_api
+    )
+    dont_care_transcript = [Ask(text=DONT_CARE_ASKED)]
+
+    Scenario() \
+        .given(
+            a_tool := a_tool_on_offer()
+        ) \
+        .when(
+            lambda: an_agent_asked_once.converse(dont_care_transcript, [a_tool])
+        ) \
+        .then(
+            all_of(
+                _the_request_did_not_ask_to_cache(an_api),
+                _the_system_prompt_asked_to_be_cached(an_api)
+            )
+        )
+
+
 def _the_request_asked_to_cache(api: Mock) -> Assertion[Turn]:
     """That the turn just taken offered its prefix to the cache.
 
@@ -1085,6 +1113,23 @@ def _the_request_asked_to_cache(api: Mock) -> Assertion[Turn]:
         if asked_for != EPHEMERAL_CACHE:
             raise AssertionError(
                 f"Expected the turn to ask for [{EPHEMERAL_CACHE}], got [{asked_for}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_request_did_not_ask_to_cache(api: Mock) -> Assertion[Turn]:
+    """That the turn carried no breakpoint of its own - the field absent, not
+    empty."""
+    def assertion(_: Turn) -> bool:
+        asked = api.messages.create.call_args.kwargs
+
+        if CACHE_CONTROL_KEY in asked:
+            raise AssertionError(
+                f"Expected the turn to ask for no cache write of its own, and it asked "
+                f"for [{asked[CACHE_CONTROL_KEY]}]."
             )
 
         return True

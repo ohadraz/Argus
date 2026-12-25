@@ -104,3 +104,10 @@ class ModelPolicy(BaseModel):
     # of a whole turn. Off by default, because the agents that read evidence
     # ask for several things at once on purpose.
     one_tool_call_per_turn: bool = False
+    # Whether a conversation of this agent's is one request, with nothing asked
+    # after it. A provider keeps a request for the next one to build on, and may
+    # charge for keeping it: an agent that sends no next one pays for what nothing
+    # reads.
+    # What is kept from one incident to the next, its brief, is kept either way.
+    # Off by default, because a loop resends all it has said on every turn.
+    asked_once: bool = False
