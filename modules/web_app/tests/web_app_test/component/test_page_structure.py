@@ -8,6 +8,7 @@ have a line for its status. What the script writes there needs a browser to see.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Final
 
 import pytest
@@ -18,6 +19,10 @@ from incident_record.repository import incidents
 from postgres import connect_from_env
 
 from web_app_test.framework.assertions import no_redraw_takes_away
+from web_app_test.framework.incidents import (
+    an_incident_waiting_for_a_worker,
+    an_incident_with_every_table,
+)
 from web_app_test.framework.reading import as_a_browser_builds, page_at, words_of
 
 SOME_ALERT_NAME: Final = "SomeAlert"
@@ -28,6 +33,8 @@ THE_HISTORY: Final = "/history"
 AN_INCIDENTS_PAGE: Final = "/incidents/{}"
 A_POSTMORTEM: Final = "/incidents/{}/postmortem"
 
+THE_TAB: Final = ".//title"
+THE_INCIDENTS_NAME: Final = ".//h1/a"
 THE_STATUS_LINE: Final = "p[@id='announcement'][@role='status']"
 THE_LINK_HOME: Final = ".//a[@class='home']"
 THE_LOGO: Final = f"{THE_LINK_HOME}/img"
@@ -55,6 +62,25 @@ def test_a_page_has_one_main_region_under_a_heading_of_its_own(address: str, nam
             _its_one_heading_says(named),
             _a_link_leads_past_the_navigation
         ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("staged", [an_incident_waiting_for_a_worker, an_incident_with_every_table],
+                         ids=["not-written-yet", "written"])
+def test_a_postmortem_s_tab_says_which_incident_it_is_of(staged: Callable[[], str]) -> None:
+    # Two of them open side by side, to be compared, are two tabs.
+    incident_id = staged()
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at(A_POSTMORTEM.format(incident_id))
+        ) \
+        .then(
+            _its_tab_names_the_incident_as_its_heading_does
+        )
 
 
 @pytest.mark.component
@@ -173,6 +199,19 @@ def _a_running_incident() -> str:
 def _no_incidents_at_all() -> None:
     with connect_from_env() as conn, conn.cursor() as cursor:
         cursor.execute("TRUNCATE incident CASCADE")
+
+
+def _its_tab_names_the_incident_as_its_heading_does(page: str) -> bool:
+    document = as_a_browser_builds(page)
+    [tab], [named] = document.findall(THE_TAB), document.findall(THE_INCIDENTS_NAME)
+
+    if words_of(tab) != f"Argus - {words_of(named)}":
+        raise AssertionError(
+            f"Expected the tab to name [{words_of(named)}], as the heading does, "
+            f"got [{words_of(tab)}]."
+        )
+
+    return True
 
 
 def _its_one_heading_says(named: str) -> Assertion[str]:

@@ -17,9 +17,11 @@ from fastapi.testclient import TestClient
 
 from web_app_test.framework.application import app
 from web_app_test.framework.assertions import the_response_was
+from web_app_test.framework.incidents import an_incident_with_every_table
 from web_app_test.framework.reading import as_a_browser_builds, page_at, words_of
 
 THE_HISTORY: Final = "/history"
+A_POSTMORTEM: Final = "/incidents/{}/postmortem"
 
 THE_STYLESHEET: Final = "/assets/page.css"
 THE_SCRIPT: Final = "/assets/page.js"
@@ -31,13 +33,18 @@ ASK_BEFORE_USING_A_KEPT_COPY: Final = "no-cache"
 
 
 @pytest.mark.component
-def test_a_page_names_its_stylesheet_before_its_scripts_and_carries_neither() -> None:
+@pytest.mark.parametrize("address", [THE_HISTORY, A_POSTMORTEM], ids=["history", "postmortem"])
+def test_a_page_names_its_stylesheet_before_its_scripts_and_carries_neither(address: str) -> None:
     # A script waits only for a stylesheet above it, and the page's script
     # scrolls tables that do not scroll until they have their style.
+    incident_id = an_incident_with_every_table()
+
     Scenario() \
-        .given() \
+        .given(
+            incident_id
+        ) \
         .when(
-            lambda: page_at(THE_HISTORY)
+            lambda: page_at(address.format(incident_id))
         ) \
         .then(
             all_of(

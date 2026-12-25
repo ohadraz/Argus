@@ -28,6 +28,7 @@ from postmortem_contract import (
     PostmortemDocument,
     ResolutionStep,
     TimelineEntry,
+    TimelineMarker,
 )
 
 DONT_CARE_ALERT: Final = Alert(service="dont-care-service", alert_name="DontCareAlert")
@@ -65,9 +66,12 @@ def a_worker_takes_the_run() -> Run:
     return taken
 
 
-def an_incident_with_every_table() -> str:
+def an_incident_with_every_table(*,
+                                 alerted_at: datetime = SOME_MINUTE,
+                                 broken: tuple[datetime, datetime] | None = None) -> str:
     """An incident that read one of everything, and a postmortem with a row in
-    every table it can have."""
+    every table it can have. Its head is dated by when the service was `broken`,
+    from and to, and by when it was alerted of where nobody knows that."""
     opens, closes = (to_iso(SOME_MINUTE - SOME_REACH), to_iso(SOME_MINUTE + SOME_REACH))
 
     with connect_from_env() as conn:
@@ -85,7 +89,8 @@ def an_incident_with_every_table() -> str:
                                                      occurred_at=to_iso(SOME_MINUTE))])
         ):
             events.record(conn, read)
-        postmortems.record(conn, incident_id, _a_postmortem_with_every_table(), at=utc_now())
+        postmortems.record(conn, incident_id, _a_postmortem_with_every_table(alerted_at, broken),
+                           at=utc_now())
 
     return incident_id
 
@@ -97,7 +102,9 @@ def _a_bucket(minute: datetime, process_started_at: float) -> MetricBucket:
                         cpu_limit_cores=3.0)
 
 
-def _a_postmortem_with_every_table() -> PostmortemDocument:
+def _a_postmortem_with_every_table(alerted_at: datetime,
+                                   broken: tuple[datetime, datetime] | None
+                                   ) -> PostmortemDocument:
     said, candidate, step, line, changed, logged, deployed, read, ran, used, measured = (
         THE_LABELS_IT_CITES_BY)
 
@@ -110,14 +117,16 @@ def _a_postmortem_with_every_table() -> PostmortemDocument:
         responders=None,
         tokens_spent=None,
         assumptions=[],
-        detection=Detection(alerted_at=SOME_MINUTE, rule=None, onset_at=None, gap=None,
+        detection=Detection(alerted_at=alerted_at, rule=None, onset_at=None, gap=None,
                             said=_evidence(said)),
         hypotheses=[HypothesisConsidered(summary=DONT_CARE_WORDS, confidence=None,
                                          result=DONT_CARE_WORDS, label=candidate)],
         resolution=[ResolutionStep(at=SOME_MINUTE, action=DONT_CARE_WORDS, by=DONT_CARE_WORDS,
                                    has_a_way_back=True, outcome=DONT_CARE_WORDS, label=step)],
         timeline=[TimelineEntry(at=SOME_MINUTE, who=DONT_CARE_WORDS, text=DONT_CARE_WORDS,
-                                label=line)],
+                                label=line),
+                  *([_a_marker(TimelineMarker.IMPACT_BEGINS, broken[0]),
+                     _a_marker(TimelineMarker.IMPACT_ENDS, broken[1])] if broken else [])],
         action_items=[ActionItem(number=THE_NUMBER_OF_AN_ACTION_ITEM, text=DONT_CARE_WORDS,
                                  type=ActionItemType.PREVENT, owner=None, tracking=None,
                                  status=ActionItemStatus.OPEN)],
@@ -129,6 +138,10 @@ def _a_postmortem_with_every_table() -> PostmortemDocument:
         uses_outside_read=[_evidence(used)],
         cause_measured=[_evidence(measured)]
     )
+
+
+def _a_marker(marker: TimelineMarker, at: datetime) -> TimelineEntry:
+    return TimelineEntry(at=at, who=None, text=DONT_CARE_WORDS, marker=marker)
 
 
 def _evidence(label: str) -> CitedEvidence:

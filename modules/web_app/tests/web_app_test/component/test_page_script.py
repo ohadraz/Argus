@@ -12,6 +12,7 @@ for is answered here, by the application itself.
 from __future__ import annotations
 
 from collections.abc import Collection, Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from typing import Final
@@ -62,6 +63,13 @@ DONT_CARE_ONSET: Final = "2026-08-30T10:14:00+00:00"
 THE_FRONT_PAGE: Final = "/"
 THE_HISTORY: Final = "/history"
 AN_INCIDENTS_PAGE: Final = "/incidents/{}"
+A_POSTMORTEM: Final = "/incidents/{}/postmortem"
+
+# Two hours ahead of UTC in winter.
+ISRAEL: Final = "Asia/Jerusalem"
+THE_LOCAL_TIME_IN_THE_HEAD: Final = "[data-head=date] + dd .local"
+AN_EVENING: Final = datetime(2026, 12, 24, 19, 30, 13, tzinfo=UTC)
+PAST_MIDNIGHT_IN_ISRAEL: Final = datetime(2026, 12, 24, 22, 30, 13, tzinfo=UTC)
 
 # Half of a common screen, where two windows are watched side by side.
 HALF_A_SCREEN: Final = ViewportSize(width=960, height=1080)
@@ -231,9 +239,24 @@ def argus_clock() -> Iterator[_ArgusClock]:
 
 @pytest.fixture
 def page(chrome: Browser, server: _TheServer) -> Iterator[Page]:
+    with _a_window(chrome, server) as page:
+        yield page
+
+
+@pytest.fixture
+def page_in_israel(chrome: Browser, server: _TheServer) -> Iterator[Page]:
+    with _a_window(chrome, server, timezone=ISRAEL) as page:
+        yield page
+
+
+@contextmanager
+def _a_window(chrome: Browser,
+              server: _TheServer,
+              *,
+              timezone: str | None = None) -> Iterator[Page]:
     """A window with nothing open in it yet, its clock stopped at `SOME_MOMENT`
     and every question a control asks answered with yes."""
-    with chrome.new_context(base_url="http://testserver") as context:
+    with chrome.new_context(base_url="http://testserver", timezone_id=timezone) as context:
         page = context.new_page()
         page.route("**/*", server.answer)
         page.on("dialog", _say_yes)
@@ -647,6 +670,46 @@ def test_a_refusal_whose_reason_is_not_in_words_is_said_to_give_none(refusal: st
         ) \
         .then(
             _it_says(THE_REFUSAL_LINE, "Not done: it was refused, with no reason given.")
+        )
+
+
+@pytest.mark.component
+@pytest.mark.parametrize(("alerted_at", "said"), [
+    (AN_EVENING, "(21:30:13 local)"),
+    (PAST_MIDNIGHT_IN_ISRAEL, "(Dec 25, 00:30:13 local)")
+], ids=["the-same-day", "the-next-day"])
+def test_a_local_time_says_its_day_where_it_is_not_the_utc_one(alerted_at: datetime,
+                                                               said: str,
+                                                               page_in_israel: Page) -> None:
+    incident_id = an_incident_with_every_table(alerted_at=alerted_at)
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: _opened(A_POSTMORTEM.format(incident_id), page_in_israel)
+        ) \
+        .then(
+            _it_says(THE_LOCAL_TIME_IN_THE_HEAD, said)
+        )
+
+
+@pytest.mark.component
+def test_a_local_span_says_the_day_it_ended_on_where_it_began_on_another(
+    page_in_israel: Page
+) -> None:
+    incident_id = an_incident_with_every_table(broken=(AN_EVENING, PAST_MIDNIGHT_IN_ISRAEL))
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: _opened(A_POSTMORTEM.format(incident_id), page_in_israel)
+        ) \
+        .then(
+            _it_says(THE_LOCAL_TIME_IN_THE_HEAD, "(21:30:13 to Dec 25, 00:30:13 local)")
         )
 
 

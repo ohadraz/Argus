@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Argus - postmortem{% endblock %}
+{% block title %}Argus - {{ title.said }}{% endblock %}
 {% block strapline %}what it made of it afterwards{% endblock %}
 
 {# Every word on this page is `postmortem_rendering`'s, worked out once for the
@@ -41,7 +41,7 @@
 {# A line's runs in markup. The model's prose links every label it cites to the
    row of that name, where the page has one, and every name in `addresses` to
    where it opens; a moment is said again on the
-   reader's own clock (the script below); `link` names the `data-` attribute a
+   reader's own clock (assets/page.js); `link` names the `data-` attribute a
    link carries its address in, and `status` the class a status is set in. #}
 {% macro said(line, labels=[], addresses={}, link=none, status="status", fix_url=none) -%}
 {%- for run in line.runs -%}
@@ -117,27 +117,6 @@
   {% endfor %}
   </dl>
 </div>
-<script>
-// Each UTC time on the page, said again on the reader's own clock, on the
-// 24-hour clock the UTC one is written in. Left out where that clock is UTC
-// already, since it would only repeat the line. Once the page is parsed,
-// because the times it rewrites are in every section below this one.
-document.addEventListener('DOMContentLoaded', function () {
-  // To the second only where the moment has one, as the UTC time beside it.
-  function hm(iso) {
-    var at = new Date(iso);
-    var clock = {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'};
-    if (at.getSeconds()) { clock.second = '2-digit'; }
-    return at.toLocaleTimeString([], clock);
-  }
-  document.querySelectorAll('.local').forEach(function (span) {
-    var from = span.dataset.localFrom || span.dataset.localAt;
-    if (!from || new Date(from).getTimezoneOffset() === 0) { return; }
-    var to = span.dataset.localTo;
-    span.textContent = ' (' + hm(from) + (to ? ' to ' + hm(to) : '') + ' local)';
-  });
-});
-</script>
 
 {# The sections in the order the document gives them. A section with nothing
    in it says so rather than being left out - a missing heading reads as one

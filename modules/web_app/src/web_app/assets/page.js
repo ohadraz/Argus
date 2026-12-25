@@ -356,6 +356,41 @@
   document.addEventListener('DOMContentLoaded', elapse);
   setInterval(elapse, 1000);
 
+  // Each UTC time in a postmortem, said again on the reader's own clock, on the
+  // 24-hour clock the UTC one is written in. Left out where that clock is UTC
+  // already, since it would only repeat the line.
+  function sayTheLocalTimes() {
+    document.querySelectorAll('.local').forEach(function (span) {
+      var from = new Date(span.dataset.localFrom || span.dataset.localAt);
+      var to = span.dataset.localTo && new Date(span.dataset.localTo);
+
+      if (from.getTimezoneOffset() === 0) { return; }
+
+      // The day is said where it is not the one a reader would take it for: the
+      // UTC time's beside it, and for the end of a span, the day it began.
+      span.textContent = ' (' + dayUnless(from.getDate() === from.getUTCDate(), from) +
+          timeOf(from) +
+          (to ? ' to ' + dayUnless(to.getDate() === from.getDate(), to) + timeOf(to) : '') +
+          ' local)';
+    });
+  }
+
+  // Said as the UTC time says a day, whatever the browser's language is.
+  function dayUnless(plain, at) {
+    return plain ? '' : at.toLocaleDateString('en-US', {month: 'short', day: 'numeric'}) + ', ';
+  }
+
+  // To the second only where the moment has one, as the UTC time beside it.
+  function timeOf(at) {
+    var parts = {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'};
+
+    if (at.getSeconds()) { parts.second = '2-digit'; }
+
+    return at.toLocaleTimeString([], parts);
+  }
+
+  document.addEventListener('DOMContentLoaded', sayTheLocalTimes);
+
   // The masthead shrinks once the page has been scrolled, and comes back at
   // the top. One class, so the sizes stay in the stylesheet with the rest.
   //

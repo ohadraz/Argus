@@ -586,6 +586,10 @@ tbody th { text-align: left; font-weight: 400; }
   body { padding-top: 0; }
   html:not(:has(.alert :focus)) { scroll-padding-top: 12px; }
 }
+/* A path or an address in a postmortem breaks rather than push it sideways. */
+@media (max-width: 760px) {
+  .document-title, .document-head, section[data-section] { overflow-wrap: anywhere; }
+}
 /* The alert's four facts keep to one row, so where there is no room for the
    row a word may break. */
 @media (max-width: 640px) {
