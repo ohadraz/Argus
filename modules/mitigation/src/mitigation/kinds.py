@@ -643,26 +643,32 @@ class RollBackDeploymentKind(
     def _how_the_revision_is_arriving(self, rollouts: RolloutReader, service: str) -> Arrival:
         """The revision's counts read as a state of arrival.
 
-        Landed is asked first, and the order is the whole of it. A rolling update can
+        A change the platform has yet to look at is on its way, whatever else is
+        reported: the counts and the failure are of the rollout before it, and no
+        pause has stopped what nobody has started.
+
+        Then landed is asked first, and the order is the whole of it. A rolling update can
         be stopped after it has finished - every replica already on the new revision,
         nothing left to converge - and a pause read ahead of the counts would answer
         that such a change will never arrive, so Mitigation would report a mitigation
         that is in force on every replica as one that never applied, and wake somebody
         about it.
 
-        The pause answers for a fleet that has *not* finished, which is the case it is
-        read for. A rolling update nobody is advancing satisfies no count it has not
-        already satisfied, so a caller told only "not yet" would wait for a
-        convergence that is not coming - until its lease expired, leaving the change
-        applied for another worker to find. Reported as a state rather than judged as a
-        duration, which is what makes it readable here at all rather than a judgement
-        §16 keeps out of this side.
+        The pause answers for a fleet that has *not* finished, which is the case it
+        is read for. A rolling update nobody is advancing satisfies no count it has
+        not already satisfied, so a caller told only "not yet" would spend the whole
+        of its time waiting for a convergence that is not coming. Reported as a
+        state rather than judged as a duration, which is what makes it readable here
+        at all rather than a judgement §16 keeps out of this side.
 
         A platform reporting the Deployment failed - past the deadline it declares,
         or unable to create its pods - is not converging it either, and ends the
         wait the same way.
         """
         progress = rollouts(service)
+
+        if progress.is_awaiting_the_platform:
+            return Arrival.STILL_ARRIVING
 
         if progress.has_converged:
             return Arrival.ARRIVED
@@ -750,9 +756,14 @@ class ScaleOutKind(_PutBackByOneTool[ScaleOut, OnAnApplication, ReplicaUndo, Cap
         A failure is what ends this wait instead: the platform saying it cannot
         create the pods, or has made no progress within the Deployment's deadline.
         Counts first here too, so replicas that all arrived before something else
-        went wrong are an arrival.
+        went wrong are an arrival - and before either, whether the platform has
+        looked at the change at all: until it has, the failure is of the rollout
+        before.
         """
         progress = rollouts(service)
+
+        if progress.is_awaiting_the_platform:
+            return Arrival.STILL_ARRIVING
 
         if progress.has_every_replica_it_asked_for:
             return Arrival.ARRIVED

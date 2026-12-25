@@ -24,7 +24,15 @@ from conversation_contract import Meaning, Report, ReportChannel, Standing
 from core import new_id
 from core.models import IncidentStatus, Reference
 from core.stored import FIRST_SHAPE, SHIPPED, NewerShape, Shapes, Stored, Upcaster
-from evidence_contract import DeploymentChanges, FileRead, PodPlacement, RecordedPlacement, Side
+from evidence_contract import (
+    DeploymentChanges,
+    FileRead,
+    PodPlacement,
+    RecordedPlacement,
+    RolloutAccount,
+    RolloutProgress,
+    Side,
+)
 from fix_contract import FixOutcome
 from incident_events import (
     ActionRefused,
@@ -45,6 +53,7 @@ from incident_events import (
     RecalledIncident,
     ResolutionOffered,
     RetrievalRequested,
+    RolloutRead,
     SimilarIncidentsRecalled,
     StatusChanged,
     VerdictReached,
@@ -81,6 +90,7 @@ from incident_events_test.framework.events import (
 # reads as being about the vocabulary rather than about one typo.
 SOME_KIND_NOBODY_DECLARED = "drain-node"
 SOME_REVISION = "7c3ca00"
+SOME_FLEET_SIZE = 3
 # What one deploy changed, claiming to list every file: one file, its patch.
 SOME_DIFF = DeploymentChanges(
     sides=[Side(files=[FileRead(path="deploy/values-production.yaml", status="modified",
@@ -199,6 +209,51 @@ def test_a_log_read_stored_in_a_shape_after_the_one_this_release_writes_is_newer
                                                     the_shape_after_this_release_s,
                                                     published.model_dump(mode="json")))) \
         .then(an_error_was_raised(NewerShape))
+
+
+@pytest.mark.unit
+def test_a_rollout_read_is_written_past_the_first_shape_of_its_kind() -> None:
+    # The counts of a change the platform has yet to look at are of before it. An
+    # older release knows no such thing, and would say every replica runs the new
+    # revision: it waits for the release that does.
+    Scenario() \
+        .given(kind := RolloutRead.model_fields["kind"].default) \
+        .when(lambda: SHIPPED.current(kind)) \
+        .then(_it_is_past_the_first_shape())
+
+
+@pytest.mark.unit
+def test_a_rollout_stored_before_one_could_be_awaiting_the_platform_is_read_as_looked_at() -> None:
+    # The row as the first shape had it, which is how one looked at is still
+    # written: nothing in it says the platform had yet to look.
+    looked_at = _a_rollout_read(awaiting_the_platform=False)
+    in_the_first_shape: Stored = {
+        "id": looked_at.id,
+        "incident_id": looked_at.incident_id,
+        "at": looked_at.model_dump(mode="json")["at"],
+        "kind": looked_at.kind,
+        "account": {
+            "progress": {"replicas_wanted": SOME_FLEET_SIZE, "replicas_serving": SOME_FLEET_SIZE,
+                         "replicas_updated": SOME_FLEET_SIZE, "is_paused": False,
+                         "has_failed": False},
+            "going_out": None,
+            "before_it": None
+        }
+    }
+
+    Scenario() \
+        .given(in_the_first_shape) \
+        .when(lambda: parse_stored_event(looked_at.kind, FIRST_SHAPE, in_the_first_shape)) \
+        .then(_it_is(looked_at))
+
+
+@pytest.mark.unit
+def test_a_rollout_awaiting_the_platform_is_read_back_as_one() -> None:
+    Scenario() \
+        .given(published := _a_rollout_read(awaiting_the_platform=True)) \
+        .when(lambda: parse_stored_event(published.kind, SHIPPED.current(published.kind),
+                                         published.model_dump(mode="json"))) \
+        .then(_it_is(published))
 
 
 @pytest.mark.unit
@@ -666,6 +721,17 @@ def _a_verdict_in(read_back: object) -> VerdictReached | MitigationResumed:
         raise AssertionError(f"Expected a verdict, got [{type(read_back).__name__}].")
 
     return read_back
+
+
+def _a_rollout_read(*, awaiting_the_platform: bool) -> RolloutRead:
+    """Every replica counted as updated, whether or not the platform had looked
+    at the latest change."""
+    return RolloutRead(incident_id=new_id(), account=RolloutAccount(
+        progress=RolloutProgress(replicas_wanted=SOME_FLEET_SIZE,
+                                 replicas_serving=SOME_FLEET_SIZE,
+                                 replicas_updated=SOME_FLEET_SIZE,
+                                 is_awaiting_the_platform=awaiting_the_platform),
+        going_out=None, before_it=None))
 
 
 def _some_logs_retrieved() -> LogsRetrieved:

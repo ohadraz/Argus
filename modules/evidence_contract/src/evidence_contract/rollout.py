@@ -49,10 +49,9 @@ class RolloutProgress(BaseModel):
     replicas_serving: int = Field(ge=0)
     replicas_updated: int = Field(ge=0)
     # Whether the platform has stopped converging this deployment, which is what
-    # gives a caller's wait an end that nobody had to name. A rollout stopped part
-    # way satisfies neither count above and never will, so a caller holding only
-    # those would poll until its lease expired and leave its change applied for
-    # another worker to find. It says nothing about a rollout stopped after it
+    # ends a caller's wait before the time it is given. A rollout stopped part way
+    # satisfies neither count above and never will, so a caller holding only those
+    # would spend all of that time. It says nothing about a rollout stopped after it
     # finished, where the counts are already met and the change is in force.
     #
     # A state rather than a duration, and that is why it is readable here at all.
@@ -77,6 +76,20 @@ class RolloutProgress(BaseModel):
     # with carries no condition saying so, and "nothing reported" has to read as
     # "nothing failed".
     has_failed: bool = False
+    # Whether the platform has yet to look at the latest change made to this
+    # deployment. The counts and the failure above are then of the deployment
+    # before that change: reported as the platform gave them, and saying nothing
+    # about the change.
+    #
+    # A fact of its own rather than a count of zero updated, which would say that
+    # every replica is on another revision - and a change of size alone puts none
+    # of them on one.
+    #
+    # Defaulted because it is how a change stands for a moment, and a platform that
+    # does not say has to read as one that has looked. Left out of what is written
+    # while it is false, so that an answer or a row kept before this field and one
+    # kept since are the same.
+    is_awaiting_the_platform: bool = Field(default=False, exclude_if=lambda awaiting: not awaiting)
 
     @property
     def has_converged(self) -> bool:
@@ -94,10 +107,17 @@ class RolloutProgress(BaseModel):
         starting the new ones is there in the middle of each rollout. Asked to run
         none, it has.
 
+        Never while the platform has yet to look at the change: the counts are of
+        before it, and every replica on the revision it replaces would read as
+        every replica on the one it brings.
+
         Here rather than at each caller because two spellings of one comparison
         drift apart, and the two callers are a tier that reports and an agent
         that waits - the pair least likely to notice they had come to disagree.
         """
+        if self.is_awaiting_the_platform:
+            return False
+
         if self.replicas_serving == 0:
             return self.replicas_wanted == 0
 
@@ -118,20 +138,11 @@ class RolloutProgress(BaseModel):
         More than asked for counts, for the reason more updated than serving
         counts: a controller that overshot while settling has still given the
         service its capacity, and an equality would wait out a surge that had
-        already answered the question.
+        already answered the question. Never while the platform has yet to look at
+        the change, for the reason `has_converged` gives.
         """
-        return self.replicas_serving >= self.replicas_wanted
-
-    @property
-    def replicas_outstanding(self) -> int:
-        """How many replicas have not arrived yet, never below zero.
-
-        Said as well as `has_converged` because the two answer different
-        questions at different moments - whether to keep waiting, and what to say
-        while waiting - and a caller holding only the boolean has nothing to tell
-        a reader about a wait that is still going.
-        """
-        return max(0, self.replicas_serving - self.replicas_updated)
+        return (not self.is_awaiting_the_platform
+                and self.replicas_serving >= self.replicas_wanted)
 
 
 class RolloutAccount(BaseModel):

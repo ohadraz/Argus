@@ -208,6 +208,50 @@ def test_a_split_fleet_with_nothing_deployed_before_it_says_the_older_revision_i
 
 
 @pytest.mark.unit
+def test_a_change_the_platform_has_not_looked_at_is_said_to_be_not_known_yet() -> None:
+    # Every count here is of before the change, so none is said: "all 6 replicas"
+    # beside a revision none of them may be running is evidence nobody has. The
+    # pause is what the change itself asked for, and is said.
+    Scenario() \
+        .given(platform := a_platform_reporting(RolloutAccount(
+            progress=RolloutProgress(replicas_wanted=SOME_FLEET_SIZE,
+                                     replicas_serving=SOME_FLEET_SIZE,
+                                     replicas_updated=SOME_FLEET_SIZE,
+                                     is_paused=True,
+                                     is_awaiting_the_platform=True),
+            going_out=a_deploy_being_rolled_out(), before_it=a_deploy_still_serving()))) \
+        .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
+        .then(all_of(
+            _the_answer_mentions(
+                f"How far the latest change to the deployment of {SOME_SERVICE} has got "
+                f"is not known yet"),
+            _the_answer_mentions("paused"),
+            _the_answer_mentions(THE_REVISION_BEING_ROLLED_OUT),
+            _the_answer_mentions(WHEN_IT_LANDED),
+            _the_answer_does_not_mention("converged:"),
+            _the_answer_does_not_mention(f"{SOME_FLEET_SIZE} replicas"),
+            _the_answer_reaches_no_verdict(),
+            _it_was_served()
+        ))
+
+
+@pytest.mark.unit
+def test_a_change_not_looked_at_with_no_deploy_on_record_names_no_revision() -> None:
+    Scenario() \
+        .given(platform := a_platform_reporting(RolloutAccount(
+            progress=RolloutProgress(replicas_wanted=SOME_FLEET_SIZE,
+                                     replicas_serving=SOME_FLEET_SIZE,
+                                     replicas_updated=SOME_FLEET_SIZE,
+                                     is_awaiting_the_platform=True),
+            going_out=None, before_it=None))) \
+        .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
+        .then(all_of(
+            _the_answer_mentions("is not known yet"),
+            _the_answer_does_not_mention("revision [")
+        ))
+
+
+@pytest.mark.unit
 def test_a_rollout_in_progress_is_described_and_not_judged() -> None:
     # Every deployment is part way through for a minute or two. Whether this one
     # has been too long is the reader's judgement, made against an onset this

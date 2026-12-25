@@ -912,10 +912,10 @@ def test_a_deployment_scaled_to_nothing_has_converged() -> None:
 
 
 @pytest.mark.integration
-def test_a_status_of_the_generation_before_says_nothing_of_the_change_just_made() -> None:
+def test_a_status_of_the_generation_before_is_read_as_one_awaiting_the_platform() -> None:
     # The moment after a rollback is written: the status still counts every
     # replica as updated and still says the rollout before it failed, both of the
-    # generation before. None has reached the new one, and nothing has stopped it.
+    # generation before. Reported as served, and said to be of before the change.
     platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
         "metadata": {"generation": 5},
         "spec": {"replicas": 3, "paused": True},
@@ -933,9 +933,10 @@ def test_a_status_of_the_generation_before_says_nothing_of_the_change_just_made(
         .then(the_answer_was(RolloutProgress(
             replicas_wanted=3,
             replicas_serving=3,
-            replicas_updated=0,
-            is_paused=False,
-            has_failed=False
+            replicas_updated=3,
+            is_paused=True,
+            has_failed=True,
+            is_awaiting_the_platform=True
         )))
 
 

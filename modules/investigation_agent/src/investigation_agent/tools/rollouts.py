@@ -35,6 +35,10 @@ from investigation_agent.tools.results import Served, answered, could_not_be_rea
 
 ROLLOUT_TOOL: Final = "get_rollout_state"
 
+_PAUSED: Final = (
+    "Its rolling update is paused, so the platform is not converging it on its own."
+)
+
 
 def read_the_rollout(call: ToolCall,
                      service: str,
@@ -75,10 +79,40 @@ def _as_the_model_reads_it(service: str, account: RolloutAccount) -> list[str]:
     """The rollout said for a model, a line to each fact."""
     progress = account.progress
 
+    if progress.is_awaiting_the_platform:
+        return _not_looked_at_yet(service, account)
+
     if progress.has_converged:
         return _converged(service, progress.replicas_serving, account.going_out)
 
     return _still_converging(service, account)
+
+
+def _not_looked_at_yet(service: str, account: RolloutAccount) -> list[str]:
+    """A deployment changed so lately that the platform has yet to look at it.
+
+    No count is said: each is of the deployment before the change, and beside the
+    latest revision it would read as how many replicas run that one. The revision
+    is said as the history's latest and not as what is being rolled out, because
+    the change may be of the deployment's size alone.
+    """
+    said = [
+        f"How far the latest change to the deployment of {service} has got is not "
+        f"known yet: the platform has not looked at the change, and what it reports "
+        f"is of the deployment before it."
+    ]
+
+    if account.progress.is_paused:
+        said.append(_PAUSED)
+
+    if account.going_out is not None:
+        said.append(
+            f"The latest deployment in the history is of revision "
+            f"[{account.going_out.reference}], deployed at "
+            f"{account.going_out.occurred_at}."
+        )
+
+    return said
 
 
 def _converged(service: str, serving: int, going_out: ChangeEvent | None) -> list[str]:
@@ -136,10 +170,7 @@ def _still_converging(service: str, account: RolloutAccount) -> list[str]:
         )
 
     if progress.is_paused:
-        said.append(
-            "Its rolling update is paused, so the platform is not converging it "
-            "on its own."
-        )
+        said.append(_PAUSED)
 
     if account.going_out is not None:
         said.append(

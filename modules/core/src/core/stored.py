@@ -112,6 +112,8 @@ FIX_CLAIM: Final = "fix-claim"
 RETRIEVAL_REQUESTED: Final = "retrieval-requested"
 # The lines a log read returned, as the event log stores them.
 LOGS_RETRIEVED: Final = "logs-retrieved"
+# How far a deployment had rolled out, as the event log stores the read.
+ROLLOUT_READ: Final = "rollout-read"
 
 
 def read_whole(raw: Stored) -> Stored:
@@ -145,10 +147,18 @@ def narrowed_to_nothing(raw: Stored) -> Stored:
     return {**raw, "impact": {**impact, "logs_in_the_gap": gap}}
 
 
+def looked_at(raw: Stored) -> Stored:
+    """A rollout read stored before one could say the platform had yet to look at
+    the latest change. It stands as it was written: saying nothing of that is how
+    a rollout the platform has looked at is written still."""
+    return raw
+
+
 # The shapes this release reads and writes.
 SHIPPED: Final = Shapes(upcasters={
     RETRIEVAL_REQUESTED: (read_whole,),
     LOGS_RETRIEVED: (read_whole,),
+    ROLLOUT_READ: (looked_at,),
     POSTMORTEM: (narrowed_to_nothing,)
 })
 

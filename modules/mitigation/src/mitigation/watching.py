@@ -786,10 +786,10 @@ def _when_the_change_reached_the_service(has_arrived: HasArrived,
     them is a verdict about the wrong deployment, which is how a mitigation that
     worked comes to be refuted and put back.
 
-    The platform saying it has stopped is what ends this without a figure. A
-    rollout stopped part way satisfies neither count and never will, so a loop
-    that only asked "arrived yet" would poll until its lease expired and leave the
-    change applied for another worker to find. A rollout stopped after it finished
+    The platform saying it has stopped is what ends this before `no_later_than`.
+    A rollout stopped part way satisfies neither count and never will, so a loop
+    that only asked "arrived yet" would spend all the time it is given to say
+    what the platform said at the start. A rollout stopped after it finished
     is an arrival like any other. Reported as a state rather than judged as a
     duration - see `Arrival`.
 

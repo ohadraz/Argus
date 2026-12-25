@@ -18,7 +18,14 @@ a judgement nothing here makes.
 from __future__ import annotations
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    the_answer_was,
+)
 from evidence_contract import RolloutProgress
 from pydantic import ValidationError
 
@@ -42,10 +49,7 @@ def test_a_fleet_whose_every_replica_arrived_has_converged() -> None:
                 replicas_updated=every_replica_updated
             )
         ) \
-        .then(all_of(
-            _it_reports_converged(expected=True),
-            _it_reports_outstanding(0)
-        ))
+        .then(_it_reports_converged(expected=True))
 
 
 @pytest.mark.unit
@@ -65,10 +69,7 @@ def test_a_fleet_with_replicas_still_on_the_old_revision_has_not_converged() -> 
                 replicas_updated=only_half_of_them_updated
             )
         ) \
-        .then(all_of(
-            _it_reports_converged(expected=False),
-            _it_reports_outstanding(SOME_FLEET_SIZE - HALF_OF_IT)
-        ))
+        .then(_it_reports_converged(expected=False))
 
 
 @pytest.mark.unit
@@ -90,10 +91,7 @@ def test_more_replicas_updated_than_serving_has_still_converged() -> None:
                 replicas_updated=more_updated_than_are_serving
             )
         ) \
-        .then(all_of(
-            _it_reports_converged(expected=True),
-            _it_reports_outstanding(0)
-        ))
+        .then(_it_reports_converged(expected=True))
 
 
 @pytest.mark.unit
@@ -126,6 +124,67 @@ def test_a_fleet_asked_to_run_nothing_has_converged_with_nothing_running() -> No
             )
         ) \
         .then(_it_reports_converged(expected=True))
+
+
+@pytest.mark.unit
+def test_a_change_the_platform_has_not_looked_at_has_arrived_by_neither_count() -> None:
+    # Every count is met, and every one of them is of before the change: the
+    # platform has yet to look at it. Read as an arrival, the change is judged by
+    # minutes it was not in force for.
+    Scenario() \
+        .given(every_replica := SOME_FLEET_SIZE) \
+        .when(
+            lambda: RolloutProgress(
+                replicas_wanted=every_replica,
+                replicas_serving=every_replica,
+                replicas_updated=every_replica,
+                is_awaiting_the_platform=True
+            )
+        ) \
+        .then(all_of(
+            _it_reports_converged(expected=False),
+            _it_has_every_replica_it_asked_for(expected=False)
+        ))
+
+
+@pytest.mark.unit
+def test_a_change_the_platform_has_looked_at_is_written_without_saying_so() -> None:
+    # What nearly every rollout is, and how one was written before there was
+    # anything to say: a row or an answer kept then and one kept now are alike.
+    Scenario() \
+        .given(
+            some_progress := RolloutProgress(
+                replicas_wanted=SOME_FLEET_SIZE,
+                replicas_serving=SOME_FLEET_SIZE,
+                replicas_updated=HALF_OF_IT
+            )
+        ) \
+        .when(lambda: some_progress.model_dump(mode="json")) \
+        .then(the_answer_was({
+            "replicas_wanted": SOME_FLEET_SIZE,
+            "replicas_serving": SOME_FLEET_SIZE,
+            "replicas_updated": HALF_OF_IT,
+            "is_paused": False,
+            "has_failed": False
+        }))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("awaiting", [True, False], ids=["not-looked-at", "looked-at"])
+def test_a_rollout_read_back_is_the_one_written(*, awaiting: bool) -> None:
+    # Across the wire and out of a stored row alike. Looked at is written by
+    # saying nothing, so a row from before the field reads as the second of these.
+    some_progress = RolloutProgress(
+        replicas_wanted=SOME_FLEET_SIZE,
+        replicas_serving=SOME_FLEET_SIZE,
+        replicas_updated=HALF_OF_IT,
+        is_awaiting_the_platform=awaiting
+    )
+
+    Scenario() \
+        .given(written := some_progress.model_dump_json()) \
+        .when(lambda: RolloutProgress.model_validate_json(written)) \
+        .then(the_answer_was(some_progress))
 
 
 @pytest.mark.unit
@@ -378,23 +437,3 @@ def _it_has_every_replica_it_asked_for(*, expected: bool) -> Assertion[RolloutPr
         return True
 
     return it_has_every_replica_it_asked_for
-
-
-def _it_reports_outstanding(expected: int) -> Assertion[RolloutProgress]:
-    """That it says how many replicas have not reached the revision yet.
-
-    Asserted beside `has_converged` rather than instead of it, because the two
-    are what a caller needs at different moments - whether to keep waiting, and
-    what to say while waiting - and a model that got the boolean right off a
-    wrong count would pass a test about the boolean alone.
-    """
-    def it_reports_outstanding(progress: RolloutProgress) -> bool:
-        if progress.replicas_outstanding != expected:
-            raise AssertionError(
-                f"Expected [{expected}] replicas outstanding, and it reported "
-                f"[{progress.replicas_outstanding}]."
-            )
-
-        return True
-
-    return it_reports_outstanding

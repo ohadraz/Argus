@@ -351,10 +351,18 @@ def _how_far_it_rolled_out(account: RolloutAccount, beside: str) -> str:
     since a rollout part way through is the ordinary state of every deployment
     for a minute or two.
 
+    A change the platform had yet to look at is said to be not known, with no
+    count: each is of the deployment before it.
+
     A revision the history does not hold is said not to be named, rather than
     left out: a split said with one subject reads as no split at all."""
     progress = account.progress
     serving = progress.replicas_serving
+    paused = "; its rolling update is paused" if progress.is_paused else ""
+
+    if progress.is_awaiting_the_platform:
+        return (f"the platform had not looked at the latest change to it, so how far that "
+                f"change has got is not known yet{paused}")
 
     if progress.has_converged:
         every = "its 1 replica runs" if serving == 1 else f"all {serving} replicas run"
@@ -375,7 +383,6 @@ def _how_far_it_rolled_out(account: RolloutAccount, beside: str) -> str:
     # alone reads as the fleet the rollout finishes with.
     sized = (f", of a deployment sized for {progress.replicas_wanted}"
              if serving != progress.replicas_wanted else "")
-    paused = "; its rolling update is paused" if progress.is_paused else ""
 
     behind = serving - updated
 

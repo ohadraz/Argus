@@ -395,6 +395,33 @@ def test_a_split_rollout_names_both_revisions_how_many_run_each_and_a_pause() ->
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("paused", [True, False], ids=["paused", "not-paused"])
+def test_a_change_the_platform_has_not_looked_at_is_said_to_be_not_known_yet(
+        *, paused: bool) -> None:
+    # Its counts are of before the change, so none is said of it: "all 6 replicas
+    # run" the new revision would be a finding nobody made.
+    some_fleet_size = 6
+    some_read = RolloutRead(incident_id=new_id(), account=RolloutAccount(
+        progress=RolloutProgress(replicas_wanted=some_fleet_size,
+                                 replicas_serving=some_fleet_size,
+                                 replicas_updated=some_fleet_size, is_paused=paused,
+                                 is_awaiting_the_platform=True),
+        going_out=a_deploy(SOME_REVISION, SOME_MINUTE),
+        before_it=a_deploy(AN_EARLIER_REVISION, AN_EARLIER_MINUTE)))
+    said_of_a_pause = "its rolling update is paused"
+
+    Scenario() \
+        .given(some_read) \
+        .when(lambda: build_narration([some_read])) \
+        .then(all_of(
+            the_only_line_mentions("how far that change has got is not known yet"),
+            (the_only_line_mentions(said_of_a_pause) if paused
+             else the_only_line_does_not_say(said_of_a_pause)),
+            the_only_line_does_not_say(f"{some_fleet_size} replicas"),
+            the_only_line_does_not_say(SOME_REVISION)))
+
+
+@pytest.mark.unit
 def test_a_split_rollout_running_more_replicas_than_its_size_says_the_size() -> None:
     # A rolling update surging past its size: "3 of 6" alone reads as a fleet
     # of six the rollout finishes with, where it finishes with three.

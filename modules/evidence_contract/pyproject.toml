@@ -12,7 +12,8 @@ requires-python = ">=3.14"
 # installs it to read.
 dependencies = [
     "argus-core",
-    "pydantic>=2.0",
+    # 2.12 for a field left out of what is written while it says nothing.
+    "pydantic>=2.12",
 ]
 
 

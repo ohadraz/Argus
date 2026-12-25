@@ -1400,6 +1400,39 @@ def test_a_rollback_is_still_arriving_while_the_fleet_is_split() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("kind", "an_action"), EVERY_KIND_WITH_SOMETHING_TO_WAIT_FOR)
+@pytest.mark.parametrize(
+    ("updated", "paused", "failed"),
+    [
+        (SOME_FLEET_SIZE, False, False),
+        (HALF_THE_FLEET, True, False),
+        (HALF_THE_FLEET, False, True)
+    ],
+    ids=["every count met", "paused", "the rollout before it failed"]
+)
+def test_a_change_the_platform_has_not_looked_at_is_still_arriving(
+    kind: ActionKind[Any, Any],
+    an_action: Callable[[], Action],
+    updated: int,
+    *, paused: bool,
+    failed: bool
+) -> None:
+    # The read right after the change is written. The counts and the failure are
+    # of the rollout before it, and nothing the platform has yet to look at has
+    # been stopped by a pause: an arrival here judges the change by minutes it was
+    # not in force for, and giving up here wakes somebody about one on its way.
+    Scenario() \
+        .given(
+            not_looked_at_yet := _a_rollout_reporting(
+                wanted=SOME_FLEET_SIZE, serving=SOME_FLEET_SIZE, updated=updated,
+                paused=paused, failed=failed, awaiting_the_platform=True
+            )
+        ) \
+        .when(lambda: kind.arrival(an_action(), not_looked_at_yet)()) \
+        .then(_the_arrival_is(Arrival.STILL_ARRIVING))
+
+
+@pytest.mark.unit
 def test_a_rolling_update_the_platform_holds_will_not_arrive() -> None:
     # What ends the wait without anybody naming a length. A rolling update nobody
     # is advancing satisfies no count ever, so a check that only answered "arrived
@@ -3113,13 +3146,15 @@ def _a_rollout_of(wanted: int,
                   serving: int,
                   updated: int,
                   *, paused: bool = False,
-                  failed: bool = False) -> RolloutProgress:
+                  failed: bool = False,
+                  awaiting_the_platform: bool = False) -> RolloutProgress:
     return RolloutProgress(
         replicas_wanted=wanted,
         replicas_serving=serving,
         replicas_updated=updated,
         is_paused=paused,
-        has_failed=failed
+        has_failed=failed,
+        is_awaiting_the_platform=awaiting_the_platform
     )
 
 
@@ -3127,10 +3162,14 @@ def _a_rollout_reporting(wanted: int,
                          serving: int,
                          updated: int,
                          *, paused: bool = False,
-                         failed: bool = False) -> MagicMock:
+                         failed: bool = False,
+                         awaiting_the_platform: bool = False) -> MagicMock:
     """A platform answering with one rollout's counts, however often it is asked."""
     rollouts: MagicMock = create_autospec(RolloutReader, instance=True)
-    rollouts.return_value = _a_rollout_of(wanted, serving, updated, paused=paused, failed=failed)
+    rollouts.return_value = _a_rollout_of(
+        wanted, serving, updated, paused=paused, failed=failed,
+        awaiting_the_platform=awaiting_the_platform
+    )
 
     return rollouts
 

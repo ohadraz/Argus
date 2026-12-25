@@ -53,17 +53,19 @@ class Arrival(StrEnum):
     platform has stopped - a rolling update it is holding, or a Deployment it
     reports failed - so nothing is going to change by waiting longer.
 
-    That third answer is what gives the wait an end without a figure. A rollout
+    That third answer is what ends the wait before the time it is given. A rollout
     stopped part way never converges, so a loop holding only "arrived or not"
-    would poll until its lease expired and leave the change applied for another
-    worker to find. A failed Deployment ends either wait; a pause ends only a
-    rollback's, because the platform goes on scaling a paused Deployment. It is
-    the counts that are asked first: a rollout stopped *after* it finished has
-    arrived, and neither state says anything about a change already in force on
-    every replica. Both are states the platform reports, not lengths of time
-    somebody judged, which is why they can be read here at all - spec §16 keeps
-    the "has this taken too long" judgement away from the channel precisely
-    because a replica count and a timestamp cannot support it.
+    would spend the whole of that time to say what the platform said at the
+    start. A failed Deployment ends either wait; a pause ends only a rollback's,
+    because the platform goes on scaling a paused Deployment.
+
+    Whether the platform has looked at the change yet is asked first, because until
+    it has, everything else it reports is of the rollout before. Then the counts: a
+    rollout stopped *after* it finished has arrived, and neither state says anything
+    about a change already in force on every replica. Both are states the platform
+    reports, not lengths of time somebody judged, which is why they can be read here
+    at all - spec §16 keeps the "has this taken too long" judgement away from the
+    channel precisely because a replica count and a timestamp cannot support it.
 
     Not every action has anything to wait for. A flag the provider has
     acknowledged is in force on the next request, a restart answers with the new

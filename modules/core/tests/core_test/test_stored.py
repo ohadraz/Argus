@@ -29,6 +29,7 @@ from core.stored import (
     LOGS_RETRIEVED,
     POSTMORTEM,
     RETRIEVAL_REQUESTED,
+    ROLLOUT_READ,
     SHIPPED,
     NewerShape,
     Shapes,
@@ -43,15 +44,17 @@ ANOTHER_KIND = "another-kind"
 SOME_ROW: Stored = {"said": "something"}
 # A row holding no fields by name - nothing a shipped step can write a field to.
 SOME_ROW_THAT_IS_NO_MAPPING: Stored = ["said", "something"]
-# The kinds a log read narrowed to the lines containing a text added a field
-# to: the request for the logs and the read that answered it, and the
-# postmortem, whose gap in the logs says what the reads were narrowed to - each
-# by the name the kernel ships its steps under. That the events spell their own
+# The kinds a field was added to, each by the name the kernel ships its steps
+# under. A log read narrowed to the lines containing a text added one to three:
+# the request for the logs, the read that answered it, and the postmortem, whose
+# gap in the logs says what the reads were narrowed to. A change the platform has
+# yet to look at added one to the rollout read. That the events spell their own
 # `kind` the same way is `incident_events`'s to hold.
-THE_KINDS_A_NARROWED_READ_ADDED_A_FIELD_TO = [
-    RETRIEVAL_REQUESTED,
-    LOGS_RETRIEVED,
-    POSTMORTEM
+THE_KINDS_A_FIELD_WAS_ADDED_TO = [
+    pytest.param(RETRIEVAL_REQUESTED, id="the-request"),
+    pytest.param(LOGS_RETRIEVED, id="the-read"),
+    pytest.param(POSTMORTEM, id="the-postmortem"),
+    pytest.param(ROLLOUT_READ, id="the-rollout")
 ]
 
 
@@ -139,8 +142,7 @@ def test_the_shapes_a_reader_is_given_by_default_are_the_shipped_ones() -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("kind", THE_KINDS_A_NARROWED_READ_ADDED_A_FIELD_TO,
-                         ids=["the-request", "the-read", "the-postmortem"])
+@pytest.mark.parametrize("kind", THE_KINDS_A_FIELD_WAS_ADDED_TO)
 def test_a_kind_a_field_was_added_to_is_written_past_its_first_shape(kind: str) -> None:
     # A field added to a stored kind takes a step, defaulted or not: a row
     # written with it, read by a release that does not know it, is waited for
@@ -153,8 +155,7 @@ def test_a_kind_a_field_was_added_to_is_written_past_its_first_shape(kind: str) 
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("kind", THE_KINDS_A_NARROWED_READ_ADDED_A_FIELD_TO,
-                         ids=["the-request", "the-read", "the-postmortem"])
+@pytest.mark.parametrize("kind", THE_KINDS_A_FIELD_WAS_ADDED_TO)
 def test_a_row_that_is_no_mapping_is_passed_through_a_shipped_step_as_it_stands(kind: str) -> None:
     # Not refused by the step: a step that raised over it would say so in its
     # own words, where the model the row is read as refuses it in the
