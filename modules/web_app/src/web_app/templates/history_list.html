@@ -5,9 +5,12 @@
    exactly what somebody watching this screen is waiting for.
 
    `data-version` is what the page compares a reply against, as on the front
-   page: a reply at the version already on screen is not swapped in. #}
+   page: a reply at the version already on screen is not swapped in.
+   `data-now` and `data-speed` are what the page counts time from, as there. #}
 <ul class="incidents"
     data-version="{{ version }}"
+    data-now="{{ the_clock.now().isoformat() }}"
+    data-speed="{{ the_clock.speed }}"
     hx-get="/history/list"
     hx-trigger="every 2s"
     hx-request='{"timeout": 5000}'

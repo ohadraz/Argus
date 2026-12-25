@@ -11,6 +11,7 @@ from uuid import UUID
 from alert_source import AlertSource, AlertUnreadable, OnlyResolved
 from chat_platform import ChatDeliveryUnreadable, ChatDeliveryUnverified, ChatPlatformReads
 from conversation_contract import Report, ReportChannel
+from core import Clock, the_clock
 from core.models import IncidentStatus, Reference
 from core.stored import NewerShape, RowUnreadable
 from core.telemetry import ARGUS_INCIDENT_ID
@@ -354,6 +355,9 @@ def the_incident_asked_for(incident_id: str) -> str:
 type TheIncidentAskedFor = Annotated[str, Depends(the_incident_asked_for)]
 type UsingConnections = Annotated[Connections, Depends(connections_of)]
 type ReadingAtOneMoment = Annotated[Connections, Depends(a_moment_of)]
+# What everything that polls says the time by, so the page counts on Argus's
+# clock and not on the browser's: a stack may run its own faster.
+type TheClock = Annotated[Clock, Depends(the_clock)]
 type Watching = Annotated[WatchedRepositories, Depends(watched_of)]
 type UsingAlertSources = Annotated[Mapping[str, AlertSource], Depends(alert_sources_of)]
 type UsingTheUnnamedSender = Annotated[AlertSource, Depends(the_unnamed_sender_of)]
@@ -790,18 +794,24 @@ def _answer(ended: PersonsEnding, *, refused: str) -> None:
 
 
 @router.get("/", response_class=HTMLResponse)
-def live_page(request: Request, connections: ReadingAtOneMoment) -> HTMLResponse:
+def live_page(request: Request,
+              connections: ReadingAtOneMoment,
+              clock: TheClock) -> HTMLResponse:
     """What is happening now: the front door.
 
     An incident rather than a list of them. Somebody who opens Argus during an
     incident came for the incident, and a list in front of it is one click of
     indirection ahead of the only thing they wanted.
     """
-    return templates.TemplateResponse(request, "live.html", _what_is_happening(connections))
+    return templates.TemplateResponse(
+        request, "live.html", {**_what_is_happening(connections), "the_clock": clock}
+    )
 
 
 @router.get("/now", response_class=HTMLResponse)
-def live_body(request: Request, connections: ReadingAtOneMoment) -> HTMLResponse:
+def live_body(request: Request,
+              connections: ReadingAtOneMoment,
+              clock: TheClock) -> HTMLResponse:
     """The front page's own poll, and the whole of what it swaps in.
 
     It never stops asking, unlike an incident's walk. Argus finishes with an
@@ -810,7 +820,9 @@ def live_body(request: Request, connections: ReadingAtOneMoment) -> HTMLResponse
     polling when the incident it happened to be showing resolved would never
     show them.
     """
-    return templates.TemplateResponse(request, "live_body.html", _what_is_happening(connections))
+    return templates.TemplateResponse(
+        request, "live_body.html", {**_what_is_happening(connections), "the_clock": clock}
+    )
 
 
 def _what_is_happening(connections: Connections) -> dict[str, LiveIncident | str | None]:
@@ -832,7 +844,9 @@ def _what_is_happening(connections: Connections) -> dict[str, LiveIncident | str
 
 
 @router.get("/history", response_class=HTMLResponse)
-def history_page(request: Request, connections: ReadingAtOneMoment) -> HTMLResponse:
+def history_page(request: Request,
+                 connections: ReadingAtOneMoment,
+                 clock: TheClock) -> HTMLResponse:
     """Every incident Argus has been woken for, newest first.
 
     The ordering is the repository's. Deciding what "recent" means would be
@@ -844,12 +858,14 @@ def history_page(request: Request, connections: ReadingAtOneMoment) -> HTMLRespo
     return templates.TemplateResponse(
         request,
         "history.html",
-        {"incidents": incidents, "version": a_version_of(*incidents)}
+        {"incidents": incidents, "version": a_version_of(*incidents), "the_clock": clock}
     )
 
 
 @router.get("/history/list", response_class=HTMLResponse)
-def history_list(request: Request, connections: ReadingAtOneMoment) -> HTMLResponse:
+def history_list(request: Request,
+                 connections: ReadingAtOneMoment,
+                 clock: TheClock) -> HTMLResponse:
     """The list on its own, for the history's poll to swap in.
 
     It never stops asking, unlike an incident's walk: some time after an
@@ -862,14 +878,15 @@ def history_list(request: Request, connections: ReadingAtOneMoment) -> HTMLRespo
     return templates.TemplateResponse(
         request,
         "history_list.html",
-        {"incidents": incidents, "version": a_version_of(*incidents)}
+        {"incidents": incidents, "version": a_version_of(*incidents), "the_clock": clock}
     )
 
 
 @router.get("/incidents/{incident_id}", response_class=HTMLResponse)
 def incident_page(request: Request,
                   incident_id: TheIncidentAskedFor,
-                  connections: ReadingAtOneMoment) -> HTMLResponse:
+                  connections: ReadingAtOneMoment,
+                  clock: TheClock) -> HTMLResponse:
     """One incident's whole walk: the alert it opened on, every ranked
     candidate with what was tried for it, and the transitions it went through."""
     with connections() as work, _said_where_unreadable(incident_id):
@@ -879,14 +896,18 @@ def incident_page(request: Request,
     return templates.TemplateResponse(
         request,
         "incident.html",
-        {"incident": incident, "story": story, "version": a_version_of(incident, story)}
+        {"incident": incident,
+         "story": story,
+         "version": a_version_of(incident, story),
+         "the_clock": clock}
     )
 
 
 @router.get("/incidents/{incident_id}/walk", response_class=HTMLResponse)
 def incident_walk(request: Request,
                   incident_id: TheIncidentAskedFor,
-                  connections: ReadingAtOneMoment) -> HTMLResponse:
+                  connections: ReadingAtOneMoment,
+                  clock: TheClock) -> HTMLResponse:
     """The part of the page that changes while the incident runs.
 
     Served on its own so a poll swaps exactly what can move. The fragment
@@ -909,6 +930,7 @@ def incident_walk(request: Request,
         {"incident": incident,
          "story": story,
          "version": a_version_of(incident, story),
+         "the_clock": clock,
          "polled": True}
     )
 

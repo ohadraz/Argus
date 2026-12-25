@@ -11,9 +11,12 @@
 
    `data-version` is what the page compares a reply against, as on the front
    page: a reply at the version already on screen is not swapped in. Whether to
-   ask again is part of it, so the reply that ends the asking always is. #}
+   ask again is part of it, so the reply that ends the asking always is.
+   `data-now` and `data-speed` are what the page counts time from, as there. #}
 <section id="walk"
          data-version="{{ version }}"
+         data-now="{{ the_clock.now().isoformat() }}"
+         data-speed="{{ the_clock.speed }}"
          {% if incident.still_told %}
          hx-get="/incidents/{{ incident.id }}/walk"
          hx-trigger="every {{ '10s' if incident.status.is_terminal() else '2s' }}"

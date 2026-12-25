@@ -16,7 +16,7 @@ from typing import Final
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
-from core import utc_now
+from core import Clock, the_clock, utc_now
 from core.models import Alert, IncidentStatus
 from fastapi.testclient import TestClient
 from incident_events import OnsetDetected
@@ -39,12 +39,25 @@ LONG_ENOUGH_FOR_A_REDRAW_TO_SETTLE: Final = timedelta(milliseconds=50)
 # was asked for has to be dealt with before the test fails.
 THE_LONGEST_A_POLL_TAKES: Final = timedelta(seconds=5)
 
+# What Argus's clock stands at while the page's stands at the moment above, and
+# how fast a stack may run it. Half a second past the second, so that a count of
+# whole seconds does not turn on what a millisecond is rounded to.
+A_MOMENT_ON_ARGUS_CLOCK: Final = datetime(2026, 11, 3, 21, 40, 0, 500_000, tzinfo=UTC)
+TEN_TIMES_AS_FAST: Final = 10.0
+ONE_SECOND: Final = timedelta(seconds=1)
+
 DONT_CARE_ONSET: Final = "2026-08-30T10:14:00+00:00"
+
+THE_FRONT_PAGE: Final = "/"
+THE_HISTORY: Final = "/history"
+AN_INCIDENTS_PAGE: Final = "/incidents/{}"
 
 THE_LINK_TO_ITS_WALK: Final = "the whole walk"
 THE_TIMELINE: Final = "What Argus did"
 THE_ROOM_OVER_A_LINKED_ROW: Final = (
     "getComputedStyle(document.querySelector('.timeline-table tbody tr')).scrollMarginTop")
+THE_TIMER: Final = ".elapsed"
+HOW_LONG_AGO_THE_LAST_STEP_WAS: Final = ".since"
 THE_CONNECTION_LINE: Final = "#connection"
 THE_REFUSAL_LINE: Final = "#refusal"
 
@@ -71,6 +84,26 @@ class _TheServer:
                       body=answered.content)
 
 
+class _ArgusClock:
+    """The clock the application reads, standing at one moment until a test
+    moves it, whatever speed it says it runs at."""
+
+    def __init__(self, moment: datetime) -> None:
+        self._moment = moment
+        self._speed = 1.0
+
+    def runs_at(self, speed: float) -> None:
+        self._speed = speed
+
+    def moves_on(self, by: timedelta) -> None:
+        self._moment += by
+
+    def read(self) -> Clock:
+        moment = self._moment.timestamp()
+
+        return Clock(epoch=moment, speed=self._speed, real_time=lambda: moment)
+
+
 @pytest.fixture(scope="module")
 def chrome() -> Iterator[Browser]:
     with sync_playwright() as playwright:
@@ -83,6 +116,17 @@ def chrome() -> Iterator[Browser]:
 def server() -> Iterator[_TheServer]:
     with TestClient(app) as client:
         yield _TheServer(client)
+
+
+@pytest.fixture
+def argus_clock() -> Iterator[_ArgusClock]:
+    clock = _ArgusClock(A_MOMENT_ON_ARGUS_CLOCK)
+    app.dependency_overrides[the_clock] = clock.read
+
+    try:
+        yield clock
+    finally:
+        app.dependency_overrides.pop(the_clock, None)
 
 
 @pytest.fixture
@@ -156,13 +200,64 @@ def test_a_poll_with_a_new_step_leaves_a_linked_row_as_clear_of_the_heading(page
 
 
 @pytest.mark.component
-def test_a_server_that_stops_answering_is_said_on_the_page(page: Page,
-                                                           server: _TheServer) -> None:
-    _a_running_incident()
+def test_a_page_counts_at_the_speed_of_argus_clock(page: Page,
+                                                   argus_clock: _ArgusClock) -> None:
+    # A demo runs its stack ten times faster than the reader's clock, and is
+    # soon hours ahead of it. Counted on the reader's, the timer stood at 0:00
+    # and a run that had stopped was never said to have.
+    a_minute_ago = A_MOMENT_ON_ARGUS_CLOCK - timedelta(minutes=1)
+    twenty_five_seconds_ago = A_MOMENT_ON_ARGUS_CLOCK - timedelta(seconds=25)
+    incident_id = _a_running_incident(opened_at=a_minute_ago)
+    _a_step_recorded_on(incident_id, at=twenty_five_seconds_ago)
 
     Scenario() \
         .given(
-            calling(lambda: page.goto("/")),
+            calling(lambda: argus_clock.runs_at(TEN_TIMES_AS_FAST)),
+            calling(lambda: page.goto(THE_FRONT_PAGE))
+        ) \
+        .when(
+            lambda: _after(ONE_SECOND, page)
+        ) \
+        .then(all_of(
+            _it_says(THE_TIMER, "1:10"),
+            _it_says(HOW_LONG_AGO_THE_LAST_STEP_WAS, "last step 35 s ago")
+        ))
+
+
+@pytest.mark.component
+def test_a_poll_with_nothing_new_still_tells_the_page_the_time(page: Page,
+                                                               argus_clock: _ArgusClock) -> None:
+    # A page whose own clock stopped for a while - a laptop closed and opened
+    # again - is right from the next answer on, and most answers change nothing.
+    _a_running_incident(opened_at=A_MOMENT_ON_ARGUS_CLOCK - timedelta(minutes=1))
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: argus_clock.moves_on(timedelta(minutes=5))),
+            calling(lambda: _after_one_poll(page))
+        ) \
+        .when(
+            lambda: _after(ONE_SECOND, page)
+        ) \
+        .then(
+            _it_says(THE_TIMER, "6:01")
+        )
+
+
+@pytest.mark.component
+@pytest.mark.usefixtures("argus_clock")
+@pytest.mark.parametrize("address", [THE_FRONT_PAGE, AN_INCIDENTS_PAGE, THE_HISTORY],
+                         ids=["front-page", "incident-page", "history"])
+def test_a_server_that_stops_answering_is_said_on_the_page(address: str,
+                                                           page: Page,
+                                                           server: _TheServer) -> None:
+    # Since when, on Argus's clock: every other time on the page is.
+    incident_id = _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(address.format(incident_id))),
             calling(server.stops_answering)
         ) \
         .when(
@@ -170,8 +265,8 @@ def test_a_server_that_stops_answering_is_said_on_the_page(page: Page,
         ) \
         .then(
             _it_says(THE_CONNECTION_LINE,
-                     f"This page has not been able to update since {SOME_MOMENT:%H:%M:%S} UTC. "
-                     "What it shows may be out of date.")
+                     "This page has not been able to update since "
+                     f"{A_MOMENT_ON_ARGUS_CLOCK:%H:%M:%S} UTC. What it shows may be out of date.")
         )
 
 
@@ -194,14 +289,15 @@ def test_a_refused_press_is_said_on_the_page(page: Page) -> None:
         )
 
 
-def _a_running_incident() -> str:
+def _a_running_incident(*, opened_at: datetime | None = None) -> str:
     with connect_from_env() as conn:
-        return incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
+        return incidents.create(conn, DONT_CARE_ALERT, at=opened_at or utc_now())
 
 
-def _a_step_recorded_on(incident_id: str) -> None:
+def _a_step_recorded_on(incident_id: str, *, at: datetime | None = None) -> None:
     with connect_from_env() as conn:
-        events.record(conn, OnsetDetected(incident_id=incident_id, onset=DONT_CARE_ONSET))
+        events.record(conn, OnsetDetected(incident_id=incident_id, at=at or utc_now(),
+                                          onset=DONT_CARE_ONSET))
 
 
 def _it_ends(incident_id: str) -> None:
@@ -211,6 +307,13 @@ def _it_ends(incident_id: str) -> None:
 
 def _say_yes(question: Dialog) -> None:
     question.accept()
+
+
+def _after(how_long: timedelta, page: Page) -> Page:
+    """The page once its own clock has moved on by so much."""
+    page.clock.run_for(how_long // timedelta(milliseconds=1))
+
+    return page
 
 
 def _after_one_poll(page: Page) -> Page:

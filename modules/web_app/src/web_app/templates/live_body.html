@@ -9,9 +9,15 @@
 {# `data-version` is what the page compares a reply against: identical means
    nothing has happened, and nothing is swapped. See assets/page.js -
    without it, everything a reader is doing inside this section is destroyed
-   every two seconds. #}
+   every two seconds.
+
+   `data-now` and `data-speed` are Argus's own time and how fast it runs, for
+   the page to count from. Beside the version and no part of it, so that time
+   passing is not a change. #}
 <section id="now"
          data-version="{{ incident.version if incident else unreadable or 'nothing-is-happening' }}"
+         data-now="{{ the_clock.now().isoformat() }}"
+         data-speed="{{ the_clock.speed }}"
          hx-get="/now"
          hx-trigger="every 2s"
          hx-request='{"timeout": 5000}'

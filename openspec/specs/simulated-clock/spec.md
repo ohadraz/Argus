@@ -23,6 +23,10 @@ written and filed under are the real clock's too.
 - **WHEN** an incident event or a replay-log entry is created without an explicit time
 - **THEN** its time is the clock's reading, not the real time
 
+#### Scenario: A page counts on the same clock
+- **WHEN** a page counts how long an incident has run, or how long ago its last step was, on a stack whose clock runs at `k`
+- **THEN** it counts from the clock's reading in the last answer it had, `k` seconds to each real one, and not from the browser's clock
+
 #### Scenario: Telemetry is on the real clock
 - **WHEN** a process on a simulated clock starts its telemetry
 - **THEN** its run directory is named for the real time, as its spans are stamped

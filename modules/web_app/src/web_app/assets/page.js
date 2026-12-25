@@ -20,9 +20,36 @@
     document.querySelectorAll('[data-scroll]').forEach(fn);
   }
 
+  // Argus's clock: where it stood in the last answer, how many of its seconds
+  // pass in one of the reader's, and when that was heard. Every time on the page
+  // is Argus's, and a stack may run its clock faster than the reader's.
+  var clock = {stood: Date.now(), speed: 1, heard: performance.now()};
+
+  function setTheClock(stood, speed) {
+    clock = {stood: Date.parse(stood), speed: Number(speed), heard: performance.now()};
+  }
+
+  function now() {
+    return clock.stood + (performance.now() - clock.heard) * clock.speed;
+  }
+
+  // Ahead of everything below that counts from it as the page opens.
+  document.addEventListener('DOMContentLoaded', function () {
+    var polled = document.querySelector('[data-now]');
+
+    if (polled) { setTheClock(polled.dataset.now, polled.dataset.speed); }
+
+    answeredAt = now();
+  });
+
   document.addEventListener('htmx:beforeSwap', function (event) {
     var target = event.detail.target;
-    var arriving = /data-version="([^"]*)"/.exec(event.detail.serverResponse || '');
+    var said = event.detail.serverResponse || '';
+    var arriving = /data-version="([^"]*)"/.exec(said);
+    var toldTheTime = /data-now="([^"]*)"\s+data-speed="([^"]*)"/.exec(said);
+
+    // From every answer, one that is not swapped in included: most are not.
+    if (toldTheTime) { setTheClock(toldTheTime[1], toldTheTime[2]); }
 
     if (target && arriving && target.getAttribute('data-version') === arriving[1]) {
       event.detail.shouldSwap = false;
@@ -69,7 +96,7 @@
   // `loadend` on the request itself, because it comes however the request
   // ends. htmx's own event is sent from the element that asked, and never gets
   // here once a redraw has taken that element off the page.
-  var answeredAt = new Date();
+  var answeredAt = now();
 
   document.addEventListener('htmx:beforeRequest', function (event) {
     var reply = event.detail.xhr;
@@ -108,12 +135,12 @@
   }
 
   function heard(answered) {
-    if (answered) { answeredAt = new Date(); }
+    if (answered) { answeredAt = now(); }
 
     document.documentElement.classList.toggle('stale', !answered);
-    // On the page's own clock, which is UTC everywhere else on it.
+    // On Argus's clock, in UTC, as every other time on the page is.
     say('connection', answered ? '' : 'This page has not been able to update since ' +
-        answeredAt.toISOString().slice(11, 19) + ' UTC. What it shows may be out of date.');
+        new Date(answeredAt).toISOString().slice(11, 19) + ' UTC. What it shows may be out of date.');
   }
 
   // Only a 4xx is certainly "not done". After a crash or a lost connection the
@@ -218,13 +245,14 @@
   document.addEventListener('DOMContentLoaded', function () { frames(restore); });
 
   // The elapsed time is a clock, not a fact about the incident, so the browser
-  // counts it: kept on the server it would change on every poll, every poll
-  // would be a change, and nothing above would ever skip a swap. It also reads
-  // better - seconds that advance one at a time rather than two at a time.
+  // counts it, on Argus's clock: kept on the server it would change on every
+  // poll, every poll would be a change, and nothing above would ever skip a
+  // swap. It also reads better - seconds that advance one at a time rather than
+  // two at a time.
   function elapse() {
     document.querySelectorAll('.elapsed[data-opened]').forEach(function (shown) {
       var opened = Date.parse(shown.dataset.opened);
-      var ended = shown.dataset.finished ? Date.parse(shown.dataset.finished) : Date.now();
+      var ended = shown.dataset.finished ? Date.parse(shown.dataset.finished) : now();
       var seconds = Math.max(0, Math.floor((ended - opened) / 1000));
 
       shown.textContent = Math.floor(seconds / 60) + ':' +
@@ -232,7 +260,7 @@
     });
 
     document.querySelectorAll('.since[data-since]').forEach(function (shown) {
-      var said = howLongAgo(Date.now() - Date.parse(shown.dataset.since));
+      var said = howLongAgo(now() - Date.parse(shown.dataset.since));
 
       if (shown.textContent !== said) { shown.textContent = said; }
     });
