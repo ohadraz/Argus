@@ -219,7 +219,9 @@ ul { list-style: none; padding: 0; margin: 0; }
 .resolve-note { font: inherit; font-size: .72em; padding: 4px 8px; width: 16em;
                 min-width: 0;
                 color: #e8e8ea; background: rgba(255,255,255,.05);
-                border: 1px solid var(--line); border-radius: 3px; }
+                /* Brighter than the page's other lines: this one is all that
+                   says there is something here to type in. */
+                border: 1px solid rgba(111,179,194,.55); border-radius: 3px; }
 .resolve-note::placeholder { color: #9aa0a6; opacity: 1; }
 .resolve { padding: 4px 14px; border-radius: 3px;
            font: inherit; font-size: .72em; letter-spacing: .12em;
@@ -406,6 +408,9 @@ ol.chain .claim { margin: 0 0 4px; }
    statuses named in it too. */
 ol.chain .evidence { display: block; margin: 0; font-size: .82em; color: #c3c4c6; }
 ol.chain .cited { display: block; font-size: .95em; }
+/* Labels of two or three characters, side by side: large enough to press. */
+ol.chain .cited a { display: inline-block; min-width: 24px; line-height: 24px;
+                    text-align: center; }
 ol.chain .ruled { margin: 4px 0 0; font-size: .85em; }
 table.evidence-read .label, table.timeline .label, table.resolution-steps .label,
 .lead-label { font-family: ui-monospace, monospace; font-size: .85em; color: var(--eye);
