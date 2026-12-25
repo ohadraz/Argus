@@ -2485,6 +2485,77 @@ def test_a_walk_whose_write_was_refused_for_a_lost_run_is_neither_put_back_nor_s
             ))
 
 
+@pytest.mark.component
+def test_a_requeue_the_database_failed_raises_that_failure_and_not_the_fences(
+    a_clean_database: None
+) -> None:
+    # The requeue is a statement in a transaction its failure leaves failed, and
+    # there the database refuses every statement after it. Taking the fence down
+    # is one: its refusal, raised over the failure, tells a database down for now
+    # as a fault, counted towards stopping the worker.
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+    dont_care_worker = "a-worker"
+
+    with connect_from_env() as conn, connect_from_env() as somebody_else:
+        incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
+        runs.enqueue(conn, incident_id)
+
+        Scenario() \
+            .given(
+                incident_id,
+                calling(lambda: _waits_for_no_lock(conn))
+            ) \
+            .when(
+                attempting(lambda: worker.take_one_run(
+                    conn,
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=_a_walk_whose_run_is_then_locked_by(somebody_else),
+                    unwind=_an_unwind_that_must_not_be_called(),
+                    **_taken_with(trying_again=SOME_TRYING_AGAIN)
+                ))
+            ) \
+            .then(
+                an_error_was_raised(psycopg.errors.LockNotAvailable)
+            )
+
+
+@pytest.mark.component
+def test_a_failure_to_release_the_fence_is_logged_and_never_raised_over_what_ended_the_run(
+    a_clean_database: None, caplog: pytest.LogCaptureFixture
+) -> None:
+    # The connection itself is gone, so rolling back and taking the fence down
+    # fail as well. What ended the run is still what is raised.
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+    dont_care_worker = "a-worker"
+
+    with connect_from_env() as setting_up, _a_connection_named(THE_WORKERS_CONNECTIONS) as conn:
+        incident_id = incidents.create(setting_up, dont_care_alert, at=utc_now())
+        runs.enqueue(setting_up, incident_id)
+        setting_up.commit()  # the worker claims it on a connection of its own
+
+        Scenario() \
+            .given(
+                incident_id
+            ) \
+            .when(
+                attempting(lambda: worker.take_one_run(
+                    conn,
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=_a_walk_that_ends_the_connection(conn),
+                    unwind=_an_unwind_that_must_not_be_called(),
+                    **_taken_with(trying_again=SOME_TRYING_AGAIN)
+                ))
+            ) \
+            .then(all_of(
+                an_error_was_raised(psycopg.errors.AdminShutdown),
+                one_record_was_logged(caplog, THE_WORKER, logging.WARNING,
+                                      "run's fence could not be released after the run failed",
+                                      failure=psycopg.OperationalError)
+            ))
+
+
 class _TakenWith(TypedDict):
     """What a run is taken with, beside who takes it, how it is walked and how it
     is unwound."""
@@ -2519,6 +2590,35 @@ def _taken_with(**instead: Unpack[_Instead]) -> _TakenWith:
 
 def _a_connection_named(application: str) -> psycopg.Connection:
     return psycopg.connect(DatabaseSettings().database_url, application_name=application)
+
+
+def _waits_for_no_lock(conn: psycopg.Connection) -> None:
+    """Has a statement on `conn` fail at once where a row it writes is locked."""
+    conn.execute("SET lock_timeout = '1ms'")
+    conn.commit()
+
+
+def _a_walk_whose_run_is_then_locked_by(somebody_else: psycopg.Connection) -> Callable[[str], None]:
+    """A walk a later try may finish, that ends with its run's row locked by
+    `somebody_else` for as long as that connection keeps its transaction."""
+    def walk(incident_id: str) -> None:
+        somebody_else.execute("SELECT 1 FROM incident_run WHERE incident_id = %s FOR UPDATE",
+                              (incident_id,))
+        raise ModelUnavailable("the model could not be reached for now")
+
+    return walk
+
+
+def _a_walk_that_ends_the_connection(conn: psycopg.Connection) -> Callable[[str], None]:
+    """A walk a later try may finish, that ends with the server having closed
+    `conn`."""
+    def walk(dont_care_incident_id: str) -> None:
+        with connect_from_env() as another:
+            another.execute("SELECT pg_terminate_backend(%s)", (conn.info.backend_pid,))
+
+        raise ModelUnavailable("the model could not be reached for now")
+
+    return walk
 
 
 def _a_write_on(conn: psycopg.Connection, incident_id: str) -> None:

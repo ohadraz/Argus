@@ -389,13 +389,32 @@ def take_one_run(work: UnitOfWork,
 @contextmanager
 def _fenced(work: UnitOfWork, held: Fence) -> Generator[None]:
     """`work` writes for `held` while the run is worked, and for nothing after -
-    however the run ended, its being lost included."""
+    however the run ended, its being lost included.
+
+    What ended the run is what is raised. Where a failure of it leaves the
+    block, a failure to release the fence as well is logged and never raised
+    over it: a database down for now would otherwise be told as a fault of
+    Argus's own. Where nothing failed, a failure to release is raised.
+    """
     fence(work, held)
 
     try:
         yield
-    finally:
+    except BaseException:
+        _released_after_a_failure(work)
+        raise
+
+    fence(work, None)
+
+
+def _released_after_a_failure(work: UnitOfWork) -> None:
+    """Takes the fence off a connection a failure may have left inside a failed
+    transaction, which refuses every statement until it is rolled back."""
+    try:
+        work.rollback()
         fence(work, None)
+    except Exception:
+        logger.warning("run's fence could not be released after the run failed", exc_info=True)
 
 
 def _saying_what_may_still_stand(connections: Connections) -> Unwind:
