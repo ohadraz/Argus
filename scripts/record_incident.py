@@ -2362,11 +2362,11 @@ def _what_was_recorded_is_put_in_place(stored: str,
     recorded over a stored set put in its place from `begins` on, moved back by
     `shift`, or the old answers kept where nothing was asked for.
 
-    `asked_for_it` is whether the held call was let through to the real model,
-    and is read only for the captures that hold one. A `WHOLE` capture has two
-    endings: one recorded from an answer on holds a call and is spliced, and one
-    recorded from its first answer holds none, and has written over the old set
-    as it went.
+    `asked_for_it` is whether the held call may have been let through to the
+    real model, and is read only for the captures that hold one. A `WHOLE`
+    capture has two endings: one recorded from an answer on holds a call and is
+    spliced, and one recorded from its first answer holds none, and has written
+    over the old set as it went.
 
     Every mode is named, so that a mode added is one mypy refuses until it says
     here what becomes of its answers.
@@ -2374,7 +2374,15 @@ def _what_was_recorded_is_put_in_place(stored: str,
     match mode:
         case _CaptureMode.WHOLE if from_answer is not None:
             if asked_for_it:
-                _the_double_stops_recording()
+                try:
+                    _the_double_stops_recording()
+                except BaseException:
+                    # With nothing recorded, the set-aside answers are the only
+                    # ones there are. Where something was, both stay where they
+                    # are: the double may still be adding to the new ones.
+                    if not _the_set_named(f"{stored}{_THE_WALK_AFRESH}"):
+                        _the_old_walk_is_put_back(stored)
+                    raise
                 in_place = _put_the_walk_in_place(stored, begins, shift)
                 print(f"recorded: {', '.join(in_place)}")
             else:
@@ -2659,8 +2667,9 @@ def _capture(recording: _Recording,
 
     print(f"incident [{incident_id}] drove scenario [{recording.scenario or 'none'}]")
 
-    # Whether the held call was let through to the real model, for a mode that
-    # holds one: from then on there may be answers paid for, to put in place.
+    # Whether the held call may have been let through to the real model. Set
+    # before the release is sent: a release whose reply is lost may still have
+    # let it go.
     asked_for_it = False
 
     # The account is printed whatever happened to the walk. A walk that never
@@ -2708,14 +2717,14 @@ def _capture(recording: _Recording,
                 if dry:
                     return
 
-                _the_walk_is_recorded_afresh(stored)
                 asked_for_it = True
+                _the_walk_is_recorded_afresh(stored)
             case _CaptureMode.POSTMORTEM_ONLY:
                 _the_write_up_was_asked_for(incident_id, recording.may_take_seconds)
                 _the_held_call_is_the_write_up(incident_id, recording.ends_as,
                                                before_the_reset=keep_the_doubles_state)
-                _the_write_up_is_recorded_afresh(stored)
                 asked_for_it = True
+                _the_write_up_is_recorded_afresh(stored)
             case _CaptureMode.SYNOPSIS_ONLY:
                 _the_write_up_was_asked_for(incident_id, recording.may_take_seconds,
                                             what="synopsis")
@@ -2725,8 +2734,8 @@ def _capture(recording: _Recording,
                 _the_write_up_was_asked_nothing_new(stored,
                                                     before_the_reset=keep_the_doubles_state,
                                                     refusing=not over_a_moved_write_up)
-                _the_write_up_is_recorded_afresh(stored, afresh=_THE_SYNOPSIS_AFRESH)
                 asked_for_it = True
+                _the_write_up_is_recorded_afresh(stored, afresh=_THE_SYNOPSIS_AFRESH)
             case _CaptureMode.WHOLE | _CaptureMode.REPLAY | _CaptureMode.GROUNDING_JUDGE_ONLY:
                 # No call of theirs is held.
                 pass
@@ -2744,27 +2753,34 @@ def _capture(recording: _Recording,
         if mode is _CaptureMode.GROUNDING_JUDGE_ONLY:
             _the_replay_held_under_the_grounding_judge(stored, incident_id)
     finally:
-        # First, before anything below resets the walk's double - and nothing,
-        # where a refusal already kept the state before its own reset.
-        keep_the_doubles_state()
-
-        # Once, for every mode that records over a stored set, and whatever
-        # stopped it: a refusal leaves the grounding judge's answers on disk all
-        # the same. After the grounding-judge-only replay printed their flags, so
-        # each is printed as it was raised.
-        if mode is not _CaptureMode.REPLAY and shift is not None:
-            _this_run_s_grounding_judging_moved_back(stored, shift, started_at)
-
-        # Put in place before the walk is held to its case, whatever comes of it: a
-        # capture refused is still kept on disk, as every one is, and git gives
-        # the old answers back for nothing where the paid ones are gone.
-        _what_was_recorded_is_put_in_place(stored, mode, from_answer=from_answer,
-                                           asked_for_it=asked_for_it, begins=begins,
-                                           shift=shift, started_at=started_at)
-
-        print("timeline:")
-        for entry in _the_timeline_of(the_incidents_events(incident_id)):
-            print(entry)
+        # Each step runs whatever the one before it raised, an interrupt
+        # included: a step skipped here leaves the double recording, and paid
+        # for, or a set's old answers out of it.
+        try:
+            # First, before anything below resets the walk's double - and nothing,
+            # where a refusal already kept the state before its own reset.
+            keep_the_doubles_state()
+        finally:
+            try:
+                # Once, for every mode that records over a stored set, and whatever
+                # stopped it: a refusal leaves the grounding judge's answers on disk
+                # all the same. After the grounding-judge-only replay printed their
+                # flags, so each is printed as it was raised.
+                if mode is not _CaptureMode.REPLAY and shift is not None:
+                    _this_run_s_grounding_judging_moved_back(stored, shift, started_at)
+            finally:
+                try:
+                    # Put in place before the walk is held to its case, whatever
+                    # comes of it: a capture refused is still kept on disk, as every
+                    # one is, and git gives the old answers back for nothing where
+                    # the paid ones are gone.
+                    _what_was_recorded_is_put_in_place(stored, mode, from_answer=from_answer,
+                                                       asked_for_it=asked_for_it, begins=begins,
+                                                       shift=shift, started_at=started_at)
+                finally:
+                    print("timeline:")
+                    for entry in _the_timeline_of(the_incidents_events(incident_id)):
+                        print(entry)
 
     # Held to its case only once the walk has stopped, and after the timeline is
     # out - so a refusal is read beside the account of what earned it.
@@ -2977,6 +2993,21 @@ def _the_two_declarations_of_a_fix_agree() -> None:
         )
 
 
+def _what_led_to(error: BaseException) -> list[BaseException]:
+    """Every error `error` was raised from or over, the nearest first."""
+    led_to_it: list[BaseException] = []
+    unread = [error]
+
+    while unread:
+        later = unread.pop(0)
+        for earlier in (later.__cause__, later.__context__):
+            if earlier is not None and earlier not in (error, *led_to_it):
+                led_to_it.append(earlier)
+                unread.append(earlier)
+
+    return led_to_it
+
+
 def main() -> int:
     # The timeline printed at the end quotes the model, and the model writes
     # arrows and dashes this console cannot encode - a Windows terminal defaults
@@ -3138,6 +3169,15 @@ def main() -> int:
         except Exception as error:
             print(f"FAILED {recording.name}: {error!r}")
             failed.append(recording.name)
+            led_to_it = _what_led_to(error)
+            if led_to_it:
+                print(f"  after: {' <- '.join(map(repr, led_to_it))}")
+
+            # An interrupt ends the run, whatever the capture's way out raised
+            # over it: the next recording is one more paid for.
+            for earlier in led_to_it:
+                if isinstance(earlier, KeyboardInterrupt):
+                    raise earlier from None
         finally:
             # A synopsis set aside and never recorded over goes back, wherever
             # the capture stopped - nothing, where none was set aside.
