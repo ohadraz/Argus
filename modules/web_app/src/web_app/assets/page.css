@@ -53,10 +53,16 @@ body { font: clamp(14px, 1.05vmin + 8px, 21px)/1.55 ui-sans-serif, system-ui, sa
    of the flow it cannot change the height of the document, so the page does
    not move when it does. The body keeps its room (see `reserveTheMasthead`),
    and the width matches the body's own content box so the two are one
-   column. */
+   column.
+
+   Except in a window too low to spare the room, where nothing stays - the
+   rule for one, further down, says so. Its links wrap where a window is too
+   narrow for them, since what is past the edge of a line that stays put
+   cannot be scrolled to. */
 header { position: fixed; top: 0; left: 50%; transform: translateX(-50%);
          width: min(1900px, 94vw); z-index: 10; background: var(--ground);
-         display: flex; align-items: center; gap: 22px; padding: 18px 0 22px;
+         display: flex; flex-wrap: wrap; align-items: center; gap: 0 22px;
+         padding: 18px 0 22px;
          border-bottom: 1px solid var(--line);
          transition: padding .18s ease; }
 header.compact { padding: 8px 0 10px; }
@@ -276,7 +282,8 @@ ul { list-style: none; padding: 0; margin: 0; }
 
 /* What the incident is and whether it is still going, kept on screen under
    the masthead. It is the one line that answers "what am I looking at" -
-   scrolled away, the tables below are numbers belonging to nothing. The
+   scrolled away, the tables below are numbers belonging to nothing. Only a
+   window too low for it to leave room for them lets it go. The
    offset is measured (see `fitTheMasthead`), because the masthead is a
    different height once it shrinks. */
 /* A flex row rather than a run of inline words, so the controls can sit at
@@ -445,8 +452,12 @@ table.diffs-read td.diff { font-family: ui-monospace, monospace; font-size: .85e
    Packed in arrival order, that last table appears *between* two that a
    reader is already looking at and shifts them both - so the screen a person
    was reading becomes a different screen while they read it. Named areas
-   keep the four places fixed and simply leave one empty until it is filled. */
-.evidence { display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px;
+   keep the four places fixed and simply leave one empty until it is filled.
+
+   `minmax(0, 1fr)`, because a plain `1fr` column is never narrower than the
+   table in it, and would push the page sideways rather than have the table's
+   own frame scroll. */
+.evidence { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 22px;
             align-items: start;
             grid-template-areas: "metrics logs"
                                  "flags   changes"; }
@@ -455,7 +466,7 @@ table.diffs-read td.diff { font-family: ui-monospace, monospace; font-size: .85e
 .evidence .flags-read   { grid-area: flags; }
 .evidence .changes-read { grid-area: changes; }
 @media (max-width: 900px) {
-  .evidence { grid-template-columns: 1fr;
+  .evidence { grid-template-columns: minmax(0, 1fr);
               grid-template-areas: "metrics" "logs" "flags" "changes"; }
 }
 
@@ -556,3 +567,18 @@ tbody th { text-align: left; font-weight: 400; }
 .findings { margin: 2px 0 4px; padding-left: 1.1em; opacity: .8;
             font-size: .92em; }
 .findings li { padding: 1px 0; list-style: "- "; }
+
+/* A window too low to spare anything - a laptop zoomed to 200%, a phone on its
+   side. Nothing stays on screen, so everything can be scrolled to: at 400% the
+   masthead and the header line covered all of it. */
+@media (max-height: 480px) {
+  header { position: static; transform: none; width: auto; }
+  .alert { position: static; }
+  body { padding-top: 0; }
+  html:not(:has(.alert :focus)) { scroll-padding-top: 12px; }
+}
+/* The alert's four facts keep to one row, so where there is no room for the
+   row a word may break. */
+@media (max-width: 640px) {
+  .facts td, .facts th { padding-inline: 6px; overflow-wrap: anywhere; }
+}

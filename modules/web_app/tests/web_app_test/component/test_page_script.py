@@ -1,4 +1,5 @@
-"""What the page's own script, `assets/page.js`, does, in the browser it is written for.
+"""What the page's own script, `assets/page.js`, does, in the browser it is written for,
+and what its stylesheet leaves in sight there.
 
 The page asks every two seconds, and the script is what keeps that from getting
 in a reader's way, and what says so when Argus does not answer or refuses. The
@@ -21,10 +22,19 @@ from core.models import Alert, IncidentStatus
 from fastapi.testclient import TestClient
 from incident_events import OnsetDetected
 from incident_record.repository import events, incidents
-from playwright.sync_api import Browser, Dialog, Page, Route, expect, sync_playwright
+from playwright.sync_api import (
+    Browser,
+    Dialog,
+    Page,
+    Route,
+    ViewportSize,
+    expect,
+    sync_playwright,
+)
 from postgres import connect_from_env
 
 from web_app_test.framework.application import app
+from web_app_test.framework.incidents import an_incident_with_every_table
 
 DONT_CARE_ALERT: Final = Alert(service="dont-care-service", alert_name="DontCareAlert")
 
@@ -52,12 +62,40 @@ THE_FRONT_PAGE: Final = "/"
 THE_HISTORY: Final = "/history"
 AN_INCIDENTS_PAGE: Final = "/incidents/{}"
 
+# Half of a common screen, where two windows are watched side by side.
+HALF_A_SCREEN: Final = ViewportSize(width=960, height=1080)
+A_NARROW_WINDOW: Final = ViewportSize(width=320, height=800)
+# What is left of a 1280 x 800 window at those zooms.
+AT_200_PERCENT: Final = ViewportSize(width=640, height=400)
+AT_400_PERCENT: Final = ViewportSize(width=320, height=200)
+FAR_DOWN_THE_PAGE: Final = 600
+# More presses of the Tab key than any page here has places for it to stop.
+MORE_THAN_ENOUGH_PRESSES: Final = 60
+
 THE_LINK_TO_ITS_WALK: Final = "the whole walk"
 THE_TIMELINE: Final = "What Argus did"
 THE_ROOM_OVER_A_LINKED_ROW: Final = (
     "getComputedStyle(document.querySelector('.timeline-table tbody tr')).scrollMarginTop")
 THE_TIMER: Final = ".elapsed"
 HOW_LONG_AGO_THE_LAST_STEP_WAS: Final = ".since"
+# What has the focus, whether it had it before, and whether any of a few points of
+# the part of it inside the window is its own - or `None` once nothing has it.
+WHERE_THE_FOCUS_IS: Final = """() => {
+    const stop = document.activeElement;
+    if (!stop || stop === document.body) { return null; }
+
+    const again = stop.dataset.stopped === 'yes';
+    stop.dataset.stopped = 'yes';
+
+    const box = stop.getBoundingClientRect();
+    const [left, right] = [Math.max(box.left, 0), Math.min(box.right, innerWidth)];
+    const [top, bottom] = [Math.max(box.top, 0), Math.min(box.bottom, innerHeight)];
+    const seen = right > left && bottom > top && [0.1, 0.5, 0.9].some(down =>
+        [0.1, 0.5, 0.9].some(along => stop.contains(document.elementFromPoint(
+            left + (right - left) * along, top + (bottom - top) * down))));
+
+    return {again, seen, said: stop.outerHTML.slice(0, 60)};
+}"""
 THE_CONNECTION_LINE: Final = "#connection"
 THE_REFUSAL_LINE: Final = "#refusal"
 
@@ -289,6 +327,56 @@ def test_a_refused_press_is_said_on_the_page(page: Page) -> None:
         )
 
 
+@pytest.mark.component
+@pytest.mark.parametrize("window", [HALF_A_SCREEN, A_NARROW_WINDOW],
+                         ids=["half-a-screen", "a-narrow-window"])
+@pytest.mark.parametrize("address", [THE_FRONT_PAGE, AN_INCIDENTS_PAGE],
+                         ids=["front-page", "incident-page"])
+def test_a_page_is_no_wider_than_its_window(address: str,
+                                            window: ViewportSize,
+                                            page: Page) -> None:
+    # Its tables are wider than that, and scroll in frames of their own.
+    incident_id = an_incident_with_every_table()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.set_viewport_size(window))
+        ) \
+        .when(
+            lambda: _opened(address.format(incident_id), page)
+        ) \
+        .then(
+            _nothing_is_past_the_right_edge
+        )
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("window", [AT_200_PERCENT, AT_400_PERCENT],
+                         ids=["at-200-percent", "at-400-percent"])
+@pytest.mark.parametrize("address", [THE_FRONT_PAGE, AN_INCIDENTS_PAGE],
+                         ids=["front-page", "incident-page"])
+def test_nothing_is_pinned_in_a_low_window(address: str,
+                                           window: ViewportSize,
+                                           page: Page) -> None:
+    # The masthead and the header line stay on screen in any other. In one this
+    # low they covered most of it, or all, and what the keyboard reached too.
+    incident_id = an_incident_with_every_table()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.set_viewport_size(window)),
+            calling(lambda: page.goto(address.format(incident_id)))
+        ) \
+        .when(
+            lambda: _scrolled_to(FAR_DOWN_THE_PAGE, page)
+        ) \
+        .then(all_of(
+            _it_has_scrolled_away("header"),
+            _it_has_scrolled_away(".alert"),
+            _every_stop_of_the_tab_key_is_in_sight
+        ))
+
+
 def _a_running_incident(*, opened_at: datetime | None = None) -> str:
     with connect_from_env() as conn:
         return incidents.create(conn, DONT_CARE_ALERT, at=opened_at or utc_now())
@@ -307,6 +395,18 @@ def _it_ends(incident_id: str) -> None:
 
 def _say_yes(question: Dialog) -> None:
     question.accept()
+
+
+def _opened(address: str, page: Page) -> Page:
+    page.goto(address)
+
+    return page
+
+
+def _scrolled_to(down: int, page: Page) -> Page:
+    page.evaluate("down => window.scrollTo(0, down)", down)
+
+    return page
 
 
 def _after(how_long: timedelta, page: Page) -> Page:
@@ -375,6 +475,61 @@ def _the_room_over_a_linked_row_is_as_it_was_noted(page: Page) -> bool:
         raise AssertionError(
             f"Expected a linked row to stop [{noted}] under the top of its table, "
             f"as before the redraw, got [{now}]."
+        )
+
+    return True
+
+
+def _nothing_is_past_the_right_edge(page: Page) -> bool:
+    past = page.evaluate(
+        "() => document.documentElement.scrollWidth - document.documentElement.clientWidth")
+
+    if past > 0:
+        raise AssertionError(
+            f"Expected nothing past the right edge of the window, the page goes on for "
+            f"[{past}] pixels."
+        )
+
+    return True
+
+
+def _it_has_scrolled_away(element: str) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        ends_at = page.evaluate(
+            "element => document.querySelector(element).getBoundingClientRect().bottom", element)
+
+        if ends_at > 0:
+            raise AssertionError(
+                f"Expected [{element}] to have scrolled away with the page, it still "
+                f"takes the window's first [{ends_at}] pixels."
+            )
+
+        return True
+
+    return assertion
+
+
+def _every_stop_of_the_tab_key_is_in_sight(page: Page) -> bool:
+    """That each has some part in the window that nothing else is drawn over,
+    from the first stop to the one after which the keyboard leaves the page."""
+    page.evaluate("() => { window.scrollTo(0, 0); document.activeElement.blur(); }")
+    stops, hidden = 0, []
+
+    for _press in range(MORE_THAN_ENOUGH_PRESSES):
+        page.keyboard.press("Tab")
+        stop = page.evaluate(WHERE_THE_FOCUS_IS)
+
+        if stop is None or stop["again"]:
+            break
+
+        stops += 1
+        if not stop["seen"]:
+            hidden.append(stop["said"])
+
+    if not stops or hidden:
+        raise AssertionError(
+            f"Expected each of the [{stops}] stops of the Tab key in sight, "
+            f"{hidden} are not."
         )
 
     return True

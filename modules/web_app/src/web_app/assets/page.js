@@ -299,7 +299,10 @@
 
     var compact = masthead.classList.contains('compact');
 
-    if (window.scrollY > SHRINK_PAST) { compact = true; }
+    // One that scrolls away with the page has nothing to make room for.
+    if (window.scrollY > SHRINK_PAST) {
+      compact = getComputedStyle(masthead).position === 'fixed';
+    }
     if (window.scrollY < GROW_BEFORE) { compact = false; }
 
     masthead.classList.toggle('compact', compact);
