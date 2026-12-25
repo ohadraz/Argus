@@ -66,7 +66,8 @@ is resolved, a question, new information, a request to stand down and leave
 the incident to the person, or none of these. It SHALL record the
 meaning on the incident. Classifying SHALL happen outside the delivery. A
 message the model gives no usable answer for after one retry in the same try
-SHALL be recorded as none of these, with a warning. A message whose classifying
+SHALL be recorded as none of these, with a warning, and so SHALL one it declined
+to classify or whose answer was cut short, with no retry. A message whose classifying
 fails - the model unreachable or the request rejected, or anything else - SHALL
 be tried again 30 seconds later, and SHALL be given up on a day after its first
 failure, or after five failures that were not the model's; a message given up
@@ -96,6 +97,13 @@ the model SHALL NOT be asked.
 - **GIVEN** a model whose answer cannot be used, twice
 - **WHEN** a message is classified
 - **THEN** it is recorded as none of these, and a warning is logged
+
+#### Scenario: The model declines a message
+
+- **GIVEN** a model that declines to answer
+- **WHEN** a message is classified
+- **THEN** the model is asked once, the message is recorded as none of these,
+  and a warning is logged
 
 #### Scenario: The model cannot be reached
 

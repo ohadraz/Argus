@@ -4,9 +4,10 @@ of times.
 What counts as usable is the caller's - it is handed in as `read` - and so are
 the question and the tools. What is said once here is the loop: the same
 question each time, word for word, since a retry that changed the asking would
-be a different question; a turn with no answer in it (a refusal, a truncated
-answer, a paused turn) asked again as an unusable one; and a provider that
-could not be reached, or a request it would not take, let through, since
+be a different question; a turn whose answer cannot be used asked again; a model
+that did not answer (a refusal, a truncated answer, a paused turn) not asked
+again, since the same question is likely to end the same way; and a provider
+that could not be reached, or a request it would not take, let through, since
 neither is an answer to anything.
 """
 
@@ -44,12 +45,14 @@ def ask_until_answered[T](llm: LLMClient,
                           attempts: int) -> T | None:
     """The first usable answer `read` finds in the model's turn, asking
     `transcript` with `tools` up to `attempts` times - or `None` where no
-    attempt gave one."""
+    attempt gave one, or the model did not answer."""
     for _ in range(attempts):
         try:
-            answered = read(llm.converse(transcript, tools))
+            turn = llm.converse(transcript, tools)
         except ModelDidNotAnswer:
-            answered = None
+            return None
+
+        answered = read(turn)
 
         if answered is not None:
             return answered

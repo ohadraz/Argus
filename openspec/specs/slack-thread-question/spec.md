@@ -47,9 +47,10 @@ SHALL NOT promise or describe an action as one Argus will take.
 ### Requirement: A question that cannot be answered is still acknowledged
 
 The system SHALL ask the model about a question at most twice each time it is
-tried where its answer cannot be used. A question given no usable answer after
-that SHALL be answered with a line saying Argus could not answer it, with a
-warning. A question whose answering fails - the model unreachable or the
+tried where its answer cannot be used, and SHALL NOT ask again in that try where
+the model declined to answer or its answer was cut short. A question given no
+usable answer after that SHALL be answered with a line saying Argus could not
+answer it, with a warning. A question whose answering fails - the model unreachable or the
 request rejected, or anything else - SHALL be tried again 30 seconds later, and
 SHALL be given up on a day after its first failure, or after five failures that
 were neither the model's nor a row a newer Argus wrote; a question given up on
@@ -69,6 +70,13 @@ and where that write is refused the model SHALL NOT be asked.
 - **WHEN** a question is answered
 - **THEN** the thread is told Argus could not answer it, and a warning is
   logged
+
+#### Scenario: The model declines a question
+
+- **GIVEN** a model that declines to answer
+- **WHEN** a question is answered
+- **THEN** the model is asked once, the thread is told Argus could not answer
+  it, and a warning is logged
 
 #### Scenario: The model cannot be reached
 

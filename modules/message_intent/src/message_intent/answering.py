@@ -1,5 +1,5 @@
 """A person's question, answered from the incident's record - asked once, and
-once more.
+once more where the answer cannot be used.
 
 The model is given the incident's timeline, one line per event, each said in
 full as the postmortem's timeline gives it, then the question exactly as
@@ -19,8 +19,9 @@ model's.
 
 An answer that cannot be used - prose, a blank, no label or one the timeline
 does not hold - is asked for once more, and after that there is none, for
-`classifying`'s reason: the intent reader takes every message in order. What
-the person is then told is `understanding`'s to say.
+`classifying`'s reason: the intent reader takes every message in order. A model
+that declined, or ran out of room, is not asked again, for `classifying`'s
+reason too. What the person is then told is `understanding`'s to say.
 """
 
 from __future__ import annotations
@@ -130,7 +131,7 @@ THE_RECORD_IS_SILENT: Final = (
     "page has the whole timeline."
 )
 
-# How many times the model is asked about one question.
+# How many times the model is asked about one question, at most.
 _ATTEMPTS: Final = 2
 
 
@@ -150,7 +151,7 @@ def answer(question: str,
            ask: AsksUntilAnswered[str] = ask_until_answered) -> str | None:
     """What is posted in answer to `question`, asked on `platform` - the chat
     platform's name, as its adapter gives it - from the incident's timeline, or
-    `None` where the model gave no usable answer twice.
+    `None` where the model gave no usable answer.
 
     `llm` is expected to be built under `answering_policy`, whose brief says
     what the answer may rest on.

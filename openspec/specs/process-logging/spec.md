@@ -7,7 +7,7 @@ What every Argus process logs and how: one meaning per level, a line as a fixed 
 Every log record Argus writes SHALL be at the level its content calls for:
 - **CRITICAL**: the process cannot continue. Examples are a mandatory setting missing at startup, the schema absent, or an exception escaping `main`. Logged with the stack trace, before the process ends.
 - **ERROR**: an operation failed, the process stays up for other work, and a person needs to act. Examples are a walk that raised, an undo not established that leaves production changed, and a war-room line that will never be delivered. Logged with the stack trace where an exception is in hand. Expected bad input is never an ERROR.
-- **WARNING**: an unexpected condition the process recovered from or degraded around. Examples are a fallback taken, a source unreadable with the walk carrying on, a model answer truncated or malformed and asked again, and a payload rejected.
+- **WARNING**: an unexpected condition the process recovered from or degraded around. Examples are a fallback taken, a source unreadable with the walk carrying on, a model answer that could not be used and was asked again, and a payload rejected.
 - **INFO**: a lifecycle milestone or a business event: a process started or stopped, an incident opened, a run claimed, a status changed, a production change made or put back, a verdict, a PR opened, a walk ended. INFO SHALL NOT be written inside a loop that runs per item, per poll or per minute.
 - **DEBUG**: diagnostic context, which includes branch decision points (a candidate skipped, an answer reordered, a window clamped) and internal state.
 

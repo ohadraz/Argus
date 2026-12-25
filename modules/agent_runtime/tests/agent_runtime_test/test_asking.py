@@ -3,9 +3,9 @@ of times.
 
 The intent reader asks two such questions - what a person meant, and the answer
 to what they asked - and each was its own copy of the same loop: ask, read the
-one tool the answer comes in, and ask the same thing again where nothing usable
-came back. What counts as usable is the caller's, so it is handed in. What a
-failure to answer is, and when to stop, is said once here.
+one tool the answer comes in, and ask the same thing again where the answer
+could not be used. What counts as usable is the caller's, so it is handed in.
+What a failure to answer is, and when to stop, is said once here.
 
 The same question each time, word for word: a retry that changed the asking
 would be a different question, and a recorded answer replayed against it would
@@ -16,14 +16,17 @@ from __future__ import annotations
 
 import pytest
 from agent_runtime import (
+    AnswerTruncated,
     Ask,
     LLMClient,
+    ModelDidNotAnswer,
     ModelRefused,
     ModelUnavailable,
     ToolCall,
     ToolDefinition,
     Transcript,
     Turn,
+    TurnPaused,
     ask_until_answered,
     the_call,
 )
@@ -71,14 +74,22 @@ def test_an_unusable_answer_is_asked_for_again_and_the_next_usable_one_taken() -
 
 
 @pytest.mark.unit
-def test_a_model_that_did_not_answer_is_asked_again() -> None:
-    # A refusal, a truncated answer or a paused turn is a turn with no answer
-    # in it, and is asked again as one.
+@pytest.mark.parametrize("some_failure", [
+    pytest.param(ModelRefused("dont-care refusal"), id="the model declined"),
+    pytest.param(AnswerTruncated("dont-care cut"), id="its answer was cut short"),
+    pytest.param(TurnPaused("dont-care pause"), id="its turn was paused"),
+    pytest.param(ModelDidNotAnswer("dont-care failure"), id="any other way of not answering")
+])
+def test_a_model_that_did_not_answer_is_not_asked_again(some_failure: ModelDidNotAnswer) -> None:
+    # The same question is likely to end the same way, so it is not asked
+    # again. The model has an answer left, and is never
+    # given the chance to send it.
     Scenario() \
-        .given(a_model := _a_model_answering(_a_refusal(), _an_answer(SOME_OTHER_ANSWER))) \
+        .given(a_model := _a_model_answering(some_failure,
+                                             _an_answer(AN_ANSWER_NEVER_ASKED_FOR))) \
         .when(lambda: ask_until_answered(a_model, SOME_QUESTION, [SOME_TOOL], _the_answer_in,
                                          attempts=SOME_ATTEMPTS)) \
-        .then(the_answer_was(SOME_OTHER_ANSWER))
+        .then(the_answer_was(None))
 
 
 @pytest.mark.unit
@@ -87,7 +98,7 @@ def test_no_usable_answer_in_every_attempt_is_no_answer_and_no_more_is_asked() -
     # caller that reads messages in order holds up every one behind this one
     # for as long as it keeps asking.
     Scenario() \
-        .given(a_model := _a_model_answering(_a_reply_in_prose(), _a_refusal(),
+        .given(a_model := _a_model_answering(_a_reply_in_prose(), _a_reply_in_prose(),
                                              _an_answer(AN_ANSWER_NEVER_ASKED_FOR))) \
         .when(lambda: ask_until_answered(a_model, SOME_QUESTION, [SOME_TOOL], _the_answer_in,
                                          attempts=SOME_ATTEMPTS)) \
@@ -178,12 +189,6 @@ def _a_reply_in_prose() -> Turn:
 
     return Turn(text=dont_care_prose, tool_calls=[], input_tokens=dont_care_tokens,
                 output_tokens=dont_care_tokens)
-
-
-def _a_refusal() -> ModelRefused:
-    dont_care_reason = "dont-care refusal"
-
-    return ModelRefused(dont_care_reason)
 
 
 def _each_was[T](kept: Kept[T], expected: T, *, times: int) -> Assertion[object]:
