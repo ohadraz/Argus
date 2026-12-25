@@ -51,7 +51,7 @@ propose each file in chat, whole (`tdd-new-behavior`).
 
 Other modules reach it through its `__init__`. A module of it that another package
 has to name by path - an adapter, or one a rule tells apart from its package - is a
-line in `THE_DOORS` in `scripts/guard_layering.py`, with why.
+line in `THE_DOORS` in `scripts/layering/lists.py`, with why.
 
 Do NOT edit `noxfile.py`: `_discover_suites()` finds every member of `modules/` or
 `test_support/` with a `tests/` directory.

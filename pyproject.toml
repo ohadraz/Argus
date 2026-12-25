@@ -175,7 +175,7 @@ markers = [
 # produces. These contracts are the check.
 #
 # How a package is addressed, rather than who may depend on it, is not here:
-# `THE_DOORS` in `scripts/guard_layering.py` lists every module a package may be
+# `THE_DOORS` in `scripts/layering/lists.py` lists every module a package may be
 # reached by beside its `__init__`, and everything else is its package's own.
 #
 # `forbidden_modules = ["*"]` rather than a deny-list naming every other package.

@@ -236,7 +236,8 @@ def typecheck(session: nox.Session) -> None:
     code: the assertions a suite makes about a type are worth as much as the
     type, and a helper that quietly stopped matching what it stands in for is a
     test passing for the wrong reason. And on the paid recorder, the one script
-    whose matches over its modes only mypy holds to naming every one of them.
+    whose matches over its modes only mypy holds to naming every one of them,
+    and on the layering guard's entry point, which its own suite does not import.
     Each module ships a `py.typed`, which is
     what lets a suite outside `modules/` see its types rather than an opaque
     `Any`. Skips gracefully if no modules exist yet. Uses `--all-packages` so
@@ -258,6 +259,7 @@ def typecheck(session: nox.Session) -> None:
     session.run(
         "uv", "run", "--all-packages", "python", "-m", "mypy", "modules",
         "test_support", "tests", "scripts/record_incident.py",
+        "scripts/guard_layering.py",
         external=True
     )
     session.run(
@@ -806,7 +808,7 @@ def guard_layering(session: nox.Session) -> None:
     matching passes every build while the import it was written against comes
     back.
     """
-    session.run("uv", "run", "python", "scripts/guard_layering.py", external=True)
+    session.run("uv", "run", "python", "-m", "scripts.guard_layering", external=True)
     session.run(
         "uv", "run", "python", "-m", "pytest", "tests/scripts/test_guard_layering.py",
         external=True

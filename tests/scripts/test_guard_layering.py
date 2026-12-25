@@ -79,63 +79,84 @@ import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
 from grimp import ImportGraph
 
-from scripts.guard_layering import (
+from scripts.layering.adapters import (
     the_adapters_of_no_listed_vendor,
-    the_adapters_run_without_their_extra,
-    the_admissions_made_outside_the_walk,
-    the_chains_to_a_store_the_fence_cannot_reach,
-    the_clients_imported_past_their_adapter,
-    the_clients_installed_with_the_port,
+    the_ports_answered_by_several_vendors,
+    the_stale_adapters_of_no_vendor,
+    the_stale_ports_of_several_vendors,
+    the_vendors_named_by_a_root,
+)
+from scripts.layering.configured import (
+    the_env_files_loaded_by,
+    the_stale_configured_allowances,
+    the_variables_configured,
+    the_variables_nothing_declares,
+)
+from scripts.layering.defaults import (
     the_defaults_a_port_gives,
     the_defaults_that_do_nothing,
+    the_partials_made_in_a_root,
+    the_stale_port_defaults,
+)
+from scripts.layering.doors import (
     the_doors_nobody_uses,
-    the_driver_spoken_past_the_store,
     the_entries_without_a_package,
-    the_env_files_loaded_by,
+    the_modules_reached_past_their_doors,
+    the_packages_without_an_entry,
+)
+from scripts.layering.environment import (
     the_environment_read_outside_a_root,
     the_environment_read_where_roots_share,
+    the_stale_readers,
+)
+from scripts.layering.installs import (
+    the_adapters_run_without_their_extra,
+    the_clients_imported_past_their_adapter,
+    the_clients_installed_with_the_port,
     the_extras_each_process_installs,
     the_extras_passed_where_roots_share,
-    the_failures_caught_holding_a_connection,
-    the_kernel_s_dependencies_past_its_own,
-    the_kernel_s_imports_past_its_third_parties,
-    the_loops_inside_a_connection,
-    the_lost_runs_caught_outside_the_worker,
-    the_module_named_by,
-    the_modules_reached_past_their_doors,
     the_packages_holding_an_adapter_and_no_port,
-    the_packages_without_an_entry,
-    the_partials_made_in_a_root,
-    the_port_types_shaped_like_their_vendor,
-    the_ports_answered_by_several_vendors,
-    the_processes_not_waiting_for_the_database,
     the_processes_reaching_past_their_extra,
-    the_roots_reading_the_clock_late,
-    the_stale_adapters_of_no_vendor,
-    the_stale_allowances,
-    the_stale_configured_allowances,
-    the_stale_hand_overs,
-    the_stale_justifications,
-    the_stale_own_words,
     the_stale_packages_without_a_port,
-    the_stale_port_defaults,
-    the_stale_ports_of_several_vendors,
-    the_stale_readers,
-    the_stale_waits_for_none,
-    the_suites_reaching_past,
-    the_variable_names_not_worked_out,
-    the_variables_configured,
-    the_variables_declared_twice,
-    the_variables_nothing_declares,
-    the_vendors_named_by_a_root,
-    the_vendors_named_outside_their_adapter,
-    the_vendors_spoken_past_their_adapter,
     the_workspace_packages_named_by,
-    the_write_sides_named_outside_the_write_tier,
     what_an_extra_does_not_hold_back,
-    what_catches_everything_and_keeps_it,
     what_each_process_installs,
 )
+from scripts.layering.settings import (
+    the_variable_names_not_worked_out,
+    the_variables_declared_twice,
+)
+from scripts.layering.shapes import (
+    the_port_types_shaped_like_their_vendor,
+    the_stale_justifications,
+    the_stale_own_words,
+)
+from scripts.layering.starting import (
+    the_processes_not_waiting_for_the_database,
+    the_roots_reading_the_clock_late,
+    the_stale_waits_for_none,
+)
+from scripts.layering.suites import the_suites_reaching_past
+from scripts.layering.third_parties import (
+    the_chains_to_a_store_the_fence_cannot_reach,
+    the_driver_spoken_past_the_store,
+    the_kernel_s_dependencies_past_its_own,
+    the_kernel_s_imports_past_its_third_parties,
+    the_vendors_spoken_past_their_adapter,
+)
+from scripts.layering.tiers import (
+    the_admissions_made_outside_the_walk,
+    the_write_sides_named_outside_the_write_tier,
+)
+from scripts.layering.transactions import (
+    the_failures_caught_holding_a_connection,
+    the_loops_inside_a_connection,
+    the_lost_runs_caught_outside_the_worker,
+    the_stale_hand_overs,
+    what_catches_everything_and_keeps_it,
+)
+from scripts.layering.vendors import the_stale_allowances, the_vendors_named_outside_their_adapter
+from scripts.layering.workspace import the_module_named_by
 
 # The packages that walk an incident, the worker's root among them: it builds
 # what the walk is handed, the store it searches included.
