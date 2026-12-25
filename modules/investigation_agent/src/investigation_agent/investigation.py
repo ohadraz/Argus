@@ -609,8 +609,8 @@ class _Investigating:
         logger.warning("answer truncated")
 
         return self._ended(
-            [_cut_short(self._alert, self._incident_id, self._earlier_candidates,
-                        self._narrator)],
+            [_nothing_determined(self._alert, self._incident_id, self._earlier_candidates,
+                                 self._narrator, because=_CUT_SHORT)],
             self._weighed
         )
 
@@ -618,8 +618,8 @@ class _Investigating:
         logger.warning("model declined to answer", extra={"category": declined.category})
 
         return self._ended(
-            [_declined(self._alert, self._incident_id, self._earlier_candidates,
-                       self._narrator)],
+            [_nothing_determined(self._alert, self._incident_id, self._earlier_candidates,
+                                 self._narrator, because=_DECLINED)],
             self._weighed
         )
 
@@ -633,8 +633,8 @@ class _Investigating:
         logger.error("model answer could not be used", extra={"failure": str(unusable)})
 
         return self._ended(
-            [_unusable(self._alert, self._incident_id, self._earlier_candidates,
-                       self._narrator)],
+            [_nothing_determined(self._alert, self._incident_id, self._earlier_candidates,
+                                 self._narrator, because=_UNUSABLE)],
             self._weighed
         )
 
@@ -1317,11 +1317,11 @@ def _ran_out(alert: Alert,
     where the reason belongs.
     """
     spent = ", ".join(bound.value for bound in reached)
-    ended = f"the investigation ran out of {spent} before it identified one"
-    undetermined = undetermined_hypothesis(alert, incident_id, earlier_candidates, ended)
-    say_formed(narrator, undetermined)
 
-    return undetermined
+    return _nothing_determined(
+        alert, incident_id, earlier_candidates, narrator,
+        because=f"the investigation ran out of {spent} before it identified one"
+    )
 
 
 def _stopped(alert: Alert,
@@ -1347,79 +1347,54 @@ def _stopped(alert: Alert,
     )
 
 
-def _cut_short(alert: Alert,
-               incident_id: str,
-               earlier_candidates: int,
-               narrator: Narrator) -> Hypothesis:
-    """The candidate, said as formed, when the model's turn ran out of room
-    before it finished.
+# Why an investigation ended with no cause found, as a person reads it. The
+# budget's is not here: it names the bounds that ran out, so `_ran_out` builds it.
 
-    Its own ending rather than a flag on the out-of-budget one, because it is
-    a different account of the same silence: nothing here was too expensive.
-    Told that an investigation ran out of budget, a human buys it more and
-    gets the identical turn cut off at the identical place.
+# The model's turn ran out of room before it finished. Its own ending rather
+# than a flag on the out-of-budget one, because it is a different account of the
+# same silence: nothing here was too expensive. Told that an investigation ran
+# out of budget, a human buys it more and gets the identical turn cut off at the
+# identical place.
+#
+# Final in the same way a refusal is, and for a related reason. The transcript
+# is unchanged by a turn that carried nothing, so a second attempt puts the same
+# question to the same evidence; and the seam a loop holds carries no larger
+# bound to put it with. What separates the two is that a refusal would still be
+# a refusal with more room, and this would not - so this is the one that comes
+# back when the seam can say how much room to use.
+_CUT_SHORT: Final = (
+    "the model's turn was cut short before it finished, and asking again "
+    "would put the same question with no more room to answer it"
+)
 
-    Final in the same way a refusal is, and for a related reason. The
-    transcript is unchanged by a turn that carried nothing, so a second
-    attempt puts the same question to the same evidence; and the seam a loop
-    holds carries no larger bound to put it with. What separates the two is
-    that a refusal would still be a refusal with more room, and this would
-    not - so this is the one that comes back when the seam can say how much
-    room to use.
-    """
-    undetermined = undetermined_hypothesis(
-        alert,
-        incident_id,
-        earlier_candidates,
-        "the model's turn was cut short before it finished, and asking again "
-        "would put the same question with no more room to answer it"
-    )
-    say_formed(narrator, undetermined)
+# The model declined to answer. Final however much budget is left, which is what
+# separates it from a turn that was cut short: the same question over the same
+# evidence is declined again, so a retry spends a turn to be told no twice.
+_DECLINED: Final = (
+    "the model declined to answer, and asking again would put the same "
+    "evidence to it"
+)
 
-    return undetermined
-
-
-def _declined(alert: Alert,
-              incident_id: str,
-              earlier_candidates: int,
-              narrator: Narrator) -> Hypothesis:
-    """The candidate, said as formed, when the model declined to answer.
-
-    Final however much budget is left, which is what separates it from a turn
-    that was cut short: the same question over the same evidence is declined
-    again, so a retry spends a turn to be told no twice.
-    """
-    undetermined = undetermined_hypothesis(
-        alert,
-        incident_id,
-        earlier_candidates,
-        "the model declined to answer, and asking again would put the same "
-        "evidence to it"
-    )
-    say_formed(narrator, undetermined)
-
-    return undetermined
+# The model's answer came back in a form nothing can be read from. Its own
+# ending, because it says nothing about the evidence or the budget, and a reader
+# told of either would look in the wrong place. Without the provider's word for
+# it, which is in the log: what a person needs is that no cause was looked at
+# and set aside here.
+_UNUSABLE: Final = (
+    "the model's answer came back in a form that could not be used, so "
+    "nothing was concluded from the evidence"
+)
 
 
-def _unusable(alert: Alert,
-              incident_id: str,
-              earlier_candidates: int,
-              narrator: Narrator) -> Hypothesis:
-    """The candidate, said as formed, when the model's answer came back in a
-    form nothing can be read from.
-
-    Its own ending, because it says nothing about the evidence or the budget,
-    and a reader told of either would look in the wrong place. Without the
-    provider's word for it, which is in the log: what a person needs is that no
-    cause was looked at and set aside here.
-    """
-    undetermined = undetermined_hypothesis(
-        alert,
-        incident_id,
-        earlier_candidates,
-        "the model's answer came back in a form that could not be used, so "
-        "nothing was concluded from the evidence"
-    )
+def _nothing_determined(alert: Alert,
+                        incident_id: str,
+                        earlier_candidates: int,
+                        narrator: Narrator,
+                        *,
+                        because: str) -> Hypothesis:
+    """The candidate, said as formed, where an investigation ended with no cause
+    found."""
+    undetermined = undetermined_hypothesis(alert, incident_id, earlier_candidates, because)
     say_formed(narrator, undetermined)
 
     return undetermined
