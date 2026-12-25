@@ -375,9 +375,11 @@ class McpClient:
         unreadable. Every page is read; a list stopped at its first is a part
         of what is served.
         """
-        return asyncio.run_coroutine_threadsafe(
-            self._listed(), self._session.running_loop()
-        ).result()
+        # The loop first: a closed client raises here, before there is a
+        # coroutine to leave unawaited.
+        loop = self._session.running_loop()
+
+        return asyncio.run_coroutine_threadsafe(self._listed(), loop).result()
 
     @contextmanager
     def _a_tool_call(self, name: str) -> Generator[dict[str, Any]]:
@@ -464,9 +466,11 @@ class McpClient:
         span is the call's child, and the server answers inside the walk's
         trace.
         """
+        # The loop first, as in `list_tools`.
+        loop = self._session.running_loop()
+
         return asyncio.run_coroutine_threadsafe(
-            self._call(name, arguments, meta, asking),
-            self._session.running_loop()
+            self._call(name, arguments, meta, asking), loop
         )
 
     async def _call(self,

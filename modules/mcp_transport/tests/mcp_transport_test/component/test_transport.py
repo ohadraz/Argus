@@ -17,10 +17,12 @@ double itself, which is the only party that knows which trace it answered in.
 from __future__ import annotations
 
 import asyncio
+import gc
 import logging
 import queue
 import threading
 import time
+import warnings
 from collections.abc import Callable, Iterator
 from contextlib import suppress
 from queue import Empty
@@ -948,6 +950,27 @@ def test_a_held_session_is_opened_over_an_http_client_waiting_its_bound_and_clos
             _one_was_opened_waiting(opened, PATIENT_PAST_ANY_CALL_HERE),
             _the_session_travelled_over_it(opened, running_double.url),
             _it_was_closed_with_the_client(opened)
+        ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("asked", [
+    lambda client: client.call(DONT_CARE_TOOL, SOMETHING.validate_python, asking=Asking.READ),
+    lambda client: client.list_tools()
+], ids=["a call", "a listing"])
+def test_what_is_asked_of_a_closed_client_is_refused_and_leaves_nothing_unawaited(
+    asked: Callable[[McpClient], object], running_double: RunningDouble
+) -> None:
+    # Refused before there is a coroutine: one built first is never awaited, and
+    # Python says so at shutdown, just when somebody is reading the output.
+    Scenario() \
+        .given(running_double) \
+        .when(
+            _asking_a_closed_client(running_double, asked)
+        ) \
+        .then(all_of(
+            _the_refusal_was(McpUnreachable),
+            _no_coroutine_was_left_unawaited()
         ))
 
 
@@ -1967,6 +1990,52 @@ def _asking[T](double: RunningDouble,
             return ask(client)
 
     return step
+
+
+class _AskedOnceClosed(NamedTuple):
+    """What asking a closed client raised, and what Python warned of meanwhile."""
+
+    raised: Exception | None
+    warned: list[str]
+
+
+def _asking_a_closed_client(double: RunningDouble,
+                            asked: Callable[[McpClient], object]
+                            ) -> Callable[[], _AskedOnceClosed]:
+    def step() -> _AskedOnceClosed:
+        client = McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None)
+        client.close()
+        gc.collect()  # what earlier cases left is warned of here, and not below
+
+        with warnings.catch_warnings(record=True) as warned:
+            warnings.simplefilter("always")
+            raised = attempting(lambda: asked(client))()
+            gc.collect()  # a coroutine nobody awaited is warned of as it is collected
+
+        return _AskedOnceClosed(raised, [str(warning.message) for warning in warned
+                                         if issubclass(warning.category, RuntimeWarning)])
+
+    return step
+
+
+def _the_refusal_was(expected: type[Exception]) -> Assertion[_AskedOnceClosed]:
+    def assertion(asked: _AskedOnceClosed) -> bool:
+        return an_error_was_raised(expected)(asked.raised)
+
+    return assertion
+
+
+def _no_coroutine_was_left_unawaited() -> Assertion[_AskedOnceClosed]:
+    def assertion(asked: _AskedOnceClosed) -> bool:
+        if asked.warned:
+            raise AssertionError(
+                f"Expected no coroutine left unawaited when a closed client was asked, and "
+                f"Python warned {asked.warned}."
+            )
+
+        return True
+
+    return assertion
 
 
 def _asking_a_client_at(url: str) -> Callable[[], object]:
