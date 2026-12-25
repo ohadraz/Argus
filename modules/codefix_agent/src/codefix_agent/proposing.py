@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final, NamedTuple, NoReturn, Protocol
@@ -102,6 +102,7 @@ from codefix_agent.prompting import (
     SUBMIT_TOOL_NAME,
     THE_QUESTION_A_SUBMISSION_IS_ASKED,
     AnswerToTheQuestion,
+    ProposedFile,
     SubmittedFix,
     brings_a_test,
     changes_only_configuration,
@@ -278,6 +279,17 @@ _A_TURN_THAT_ASKED_FOR_NOTHING: Final = (
     f"{REPORT_TOOL_NAME}."
 )
 
+# What a submission that carried no files is told. The other ending is named
+# rather than left to be remembered. Told only that files were missing, a model
+# that had in fact found nothing to change would invent a change to satisfy the
+# complaint, which is the worse of the two failures this is guarding - so the way
+# to say that is put in front of it.
+_NO_PATCH_WAS_ATTACHED: Final = (
+    "That submission carried no files, so nothing was read from it. "
+    "Submit again with the whole content of every file the fix touches. "
+    "If what you meant is that the code needs no change, that is a "
+    f"complete answer and {REPORT_TOOL_NAME} is how to give it."
+)
 
 # What a submission speaking of several pieces of code outside its patch at once
 # is told, around the paragraph that does it and what that code does.
@@ -291,6 +303,18 @@ _SAY_ONLY_YOUR_OWN: Final = (
     "of what code outside them does or does not do, beyond what the "
     "investigation's evidence names."
 )
+
+
+@dataclass(frozen=True, kw_only=True)
+class _RepositoryReaders:
+    """How the service's repository is read while a fix is worked out: by the
+    model's tools, and by what checks the patch it submits."""
+
+    search: SourceSearcher
+    search_by_meaning: MeaningSearcher
+    list_files: FileLister
+    read_file: FileReader
+    code_outside: CodeOutsideReader
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -476,15 +500,18 @@ class CodeFix:
                            extra={"service": service})
             raise FixNotLookedFor(f"Argus was given no repository for {service}")
 
-        search = receipted(replay, SEARCH_TOOL, self.search, QUERY_ARGUMENT, REF_ARGUMENT)
-        search_by_meaning = receipted(replay, SEARCH_BY_MEANING_TOOL, self.search_by_meaning,
-                                      DESCRIPTION_ARGUMENT, REF_ARGUMENT)
+        readers = _RepositoryReaders(
+            search=receipted(replay, SEARCH_TOOL, self.search, QUERY_ARGUMENT, REF_ARGUMENT),
+            search_by_meaning=receipted(replay, SEARCH_BY_MEANING_TOOL, self.search_by_meaning,
+                                        DESCRIPTION_ARGUMENT, REF_ARGUMENT),
+            list_files=receipted(replay, LIST_FILES_TOOL, self.list_files, REF_ARGUMENT),
+            read_file=receipted(replay, READ_FILE_TOOL, self.read_file, PATH_ARGUMENT,
+                                REF_ARGUMENT),
+            code_outside=receipted(replay, CODE_OUTSIDE_TOOL, self.code_outside, FILES_ARGUMENT,
+                                   REF_ARGUMENT)
+        )
         index_notice = receipted(replay, INDEX_FRESHNESS_TOOL, self.index_notice, REF_ARGUMENT)
-        list_files = receipted(replay, LIST_FILES_TOOL, self.list_files, REF_ARGUMENT)
         contains = receipted(replay, CONTAINS_TOOL, self.contains, REF_ARGUMENT, REVISION_ARGUMENT)
-        read_file = receipted(replay, READ_FILE_TOOL, self.read_file, PATH_ARGUMENT, REF_ARGUMENT)
-        code_outside = receipted(replay, CODE_OUTSIDE_TOOL, self.code_outside, FILES_ARGUMENT,
-                                 REF_ARGUMENT)
         branch_head = receipted(replay, BRANCH_HEAD_TOOL, self.branch_head, BRANCH_ARGUMENT)
 
         # The one commit every read is made at, and the fix is cut from.
@@ -497,15 +524,11 @@ class CodeFix:
             repository=repository,
             code_search=self.code_search,
             read_tier_tools=self.read_tier_tools,
-            search=search,
-            search_by_meaning=search_by_meaning,
+            readers=readers,
             index_notice=index_notice,
-            list_files=list_files,
             read_at=read_at,
             holds_what_ran=holds_what_ran,
             deployed=deployed,
-            read_file=read_file,
-            code_outside=code_outside,
             converse=self.conversations(
                 incident_id,
                 self.recorder,
@@ -529,13 +552,13 @@ class CodeFix:
                                           read_at=read_at,
                                           deployed=deployed,
                                           service=service,
-                                          list_files=list_files,
-                                          read_file=read_file)
+                                          list_files=readers.list_files,
+                                          read_file=readers.read_file)
         uses_outside = the_uses_as_they_ran(uses_outside,
                                             read_at=read_at,
                                             deployed=deployed,
                                             service=service,
-                                            read_file=read_file)
+                                            read_file=readers.read_file)
 
         if isinstance(submitted, AnswerToTheQuestion):
             # Written and not kept: merged alone it spares nobody. What comes
@@ -645,15 +668,11 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
                               repository: TargetRepository,
                               code_search: CodeSearch,
                               read_tier_tools: ReadTierTools,
-                              search: SourceSearcher,
-                              search_by_meaning: MeaningSearcher,
+                              readers: _RepositoryReaders,
                               index_notice: IndexNotice,
-                              list_files: FileLister,
                               read_at: str,
                               holds_what_ran: bool | None,
                               deployed: str | None,
-                              read_file: FileReader,
-                              code_outside: CodeOutsideReader,
                               converse: Conversation,
                               still_wanted: StillWanted,
                               leads: Leads,
@@ -709,7 +728,7 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
     # Every lead the model has been shown, in the order it was shown them.
     shown = leads()
     opening = the_opening_message(
-        hypothesis, code_search, index_notice, list_files, shown, done,
+        hypothesis, code_search, index_notice, readers.list_files, shown, done,
         service=service, repository=repository, read_at=read_at,
         deployed=deployed, holds_what_ran=holds_what_ran
     )
@@ -718,16 +737,13 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
 
     return converse_until(
         _Writing(tools, shown, spend, suite_naming=repository.suite_naming, service=service,
-                 read_at=read_at, search=search,
-                 search_by_meaning=search_by_meaning, list_files=list_files,
-                 read_file=read_file,
+                 read_at=read_at, readers=readers,
                  notice=how_files_changed_since(
                      read_at=read_at, deployed=deployed, branch=repository.deployed_branch,
-                     holds_what_ran=holds_what_ran, service=service, list_files=list_files,
-                     read_file=read_file
+                     holds_what_ran=holds_what_ran, service=service,
+                     list_files=readers.list_files, read_file=readers.read_file
                  ),
-                 code_outside=code_outside, leads=leads,
-                 opening=opening, judge=judge, still_wanted=still_wanted),
+                 leads=leads, opening=opening, judge=judge, still_wanted=still_wanted),
         converse=converse,
         transcript=transcript,
         record=spend.record,
@@ -800,12 +816,8 @@ class _Writing:
                  suite_naming: SuiteNaming,
                  service: str,
                  read_at: str,
-                 search: SourceSearcher,
-                 search_by_meaning: MeaningSearcher,
-                 list_files: FileLister,
-                 read_file: FileReader,
+                 readers: _RepositoryReaders,
                  notice: FileNotice,
-                 code_outside: CodeOutsideReader,
                  leads: Leads,
                  opening: str,
                  judge: ExplanationJudge,
@@ -818,13 +830,9 @@ class _Writing:
         # commit it is answered at.
         self._service = service
         self._read_at = read_at
-        self._search = search
-        self._search_by_meaning = search_by_meaning
-        self._list_files = list_files
-        self._read_file = read_file
+        self._readers = readers
         # What is said beside a file read that is not the file that ran.
         self._notice = notice
-        self._code_outside = code_outside
         self._leads = leads
         self._judge = judge
         self._still_wanted = still_wanted
@@ -926,51 +934,66 @@ class _Writing:
             return Ended(_Ending(verdict, []))
 
         submitted = _the_submission_in(turn)
+
+        if submitted is not None:
+            return self._told(turn, self._a_submission_answered(turn, submitted))
+
         answered = _the_answer_in(turn)
 
-        results: list[ToolResult]
-        # The calls that read the repository - the only results ever withheld.
-        reads: set[str] = set()
-        files = submitted.files if submitted is not None else []
-        not_source = the_paths_whose_content_is_not_source(files)
-        placeholders = the_paths_whose_content_is_a_placeholder(files)
+        if answered is not None and isinstance(self._phase, _Asked):
+            # The answer about the patch in hand. Yes holds it back; no lets it
+            # be opened.
+            return Ended(_Ending(answered if answered.answer else self._phase.fix,
+                                 self._phase.outside, self._phase.unread))
 
-        if submitted is not None and files and not not_source and not placeholders and (
-            brings_a_test(files, self._suite_naming)
-            or changes_only_configuration(proposed.path for proposed in files)
-        ):
-            outside = _the_code_outside(submitted, self._read_at, self._code_outside,
-                                        self._list_files, service=self._service)
-            untold = self._not_told_of(outside.read.gone) if outside is not None else {}
-            group = (the_group_outside(submitted.explanation or "", submitted.patch(),
-                                       outside.listing, outside.read.defined)
-                     if outside is not None and not untold and not self._explanation_sent_back
-                     else None)
-            # Judged only where the checks before it let it through, and before
-            # the stretch is reckoned, so the room either is given in counts the
-            # time the judge took.
-            flagged = self._the_claims_flagged(submitted) if not untold and group is None else []
+        return self._told(
+            turn, self._reads_answered(turn),
+            reads={call.id for call in turn.tool_calls if call.name != ANSWER_TOOL_NAME}
+        )
 
-            if untold:
-                # Sent back ahead of every check on the words, and before the
-                # one judging a walk has is spent on a patch that may be half a
-                # file. By name rather than once: the same names gone again are
-                # meant to be, and another file left out is another mistake -
-                # told alone, or a removal already meant is asked about twice.
-                # The room for a rewrite past the bounds is given once all the
-                # same, so a model leaving out something new each time runs out,
-                # and what it left out is never opened.
-                logger.warning("patch leaves out what its files define",
-                               extra={"paths": sorted(untold)})
-                self._told_gone |= {(path, name) for path, names in untold.items()
-                                    for name in names}
-                self._phase = _SentBack()
-                self._one_call_past_the_bounds = (bool(self._spend.bounds_reached())
-                                                  and not self._answer_room_given
-                                                  and not self._room_for_what_is_gone_given)
-                self._room_for_what_is_gone_given |= self._one_call_past_the_bounds
-                results = _sent_back(turn, _that_leaves_code_out(turn, untold))
-            elif outside is not None and group is not None:
+    def _a_submission_answered(self, turn: Turn, submitted: SubmittedFix) -> list[ToolResult]:
+        """What each call in a turn that submitted a fix is told: why it was sent
+        back, by the first check that stops it, or the question it is asked.
+
+        A patch that cannot be proposed as it was sent is given no call past the
+        budget's bounds, so a model that keeps sending it runs out. Each check
+        after that one may give the rewrite it asks for a call past them, where
+        they are reached."""
+        unfit = _why_it_cannot_be_proposed(submitted.files, self._suite_naming)
+
+        if unfit is not None:
+            return self._sent_back(turn, unfit)
+
+        outside = _the_code_outside(submitted, self._read_at, self._readers,
+                                    service=self._service)
+        untold = self._not_told_of(outside.read.gone) if outside is not None else {}
+
+        if untold:
+            # Sent back ahead of every check on the words, and before the
+            # one judging a walk has is spent on a patch that may be half a
+            # file. By name rather than once: the same names gone again are
+            # meant to be, and another file left out is another mistake -
+            # told alone, or a removal already meant is asked about twice.
+            # The room for a rewrite past the bounds is given once all the
+            # same, so a model leaving out something new each time runs out,
+            # and what it left out is never opened.
+            logger.warning("patch leaves out what its files define",
+                           extra={"paths": sorted(untold)})
+            self._told_gone |= {(path, name) for path, names in untold.items()
+                                for name in names}
+
+            if self._given_a_call_past_the_bounds(
+                given_before=self._room_for_what_is_gone_given
+            ):
+                self._room_for_what_is_gone_given = True
+
+            return self._sent_back(turn, _that_leaves_code_out(untold))
+
+        if outside is not None and not self._explanation_sent_back:
+            group = the_group_outside(submitted.explanation or "", submitted.patch(),
+                                      outside.listing, outside.read.defined)
+
+            if group is not None:
                 # Sent back before it is asked anything, with what the code
                 # outside the patch does said by the code itself - once, as an
                 # empty patch is, before it is believed: a rewrite that still
@@ -978,91 +1001,98 @@ class _Writing:
                 # until the budget runs out and the fix with it.
                 logger.info("explanation speaks of code outside the patch as a group")
                 self._explanation_sent_back = True
-                self._phase = _SentBack()
-                self._one_call_past_the_bounds = (bool(self._spend.bounds_reached())
-                                                  and not self._answer_room_given)
-                results = _sent_back(turn, _spoken_of_together(turn, group, outside.read))
-            elif flagged:
-                # Sent back down the group check's path, with each claim the
-                # judge flagged and why - the only words here that are the
-                # judge's. What comes back is not judged: it may change the
-                # patch, and it is the one asked, opened and graded.
-                logger.info("explanation sent back by its judge")
-                self._explanation_sent_back = True
-                self._phase = _SentBack()
-                self._one_call_past_the_bounds = (bool(self._spend.bounds_reached())
-                                                  and not self._answer_room_given)
-                results = _sent_back(turn, _flagged_by_its_judge(turn, flagged))
-            else:
-                # Asked about rather than returned. A second submission
-                # replaces the first, and is asked about in turn.
-                self._phase = _Asked(submitted,
-                                     outside.read.uses if outside is not None else [],
-                                     self._why_unread(submitted))
-                self._one_call_past_the_bounds = (bool(self._spend.bounds_reached())
-                                                  and not self._answer_room_given)
-                self._answer_room_given = (self._answer_room_given
-                                           or self._one_call_past_the_bounds)
-                results = [_the_question_or_not_run(call) for call in turn.tool_calls]
-        elif answered is not None and isinstance(self._phase, _Asked) and submitted is None:
-            # The answer about the patch in hand. Yes holds it back; no lets it
-            # be opened.
-            return Ended(_Ending(answered if answered.answer else self._phase.fix,
-                                 self._phase.outside, self._phase.unread))
-        elif not_source:
-            # A patch that cannot be read as the language it is written in,
-            # which is a submission to recover from rather than one to
-            # propose. Sent back for the reason an empty one is: the model has
-            # decided what to write and is one turn from writing it properly.
-            logger.warning("patch is not source", extra={"paths": not_source})
-            self._phase = _SentBack()
-            results = _sent_back(turn, _that_is_not_source(turn, not_source))
-        elif placeholders:
-            # A file that parses and stands in for the one it names. Dropped, the
-            # rest of the patch was proposed without the file the fix is in, so
-            # it is sent back every time, as one that is not source is.
-            logger.warning("patch holds a placeholder", extra={"paths": placeholders})
-            self._phase = _SentBack()
-            results = _sent_back(turn, _that_is_a_placeholder(turn, placeholders))
-        elif files:
-            # A patch to code that brings no test, which proves nothing however
-            # sound it is. Sent back every time, as one that is not source is: a
-            # model that keeps sending it runs out, and no pull request is
-            # opened on a fix its postmortem would send a reader to test.
-            logger.warning("patch brings no test")
-            self._phase = _SentBack()
-            results = _sent_back(turn, _no_test_was_brought(turn, self._suite_naming))
-        elif submitted is not None:
-            # A patch with nothing in it, which the submission's own schema
-            # refuses - so this is one whose every entry was dropped as
-            # unreadable rather than one the model sent empty on purpose. It
-            # meant to attach a patch, and sent back it gets the turn to.
-            #
-            # Never read as a verdict, however often it arrives. The verdict is
-            # a tool of its own, so a model that wanted it would have called
-            # it, and reporting this as "there is nothing to change" would put
-            # a conclusion in its mouth - which is what happened, on a live run
-            # that submitted one naming the file and the bound it wanted. A
-            # model that keeps sending this runs out instead, and running out
-            # is what a reader is told.
-            logger.warning("patch was empty")
-            self._phase = _SentBack()
-            results = _sent_back(turn, _no_patch_was_attached(turn))
-        else:
-            reads = {call.id for call in turn.tool_calls if call.name != ANSWER_TOOL_NAME}
-            results = [
-                _an_answer_that_counts_for_nothing(
-                    call, self._phase.fix if isinstance(self._phase, _Asked) else None
-                )
-                if call.name == ANSWER_TOOL_NAME
-                else the_answer_to(
-                    call, self._read_at, self._search, self._search_by_meaning,
-                    self._list_files, self._read_file, self._notice,
-                    service=self._service
-                )
-                for call in turn.tool_calls
-            ]
+                self._given_a_call_past_the_bounds()
 
+                return self._sent_back(turn, _spoken_of_together(group, outside.read))
+
+        # Judged only where the checks before it let it through, and before
+        # the stretch is reckoned, so the room either is given in counts the
+        # time the judge took.
+        flagged = self._the_claims_flagged(submitted)
+
+        if flagged:
+            # Sent back down the group check's path, with each claim the
+            # judge flagged and why - the only words here that are the
+            # judge's, and they name the tool, so what comes back is a
+            # submission, files and all. It is not judged: it may change the
+            # patch, and it is the one asked, opened and graded.
+            logger.info("explanation sent back by its judge")
+            self._explanation_sent_back = True
+            self._given_a_call_past_the_bounds()
+
+            return self._sent_back(turn, the_explanation_sent_back(flagged))
+
+        # Asked about rather than returned. A second submission replaces the
+        # first, and is asked about in turn.
+        self._phase = _Asked(submitted,
+                             outside.read.uses if outside is not None else [],
+                             self._why_unread(submitted))
+
+        if self._given_a_call_past_the_bounds():
+            self._answer_room_given = True
+
+        return [_the_question_or_not_run(call) for call in turn.tool_calls]
+
+    def _given_a_call_past_the_bounds(self, *, given_before: bool = False) -> bool:
+        """Stretches the budget by one call where a bound is already reached, and
+        says whether it did: never once the answer's own call has been given, nor
+        where this kind of room was `given_before`. Which kind it was is the
+        caller's to mark."""
+        self._one_call_past_the_bounds = (bool(self._spend.bounds_reached())
+                                          and not self._answer_room_given
+                                          and not given_before)
+
+        return self._one_call_past_the_bounds
+
+    def _sent_back(self, turn: Turn, why: str) -> list[ToolResult]:
+        """What each call in a turn whose submission was sent back is told, the
+        submission sent again being what is awaited from here.
+
+        One result for every call, as a turn asked its question has: the API
+        refuses a request whose calls are not all answered. The submission gets
+        `why` it was sent back - a failure rather than a remark, because `failed`
+        is what tells the model this is something to recover from rather than
+        evidence about the incident. Anything sent with it waits for the
+        submission sent again - including an answer, which no question is open
+        for.
+        """
+        self._phase = _SentBack()
+        submitting = the_call(turn, SUBMIT_TOOL_NAME)
+
+        return [
+            ToolResult(call_id=call.id, content=why, failed=True)
+            if submitting is not None and call.id == submitting.id
+            else ToolResult(call_id=call.id, content=NOT_AN_ANSWER, failed=True)
+            if call.name == ANSWER_TOOL_NAME
+            else ToolResult(call_id=call.id, content=NOT_RUN_WHILE_SENT_BACK)
+            for call in turn.tool_calls
+        ]
+
+    def _reads_answered(self, turn: Turn) -> list[ToolResult]:
+        """What each call in a turn that neither submitted nor ended anything is
+        told: what the repository answered, or that an answer counted for
+        nothing."""
+        asked = self._phase.fix if isinstance(self._phase, _Asked) else None
+
+        return [
+            _an_answer_that_counts_for_nothing(call, asked)
+            if call.name == ANSWER_TOOL_NAME
+            else the_answer_to(
+                call, self._read_at, self._readers.search, self._readers.search_by_meaning,
+                self._readers.list_files, self._readers.read_file, self._notice,
+                service=self._service
+            )
+            for call in turn.tool_calls
+        ]
+
+    def _told(self,
+              turn: Turn,
+              results: list[ToolResult],
+              *,
+              reads: Collection[str] = frozenset()) -> list[Exchange]:
+        """What the model is told next: `results`, with what people wrote since
+        the last turn and the warning where it is due. `reads` are the calls that
+        read the repository - the only results ever withheld."""
         # Asked after every turn, as `still_wanted` is before one: a person
         # writes while the model reads, and what they wrote rides on this
         # reply rather than waiting for a fix there may never be another of.
@@ -1250,54 +1280,63 @@ def _the_postscript(*, one_call_left: bool, news: str = "") -> str:
     return news + (_ONE_CALL_LEFT if one_call_left else "")
 
 
-def _sent_back(turn: Turn, submission: ToolResult) -> list[ToolResult]:
-    """What each call in a turn whose submission was sent back is told.
+def _why_it_cannot_be_proposed(files: Sequence[ProposedFile],
+                               suite_naming: SuiteNaming) -> str | None:
+    """What a submission is told where its patch, read on its own, is not one to
+    propose - the first of what is wrong with it - or `None` where nothing is."""
+    if not files:
+        # A patch with nothing in it, which the submission's own schema
+        # refuses - so this is one whose every entry was dropped as
+        # unreadable rather than one the model sent empty on purpose. It
+        # meant to attach a patch, and sent back it gets the turn to.
+        #
+        # Never read as a verdict, however often it arrives. The verdict is
+        # a tool of its own, so a model that wanted it would have called
+        # it, and reporting this as "there is nothing to change" would put
+        # a conclusion in its mouth - which is what happened, on a live run
+        # that submitted one naming the file and the bound it wanted. A
+        # model that keeps sending this runs out instead, and running out
+        # is what a reader is told.
+        logger.warning("patch was empty")
 
-    One result for every call, as a turn asked its question has: the API
-    refuses a request whose calls are not all answered. The submission gets
-    why it was sent back; anything sent with it waits for the submission sent
-    again - including an answer, which no question is open for.
-    """
-    return [
-        submission if call.id == submission.call_id
-        else ToolResult(call_id=call.id, content=NOT_AN_ANSWER, failed=True)
-        if call.name == ANSWER_TOOL_NAME
-        else ToolResult(call_id=call.id, content=NOT_RUN_WHILE_SENT_BACK)
-        for call in turn.tool_calls
-    ]
+        return _NO_PATCH_WAS_ATTACHED
+
+    not_source = the_paths_whose_content_is_not_source(files)
+
+    if not_source:
+        # A patch that cannot be read as the language it is written in,
+        # which is a submission to recover from rather than one to
+        # propose. Sent back for the reason an empty one is: the model has
+        # decided what to write and is one turn from writing it properly.
+        logger.warning("patch is not source", extra={"paths": not_source})
+
+        return _that_is_not_source(not_source)
+
+    placeholders = the_paths_whose_content_is_a_placeholder(files)
+
+    if placeholders:
+        # A file that parses and stands in for the one it names. Dropped, the
+        # rest of the patch was proposed without the file the fix is in, so
+        # it is sent back every time, as one that is not source is.
+        logger.warning("patch holds a placeholder", extra={"paths": placeholders})
+
+        return _that_is_a_placeholder(placeholders)
+
+    if not (brings_a_test(files, suite_naming)
+            or changes_only_configuration(proposed.path for proposed in files)):
+        # A patch to code that brings no test, which proves nothing however
+        # sound it is. Sent back every time, as one that is not source is: a
+        # model that keeps sending it runs out, and no pull request is
+        # opened on a fix its postmortem would send a reader to test.
+        logger.warning("patch brings no test")
+
+        return _no_test_was_brought(suite_naming)
+
+    return None
 
 
-def _no_patch_was_attached(turn: Turn) -> ToolResult:
-    """The submission sent back, addressed to the call that made it.
-
-    A failure rather than a remark, because `failed` is what tells the model
-    this is something to recover from rather than evidence about the incident -
-    and recovering is the whole point: it has already decided what to write.
-
-    The other ending is named rather than left to be remembered. Told only that
-    files were missing, a model that had in fact found nothing to change would
-    invent a change to satisfy the complaint, which is the worse of the two
-    failures this is guarding - so the way to say that is put in front of it.
-    """
-    submitting = the_call(turn, SUBMIT_TOOL_NAME)
-
-    return ToolResult(
-        call_id=submitting.id if submitting is not None else "",
-        content=(
-            "That submission carried no files, so nothing was read from it. "
-            "Submit again with the whole content of every file the fix touches. "
-            "If what you meant is that the code needs no change, that is a "
-            f"complete answer and {REPORT_TOOL_NAME} is how to give it."
-        ),
-        failed=True
-    )
-
-
-def _that_is_not_source(turn: Turn, paths: list[str]) -> ToolResult:
-    """The submission sent back because a file's content is not the language it is.
-
-    A failure rather than a remark, as the empty patch's is, and for the same
-    reason: this is something to recover from, not evidence about the incident.
+def _that_is_not_source(paths: list[str]) -> str:
+    """What a submission is told where a file's content is not the language it is.
 
     The paths are named. What happened on the run this exists for is that the
     model wrote the whole module into its explanation and pointed `content` at
@@ -1308,90 +1347,59 @@ def _that_is_not_source(turn: Turn, paths: list[str]) -> ToolResult:
     line one of `(see above)` describes the placeholder rather than the mistake,
     and the mistake is that a pointer was sent where a file belongs.
     """
-    submitting = the_call(turn, SUBMIT_TOOL_NAME)
-
-    return ToolResult(
-        call_id=submitting.id if submitting is not None else "",
-        content=(
-            f"The content submitted for {', '.join(paths)} is not source - it "
-            f"does not parse as Python, so writing it out would replace the file "
-            f"with something nothing can read. Submit again with that file's "
-            f"whole new text as the value of its content, and nothing referring "
-            f"to text written anywhere else."
-        ),
-        failed=True
+    return (
+        f"The content submitted for {', '.join(paths)} is not source - it "
+        f"does not parse as Python, so writing it out would replace the file "
+        f"with something nothing can read. Submit again with that file's "
+        f"whole new text as the value of its content, and nothing referring "
+        f"to text written anywhere else."
     )
 
 
-def _that_is_a_placeholder(turn: Turn, paths: list[str]) -> ToolResult:
-    """The submission sent back because a file's content stands in for the file.
-
-    A failure naming the paths, as one that is not source is, and for its
-    reasons.
-    """
-    submitting = the_call(turn, SUBMIT_TOOL_NAME)
-
-    return ToolResult(
-        call_id=submitting.id if submitting is not None else "",
-        content=(
-            f"The content submitted for {', '.join(paths)} is a placeholder and not "
-            f"the file - written out, it would replace the whole file with it. "
-            f"Submit again with that file's whole new text as the value of its "
-            f"content, beside every other file the fix touches."
-        ),
-        failed=True
+def _that_is_a_placeholder(paths: list[str]) -> str:
+    """What a submission is told where a file's content stands in for the file -
+    naming the paths, for the reasons one that is not source is."""
+    return (
+        f"The content submitted for {', '.join(paths)} is a placeholder and not "
+        f"the file - written out, it would replace the whole file with it. "
+        f"Submit again with that file's whole new text as the value of its "
+        f"content, beside every other file the fix touches."
     )
 
 
-def _that_leaves_code_out(turn: Turn, gone: Mapping[str, Sequence[str]]) -> ToolResult:
-    """The submission sent back with what its files leave out, file by file:
-    `gone`, what it was not told of before.
+def _that_leaves_code_out(gone: Mapping[str, Sequence[str]]) -> str:
+    """What a submission is told its files leave out, file by file: `gone`, what
+    it was not told of before.
 
-    A failure rather than a remark, as a patch that is not source is: something
-    to recover from. Both readings are named, and what to do under each: told
-    only that code is missing, a model that meant to remove it would put it
-    back.
+    Both readings are named, and what to do under each: told only that code is
+    missing, a model that meant to remove it would put it back.
     """
-    submitting = the_call(turn, SUBMIT_TOOL_NAME)
     rows = "\n".join(f"  {path}: {', '.join(names)}" for path, names in gone.items())
 
-    return ToolResult(
-        call_id=submitting.id if submitting is not None else "",
-        content=(
-            "That submission was not opened. Each file you send replaces the whole "
-            f"file, and yours leave out code these files hold now:\n{rows}\n\n"
-            "If you left it out by mistake, submit again with the whole content of "
-            "every file the fix touches. If you meant to remove it, submit the same "
-            "files again."
-        ),
-        failed=True
+    return (
+        "That submission was not opened. Each file you send replaces the whole "
+        f"file, and yours leave out code these files hold now:\n{rows}\n\n"
+        "If you left it out by mistake, submit again with the whole content of "
+        "every file the fix touches. If you meant to remove it, submit the same "
+        "files again."
     )
 
 
-def _no_test_was_brought(turn: Turn, suite_naming: SuiteNaming) -> ToolResult:
-    """The submission sent back because it changes code and none of its files
-    is a test.
-
-    A failure rather than a remark, as a patch that is not source is: something
-    to recover from, not evidence about the incident.
+def _no_test_was_brought(suite_naming: SuiteNaming) -> str:
+    """What a submission is told where it changes code and none of its files is a
+    test.
 
     The other ending is named, as the empty patch's is: told only that a test is
     missing, a model that had found nothing to change would invent a change to
     test.
     """
-    submitting = the_call(turn, SUBMIT_TOOL_NAME)
-
-    return ToolResult(
-        call_id=submitting.id if submitting is not None else "",
-        content=(
-            "That submission changes code and brought no test, so it was not "
-            "proposed. Submit again with the test that exposes the fault beside the "
-            f"fix, in a file named {suite_naming.a_new_test_is_named}: it fails against "
-            "the code as it stands and passes with your change. If what you meant is that "
-            f"the code needs no change, that is a complete answer and {REPORT_TOOL_NAME} is "
-            "how to give it."
-        ),
-        failed=True
+    return (
+        "That submission changes code and brought no test, so it was not "
+        "proposed. Submit again with the test that exposes the fault beside the "
+        f"fix, in a file named {suite_naming.a_new_test_is_named}: it fails against "
+        "the code as it stands and passes with your change. If what you meant is that "
+        f"the code needs no change, that is a complete answer and {REPORT_TOOL_NAME} is "
+        "how to give it."
     )
 
 
@@ -1405,8 +1413,7 @@ class _OutsideRead(NamedTuple):
 
 def _the_code_outside(submitted: SubmittedFix,
                       read_at: str,
-                      code_outside: CodeOutsideReader,
-                      list_files: FileLister,
+                      readers: _RepositoryReaders,
                       *,
                       service: str) -> _OutsideRead | None:
     """How the code outside a submission's patch uses what it changes, at the
@@ -1418,8 +1425,8 @@ def _the_code_outside(submitted: SubmittedFix,
     is said to have been skipped."""
     try:
         return _OutsideRead(
-            read=code_outside(submitted.patch(), read_at, service=service),
-            listing=list_files(read_at, service=service)
+            read=readers.code_outside(submitted.patch(), read_at, service=service),
+            listing=readers.list_files(read_at, service=service)
         )
     except Exception:
         logger.warning("code outside the patch could not be read", exc_info=True)
@@ -1427,17 +1434,15 @@ def _the_code_outside(submitted: SubmittedFix,
         return None
 
 
-def _spoken_of_together(turn: Turn, paragraph: str, outside: CodeOutsideThePatch) -> ToolResult:
-    """The submission sent back, quoting the paragraph that speaks of several
-    pieces of code outside its patch at once, with what that code does said by
-    the code itself.
+def _spoken_of_together(paragraph: str, outside: CodeOutsideThePatch) -> str:
+    """What a submission is told where a paragraph speaks of several pieces of
+    code outside its patch at once: the paragraph, with what that code does said
+    by the code itself.
 
-    A failure rather than a remark, as a patch that is not source is: something
-    to recover from. Every file stays as it was - nothing is wrong with the
-    patch - and what is asked again is the words: the explanation, and the
-    comments in the files, where the same sentence was found living too.
+    Every file stays as it was - nothing is wrong with the patch - and what is
+    asked again is the words: the explanation, and the comments in the files,
+    where the same sentence was found living too.
     """
-    submitting = the_call(turn, SUBMIT_TOOL_NAME)
     names = list(dict.fromkeys(use.name for use in outside.uses))
     rows = "\n".join(_a_row(use) for use in outside.uses)
     what_it_does = (
@@ -1447,29 +1452,7 @@ def _spoken_of_together(turn: Turn, paragraph: str, outside: CodeOutsideThePatch
         if outside.uses else ""
     )
 
-    return ToolResult(
-        call_id=submitting.id if submitting is not None else "",
-        content=(
-            f"{_SPOKEN_OF_TOGETHER}\n\n{paragraph}\n\n{what_it_does}{_SAY_ONLY_YOUR_OWN}"
-        ),
-        failed=True
-    )
-
-
-def _flagged_by_its_judge(turn: Turn, claims: Sequence[FlaggedClaim]) -> ToolResult:
-    """The submission sent back with each claim its judge flagged, and why.
-
-    A failure rather than a remark, as one spoken of as a group is: something
-    to recover from. The words are the judge's (`the_explanation_sent_back`),
-    and they name the tool, so what comes back is a submission, files and all.
-    """
-    submitting = the_call(turn, SUBMIT_TOOL_NAME)
-
-    return ToolResult(
-        call_id=submitting.id if submitting is not None else "",
-        content=the_explanation_sent_back(claims),
-        failed=True
-    )
+    return f"{_SPOKEN_OF_TOGETHER}\n\n{paragraph}\n\n{what_it_does}{_SAY_ONLY_YOUR_OWN}"
 
 
 def _the_argument_of(call: ToolCall) -> str:
