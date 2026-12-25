@@ -11,6 +11,9 @@ answer with an action it has already taken would be the same
 experiment run twice. Everything else on the list is worth trying, however far
 down it sits.
 
+What ends the trying is asked here as well, because a candidate behind one the
+gate stops at is never tried, however good it is.
+
 The action, not the candidate's own words. What a model calls a leak is prose
 about a symptom, so a restart addressed to the alert's service was invisible to
 a comparison over subjects - and the cases below say so twice over: once where
@@ -37,7 +40,12 @@ from evidence_contract import (
     RecordedPlacement,
     Side,
 )
-from investigation_contract import EstablishedOnset, HowTheMinuteIsKnown, Hypothesis
+from investigation_contract import (
+    EstablishedOnset,
+    FailureMode,
+    HowTheMinuteIsKnown,
+    Hypothesis,
+)
 from mitigation_contract import (
     DEPLOYMENT_PLATFORM,
     ActionIdentity,
@@ -73,6 +81,9 @@ SOME_SERVICE = "io-shop"
 ANOTHER_SERVICE = "io-shop-payments"
 DONT_CARE_MOMENT = "2026-09-10T09:12:00+00:00"
 DONT_CARE_ALERT_NAME = "HighErrorRate"
+# The ordinary incident: dated by its own series, with its minutes read.
+DONT_CARE_DATED_BY_THE_ALERT = False
+DONT_CARE_READINGS_COVER_IT = True
 SOME_REVISION = "26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2"
 
 type Chosen = tuple[int, Hypothesis] | None
@@ -461,7 +472,9 @@ def test_a_flag_candidate_is_answered_by_reverting_that_flag() -> None:
         .given(the_flag_that_moved := [_a_change_to(SOME_FLAG)]) \
         .when(lambda: what_each_would_do(
             [a_candidate_blaming(some_incident_id, SOME_FLAG)],
-            Circumstances(service=SOME_SERVICE, flag_changes=the_flag_that_moved)
+            Circumstances(service=SOME_SERVICE, flag_changes=the_flag_that_moved),
+            dated_by_the_alert=DONT_CARE_DATED_BY_THE_ALERT,
+            readings_cover_the_incident=DONT_CARE_READINGS_COVER_IT
         )) \
         .then(_each_would_do([reverting(SOME_FLAG)]))
 
@@ -479,7 +492,9 @@ def test_a_leak_candidate_is_answered_by_restarting_the_alerts_service() -> None
         .when(lambda: what_each_would_do(
             [a_leak_blamed_on(some_incident_id,
                               "io-shop process heap (memory_used_bytes)")],
-            Circumstances(service=SOME_SERVICE, flag_changes=dont_care_changes)
+            Circumstances(service=SOME_SERVICE, flag_changes=dont_care_changes),
+            dated_by_the_alert=DONT_CARE_DATED_BY_THE_ALERT,
+            readings_cover_the_incident=DONT_CARE_READINGS_COVER_IT
         )) \
         .then(_each_would_do([restarting(SOME_SERVICE)]))
 
@@ -497,7 +512,9 @@ def test_a_candidate_no_strategy_answers_would_have_nothing_done_about_it() -> N
             [a_candidate_blaming(some_incident_id, SOME_FLAG),
              an_undetermined_hypothesis(some_incident_id)],
             Circumstances(service=SOME_SERVICE,
-                          flag_changes=nothing_the_candidate_blames_moved)
+                          flag_changes=nothing_the_candidate_blames_moved),
+            dated_by_the_alert=DONT_CARE_DATED_BY_THE_ALERT,
+            readings_cover_the_incident=DONT_CARE_READINGS_COVER_IT
         )) \
         .then(_each_would_do([None, None]))
 
@@ -515,7 +532,9 @@ def test_a_history_nobody_could_read_answers_nothing_at_all() -> None:
         .given(nobody_could_say := None) \
         .when(lambda: what_each_would_do(
             [a_leak_blamed_on(some_incident_id, "io-shop process heap")],
-            nobody_could_say
+            nobody_could_say,
+            dated_by_the_alert=DONT_CARE_DATED_BY_THE_ALERT,
+            readings_cover_the_incident=DONT_CARE_READINGS_COVER_IT
         )) \
         .then(_each_would_do([None]))
 
@@ -536,7 +555,9 @@ def test_a_divergence_candidate_is_answered_by_discarding_the_keys_handed_in() -
                                     "cached monthly totals disagree with the ledger")],
             Circumstances(service=SOME_SERVICE,
                           flag_changes=[_a_change_to(SOME_FLAG)],
-                          stale_entry_keys=the_keys_the_check_named)
+                          stale_entry_keys=the_keys_the_check_named),
+            dated_by_the_alert=DONT_CARE_DATED_BY_THE_ALERT,
+            readings_cover_the_incident=DONT_CARE_READINGS_COVER_IT
         )) \
         .then(_each_would_do([discarding(SOME_SERVICE)]))
 
@@ -556,9 +577,133 @@ def test_a_corruption_candidate_is_answered_by_the_deployment_recorded() -> None
             [a_corruption_blamed_on(some_incident_id, a_deployment().reference)],
             Circumstances(service=SOME_SERVICE,
                           flag_changes=[],
-                          deployments=the_revision_that_went_out)
+                          deployments=the_revision_that_went_out),
+            dated_by_the_alert=DONT_CARE_DATED_BY_THE_ALERT,
+            readings_cover_the_incident=DONT_CARE_READINGS_COVER_IT
         )) \
         .then(_each_would_do([rolling_back(SOME_SERVICE)]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("mode", [
+    FailureMode.UPSTREAM_DEPENDENCY_FAILURE,
+    FailureMode.MONITORING_CONFIGURATION_DRIFT
+], ids=["upstream", "drift"])
+@pytest.mark.parametrize("circumstances", [
+    Circumstances(service=SOME_SERVICE, flag_changes=[]),
+    None
+], ids=["a history that was read", "a history nobody could read"])
+def test_a_mode_argus_takes_nothing_for_ends_the_trying(
+    mode: FailureMode,
+    circumstances: Circumstances | None
+) -> None:
+    # The gate stops at such a candidate instead of passing on, so whatever sits
+    # behind it is never tried. Read off the diagnosis alone, which is why a flag
+    # history nobody could read changes nothing about it.
+    some_incident_id = a_random_id()
+
+    Scenario() \
+        .given(
+            a_cause_with_no_mitigation := a_determined_hypothesis(some_incident_id,
+                                                                  failure_mode=mode)
+        ) \
+        .when(lambda: what_each_would_do(
+            [a_cause_with_no_mitigation],
+            circumstances,
+            dated_by_the_alert=DONT_CARE_DATED_BY_THE_ALERT,
+            readings_cover_the_incident=DONT_CARE_READINGS_COVER_IT
+        )) \
+        .then(all_of(_each_would_do([None]),
+                     _each_ends_the_trying([True])))
+
+
+@pytest.mark.unit
+def test_an_action_nothing_could_confirm_ends_the_trying() -> None:
+    # The ending that has an action. The alert dated the incident and the
+    # readings already cover it, so nothing would say whether the revert worked:
+    # the gate recommends it to a person and tries nothing after it.
+    some_incident_id = a_random_id()
+
+    Scenario() \
+        .given(the_flag_that_moved := [_a_change_to(SOME_FLAG)]) \
+        .when(lambda: what_each_would_do(
+            [a_candidate_blaming(some_incident_id, SOME_FLAG)],
+            Circumstances(service=SOME_SERVICE, flag_changes=the_flag_that_moved),
+            dated_by_the_alert=True,
+            readings_cover_the_incident=True
+        )) \
+        .then(all_of(_each_would_do([reverting(SOME_FLAG)]),
+                     _each_ends_the_trying([True])))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("dated_by_the_alert", "readings_cover_the_incident"), [
+    (False, True),
+    (True, False)
+], ids=["a series that departed", "readings still to arrive"])
+def test_an_action_something_could_confirm_does_not_end_the_trying(
+    *,
+    dated_by_the_alert: bool,
+    readings_cover_the_incident: bool
+) -> None:
+    # Either is enough to judge the action by: a level that can be watched coming
+    # back down, or a reading that is not there yet and will be.
+    some_incident_id = a_random_id()
+
+    Scenario() \
+        .given(the_flag_that_moved := [_a_change_to(SOME_FLAG)]) \
+        .when(lambda: what_each_would_do(
+            [a_candidate_blaming(some_incident_id, SOME_FLAG)],
+            Circumstances(service=SOME_SERVICE, flag_changes=the_flag_that_moved),
+            dated_by_the_alert=dated_by_the_alert,
+            readings_cover_the_incident=readings_cover_the_incident
+        )) \
+        .then(all_of(_each_would_do([reverting(SOME_FLAG)]),
+                     _each_ends_the_trying([False])))
+
+
+@pytest.mark.unit
+def test_an_action_that_answers_for_itself_does_not_end_the_trying() -> None:
+    # The incident whose flag revert nothing could confirm, and a discard, which
+    # needs no series to confirm it: the store says how many of the entries it
+    # was named are gone.
+    some_incident_id = a_random_id()
+
+    Scenario() \
+        .given(the_keys_the_check_named := ["io-shop:summary:2026-09:shopper-4"]) \
+        .when(lambda: what_each_would_do(
+            [a_divergence_blamed_on(some_incident_id,
+                                    "cached monthly totals disagree with the ledger")],
+            Circumstances(service=SOME_SERVICE,
+                          flag_changes=[],
+                          stale_entry_keys=the_keys_the_check_named),
+            dated_by_the_alert=True,
+            readings_cover_the_incident=True
+        )) \
+        .then(all_of(_each_would_do([discarding(SOME_SERVICE)]),
+                     _each_ends_the_trying([False])))
+
+
+@pytest.mark.unit
+def test_a_candidate_with_nothing_to_act_on_does_not_end_the_trying() -> None:
+    # Having no action is not what ends it. A flag the provider never recorded
+    # and a candidate that named no cause are gaps in the evidence, not a
+    # decision to take nothing, and the walk goes on past both - on the very
+    # incident where an action would have ended it.
+    some_incident_id = a_random_id()
+
+    Scenario() \
+        .given(nothing_the_candidate_blames_moved := [_a_change_to(ANOTHER_FLAG)]) \
+        .when(lambda: what_each_would_do(
+            [a_candidate_blaming(some_incident_id, SOME_FLAG),
+             an_undetermined_hypothesis(some_incident_id)],
+            Circumstances(service=SOME_SERVICE,
+                          flag_changes=nothing_the_candidate_blames_moved),
+            dated_by_the_alert=True,
+            readings_cover_the_incident=True
+        )) \
+        .then(all_of(_each_would_do([None, None]),
+                     _each_ends_the_trying([False, False])))
 
 
 @pytest.mark.unit
@@ -741,7 +886,8 @@ def _a_change_to(flag: str) -> FlagChange:
 def _a_candidate_answered_by(candidate: Hypothesis,
                              identity: ActionIdentity | None) -> WhatWouldBeTried:
     """One candidate, beside the action the walk would take about it."""
-    return WhatWouldBeTried(candidate=candidate, identity=identity)
+    return WhatWouldBeTried(candidate=candidate, identity=identity,
+                            ends_the_trying=False)
 
 
 def _answered_by_a_flag_each(candidates: list[Hypothesis]) -> list[WhatWouldBeTried]:
@@ -773,6 +919,21 @@ def _each_would_do(expected: list[ActionIdentity | None]
 
         if identities != expected:
             raise AssertionError(f"Expected {expected}, got {identities}")
+
+        return True
+
+    return assertion
+
+
+def _each_ends_the_trying(expected: list[bool]) -> Assertion[list[WhatWouldBeTried]]:
+    def assertion(answered: list[WhatWouldBeTried]) -> bool:
+        endings = [entry.ends_the_trying for entry in answered]
+
+        if endings != expected:
+            raise AssertionError(
+                f"Expected whether each candidate ends the trying to be {expected}, "
+                f"got {endings}."
+            )
 
         return True
 

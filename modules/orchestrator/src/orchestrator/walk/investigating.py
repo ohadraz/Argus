@@ -227,7 +227,12 @@ def investigator_node(
             the_circumstances(
                 state.alert, flag_changes, deployments, findings.placement,
                 deployment_changes=deployment_changes, onset=state.history.onset or findings.onset
-            )
+            ),
+            # The two facts the gate will read confirmability off. The second is
+            # this round's, since the state still holds the last round's until
+            # this node returns.
+            dated_by_the_alert=state.alert.stated_onset is not None,
+            readings_cover_the_incident=findings.readings_cover_the_incident
         ),
         recalled
     )

@@ -9,6 +9,10 @@ with.
 What an action is worked out from is built here too, for those two, the
 proposal node and the gate, so that all four reason from the same
 circumstances.
+
+So is what ends the trying. The gate ends it, and the investigation has to
+know where it will before the gate is reached, because an order that puts a
+candidate behind such a one has removed it.
 """
 
 from __future__ import annotations
@@ -19,15 +23,26 @@ from core import parse_iso
 from core.models import Alert
 from evidence_contract import ChangeEvent, DeploymentChanges, FlagChange, RecordedPlacement
 from investigation_contract import EstablishedOnset, Hypothesis
-from mitigation import propose_action
+from mitigation import propose_action, why_nothing_was_proposed
 from mitigation_contract import (
+    Action,
+    ActionType,
     Attempt,
     Circumstances,
     Platform,
+    Refusal,
     WhatWouldBeTried,
     the_identity_of,
     the_kind,
 )
+
+# The refusals that are the diagnosis saying Argus takes nothing for this kind
+# of failure, for one reason or the other. Both end the mitigation phase the
+# same way; what differs is the sentence, and a reader's next call.
+THE_MODE_HAS_NO_MITIGATION = frozenset({
+    Refusal.SOMEBODY_ELSES_SERVICE,
+    Refusal.WOULD_UNDO_A_MEANT_CHANGE
+})
 
 
 def the_circumstances(alert: Alert,
@@ -88,10 +103,36 @@ def the_circumstances(alert: Alert,
     )
 
 
+def nothing_could_confirm(action_type: ActionType,
+                          *,
+                          dated_by_the_alert: bool,
+                          readings_cover_the_incident: bool) -> bool:
+    """Whether nothing would say afterwards that an action of this kind worked.
+
+    All three are needed: the alert dated the incident, so no series departed
+    and there is no level to watch coming back; the readings already cover it,
+    so none is still to arrive; and the action would report nothing of its own.
+    One whose answer is a statement about the world rather than an
+    acknowledgement of a request has already said what it did, and asking a flat
+    window to agree would be asking the one channel that cannot speak.
+
+    Read off the kind rather than off an answer, because there is no answer yet:
+    this is decided before anything is performed, which is why it is a property
+    of the kind, declared beside what admits one unasked.
+    """
+    return (dated_by_the_alert
+            and readings_cover_the_incident
+            and not the_kind(action_type).reports_what_it_changed)
+
+
 def what_each_would_do(candidates: Sequence[Hypothesis],
-                       circumstances: Circumstances | None
+                       circumstances: Circumstances | None,
+                       *,
+                       dated_by_the_alert: bool,
+                       readings_cover_the_incident: bool
                        ) -> list[WhatWouldBeTried]:
-    """Every candidate, beside the action that answers it.
+    """Every candidate, beside the action that answers it and whether the gate
+    would end the trying there.
 
     Asked of Mitigation rather than guessed at here, because which action
     answers which cause is Mitigation's to say and asking it twice is how the
@@ -105,26 +146,51 @@ def what_each_would_do(candidates: Sequence[Hypothesis],
 
     No circumstances - a flag history nobody could read - and nothing would be
     done about anything, because this has to answer the same question the
-    proposal node will, and that node proposes nothing at all then.
+    proposal node will, and that node proposes nothing at all then. A mode Argus
+    takes nothing for ends the trying all the same: the gate reads that off the
+    diagnosis and not off the history.
     """
-    if circumstances is None:
-        return [
-            WhatWouldBeTried(candidate=candidate, identity=None)
-            for candidate in candidates
-        ]
-
     proposals = (
-        (candidate, propose_action(candidate, circumstances))
+        (candidate,
+         propose_action(candidate, circumstances) if circumstances is not None else None)
         for candidate in candidates
     )
 
     return [
         WhatWouldBeTried(
             candidate=candidate,
-            identity=the_identity_of(action) if action is not None else None
+            identity=the_identity_of(action) if action is not None else None,
+            ends_the_trying=_the_gate_would_end_it_at(
+                candidate, action, circumstances,
+                dated_by_the_alert=dated_by_the_alert,
+                readings_cover_the_incident=readings_cover_the_incident
+            )
         )
         for candidate, action in proposals
     ]
+
+
+def _the_gate_would_end_it_at(candidate: Hypothesis,
+                              action: Action | None,
+                              circumstances: Circumstances | None,
+                              *,
+                              dated_by_the_alert: bool,
+                              readings_cover_the_incident: bool) -> bool:
+    """Whether the gate, handed this candidate and this action, would end the
+    trying.
+
+    Whether the action is admitted, and how often it was taken already, are the
+    gate's alone and not asked here. An action it would turn away for either
+    does not end the trying, but is answered here as though it did, where nothing
+    could confirm it. That errs towards leaving an order alone: it can keep a
+    candidate in its place, and never put one out of reach.
+    """
+    if action is None:
+        return why_nothing_was_proposed(candidate, circumstances) in THE_MODE_HAS_NO_MITIGATION
+
+    return nothing_could_confirm(action.action_type,
+                                 dated_by_the_alert=dated_by_the_alert,
+                                 readings_cover_the_incident=readings_cover_the_incident)
 
 
 def the_next_worth_trying(

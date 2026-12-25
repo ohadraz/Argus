@@ -71,7 +71,9 @@ def next_candidate_node(state: IncidentState,
                 state.alert, state.evidence.flag_changes, state.evidence.deployments,
                 state.evidence.placement,
                 deployment_changes=state.history.deployment_changes, onset=state.history.onset
-            )
+            ),
+            dated_by_the_alert=state.alert.stated_onset is not None,
+            readings_cover_the_incident=state.evidence.readings_cover_the_incident
         ),
         attempts,
         start=state.cursor.candidate_index + 1,

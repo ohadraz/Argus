@@ -277,7 +277,8 @@ def _a_candidate_answered_by(identity: ActionIdentity | None,
     """
     return WhatWouldBeTried(
         candidate=a_hypothesis(subject=DONT_CARE_SUBJECT, confidence=confidence),
-        identity=identity
+        identity=identity,
+        ends_the_trying=False
     )
 
 

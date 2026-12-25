@@ -35,10 +35,22 @@ class WhatWouldBeTried(BaseModel):
     nothing matches it and nothing demotes it. The walk still offers it, and
     the gate still refuses it, which is where an unanswerable candidate has
     always been accounted for.
+
+    `ends_the_trying` is whether the gate would end the walk's trying at this
+    candidate rather than pass on to the next, so that whatever sits behind it
+    is never tried. Not the same as having no action: a candidate the evidence
+    gave nothing to act on has none and the walk goes on past it, and one whose
+    action nothing could confirm has one and the walk stops there.
+
+    It may be said of a candidate the gate would turn away for another reason
+    and pass on from, and is never missing where the gate would end it: so an
+    order may hold a candidate in its place for nothing, and never puts one out
+    of reach.
     """
 
     candidate: Hypothesis
     identity: ActionIdentity | None
+    ends_the_trying: bool
 
 
 @dataclass(frozen=True)

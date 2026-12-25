@@ -20,11 +20,14 @@ from mitigation_contract import (
     Circumstances,
     Refusal,
     the_identity_of,
-    the_kind,
     why_it_was_refused,
 )
 
-from orchestrator.walk.candidates import the_circumstances
+from orchestrator.walk.candidates import (
+    THE_MODE_HAS_NO_MITIGATION,
+    nothing_could_confirm,
+    the_circumstances,
+)
 from orchestrator.walk.deltas import Narration, StateDelta
 from orchestrator.walk.ports import Admit, RecordOutcome
 from orchestrator.walk.routes import (
@@ -35,14 +38,6 @@ from orchestrator.walk.routes import (
 from orchestrator.walk.state import IncidentState, NoMitigationForTheMode, Recommended
 
 logger = logging.getLogger(__name__)
-
-# The refusals that are the diagnosis saying Argus takes nothing for this kind
-# of failure, for one reason or the other. Both end the mitigation phase the
-# same way; what differs is the sentence, and a reader's next call.
-_THE_MODE_HAS_NO_MITIGATION = frozenset({
-    Refusal.SOMEBODY_ELSES_SERVICE,
-    Refusal.WOULD_UNDO_A_MEANT_CHANGE
-})
 
 
 def tier_gate_node(
@@ -202,7 +197,7 @@ def tier_gate_node(
             publisher
         )
 
-    if refusal in _THE_MODE_HAS_NO_MITIGATION:
+    if refusal in THE_MODE_HAS_NO_MITIGATION:
         # The other refusals that end the mitigation phase, and they move the
         # incident, so they are narrated as the recommendation is.
         return StateDelta(
@@ -348,21 +343,9 @@ def _why_the_action_cannot_proceed(action: Action | None,
     if _times_already_tried(action, attempts) >= attempts_per_subject:
         return Refusal.ALREADY_TRIED_ENOUGH
 
-    # The service's own window is not the only witness. An action whose answer is
-    # a statement about the world rather than an acknowledgement of a request has
-    # already said what it did, and asking a flat window to agree would be asking
-    # the one channel that cannot speak. So the refusal needs all three: the
-    # alert dated the incident, the readings already cover it, *and* the action
-    # would report nothing of its own.
-    #
-    # Read off the kind rather than off an answer, because there is no answer yet
-    # - this is decided before anything is performed, which is the whole reason
-    # it is a property of the kind and declared beside what admits one unasked.
-    if (
-        dated_by_the_alert
-        and readings_cover_the_incident
-        and not the_kind(action.action_type).reports_what_it_changed
-    ):
+    if nothing_could_confirm(action.action_type,
+                             dated_by_the_alert=dated_by_the_alert,
+                             readings_cover_the_incident=readings_cover_the_incident):
         return Refusal.NOTHING_COULD_CONFIRM_IT
 
     return None
