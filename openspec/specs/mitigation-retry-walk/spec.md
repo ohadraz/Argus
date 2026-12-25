@@ -119,8 +119,9 @@ attempt in progress.
 
 Before the first action of each investigation round is proposed, the system SHALL search long-term memory for records of similar past incidents, and SHALL
 demote any candidate whose action - its kind and its subject - was taken in one
-of them and refuted. Candidates not matched by any such record SHALL keep the
-model's ranking among themselves, and so SHALL the demoted ones.
+of them and refuted. Where several of them judged the same action, the most
+similar one SHALL decide. Candidates not demoted SHALL keep the model's ranking
+among themselves, and so SHALL the demoted ones.
 
 The search happens once per round, before the order is fixed, rather than being
 offered as something to ask for. A past refutation is not a hypothesis and the
@@ -142,6 +143,13 @@ it can be compared.
 - **WHEN** the candidate order is fixed
 - **THEN** it is not demoted
 
+#### Scenario: The most similar incident that judged an action decides
+
+- **GIVEN** a candidate answered by an action that one past incident confirmed,
+  and that a less similar one refuted
+- **WHEN** the candidate order is fixed
+- **THEN** it is not demoted
+
 #### Scenario: Candidates untouched by memory keep the model's ranking
 
 - **GIVEN** three candidates, none matched by any past record
@@ -156,6 +164,11 @@ prevent it from being tried when every candidate above it has been refuted. Wher
 memory demotes every candidate, the walk SHALL try them all, in the order memory
 gave.
 
+No candidate SHALL be moved past one the gate ends the trying at, and that one
+SHALL keep its place: a mode Argus takes no mitigation for, or an action whose
+result nothing could confirm. The walk goes no further than such a candidate, so
+one moved behind it would have been removed.
+
 A past incident is evidence about a past incident. The same flag can break the
 service twice, and a walk that refused to try the only candidate it had - on the
 strength of a different incident's result - would end with an escalation it had
@@ -166,6 +179,13 @@ the means to avoid.
 - **GIVEN** two candidates where memory demoted the first
 - **WHEN** the second is tried and refuted
 - **THEN** the demoted candidate is tried next
+
+#### Scenario: A demoted candidate stays ahead of one that ends the trying
+
+- **GIVEN** a candidate whose action a similar past incident refuted, ranked
+  above one whose mode Argus takes no mitigation for
+- **WHEN** the candidate order is fixed
+- **THEN** the refuted candidate is still tried first
 
 #### Scenario: Every candidate demoted still yields a walk
 
@@ -178,7 +198,7 @@ the means to avoid.
 
 The incident's timeline SHALL record that memory changed the order candidates
 would otherwise have been tried in, naming the past incident whose record caused
-the change.
+the change and an action whose place really changed.
 
 A walk that tried its second-best candidate first, with nothing saying why, is a
 walk a human reading the incident back cannot account for.
@@ -192,7 +212,8 @@ walk a human reading the incident back cannot account for.
 
 #### Scenario: An unchanged order says nothing
 
-- **GIVEN** an incident where memory named none of the candidates
+- **GIVEN** an incident where memory named none of the candidates, or named one
+  that had nowhere to move
 - **WHEN** the incident is read back
 - **THEN** the timeline records no reordering
 

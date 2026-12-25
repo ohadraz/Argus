@@ -1,21 +1,25 @@
 """What memory is allowed to do to a walk, which is to change an order.
 
 An action that was taken on a similar incident and did not help sends the
-candidate that would take it again to the back of the list. Everything else
-keeps the order confidence gave it, so a walk with no matching record behaves
-exactly as a walk with no memory at all - which is what lets the benchmark
-(§21) compare the two.
+candidate that would take it again behind the others that can still be tried.
+Everything else keeps the order confidence gave it, so a walk with no matching
+record behaves exactly as a walk with no memory at all - which is what lets the
+benchmark (§21) compare the two.
 
 **Demoted, never removed.** A past incident is evidence about a past incident,
 the same flag can break the service twice, and a walk that refused to try the
 only candidate it had - on the strength of a different incident's result - would
-end in an escalation it had the means to avoid. The set of candidates tried is
-identical with memory and without it; only the order differs.
+end in an escalation it had the means to avoid. The candidates that can be tried
+are the same with memory and without it; only the order differs.
+
+Which is why nothing moves past a candidate the gate ends the trying at. The
+walk goes no further than that one, so a candidate put behind it would have been
+removed, whatever the list went on saying.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from mitigation_contract import ActionIdentity, Verdict, WhatWouldBeTried
@@ -54,7 +58,8 @@ class Reordering:
 
 def demoting_what_was_refuted(candidates: Sequence[WhatWouldBeTried],
                               recalled: Sequence[RememberedIncident]) -> Reordering:
-    """The candidates again, with anything refuted before moved to the back.
+    """The candidates again, with anything refuted before moved back - behind
+    the others it can still be tried after, and no further.
 
     Each candidate arrives beside the action that answers it, and it is the
     action that is matched. Asked of the candidates themselves the question was
@@ -63,63 +68,87 @@ def demoting_what_was_refuted(candidates: Sequence[WhatWouldBeTried],
     two unrelated subjects. Asked of the action, "restarting checkout did not
     help last time" is evidence the walk can act on.
 
-    Stable on both sides of the split: candidates memory says nothing about keep
+    A candidate that ends the trying stands where it is, refuted before or not,
+    and each stretch between two of them is ordered by itself. Moving one back
+    would let the walk reach what sits behind it, and moving another past it
+    would put that one out of reach; either way memory would have changed what
+    is tried.
+
+    Stable on both sides of a split: candidates memory says nothing about keep
     their order among themselves, and so do the demoted ones. Demotion is
     relative, so demoting every candidate demotes none of them - and the walk
     still tries them all, which is the point.
 
-    A candidate nothing would be done about is left where it is. There is no
-    action for a record to match it against, and moving it would be moving it
-    for a reason nobody could read back.
+    A candidate nothing would be done about is never demoted. There is no action
+    for a record to match it against, and moving it would be moving it for a
+    reason nobody could read back.
     """
     refuted_by = _what_refuted_each_action(recalled)
-    kept: list[WhatWouldBeTried] = []
-    demoted: list[WhatWouldBeTried] = []
+    reordered: list[WhatWouldBeTried] = []
+    stretch: list[WhatWouldBeTried] = []
+
+    for entry in candidates:
+        if entry.ends_the_trying:
+            reordered += [*_the_refuted_last(stretch, refuted_by), entry]
+            stretch = []
+        else:
+            stretch.append(entry)
+
+    reordered += _the_refuted_last(stretch, refuted_by)
+
     # The first candidate that actually moved, and below it the record that
     # moved it. One of each rather than all of them: the line this becomes is
     # read during an incident, and "because of these four" is a list a person
-    # scanning a timeline does not follow. Taken as the split is made, because
-    # that is where the identity is known to be one.
-    moved: ActionIdentity | None = None
-
-    for entry in candidates:
-        if entry.identity is not None and entry.identity in refuted_by:
-            demoted.append(entry)
-            moved = moved if moved is not None else entry.identity
-        else:
-            kept.append(entry)
-
-    reordered = [*kept, *demoted]
-
-    if moved is None or reordered == list(candidates):
-        return Reordering(
-            candidates=list(candidates), moved=None, on_the_strength_of=None
-        )
+    # scanning a timeline does not follow. The first place the two orders differ
+    # held a demoted one, since nothing else gives its place up - and it is
+    # looked for by place, because a refuted candidate with nothing to move
+    # behind has not moved.
+    moved = next((was.identity for was, now in zip(candidates, reordered, strict=True)
+                  if was is not now), None)
 
     return Reordering(
-        candidates=reordered, moved=moved, on_the_strength_of=refuted_by[moved]
+        candidates=reordered,
+        moved=moved,
+        on_the_strength_of=refuted_by[moved] if moved is not None else None
     )
+
+
+def _the_refuted_last(stretch: Sequence[WhatWouldBeTried],
+                      refuted_by: Mapping[ActionIdentity, str]) -> list[WhatWouldBeTried]:
+    """These candidates with the ones refuted before behind the rest, each half
+    in the order it came in."""
+    return sorted(stretch, key=lambda entry: entry.identity in refuted_by)
 
 
 def _what_refuted_each_action(
     recalled: Sequence[RememberedIncident]
 ) -> dict[ActionIdentity, str]:
-    """Each action a recalled incident took and was refuted by, and which one.
+    """Each action the nearest incident to judge it refuted, and which incident
+    that was.
 
-    Only a refutation. A confirmation says taking that action once fixed an
-    incident, which is no reason at all to demote it later - and the two
-    verdicts are the only ones a record can carry, because nothing else was
-    ever a judgement about the action.
+    The nearest, whichever way it judged: `recalled` arrives ordered by
+    similarity, and the more alike incident is the better evidence. So a
+    confirmation there answers for the action, and a refutation on one less
+    alike demotes nothing. An incident that never took the action says nothing
+    about it, however near.
 
-    The nearest record wins an action two of them name, since `recalled`
-    arrives ordered by similarity and the more alike incident is the better
-    evidence.
+    Within one incident the last attempt is the one that counts, `tried` being
+    in the order they were taken: a restart that did not help and then did is a
+    restart that helped.
+
+    A refutation or a confirmation, and nothing else: those are the only
+    verdicts a record can carry, because nothing else was ever a judgement about
+    the action.
     """
-    refuted_by: dict[ActionIdentity, str] = {}
+    judged = {
+        attempt.identity: (attempt.verdict, incident.incident_id)
+        # Farthest first, so that what the nearest one says is said last.
+        for incident in reversed(recalled)
+        for attempt in incident.tried
+    }
 
-    for incident in recalled:
-        for attempt in incident.tried:
-            if attempt.verdict is Verdict.REFUTED:
-                refuted_by.setdefault(attempt.identity, incident.incident_id)
-
-    return refuted_by
+    return {
+        identity: incident_id
+        for identity, (verdict, incident_id) in judged.items()
+        if verdict is Verdict.REFUTED
+    }

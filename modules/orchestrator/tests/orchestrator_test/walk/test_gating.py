@@ -33,6 +33,7 @@ from core.models import Alert, IncidentStatus
 from evidence_contract import FlagChange, Ownership, ServiceDependency
 from incident_events import ActionRecommended, ActionRefused, IncidentEvent, Publisher
 from investigation_contract import FailureMode, Hypothesis
+from mitigation import propose_action
 from mitigation.autonomy import admit
 from mitigation_contract import (
     RESTART_SERVICE,
@@ -41,6 +42,7 @@ from mitigation_contract import (
     ActionIdentity,
     ActionType,
     Attempt,
+    Circumstances,
     DiscardCacheEntries,
     FlagUndo,
     Refusal,
@@ -49,6 +51,7 @@ from mitigation_contract import (
     why_it_was_refused,
 )
 from orchestrator.walk import ports
+from orchestrator.walk.candidates import the_circumstances, what_each_would_do
 from orchestrator.walk.deltas import StateDelta
 from orchestrator.walk.gating import route_after_gate, tier_gate_node
 from orchestrator.walk.routes import (
@@ -68,7 +71,9 @@ from orchestrator.walk.state import (
 
 from orchestrator_test.framework.assertions import the_route_is
 from orchestrator_test.framework.builders import (
+    a_deployment,
     a_determined_hypothesis,
+    a_placement,
     a_random_id,
     an_undetermined_hypothesis,
 )
@@ -961,6 +966,52 @@ def test_a_failure_in_a_service_the_register_does_not_list_is_still_not_fixed_he
         ))
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize("whose_minutes_were_read", [True, False],
+                         ids=["read", "nobody could read"])
+@pytest.mark.parametrize("dated_by_the_alert", [
+    datetime(2026, 9, 22, 9, 19, 43, tzinfo=UTC),
+    None
+], ids=["dated by the alert", "dated by a series"])
+@pytest.mark.parametrize("mode", list(FailureMode))
+def test_the_gate_ends_the_trying_exactly_where_the_candidate_was_said_to_end_it(
+    *,
+    mode: FailureMode,
+    dated_by_the_alert: datetime | None,
+    whose_minutes_were_read: bool,
+    record_outcome: MagicMock
+) -> None:
+    # Said before the gate is reached and decided at the gate, and memory orders
+    # the list by what was said. An ending the gate had and the candidate did not
+    # mention would let memory put an action out of reach again. The action is one
+    # the gate admits and nobody has taken yet, which is where the two must agree.
+    a_candidate = _a_candidate_of(mode)
+    an_incident = _an_incident_with_evidence_for_every_mode(
+        a_candidate,
+        dated_by_the_alert=dated_by_the_alert,
+        whose_minutes_were_read=whose_minutes_were_read
+    )
+    published: list[IncidentEvent] = []
+
+    Scenario() \
+        .given(
+            what_was_said := what_each_would_do(
+                [a_candidate],
+                _the_circumstances_of(an_incident),
+                dated_by_the_alert=an_incident.alert.stated_onset is not None,
+                readings_cover_the_incident=an_incident.evidence.readings_cover_the_incident
+            )[0]
+        ) \
+        .when(lambda: tier_gate_node(an_incident,
+                                     record_outcome=record_outcome,
+                                     admit=_a_kind_argus_may_take(),
+                                     **_gated_with(publisher=published.append))) \
+        .then(all_of(
+            _the_trying_ended_there(expected=what_was_said.ends_the_trying),
+            _the_evidence_said_what_to_act_on(published)
+        ))
+
+
 class _GatedWith(TypedDict):
     """What the gate is asked with, beside the incident, the policy it answers by
     and where an outcome is written down."""
@@ -1418,6 +1469,101 @@ def _a_dependency_of_ours(name: str) -> ServiceDependency:
         owner="dont-care-team",
         ownership=Ownership.INTERNAL
     )
+
+
+def _a_candidate_of(mode: FailureMode) -> Hypothesis:
+    """A candidate naming everything any strategy reads off one: a flag the
+    provider recorded, and the service at fault."""
+    return a_determined_hypothesis(a_random_id(), failure_mode=mode).model_copy(
+        update={"subject": DONT_CARE_FLAG, "faulting_service": DONT_CARE_SERVICE}
+    )
+
+
+def _an_incident_with_evidence_for_every_mode(candidate: Hypothesis,
+                                              *,
+                                              dated_by_the_alert: datetime | None,
+                                              whose_minutes_were_read: bool) -> IncidentState:
+    """An incident holding what each strategy looks for, whichever one answers:
+    a flag that moved, a deploy, a placement, the entries a check named, and a
+    register vouching for the service at fault. The action in hand is the one
+    Mitigation proposes for the candidate, or none where no strategy answers."""
+    dont_care_entries = ("io-shop:summary:shopper-3",)
+    incident = _a_mitigating_incident(
+        about=candidate,
+        listing=[_a_dependency_of_ours(DONT_CARE_SERVICE)],
+        dated_by_the_alert=dated_by_the_alert,
+        whose_minutes_were_read=whose_minutes_were_read,
+        whose_flag_record_reads=[FlagChange(flag=DONT_CARE_FLAG, enabled=True,
+                                            occurred_at="2026-09-22T09:15:00Z")]
+    )
+    incident = incident.model_copy(update={
+        "alert": incident.alert.model_copy(update={
+            "stale_entry_keys": dont_care_entries,
+            "stale_entries_found": len(dont_care_entries)
+        }),
+        "evidence": incident.evidence.model_copy(update={
+            "deployments": [a_deployment()],
+            "placement": a_placement()
+        })
+    })
+    action = propose_action(candidate, _the_circumstances_of(incident))
+
+    return incident.model_copy(update={
+        "action": ActionInFlight(proposed_action=action) if action is not None else None
+    })
+
+
+def _the_circumstances_of(incident: IncidentState) -> Circumstances:
+    """What the incident's candidates are answered from, as the walk builds it."""
+    built = the_circumstances(incident.alert, incident.evidence.flag_changes,
+                              incident.evidence.deployments, incident.evidence.placement,
+                              deployment_changes=incident.history.deployment_changes,
+                              onset=incident.history.onset)
+
+    if built is None:
+        raise AssertionError("Expected an incident whose flag history was read.")
+
+    return built
+
+
+def _the_trying_ended_there(*, expected: bool) -> Assertion[StateDelta]:
+    def assertion(delta: StateDelta) -> bool:
+        ended = delta.ending is not None
+
+        if ended != expected:
+            raise AssertionError(
+                f"The candidate was said {'to end' if expected else 'not to end'} the "
+                f"trying, and the gate {'ended it' if ended else 'went on past it'}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_evidence_said_what_to_act_on(published: list[IncidentEvent]) -> Assertion[StateDelta]:
+    """That no refusal was for want of evidence.
+
+    A mode with a strategy that found nothing here would agree with the gate
+    about an action neither of them saw. What it reads belongs in the incident
+    these cases are asked about."""
+    def assertion(dont_care_delta: StateDelta) -> bool:
+        for_want_of_evidence = [
+            event.refusal for event in published
+            if isinstance(event, ActionRefused)
+            and event.refusal in (Refusal.NO_MITIGATION_PROPOSED,
+                                  Refusal.NAMED_CHANGE_NOT_RECORDED)
+        ]
+
+        if for_want_of_evidence:
+            raise AssertionError(
+                f"Expected every mode a mitigation answers to have an action here, and "
+                f"the gate refused for want of one: {for_want_of_evidence}."
+            )
+
+        return True
+
+    return assertion
 
 
 def _a_cause_nobody_named() -> Hypothesis:

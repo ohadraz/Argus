@@ -71,6 +71,7 @@ from incident_record import IsStillWanted
 from investigation_contract import (
     Disproof,
     EstablishedOnset,
+    FailureMode,
     HowTheMinuteIsKnown,
     Hypothesis,
     Reading,
@@ -1106,6 +1107,119 @@ def test_a_discard_an_earlier_incident_refuted_demotes_a_divergence_worded_other
         ) \
         .then(_the_candidates_are_about(
             [ANOTHER_FLAG, the_divergence_nobody_worded_the_same_way]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("the_mode_nothing_answers", [
+    FailureMode.UPSTREAM_DEPENDENCY_FAILURE,
+    FailureMode.MONITORING_CONFIGURATION_DRIFT
+], ids=["upstream", "drift"])
+def test_an_action_refuted_before_is_still_tried_before_a_mode_argus_takes_nothing_for(
+    the_mode_nothing_answers: FailureMode,
+    investigate: MagicMock
+) -> None:
+    # The gate ends the trying at such a candidate. With the refuted action moved
+    # behind it, the incident would be handed over with nothing tried, on the
+    # strength of a different incident's result.
+    an_investigating_incident = _an_investigating_incident()
+    dont_care_what_is_blamed = "api.io-pay.example"
+    published: Kept[IncidentEvent] = Kept()
+
+    Scenario() \
+        .given(
+            calling(lambda: _the_investigation_returned(
+                investigate,
+                a_candidate_blaming(an_investigating_incident.incident_id, SOME_FLAG),
+                a_determined_hypothesis(
+                    an_investigating_incident.incident_id,
+                    failure_mode=the_mode_nothing_answers
+                ).model_copy(update={"subject": dont_care_what_is_blamed})
+            ))
+        ) \
+        .when(
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(
+                                          recall_similar=_an_earlier_incident_that_refuted(
+                                              reverting(SOME_FLAG)
+                                          ),
+                                          publisher=published.take
+                                      ))
+        ) \
+        .then(all_of(
+            _the_candidates_are_about([SOME_FLAG, dont_care_what_is_blamed]),
+            _no_reordering_was_said(published)
+        ))
+
+
+@pytest.mark.unit
+def test_an_action_refuted_before_is_still_tried_before_one_nothing_could_confirm(
+    investigate: MagicMock
+) -> None:
+    # The gate's third ending, and the one that has an action. The alert dated
+    # this incident and its minutes were read, so nothing would say whether the
+    # flag revert worked, and the gate stops there. The discard answers for
+    # itself, so it can be tried - and only while it stays ahead.
+    an_incident_no_series_carries = _a_diverging_incident(
+        dated_by_the_alert=parse_iso(DONT_CARE_MOMENT)
+    )
+    some_divergence = "monthly spend totals read low"
+    published: Kept[IncidentEvent] = Kept()
+
+    Scenario() \
+        .given(
+            calling(lambda: _the_investigation_returned(
+                investigate,
+                a_divergence_blamed_on(an_incident_no_series_carries.incident_id,
+                                       some_divergence),
+                a_candidate_blaming(an_incident_no_series_carries.incident_id, ANOTHER_FLAG)
+            ))
+        ) \
+        .when(
+            lambda: investigator_node(an_incident_no_series_carries, investigate=investigate,
+                                      **_run_with(
+                                          recall_similar=_an_earlier_incident_that_refuted(
+                                              discarding(SOME_SERVICE)
+                                          ),
+                                          publisher=published.take
+                                      ))
+        ) \
+        .then(all_of(
+            _the_candidates_are_about([some_divergence, ANOTHER_FLAG]),
+            _no_reordering_was_said(published)
+        ))
+
+
+@pytest.mark.unit
+def test_an_action_refuted_before_goes_behind_one_whose_readings_are_still_to_arrive(
+    investigate: MagicMock
+) -> None:
+    # The same alert, and a round that found none of the incident's minutes read.
+    # The readings arriving will confirm the flag revert, so the gate would go on
+    # past it and memory may move the discard behind it. What decides is what
+    # this round read: the state still holds what the last one did.
+    an_incident_nobody_could_read = _a_diverging_incident(
+        dated_by_the_alert=parse_iso(DONT_CARE_MOMENT)
+    )
+    some_divergence = "monthly spend totals read low"
+
+    Scenario() \
+        .given(
+            calling(lambda: _the_investigation_found_the_incident_unread(
+                investigate,
+                a_divergence_blamed_on(an_incident_nobody_could_read.incident_id,
+                                       some_divergence),
+                a_candidate_blaming(an_incident_nobody_could_read.incident_id, ANOTHER_FLAG)
+            ))
+        ) \
+        .when(
+            lambda: investigator_node(an_incident_nobody_could_read, investigate=investigate,
+                                      **_run_with(
+                                          recall_similar=_an_earlier_incident_that_refuted(
+                                              discarding(SOME_SERVICE)
+                                          )
+                                      ))
+        ) \
+        .then(_the_candidates_are_about([ANOTHER_FLAG, some_divergence]))
 
 
 @pytest.mark.unit
@@ -2244,7 +2358,7 @@ def _an_incident_in(status: IncidentStatus) -> IncidentState:
     return an_incident_state(some_alert, status)
 
 
-def _a_diverging_incident() -> IncidentState:
+def _a_diverging_incident(dated_by_the_alert: datetime | None = None) -> IncidentState:
     """An incident whose alert named the cache entries that disagree.
 
     The only incident in this file whose alert carries more than a service.
@@ -2252,6 +2366,8 @@ def _a_diverging_incident() -> IncidentState:
     be answered with, and the action for this cause is addressed to keys - so a
     round that stopped carrying them would leave this candidate answered by
     nothing and memory with nothing to recognise it by.
+
+    Dated by its own series unless a case names the onset its alert stated.
     """
     the_entries_the_check_found = ("io-shop:summary:2026-09:shopper-4",
                                    "io-shop:summary:2026-09:shopper-9")
@@ -2259,7 +2375,8 @@ def _a_diverging_incident() -> IncidentState:
         service=SOME_SERVICE,
         alert_name="CachedSpendTotalsAreStale",
         stale_entry_keys=the_entries_the_check_found,
-        stale_entries_found=len(the_entries_the_check_found)
+        stale_entries_found=len(the_entries_the_check_found),
+        stated_onset=dated_by_the_alert
     )
 
     return an_incident_state(the_alert_that_found_them,

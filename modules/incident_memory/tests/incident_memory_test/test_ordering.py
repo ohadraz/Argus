@@ -2,7 +2,8 @@
 
 The only thing memory is allowed to do to a walk. An action that was taken on a
 similar incident and did not help sends the candidate that would take it again
-to the back of the list; everything else keeps the order confidence gave it.
+behind the others that can still be tried; everything else keeps the order
+confidence gave it.
 
 The action, not the candidate. What a model calls a cause is prose, and no two
 incidents write the same prose - so every case here builds its candidates with
@@ -14,7 +15,8 @@ Demoted, never removed - which is the line these cases are mostly about. A past
 incident is evidence about a past incident, the same flag can break the service
 twice, and a walk that refused to try the only candidate it had on the strength
 of a different incident's result would end in an escalation it had the means to
-avoid.
+avoid. So nothing moves past a candidate the gate ends the trying at, since
+behind that one is out of reach.
 """
 
 from __future__ import annotations
@@ -266,6 +268,228 @@ def test_a_candidate_nothing_would_be_done_about_is_left_where_it_is() -> None:
         .then(_the_order_is([None, the_flag_that_failed_before]))
 
 
+@pytest.mark.unit
+def test_a_refuted_action_stays_ahead_of_a_candidate_that_ends_the_trying() -> None:
+    # Moved behind it, the action would be on the list and out of reach: the gate
+    # stops there, so what memory called an order would have been a removal.
+    the_flag_that_failed_before = an_identity("new-checkout-flow")
+
+    Scenario() \
+        .given(
+            what_happened_before := [
+                a_remembered_incident(
+                    tried=[(the_flag_that_failed_before, Verdict.REFUTED)]
+                )
+            ]
+        ) \
+        .when(lambda: demoting_what_was_refuted(
+            [
+                _a_candidate_answered_by(the_flag_that_failed_before, 0.9),
+                _a_candidate_the_trying_ends_at(None, 0.4)
+            ],
+            what_happened_before
+        )) \
+        .then(all_of(
+            _the_order_is([the_flag_that_failed_before, None]),
+            _nothing_was_reordered()
+        ))
+
+
+@pytest.mark.unit
+def test_a_refuted_action_goes_behind_every_other_that_can_still_be_tried() -> None:
+    # Not left where it was, either: what sits between it and the candidate that
+    # ends the trying is worth an experiment sooner, and memory still says so.
+    the_flag_that_failed_before = an_identity("new-checkout-flow")
+    a_flag_within_reach = an_identity("payments-fallback")
+    a_flag_out_of_reach = an_identity("search-rerank")
+
+    Scenario() \
+        .given(
+            what_happened_before := [
+                a_remembered_incident(
+                    tried=[(the_flag_that_failed_before, Verdict.REFUTED)]
+                )
+            ]
+        ) \
+        .when(lambda: demoting_what_was_refuted(
+            [
+                _a_candidate_answered_by(the_flag_that_failed_before, 0.9),
+                _a_candidate_answered_by(a_flag_within_reach, 0.6),
+                _a_candidate_the_trying_ends_at(None, 0.5),
+                _a_candidate_answered_by(a_flag_out_of_reach, 0.4)
+            ],
+            what_happened_before
+        )) \
+        .then(all_of(
+            _the_order_is([a_flag_within_reach, the_flag_that_failed_before, None,
+                           a_flag_out_of_reach]),
+            _what_moved_was(the_flag_that_failed_before)
+        ))
+
+
+@pytest.mark.unit
+def test_a_candidate_that_ends_the_trying_keeps_its_place_though_refuted_before() -> None:
+    # The ending that has an action, one nothing could confirm. Moved back, it
+    # would let the walk reach a candidate it stops short of with no memory.
+    the_flag_that_failed_before = an_identity("new-checkout-flow")
+    the_flag_nobody_has_tried = an_identity("payments-fallback")
+
+    Scenario() \
+        .given(
+            what_happened_before := [
+                a_remembered_incident(
+                    tried=[(the_flag_that_failed_before, Verdict.REFUTED)]
+                )
+            ]
+        ) \
+        .when(lambda: demoting_what_was_refuted(
+            [
+                _a_candidate_the_trying_ends_at(the_flag_that_failed_before, 0.9),
+                _a_candidate_answered_by(the_flag_nobody_has_tried, 0.4)
+            ],
+            what_happened_before
+        )) \
+        .then(all_of(
+            _the_order_is([the_flag_that_failed_before, the_flag_nobody_has_tried]),
+            _nothing_was_reordered()
+        ))
+
+
+@pytest.mark.unit
+def test_what_moved_is_an_action_whose_place_really_changed() -> None:
+    # Two were refuted before, on two incidents, and only one had anywhere to
+    # go. Naming the other would send a reader to a list where it has not moved.
+    the_flag_with_nowhere_to_go = an_identity("new-checkout-flow")
+    the_flag_that_moved = an_identity("payments-fallback")
+    a_flag_nobody_has_tried = an_identity("search-rerank")
+    the_incident_that_moved_it = "the-one-last-month"
+
+    Scenario() \
+        .given(
+            what_happened_before := [
+                a_remembered_incident(
+                    incident_id="the-one-last-week",
+                    tried=[(the_flag_with_nowhere_to_go, Verdict.REFUTED)]
+                ),
+                a_remembered_incident(
+                    incident_id=the_incident_that_moved_it,
+                    tried=[(the_flag_that_moved, Verdict.REFUTED)]
+                )
+            ]
+        ) \
+        .when(lambda: demoting_what_was_refuted(
+            [
+                _a_candidate_answered_by(the_flag_with_nowhere_to_go, 0.9),
+                _a_candidate_the_trying_ends_at(None, 0.7),
+                _a_candidate_answered_by(the_flag_that_moved, 0.6),
+                _a_candidate_answered_by(a_flag_nobody_has_tried, 0.4)
+            ],
+            what_happened_before
+        )) \
+        .then(all_of(
+            _the_order_is([the_flag_with_nowhere_to_go, None,
+                           a_flag_nobody_has_tried, the_flag_that_moved]),
+            _what_moved_was(the_flag_that_moved),
+            _it_was_reordered_on(the_incident_that_moved_it)
+        ))
+
+
+@pytest.mark.unit
+def test_a_confirmation_on_a_nearer_incident_outweighs_a_refutation() -> None:
+    # Two incidents judged one action and disagree. The one more like this one is
+    # the better evidence, and what it says is that the action helped.
+    the_flag_they_disagree_on = an_identity("new-checkout-flow")
+    the_flag_nobody_has_tried = an_identity("payments-fallback")
+
+    Scenario() \
+        .given(
+            the_nearest_first := [
+                a_remembered_incident(
+                    tried=[(the_flag_they_disagree_on, Verdict.CONFIRMED)]
+                ),
+                a_remembered_incident(
+                    tried=[(the_flag_they_disagree_on, Verdict.REFUTED)]
+                )
+            ]
+        ) \
+        .when(lambda: demoting_what_was_refuted(
+            [
+                _a_candidate_answered_by(the_flag_they_disagree_on, 0.9),
+                _a_candidate_answered_by(the_flag_nobody_has_tried, 0.4)
+            ],
+            the_nearest_first
+        )) \
+        .then(all_of(
+            _the_order_is([the_flag_they_disagree_on, the_flag_nobody_has_tried]),
+            _nothing_was_reordered()
+        ))
+
+
+@pytest.mark.unit
+def test_the_nearest_incident_that_judged_an_action_is_the_one_that_moves_it() -> None:
+    # The nearest that judged it, not the nearest of all: one that never took the
+    # action says nothing about it, and the farther confirmation is outweighed.
+    the_flag_that_failed_before = an_identity("new-checkout-flow")
+    the_flag_nobody_has_tried = an_identity("payments-fallback")
+    the_nearest_that_judged_it = "the-one-last-month"
+
+    Scenario() \
+        .given(
+            the_nearest_first := [
+                a_remembered_incident(
+                    tried=[(an_identity("search-rerank"), Verdict.CONFIRMED)]
+                ),
+                a_remembered_incident(
+                    incident_id=the_nearest_that_judged_it,
+                    tried=[(the_flag_that_failed_before, Verdict.REFUTED)]
+                ),
+                a_remembered_incident(
+                    tried=[(the_flag_that_failed_before, Verdict.CONFIRMED)]
+                )
+            ]
+        ) \
+        .when(lambda: demoting_what_was_refuted(
+            [
+                _a_candidate_answered_by(the_flag_that_failed_before, 0.9),
+                _a_candidate_answered_by(the_flag_nobody_has_tried, 0.4)
+            ],
+            the_nearest_first
+        )) \
+        .then(all_of(
+            _the_order_is([the_flag_nobody_has_tried, the_flag_that_failed_before]),
+            _it_was_reordered_on(the_nearest_that_judged_it)
+        ))
+
+
+@pytest.mark.unit
+def test_an_action_that_helped_the_second_time_it_was_taken_keeps_its_place() -> None:
+    # One incident, one action taken twice. What it ended up saying about the
+    # action is what the last attempt found.
+    the_restart_that_helped_in_the_end = an_identity("io-shop", RESTART_SERVICE)
+    a_flag_nobody_has_tried = an_identity("payments-fallback")
+
+    Scenario() \
+        .given(
+            what_happened_before := [
+                a_remembered_incident(
+                    tried=[(the_restart_that_helped_in_the_end, Verdict.REFUTED),
+                           (the_restart_that_helped_in_the_end, Verdict.CONFIRMED)]
+                )
+            ]
+        ) \
+        .when(lambda: demoting_what_was_refuted(
+            [
+                _a_candidate_answered_by(the_restart_that_helped_in_the_end, 0.9),
+                _a_candidate_answered_by(a_flag_nobody_has_tried, 0.4)
+            ],
+            what_happened_before
+        )) \
+        .then(all_of(
+            _the_order_is([the_restart_that_helped_in_the_end, a_flag_nobody_has_tried]),
+            _nothing_was_reordered()
+        ))
+
+
 def _a_candidate_answered_by(identity: ActionIdentity | None,
                              confidence: float) -> WhatWouldBeTried:
     """One candidate, beside the action that answers it.
@@ -279,6 +503,16 @@ def _a_candidate_answered_by(identity: ActionIdentity | None,
         candidate=a_hypothesis(subject=DONT_CARE_SUBJECT, confidence=confidence),
         identity=identity,
         ends_the_trying=False
+    )
+
+
+def _a_candidate_the_trying_ends_at(identity: ActionIdentity | None,
+                                    confidence: float) -> WhatWouldBeTried:
+    """One candidate the gate goes no further than: one whose action nothing
+    could confirm, or, answered by nothing, one of a mode Argus takes no
+    mitigation for."""
+    return _a_candidate_answered_by(identity, confidence).model_copy(
+        update={"ends_the_trying": True}
     )
 
 
