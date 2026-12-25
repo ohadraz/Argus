@@ -229,12 +229,16 @@
       : 'Reload the page to see whether it was done.');
   }
 
+  // Only words are a reason: a request the framework refuses as malformed gives
+  // a list in their place, and something in front of Argus may give anything.
   function theReasonIn(reply) {
+    var reason = null;
+
     try {
-      return JSON.parse(reply.responseText).detail;
-    } catch (notArguss) {
-      return 'it was refused, with no reason given';
-    }
+      reason = JSON.parse(reply.responseText).detail;
+    } catch (notArguss) { /* Not JSON, or JSON with nothing in it to ask. */ }
+
+    return typeof reason === 'string' ? reason : 'it was refused, with no reason given';
   }
 
   // Written only when it changes, or a screen reader repeats it on every poll.

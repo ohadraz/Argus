@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterator
 from datetime import UTC, datetime, timedelta
+from http import HTTPStatus
 from typing import Final
 
 import pytest
@@ -123,6 +124,7 @@ class _TheServer:
         self._unanswered: Collection[str] = ()
         self._answers_lost: Collection[str] = ()
         self._in_front: str | None = None
+        self._refusal: str | None = None
         self._answers_held: Collection[str] = ()
         self._held: list[Route] = []
 
@@ -141,6 +143,9 @@ class _TheServer:
         for route in self._held:
             route.abort("connectionreset")
 
+    def refuses_a_press_with(self, body: str) -> None:
+        self._refusal = body
+
     def is_behind(self, page: str) -> None:
         """Something else answers for it, whatever is asked, with a page of its own."""
         self._in_front = page
@@ -157,6 +162,11 @@ class _TheServer:
 
         if asked.method in self._unanswered:
             route.abort("connectionrefused")
+            return
+
+        if self._refusal is not None and asked.method == A_PRESS:
+            route.fulfill(status=HTTPStatus.UNPROCESSABLE_ENTITY,
+                          content_type="application/json", body=self._refusal)
             return
 
         answered = self._client.request(asked.method, asked.url, headers=asked.headers,
@@ -614,6 +624,30 @@ def test_a_poll_with_a_new_step_leaves_a_linked_row_marked(page: Page) -> None:
             _the_timeline_has_lines(lines_as_it_opened + 1),
             _the_row_marked_is(A_ROW_OF_THE_METRICS)
         ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("refusal", [
+    '{}',
+    'null',
+    '{"detail": [{"type": "missing", "loc": ["body", "note"], "msg": "Field required"}]}'
+], ids=["none-given", "nothing-at-all", "the-framework-s-own"])
+def test_a_refusal_whose_reason_is_not_in_words_is_said_to_give_none(refusal: str,
+                                                                     page: Page,
+                                                                     server: _TheServer) -> None:
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: server.refuses_a_press_with(refusal))
+        ) \
+        .when(
+            lambda: _after_pressing(WITHDRAW, page)
+        ) \
+        .then(
+            _it_says(THE_REFUSAL_LINE, "Not done: it was refused, with no reason given.")
+        )
 
 
 def _a_running_incident(*, opened_at: datetime | None = None) -> str:
