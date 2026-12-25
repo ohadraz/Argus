@@ -4,7 +4,8 @@ A browser gets a page it can go on from, and every other caller the JSON it can
 read a reason out of - the page's own script among them. The front page, which
 everybody opens first, survives the one incident it cannot read, and that
 incident's own pages say it is the incident that cannot be read. A database
-that does not answer is neither: it says nothing about any incident.
+that does not answer is neither: it says nothing about any incident, and whoever
+asked is told that something went wrong and not what.
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ from httpx2 import Response
 from incident_events import OnsetDetected
 from incident_record import CurrentIncidentUnreadable
 from incident_record.repository import events, incidents, runs
-from postgres import StoreUnavailable, connect_from_env, translating
+from postgres import StoreUnavailable, UnitOfWork, connect_from_env, translating
 from psycopg import sql
 from web_app.app import connections_of
 
@@ -56,6 +57,10 @@ A_BROWSER: Final = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=
 THE_PAGES_SCRIPT: Final = "*/*"
 
 THE_WAY_ON: Final = '<a href="/history"'
+CANNOT_BE_SHOWN_NOW: Final = "Argus could not show this page"
+THE_SERVERS_OWN_WORDS: Final = "Internal Server Error"
+# What the store says went wrong, which is the log's to say.
+WHAT_WENT_WRONG: Final = "some-database-is-not-there"
 CANNOT_BE_READ: Final = "Argus has an incident it cannot read."
 THE_APP: Final = "web_app.app"
 CANNOT_BE_SHOWN: Final = "current incident cannot be shown: its record cannot be read"
@@ -327,6 +332,43 @@ def test_a_database_that_does_not_answer_is_not_said_to_be_an_incident_that_cann
         app.dependency_overrides.pop(connections_of, None)
 
 
+@pytest.mark.component
+@pytest.mark.parametrize("address", [THE_FRONT_PAGE, AN_UNKNOWN_INCIDENT],
+                         ids=["front-page", "incident"])
+def test_a_browser_is_shown_a_page_where_something_went_wrong(address: str) -> None:
+    with _the_database_gone():
+        Scenario() \
+            .when(
+                lambda: _what_a_failure_is_answered_with(address, accepting=A_BROWSER)
+            ) \
+            .then(all_of(
+                _it_was_answered(500, "text/html"),
+                _it_says(CANNOT_BE_SHOWN_NOW),
+                _it_says(THE_WAY_ON),
+                _it_does_not_say(WHAT_WENT_WRONG)
+            ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize(("method", "address", "accepting"), [
+    ("GET", ITS_POLL, THE_PAGES_SCRIPT),
+    ("POST", f"{AN_UNKNOWN_INCIDENT}/withdraw", A_BROWSER)
+], ids=["a-poll", "whoever-posts"])
+def test_everybody_else_is_told_of_a_failure_in_the_server_s_own_words(
+    method: str, address: str, accepting: str
+) -> None:
+    with _the_database_gone():
+        Scenario() \
+            .when(
+                lambda: _what_a_failure_is_answered_with(address, accepting=accepting,
+                                                         method=method)
+            ) \
+            .then(all_of(
+                _it_was_answered(500, "text/plain"),
+                _it_says_no_more_than(THE_SERVERS_OWN_WORDS)
+            ))
+
+
 def _a_readable_incident() -> str:
     with connect_from_env() as conn:
         return incidents.create(conn, SOME_ALERT, at=utc_now())
@@ -353,6 +395,23 @@ def _giving_up_on_a_lock() -> Iterator[psycopg.Connection]:
 
 
 @contextmanager
+def _the_database_gone() -> Iterator[None]:
+    """No connection to be had by any route, for as long as the block is running."""
+    app.dependency_overrides[connections_of] = lambda: _refusing_every_connection
+
+    try:
+        yield
+    finally:
+        app.dependency_overrides.pop(connections_of, None)
+
+
+@contextmanager
+def _refusing_every_connection() -> Iterator[UnitOfWork]:
+    raise StoreUnavailable(WHAT_WENT_WRONG, sqlstate=None)
+    yield
+
+
+@contextmanager
 def _held_by_somebody_else(table: str) -> Iterator[None]:
     """The table held so that nobody can read it, for as long as the block is
     running."""
@@ -365,6 +424,16 @@ def _held_by_somebody_else(table: str) -> Iterator[None]:
 
 def _answer_to(address: str, *, accepting: str, method: str = "GET") -> Response:
     with TestClient(app) as client:
+        return client.request(method, address, headers={"Accept": accepting})
+
+
+def _what_a_failure_is_answered_with(address: str,
+                                     *,
+                                     accepting: str,
+                                     method: str = "GET") -> Response:
+    """The answer to whoever asked, where `_answer_to` raises what the server
+    logs once it has answered."""
+    with TestClient(app, raise_server_exceptions=False) as client:
         return client.request(method, address, headers={"Accept": accepting})
 
 
@@ -384,6 +453,28 @@ def _it_says(expected: str) -> Assertion[Response]:
     def assertion(response: Response) -> bool:
         if expected not in response.text:
             raise AssertionError(f"Expected the answer to say [{expected}], got [{response.text}].")
+
+        return True
+
+    return assertion
+
+
+def _it_does_not_say(unexpected: str) -> Assertion[Response]:
+    def assertion(response: Response) -> bool:
+        if unexpected in response.text:
+            raise AssertionError(
+                f"Expected the answer not to say [{unexpected}], got [{response.text}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_says_no_more_than(expected: str) -> Assertion[Response]:
+    def assertion(response: Response) -> bool:
+        if response.text != expected:
+            raise AssertionError(f"Expected the answer [{expected}], got [{response.text}].")
 
         return True
 

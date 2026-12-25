@@ -17,7 +17,7 @@ from core.stored import NewerShape, RowUnreadable
 from core.telemetry import ARGUS_INCIDENT_ID
 from fastapi import APIRouter, Depends, FastAPI, Form, HTTPException, Request, Response
 from fastapi.exception_handlers import http_exception_handler
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse
 from fastapi.templating import Jinja2Templates
 from incident_record import (
     Accepted,
@@ -171,6 +171,7 @@ def an_app(*,
     # Starlette's, which FastAPI's own is one of: an address no route answers is
     # refused with it too.
     app.exception_handler(AnyHTTPException)(said_as_a_page)
+    app.exception_handler(Exception)(said_as_a_failure)
 
     return app
 
@@ -190,9 +191,7 @@ async def said_as_a_page(request: Request, refused: AnyHTTPException) -> Respons
     posts a webhook, whatever it says it accepts: some HTTP clients name HTML
     unless told otherwise, and opening an address is a GET.
     """
-    opens_an_address = request.method == "GET"
-
-    if not opens_an_address or "text/html" not in request.headers.get("accept", ""):
+    if not _is_a_browser_opening_an_address(request):
         return await http_exception_handler(request, refused)
 
     return templates.TemplateResponse(
@@ -202,6 +201,33 @@ async def said_as_a_page(request: Request, refused: AnyHTTPException) -> Respons
         status_code=refused.status_code,
         headers=refused.headers
     )
+
+
+async def said_as_a_failure(request: Request, failure: Exception) -> Response:
+    """What no route foresaw, as whoever asked can read it: a page for a browser
+    opening an address, and for everybody else the bare words the server would
+    have answered with.
+
+    It names no cause, since nothing here knows one. The failure is raised again
+    once this is sent, so the server logs it as it logs any other.
+    """
+    phrase = HTTPStatus.INTERNAL_SERVER_ERROR.phrase
+
+    if not _is_a_browser_opening_an_address(request):
+        return PlainTextResponse(phrase, status_code=HTTPStatus.INTERNAL_SERVER_ERROR)
+
+    return templates.TemplateResponse(
+        request,
+        "refused.html",
+        {"refusal": "Argus could not show this page",
+         "detail": "Something went wrong on its side. Trying again in a moment may help."},
+        status_code=HTTPStatus.INTERNAL_SERVER_ERROR
+    )
+
+
+def _is_a_browser_opening_an_address(request: Request) -> bool:
+    """Whether what is answered will be looked at as a page."""
+    return request.method == "GET" and "text/html" in request.headers.get("accept", "")
 
 
 def connections_of(request: Request) -> Connections:

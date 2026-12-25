@@ -1,7 +1,8 @@
 {# What a browser is shown in place of a page it cannot have: an address that
    leads nowhere, most often a link to an incident from before the database was
-   last emptied. Under the masthead like any other page, so there is a way on
-   from it. Everybody but a browser is answered in JSON - see `said_as_a_page`. #}
+   last emptied - or one Argus failed to make. Under the masthead like any other
+   page, so there is a way on from it. Everybody but a browser is answered
+   without one - see `said_as_a_page` and `said_as_a_failure`. #}
 {% extends "base.html" %}
 {% block title %}Argus - {{ refusal }}{% endblock %}
 

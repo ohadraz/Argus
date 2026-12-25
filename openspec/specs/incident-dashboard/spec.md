@@ -67,6 +67,12 @@ A request for an incident the database does not hold SHALL be answered as not fo
 - **WHEN** a browser opens an address the application refuses or does not know
 - **THEN** it is shown a page that says so, with the navigation on it, under the same status code any other caller is answered with in JSON
 
+#### Scenario: A page fails for a reason nobody foresaw
+
+- **WHEN** a browser opens an address and the application fails to answer it for a reason it has no words for, such as a database that does not answer
+- **THEN** it is shown a page that says Argus could not show it, and names no cause, with the navigation on it, under status 500
+- **AND** a poll, a press or a webhook that fails so is answered 500 in plain text, and the failure is logged whoever asked
+
 ### Requirement: An incident that cannot be read does not take the front page down
 
 Where the row of the incident the front page would show, any event of its account, or the state of its run cannot be read, the page SHALL say that there is an incident Argus cannot read, and which, link to the history, and go on polling. It SHALL NOT show another incident in its place, or say that nothing is happening. The failure is logged. Any other failure to read SHALL stay a failure.
