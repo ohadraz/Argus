@@ -20,7 +20,7 @@ from collections.abc import Sequence
 from typing import Final
 
 from agent_runtime import fenced
-from conversation_contract import ThreadMessage
+from conversation_contract import ThreadMessage, cut_to_fit
 from core import to_iso
 from investigation_contract import FailureMode, Hypothesis
 from mitigation_contract import WhatArgusDid
@@ -203,16 +203,17 @@ def _an_action_as_a_line(action: WhatArgusDid) -> str:
 
 
 def a_lead_as_handed(lead: ThreadMessage) -> str:
-    """One lead: when it was written and what the investigation made of it - or
-    that it never weighed it, where no investigation got to - then its words,
-    fenced, after what Argus says of it, so nothing the person wrote can pass
-    for that.
+    """One lead: when it was written, what was cut of a very long one and what the
+    investigation made of it - or that it never weighed it, where no
+    investigation got to - then its words, fenced, after what Argus says of it,
+    so nothing the person wrote can pass for that.
 
     Public because the explanation judge's record says each lead as Code-Fix
     was handed it, and a claim resting on how the investigation weighed a late
     lead needs that line to stand on: two accounts of a lead would drift apart.
     """
-    line = f"- written at {to_iso(lead.written_at)}"
+    fitted = cut_to_fit(lead.text)
+    line = f"- written at {to_iso(lead.written_at)}{fitted.cut}"
 
     if lead.weighing is None:
         line = f"{line} - {_UNWEIGHED}"
@@ -220,7 +221,7 @@ def a_lead_as_handed(lead: ThreadMessage) -> str:
         line = (f"{line} - the investigation found it {lead.weighing.standing.value}: "
                 f"{lead.weighing.reason}")
 
-    return f"{line}\n{fenced(lead.text)}"
+    return f"{line}\n{fenced(fitted.words)}"
 
 
 def _and_what_it_already_wrote(hypothesis: Hypothesis | None) -> list[str]:

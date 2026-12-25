@@ -9,7 +9,10 @@ The system SHALL treat a message written in an incident's thread and
 understood as information as a lead. The Investigator, Code-Fix and the
 Postmortem SHALL each be given every lead understood before they start. The
 Investigator and Code-Fix SHALL be given any lead understood while they run,
-on their next turn, without a tool call being interrupted.
+on their next turn, without a tool call being interrupted. A lead longer than
+4,000 characters SHALL reach the Investigator and Code-Fix as its first 2,000
+and its last 2,000, with how many are missing said on Argus's own line and
+marked where they were; the incident's record SHALL keep it whole.
 
 #### Scenario: A lead written before the walk
 
@@ -22,6 +25,13 @@ on their next turn, without a tool call being interrupted.
 - **GIVEN** an investigation in progress
 - **WHEN** a lead is understood
 - **THEN** the model is given it with the result of its next tool call
+
+#### Scenario: A log pasted into the thread
+
+- **GIVEN** a lead of 40,000 characters
+- **WHEN** the Investigator or Code-Fix is given it
+- **THEN** it reads the first 2,000 and the last 2,000, and that the 36,000
+  between them are not shown
 
 #### Scenario: A message that is not a lead
 

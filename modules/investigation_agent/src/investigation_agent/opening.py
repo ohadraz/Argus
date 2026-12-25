@@ -19,7 +19,7 @@ from collections.abc import Sequence
 from typing import Final, Protocol
 
 from agent_runtime import fenced
-from conversation_contract import ThreadMessage, labelled
+from conversation_contract import ThreadMessage, cut_to_fit, labelled
 from core import parse_iso, to_iso
 from core.models import AlarmClaim, Alert
 from evidence_contract import (
@@ -235,16 +235,17 @@ def the_opening_message(alert: Alert,
 
 
 def a_lead_as_a_line(label: str, lead: ThreadMessage) -> str:
-    """One lead: when it was written and what an earlier round made of it, then
-    its words, fenced - after what Argus says of it, so nothing the person
-    wrote can pass for that."""
-    line = f"- {label}, written at {to_iso(lead.written_at)}"
+    """One lead: when it was written, what was cut of a very long one and what an
+    earlier round made of it, then its words, fenced - after what Argus says of
+    it, so nothing the person wrote can pass for that."""
+    fitted = cut_to_fit(lead.text)
+    line = f"- {label}, written at {to_iso(lead.written_at)}{fitted.cut}"
 
     if lead.weighing is not None:
         line = (f"{line} - an earlier round weighed it as {lead.weighing.standing.value}: "
                 f"{lead.weighing.reason}")
 
-    return f"{line}\n{fenced(lead.text)}"
+    return f"{line}\n{fenced(fitted.words)}"
 
 
 def _an_attempt_as_a_line(attempt: Attempt) -> str:

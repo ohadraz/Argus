@@ -16,7 +16,13 @@ from typing import TypedDict, Unpack
 import pytest
 from agent_runtime import RETRIEVED_TAG, fenced
 from argus_testkit import Assertion, Scenario, all_of
-from conversation_contract import Standing, ThreadMessage, Weighing
+from conversation_contract import (
+    LONGEST_KEPT_WHOLE,
+    Standing,
+    ThreadMessage,
+    Weighing,
+    cut_to_fit,
+)
 from core import parse_iso, to_iso, to_iso_minute
 from core.models import AlarmClaim
 from evidence_contract import MetricBucket, PodPlacement, RecordedPlacement, RuleReading, WorseWhen
@@ -1070,6 +1076,34 @@ def test_a_lead_s_words_are_fenced_after_what_an_earlier_round_made_of_it() -> N
         .then(_the_message_mentions(
             f"- L1, written at {to_iso(a_refuted_lead.written_at)} - an earlier round "
             f"weighed it as {Standing.REFUTED.value}: {some_reason}\n{fenced(some_words)}"
+        ))
+
+
+@pytest.mark.unit
+def test_a_very_long_lead_is_shown_cut_and_said_to_be_before_what_was_made_of_it() -> None:
+    # A log pasted into the thread. That it was cut is Argus's to say, so it is
+    # said outside the fence, where nothing the person pasted can pass for it.
+    some_pasted_log = "ERROR checkout failed" * LONGEST_KEPT_WHOLE
+    some_reason = "the flag was reverted and the errors went on"
+    a_refuted_lead = a_lead(some_pasted_log,
+                            weighing=Weighing(standing=Standing.REFUTED, reason=some_reason))
+    the_lead_cut = cut_to_fit(some_pasted_log)
+    a_window = a_window_that_starts_calm()
+
+    Scenario() \
+        .given(a_refuted_lead) \
+        .when(lambda: the_opening_message(
+            an_alert(), the_onset_of(a_window), a_window,
+            how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED,
+            **_told_with(leads=[a_refuted_lead])
+        )) \
+        .then(all_of(
+            _the_message_mentions(
+                f"- L1, written at {to_iso(a_refuted_lead.written_at)}{the_lead_cut.cut} - an "
+                f"earlier round weighed it as {Standing.REFUTED.value}: {some_reason}\n"
+                f"{fenced(the_lead_cut.words)}"
+            ),
+            _the_message_avoids(some_pasted_log)
         ))
 
 

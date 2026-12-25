@@ -111,7 +111,15 @@ from codefix_agent.tools import (
     SEARCH_TOOL,
     SERVICE_ARGUMENT,
 )
-from conversation_contract import Leads, Meaning, Standing, ThreadMessage, Weighing
+from conversation_contract import (
+    LONGEST_KEPT_WHOLE,
+    Leads,
+    Meaning,
+    Standing,
+    ThreadMessage,
+    Weighing,
+    cut_to_fit,
+)
 from core import new_id, to_iso
 from core.models import a_chat_message
 from core.replay import CallType, Recorder, ReplayEntry
@@ -758,6 +766,36 @@ def test_a_lead_written_while_the_fix_is_worked_out_rides_on_the_next_result() -
             all_of(
                 _the_opening_did_not_say(model, a_late_lead.text),
                 _a_result_said(model, a_late_lead.text)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_very_long_lead_is_handed_over_cut_and_said_to_be() -> None:
+    # A log pasted into the thread, before the fix was begun and while it is
+    # worked out: neither is handed over whole, and each says so on Argus's own
+    # line, before the fence.
+    some_pasted_log = "ERROR checkout failed" * LONGEST_KEPT_WHOLE
+    a_lead_before, a_late_lead = _a_lead(some_pasted_log), _a_lead(f"later: {some_pasted_log}")
+    the_first_cut, the_late_one_cut = cut_to_fit(a_lead_before.text), cut_to_fit(a_late_lead.text)
+    model = a_model_that(
+        asks_to_list_files(), submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own()
+    )
+    leads = _a_thread_answering([a_lead_before], [a_lead_before, a_late_lead])
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with(leads=leads)
+            )
+        ) \
+        .then(
+            all_of(
+                _the_opening_said_in_order(model, [the_first_cut.cut,
+                                                   fenced(the_first_cut.words)]),
+                _a_result_said(model, the_late_one_cut.cut),
+                _a_result_said(model, fenced(the_late_one_cut.words)),
+                _the_opening_did_not_say(model, some_pasted_log)
             )
         )
 
