@@ -9,13 +9,14 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from itertools import groupby
-from math import ceil, exp, inf, lgamma, log
+from math import ceil, inf, log
 from statistics import median
 from typing import Final, NamedTuple
 
 from core import parse_iso, to_iso_minute
 from evidence_contract import MetricBucket
 
+from anomaly.chance import A_ROUNDING, chance_of_at_most
 from anomaly.departing import (
     FEWEST_CALM_MINUTES,
     THE_QUIETEST_MINUTES,
@@ -364,7 +365,7 @@ def _minutes_that_rule_out_luck(buckets: Sequence[MetricBucket],
                   ) / max(1, sum(requests))
     a_minute = max(1, round(median(requests)))
     clear_at = _subsided_threshold(rate, thresholds, the_action)
-    by_luck = _chance_of_at_most(int(clear_at * a_minute + _A_ROUNDING), a_minute, failing)
+    by_luck = chance_of_at_most(int(clear_at * a_minute + A_ROUNDING), a_minute, failing)
 
     if by_luck <= _AS_GOOD_AS_NEVER:
         return 1
@@ -406,41 +407,6 @@ def _where_it_was_failing(departed: Sequence[bool],
     lasting = next(persisted_runs(departed[began:ended + 1], thresholds), None)
 
     return slice(began + lasting, ended + 1) if lasting is not None else None
-
-
-# What a share times a count may fall short of the whole number it is.
-_A_ROUNDING: Final = 1e-9
-
-
-def _chance_of_at_most(failures: int, requests: int, failing: float) -> float:
-    """The chance that `failures` or fewer of `requests` fail, where each does
-    with chance `failing`.
-
-    Summed away from the likeliest, in logarithms, so that a minute of a million
-    requests costs no more than one of ten: downwards where that many are fewer
-    than usual, and as what is left of more than that failing where they are not."""
-    if failures >= requests:
-        return 1.0
-
-    if failing >= 1:
-        return 0.0
-
-    if failures >= requests * failing:
-        return 1 - _chance_of_at_most(requests - failures - 1, requests, 1 - failing)
-
-    likeliest = exp(
-        lgamma(requests + 1) - lgamma(failures + 1) - lgamma(requests - failures + 1)
-        + failures * log(failing) + (requests - failures) * log(1 - failing)
-    )
-    total = term = likeliest
-
-    for count in range(failures, 0, -1):
-        term *= count / (requests - count + 1) * (1 - failing) / failing
-        total += term
-        if term <= total * _A_ROUNDING:
-            break
-
-    return total
 
 
 def find_recovery(buckets: Sequence[MetricBucket],

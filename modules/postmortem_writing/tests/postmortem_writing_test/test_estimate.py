@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from math import isclose
+from typing import NamedTuple
 
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
@@ -1269,6 +1270,101 @@ def test_failed_requests_past_the_calm_by_no_more_than_two_of_its_own_steps_did_
         ) \
         .when(
             lambda: _rose(error_rates_over(buckets, INCIDENT_START, INCIDENT_END))
+        ) \
+        .then(
+            the_answer_was(rose)
+        )
+
+
+@pytest.mark.unit
+def test_failures_too_many_for_chance_rose_however_little_each_minute_shows() -> None:
+    # Thirty minutes that failed one request and two by turns, where three had failed in
+    # the hour before. No minute stands two requests above the calm, and forty-five
+    # failures where one or two are usual are no noise: the write-up said nothing rose.
+    a_minutes_requests = 30
+    one_failed = 1 / a_minutes_requests
+    an_hour, half_an_hour = 60, 30
+    calm = [one_failed if minute % 20 == 0 else 0.0 for minute in range(an_hour)]
+    broken = [one_failed, 2 * one_failed] * (half_an_hour // 2)
+
+    Scenario() \
+        .given(
+            buckets := [
+                _a_bucket(at=INCIDENT_START + timedelta(minutes=minute - an_hour),
+                          error_rate=rate, request_volume=a_minutes_requests)
+                for minute, rate in enumerate(calm + broken)
+            ]
+        ) \
+        .when(
+            lambda: _rose(error_rates_over(
+                buckets, INCIDENT_START, INCIDENT_START + timedelta(minutes=half_an_hour)
+            ))
+        ) \
+        .then(
+            the_answer_was(expected=True)
+        )
+
+
+class _Failed(NamedTuple):
+    """What each minute of a stretch failed and answered: the calm minutes that failed
+    any, by how many minutes before the incident they came, and every broken one."""
+
+    calm_minutes: int
+    calm_answered: int
+    calm_failed: dict[int, int]
+    broken_answered: int
+    broken_failed: list[int]
+
+    def minutes(self) -> list[MetricBucket]:
+        calm = [
+            _a_bucket(at=INCIDENT_START - timedelta(minutes=before),
+                      error_rate=self.calm_failed.get(before, 0) / self.calm_answered,
+                      request_volume=self.calm_answered)
+            for before in range(self.calm_minutes, 0, -1)
+        ]
+
+        return calm + [
+            _a_bucket(at=INCIDENT_START + timedelta(minutes=minute),
+                      error_rate=failed / self.broken_answered,
+                      request_volume=self.broken_answered)
+            for minute, failed in enumerate(self.broken_failed)
+        ]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("failed", "rose"), [
+    # An hour that failed none says little of how rarely one fails: the calm before it did.
+    pytest.param(_Failed(120, 30, {90: 1}, broken_answered=30, broken_failed=[1, 0, 0, 0, 0]),
+                 False, id="one failed, and none in the hour before"),
+    # Counted as a usual minute's thousand, the one failure of a hundred would be ten.
+    pytest.param(_Failed(220, 1_000, {90: 1, 30: 1}, broken_answered=100,
+                         broken_failed=[1, *[0] * 9]),
+                 False, id="one failed as traffic fell to a tenth"),
+    # Taken at the rate of all the calm, a blip two hours before would hide the rise.
+    pytest.param(_Failed(120, 200, {118: 60, 90: 1}, broken_answered=200,
+                         broken_failed=[1] * 5),
+                 True, id="one failed in every minute, hours after a blip"),
+    # Three of three hundred, where the hour before failed one or three in its eighteen
+    # hundred: chance does it once in fifteen hundred times, or once in seventy.
+    pytest.param(_Failed(220, 30, {30: 1}, broken_answered=30,
+                         broken_failed=[1, 1, 1, *[0] * 7]),
+                 True, id="three failed, and one in the hour before"),
+    pytest.param(_Failed(220, 30, {10: 1, 30: 1, 50: 1}, broken_answered=30,
+                         broken_failed=[1, 1, 1, *[0] * 7]),
+                 False, id="three failed, and three in the hour before")
+])
+def test_chance_is_taken_at_what_the_minutes_answered_and_the_hour_before_failed(
+    failed: _Failed, *, rose: bool
+) -> None:
+    Scenario() \
+        .given(
+            buckets := failed.minutes()
+        ) \
+        .when(
+            lambda: _rose(error_rates_over(
+                buckets, INCIDENT_START,
+                INCIDENT_START + timedelta(minutes=len(failed.broken_failed))
+            ))
         ) \
         .then(
             the_answer_was(rose)

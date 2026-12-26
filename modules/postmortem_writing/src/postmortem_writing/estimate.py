@@ -22,7 +22,7 @@ from enum import StrEnum
 from statistics import median, quantiles
 from typing import Final, NamedTuple
 
-from anomaly import is_within_its_own_noise
+from anomaly import failures_are_within_their_noise, is_within_its_own_noise
 from core import parse_iso
 from evidence_contract import MetricBucket, Quantile, WorseWhen
 from pydantic import BaseModel
@@ -108,10 +108,11 @@ class ErrorRates(BaseModel):
     # requests at that minute's rate. What a reader asks after how long and how
     # bad. `None` where it was not counted.
     failed_requests: int | None = None
-    # Whether the rise is no more than two of the steps the rate moves in
-    # (`is_within_its_own_noise`): a rate read over a few hundred requests moves
-    # in half-percent steps, and one minute landing a step higher lifted a
-    # stretch's mean past the calm's ceiling - told as a rise, it was noise.
+    # Whether the rise is no more than two of the steps the rate moves in, and to
+    # a count of failures chance reaches (`failures_are_within_their_noise`): a rate
+    # read over a few hundred requests moves in half-percent steps, and one minute
+    # landing a step higher lifted a stretch's mean past the calm's ceiling - told
+    # as a rise, it was noise.
     within_its_own_noise: bool = False
 
     @property
@@ -225,7 +226,9 @@ def error_rates_over(buckets: list[MetricBucket],
     return ErrorRates(
         baseline=baseline,
         while_broken=_mean(while_broken),
-        within_its_own_noise=is_within_its_own_noise(_mean(while_broken) - baseline, calm),
+        within_its_own_noise=failures_are_within_their_noise(
+            sides.broken, sides.the_hour, sides.calm
+        ),
         at_its_worst=max(while_broken),
         usual_ceiling=usual.ceiling,
         usual_worst=usual.worst,

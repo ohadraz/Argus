@@ -9,11 +9,12 @@ departed off this module, so neither decides that for itself.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
-from statistics import median
+from statistics import fmean, median
 from typing import Final, NamedTuple
 
 from evidence_contract import RULE_READING_FIELD, MetricBucket, RuleLine, RuleReading
 
+from anomaly.chance import chance_of_at_most
 from anomaly.rare_failures import how_high_chance_takes, the_highest_the_rule_let_pass
 
 # Five of a bucket's series are judged here - the error rate, the median, the
@@ -62,6 +63,9 @@ _QUIET_SPREAD_QUANTILE = 0.9
 # and 1.5% and nothing between, so a single step apart is what two identical
 # minutes look like when one of them caught one more failure.
 _WITHIN_THE_NOISE_OF_ITS_OWN_STEPS = 2.0
+
+# How often chance has to reach a count of failures for it to be noise.
+_RARER_THAN_NOISE: Final = 1 / 1000
 
 # The most the error rate's bar may stand above its calm in a window that is to be
 # evidence of a well service: one request in twenty. A bar higher than that hides
@@ -458,6 +462,79 @@ def is_within_its_own_noise(rise: float, quiet: Sequence[float]) -> bool:
     over many minutes moves by less than one."""
     return rise <= (_WITHIN_THE_NOISE_OF_ITS_OWN_STEPS
                     * _what_the_series_resolves(quiet, requests=None))
+
+
+def failures_are_within_their_noise(broken: Sequence[MetricBucket],
+                                    the_hour: Sequence[MetricBucket],
+                                    calm: Sequence[MetricBucket]) -> bool:
+    """Whether the requests that failed over the `broken` minutes rose no further
+    than noise does over `the_hour` before them: by no more than two of the steps the
+    error rate moves in over all the `calm` read (`is_within_its_own_noise`), and to a
+    count chance alone reaches more than one time in a thousand.
+
+    Both, because a step is what one minute resolves. An average over thirty of
+    them resolves far less, and on perfectly steady traffic a service that failed
+    forty-five requests where one or two were usual had not risen by two.
+    """
+    quiet = [minute.error_rate for minute in calm]
+    rise = (fmean(minute.error_rate for minute in broken)
+            - fmean(minute.error_rate for minute in the_hour))
+
+    if not is_within_its_own_noise(rise, quiet):
+        return False
+
+    step = _what_the_series_resolves(quiet, requests=None)
+    counted = _failures_counted(broken, step)
+    by_chance = 1 - chance_of_at_most(
+        round(counted.failed) - 1, round(counted.of), _how_often_one_fails(the_hour, calm, step)
+    )
+
+    return by_chance > _RARER_THAN_NOISE
+
+
+class _Counted(NamedTuple):
+    """How many requests failed, of how many - neither whole, since a minute may
+    count for fewer than it answered."""
+
+    failed: float
+    of: float
+
+    def rate(self, failed_besides: int = 0) -> float:
+        """The share that failed, had `failed_besides` more of them."""
+        return (self.failed + failed_besides) / max(1, self.of)
+
+
+def _failures_counted(minutes: Sequence[MetricBucket], step: float) -> _Counted:
+    """The failures of `minutes`, each counted as as many requests as its rate
+    resolves and never more than it answered.
+
+    A rate can be read over a fraction of the volume reported beside it, and a minute
+    of a hundred requests is no evidence about a thousand. `step` is what the rate
+    moves in, nought where it never moved.
+    """
+    of = [min(1 / step, minute.request_volume) if step else minute.request_volume
+          for minute in minutes]
+
+    return _Counted(
+        failed=sum(minute.error_rate * requests
+                   for minute, requests in zip(minutes, of, strict=True)),
+        of=sum(of)
+    )
+
+
+def _how_often_one_fails(the_hour: Sequence[MetricBucket],
+                         calm: Sequence[MetricBucket],
+                         step: float) -> float:
+    """The rate chance is taken at: the hour's, or that of all the calm where it
+    is higher, but no higher than one more failure in the hour would have made it.
+
+    An hour in which none failed says little of how rarely one does, and a blip
+    hours earlier says nothing of this incident.
+    """
+    in_the_hour = _failures_counted(the_hour, step)
+
+    return max(in_the_hour.rate(),
+               min(_failures_counted(calm, step).rate(), in_the_hour.rate(failed_besides=1)))
 
 
 def _what_the_series_resolves(quiet: Sequence[float], requests: Sequence[int] | None) -> float:

@@ -4,14 +4,16 @@ ended, and the signals both are judged on (spec §16).
 `departing` says which minutes departed - the series judged, the bar each has
 to clear, and how long a run of them has to last to be a state - and
 `rare_failures` how high chance takes that bar on a service that fails only now
-and then; `onset` dates the start, and `recovery` the end; `AnomalySettings` is
-where a deployment draws the lines. A caller names this package and nothing under it.
+and then; `chance` says how likely a count of failures is by luck; `onset` dates
+the start, and `recovery` the end; `AnomalySettings` is where a deployment draws the
+lines. A caller names this package and nothing under it.
 """
 
 from anomaly.departing import (
     THE_JUDGED_SIGNALS,
     AnomalyThresholds,
     could_hide_an_incident,
+    failures_are_within_their_noise,
     is_within_its_own_noise,
     signals_judged_in,
 )
@@ -43,6 +45,7 @@ __all__ = [
     "AnomalyThresholds",
     "could_hide_an_incident",
     "earliest_bucket_is_anomalous",
+    "failures_are_within_their_noise",
     "find_back_to_normal",
     "find_onset",
     "find_recovery",

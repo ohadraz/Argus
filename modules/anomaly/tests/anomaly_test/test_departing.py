@@ -9,6 +9,7 @@ from anomaly.departing import (
     THE_WINDOWS_OPENING,
     CalmStretch,
     could_hide_an_incident,
+    failures_are_within_their_noise,
     is_within_its_own_noise,
     minutes_departed,
     signals_judged_in,
@@ -97,6 +98,108 @@ def test_a_rise_past_two_of_a_series_own_steps_is_not_within_its_noise() -> None
         ) \
         .when(
             lambda: is_within_its_own_noise(past_two_of_its_steps, quiet)
+        ) \
+        .then(
+            the_answer_was(expected=False)
+        )
+
+
+_A_QUIET_HOUR = [0.0] * 60
+_THIRTY_REQUESTS = 30
+_ONE_OF_THEM = 1 / _THIRTY_REQUESTS
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("failed_each_minute", "failed_before", "is_noise"), [
+    pytest.param([1, 2] * 15, 1, False, id="more than chance fails"),
+    pytest.param([1, 0, 0, 0, 0], 1, True, id="as many as chance fails"),
+    pytest.param([0] * 5, 1, True, id="none failed"),
+    pytest.param([0] * 5, 0, True, id="none failed, then or before"),
+    pytest.param([1] * 3, 0, False, id="a service that never fails"),
+    # Three of a hundred and fifty requests where a twelfth of one is usual: chance does
+    # it once in twelve thousand times, and two of them three times in a thousand.
+    pytest.param([1, 1, 0, 0, 0], 1, True, id="as rarely as three in a thousand"),
+    pytest.param([1, 1, 1, 0, 0], 1, False, id="more rarely than once in a thousand")
+])
+def test_failures_within_two_steps_are_noise_only_where_chance_fails_as_many(
+    failed_each_minute: list[int], failed_before: int, *, is_noise: bool
+) -> None:
+    Scenario() \
+        .given(
+            broken := a_window_of([failed * _ONE_OF_THEM for failed in failed_each_minute],
+                                  requests_a_minute=_THIRTY_REQUESTS),
+            the_hour := a_window_of([failed_before * _ONE_OF_THEM, *_A_QUIET_HOUR],
+                                    requests_a_minute=_THIRTY_REQUESTS)
+        ) \
+        .when(
+            lambda: failures_are_within_their_noise(broken, the_hour, calm=the_hour)
+        ) \
+        .then(
+            the_answer_was(is_noise)
+        )
+
+
+@pytest.mark.unit
+def test_failures_are_counted_in_no_finer_a_step_than_one_request() -> None:
+    # One failure a minute, in 198 requests and in 203: readings a hair apart. Counted in
+    # that hair, five hours a hair higher are failures by the hundred, which chance never
+    # reaches; counted in requests they are eleven more than the 299 that are usual.
+    some_usual_minute = 200
+    a_reading, one_a_hair_above = 1 / 203, 1 / 198
+    a_hair_higher = ((a_reading + one_a_hair_above) / 2
+                     + 1.5 * (one_a_hair_above - a_reading))
+    five_hours = 300
+
+    Scenario() \
+        .given(
+            broken := a_window_of([a_hair_higher] * five_hours,
+                                  requests_a_minute=some_usual_minute),
+            the_hour := a_window_of([a_reading, one_a_hair_above] * 30,
+                                    requests_a_minute=some_usual_minute)
+        ) \
+        .when(
+            lambda: failures_are_within_their_noise(broken, the_hour, calm=the_hour)
+        ) \
+        .then(
+            the_answer_was(expected=True)
+        )
+
+
+@pytest.mark.unit
+def test_failures_are_counted_in_the_steps_of_the_rate_and_not_in_its_volume() -> None:
+    # A rate sampled over two hundred requests, beside a volume of a thousand. Half an
+    # hour a little above usual is as many failures as chance reaches in the sample; in
+    # the volume it would be five times as many, and never chance.
+    the_volume_said, half_an_hour = 1_000, 30
+
+    Scenario() \
+        .given(
+            broken := a_window_of([0.019] * half_an_hour,
+                                  requests_a_minute=the_volume_said),
+            the_hour := a_window_of([0.010, 0.015, 0.020] * 20,
+                                    requests_a_minute=the_volume_said)
+        ) \
+        .when(
+            lambda: failures_are_within_their_noise(broken, the_hour, calm=the_hour)
+        ) \
+        .then(
+            the_answer_was(expected=True)
+        )
+
+
+@pytest.mark.unit
+def test_failures_past_two_steps_are_no_noise_though_chance_would_fail_as_many() -> None:
+    # Six of a minute's thirty requests where three are usual: chance does that one
+    # minute in fourteen, and three of the rate's steps are a move it can be seen to make.
+
+    Scenario() \
+        .given(
+            broken := a_window_of([6 * _ONE_OF_THEM], requests_a_minute=_THIRTY_REQUESTS),
+            the_hour := a_window_of([failed * _ONE_OF_THEM for failed in (2, 3, 4)] * 20,
+                                    requests_a_minute=_THIRTY_REQUESTS)
+        ) \
+        .when(
+            lambda: failures_are_within_their_noise(broken, the_hour, calm=the_hour)
         ) \
         .then(
             the_answer_was(expected=False)
