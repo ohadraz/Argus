@@ -9,6 +9,7 @@ model is then told, is `test_investigation.py`'s.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from unittest.mock import create_autospec
 
 import pytest
@@ -66,6 +67,21 @@ SOME_CALM_SHARE = 0.9
 # A minute past the line of the rule that paged.
 PAST_ITS_LINE = RuleReading(
     value=0.3, worse_when="above", line=RuleLine(at=0.1, fires_on_it=False)
+)
+
+# Five hours of a service slowed for the last four, and the alarm going off at the end
+# of them: more of the window is the slowdown than the calm before it.
+CALM_MINUTES_BEFORE_THE_SLOWDOWN = 60
+MINUTES_SLOW = 240
+AT_THE_SLOW_WINDOWS_END = AN_ALERT_TIME + timedelta(
+    minutes=CALM_MINUTES_BEFORE_THE_SLOWDOWN + MINUTES_SLOW - 1 - MINUTES_BEFORE_THE_ALERT
+)
+SOME_SLOW_P95_MS = 300
+SOME_RULE = "some-rule"
+
+# A rule's series that never comes near its line, and one that passes it.
+FAR_UNDER_ITS_LINE = RuleReading(
+    value=0.01, worse_when="above", line=RuleLine(at=0.1, fires_on_it=False)
 )
 
 # What an undated ending says it was left with, in the words the reader is
@@ -353,6 +369,77 @@ def test_the_rules_line_never_dates_what_the_alert_knows_better(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("alert", "calm_reading", "slow_reading"), [
+    pytest.param(an_alert(started_at=AT_THE_SLOW_WINDOWS_END), None, None,
+                 id="an alert naming no rule"),
+    pytest.param(an_alert(started_at=AT_THE_SLOW_WINDOWS_END, rule=SOME_RULE),
+                 FAR_UNDER_ITS_LINE, PAST_ITS_LINE, id="ahead of the rule's line")
+])
+def test_an_alarm_hours_into_its_incident_is_dated_from_where_the_level_was_left(
+    alert: Alert, calm_reading: RuleReading | None, slow_reading: RuleReading | None
+) -> None:
+    # Nothing departs in a window that holds more of the incident than of the calm, so
+    # the alarm was closed as false with the start of it still in view.
+    a_window = _a_window_slow_for_its_last_hours(calm_reading, slow_reading)
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: the_onset_or_an_ending(
+                alert, DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES, a_window,
+                metrics_answered=True, thresholds=some_thresholds(), established_onset=None,
+                narrator=DONT_CARE_NARRATOR
+            )
+        ) \
+        .then(
+            _the_onset_established_is(EstablishedOnset(
+                minute=a_window[CALM_MINUTES_BEFORE_THE_SLOWDOWN].bucket_id,
+                how_known=HowTheMinuteIsKnown.MEASURED
+            ))
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("alert", "established"), [
+    pytest.param(an_alert(started_at=AT_THE_SLOW_WINDOWS_END, stated_onset=A_STATED_ONSET),
+                 EstablishedOnset(minute=to_iso(A_STATED_ONSET),
+                                  how_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT),
+                 id="an alert that says when it began"),
+    pytest.param(an_alert(started_at=AT_THE_SLOW_WINDOWS_END, claim=AlarmClaim.ITS_OWN_FINDING),
+                 EstablishedOnset(minute=to_iso_minute(AT_THE_SLOW_WINDOWS_END),
+                                  how_known=HowTheMinuteIsKnown.NOTHING_DATES_IT),
+                 id="a finding of its own"),
+    pytest.param(an_alert(started_at=AT_THE_SLOW_WINDOWS_END, rule=SOME_RULE),
+                 EstablishedOnset(minute=to_iso_minute(AT_THE_SLOW_WINDOWS_END),
+                                  how_known=HowTheMinuteIsKnown.NOTHING_DATES_IT),
+                 id="a rule whose series was not read")
+])
+def test_a_level_left_hours_ago_dates_only_an_alarm_it_answers_for(
+    alert: Alert, established: EstablishedOnset
+) -> None:
+    # A series that moved hours ago says nothing of a check's own finding, nor of a
+    # rule whose own series nobody read - and an alert that dates itself knows better.
+    a_window = _a_window_slow_for_its_last_hours()
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: the_onset_or_an_ending(
+                alert, DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES, a_window,
+                metrics_answered=True, thresholds=some_thresholds(), established_onset=None,
+                narrator=DONT_CARE_NARRATOR
+            )
+        ) \
+        .then(
+            _the_onset_established_is(established)
+        )
+
+
+@pytest.mark.unit
 def test_a_departure_dates_the_incident_ahead_of_the_rules_line() -> None:
     # The line is the measure for a window no series departs in. Passed later than
     # the departure, or read in no calm minute, it is the worse of the two.
@@ -505,6 +592,24 @@ def _a_window_of_few_requests() -> list[MetricBucket]:
     return [
         bucket.model_copy(update={"request_volume": a_few_requests})
         for bucket in a_window_of(([0.0] * 9 + [1 / a_few_requests]) * 6)
+    ]
+
+
+def _a_window_slow_for_its_last_hours(calm_reading: RuleReading | None = None,
+                                      slow_reading: RuleReading | None = None
+                                      ) -> list[MetricBucket]:
+    """A calm hour and then four of a p95 half again as high, with the rule's series
+    at the one reading and then the other."""
+    a_window = a_window_of(
+        [CALM_ERROR_RATE] * (CALM_MINUTES_BEFORE_THE_SLOWDOWN + MINUTES_SLOW),
+        rule_readings=[calm_reading] * CALM_MINUTES_BEFORE_THE_SLOWDOWN
+        + [slow_reading] * MINUTES_SLOW
+    )
+
+    return [
+        bucket if minute < CALM_MINUTES_BEFORE_THE_SLOWDOWN
+        else bucket.model_copy(update={"p95_ms": SOME_SLOW_P95_MS})
+        for minute, bucket in enumerate(a_window)
     ]
 
 

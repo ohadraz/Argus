@@ -18,11 +18,16 @@ from anomaly.departing import (
     THE_WINDOWS_OPENING,
     AnomalyThresholds,
     CalmStretch,
+    departure_threshold,
+    minutes_above,
     minutes_departed,
     opening_length,
     persisted_runs,
     run_length_from,
+    the_judged_series,
+    the_rules_series_in,
 )
+from anomaly.levels import where_one_left_its_level, with_short_pauses_joined
 from anomaly.recovery import clear_minutes_a_recovery_has_to_show
 
 # The span every measured onset is dated to: the metrics' minute.
@@ -79,20 +84,42 @@ def find_onset(buckets: Sequence[MetricBucket],
     fault and the spread derived from it is the slope. Neither answer is
     discarded, because a window holding an older resolved episode needs the
     value-ordered one to keep from dating the current incident from it.
+
+    Each answer is followed back to where a series left the level it had kept
+    (`_the_onset_against`), since a bar drawn from the incident's own minutes finds
+    its last dip and not its start.
     """
-    against_the_quiet_half = _the_onset_against(
-        buckets, thresholds, THE_QUIETEST_MINUTES
-    )
-    against_the_opening = _the_start_the_opening_can_claim(
-        _the_onset_against(buckets, thresholds, THE_WINDOWS_OPENING), len(buckets)
-    )
     found = [
         index
-        for index in (against_the_quiet_half, against_the_opening)
+        for index in (_the_onset_against(buckets, thresholds, THE_QUIETEST_MINUTES),
+                      _the_onset_against(buckets, thresholds, THE_WINDOWS_OPENING))
         if index is not None
     ]
 
     return buckets[min(found)].bucket_id if found else None
+
+
+def where_the_level_was_left(buckets: Sequence[MetricBucket],
+                             thresholds: AnomalyThresholds) -> str | None:
+    """The `bucket_id` of the minute a series left the level it had kept, still away from
+    it in the window's last twenty minutes, or `None`.
+
+    For the alarm that comes hours into its incident, and asked only where `find_onset`
+    answers nothing. Once an incident has lasted about half the window, its own minutes
+    are in the quietest half of it and nothing departs, though the calm before it is
+    still there to be read.
+
+    Of the paging rule's own series alone, where the window carries it: that series is
+    what the alarm is about, and another that moved for good hours ago is not.
+    """
+    the_rules = the_rules_series_in(buckets)
+    index = where_one_left_its_level(
+        the_judged_series(buckets) if the_rules is None else [the_rules],
+        thresholds,
+        up_to=len(buckets) - FEWEST_CALM_MINUTES
+    )
+
+    return buckets[index].bucket_id if index is not None else None
 
 
 def where_the_rules_line_was_passed(buckets: Sequence[MetricBucket],
@@ -123,27 +150,9 @@ def where_the_rules_line_was_passed(buckets: Sequence[MetricBucket],
     if sum(past) * 2 <= read:
         return None
 
-    index = _where_the_latest_lasting_run_began(_with_short_pauses_joined(past), thresholds)
+    index = _where_the_latest_lasting_run_began(with_short_pauses_joined(past), thresholds)
 
     return buckets[index].bucket_id if index is not None else None
-
-
-def _with_short_pauses_joined(past: Sequence[bool]) -> list[bool]:
-    """`past`, with every pause of fewer than `FEWEST_CALM_MINUTES` between two
-    minutes past the line counted as past it."""
-    joined = list(past)
-    the_last_past: int | None = None
-
-    for index, is_past in enumerate(past):
-        if not is_past:
-            continue
-
-        if the_last_past is not None and index - the_last_past - 1 < FEWEST_CALM_MINUTES:
-            joined[the_last_past:index] = [True] * (index - the_last_past)
-
-        the_last_past = index
-
-    return joined
 
 
 def the_end_of_the_onset(onset: datetime) -> datetime:
@@ -167,10 +176,32 @@ def _the_onset_against(buckets: Sequence[MetricBucket],
                        thresholds: AnomalyThresholds,
                        calm: CalmStretch) -> int | None:
     """Which minute one calm stretch dates the incident from, or `None` if it
-    sees no departure that persisted."""
-    return _where_the_latest_lasting_run_began(
+    sees no departure that persisted.
+
+    Where a series past its bar at that departure left the level it had kept, if one
+    did. The stretch holds the incident's own minutes as well, so its bar can stand
+    inside the incident, and the latest run past it begins at the last dip under it.
+    Only what departed there is followed: another series that moved hours before is not
+    this incident. Where nothing is followed the departure stands, and the opening's is
+    then only as much of a start as it can claim.
+    """
+    departed = _where_the_latest_lasting_run_began(
         minutes_departed(buckets, thresholds, calm), thresholds
     )
+    if departed is None:
+        return None
+
+    left = where_one_left_its_level(
+        [series for series in the_judged_series(buckets)
+         if minutes_above(series.values, departure_threshold(series, thresholds, calm))[departed]],
+        thresholds,
+        up_to=departed
+    )
+    if left is not None:
+        return left
+
+    return (_the_start_the_opening_can_claim(departed, len(buckets))
+            if calm is THE_WINDOWS_OPENING else departed)
 
 
 def _where_the_latest_lasting_run_began(departures: Sequence[bool],
@@ -242,8 +273,7 @@ def _back_across_the_pauses_it_keeps_taking(departures: Sequence[bool],
     return index
 
 
-def _the_start_the_opening_can_claim(index: int | None,
-                                     window_length: int) -> int | None:
+def _the_start_the_opening_can_claim(index: int, window_length: int) -> int:
     """The opening's answer, or the window's first minute when that answer
     lands too near the opening to have been measured against calm.
 
@@ -253,9 +283,6 @@ def _the_start_the_opening_can_claim(index: int | None,
     minute there is, reported as the lower bound it is - which is exactly what
     tells the Investigator to read further back rather than believe this one.
     """
-    if index is None:
-        return None
-
     visible_from = _OPENINGS_BEFORE_A_START_IS_VISIBLE * opening_length(window_length)
 
     return index if index >= visible_from else 0

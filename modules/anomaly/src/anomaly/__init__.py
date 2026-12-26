@@ -4,9 +4,10 @@ ended, and the signals both are judged on (spec §16).
 `departing` says which minutes departed - the series judged, the bar each has
 to clear, and how long a run of them has to last to be a state - and
 `rare_failures` how high chance takes that bar on a service that fails only now
-and then; `chance` says how likely a count of failures is by luck; `onset` dates
-the start, and `recovery` the end; `AnomalySettings` is where a deployment draws the
-lines. A caller names this package and nothing under it.
+and then; `chance` says how likely a count of failures is by luck; `levels` finds
+where a series left the level it had kept; `onset` dates the start, and `recovery`
+the end; `AnomalySettings` is where a deployment draws the lines. A caller names this
+package and nothing under it.
 """
 
 from anomaly.departing import (
@@ -22,6 +23,7 @@ from anomaly.onset import (
     find_onset,
     has_a_departure_in_it,
     the_end_of_the_onset,
+    where_the_level_was_left,
     where_the_rules_line_was_passed,
 )
 from anomaly.recovery import (
@@ -66,5 +68,6 @@ __all__ = [
     "rises_above_its_calm",
     "signals_judged_in",
     "the_end_of_the_onset",
+    "where_the_level_was_left",
     "where_the_rules_line_was_passed"
 ]

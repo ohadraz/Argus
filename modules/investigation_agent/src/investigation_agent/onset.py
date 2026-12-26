@@ -22,6 +22,7 @@ from anomaly import (
     earliest_bucket_is_anomalous,
     find_onset,
     signals_judged_in,
+    where_the_level_was_left,
     where_the_rules_line_was_passed,
 )
 from core import to_iso, to_iso_minute
@@ -253,20 +254,26 @@ def _the_onset_the_metrics_show(alert: Alert,
                                 metric_buckets: list[MetricBucket],
                                 thresholds: AnomalyThresholds) -> EstablishedOnset | None:
     """The minute this window dates the incident from and how, or `None` where it
-    dates none: where a series left its baseline, and where none did, where the
+    dates none: where a series departs from its baseline; where none does, where one
+    left the level it had kept and is still away from it; and where none did, where the
     rule that fired passed its line and stayed past it.
 
-    The line only for an alert that claims a condition on a series and states no
-    onset. A check's own finding passes its line when the check notices, which can
-    be a week after what it found began: that alert's word is the better date, and
-    where it gives none, nothing here has one.
+    The last two only where they answer for the alarm. An alert that states an onset
+    has the better date. A check's own finding is on no series, or passes its line when
+    the check notices, which can be a week after what it found began. And where the
+    window lacks the series of the rule that fired, another that moved hours ago says
+    nothing of it.
     """
     departed_at = find_onset(metric_buckets, thresholds)
     if departed_at is not None:
         return EstablishedOnset(minute=departed_at, how_known=HowTheMinuteIsKnown.MEASURED)
 
-    if alert.claim is not AlarmClaim.A_SERIES_CONDITION or alert.stated_onset is not None:
+    if alert.stated_onset is not None or _a_flat_window_says_nothing_about(alert, metric_buckets):
         return None
+
+    left_at = where_the_level_was_left(metric_buckets, thresholds)
+    if left_at is not None:
+        return EstablishedOnset(minute=left_at, how_known=HowTheMinuteIsKnown.MEASURED)
 
     passed_at = where_the_rules_line_was_passed(metric_buckets, thresholds)
     if passed_at is None:

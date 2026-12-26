@@ -300,15 +300,22 @@ def the_judged_series(buckets: Sequence[MetricBucket]) -> list[JudgedSeries]:
         )
         for name, read in _THE_SERIES_A_DEPARTURE_APPEARS_IN
     ]
+    the_rules = the_rules_series_in(buckets)
 
+    return five if the_rules is None else [*five, the_rules]
+
+
+def the_rules_series_in(buckets: Sequence[MetricBucket]) -> JudgedSeries | None:
+    """The paging rule's own series, turned so that worse is higher, or `None` where
+    no minute of the window carries it."""
     if not _carries_the_rules_series(buckets):
-        return five
+        return None
 
-    return [*five, JudgedSeries(
+    return JudgedSeries(
         [_oriented(bucket.rule_reading) for bucket in buckets],
         line=next(bucket.rule_reading.line for bucket in buckets
                   if bucket.rule_reading is not None)
-    )]
+    )
 
 
 def the_error_rate_in(buckets: Sequence[MetricBucket]) -> JudgedSeries:

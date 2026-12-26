@@ -9,6 +9,7 @@ from anomaly import (
     has_a_departure_in_it,
     has_recovered_since,
     the_end_of_the_onset,
+    where_the_level_was_left,
     where_the_rules_line_was_passed,
 )
 from argus_testkit import Assertion, Scenario, the_answer_was
@@ -45,6 +46,23 @@ A_RATE_PAST_ITS_LINE = 0.3
 FEWEST_CALM_MINUTES = 20
 MINUTES_OF_AN_EARLIER_INCIDENT = 30
 
+# A calm p95 and one half again as slow, and the length of the windows that hold more
+# of a slowdown than of the calm before it.
+SOME_CALM_P95_MS = 200
+SOME_SLOW_P95_MS = 300
+MINUTES_OF_A_WINDOW_MOSTLY_SLOW = 300
+
+# A hundred minutes of a p95 that is never the same two minutes running, whose bar
+# stands low enough for a small slowdown to pass it.
+A_CALM_THAT_WOBBLES = [200, 210, 220, 230] * 25
+
+# Memory, and a rule's own series, before and after a change that stays.
+SOME_CALM_MEMORY_BYTES = 400 * 1024**2
+SOME_RAISED_MEMORY_BYTES = 600 * 1024**2
+A_CALM_READING = 0.1
+A_RAISED_READING = 0.2
+A_LINE_NEITHER_PASSES = RuleLine(at=0.5, fires_on_it=False)
+
 # The services that fail only now and then: how often a request of theirs fails with
 # nothing wrong, how many a minute they answer, and what an incident fails.
 FAILING_NOW_AND_THEN = [0.0005, 0.005]
@@ -57,6 +75,12 @@ MINUTES_OF_AN_INCIDENT = 10
 HOW_MANY_WINDOWS = 40
 A_FEW_OF_THEM = 3
 A_FEW_OF_THEM_WITH_THE_RULES_SERIES = 8
+
+
+def _calm_then_slow(calm_minutes: int) -> list[int]:
+    """A window's p95s: calm for `calm_minutes`, and slow for the rest of it."""
+    return [SOME_CALM_P95_MS] * calm_minutes \
+        + [SOME_SLOW_P95_MS] * (MINUTES_OF_A_WINDOW_MOSTLY_SLOW - calm_minutes)
 
 
 @pytest.mark.unit
@@ -285,17 +309,18 @@ def test_find_onset_dates_a_climb_from_where_it_began_rather_than_where_it_got_b
 @pytest.mark.unit
 def test_find_onset_takes_the_earlier_minute_where_both_calm_stretches_date_a_climb() -> None:
     # A climb longer than the calm before it, so the window's lowest half holds
-    # some of it and its bar stands at 800: that half dates the climb from the
-    # minute at 820. The opening is calm throughout and its bar stands at 440,
-    # so it dates the climb from the minute at 460, eighteen minutes earlier.
-    the_first_p95_past_the_openings_bar = CALM_P95_MS + 260
+    # some of it and its bar stands at 800: that half finds the minute at 820, and
+    # followed back it dates the climb from the minute at 300. The opening is calm
+    # throughout and its bar stands at 440: it finds the minute at 460, and followed
+    # back that is the minute at 420, six minutes later.
+    the_p95_the_lowest_half_dates_it_at = CALM_P95_MS + 100
     a_calm_stretch = [CALM_P95_MS] * 20
     a_slow_climb = [CALM_P95_MS + 20 * (minute + 1) for minute in range(40)]
     some_p95s = a_calm_stretch + a_slow_climb
     a_window = a_window_of([CALM_ERROR_RATE] * len(some_p95s), some_p95s)
 
-    where_the_opening_dates_it = a_window[
-        some_p95s.index(the_first_p95_past_the_openings_bar)
+    where_the_lowest_half_dates_it = a_window[
+        some_p95s.index(the_p95_the_lowest_half_dates_it_at)
     ]
 
     Scenario() \
@@ -306,7 +331,229 @@ def test_find_onset_takes_the_earlier_minute_where_both_calm_stretches_date_a_cl
             lambda: find_onset(a_window, DEFAULT_THRESHOLDS)
         ) \
         .then(
-            _the_onset_is(where_the_opening_dates_it.bucket_id)
+            _the_onset_is(where_the_lowest_half_dates_it.bucket_id)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("p95s", "began_at"), [
+    pytest.param([*A_CALM_THAT_WOBBLES, *[320] * 20, *[250] * 3, *[320] * 20, *[250] * 5,
+                  *[320] * 8],
+                 len(A_CALM_THAT_WOBBLES), id="a small slowdown with two dips in it"),
+    pytest.param([*A_CALM_THAT_WOBBLES, *[320] * 30, *[250] * (FEWEST_CALM_MINUTES - 1),
+                  *[320] * 8],
+                 len(A_CALM_THAT_WOBBLES), id="a dip one minute short of a calm"),
+    pytest.param([*A_CALM_THAT_WOBBLES, *[320] * 30, *[250] * FEWEST_CALM_MINUTES, *[320] * 8],
+                 len(A_CALM_THAT_WOBBLES) + 30 + FEWEST_CALM_MINUTES,
+                 id="a calm between two incidents"),
+    pytest.param([200] * 200 + [300] * 10 + [200] * 5 + [300] * 5, 200,
+                 id="a few minutes old with a dip in them"),
+    pytest.param([200] * 50 + [1000] * 310, 50, id="five times as slow since the first hour")
+])
+def test_an_incident_is_dated_from_where_its_series_left_the_level_it_had_kept(
+    p95s: list[int], began_at: int
+) -> None:
+    # Both calm stretches hold minutes of an incident as long as they are, so the bar
+    # stands inside it and the latest run past the bar begins at the last dip. Only
+    # twenty clear minutes end an incident, here as everywhere.
+    a_window = a_window_of([CALM_ERROR_RATE] * len(p95s), p95s)
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: find_onset(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _the_onset_is(a_window[began_at].bucket_id)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("p95s", "memory", "began_at"), [
+    pytest.param([200] * 100 + [300] * 200 + [900] * 30, None, 300,
+                 id="a step after a smaller one"),
+    pytest.param([200] * 100 + [300] * 140 + [300 + 5 * (minute + 1) for minute in range(60)],
+                 None, 268, id="a climb after a step"),
+    pytest.param([200] * 150 + [200 + 2 * (minute + 1) for minute in range(60)],
+                 [SOME_CALM_MEMORY_BYTES] * 30 + [SOME_RAISED_MEMORY_BYTES] * 180, 180,
+                 id="a climb after another series moved")
+])
+def test_an_incident_is_not_dated_from_a_harmless_change_hours_before_it(
+    p95s: list[int], memory: list[int] | None, began_at: int
+) -> None:
+    # A new version that takes half again the memory moved its series for good, and
+    # what broke hours later did not begin there.
+    a_window = a_window_of([CALM_ERROR_RATE] * len(p95s), p95s, memory)
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: find_onset(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _the_onset_is(a_window[began_at].bucket_id)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("p95s", "left_at"), [
+    pytest.param(_calm_then_slow(60), 60, id="slow for four hours of five"),
+    pytest.param(_calm_then_slow(FEWEST_CALM_MINUTES), FEWEST_CALM_MINUTES,
+                 id="as few calm minutes as a level is read from"),
+    pytest.param(_calm_then_slow(FEWEST_CALM_MINUTES - 1), FEWEST_CALM_MINUTES,
+                 id="one calm minute fewer"),
+    pytest.param(_calm_then_slow(10), FEWEST_CALM_MINUTES, id="ten calm minutes"),
+    pytest.param([200] * 100 + [300] * 200 + [200] * (FEWEST_CALM_MINUTES - 1), 100,
+                 id="clear at the end but not for a calm"),
+    pytest.param([200] * 60 + [300] * 60 + [200] * (FEWEST_CALM_MINUTES - 1) + [300] * 160, 60,
+                 id="a pause short of a calm"),
+    pytest.param([200] * 60 + [300] * 60 + [200] * FEWEST_CALM_MINUTES + [300] * 160,
+                 120 + FEWEST_CALM_MINUTES, id="a calm on the way"),
+    pytest.param([200] * 40 + [300] * 30 + [200] * 60 + [300] * 240, 130,
+                 id="an earlier incident that ended"),
+    pytest.param([200] * 40 + [500] * 60 + [200] * FEWEST_CALM_MINUTES + [300] * 180,
+                 100 + FEWEST_CALM_MINUTES,
+                 id="an earlier, worse incident as long as the calm around it"),
+    pytest.param([200] * 60 + [300, 300, 200] * 80, 60, id="slow two minutes of three"),
+    pytest.param([200] * 57 + [300] + [200] * 2 + [300] * 240, 60, id="a stray before it"),
+    pytest.param([200] * 50 + [300] * 2 + [200] * 10 + [300] * 240, 62,
+                 id="two strays before it")
+])
+def test_an_incident_as_long_as_the_calm_is_dated_from_where_the_level_was_left(
+    p95s: list[int], left_at: int
+) -> None:
+    # Once an incident fills about half the window nothing departs, and the alarm was
+    # closed as false over hours of a slowdown whose start the window still shows.
+    a_window = a_window_of([CALM_ERROR_RATE] * len(p95s), p95s)
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: where_the_level_was_left(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _the_onset_is(a_window[left_at].bucket_id)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("p95s", [
+    pytest.param([200] * 100 + [300] * 200 + [200] * FEWEST_CALM_MINUTES,
+                 id="back at it for a calm"),
+    pytest.param(_calm_then_slow(9), id="too little calm to know it"),
+    pytest.param([200] * 60 + [300, 200] * 120, id="away every other minute"),
+    pytest.param([200] * 60 + [300] * 20 + ([240] * 9 + [300]) * 20 + [240] * 9,
+                 id="away one minute in ten"),
+    pytest.param([200] * 280 + [300] * 5 + [200] * 14 + [300], id="away only at the end")
+])
+def test_a_level_a_series_came_back_to_or_never_kept_was_not_left(p95s: list[int]) -> None:
+    a_window = a_window_of([CALM_ERROR_RATE] * len(p95s), p95s)
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: where_the_level_was_left(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _no_onset_was_found()
+        )
+
+
+@pytest.mark.unit
+def test_a_level_left_hours_ago_is_asked_of_every_series_where_no_rules_is_read() -> None:
+    calm_minutes = 60
+    a_window = a_window_of(
+        [CALM_ERROR_RATE] * MINUTES_OF_A_WINDOW_MOSTLY_SLOW,
+        memory_bytes=_memory_raised_after(calm_minutes)
+    )
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: where_the_level_was_left(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _the_onset_is(a_window[calm_minutes].bucket_id)
+        )
+
+
+@pytest.mark.unit
+def test_a_level_left_hours_ago_is_asked_of_the_rules_series_alone_where_it_is_read() -> None:
+    # The alarm is about the rule's own series. Memory that a new version raised for
+    # good four hours ago is no reason to investigate a false alarm of now.
+    a_window = a_window_of(
+        [CALM_ERROR_RATE] * MINUTES_OF_A_WINDOW_MOSTLY_SLOW,
+        memory_bytes=_memory_raised_after(60),
+        rule_readings=[A_CALM_READING] * MINUTES_OF_A_WINDOW_MOSTLY_SLOW,
+        line=A_LINE_NEITHER_PASSES
+    )
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: where_the_level_was_left(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _no_onset_was_found()
+        )
+
+
+@pytest.mark.unit
+def test_the_level_the_rules_own_series_left_dates_the_incident_short_of_its_line() -> None:
+    calm_minutes = 60
+    a_window = a_window_of(
+        [CALM_ERROR_RATE] * MINUTES_OF_A_WINDOW_MOSTLY_SLOW,
+        rule_readings=[A_CALM_READING] * calm_minutes
+        + [A_RAISED_READING] * (MINUTES_OF_A_WINDOW_MOSTLY_SLOW - calm_minutes),
+        line=A_LINE_NEITHER_PASSES
+    )
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: where_the_level_was_left(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _the_onset_is(a_window[calm_minutes].bucket_id)
+        )
+
+
+@pytest.mark.unit
+def test_a_minute_nobody_read_is_none_of_the_calm_a_level_is_known_by() -> None:
+    # Only the rule's series has minutes with no reading. Its level is known once
+    # twenty have been read, and by then the incident is ten minutes old.
+    minutes_unread, calm_minutes_read = 15, 10
+    a_window = a_window_of(
+        [CALM_ERROR_RATE] * MINUTES_OF_A_WINDOW_MOSTLY_SLOW,
+        rule_readings=[None] * minutes_unread + [A_CALM_READING] * calm_minutes_read
+        + [A_RAISED_READING]
+        * (MINUTES_OF_A_WINDOW_MOSTLY_SLOW - minutes_unread - calm_minutes_read),
+        line=A_LINE_NEITHER_PASSES
+    )
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: where_the_level_was_left(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _the_onset_is(a_window[minutes_unread + FEWEST_CALM_MINUTES].bucket_id)
         )
 
 
@@ -880,6 +1127,11 @@ def _a_recovery_from_nothing_is_visible_as_one() -> Assertion[dict[str, bool]]:
 def _a_window_read_for_a_rule(rates: list[float]) -> list[MetricBucket]:
     """A window of these error rates, read for the rule that pages on them."""
     return a_window_of(rates, rule_readings=rates, line=SOME_LINE)
+
+
+def _memory_raised_after(calm_minutes: int) -> list[int]:
+    return [SOME_CALM_MEMORY_BYTES] * calm_minutes \
+        + [SOME_RAISED_MEMORY_BYTES] * (MINUTES_OF_A_WINDOW_MOSTLY_SLOW - calm_minutes)
 
 
 def _the_onset_is(expected: str) -> Assertion[str | None]:
