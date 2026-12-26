@@ -178,6 +178,10 @@ class RecoveryChecked(Event):
     recovery, which is its rows returning rather than a level falling. There
     `recovered_minute` is the first minute carrying a row again, and the line
     says that rather than a level the service was never read at.
+
+    `fails_more` is a look that found more of the service's requests failing than
+    before the change. Not recovered, and not still at the incident's level either:
+    what the change was made for may have ended, and this began with it.
     """
 
     kind: Literal["recovery-checked"] = "recovery-checked"
@@ -189,6 +193,7 @@ class RecoveryChecked(Event):
     recovered_minute: str | None = None
     saw_no_minute: bool = False
     read_again: bool = False
+    fails_more: bool = False
 
 
 class VerdictReached(Event):

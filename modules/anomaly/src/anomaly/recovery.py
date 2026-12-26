@@ -20,6 +20,7 @@ from anomaly.chance import A_ROUNDING, chance_of_at_most
 from anomaly.departing import (
     FEWEST_CALM_MINUTES,
     THE_QUIETEST_MINUTES,
+    WHAT_MOST_RULES_PAGE_ON,
     AnomalyThresholds,
     JudgedSeries,
     departure_threshold,
@@ -154,6 +155,50 @@ def has_recovered_in_part_since(buckets: Sequence[MetricBucket],
         and (has_recovered_since(buckets, moment, thresholds, onset=None)
              or has_been_clear_since(buckets, moment, thresholds, onset=None))
     )
+
+
+def minutes_failing_more_since(buckets: Sequence[MetricBucket],
+                               moment: str,
+                               thresholds: AnomalyThresholds,
+                               onset: str | None,
+                               acted_in: str) -> int:
+    """How many of the last minutes read, side by side and all from `moment` on,
+    failed more of their requests than the service did before the change made in the
+    minute `acted_in` - nought where the last did not, or none was read.
+
+    More is by one in twenty (`WHAT_MOST_RULES_PAGE_ON`), above both the bar the calm
+    before `onset` sets and the most the service failed in any of the twenty minutes
+    before the change: one that fails as it did before is not failing more. The most
+    of those and not their middle, so that a flap as bad as the last is no worse.
+
+    Asked of the error rate by itself because a failure that begins with the change
+    has no level the incident held, and `has_recovered_since` leaves it out.
+    """
+    from_index = _first_index_at_or_after(buckets, moment)
+
+    if from_index is None:
+        return 0
+
+    rate = _against_its_calm(the_error_rate_in(buckets), thresholds,
+                             _the_minutes_before(buckets, onset))
+    before_the_change = [bucket.error_rate for bucket in buckets if bucket.bucket_id < acted_in]
+    line = max(rate.bar, *before_the_change[-FEWEST_CALM_MINUTES:], 0.0) + WHAT_MOST_RULES_PAGE_ON
+    the_latest_first = minutes_above(rate.series.values, line)[from_index:][::-1]
+
+    return run_length_from(the_latest_first, 0)
+
+
+def a_new_process_serves_since(buckets: Sequence[MetricBucket],
+                               moment: str,
+                               acted_in: str) -> bool:
+    """Whether a minute from `moment` on was served by another process than the last
+    minute before the one the change was made in, `acted_in` - `True` where none was
+    read before it, since nothing says the process is the same."""
+    before = [bucket.process_start_time_seconds
+              for bucket in buckets if bucket.bucket_id < acted_in]
+
+    return not before or any(bucket.process_start_time_seconds != before[-1]
+                             for bucket in buckets if bucket.bucket_id >= moment)
 
 
 def has_too_little_calm_before(buckets: Sequence[MetricBucket],

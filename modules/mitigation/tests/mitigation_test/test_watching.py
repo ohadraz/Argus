@@ -2366,6 +2366,325 @@ def test_a_window_that_cannot_say_whether_the_action_helped_is_handed_to_a_perso
         ))
 
 
+_MOST_REQUESTS_FAIL = _Reads(error_rate=0.6)
+_A_TENTH_FAILS = _Reads(error_rate=0.1)
+_ANOTHER_PROCESS_STARTED_AT = WINDOW_START.timestamp() + _AN_HOUR_IN_SECONDS
+
+
+# Minutes of an incident that leaves its window just enough calm to judge by when the
+# change is made, and too little one look later.
+_SLOW_UNTIL_THE_CALM_RUNS_OUT = 337
+
+# How late the service below reports its minutes, in minutes.
+_A_MINUTE_LATE = 1
+
+
+class _AServiceAsItRuns:
+    """A service read as time passes: `during` its incident, and then a minute of
+    `since` at a time from the first whole one after the action, the last of them for
+    good. The clock and the sleeper move it on, its metrics come a minute late, and the
+    first `unread_for` minutes of asking for them go unanswered."""
+
+    def __init__(self, during: list[_Stretch], since: list[_Reads],
+                 before: tuple[_Stretch, ...] = (),
+                 *, a_new_process: bool = False, unread_for: int = 0) -> None:
+        self._incident = _ALongIncident(during, since=_CALM, before=before)
+        self._since = since
+        self._a_new_process = a_new_process
+        self._unread_for = unread_for
+        self.acted_at = self._incident.the_action_was_at()
+        self.first_whole_minute = self.acted_at.replace(second=0) + _A_MINUTE
+        self.began = _dated_from(self._incident.minutes()[self._incident.its_first_minute()])
+        self._now = self.acted_at
+
+    def now(self) -> datetime:
+        return self._now
+
+    def sleep(self, seconds: float) -> None:
+        self._now += timedelta(seconds=seconds)
+
+    def metrics(self) -> list[MetricBucket]:
+        if self._now < self.first_whole_minute + self._unread_for * _A_MINUTE:
+            raise ConnectionError("the metrics source is not answering")
+
+        before = self._incident.minutes()[:-(_FROM_THE_ACTION_ON - 1)]
+        over = (self._now - self.first_whole_minute) // _A_MINUTE - _A_MINUTE_LATE
+
+        return before + [self._read_in(minute) for minute in range(over)]
+
+    def its_rule(self) -> AlertRuleStanding:
+        """The rule on its latency, evaluated each minute: normal once none of the
+        last five was slow, as every one before the action was."""
+        range_minutes = 5
+        evaluated_at = self._now.replace(second=0)
+        over = (evaluated_at - self.first_whole_minute) // _A_MINUTE
+
+        return _a_rule_standing(
+            is_normal=all(minute >= 0 and self._reads_in(minute).p95_ms == CALM_P95_MS
+                          for minute in range(over - range_minutes, over)),
+            evaluated_at=evaluated_at,
+            range_seconds=range_minutes * _A_MINUTE_IN_SECONDS
+        )
+
+    def _reads_in(self, minute: int) -> _Reads:
+        return self._since[min(minute, len(self._since) - 1)]
+
+    def _read_in(self, minute: int) -> MetricBucket:
+        [bucket] = a_window_of([CALM_RATE])
+        started = {"process_start_time_seconds": _ANOTHER_PROCESS_STARTED_AT}
+
+        return bucket.model_copy(update={
+            "bucket_id": to_iso_minute(self.first_whole_minute + minute * _A_MINUTE),
+            **self._reads_in(minute)._asdict(),
+            **(started if self._a_new_process else {})
+        })
+
+
+def _a_watch_as_it_runs(service: _AServiceAsItRuns, **instead: Unpack[_Instead]) -> _AWatchOf:
+    """What the watch is handed to judge `service` for as long as it takes."""
+    watched_with = _watched_with(
+        sleep=service.sleep, acted_from=service.acted_at, incident_began=service.began,
+        settings=_some_mitigation_settings(reporting_lag_minutes=_A_MINUTE_LATE)
+    )
+    watched_with.update(instead)
+
+    return _AWatchOf(fetch_metrics=service.metrics, has_arrived=an_action_in_force_at_once,
+                     now=service.now, **watched_with)
+
+
+_BY_ITS_RULE_AND_BY_THE_LEVELS = pytest.mark.parametrize("by_its_rule", [
+    pytest.param(True, id="by its rule"),
+    pytest.param(False, id="by the levels")
+])
+
+
+@pytest.mark.unit
+@_BY_ITS_RULE_AND_BY_THE_LEVELS
+@pytest.mark.parametrize(("since", "a_new_process", "minutes_failing"), [
+    pytest.param([_MOST_REQUESTS_FAIL], False, 2, id="the same process, for two minutes"),
+    pytest.param([_MOST_REQUESTS_FAIL], True, 5, id="a new process, for five"),
+    pytest.param([_A_TENTH_FAILS], True, 5, id="a new process, a tenth of them for five")
+])
+def test_a_change_that_ended_one_problem_and_began_another_is_refuted(
+    since: list[_Reads], minutes_failing: int, *, a_new_process: bool, by_its_rule: bool
+) -> None:
+    # A slowdown went with the change, and requests that had not failed before it began
+    # to. Failing had no level in this incident to be still at, and the rule that paged
+    # watches latency, so either confirmed the change and the incident was closed.
+    service = _AServiceAsItRuns([(20, _SLOW)], since=since, a_new_process=a_new_process)
+
+    Scenario() \
+        .given(service) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
+            service, read_the_rule=service.its_rule if by_its_rule else None
+        ))) \
+        .then(all_of(
+            _the_verdict_is(Verdict.REFUTED),
+            _the_reason_mentions("more of the service's requests have been failing since"),
+            _it_was_settled_once_reported(service, whole_minutes=minutes_failing)
+        ))
+
+
+@pytest.mark.unit
+@_BY_ITS_RULE_AND_BY_THE_LEVELS
+@pytest.mark.parametrize(("since", "a_new_process", "recovered_after"), [
+    pytest.param([_MOST_REQUESTS_FAIL, _CALM], False, 0, id="one minute"),
+    pytest.param([_A_TENTH_FAILS] * 3 + [_CALM], True, 3, id="three, as a new process started")
+])
+def test_a_change_after_which_more_failed_only_briefly_is_confirmed(
+    since: list[_Reads], recovered_after: int, *, a_new_process: bool, by_its_rule: bool
+) -> None:
+    service = _AServiceAsItRuns([(20, _SLOW)], since=since, a_new_process=a_new_process)
+
+    Scenario() \
+        .given(
+            service,
+            published := _a_page_listening()
+        ) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
+            service, narrator=Narrator(_SOME_INCIDENT_ID, published.append),
+            read_the_rule=service.its_rule if by_its_rule else None
+        ))) \
+        .then(all_of(
+            _the_verdict_is(Verdict.CONFIRMED),
+            _the_recovery_was_recorded_at(
+                published,
+                to_iso_minute(service.first_whole_minute + recovered_after * _A_MINUTE)
+            )
+        ))
+
+
+@pytest.mark.unit
+def test_one_bad_minute_late_in_a_long_wait_does_not_put_the_change_back() -> None:
+    # Two minutes from the change were long over when it came. Counted from there alone,
+    # the first noisy minute after them is enough to refute a change that worked.
+    service = _AServiceAsItRuns(
+        [(20, _SLOW)], since=[_CALM] * 3 + [_MOST_REQUESTS_FAIL] + [_CALM]
+    )
+
+    Scenario() \
+        .given(service) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
+            service, read_the_rule=service.its_rule
+        ))) \
+        .then(_the_verdict_is(Verdict.CONFIRMED))
+
+
+@pytest.mark.unit
+def test_a_change_after_which_most_requests_fail_is_refuted_though_its_rule_cannot_be_read(
+) -> None:
+    # What the rule would say is about its own series, and is not waited for.
+    service = _AServiceAsItRuns([(20, _SLOW)], since=[_MOST_REQUESTS_FAIL])
+
+    Scenario() \
+        .given(service) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
+            service, read_the_rule=_a_rule_nobody_can_read()
+        ))) \
+        .then(all_of(
+            _the_verdict_is(Verdict.REFUTED),
+            _the_reason_mentions("more of the service's requests have been failing since")
+        ))
+
+
+@pytest.mark.unit
+def test_a_change_after_which_most_requests_fail_is_refuted_though_the_calm_has_left_the_window(
+) -> None:
+    # Whether it helped cannot be told of so long an incident. That it did harm can: the
+    # minutes just before the change are all that asks.
+    service = _AServiceAsItRuns([(_SLOW_UNTIL_THE_CALM_RUNS_OUT, _SLOW)],
+                                since=[_MOST_REQUESTS_FAIL])
+
+    Scenario() \
+        .given(service) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(service))) \
+        .then(all_of(
+            _the_verdict_is(Verdict.REFUTED),
+            _the_reason_mentions("more of the service's requests have been failing since")
+        ))
+
+
+@pytest.mark.unit
+def test_how_a_new_process_started_takes_nothing_off_the_wait_for_a_recovery() -> None:
+    # Slow for two minutes of every three, so a recovery has to hold for two. The first
+    # three minutes of the new process are none of it, and the wait begins after them:
+    # ended where it would have without them, it had one clear minute to judge by.
+    slow_and_clear_by_turns = [(2, _SLOW), (1, _CALM)] * 5 + [(2, _SLOW)]
+    service = _AServiceAsItRuns(slow_and_clear_by_turns, a_new_process=True,
+                                since=[_A_TENTH_FAILS] * 3 + [_CALM])
+
+    Scenario() \
+        .given(service) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(service))) \
+        .then(_the_verdict_is(Verdict.CONFIRMED))
+
+
+@pytest.mark.unit
+@_BY_ITS_RULE_AND_BY_THE_LEVELS
+def test_a_look_that_finds_more_requests_failing_says_so(*, by_its_rule: bool) -> None:
+    # The slowdown is over, so "still at the incident's level" is not what it found.
+    service = _AServiceAsItRuns([(20, _SLOW)], since=[_MOST_REQUESTS_FAIL])
+
+    Scenario() \
+        .given(
+            service,
+            published := _a_page_listening()
+        ) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
+            service, narrator=Narrator(_SOME_INCIDENT_ID, published.append),
+            read_the_rule=service.its_rule if by_its_rule else None
+        ))) \
+        .then(_the_last_look_found_more_failing(published))
+
+
+@pytest.mark.unit
+def test_the_wait_is_announced_though_its_first_answered_look_finds_more_failing() -> None:
+    # The wait is said at the first look answered, and this one has a verdict to come of
+    # its own: said by that alone, the page went from the change to the verdict.
+    service = _AServiceAsItRuns([(20, _SLOW)], since=[_MOST_REQUESTS_FAIL],
+                                unread_for=_A_MINUTE_LATE + 1)
+
+    Scenario() \
+        .given(
+            service,
+            published := _a_page_listening()
+        ) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
+            service, narrator=Narrator(_SOME_INCIDENT_ID, published.append)
+        ))) \
+        .then(_the_wait_was_announced(published, times=1))
+
+
+@pytest.mark.unit
+@_BY_ITS_RULE_AND_BY_THE_LEVELS
+def test_a_change_a_person_stopped_the_wait_on_is_not_refuted_by_what_fails_since(
+    *, by_its_rule: bool
+) -> None:
+    # They read that more requests are failing and end the incident, on the very look that
+    # would have put the change back.
+    service = _AServiceAsItRuns([(20, _SLOW)], since=[_MOST_REQUESTS_FAIL])
+
+    Scenario() \
+        .given(
+            the_person := _APersonWhoStopsOnReadingALook(
+                service, not_before=service.first_whole_minute + (2 + _A_MINUTE_LATE) * _A_MINUTE
+            )
+        ) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
+            service, narrator=Narrator(_SOME_INCIDENT_ID, the_person.reads),
+            still_wanted=the_person.still_wants_it,
+            read_the_rule=service.its_rule if by_its_rule else None
+        ))) \
+        .then(_the_verdict_is(Verdict.STOPPED))
+
+
+class _APersonWhoStopsOnReadingALook:
+    """Ends the incident on the first look said at `not_before` or later."""
+
+    def __init__(self, service: _AServiceAsItRuns, *, not_before: datetime) -> None:
+        self._service = service
+        self._not_before = not_before
+        self._has_stopped = False
+
+    def reads(self, event: IncidentEvent) -> None:
+        if isinstance(event, RecoveryChecked) and self._service.now() >= self._not_before:
+            self._has_stopped = True
+
+    def still_wants_it(self) -> bool:
+        return not self._has_stopped
+
+
+def _it_was_settled_once_reported(service: _AServiceAsItRuns,
+                                  *, whole_minutes: int) -> Assertion[Settled]:
+    """The verdict came with the look that could first read so many whole minutes
+    since the action, and with none before it."""
+    expected = service.first_whole_minute + (whole_minutes + _A_MINUTE_LATE) * _A_MINUTE
+
+    def assertion(_settled: Settled) -> bool:
+        if service.now() != expected:
+            raise AssertionError(
+                f"Expected the watch to settle at [{expected}], got [{service.now()}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_last_look_found_more_failing(published: list[IncidentEvent]) -> Assertion[Settled]:
+    def assertion(_settled: Settled) -> bool:
+        looks = [event for event in published if isinstance(event, RecoveryChecked)]
+
+        if not looks or looks[-1].recovered or not looks[-1].fails_more:
+            raise AssertionError(
+                f"Expected the last look to find more requests failing, got {looks[-1:]}."
+            )
+
+        return True
+
+    return assertion
+
+
 # A service of few requests: when nothing fails, when one does, and in an incident
 # failing two in ten - none of which fail in one minute of every nine.
 _THIN_AND_CALM = _Reads(error_rate=0.0, request_volume=_TOO_FEW_TO_TELL_IN_A_MINUTE)
@@ -2419,6 +2738,28 @@ def test_the_wait_to_tell_a_recovery_from_luck_is_never_longer_than_ten_minutes(
             **_a_watch_of(incident, narrator=Narrator(_SOME_INCIDENT_ID, published.append))
         )) \
         .then(_the_wait_allowed(published, ten_minutes_of_evidence))
+
+
+@pytest.mark.unit
+def test_how_a_new_process_started_is_not_held_against_too_few_clear_minutes() -> None:
+    # The service above, whose ten clear minutes rule out no luck. What its new process
+    # failed as it started is no sign of the incident, so they still leave it to a person.
+    four_requests = 4
+    failing = _THIN_AND_CALM._replace(error_rate=1 / four_requests, request_volume=four_requests)
+    clear = failing._replace(error_rate=0.0)
+    failing_more = failing._replace(error_rate=2 / four_requests)
+    service = _AServiceAsItRuns(
+        [(2, failing), (4, clear)] * 12 + [(2, failing)], since=[failing_more] * 3 + [clear],
+        before=((_THE_LONGEST_WINDOW, clear),), a_new_process=True
+    )
+
+    Scenario() \
+        .given(service) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(service))) \
+        .then(all_of(
+            _the_verdict_is(Verdict.ESCALATED),
+            _the_reason_mentions("too few of them to tell a recovery from luck")
+        ))
 
 
 @pytest.mark.unit

@@ -15,10 +15,11 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import partial
-from typing import Literal, NamedTuple
+from typing import Final, Literal, NamedTuple
 
 from anomaly import (
     AnomalyThresholds,
+    a_new_process_serves_since,
     could_hide_an_incident,
     find_onset,
     find_recovery,
@@ -28,11 +29,12 @@ from anomaly import (
     has_recovered_in_part_since,
     has_recovered_since,
     has_too_little_calm_before,
+    minutes_failing_more_since,
     minutes_to_wait_for_a_recovery,
     persists_above_its_calm,
     rises_above_its_calm,
 )
-from core import said_in_its_words, to_iso_minute
+from core import parse_iso, said_in_its_words, to_iso_minute
 from core.still_wanted import StillWanted
 from evidence_contract import AlertRuleStanding, MetricBucket
 from incident_events import (
@@ -176,6 +178,20 @@ _ONLY_PART_CAME_BACK = Settled(
     "change ended the incident could not be told"
 )
 
+# More of the service's requests fail since the change than before it, whatever else came
+# back. `REFUTED`, not `ESCALATED`: what the change left is worse than what it found, and
+# putting it back is what ends that.
+_MORE_REQUESTS_FAIL_SINCE = Settled(
+    Verdict.REFUTED,
+    "more of the service's requests have been failing since the change than before it"
+)
+
+# How many minutes a new process may fail more requests than the one before it did - its
+# pools empty, its caches cold - before that is taken for what the change did. A choice and
+# not a measurement: as far back as most paging rules look, so a start that fails for
+# longer pages by itself.
+_A_NEW_PROCESS_MAY_FAIL_FOR: Final = 5
+
 
 def what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBucket]],
                                       has_arrived: HasArrived,
@@ -263,6 +279,10 @@ def what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBuc
     measure one from. Nor can a window say of a service only part of which came
     back, at the deadline, whether the rest is the incident or its new normal.
 
+    `REFUTED` too where more of the service's requests fail since the change than
+    before it, by the rule and by the levels alike and whatever else came back:
+    a change that ended a slowdown and left most requests failing made it worse.
+
     And a look is owed at the deadline, not only before it. The deadline is where
     the minutes a recovery would show in have all been reported, so a look before
     it can confirm one but is too early to rule one out - and a refutation read
@@ -332,7 +352,8 @@ def what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBuc
         first_minute_begins=first_minute_begins,
         first_whole_minute=first_whole_minute,
         a_read_may_go_unanswered_for=a_read_may_go_unanswered_for,
-        watch_until=nothing_measured_by
+        watch_until=nothing_measured_by,
+        judged_from=first_minute_begins
     )
     # An incident paged by a rule watching a series is judged by that rule. It
     # defines what is acceptable for the service, and it sees what one window of
@@ -424,6 +445,9 @@ class _Watching:
     # measured, and the window's own answer from the first reading that comes
     # back.
     watch_until: datetime
+    # The first minute a recovery is looked for in: the first that wholly followed the
+    # change, or the one after the last a new process failed more in as it started.
+    judged_from: datetime
     # Whether the service was ever actually looked at. What the expiry below
     # means depends entirely on it: a window that ran out having read the shop
     # and found it still bad is a refutation, and a window that ran out having
@@ -458,6 +482,16 @@ class _Watching:
         return (self.incident_began is not None
                 and self.incident_began.how_known.is_from_the_metrics)
 
+    @property
+    def acted_in(self) -> str:
+        """The minute the change was made in, which its answer may follow by one."""
+        return to_iso_minute(self.acted_from)
+
+    @property
+    def deadline(self) -> datetime:
+        """When the wait ends: `watch_until`, moved on by as much as `judged_from` was."""
+        return self.watch_until + (self.judged_from - self.first_minute_begins)
+
     def a_look_by_the_window(self,
                              asked_at: datetime,
                              buckets: list[MetricBucket] | None) -> Settled | None:
@@ -488,6 +522,55 @@ class _Watching:
         return self.judged_by_the_rule(read_the_rule, asked_at,
                                        buckets if buckets is not None else [])
 
+    def minutes_failing_more(self, buckets: list[MetricBucket]) -> int:
+        """For how many minutes now more of the service's requests have failed than
+        before the change (`minutes_failing_more_since`) - nought where the window could
+        not be read."""
+        return minutes_failing_more_since(
+            buckets, self.first_whole_minute, self.thresholds,
+            onset=self.began, acted_in=self.acted_in
+        )
+
+    def judged_by_what_fails_since(self,
+                                   asked_at: datetime,
+                                   buckets: list[MetricBucket],
+                                   failing_more_for: int) -> Settled | None:
+        """What a look settles that found more of the service's requests failing than
+        before the change, for `failing_more_for` minutes now: that the change made it
+        worse, once that has lasted, and nothing until then.
+
+        Lasted is as long as a state does. Counted from the change and from where these
+        minutes began as well: one noisy minute late in a long wait is no state. From the
+        change a new process has longer (`_A_NEW_PROCESS_MAY_FAIL_FOR`). How it started is
+        not how it runs, so a recovery is looked for after the last minute it failed more
+        in, and is waited for as long from there.
+        """
+        self.narrator.say(
+            RecoveryChecked,
+            incident_id=self.narrator.incident_id,
+            minute=self.first_whole_minute,
+            recovered=False,
+            fails_more=True
+        )
+
+        if not self.still_wanted():
+            return _ENDED_DURING_THE_WAIT
+
+        a_state = self.thresholds.persistence_minutes
+        may_fail_for = a_state
+        the_next_minute = parse_iso(buckets[-1].bucket_id) + timedelta(minutes=1)
+
+        if a_new_process_serves_since(buckets, self.first_whole_minute, self.acted_in):
+            may_fail_for = _A_NEW_PROCESS_MAY_FAIL_FOR
+            self.judged_from = the_next_minute
+
+        it_has_lasted_at = max(
+            self.first_minute_begins + timedelta(minutes=may_fail_for),
+            the_next_minute + timedelta(minutes=a_state - failing_more_for)
+        ) + timedelta(minutes=self.settings.metrics_reporting_lag_minutes)
+
+        return _MORE_REQUESTS_FAIL_SINCE if asked_at >= it_has_lasted_at else None
+
     def after_an_unanswered_read(self, asked_at: datetime) -> Settled | None:
         """What a look whose window could not be read settles, where the
         levels judge: no verdict, or `None` while a look is still owed.
@@ -504,7 +587,7 @@ class _Watching:
         # stack the service had in fact recovered. `ESCALATED` is the member
         # that already means no verdict was reached at all, and the one this
         # is: Argus cannot say, so a person is asked.
-        if asked_at >= self.watch_until and not self.anything_was_read:
+        if asked_at >= self.deadline and not self.anything_was_read:
             logger.warning("nothing was measured before the deadline")
 
             return Settled(
@@ -519,7 +602,7 @@ class _Watching:
         # them judged the change on minutes it had not had. The look owed is one
         # from the deadline on, and it is asked again until one lands or a
         # read has gone unanswered as long as one may.
-        if asked_at >= self.watch_until + self.a_read_may_go_unanswered_for:
+        if asked_at >= self.deadline + self.a_read_may_go_unanswered_for:
             logger.warning("nothing was measured after the deadline")
 
             return _NOT_READ_SINCE_THE_DEADLINE
@@ -575,7 +658,12 @@ class _Watching:
                            asked_at: datetime,
                            buckets: list[MetricBucket]) -> Settled | None:
         """What one look settles where the rule that paged judges: a
-        verdict, or `None` while the rule is still to be read again."""
+        verdict, or `None` while the rule is still to be read again.
+
+        More requests failing since the change outranks the rule, read or not: it
+        may watch another series, and says nothing of that."""
+        failing_more_for = self.minutes_failing_more(buckets)
+
         try:
             standing = read_the_rule()
         except Exception as rule_unanswered:
@@ -594,13 +682,16 @@ class _Watching:
                 minute=self.first_whole_minute
             )
 
+            if failing_more_for:
+                return self.judged_by_what_fails_since(asked_at, buckets, failing_more_for)
+
             # Never refuted on a failed read. An evaluation read before the
             # deadline could have confirmed the change, but one still firing
             # was too early to rule its stopping out - and refuting on it
             # puts the change back on a measurement nobody took.
             # The look owed is one from the deadline on, asked again as the
             # levels' is.
-            if asked_at >= self.watch_until and not self.the_rule_was_read:
+            if asked_at >= self.deadline and not self.the_rule_was_read:
                 logger.warning("nothing was measured before the deadline")
 
                 return Settled(
@@ -610,7 +701,7 @@ class _Watching:
                     "either way"
                 )
 
-            if asked_at >= self.watch_until + self.a_read_may_go_unanswered_for:
+            if asked_at >= self.deadline + self.a_read_may_go_unanswered_for:
                 logger.warning("nothing was measured after the deadline")
 
                 return (
@@ -649,6 +740,10 @@ class _Watching:
         self.an_evaluation_since_the_change_was_read = (
             self.an_evaluation_since_the_change_was_read or followed_the_change
         )
+
+        if failing_more_for:
+            return self.judged_by_what_fails_since(asked_at, buckets, failing_more_for)
+
         came_back_at = (
             find_recovery(buckets, self.thresholds, since=self.began)
             if resolved else None
@@ -671,7 +766,7 @@ class _Watching:
                 Verdict.CONFIRMED, "the rule that fired stopped firing"
             )
 
-        if asked_at >= self.watch_until:
+        if asked_at >= self.deadline:
             if not self.an_evaluation_since_the_change_was_read:
                 logger.warning("nothing was measured before the deadline")
                 return _NO_EVALUATION_SINCE_THE_CHANGE
@@ -737,6 +832,17 @@ class _Watching:
                 "the service could be read again"
                 + (_THE_RETURNED_MINUTES_DEPART if returned_unwell else "")
             )
+
+        # Asked ahead of everything the window says of the incident, since none of it
+        # is about this: a failure that began with the change has no level the incident
+        # held, and a window that lost the incident still holds the failure.
+        failing_more_for = self.minutes_failing_more(buckets)
+
+        if failing_more_for:
+            if self.the_wait_is_owed:
+                self.say_the_wait()
+
+            return self.judged_by_what_fails_since(asked_at, buckets, failing_more_for)
 
         # What both rules below are measured against, and asked once because it
         # is one fact about one window. A departure is what makes a recovery
@@ -829,7 +935,7 @@ class _Watching:
             )
 
         recovered = has_recovered_since(
-            buckets, self.first_whole_minute, self.thresholds, onset=self.began
+            buckets, to_iso_minute(self.judged_from), self.thresholds, onset=self.began
         )
         # Which minute the service came back at, asked only where it has come
         # back - and asked of the whole window rather than of the minutes since
@@ -881,13 +987,15 @@ class _Watching:
                 Verdict.CONFIRMED, "the service was no longer at the incident's level"
             )
 
-        if asked_at >= self.watch_until:
+        if asked_at >= self.deadline:
             if has_been_clear_since(
-                buckets, self.first_whole_minute, self.thresholds, onset=self.began
+                buckets, to_iso_minute(self.judged_from), self.thresholds, onset=self.began
             ):
                 return _CLEAR_FOR_TOO_FEW_MINUTES
 
-            if has_recovered_in_part_since(buckets, self.first_whole_minute, self.thresholds):
+            if has_recovered_in_part_since(
+                buckets, to_iso_minute(self.judged_from), self.thresholds
+            ):
                 return _ONLY_PART_CAME_BACK
 
             return Settled(

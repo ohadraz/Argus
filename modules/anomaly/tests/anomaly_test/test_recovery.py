@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from anomaly import (
+    a_new_process_serves_since,
     find_back_to_normal,
     find_recovery,
     has_a_reading_since,
@@ -12,6 +13,7 @@ from anomaly import (
     has_recovered_since,
     has_too_little_calm_before,
     minutes_a_recovery_must_hold,
+    minutes_failing_more_since,
     minutes_to_wait_for_a_recovery,
     persists_above_its_calm,
     rises_above_its_calm,
@@ -2195,3 +2197,105 @@ def _the_waits_are(expected: dict[str, int]) -> Assertion[dict[str, int]]:
         return True
 
     return the_waits_are
+
+
+# The most requests a service may fail past what it failed before a change without the
+# change being blamed: one in twenty.
+_ONE_IN_TWENTY = 0.05
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("before", "since", "failing_more_for"), [
+    pytest.param([CALM_ERROR_RATE] * 5, [0.6, 0.6, 0.6], 3, id="most requests, after a calm"),
+    pytest.param([CALM_ERROR_RATE] * 5, [], 0, id="no minute read since"),
+    pytest.param([0.30] * 5, [0.33, 0.33], 0, id="as many as before"),
+    pytest.param([0.30, 0.0, 0.0] * 2, [0.30, 0.30], 0, id="a flap no worse than its last"),
+    pytest.param([0.05, 0.40, 0.05], [0.42, 0.42], 0, id="no more than the worst minute before"),
+    pytest.param([0.30] * 5, [0.30 + _ONE_IN_TWENTY] * 2, 0, id="one in twenty more"),
+    pytest.param([0.30] * 5, [0.36, 0.36], 2, id="past one in twenty more"),
+    pytest.param([CALM_ERROR_RATE] * 5, [0.6, 0.6, CALM_ERROR_RATE], 0, id="over by the last"),
+    pytest.param([CALM_ERROR_RATE] * 5, [0.6, CALM_ERROR_RATE, 0.6], 1, id="begun again"),
+    # The twenty minutes before the change, all of them, and no further back.
+    pytest.param([0.6, *[CALM_ERROR_RATE] * 15], [0.6, 0.6], 0, id="failed as many lately"),
+    pytest.param([0.6, *[CALM_ERROR_RATE] * 20], [0.6, 0.6], 2, id="failed as many long before")
+])
+def test_more_requests_fail_since_a_change_than_in_any_minute_shortly_before_it(
+    before: list[float], since: list[float], failing_more_for: int
+) -> None:
+    calm = [CALM_ERROR_RATE] * 60
+    the_changes_minute = [CALM_ERROR_RATE]
+    a_window = a_window_of(calm + before + the_changes_minute + since)
+    the_change = a_window[len(calm) + len(before)].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: minutes_failing_more_since(
+            a_window, _the_minute_after(the_change), DEFAULT_THRESHOLDS,
+            onset=a_window[len(calm)].bucket_id, acted_in=the_change
+        )) \
+        .then(the_answer_was(expected=failing_more_for))
+
+
+@pytest.mark.unit
+def test_what_fails_in_the_changes_own_minute_is_neither_before_it_nor_since() -> None:
+    # Part of that minute is before the change and part after, so it is no measure of what
+    # the service failed before it, and not one of the minutes that followed it.
+    calm = [CALM_ERROR_RATE] * 60
+    failing_from_the_changes_minute_on = [0.6, 0.6, 0.6]
+    a_window = a_window_of(calm + failing_from_the_changes_minute_on)
+    the_change = a_window[len(calm)].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: minutes_failing_more_since(
+            a_window, _the_minute_after(the_change), DEFAULT_THRESHOLDS,
+            onset=the_change, acted_in=the_change
+        )) \
+        .then(the_answer_was(expected=len(failing_from_the_changes_minute_on) - 1))
+
+
+@pytest.mark.unit
+def test_failing_more_is_past_what_the_service_does_by_itself() -> None:
+    # One failure in ten requests, now and then: two such minutes side by side are as high
+    # as this service goes, though the twenty before the change held none.
+    one_of_ten = 1 / 10
+    calm = ([one_of_ten] + [0.0] * 9) * 6 + [0.0] * 20
+    a_window = a_window_of([*calm, 0.0, one_of_ten, one_of_ten], requests_a_minute=10)
+    the_change = a_window[len(calm)].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: minutes_failing_more_since(
+            a_window, _the_minute_after(the_change), DEFAULT_THRESHOLDS,
+            onset=the_change, acted_in=the_change
+        )) \
+        .then(the_answer_was(expected=0))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("minutes_before", "started_again_after", "serves"), [
+    pytest.param(3, None, False, id="the same process"),
+    pytest.param(3, -2, False, id="the same, though it started shortly before the change"),
+    pytest.param(3, 1, True, id="another, in a minute since the change"),
+    pytest.param(3, 0, True, id="another, from the change's own minute"),
+    pytest.param(0, None, True, id="no minute read before the change")
+])
+def test_a_new_process_serves_where_the_start_time_is_not_the_one_from_before(
+    minutes_before: int, started_again_after: int | None, *, serves: bool
+) -> None:
+    a_window = a_window_of([CALM_ERROR_RATE] * (minutes_before + 4))
+    the_change = a_window[minutes_before]
+    later = the_change.process_start_time_seconds + 60 * 60
+    as_read = [
+        bucket.model_copy(update={"process_start_time_seconds": later})
+        if started_again_after is not None and index >= minutes_before + started_again_after
+        else bucket
+        for index, bucket in enumerate(a_window)
+    ]
+
+    Scenario() \
+        .given(as_read) \
+        .when(lambda: a_new_process_serves_since(
+            as_read, _the_minute_after(the_change.bucket_id), acted_in=the_change.bucket_id
+        )) \
+        .then(the_answer_was(expected=serves))

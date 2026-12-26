@@ -917,9 +917,10 @@ def _undone(performed: Performed,
     to decide.
 
     `because` is what the verification wait judged, said as it said it: the
-    rule still firing, the service still at the incident's level, or a window
-    that never showed the incident at all. Three findings that point a reader
-    three different ways, so no branch writes one sentence over all of them.
+    rule still firing, the service still at the incident's level, more of its
+    requests failing than before the change, or a window that never showed the
+    incident at all. Four findings that point a reader four different ways, so
+    no branch writes one sentence over all of them.
     """
     taken = performed.said
     undo_descriptor = performed.undo_descriptor

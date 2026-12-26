@@ -25,6 +25,7 @@ from anomaly.onset import (
     where_the_rules_line_was_passed,
 )
 from anomaly.recovery import (
+    a_new_process_serves_since,
     find_back_to_normal,
     find_recovery,
     has_a_reading_since,
@@ -33,6 +34,7 @@ from anomaly.recovery import (
     has_recovered_since,
     has_too_little_calm_before,
     minutes_a_recovery_must_hold,
+    minutes_failing_more_since,
     minutes_to_wait_for_a_recovery,
     persists_above_its_calm,
     rises_above_its_calm,
@@ -43,6 +45,7 @@ __all__ = [
     "THE_JUDGED_SIGNALS",
     "AnomalySettings",
     "AnomalyThresholds",
+    "a_new_process_serves_since",
     "could_hide_an_incident",
     "earliest_bucket_is_anomalous",
     "failures_are_within_their_noise",
@@ -57,6 +60,7 @@ __all__ = [
     "has_too_little_calm_before",
     "is_within_its_own_noise",
     "minutes_a_recovery_must_hold",
+    "minutes_failing_more_since",
     "minutes_to_wait_for_a_recovery",
     "persists_above_its_calm",
     "rises_above_its_calm",

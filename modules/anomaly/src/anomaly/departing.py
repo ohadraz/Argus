@@ -67,10 +67,10 @@ _WITHIN_THE_NOISE_OF_ITS_OWN_STEPS = 2.0
 # How often chance has to reach a count of failures for it to be noise.
 _RARER_THAN_NOISE: Final = 1 / 1000
 
-# The most the error rate's bar may stand above its calm in a window that is to be
-# evidence of a well service: one request in twenty. A bar higher than that hides
-# failures most rules page on.
-_THE_MOST_A_BAR_MAY_STAND_ABOVE_ITS_CALM: Final = 0.05
+# One request in twenty: the failing most rules page on. The most the error rate's bar
+# may stand above its calm in a window that is to be evidence of a well service, and how
+# many more have to fail after a change than before it for the change to be blamed.
+WHAT_MOST_RULES_PAGE_ON: Final = 0.05
 
 # How much of a window its opening is taken to be. A tenth, bounded below at
 # three minutes, and both bounds are load-bearing. Longer, and the opening
@@ -446,7 +446,7 @@ def could_hide_an_incident(buckets: Sequence[MetricBucket],
     calm = median(THE_QUIETEST_MINUTES.minutes(rate.readings))
 
     return (departure_threshold(rate, thresholds, THE_QUIETEST_MINUTES) - calm
-            > _THE_MOST_A_BAR_MAY_STAND_ABOVE_ITS_CALM)
+            > WHAT_MOST_RULES_PAGE_ON)
 
 
 def is_nought_when_quiet(readings: Sequence[float]) -> bool:

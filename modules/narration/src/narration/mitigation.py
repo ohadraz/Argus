@@ -330,6 +330,9 @@ def _what_the_look_settled(event: RecoveryChecked) -> str:
     Nor a level where the look found a blind spot's minutes published again:
     no level was read while they were missing, so none was left, and what came
     back is the metrics themselves.
+
+    Nor the incident's level where more requests fail than before the change: the
+    incident may be over, and this is what came in its place.
     """
     if event.saw_no_minute:
         return "no new minute read yet"
@@ -337,6 +340,9 @@ def _what_the_look_settled(event: RecoveryChecked) -> str:
     if event.read_again:
         return ("its metrics could be read again" if event.recovered_minute is None
                 else f"its metrics could be read again from {a_minute(event.recovered_minute)}")
+
+    if event.fails_more:
+        return "more of its requests are failing than before the change"
 
     if not event.recovered:
         return "still at the incident's level"
