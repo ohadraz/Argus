@@ -51,7 +51,6 @@ from agent_runtime import (
 )
 from anomaly import (
     AnomalyThresholds,
-    earliest_bucket_is_anomalous,
     has_a_reading_since,
 )
 from conversation_contract import (
@@ -94,6 +93,7 @@ from investigation_agent.candidates import say_formed, undetermined_hypothesis
 from investigation_agent.onset import (
     a_flat_window_short_of_the_alarms_minute,
     the_onset_or_an_ending,
+    the_window_opens_inside_the_incident,
     where_the_rows_stop,
 )
 from investigation_agent.opening import (
@@ -494,8 +494,8 @@ class Investigator:
                 # Asked once, here, where the thresholds are: the message says
                 # whether the window opened already elevated, and whether it did is
                 # a measurement rather than a thing prose can work out.
-                opened_already_elevated=earliest_bucket_is_anomalous(
-                    metric_buckets, self.thresholds
+                opened_already_elevated=the_window_opens_inside_the_incident(
+                    established, metric_buckets, self.thresholds
                 ),
                 # Whether the minute above came out of the buckets or out of the
                 # alert. The message says which, because the two ask the model for

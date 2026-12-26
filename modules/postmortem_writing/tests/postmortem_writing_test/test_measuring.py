@@ -428,13 +428,17 @@ def _metrics_that_flapped_before_the_onset() -> Metrics:
     return metrics_between
 
 
+# What the service fails at when nothing is wrong, in the cases that read a calm
+# hour before the onset and their own minutes from it.
+_A_CALM_RATE = 0.01
+
+
 @pytest.mark.unit
 def test_an_incident_longer_than_the_calm_read_before_it_ends_where_its_action_ended_it() -> None:
     # Two hours of incident against the hour of calm before it. The range the
     # service keeps was read from the quietest half of all of it, which is mostly
     # the incident - and a service that had come back was said never to have. The
     # minute the action fell inside is part broken still, and is not the end of it.
-    some_calm_rate = 0.01
     the_minute_it_was_acted_on = ONSET + timedelta(hours=2)
     the_minute_it_came_back = the_minute_it_was_acted_on + timedelta(minutes=1)
 
@@ -444,7 +448,7 @@ def test_an_incident_longer_than_the_calm_read_before_it_ends_where_its_action_e
         ) \
         .when(
             lambda: measure(evidence, some_sources(metrics=_metrics_reading_from_the_onset(
-                [some_calm_rate * 30] * 120 + [some_calm_rate * 4] + [some_calm_rate] * 20
+                [_A_CALM_RATE * 30] * 120 + [_A_CALM_RATE * 4] + [_A_CALM_RATE] * 20
             )))
         ) \
         .then(
@@ -457,15 +461,13 @@ def test_an_incident_that_only_eased_after_its_first_minutes_has_not_ended() -> 
     # Failing worst in its first five minutes and up ever since. For most of the
     # window, what it eased to was taken for the range the service keeps, and the
     # incident was said to be over five minutes in.
-    some_calm_rate = 0.01
-
     Scenario() \
         .given(
             evidence := an_evidence_bundle(ended_at=ONSET + timedelta(minutes=110))
         ) \
         .when(
             lambda: measure(evidence, some_sources(metrics=_metrics_reading_from_the_onset(
-                [some_calm_rate * 30] * 5 + [some_calm_rate * 8] * 105
+                [_A_CALM_RATE * 30] * 5 + [_A_CALM_RATE * 8] * 105
             )))
         ) \
         .then(_it_never_recovered())
@@ -473,8 +475,7 @@ def test_an_incident_that_only_eased_after_its_first_minutes_has_not_ended() -> 
 
 def _metrics_reading_from_the_onset(error_rates: list[float]) -> Metrics:
     """The calm hour before `ONSET`, and then a minute per rate from it."""
-    some_calm_rate = 0.01
-    the_hour = [some_calm_rate] * 60
+    the_hour = [_A_CALM_RATE] * 60
     first_minute = ONSET - timedelta(minutes=len(the_hour))
 
     def metrics_between(dont_care_start: datetime,

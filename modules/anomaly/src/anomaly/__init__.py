@@ -18,6 +18,7 @@ from anomaly.onset import (
     find_onset,
     has_a_departure_in_it,
     the_end_of_the_onset,
+    where_the_rules_line_was_passed,
 )
 from anomaly.recovery import (
     find_back_to_normal,
@@ -50,5 +51,6 @@ __all__ = [
     "persists_above_its_calm",
     "rises_above_its_calm",
     "signals_judged_in",
-    "the_end_of_the_onset"
+    "the_end_of_the_onset",
+    "where_the_rules_line_was_passed"
 ]

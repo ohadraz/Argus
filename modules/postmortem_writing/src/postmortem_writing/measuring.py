@@ -257,9 +257,10 @@ def measure(evidence: IncidentEvidence, sources: Sources) -> Measurements:
                             if evidence.onset_at is not None else (None, None))
     sight = _the_sight_lost(metrics, began, acted_from, acted_at, evidence.ended_at,
                             sources.metrics_reporting_lag_minutes)
-    # Where the service came back is judged on the hour before it, as it always
-    # was: the readers find their own quiet half in what they are handed, and a
-    # noisier stretch hours earlier would move the bar a minute is told apart by.
+    # Where the service came back is judged from the hour before the onset and no
+    # further: the calm is the quietest half of the minutes before it that the
+    # rule is handed, and a noisier stretch hours earlier would move the bar a
+    # minute is told apart by.
     recent = [bucket for bucket in metrics
               if parse_iso(bucket.bucket_id) >= began - BASELINE_WINDOW]
     resumed = sight.resumed if sight is not None else None

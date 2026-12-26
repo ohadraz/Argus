@@ -592,9 +592,8 @@ def test_the_minute_the_investigation_dated_the_incident_from_reaches_the_agent(
 ) -> None:
     # Mitigation looks for the service's recovery after the incident began, or a
     # service that flapped before it is credited with a recovery from an incident
-    # that had not yet begun. Where it began, and
-    # how that is known, are the investigation's to say, and nothing else the
-    # agent is handed says either.
+    # that had not yet begun. Where it began, and how that is known, are the
+    # investigation's to say, and nothing else the agent is handed says either.
     the_incident_began = a_measured_onset(datetime(2026, 9, 4, 21, 48, tzinfo=UTC))
 
     Scenario() \

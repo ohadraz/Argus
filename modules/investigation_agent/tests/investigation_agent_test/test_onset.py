@@ -13,12 +13,17 @@ from unittest.mock import create_autospec
 
 import pytest
 from anomaly import THE_JUDGED_SIGNALS
-from argus_testkit import Assertion, Scenario, all_of
-from core import new_id, to_iso_minute
-from core.models import AlarmClaim
-from evidence_contract import MetricBucket, RuleReading
+from argus_testkit import Assertion, Scenario, all_of, the_answer_was
+from core import new_id, to_iso, to_iso_minute
+from core.models import AlarmClaim, Alert
+from evidence_contract import MetricBucket, RuleLine, RuleReading
 from incident_events import IncidentEvent, Narrator, Publisher
-from investigation_agent.onset import TheOnset, the_onset_or_an_ending
+from investigation_agent.onset import (
+    TheOnset,
+    a_flat_window_short_of_the_alarms_minute,
+    the_onset_or_an_ending,
+    the_window_opens_inside_the_incident,
+)
 from investigation_contract import EstablishedOnset, Findings, HowTheMinuteIsKnown
 
 from investigation_agent_test.framework.assertions.conclusions import (
@@ -33,8 +38,13 @@ from investigation_agent_test.framework.assertions.conclusions import (
 )
 from investigation_agent_test.framework.builders.configuration import some_thresholds
 from investigation_agent_test.framework.builders.incident import (
+    A_STATED_ONSET,
     AN_ALERT_TIME,
+    CALM_ERROR_RATE,
+    CALM_MINUTES,
+    MINUTES_BEFORE_THE_ALERT,
     a_steady_window,
+    a_window_of,
     a_window_that_starts_calm,
     an_alert,
     the_onset_of,
@@ -52,6 +62,11 @@ THE_RULES_SERIES = "rule_reading"
 # The share of answers given confidently while nothing is wrong - the series a
 # quality rule watches, and one that is worse falling.
 SOME_CALM_SHARE = 0.9
+
+# A minute past the line of the rule that paged.
+PAST_ITS_LINE = RuleReading(
+    value=0.3, worse_when="above", line=RuleLine(at=0.1, fires_on_it=False)
+)
 
 # What an undated ending says it was left with, in the words the reader is
 # given. Restated rather than imported, for the reason the series name is.
@@ -227,6 +242,147 @@ def test_a_first_round_carries_the_onset_it_measured_and_how_it_knows() -> None:
             _the_onset_established_is(EstablishedOnset(
                 minute=the_onset_of(a_window), how_known=HowTheMinuteIsKnown.MEASURED
             ))
+        )
+
+
+@pytest.mark.unit
+def test_an_incident_that_fills_its_window_is_dated_and_said_to_be_by_the_rules_line() -> None:
+    # Broken in every minute read, with nothing calm to depart from. The alarm was
+    # called false; the grade is what keeps the model from being told that the
+    # minute departs from a baseline the window does not hold.
+    a_window = a_steady_window(PAST_ITS_LINE)
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: the_onset_or_an_ending(
+                an_alert(stated_onset=None), DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES,
+                a_window, metrics_answered=True, thresholds=some_thresholds(),
+                established_onset=None, narrator=DONT_CARE_NARRATOR
+            )
+        ) \
+        .then(
+            _the_onset_established_is(EstablishedOnset(
+                minute=a_window[0].bucket_id,
+                how_known=HowTheMinuteIsKnown.MEASURED_BY_THE_RULES_LINE
+            ))
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("alert", "established"), [
+    pytest.param(an_alert(stated_onset=A_STATED_ONSET),
+                 EstablishedOnset(minute=to_iso(A_STATED_ONSET),
+                                  how_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT),
+                 id="an alert that says when it began"),
+    pytest.param(an_alert(claim=AlarmClaim.ITS_OWN_FINDING),
+                 EstablishedOnset(minute=to_iso_minute(AN_ALERT_TIME),
+                                  how_known=HowTheMinuteIsKnown.NOTHING_DATES_IT),
+                 id="a finding of its own, undated")
+])
+def test_the_rules_line_never_dates_what_the_alert_knows_better(
+    alert: Alert, established: EstablishedOnset
+) -> None:
+    # A check's series passes its line when the check notices, which can be a week
+    # after what it found began.
+    a_window = a_steady_window(PAST_ITS_LINE)
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: the_onset_or_an_ending(
+                alert, DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES, a_window,
+                metrics_answered=True, thresholds=some_thresholds(), established_onset=None,
+                narrator=DONT_CARE_NARRATOR
+            )
+        ) \
+        .then(
+            _the_onset_established_is(established)
+        )
+
+
+@pytest.mark.unit
+def test_a_departure_dates_the_incident_ahead_of_the_rules_line() -> None:
+    # The line is the measure for a window no series departs in. Passed later than
+    # the departure, or read in no calm minute, it is the worse of the two.
+    a_window = a_window_of([CALM_ERROR_RATE] * CALM_MINUTES + [0.09, 0.18],
+                           rule_readings=[PAST_ITS_LINE] * (CALM_MINUTES + 2))
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: the_onset_or_an_ending(
+                an_alert(), DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES, a_window,
+                metrics_answered=True, thresholds=some_thresholds(), established_onset=None,
+                narrator=DONT_CARE_NARRATOR
+            )
+        ) \
+        .then(
+            _the_onset_established_is(EstablishedOnset(
+                minute=the_onset_of(a_window), how_known=HowTheMinuteIsKnown.MEASURED
+            ))
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("the_minute", "how_known", "opens_inside_it"), [
+    pytest.param(0, HowTheMinuteIsKnown.MEASURED_BY_THE_RULES_LINE, True,
+                 id="past the line from its first minute"),
+    pytest.param(2, HowTheMinuteIsKnown.MEASURED_BY_THE_RULES_LINE, False,
+                 id="past the line from its third"),
+    pytest.param(0, HowTheMinuteIsKnown.STATED_BY_THE_ALERT, False,
+                 id="an onset the alert stated"),
+    pytest.param(0, HowTheMinuteIsKnown.NOTHING_DATES_IT, False, id="an onset nothing dates")
+])
+def test_a_window_past_its_line_opens_inside_the_incident_only_where_the_line_dated_it(
+    the_minute: int, how_known: HowTheMinuteIsKnown, *, opens_inside_it: bool
+) -> None:
+    # What the model is told of it is that the minute is a lower bound - untrue of
+    # one the alert stated, which is when the incident began.
+    a_window = a_steady_window(PAST_ITS_LINE)
+
+    Scenario() \
+        .given(
+            established := EstablishedOnset(minute=a_window[the_minute].bucket_id,
+                                            how_known=how_known)
+        ) \
+        .when(
+            lambda: the_window_opens_inside_the_incident(
+                established, a_window, some_thresholds()
+            )
+        ) \
+        .then(
+            the_answer_was(expected=opens_inside_it)
+        )
+
+
+@pytest.mark.unit
+def test_a_window_the_rules_line_dates_is_not_waited_on_for_the_alarms_minute() -> None:
+    # Only a window that would call the alarm false waits for the minute it fired
+    # in, and this one dates the incident without it.
+    a_window_short_of_the_alarm = a_window_of(
+        [CALM_ERROR_RATE] * MINUTES_BEFORE_THE_ALERT,
+        rule_readings=[PAST_ITS_LINE] * MINUTES_BEFORE_THE_ALERT
+    )
+
+    Scenario() \
+        .given(
+            a_window_short_of_the_alarm
+        ) \
+        .when(
+            lambda: a_flat_window_short_of_the_alarms_minute(
+                an_alert(), a_window_short_of_the_alarm, some_thresholds(),
+                established_onset=None
+            )
+        ) \
+        .then(
+            the_answer_was(expected=False)
         )
 
 

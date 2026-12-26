@@ -352,7 +352,7 @@ def _the_onset_with_no_minute(onset: str,
     A measured minute is reached here only by a later round, handed the minute
     an earlier one measured and reading nothing itself.
     """
-    if how_the_minute_is_known is HowTheMinuteIsKnown.MEASURED:
+    if how_the_minute_is_known.is_from_the_metrics:
         return (f"The incident began at {onset}, measured from the per-minute metrics "
                 f"an earlier round read. {no_minute}")
 
@@ -378,14 +378,17 @@ def _the_onset_paragraph(alert: Alert,
                          no_minute: str | None = None) -> str:
     """What the model is told about the minute it is working from.
 
-    Four cases, and each of the last three is one a model gets wrong unprompted.
-    A measured onset is evidence the model can see for itself. A stated onset over
+    Five cases, and each but the first is one a model gets wrong unprompted.
+    A measured onset is evidence the model can see for itself. One measured by the
+    rule's line is evidence too, over rows with too little calm in them to depart
+    from: told it departs from a baseline, a model takes the incident's own level
+    for what the service usually does. A stated onset over
     a window that was read throughout is testimony about rows that are all present
     and all flat. A stated onset over a window whose rows *stop* is testimony about
     rows that are not there - and the rows that are there describe the time before
     the fault, which is exactly what makes them misleading.
 
-    The fourth is the minute the alarm fired in, standing in for an onset nobody
+    The last is the minute the alarm fired in, standing in for an onset nobody
     has. It is the only case where the minute given is not a claim about when
     anything began, and a model told it plainly as an onset would date the
     incident from the moment somebody noticed - then look for a change there and
@@ -396,9 +399,9 @@ def _the_onset_paragraph(alert: Alert,
     grade: told of a window below in which no series departs, a model reads a
     service nobody could see as one that looked flat.
 
-    The first two are left as they were. Every incident built before a window
-    could stop walks one of them, and the flat wording was written for a window
-    that is flat.
+    A departure and a flat window under a stated onset are left as they were.
+    Every incident built before a window could stop walks one of them, and the
+    flat wording was written for a window that is flat.
     """
     if no_minute is not None:
         return _the_onset_with_no_minute(onset, how_the_minute_is_known, no_minute)
@@ -408,6 +411,16 @@ def _the_onset_paragraph(alert: Alert,
             f"The incident began at {onset}, measured from the per-minute metrics "
             f"below: it is the first minute that departs from the service's own "
             f"baseline and stays departed."
+        )
+
+    if how_the_minute_is_known is HowTheMinuteIsKnown.MEASURED_BY_THE_RULES_LINE:
+        return (
+            f"The incident began at {onset}, measured from the per-minute metrics "
+            f"below: it is where the condition of the rule that fired began to hold "
+            f"and went on holding. It holds in most of the minutes the rule's series "
+            f"was read in, so those minutes are the incident itself and no series "
+            f"departs from a baseline in this window: do not read the level they sit "
+            f"at as what the service usually does."
         )
 
     if how_the_minute_is_known is HowTheMinuteIsKnown.NOTHING_DATES_IT:
@@ -514,7 +527,7 @@ def _what_the_rows_are(how_the_minute_is_known: HowTheMinuteIsKnown,
     onset paragraph says; what the rows are is the same thing it is whenever a
     window is flat and present throughout.
     """
-    if how_the_minute_is_known is HowTheMinuteIsKnown.MEASURED:
+    if how_the_minute_is_known.is_from_the_metrics:
         return (
             "These are the minutes the onset was measured from, and they are the "
             "whole span the metrics source keeps - there is no more of this channel "

@@ -39,7 +39,7 @@ from incident_events import (
     RecoveryChecked,
     RetrievalUnanswered,
 )
-from investigation_contract import EstablishedOnset, HowTheMinuteIsKnown
+from investigation_contract import EstablishedOnset
 from mitigation_contract import ActionType, the_kind
 
 from mitigation.actions import Verdict
@@ -154,7 +154,7 @@ _ONLY_PART_CAME_BACK = Settled(
     Verdict.ESCALATED,
     "part of what was wrong cleared once the change was made, and part was still "
     "above its usual level when the verification wait ran out - so whether the "
-    "change helped, or that part has another cause, could not be told"
+    "change ended the incident could not be told"
 )
 
 
@@ -435,9 +435,9 @@ class _Watching:
     @property
     def the_metrics_dated_it(self) -> bool:
         """Whether the incident's minute was measured, and so whether a level
-        moved in it: the other two grades say no judged series did."""
+        moved in it: the other grades say no judged series did."""
         return (self.incident_began is not None
-                and self.incident_began.how_known is HowTheMinuteIsKnown.MEASURED)
+                and self.incident_began.how_known.is_from_the_metrics)
 
     def a_look_by_the_window(self,
                              asked_at: datetime,

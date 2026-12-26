@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
 from statistics import median
-from typing import NamedTuple
+from typing import Final, NamedTuple
 
 from evidence_contract import RULE_READING_FIELD, MetricBucket, RuleReading
 
@@ -82,6 +82,13 @@ _SHORTEST_OPENING = 3
 # few to observe. Measured: below about 0.35 that drift reads as an onset;
 # above about 0.5 a real climb is dated late.
 _MINIMUM_OPENING_SPREAD_AS_FRACTION_OF_BASELINE = 0.4
+
+
+# How many readings from before an incident a series needs for them to be its
+# calm. The quietest half of fewer holds too few to have seen how far the
+# series moves when nothing is wrong, and its bar then sits inside that
+# movement (spec §16).
+FEWEST_CALM_MINUTES: Final = 20
 
 
 class CalmStretch(NamedTuple):

@@ -13,6 +13,7 @@ from typing import Final
 from evidence_contract import MetricBucket
 
 from anomaly.departing import (
+    FEWEST_CALM_MINUTES,
     THE_QUIETEST_MINUTES,
     THE_WINDOWS_OPENING,
     AnomalyThresholds,
@@ -94,6 +95,57 @@ def find_onset(buckets: Sequence[MetricBucket],
     return buckets[min(found)].bucket_id if found else None
 
 
+def where_the_rules_line_was_passed(buckets: Sequence[MetricBucket],
+                                    thresholds: AnomalyThresholds) -> str | None:
+    """The `bucket_id` where the latest lasting run of minutes the paging rule's
+    condition holds in began, or `None` where most of the minutes its series was
+    read in are not past its line.
+
+    For the incident that fills its window, and asked only where `find_onset`
+    answers nothing. Both calm stretches are then made of the incident's own
+    minutes, so nothing departs from them, and the alarm would be called false
+    over a window broken from end to end. The rule's line is the one measure of
+    the service that is not drawn from the window.
+
+    Most of those minutes, because that is when the quietest half stops being
+    calm, and because less is no evidence of an incident: a line set inside the
+    range a service ordinarily keeps is passed at the minute the alarm fired and
+    in many before it, and that alarm is the one a disproof is for.
+
+    A pause of fewer minutes than a calm can be judged from is the incident going
+    on. A service just past its line dips under it by chance, and dated from its
+    last such dip, an incident hours old began minutes ago.
+    """
+    readings = [bucket.rule_reading for bucket in buckets]
+    past = [reading is not None and reading.is_past_its_line() for reading in readings]
+    read = sum(reading is not None for reading in readings)
+
+    if sum(past) * 2 <= read:
+        return None
+
+    index = _where_the_latest_lasting_run_began(_with_short_pauses_joined(past), thresholds)
+
+    return buckets[index].bucket_id if index is not None else None
+
+
+def _with_short_pauses_joined(past: Sequence[bool]) -> list[bool]:
+    """`past`, with every pause of fewer than `FEWEST_CALM_MINUTES` between two
+    minutes past the line counted as past it."""
+    joined = list(past)
+    the_last_past: int | None = None
+
+    for index, is_past in enumerate(past):
+        if not is_past:
+            continue
+
+        if the_last_past is not None and index - the_last_past - 1 < FEWEST_CALM_MINUTES:
+            joined[the_last_past:index] = [True] * (index - the_last_past)
+
+        the_last_past = index
+
+    return joined
+
+
 def the_end_of_the_onset(onset: datetime) -> datetime:
     """The latest instant a change can have come and still have begun an
     incident whose onset is `onset`.
@@ -116,7 +168,15 @@ def _the_onset_against(buckets: Sequence[MetricBucket],
                        calm: CalmStretch) -> int | None:
     """Which minute one calm stretch dates the incident from, or `None` if it
     sees no departure that persisted."""
-    departures = minutes_departed(buckets, thresholds, calm)
+    return _where_the_latest_lasting_run_began(
+        minutes_departed(buckets, thresholds, calm), thresholds
+    )
+
+
+def _where_the_latest_lasting_run_began(departures: Sequence[bool],
+                                        thresholds: AnomalyThresholds) -> int | None:
+    """The first minute of the latest run that lasts, reached back across the
+    pauses it keeps taking, or `None` where no run lasts."""
     required = thresholds.persistence_minutes
 
     for index in reversed(range(len(departures))):

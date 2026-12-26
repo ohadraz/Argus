@@ -16,7 +16,13 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
-from anomaly import AnomalyThresholds, find_onset, signals_judged_in
+from anomaly import (
+    AnomalyThresholds,
+    earliest_bucket_is_anomalous,
+    find_onset,
+    signals_judged_in,
+    where_the_rules_line_was_passed,
+)
 from core import to_iso, to_iso_minute
 from core.models import AlarmClaim, Alert
 from evidence_contract import MetricBucket, WorseWhen
@@ -57,12 +63,14 @@ def the_onset_or_an_ending(alert: Alert,
     # has since acted on, and the minute the incident began is not in question.
     # Nothing below that asks whether there is an onset at all can fire then.
     measured_onset = (
-        find_onset(metric_buckets, thresholds) if established_onset is None else None
+        _the_onset_the_metrics_show(alert, metric_buckets, thresholds)
+        if established_onset is None else None
     )
     stated_onset = _the_onset_the_alert_states(alert)
     onset = (
         established_onset.minute if established_onset is not None
-        else measured_onset or stated_onset
+        else measured_onset.minute if measured_onset is not None
+        else stated_onset
     )
     # Still short of the alarm's minute only where the loop's reads of the
     # metrics (`investigation._the_metrics_read`) gave up on it.
@@ -114,9 +122,10 @@ def the_onset_or_an_ending(alert: Alert,
 
     # The minute and its grade as one value, so a later round is handed both and
     # never grades a minute it was given by a window it read itself.
-    established = established_onset or EstablishedOnset(
+    established = established_onset or measured_onset or EstablishedOnset(
         minute=onset,
-        how_known=_how_the_minute_is_known(measured_onset, stated_onset)
+        how_known=(HowTheMinuteIsKnown.STATED_BY_THE_ALERT if stated_onset is not None
+                   else HowTheMinuteIsKnown.NOTHING_DATES_IT)
     )
     how_the_minute_is_known = established.how_known
 
@@ -149,7 +158,7 @@ def a_flat_window_short_of_the_alarms_minute(alert: Alert,
         established_onset is None
         and bool(metric_buckets)
         and where_the_rows_stop(metric_buckets, alert) is not None
-        and find_onset(metric_buckets, thresholds) is None
+        and _the_onset_the_metrics_show(alert, metric_buckets, thresholds) is None
         and _the_onset_the_alert_states(alert) is None
         and not _a_flat_window_says_nothing_about(alert, metric_buckets)
     )
@@ -234,21 +243,46 @@ def _the_minute_the_alarm_fired_in(alert: Alert) -> str | None:
     return to_iso_minute(alert.started_at) if alert.started_at is not None else None
 
 
-def _how_the_minute_is_known(measured_onset: str | None,
-                             stated_onset: str | None) -> HowTheMinuteIsKnown:
-    """Which of the three the minute in hand came from.
+def _the_onset_the_metrics_show(alert: Alert,
+                                metric_buckets: list[MetricBucket],
+                                thresholds: AnomalyThresholds) -> EstablishedOnset | None:
+    """The minute this window dates the incident from and how, or `None` where it
+    dates none: where a series left its baseline, and where none did, where the
+    rule that fired passed its line and stayed past it.
 
-    Read off the two candidates rather than carried alongside them, so that the
-    answer cannot disagree with the minute it describes: a flag set at one branch
-    and a minute chosen at another is two facts that can come apart.
+    The line only for an alert that claims a condition on a series and states no
+    onset. A check's own finding passes its line when the check notices, which can
+    be a week after what it found began: that alert's word is the better date, and
+    where it gives none, nothing here has one.
     """
-    if measured_onset is not None:
-        return HowTheMinuteIsKnown.MEASURED
+    departed_at = find_onset(metric_buckets, thresholds)
+    if departed_at is not None:
+        return EstablishedOnset(minute=departed_at, how_known=HowTheMinuteIsKnown.MEASURED)
 
-    if stated_onset is not None:
-        return HowTheMinuteIsKnown.STATED_BY_THE_ALERT
+    if alert.claim is not AlarmClaim.A_SERIES_CONDITION or alert.stated_onset is not None:
+        return None
 
-    return HowTheMinuteIsKnown.NOTHING_DATES_IT
+    passed_at = where_the_rules_line_was_passed(metric_buckets, thresholds)
+    if passed_at is None:
+        return None
+
+    return EstablishedOnset(minute=passed_at,
+                            how_known=HowTheMinuteIsKnown.MEASURED_BY_THE_RULES_LINE)
+
+
+def the_window_opens_inside_the_incident(established: EstablishedOnset,
+                                         metric_buckets: list[MetricBucket],
+                                         thresholds: AnomalyThresholds) -> bool:
+    """Whether the incident is already under way in the window's first minute, so
+    that the minute it is dated from is only the earliest one read.
+
+    Asked of the minute itself where the rule's line dated it, since no series
+    departs in such a window for `earliest_bucket_is_anomalous` to find.
+    """
+    if established.how_known is HowTheMinuteIsKnown.MEASURED_BY_THE_RULES_LINE:
+        return bool(metric_buckets) and established.minute <= metric_buckets[0].bucket_id
+
+    return earliest_bucket_is_anomalous(metric_buckets, thresholds)
 
 
 def _the_onset_the_alert_states(alert: Alert) -> str | None:

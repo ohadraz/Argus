@@ -371,13 +371,17 @@ def test_a_stated_onset_over_no_minute_of_metrics_is_never_told_of_a_flat_window
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("how_known", [
+    HowTheMinuteIsKnown.MEASURED, HowTheMinuteIsKnown.MEASURED_BY_THE_RULES_LINE
+])
 def test_a_later_round_reading_no_minute_is_told_its_onset_was_measured_by_an_earlier_one(
+    how_known: HowTheMinuteIsKnown
 ) -> None:
     # The one way a measured minute meets a window with nothing in it: handed by
     # an earlier round, to a round whose own read came back empty. "Measured from
     # the per-minute metrics below" would point at rows that are not there.
     earlier_onset = EstablishedOnset(
-        minute=a_window_that_starts_calm()[0].bucket_id, how_known=HowTheMinuteIsKnown.MEASURED
+        minute=a_window_that_starts_calm()[0].bucket_id, how_known=how_known
     )
     no_minutes: list[MetricBucket] = []
 
@@ -393,6 +397,35 @@ def test_a_later_round_reading_no_minute_is_told_its_onset_was_measured_by_an_ea
             all_of(
                 _the_message_mentions("an earlier round read"),
                 _the_message_avoids("metrics below")
+            )
+        )
+
+
+@pytest.mark.unit
+def test_an_onset_dated_by_the_rules_line_is_never_said_to_depart_from_a_baseline() -> None:
+    # The window is the incident's from end to end. Told that its minute departs
+    # from the service's own baseline, a model reads the incident's level in the
+    # rows as what the service usually does.
+    a_window = a_steady_window()
+
+    Scenario() \
+        .given(a_window) \
+        .when(
+            lambda: the_opening_message(
+                an_alert(), a_window[0].bucket_id, a_window,
+                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED_BY_THE_RULES_LINE,
+                **_told_with()
+            )
+        ) \
+        .then(
+            all_of(
+                _the_message_mentions(
+                    f"The incident began at {a_window[0].bucket_id}, measured",
+                    "where the condition of the rule that fired began to hold",
+                    "These are the minutes the onset was measured from"
+                ),
+                _the_message_avoids("departs from the service's own baseline",
+                                    "none of them departs")
             )
         )
 

@@ -9,9 +9,10 @@ from anomaly import (
     has_a_departure_in_it,
     has_recovered_since,
     the_end_of_the_onset,
+    where_the_rules_line_was_passed,
 )
 from argus_testkit import Assertion, Scenario, the_answer_was
-from evidence_contract import MetricBucket
+from evidence_contract import MetricBucket, RuleLine
 
 from anomaly_test.framework.anomaly import (
     CALM_ERROR_RATE,
@@ -30,6 +31,18 @@ SOME_ONSET_SECOND = SOME_ONSET_MINUTE + timedelta(seconds=35)
 # The rates the same departure is staged around: half a percent, and eight.
 SOME_LOW_STEADY_RATE = 0.005
 SOME_HIGH_STEADY_RATE = 0.08
+
+# A rule that pages over a tenth of the requests failing, and a service's rate on
+# either side of it.
+SOME_LINE = RuleLine(at=0.1, fires_on_it=False)
+A_RATE_UNDER_ITS_LINE = 0.01
+A_RATE_PAST_ITS_LINE = 0.3
+
+# How few minutes are too few to be a calm, restated from the spec (§16) - and an
+# incident long enough that a window holding it, a calm and as much again is past
+# its line for most of its minutes.
+FEWEST_CALM_MINUTES = 20
+MINUTES_OF_AN_EARLIER_INCIDENT = 30
 
 
 @pytest.mark.unit
@@ -459,6 +472,126 @@ def test_find_onset_does_not_reach_back_to_a_lone_minute_before_a_flap() -> None
 
 
 @pytest.mark.unit
+def test_an_incident_that_fills_its_window_began_where_the_rule_passed_its_line() -> None:
+    # Too little calm for a baseline: both calm stretches are the incident's own
+    # minutes, nothing departs from them, and the alarm was called false over a
+    # window broken nearly from end to end.
+    some_calm_minutes = 2
+    a_window = _a_window_read_for_a_rule(
+        [A_RATE_UNDER_ITS_LINE] * some_calm_minutes + [A_RATE_PAST_ITS_LINE] * 40
+    )
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: where_the_rules_line_was_passed(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _the_onset_is(a_window[some_calm_minutes].bucket_id)
+        )
+
+
+@pytest.mark.unit
+def test_a_rule_that_pages_under_its_line_passed_it_where_its_series_was_below() -> None:
+    some_line = RuleLine(at=0.8, fires_on_it=False)
+    a_share_past_it = 0.4
+    a_window = a_window_of(
+        [CALM_ERROR_RATE] * CALM_MINUTES, rule_readings=[a_share_past_it] * CALM_MINUTES,
+        worse_when="below", line=some_line
+    )
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: where_the_rules_line_was_passed(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _the_onset_is(a_window[0].bucket_id)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("minutes_under_it", "the_incident_began_at"), [
+    pytest.param(3, 0, id="a short pause"),
+    pytest.param(FEWEST_CALM_MINUTES - 1, 0, id="a pause a minute short of a calm"),
+    pytest.param(FEWEST_CALM_MINUTES, MINUTES_OF_AN_EARLIER_INCIDENT + FEWEST_CALM_MINUTES,
+                 id="a calm")
+])
+def test_only_a_calm_long_enough_to_judge_from_ends_an_incident_past_its_line(
+    minutes_under_it: int, the_incident_began_at: int
+) -> None:
+    # A service just past its line dips under it by chance. Taken for a recovery,
+    # one dip that does not recur dated an incident hours old from minutes ago.
+    a_window = _a_window_read_for_a_rule(
+        [A_RATE_PAST_ITS_LINE] * MINUTES_OF_AN_EARLIER_INCIDENT
+        + [A_RATE_UNDER_ITS_LINE] * minutes_under_it
+        + [A_RATE_PAST_ITS_LINE] * 20
+    )
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: where_the_rules_line_was_passed(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _the_onset_is(a_window[the_incident_began_at].bucket_id)
+        )
+
+
+@pytest.mark.unit
+def test_a_line_inside_the_range_a_service_keeps_dates_nothing() -> None:
+    # Passed in half of the minutes, and in the last ones, where the alarm fired -
+    # and the service is where it always is. This is the alarm a disproof is for.
+    some_line = RuleLine(at=0.05, fires_on_it=False)
+    a_rate_under_it, a_rate_past_it = 0.045, 0.055
+    a_window = a_window_of(
+        rates := [a_rate_under_it, a_rate_under_it, a_rate_past_it, a_rate_past_it] * 10,
+        rule_readings=rates, line=some_line
+    )
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: where_the_rules_line_was_passed(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _no_onset_was_found()
+        )
+
+
+@pytest.mark.unit
+def test_the_rules_line_dates_an_incident_where_most_of_the_minutes_it_was_read_in_are_past_it(
+) -> None:
+    # A gauge exported only while something is wrong leaves the minutes before it
+    # without a reading. They are no evidence of calm, so they are not counted.
+    minutes_unread, minutes_read = 30, 10
+    a_window = a_window_of(
+        [CALM_ERROR_RATE] * (minutes_unread + minutes_read),
+        rule_readings=[None] * minutes_unread + [A_RATE_PAST_ITS_LINE] * minutes_read,
+        line=SOME_LINE
+    )
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: where_the_rules_line_was_passed(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _the_onset_is(a_window[minutes_unread].bucket_id)
+        )
+
+
+@pytest.mark.unit
 def test_a_window_that_never_departed_has_no_incident_in_it() -> None:
     # The state the recovery question answers wrongly rather than cannot express.
     # Asked of a flat window, `has_recovered_since` says every minute recovered -
@@ -598,6 +731,11 @@ def _a_recovery_from_nothing_is_visible_as_one() -> Assertion[dict[str, bool]]:
         return True
 
     return assertion
+
+
+def _a_window_read_for_a_rule(rates: list[float]) -> list[MetricBucket]:
+    """A window of these error rates, read for the rule that pages on them."""
+    return a_window_of(rates, rule_readings=rates, line=SOME_LINE)
 
 
 def _the_onset_is(expected: str) -> Assertion[str | None]:

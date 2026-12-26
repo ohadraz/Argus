@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -80,7 +80,14 @@ QUERY_FOR = {
     "cache_hit_ratio": "avg(cache_hit_ratio)"
 }
 
+# What is asked beside them, only for a window with a minute that served requests
+# and has no error rate: the requests answered without failing.
+WHAT_WAS_ANSWERED_WITHOUT_FAILING = 'sum(increase(http_requests_total{code=~"[1-4].."}[1m]))'
+
 SOME_BASE_URL = "http://some-host:8080/prometheus"
+
+# The share of requests failing once a service has begun to, as a sample says it.
+SOME_ERROR_RATE = "0.3"
 
 # An IPv6 host left unclosed: what the client refuses as no URL at all.
 A_BASE_URL_THAT_IS_NO_URL = "http://[::1"
@@ -236,6 +243,126 @@ def test_a_minute_missing_a_reading_every_bucket_needs_is_not_reported() -> None
         ) \
         .then(
             _the_buckets_were_for([to_iso(some_minute)])
+        )
+
+
+@pytest.mark.unit
+def test_a_minute_before_a_services_first_failure_failed_nothing() -> None:
+    # A counter labelled with a status is not exported before its first count, so
+    # until a service fails, its error rate is answered with nothing. Every calm
+    # minute was dropped with it, and the incident was judged on its own minutes.
+    a_calm_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    the_first_to_fail = a_calm_minute + timedelta(minutes=1)
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering(
+                _no_error_rate_in(a_calm_minute, then_failing_in=the_first_to_fail)
+                | {WHAT_WAS_ANSWERED_WITHOUT_FAILING: [(_the_end_of(a_calm_minute), "200"),
+                                                       (_the_end_of(the_first_to_fail), "140")]}
+            )
+        ) \
+        .when(
+            lambda: buckets_between(
+                a_calm_minute, the_first_to_fail,
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
+                get=prometheus, rule_series=None)
+        ) \
+        .then(
+            _the_error_rates_were({to_iso(a_calm_minute): 0.0,
+                                   to_iso(the_first_to_fail): float(SOME_ERROR_RATE)})
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("volume", "answered_without_failing"), [
+    pytest.param("200", None, id="requests counted by another label"),
+    pytest.param("200", "0", id="requests that minute counted by another label"),
+    pytest.param("0", "0", id="no requests")
+])
+def test_a_minute_nothing_says_failed_nothing_is_not_reported(
+    volume: str, answered_without_failing: str | None
+) -> None:
+    # A service counting its failures under another label is out of this query's
+    # sight, and a minute that served nobody failed nobody: neither is a minute
+    # that went well.
+    a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    the_next_minute = a_minute + timedelta(minutes=1)
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering(
+                _no_error_rate_in(a_minute, then_failing_in=the_next_minute)
+                | {QUERY_FOR["request_volume"]: [(_the_end_of(a_minute), volume),
+                                                 (_the_end_of(the_next_minute), "200")],
+                   WHAT_WAS_ANSWERED_WITHOUT_FAILING: (
+                       [] if answered_without_failing is None
+                       else [(_the_end_of(a_minute), answered_without_failing)]
+                   )}
+            )
+        ) \
+        .when(
+            lambda: buckets_between(
+                a_minute, the_next_minute,
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
+                get=prometheus, rule_series=None)
+        ) \
+        .then(
+            _the_buckets_were_for([to_iso(the_next_minute)])
+        )
+
+
+@pytest.mark.unit
+def test_a_minute_before_the_first_failure_is_the_rules_reading_too() -> None:
+    # A rule on the error rate itself is given that field's own readings, so it
+    # would lose the same calm minutes.
+    a_calm_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering({
+                **_every_fixed_query_answering_for(a_calm_minute),
+                QUERY_FOR["error_rate"]: [],
+                WHAT_WAS_ANSWERED_WITHOUT_FAILING: [(_the_end_of(a_calm_minute), "200")]
+            })
+        ) \
+        .when(
+            lambda: buckets_between(
+                a_calm_minute, a_calm_minute,
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
+                get=prometheus,
+                rule_series=RuleSeries(query=SeriesQuery(QUERY_FOR["error_rate"]),
+                                       worse_when="above"))
+        ) \
+        .then(
+            _every_bucket_carried(RuleReading(value=0.0, worse_when="above"))
+        )
+
+
+@pytest.mark.unit
+def test_a_window_with_an_error_rate_in_every_minute_is_asked_nothing_more() -> None:
+    # A stand-in for Prometheus refuses an expression it does not know, so the
+    # question is put only where a minute with requests lacks the reading.
+    a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    a_minute_with_no_requests = a_minute + timedelta(minutes=1)
+    asked: Kept[httpx2.Request] = Kept()
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering({
+                **_every_fixed_query_answering_for(a_minute),
+                QUERY_FOR["request_volume"]: [(_the_end_of(a_minute), "200"),
+                                              (_the_end_of(a_minute_with_no_requests), "0")]
+            }, asked=asked)
+        ) \
+        .when(
+            lambda: buckets_between(
+                a_minute, a_minute_with_no_requests,
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
+                get=prometheus, rule_series=None)
+        ) \
+        .then(
+            _the_queries_asked_were(QUERY_FOR.values(), asked)
         )
 
 
@@ -886,6 +1013,50 @@ def _every_fixed_query_answering_for(minute: datetime) -> dict[str, list[tuple[f
     dont_care_reading = "1"
 
     return {query: [(_the_end_of(minute), dont_care_reading)] for query in QUERY_FOR.values()}
+
+
+def _no_error_rate_in(a_minute: datetime,
+                      *,
+                      then_failing_in: datetime) -> dict[str, list[tuple[float, str]]]:
+    """Two minutes every fixed query answers for, but the first has no error rate."""
+    dont_care_reading = "1"
+
+    return {
+        **{query: [(_the_end_of(a_minute), dont_care_reading),
+                   (_the_end_of(then_failing_in), dont_care_reading)]
+           for query in QUERY_FOR.values()},
+        QUERY_FOR["error_rate"]: [(_the_end_of(then_failing_in), SOME_ERROR_RATE)]
+    }
+
+
+def _the_error_rates_were(expected: Mapping[str, float]) -> Assertion[list[MetricBucket]]:
+    def assertion(buckets: list[MetricBucket]) -> bool:
+        reported = {bucket.bucket_id: bucket.error_rate for bucket in buckets}
+
+        if reported != expected:
+            raise AssertionError(
+                f"Expected the error rates [{expected}], and they were [{reported}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_queries_asked_were(expected: Iterable[str],
+                            asked: Kept[httpx2.Request]) -> Assertion[Any]:
+    def assertion(dont_care_buckets: Any) -> bool:
+        queries = sorted(request.url.params[QUERY] for request in asked.taken)
+
+        if queries != sorted(expected):
+            raise AssertionError(
+                f"Expected each fixed query asked once and nothing more, "
+                f"{sorted(expected)}, and these were asked: {queries}."
+            )
+
+        return True
+
+    return assertion
 
 
 def _every_bucket_carried(expected: RuleReading | None) -> Assertion[list[MetricBucket]]:

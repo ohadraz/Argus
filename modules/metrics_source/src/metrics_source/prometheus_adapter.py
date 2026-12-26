@@ -81,7 +81,8 @@ _WHOLE_NUMBERS: Final = frozenset({
 # What is asked for each field of a bucket. Idiomatic PromQL over the series a
 # service conventionally exposes; each answers one value per minute, labelled
 # with the end of the minute it describes. Public because a stand-in for
-# Prometheus has to answer exactly these and nothing else.
+# Prometheus has to answer exactly these; `ANSWERED_WITHOUT_FAILING` is asked only
+# where one of them went unanswered.
 QUERIES: Final[Mapping[str, str]] = {
     "error_rate": (
         'sum(rate(http_requests_total{code=~"5.."}[1m]))'
@@ -99,6 +100,11 @@ QUERIES: Final[Mapping[str, str]] = {
     "cache_hit_ratio": "avg(cache_hit_ratio)"
 }
 
+
+# The requests a service answered without failing, where it counts them by the
+# `code` the error rate is read by. Asked only for a window with a minute that
+# served requests and has no error rate (`_the_minutes_nothing_failed_in`).
+ANSWERED_WITHOUT_FAILING: Final = 'sum(increase(http_requests_total{code=~"[1-4].."}[1m]))'
 
 # The fields a bucket cannot be without. The other three - the two limits and
 # the hit ratio - are absent from a service that sets no limit or keeps no
@@ -198,6 +204,11 @@ def buckets_between(started_at: datetime,
         for minute, value in _samples_in(_asked(get, url, {QUERY: query, **window})):
             readings[minute][field] = value
 
+    # Before the rule's readings, which are these fields' own where the rule's
+    # query is one of theirs.
+    for minute in _the_minutes_nothing_failed_in(get, url, window, readings):
+        readings[minute]["error_rate"] = 0.0
+
     rule_readings = (
         _the_rules_readings(get, url, window, rule_series, readings)
         if rule_series is not None
@@ -219,6 +230,37 @@ def buckets_between(started_at: datetime,
         # about.
         if readings[minute].keys() >= _EVERY_BUCKET_NEEDS
     ]
+
+
+def _the_minutes_nothing_failed_in(get: Get,
+                                   url: str,
+                                   window: Mapping[str, str],
+                                   fields: Mapping[datetime, Mapping[str, float]]
+                                   ) -> list[datetime]:
+    """The minutes with no error rate because the service has not failed yet.
+
+    A client library exports a labelled counter from its first count on, so a
+    service that has not answered a 5xx since it started has no 5xx series, and
+    the error rate of a minute it served well is answered with nothing. Read as a
+    minute nobody heard about, every calm minute before a first failure goes, and
+    an incident is judged on its own minutes alone.
+
+    A minute that answered requests under a `code` that is no failure, where the
+    failures would have been counted beside them. One whose requests are counted
+    under another label is no such minute: its failures are out of this query's
+    sight, and nothing says there were none. Asked once for the window, and only
+    where some minute with requests lacks the reading - so a window that reads
+    whole asks nothing it did not ask before.
+    """
+    unread = {minute for minute, reading in fields.items()
+              if "error_rate" not in reading and reading.get("request_volume", 0) > 0}
+
+    if not unread:
+        return []
+
+    answered = _samples_in(_asked(get, url, {QUERY: ANSWERED_WITHOUT_FAILING, **window}))
+
+    return [minute for minute, requests in answered if minute in unread and requests > 0]
 
 
 def _the_rules_readings(get: Get,

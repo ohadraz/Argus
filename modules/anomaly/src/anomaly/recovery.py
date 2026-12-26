@@ -11,12 +11,12 @@ from collections.abc import Sequence
 from itertools import groupby
 from math import inf
 from statistics import median
-from typing import Final
 
 from core import parse_iso, to_iso_minute
 from evidence_contract import MetricBucket
 
 from anomaly.departing import (
+    FEWEST_CALM_MINUTES,
     THE_QUIETEST_MINUTES,
     AnomalyThresholds,
     departure_threshold,
@@ -26,12 +26,6 @@ from anomaly.departing import (
     the_judged_series,
     the_readings_in,
 )
-
-# How many readings from before an incident a series needs for them to be its
-# calm. The quietest half of fewer holds too few to have seen how far the
-# series moves when nothing is wrong, and its bar then sits inside that
-# movement (spec §16).
-_FEWEST_CALM_MINUTES: Final = 20
 
 
 def has_recovered_since(buckets: Sequence[MetricBucket],
@@ -145,7 +139,7 @@ def has_too_little_calm_before(buckets: Sequence[MetricBucket],
     calm_minutes = _how_many_come_before(buckets, onset)
     the_incidents = _how_many_come_before(buckets, moment) - calm_minutes
 
-    return calm_minutes < _FEWEST_CALM_MINUTES and the_incidents * 2 >= len(buckets)
+    return calm_minutes < FEWEST_CALM_MINUTES and the_incidents * 2 >= len(buckets)
 
 
 def persists_above_its_calm(buckets: Sequence[MetricBucket],
@@ -455,13 +449,13 @@ def _the_departure_bar(values: Sequence[float | None],
     The series is cut at the onset first and its missing readings dropped
     after: in the other order the cut lands as many minutes into the incident
     as the calm had gaps. The whole window's quietest half where fewer than
-    `_FEWEST_CALM_MINUTES` readings come before, or where `before_the_onset` -
+    `FEWEST_CALM_MINUTES` readings come before, or where `before_the_onset` -
     how many of the window's minutes do - is `None`.
     """
     calm = the_readings_in(values[:before_the_onset]) if before_the_onset is not None else []
 
     return departure_threshold(
-        calm if len(calm) >= _FEWEST_CALM_MINUTES else the_readings_in(values),
+        calm if len(calm) >= FEWEST_CALM_MINUTES else the_readings_in(values),
         thresholds, THE_QUIETEST_MINUTES
     )
 

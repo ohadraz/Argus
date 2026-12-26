@@ -32,7 +32,14 @@ from incident_events import (
 )
 from investigation_contract import EstablishedOnset, HowTheMinuteIsKnown
 from mitigation import Verdict
-from mitigation.tools import Arrival, MitigationSettings, Sleeper, an_action_in_force_at_once
+from mitigation.tools import (
+    Arrival,
+    Clock,
+    HasArrived,
+    MitigationSettings,
+    Sleeper,
+    an_action_in_force_at_once,
+)
 from mitigation.watching import Settled, what_watching_the_service_settled
 from mitigation_contract import (
     DISCARD_CACHE_ENTRIES,
@@ -2228,19 +2235,28 @@ def _an_older_episode(ended_ago: int) -> tuple[_Stretch, ...]:
     return (an_hour, _FAILING), (ended_ago, _CALM)
 
 
-def _settled(incident: _ALongIncident, **instead: Unpack[_Instead]) -> Settled:
-    """What the watch settles on `incident` at the look its deadline is owed, for
-    an incident its metrics dated unless a case says otherwise."""
+class _AWatchOf(_WatchedWith):
+    """Everything the watch is handed, its readings, the action's arrival and the
+    clock it reads by among them."""
+
+    fetch_metrics: _ReadTheService
+    has_arrived: HasArrived
+    now: Clock
+
+
+def _a_watch_of(incident: _ALongIncident, **instead: Unpack[_Instead]) -> _AWatchOf:
+    """What the watch is handed to judge `incident` at the look its deadline is
+    owed, for an incident its metrics dated unless a case says otherwise."""
     window = incident.minutes()
     acted_at = incident.the_action_was_at()
     watched_with = _watched_with(acted_from=acted_at,
                                  incident_began=_dated_from(window[incident.its_first_minute()]))
     watched_with.update(instead)
 
-    return what_watching_the_service_settled(
-        _metrics_reading(window), an_action_in_force_at_once, **watched_with,
-        now=a_clock_that_runs_out_after_one_look(acted_at)
-    )
+    return _AWatchOf(fetch_metrics=_metrics_reading(window),
+                     has_arrived=an_action_in_force_at_once,
+                     now=a_clock_that_runs_out_after_one_look(acted_at),
+                     **watched_with)
 
 
 @pytest.mark.unit
@@ -2267,7 +2283,7 @@ def test_an_action_that_did_nothing_is_refuted_however_long_the_incident(
     # minute read as recovered, and an action that did nothing was confirmed.
     Scenario() \
         .given(incident) \
-        .when(lambda: _settled(incident)) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_of(incident))) \
         .then(all_of(
             _the_verdict_is(Verdict.REFUTED),
             _the_reason_mentions("still at the incident's level")
@@ -2294,7 +2310,7 @@ def test_an_action_that_worked_is_confirmed_however_long_the_incident(
     # incident was refuted for a service that "never departed" and put back.
     Scenario() \
         .given(incident) \
-        .when(lambda: _settled(incident)) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_of(incident))) \
         .then(_the_verdict_is(Verdict.CONFIRMED))
 
 
@@ -2335,7 +2351,7 @@ def test_a_window_that_cannot_say_whether_the_action_helped_is_handed_to_a_perso
     # person it goes to is told what could not be told.
     Scenario() \
         .given(incident) \
-        .when(lambda: _settled(incident)) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_of(incident))) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
             _the_reason_mentions(because),
@@ -2390,8 +2406,9 @@ def test_the_wait_on_a_long_flap_lasts_as_long_as_its_rhythm_asks() -> None:
             published := _a_page_listening(),
             incident := _ALongIncident(four_broken_and_one_clear * 60, since=_FAILING)
         ) \
-        .when(lambda: _settled(incident,
-                               narrator=Narrator(_SOME_INCIDENT_ID, published.append))) \
+        .when(lambda: what_watching_the_service_settled(
+            **_a_watch_of(incident, narrator=Narrator(_SOME_INCIDENT_ID, published.append))
+        )) \
         .then(_the_wait_allowed(published, the_wait_its_rhythm_earns))
 
 
@@ -2402,7 +2419,9 @@ def test_the_wait_on_a_long_flap_lasts_as_long_as_its_rhythm_asks() -> None:
     pytest.param(HowTheMinuteIsKnown.NOTHING_DATES_IT, Verdict.CONFIRMED,
                  id="an onset nothing dates"),
     pytest.param(HowTheMinuteIsKnown.MEASURED, Verdict.ESCALATED,
-                 id="an onset the metrics showed")
+                 id="an onset the metrics showed"),
+    pytest.param(HowTheMinuteIsKnown.MEASURED_BY_THE_RULES_LINE, Verdict.ESCALATED,
+                 id="an onset the rule's line showed")
 ])
 def test_a_receipt_settles_only_an_incident_whose_metrics_never_moved(
     how_known: HowTheMinuteIsKnown, verdict: Verdict
@@ -2418,8 +2437,10 @@ def test_a_receipt_settles_only_an_incident_whose_metrics_never_moved(
             the_onset := _dated_from(a_flat_window.minutes()[a_flat_window.its_first_minute()],
                                      how_known)
         ) \
-        .when(lambda: _settled(a_flat_window, action_type=DISCARD_CACHE_ENTRIES,
-                               incident_began=the_onset)) \
+        .when(lambda: what_watching_the_service_settled(
+            **_a_watch_of(a_flat_window, action_type=DISCARD_CACHE_ENTRIES,
+                          incident_began=the_onset)
+        )) \
         .then(_the_verdict_is(verdict))
 
 
@@ -2435,8 +2456,9 @@ def test_a_receipt_does_not_settle_an_incident_still_above_its_calm() -> None:
             the_onset := _dated_from(incident.minutes()[incident.its_first_minute()],
                                      HowTheMinuteIsKnown.STATED_BY_THE_ALERT)
         ) \
-        .when(lambda: _settled(incident, action_type=DISCARD_CACHE_ENTRIES,
-                               incident_began=the_onset)) \
+        .when(lambda: what_watching_the_service_settled(
+            **_a_watch_of(incident, action_type=DISCARD_CACHE_ENTRIES, incident_began=the_onset)
+        )) \
         .then(_the_verdict_is(Verdict.REFUTED))
 
 

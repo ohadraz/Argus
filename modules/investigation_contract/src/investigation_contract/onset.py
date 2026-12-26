@@ -8,17 +8,22 @@ from pydantic import BaseModel
 class HowTheMinuteIsKnown(StrEnum):
     """Where the minute an investigation works from came from.
 
-    Three grades rather than measured-or-not, because the model is told a
+    Four grades rather than measured-or-not, because the model is told a
     different thing in each and the difference is not a caveat. What it is told
-    about a measured minute is a departure it can see in the rows below; about a
-    stated one, testimony it cannot check; about the third, that the minute dates
-    nothing at all and is only where to look from.
+    about a measured minute is a departure it can see in the rows below; about
+    one measured by the rule's line, that the rows hold no calm to depart from;
+    about a stated one, testimony it cannot check; about the last, that the
+    minute dates nothing at all and is only where to look from.
     """
 
     # The first minute a judged signal departed and stayed departed - derived
     # from the buckets Argus retrieved, and re-derivable by anyone reading the
     # incident.
     MEASURED = "measured"
+    # Where the paging rule's own condition began to hold, in a window the
+    # incident fills: measured from the same buckets, against the rule's line,
+    # since the window has too little calm for a baseline to be drawn from.
+    MEASURED_BY_THE_RULES_LINE = "measured-by-the-rules-line"
     # Testimony from whatever raised the alert, for a window in which nothing
     # departs. Checkable against nothing Argus holds, which is exactly why the
     # model is told which of the two it has.
@@ -30,6 +35,13 @@ class HowTheMinuteIsKnown(StrEnum):
     # by a window with no minutes in it; a flat window under a rule watching a
     # series it carries is a disproof rather than an incident with no date.
     NOTHING_DATES_IT = "nothing-dates-it"
+
+    @property
+    def is_from_the_metrics(self) -> bool:
+        """Whether the metrics dated the minute, by whichever measure - and so
+        whether a level moved in the incident, for a recovery to bring back."""
+        return self in (HowTheMinuteIsKnown.MEASURED,
+                        HowTheMinuteIsKnown.MEASURED_BY_THE_RULES_LINE)
 
 
 class EstablishedOnset(BaseModel, frozen=True):
