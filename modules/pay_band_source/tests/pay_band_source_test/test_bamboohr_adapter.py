@@ -313,7 +313,26 @@ def test_an_answer_that_is_not_json_is_said_to_be_in_a_shape_this_cannot_read() 
         ) \
         .then(all_of(
             _the_source_said_it_could_not_be_read(),
-            the_error_mentioned("answered in a shape this cannot read: JSONDecodeError(")
+            the_error_mentioned("answered in a shape this cannot read: JSONDecodeError:")
+        ))
+
+
+@pytest.mark.unit
+def test_an_answer_that_is_not_utf_8_is_unreadable_without_the_bands_it_held() -> None:
+    # What people are paid, and the failure is logged. By its `repr`, a failed
+    # decoding holds every byte it was given.
+    some_held_band = "123456.78"
+    some_answer = f'{{"minimum": "{some_held_band}'.encode() + b'\xff"}'
+
+    Scenario() \
+        .given(a_source := _a_source_answering_bytes(some_answer)) \
+        .when(
+            attempting(lambda: pay_bands(settings=_settings_with(SOME_KEY), asking=a_source))
+        ) \
+        .then(all_of(
+            _the_source_said_it_could_not_be_read(),
+            the_error_mentioned("UnicodeDecodeError:"),
+            _it_left_out(some_held_band)
         ))
 
 
@@ -519,3 +538,13 @@ def _the_key_was_sent_as_the_username(expected: str,
 class _AskedFor(NamedTuple):
     url: str
     auth: tuple[str, str] | None
+
+
+def _it_left_out(held: str) -> Assertion[Exception | None]:
+    def assertion(error: Exception | None) -> bool:
+        if held in str(error):
+            raise AssertionError(f"Expected the failure to leave out [{held}], got [{error}].")
+
+        return True
+
+    return assertion

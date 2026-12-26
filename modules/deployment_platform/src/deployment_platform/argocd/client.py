@@ -31,6 +31,7 @@ from core import (
     AdapterSettings,
     parse_iso,
     said_in_its_words,
+    said_with_its_type,
     where_out_of_shape,
 )
 from evidence_contract import PodPlacement, RolloutProgress
@@ -1191,7 +1192,9 @@ def _parsed[T](read: Callable[[], T], what: str) -> T:
             known_not_applied=True
         ) from error
     except (KeyError, ValueError) as error:
-        raise DeploymentPlatformRefused(f"{what} does not say what was asked: {error!r}",
-                                        known_not_applied=True) from error
+        raise DeploymentPlatformRefused(
+            f"{what} does not say what was asked: {said_with_its_type(error)}",
+            known_not_applied=True
+        ) from error
 
     return parsed

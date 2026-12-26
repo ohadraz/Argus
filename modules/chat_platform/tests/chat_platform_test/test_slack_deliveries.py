@@ -369,6 +369,24 @@ def test_an_event_slack_signed_in_none_of_its_shapes_is_unreadable(some_delivery
         .then(an_error_was_raised(ChatDeliveryUnreadable))
 
 
+@pytest.mark.unit
+def test_a_delivery_slack_signed_that_is_not_utf_8_is_unreadable_without_what_it_held() -> None:
+    # The refusal is logged and answered with. By its `repr`, a failed decoding
+    # holds every byte it was given.
+    some_held_words = "kuki-secret"
+    some_delivery = f'{{"text": "{some_held_words}'.encode() + b'\xff"}'
+
+    Scenario() \
+        .given(some_delivery) \
+        .when(attempting(lambda: parse_delivery(some_delivery, _signed(some_delivery),
+                                                SOME_SECRET, NOW))) \
+        .then(all_of(
+            an_error_was_raised(ChatDeliveryUnreadable),
+            the_error_mentioned("UnicodeDecodeError:"),
+            _it_left_out(some_held_words)
+        ))
+
+
 def _a_confirm() -> dict[str, Any]:
     """What a press of the confirm button by `SOME_PERSON` in `SOME_THREAD`
     says, before it is put in its form. Above the case it is altered in,

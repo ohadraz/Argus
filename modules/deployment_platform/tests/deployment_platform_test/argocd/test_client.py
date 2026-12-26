@@ -2198,6 +2198,26 @@ def test_an_answer_that_is_not_json_is_refused_not_unreachable() -> None:
 
 
 @pytest.mark.integration
+def test_an_answer_that_is_not_utf_8_is_refused_without_what_it_held() -> None:
+    # An answer may carry a secret, and the refusal is logged. By its `repr`, a
+    # failed decoding holds every byte it was given.
+    some_held_secret = "kuki-secret"
+    platform = _Platform().answering(
+        GET, THE_APPLICATION,
+        httpx2.Response(200, content=f'{{"held": "{some_held_secret}'.encode() + b'\xff"}')
+    )
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(attempting(lambda: argo_cd.is_syncing_itself(SOME_APPLICATION))) \
+        .then(all_of(
+            an_error_was_raised(DeploymentPlatformRefused),
+            the_error_mentioned("does not say what was asked: UnicodeDecodeError:"),
+            _it_left_out(some_held_secret)
+        ))
+
+
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "failure",
     [
@@ -2685,6 +2705,16 @@ def _whose_each_sync_is(*, expected: bool | None) -> Assertion[SyncOperations]:
                 f"Expected the sync asked and the sync run both said made_by_argus="
                 f"{expected}, and they were said {said[0]} and {said[1]}."
             )
+
+        return True
+
+    return assertion
+
+
+def _it_left_out(held: str) -> Assertion[Exception | None]:
+    def assertion(error: Exception | None) -> bool:
+        if held in str(error):
+            raise AssertionError(f"Expected the failure to leave out [{held}], got [{error}].")
 
         return True
 

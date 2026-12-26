@@ -30,7 +30,7 @@ from decimal import Decimal
 from typing import Any, Final
 
 import httpx2
-from core import said_in_its_words
+from core import said_in_its_words, said_with_its_type
 
 from pay_band_source.bamboohr_settings import BambooHrSettings
 from pay_band_source.port import (
@@ -104,7 +104,8 @@ def pay_bands(settings: BambooHrSettings,
         return _as_bands_by_title(answered.json())
     except _A_SHAPE_THIS_CANNOT_READ as error:
         raise PayBandSourceUnavailable(
-            f"the HR source answered in a shape this cannot read: {error!r}"
+            f"the HR source answered in a shape this cannot read: "
+            f"{said_with_its_type(error)}"
         ) from error
 
 

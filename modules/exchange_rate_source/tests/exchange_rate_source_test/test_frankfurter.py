@@ -22,7 +22,14 @@ from typing import Any
 
 import httpx2
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, as_handed, attempting
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    as_handed,
+    attempting,
+    the_error_mentioned,
+)
 from argus_testkit.collecting import Kept
 from exchange_rate_source import ExchangeRateSourceUnavailable
 from exchange_rate_source.frankfurter import (
@@ -195,6 +202,27 @@ def test_every_body_in_a_shape_argus_cannot_read_is_no_rates(body: Callable[[], 
         )
 
 
+@pytest.mark.unit
+def test_an_answer_that_is_not_utf_8_is_no_rates_and_what_it_held_is_not_said() -> None:
+    # By its `repr`, a failed decoding holds every byte it was given, and the
+    # failure is logged.
+    some_held_words = "kuki-secret"
+    some_answer = f'{{"held": "{some_held_words}'.encode() + b'\xff"}'
+
+    Scenario() \
+        .given(answering := _a_provider_answering_bytes(some_answer)) \
+        .when(
+            attempting(lambda: rates_published_for(SOME_BASE_CURRENCY,
+                                                   settings=_pointed_at(DONT_CARE_BASE_URL),
+                                                   asking=answering))
+        ) \
+        .then(all_of(
+            _it_was_reported_as_no_rates_at_all(),
+            the_error_mentioned("UnicodeDecodeError:"),
+            _it_left_out(some_held_words)
+        ))
+
+
 def _a_table() -> dict[str, Any]:
     """A table well formed in every field, for a case to spoil one of."""
     dont_care_day = date(2026, 9, 3)
@@ -337,6 +365,16 @@ def _it_was_reported_as_no_rates_at_all() -> Assertion[Exception | None]:
             raise AssertionError(
                 f"Expected the provider's failure to be reported as "
                 f"ExchangeRateSourceUnavailable, but what came back was [{raised!r}].")
+
+        return True
+
+    return assertion
+
+
+def _it_left_out(held: str) -> Assertion[Exception | None]:
+    def assertion(error: Exception | None) -> bool:
+        if held in str(error):
+            raise AssertionError(f"Expected the failure to leave out [{held}], got [{error}].")
 
         return True
 

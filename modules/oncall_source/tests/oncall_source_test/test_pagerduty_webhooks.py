@@ -273,6 +273,24 @@ def test_a_delivery_pagerduty_signed_in_none_of_its_shapes_is_unreadable(
 
 
 @pytest.mark.unit
+def test_a_delivery_pagerduty_signed_that_is_not_utf_8_is_unreadable_without_what_it_held() -> None:
+    # The refusal is logged and answered with. By its `repr`, a failed decoding
+    # holds every byte it was given.
+    some_held_words = "kuki-secret"
+    some_delivery = f'{{"title": "{some_held_words}'.encode() + b'\xff"}'
+
+    Scenario() \
+        .given(some_delivery) \
+        .when(attempting(lambda: parse_delivery(some_delivery, _signed(some_delivery),
+                                                SOME_SECRET))) \
+        .then(all_of(
+            an_error_was_raised(OnCallDeliveryUnreadable),
+            the_error_mentioned("UnicodeDecodeError:"),
+            _it_left_out(some_held_words)
+        ))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("held", [None, ["some-held-value"]], ids=["null", "a-list"])
 @pytest.mark.parametrize(("field", "an_event_of"), [
     pytest.param(EVENT_TYPE, lambda held: {EVENT_TYPE: held, DATA: {ID: SOME_INCIDENT}},

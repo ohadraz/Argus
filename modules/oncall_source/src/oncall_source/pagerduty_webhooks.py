@@ -19,7 +19,7 @@ import json
 from collections.abc import Mapping
 from typing import Any, Final
 
-from core import text_under
+from core import said_with_its_type, text_under
 
 from oncall_source.port import (
     Delivery,
@@ -81,7 +81,7 @@ def parse_delivery(body: bytes, headers: Mapping[str, str], secret: str) -> Deli
     try:
         return _what_it_says(body)
     except (AttributeError, LookupError, TypeError, ValueError) as unreadable:
-        raise OnCallDeliveryUnreadable(repr(unreadable)) from unreadable
+        raise OnCallDeliveryUnreadable(said_with_its_type(unreadable)) from unreadable
 
 
 def _what_it_says(body: bytes) -> Delivery:

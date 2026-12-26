@@ -24,7 +24,7 @@ from datetime import datetime, timedelta
 from typing import Any, Final
 from urllib.parse import parse_qs
 
-from core import text_under
+from core import said_with_its_type, text_under
 from core.models import a_chat_message, a_chat_thread
 
 from chat_platform.port import (
@@ -114,7 +114,7 @@ def parse_delivery(body: bytes,
     try:
         return _what_it_says(body, headers)
     except (AttributeError, LookupError, TypeError, ValueError) as unreadable:
-        raise ChatDeliveryUnreadable(repr(unreadable)) from unreadable
+        raise ChatDeliveryUnreadable(said_with_its_type(unreadable)) from unreadable
 
 
 def _what_it_says(body: bytes, headers: Mapping[str, str]) -> Delivery:

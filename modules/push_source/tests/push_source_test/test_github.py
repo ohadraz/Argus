@@ -14,7 +14,13 @@ import logging
 from urllib.parse import urlencode
 
 import pytest
-from argus_testkit.assertions import an_error_was_raised, the_answer_was
+from argus_testkit.assertions import (
+    Assertion,
+    all_of,
+    an_error_was_raised,
+    the_answer_was,
+    the_error_mentioned,
+)
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting
 from push_source import Pushed, PushUnreadable, PushUnverified
@@ -171,6 +177,24 @@ def test_a_signed_form_carrying_no_payload_is_unreadable() -> None:
 
 
 @pytest.mark.unit
+def test_a_signed_push_that_is_not_utf_8_is_unreadable_without_what_it_held() -> None:
+    # The refusal is logged and answered with. By its `repr`, a failed decoding
+    # holds every byte it was given.
+    some_held_words = "kuki-secret"
+    some_delivery = f'{{"message": "{some_held_words}'.encode() + b'\xff"}'
+
+    Scenario() \
+        .when(attempting(lambda: GitHubPushes(SOME_SECRET).parse_delivery(
+            some_delivery, as_github_signs(some_delivery, SOME_SECRET)
+        ))) \
+        .then(all_of(
+            an_error_was_raised(PushUnreadable),
+            the_error_mentioned("UnicodeDecodeError:"),
+            _it_left_out(some_held_words)
+        ))
+
+
+@pytest.mark.unit
 def test_a_signed_push_whose_repository_is_no_object_is_unreadable() -> None:
     # GitHub names a repository by an object holding its full name; one named
     # by anything else is a delivery whose repository nothing here can read.
@@ -185,3 +209,13 @@ def test_a_signed_push_whose_repository_is_no_object_is_unreadable() -> None:
             a_repository_named_bare, as_github_signs(a_repository_named_bare, SOME_SECRET)
         ))) \
         .then(an_error_was_raised(PushUnreadable))
+
+
+def _it_left_out(held: str) -> Assertion[Exception | None]:
+    def assertion(error: Exception | None) -> bool:
+        if held in str(error):
+            raise AssertionError(f"Expected the failure to leave out [{held}], got [{error}].")
+
+        return True
+
+    return assertion

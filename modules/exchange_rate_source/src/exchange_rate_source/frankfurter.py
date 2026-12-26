@@ -23,7 +23,7 @@ from decimal import Decimal
 from typing import Any, Final
 
 import httpx2
-from core import AdapterSettings
+from core import AdapterSettings, said_with_its_type
 from incident_cost import PublishedRates
 
 from exchange_rate_source.port import ExchangeRateSourceUnavailable
@@ -104,7 +104,7 @@ def rates_published_for(base: str,
     except _A_SHAPE_THIS_CANNOT_READ as error:
         raise ExchangeRateSourceUnavailable(
             f"the exchange rate provider answered in a shape this cannot "
-            f"read: {error!r}"
+            f"read: {said_with_its_type(error)}"
         ) from error
 
 

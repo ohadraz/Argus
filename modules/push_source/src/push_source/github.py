@@ -18,7 +18,7 @@ from collections.abc import Mapping
 from typing import Any, Final
 from urllib.parse import parse_qs
 
-from core import AdapterSettings
+from core import AdapterSettings, said_with_its_type
 
 from push_source.failures import PushUnreadable, PushUnverified
 from push_source.port import Pushed
@@ -94,7 +94,7 @@ class GitHubPushes:
                 _the_payload_in(body, _the_header(headers, CONTENT_TYPE_HEADER))
             ))
         except (ValueError, LookupError, AttributeError) as unreadable:
-            raise PushUnreadable(repr(unreadable)) from unreadable
+            raise PushUnreadable(said_with_its_type(unreadable)) from unreadable
 
 
 def _the_payload_in(body: bytes, content_type: str | None) -> str | bytes:
