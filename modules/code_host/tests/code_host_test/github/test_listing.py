@@ -33,7 +33,9 @@ from argus_testkit.scenario import Scenario, attempting
 from code_host import RepositoryUnreadable
 from code_host.github.headers import ACCEPT_HEADER, GITHUB_MEDIA_TYPE
 from code_host.github.listing import (
+    BASE64_ENCODING,
     CONTENT_FIELD,
+    ENCODING_FIELD,
     ENTRY_TYPE_FIELD,
     FILE_ENTRY_TYPE,
     PATH_FIELD,
@@ -55,6 +57,10 @@ DONT_CARE_PATH = "src/io_shop/spend_summary.py"
 # What GitHub calls a directory's entry in a tree. The module reads only files'
 # entries, so it names no constant for this one.
 A_DIRECTORY_ENTRY_TYPE = "tree"
+
+# What GitHub says a file's content is written in where it sends none. The module
+# knows only the encoding it can read, so it names no constant for this one.
+NO_ENCODING = "none"
 
 
 @pytest.mark.unit
@@ -346,6 +352,54 @@ def test_a_file_that_is_not_there_is_said_to_be_missing_rather_than_empty() -> N
 
 
 @pytest.mark.unit
+def test_a_file_too_large_for_github_to_send_is_not_read_as_an_empty_one() -> None:
+    # GitHub does not refuse it: it answers 200 with an empty content, and only
+    # the encoding says that this is not what the file holds.
+    repository = a_repository_whose_file_says("dont care source")
+    repository.get.return_value = httpx2.Response(
+        status_code=200,
+        json={CONTENT_FIELD: "", ENCODING_FIELD: NO_ENCODING},
+        request=httpx2.Request("GET", "http://github.invalid/")
+    )
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: read_repository_file(
+                    DONT_CARE_PATH, DONT_CARE_REF, some_settings(), repository.get,
+                    repository=DONT_CARE_REPOSITORY
+                )
+            )
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(RepositoryUnreadable),
+                _it_said(f"could not read [{DONT_CARE_PATH}] at [{DONT_CARE_REF}]: "
+                         f"GitHub sent none of its content, as it does for a file over 1 MB "
+                         f"(encoding [{NO_ENCODING}])")
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_file_that_is_empty_is_read_as_one() -> None:
+    # A package's `__init__.py`, most often.
+    an_empty_file = ""
+    repository = a_repository_whose_file_says(an_empty_file)
+
+    Scenario() \
+        .when(
+            lambda: read_repository_file(
+                DONT_CARE_PATH, DONT_CARE_REF, some_settings(), repository.get,
+                repository=DONT_CARE_REPOSITORY
+            )
+        ) \
+        .then(
+            _the_file_read_says(an_empty_file)
+        )
+
+
+@pytest.mark.unit
 def test_a_directory_read_as_a_file_is_said_to_be_one() -> None:
     # GitHub does not refuse it: it answers 200 with a list of what the
     # directory holds. What is said of it reaches the model that asked, which
@@ -385,7 +439,8 @@ def test_a_file_that_is_not_text_is_refused_rather_than_mangled() -> None:
     repository = a_repository_whose_file_says("dont care source")
     repository.get.return_value = httpx2.Response(
         status_code=200,
-        json={CONTENT_FIELD: base64.b64encode(b"\x89PNG\r\n\x1a\n").decode()},
+        json={CONTENT_FIELD: base64.b64encode(b"\x89PNG\r\n\x1a\n").decode(),
+              ENCODING_FIELD: BASE64_ENCODING},
         request=httpx2.Request("GET", "http://github.invalid/")
     )
 
@@ -599,7 +654,8 @@ def a_repository_whose_file_says(source: str) -> _Repository:
     repository = _Repository()
     repository.get.return_value = httpx2.Response(
         status_code=200,
-        json={CONTENT_FIELD: base64.b64encode(source.encode()).decode()},
+        json={CONTENT_FIELD: base64.b64encode(source.encode()).decode(),
+              ENCODING_FIELD: BASE64_ENCODING},
         request=httpx2.Request("GET", "http://github.invalid/")
     )
 

@@ -42,6 +42,10 @@ PATH_FIELD: Final = "path"
 ENTRY_TYPE_FIELD: Final = "type"
 FILE_ENTRY_TYPE: Final = "blob"
 CONTENT_FIELD: Final = "content"
+# How that content is written. Of a file over 1 MB there is none: GitHub answers
+# with an empty one, in an encoding that is no encoding.
+ENCODING_FIELD: Final = "encoding"
+BASE64_ENCODING: Final = "base64"
 REF_FIELD: Final = "ref"
 
 # How a tree is asked for whole rather than one directory deep. Without it the
@@ -128,6 +132,10 @@ def read_repository_file(path: str,
     what it holds rather than refusing it, and whoever asked can only do better
     next time for knowing which it was.
 
+    Raises for a file GitHub answers without its content, as it does for one over
+    1 MB. The answer is a success with an empty content, which is what a file that
+    says nothing looks like too, so it is told by the encoding.
+
     Raises for a file that is not text, too. A repository holds images and
     archives beside its source, and decoding one as UTF-8 yields replacement
     characters that reach a model looking like code.
@@ -143,7 +151,7 @@ def read_repository_file(path: str,
         )
         response.raise_for_status()
         answered: dict[str, Any] | list[Any] = response.json()
-        held = None if isinstance(answered, list) else base64.b64decode(answered[CONTENT_FIELD])
+        held = None if isinstance(answered, list) else _the_bytes_in(answered)
     except Exception as error:
         raise unread(
             f"could not read [{path}] at [{ref}]: {what_went_wrong(error)}",
@@ -156,6 +164,20 @@ def read_repository_file(path: str,
         )
 
     return _as_text(held, path)
+
+
+def _the_bytes_in(answered: dict[str, Any]) -> bytes:
+    """What the file holds, or the failure that the answer came without it."""
+    content = answered[CONTENT_FIELD]
+    encoding = text_in(answered, ENCODING_FIELD)
+
+    if encoding != BASE64_ENCODING:
+        raise RepositoryUnreadable(
+            f"GitHub sent none of its content, as it does for a file over 1 MB "
+            f"(encoding [{encoding}])"
+        )
+
+    return base64.b64decode(content)
 
 
 def _as_text(held: bytes, path: str) -> str:

@@ -32,7 +32,7 @@ from code_host import (
 from code_host.github import GitHub, GitHubReads
 from code_host.github.branching import REF_FIELD, SHA_FIELD, TREE_FIELD
 from code_host.github.comparing import AHEAD, BETWEEN, FILES_FIELD, RELATION_FIELD
-from code_host.github.listing import CONTENT_FIELD
+from code_host.github.listing import BASE64_ENCODING, CONTENT_FIELD, ENCODING_FIELD
 from code_host.github.listing import REF_FIELD as THE_REF_PARAMETER
 from code_host.github.pull_requests import (
     BASE_FIELD,
@@ -121,7 +121,8 @@ def test_the_read_tier_s_adapter_reads_under_the_read_token() -> None:
 
 @pytest.mark.unit
 def test_a_file_is_read_at_the_path_and_ref_asked_for() -> None:
-    get = a_github_answering({CONTENT_FIELD: base64.b64encode(SOME_SOURCE.encode()).decode()})
+    get = a_github_answering({CONTENT_FIELD: base64.b64encode(SOME_SOURCE.encode()).decode(),
+                              ENCODING_FIELD: BASE64_ENCODING})
 
     Scenario() \
         .when(lambda: GitHubReads(some_settings(), get).file_at(SOME_PATH, SOME_REF,
