@@ -7,11 +7,15 @@ from anomaly import (
     find_back_to_normal,
     find_recovery,
     has_a_reading_since,
+    has_recovered_in_part_since,
     has_recovered_since,
+    has_too_little_calm_before,
     minutes_a_recovery_must_hold,
+    persists_above_its_calm,
+    rises_above_its_calm,
 )
 from argus_testkit import Assertion, Scenario, the_answer_was
-from core import parse_iso, to_iso_minute
+from core import parse_iso, to_iso, to_iso_minute
 from evidence_contract import MetricBucket, RuleLine
 
 from anomaly_test.framework.anomaly import (
@@ -71,7 +75,7 @@ def test_a_signal_whose_worst_minute_lands_on_its_own_bar_is_not_an_incident() -
     Scenario() \
         .given(a_window) \
         .when(lambda: has_recovered_since(
-                a_window, the_first_minute_since_the_revert, DEFAULT_THRESHOLDS
+                a_window, the_first_minute_since_the_revert, DEFAULT_THRESHOLDS, onset=None
         )) \
         .then(the_answer_was(expected=True))
 
@@ -103,7 +107,7 @@ def test_a_signal_that_never_departed_does_not_hold_recovery_open() -> None:
     Scenario() \
         .given(a_window) \
         .when(lambda: has_recovered_since(
-            a_window, the_minute_the_median_came_back, DEFAULT_THRESHOLDS
+            a_window, the_minute_the_median_came_back, DEFAULT_THRESHOLDS, onset=None
         )) \
         .then(the_answer_was(expected=True))
 
@@ -149,7 +153,7 @@ def test_one_noisy_minute_does_not_hold_recovery_open_for_the_whole_window() -> 
     Scenario() \
         .given(a_window) \
         .when(lambda: has_recovered_since(
-            a_window, the_minute_the_latency_came_back, DEFAULT_THRESHOLDS
+            a_window, the_minute_the_latency_came_back, DEFAULT_THRESHOLDS, onset=None
         )) \
         .then(the_answer_was(expected=True))
 
@@ -198,7 +202,7 @@ def test_a_spike_above_the_incidents_plateau_does_not_confirm_recovery() -> None
     Scenario() \
         .given(a_window) \
         .when(lambda: has_recovered_since(
-            a_window, the_first_minute_since_the_action, DEFAULT_THRESHOLDS
+            a_window, the_first_minute_since_the_action, DEFAULT_THRESHOLDS, onset=None
         )) \
         .then(the_answer_was(expected=False))
 
@@ -241,7 +245,7 @@ def test_a_verdict_does_not_turn_on_how_long_the_poll_waited() -> None:
         window = a_window_of([CALM_ERROR_RATE] * len(p95s), p95_ms_values=p95s)
 
         return has_recovered_since(
-            window, window[the_action_lands_at].bucket_id, DEFAULT_THRESHOLDS
+            window, window[the_action_lands_at].bucket_id, DEFAULT_THRESHOLDS, onset=None
         )
 
     Scenario() \
@@ -285,7 +289,8 @@ def test_a_series_that_only_broke_after_the_action_is_judged_against_itself() ->
 
     Scenario() \
         .given(a_window) \
-        .when(lambda: has_recovered_since(a_window, the_action, DEFAULT_THRESHOLDS)) \
+        .when(lambda: has_recovered_since(a_window, the_action, DEFAULT_THRESHOLDS,
+                                          onset=None)) \
         .then(the_answer_was(expected=False))
 
 
@@ -329,7 +334,9 @@ def test_a_window_that_returned_to_baseline_has_recovered() -> None:
             a_window
         ) \
         .when(
-            lambda: has_recovered_since(a_window, the_minute_after_the_action, DEFAULT_THRESHOLDS)
+            lambda: has_recovered_since(
+                a_window, the_minute_after_the_action, DEFAULT_THRESHOLDS, onset=None
+            )
         ) \
         .then(
             the_answer_was(expected=True)
@@ -351,7 +358,9 @@ def test_a_window_still_departing_has_not_recovered() -> None:
             a_window
         ) \
         .when(
-            lambda: has_recovered_since(a_window, the_minute_after_the_action, DEFAULT_THRESHOLDS)
+            lambda: has_recovered_since(
+                a_window, the_minute_after_the_action, DEFAULT_THRESHOLDS, onset=None
+            )
         ) \
         .then(
             the_answer_was(expected=False)
@@ -377,7 +386,7 @@ def test_recovery_is_not_claimed_before_a_minute_has_been_measured() -> None:
         ) \
         .when(
             lambda: has_recovered_since(
-                a_window, a_minute_after_the_window_ends, DEFAULT_THRESHOLDS
+                a_window, a_minute_after_the_window_ends, DEFAULT_THRESHOLDS, onset=None
             )
         ) \
         .then(
@@ -407,7 +416,7 @@ def test_one_noisy_minute_after_a_recovery_does_not_take_it_back() -> None:
         .given(a_window) \
         .when(
             lambda: has_recovered_since(
-                a_window, the_first_minute_after_the_action, DEFAULT_THRESHOLDS
+                a_window, the_first_minute_after_the_action, DEFAULT_THRESHOLDS, onset=None
             )
         ) \
         .then(the_answer_was(expected=True))
@@ -434,7 +443,7 @@ def test_a_service_clear_one_minute_in_three_has_recovered_from_none_of_them() -
         .given(a_window) \
         .when(lambda: {
             bucket.bucket_id: has_recovered_since(
-                a_window, bucket.bucket_id, DEFAULT_THRESHOLDS
+                a_window, bucket.bucket_id, DEFAULT_THRESHOLDS, onset=None
             )
             for bucket in a_window[CALM_MINUTES:]
         }) \
@@ -463,7 +472,7 @@ def test_a_step_incident_is_recovered_from_on_one_clear_minute() -> None:
         .given(a_window) \
         .when(
             lambda: has_recovered_since(
-                a_window, the_one_minute_measured_since, DEFAULT_THRESHOLDS
+                a_window, the_one_minute_measured_since, DEFAULT_THRESHOLDS, onset=None
             )
         ) \
         .then(the_answer_was(expected=True))
@@ -492,7 +501,7 @@ def test_a_cycle_of_four_clear_minutes_is_not_recovered_from_in_four() -> None:
         .given(a_window) \
         .when(
             lambda: has_recovered_since(
-                a_window, the_start_of_the_last_lull, DEFAULT_THRESHOLDS
+                a_window, the_start_of_the_last_lull, DEFAULT_THRESHOLDS, onset=None
             )
         ) \
         .then(the_answer_was(expected=False))
@@ -527,7 +536,9 @@ def test_a_single_noisy_minute_after_the_action_is_not_a_relapse() -> None:
             a_window
         ) \
         .when(
-            lambda: has_recovered_since(a_window, the_minute_after_the_action, DEFAULT_THRESHOLDS)
+            lambda: has_recovered_since(
+                a_window, the_minute_after_the_action, DEFAULT_THRESHOLDS, onset=None
+            )
         ) \
         .then(
             the_answer_was(expected=True)
@@ -554,7 +565,9 @@ def test_a_departure_that_holds_after_the_action_is_still_a_relapse() -> None:
             a_window
         ) \
         .when(
-            lambda: has_recovered_since(a_window, the_minute_after_the_action, DEFAULT_THRESHOLDS)
+            lambda: has_recovered_since(
+                a_window, the_minute_after_the_action, DEFAULT_THRESHOLDS, onset=None
+            )
         ) \
         .then(
             the_answer_was(expected=False)
@@ -591,7 +604,9 @@ def test_a_noisy_minute_landing_last_is_not_a_relapse_either() -> None:
             a_window
         ) \
         .when(
-            lambda: has_recovered_since(a_window, the_minute_after_the_action, DEFAULT_THRESHOLDS)
+            lambda: has_recovered_since(
+                a_window, the_minute_after_the_action, DEFAULT_THRESHOLDS, onset=None
+            )
         ) \
         .then(
             the_answer_was(expected=True)
@@ -622,7 +637,9 @@ def test_a_minute_that_has_fallen_back_from_the_incident_is_recovery() -> None:
             a_window
         ) \
         .when(
-            lambda: has_recovered_since(a_window, the_minute_after_the_action, DEFAULT_THRESHOLDS)
+            lambda: has_recovered_since(
+                a_window, the_minute_after_the_action, DEFAULT_THRESHOLDS, onset=None
+            )
         ) \
         .then(
             the_answer_was(expected=True)
@@ -651,7 +668,9 @@ def test_a_minute_still_near_the_incidents_own_level_is_not_recovery() -> None:
             a_window
         ) \
         .when(
-            lambda: has_recovered_since(a_window, the_minute_after_the_action, DEFAULT_THRESHOLDS)
+            lambda: has_recovered_since(
+                a_window, the_minute_after_the_action, DEFAULT_THRESHOLDS, onset=None
+            )
         ) \
         .then(
             the_answer_was(expected=False)
@@ -761,7 +780,8 @@ def test_a_service_is_back_to_normal_inside_its_usual_range_not_merely_off_the_i
     Scenario() \
         .given(a_window) \
         .when(lambda: find_back_to_normal(a_window, DEFAULT_THRESHOLDS,
-                                          since=the_minute_half_fixed.bucket_id)) \
+                                          since=the_minute_half_fixed.bucket_id,
+                                          onset=None)) \
         .then(_back_to_normal_at(the_first_minute_back.bucket_id))
 
 
@@ -789,7 +809,8 @@ def test_a_series_that_never_departed_with_the_incident_does_not_hold_it_open() 
     Scenario() \
         .given(a_window) \
         .when(lambda: find_back_to_normal(a_window, DEFAULT_THRESHOLDS,
-                                          since=the_minute_half_fixed.bucket_id)) \
+                                          since=the_minute_half_fixed.bucket_id,
+                                          onset=None)) \
         .then(_back_to_normal_at(the_first_minute_back.bucket_id))
 
 
@@ -810,7 +831,8 @@ def test_a_window_ending_short_of_normal_has_no_minute_back_to_normal() -> None:
     Scenario() \
         .given(a_window) \
         .when(lambda: find_back_to_normal(a_window, DEFAULT_THRESHOLDS,
-                                          since=the_minute_half_fixed.bucket_id)) \
+                                          since=the_minute_half_fixed.bucket_id,
+                                          onset=None)) \
         .then(_back_to_normal_at(None))
 
 
@@ -840,7 +862,8 @@ def test_a_minute_on_the_side_of_its_rules_line_that_fires_is_not_back_to_normal
     Scenario() \
         .given(a_window) \
         .when(lambda: find_back_to_normal(a_window, DEFAULT_THRESHOLDS,
-                                          since=the_minute_half_fixed.bucket_id)) \
+                                          since=the_minute_half_fixed.bucket_id,
+                                          onset=None)) \
         .then(_back_to_normal_at(the_first_minute_over_the_line.bucket_id))
 
 
@@ -871,7 +894,8 @@ def test_a_minute_exactly_on_its_rules_line_is_back_only_where_the_rule_does_not
     Scenario() \
         .given(a_window) \
         .when(lambda: find_back_to_normal(a_window, DEFAULT_THRESHOLDS,
-                                          since=the_minute_half_fixed.bucket_id)) \
+                                          since=the_minute_half_fixed.bucket_id,
+                                          onset=None)) \
         .then(_back_to_normal_at(a_window[first_minute_back].bucket_id))
 
 
@@ -955,7 +979,8 @@ def test_a_service_that_flaps_has_recovered_from_none_of_its_clear_minutes() -> 
 
     Scenario() \
         .given(a_window) \
-        .when(lambda: has_recovered_since(a_window, the_action, DEFAULT_THRESHOLDS)) \
+        .when(lambda: has_recovered_since(a_window, the_action, DEFAULT_THRESHOLDS,
+                                          onset=None)) \
         .then(the_answer_was(expected=False))
 
 
@@ -986,7 +1011,7 @@ def test_two_unlucky_minutes_do_not_hold_a_well_service_open() -> None:
     Scenario() \
         .given(a_quiet_window) \
         .when(lambda: has_recovered_since(
-            a_quiet_window, the_action, DEFAULT_THRESHOLDS
+            a_quiet_window, the_action, DEFAULT_THRESHOLDS, onset=None
         )) \
         .then(the_answer_was(expected=True))
 
@@ -1019,7 +1044,7 @@ def test_stray_minutes_before_an_incident_do_not_set_how_long_its_recovery_must_
     Scenario() \
         .given(a_window) \
         .when(lambda: has_recovered_since(
-            a_window, the_first_minute_after_the_action, DEFAULT_THRESHOLDS
+            a_window, the_first_minute_after_the_action, DEFAULT_THRESHOLDS, onset=None
         )) \
         .then(the_answer_was(expected=True))
 
@@ -1064,7 +1089,8 @@ def test_how_long_a_recovery_must_hold_is_read_off_the_services_own_rhythm() -> 
                     [CALM_ERROR_RATE] * len(p95_ms_values),
                     p95_ms_values=p95_ms_values
                 ),
-                DEFAULT_THRESHOLDS
+                DEFAULT_THRESHOLDS,
+                onset=None
             )
             for shape, p95_ms_values in the_shapes.items()
         }) \
@@ -1327,11 +1353,12 @@ def test_nothing_read_and_nothing_recovered_are_told_apart() -> None:
         .when(
             lambda: {
                 "recovered while watched": has_recovered_since(
-                    a_window_still_failing, the_action, DEFAULT_THRESHOLDS
+                    a_window_still_failing, the_action, DEFAULT_THRESHOLDS, onset=None
                 ),
                 "read while watched": has_a_reading_since(a_window_still_failing, the_action),
                 "recovered while unwatched": has_recovered_since(
-                    a_window_nobody_watched, the_same_action_unwatched, DEFAULT_THRESHOLDS
+                    a_window_nobody_watched, the_same_action_unwatched, DEFAULT_THRESHOLDS,
+                    onset=None
                 ),
                 "read while unwatched": has_a_reading_since(
                     a_window_nobody_watched, the_same_action_unwatched
@@ -1401,6 +1428,236 @@ def test_recovery_waits_for_the_rules_series_to_come_back() -> None:
         .given(a_window) \
         .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS, since=None)) \
         .then(_the_recovery_is(first_confident_minute_after_it.bucket_id))
+
+
+# As few minutes from before an incident as its calm can be read from, and an
+# incident that is most of a window opening with them: its quietest half is then
+# minutes of the incident, and only the calm before it says anything is wrong.
+_JUST_ENOUGH_CALM = 20
+_LONGER_THAN_ITS_CALM = 40
+_AN_INCIDENTS_RATE = CALM_ERROR_RATE * 30
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("rate_since_the_action", "came_back"), [
+    pytest.param(_AN_INCIDENTS_RATE, False, id="an action that did nothing"),
+    pytest.param(CALM_ERROR_RATE, True, id="an action that ended it")
+])
+def test_a_recovery_is_measured_from_the_calm_before_the_incident(
+    rate_since_the_action: float, *, came_back: bool
+) -> None:
+    # An incident that has held for most of its window is most of the window's
+    # quietest half, and the bar drawn from that sits above the incident: no
+    # minute departs, and every minute reads as recovered whatever was done.
+    a_window = a_window_of(
+        [CALM_ERROR_RATE] * _JUST_ENOUGH_CALM
+        + [_AN_INCIDENTS_RATE] * _LONGER_THAN_ITS_CALM
+        + [rate_since_the_action] * 3
+    )
+    the_onset = a_window[_JUST_ENOUGH_CALM].bucket_id
+    the_action = a_window[_JUST_ENOUGH_CALM + _LONGER_THAN_ITS_CALM].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: has_recovered_since(a_window, the_action, DEFAULT_THRESHOLDS,
+                                          onset=the_onset)) \
+        .then(the_answer_was(expected=came_back))
+
+
+@pytest.mark.unit
+def test_a_long_incidents_end_is_dated_from_the_calm_before_it() -> None:
+    # The date is read by the same bar as the verdict: against the window's own
+    # quietest half nothing ever departed, so nothing had an end to date.
+    a_window = a_window_of(
+        [CALM_ERROR_RATE] * _JUST_ENOUGH_CALM
+        + [_AN_INCIDENTS_RATE] * _LONGER_THAN_ITS_CALM
+        + [CALM_ERROR_RATE] * 3
+    )
+    the_onset = a_window[_JUST_ENOUGH_CALM].bucket_id
+    first_calm_minute_after_it = a_window[_JUST_ENOUGH_CALM + _LONGER_THAN_ITS_CALM]
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS, since=the_onset)) \
+        .then(_the_recovery_is(first_calm_minute_after_it.bucket_id))
+
+
+@pytest.mark.unit
+def test_the_range_a_service_keeps_is_read_from_before_the_incident_not_from_where_it_looks(
+) -> None:
+    # Two minutes that are not one: where to start looking is the minute the
+    # service left the incident, and the calm ends where the incident began. Cut
+    # at the first instead, the range would be read from the incident itself and
+    # a service half way down would be back inside it.
+    half_way_down = _AN_INCIDENTS_RATE / 2
+    a_window = a_window_of(
+        [CALM_ERROR_RATE] * _JUST_ENOUGH_CALM
+        + [_AN_INCIDENTS_RATE] * _LONGER_THAN_ITS_CALM
+        + [half_way_down] * 2
+        + [CALM_ERROR_RATE] * 3
+    )
+    the_onset = a_window[_JUST_ENOUGH_CALM].bucket_id
+    the_minute_it_left_the_incident = a_window[_JUST_ENOUGH_CALM + _LONGER_THAN_ITS_CALM]
+    the_first_minute_back = a_window[_JUST_ENOUGH_CALM + _LONGER_THAN_ITS_CALM + 2]
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: find_back_to_normal(a_window, DEFAULT_THRESHOLDS,
+                                          since=the_minute_it_left_the_incident.bucket_id,
+                                          onset=the_onset)) \
+        .then(_back_to_normal_at(the_first_minute_back.bucket_id))
+
+
+@pytest.mark.unit
+def test_a_long_flaps_rhythm_is_read_against_the_calm_before_it() -> None:
+    # Four minutes broken and one clear, for most of the window. Against the
+    # window's own quietest half none of them departs, so no pause recurs and one
+    # clear minute is taken for a recovery - inside a pause it keeps taking.
+    four_broken_and_one_clear = [_AN_INCIDENTS_RATE] * 4 + [CALM_ERROR_RATE]
+    a_window = a_window_of(
+        [CALM_ERROR_RATE] * _JUST_ENOUGH_CALM + four_broken_and_one_clear * 12
+    )
+    the_onset = a_window[_JUST_ENOUGH_CALM].bucket_id
+    one_more_than_its_pause = 2
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: minutes_a_recovery_must_hold(a_window, DEFAULT_THRESHOLDS,
+                                                   onset=the_onset)) \
+        .then(the_answer_was(expected=one_more_than_its_pause))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("calm_minutes", "seen"), [
+    pytest.param(_JUST_ENOUGH_CALM, True, id="as many as a calm needs"),
+    pytest.param(_JUST_ENOUGH_CALM - 1, False, id="one fewer")
+])
+def test_fewer_minutes_than_a_calm_needs_leave_the_whole_window_to_judge_by(
+    calm_minutes: int, *, seen: bool
+) -> None:
+    # The quietest half of a handful of minutes has not seen how far the service
+    # moves when nothing is wrong, so a bar drawn from it sits inside that
+    # movement. The window's own half is what is left - and it is blind to an
+    # incident this long, which is what tells the two readings apart here.
+    a_window = a_window_of(
+        [CALM_ERROR_RATE] * calm_minutes + [_AN_INCIDENTS_RATE] * _LONGER_THAN_ITS_CALM
+    )
+    the_onset = a_window[calm_minutes].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: persists_above_its_calm(a_window, DEFAULT_THRESHOLDS, onset=the_onset)) \
+        .then(the_answer_was(expected=seen))
+
+
+@pytest.mark.unit
+def test_an_incident_nobody_dated_is_judged_by_the_whole_window() -> None:
+    a_window = a_window_of(
+        [CALM_ERROR_RATE] * _JUST_ENOUGH_CALM + [_AN_INCIDENTS_RATE] * _LONGER_THAN_ITS_CALM
+    )
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: persists_above_its_calm(a_window, DEFAULT_THRESHOLDS, onset=None)) \
+        .then(the_answer_was(expected=False))
+
+
+@pytest.mark.unit
+def test_a_series_missing_from_part_of_the_calm_is_still_cut_at_the_onset() -> None:
+    # The rule's series alone moved, and it was first read thirty-five minutes in.
+    # Its missing readings dropped before the cut, the calm would run as many
+    # minutes past the onset - into the incident, whose own level would then be
+    # its calm.
+    some_quiet_value = 1.0
+    some_minutes_unread = 35
+    some_shares: list[float | None] = (
+        [None] * some_minutes_unread
+        + [some_quiet_value] * _JUST_ENOUGH_CALM
+        + [some_quiet_value * 30] * _LONGER_THAN_ITS_CALM
+    )
+    a_window = a_window_of([CALM_ERROR_RATE] * len(some_shares), rule_readings=some_shares)
+    the_onset = a_window[some_minutes_unread + _JUST_ENOUGH_CALM].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: persists_above_its_calm(a_window, DEFAULT_THRESHOLDS, onset=the_onset)) \
+        .then(the_answer_was(expected=True))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("rate_during", "rises"), [
+    pytest.param(_AN_INCIDENTS_RATE, True, id="above where the service stood"),
+    pytest.param(CALM_ERROR_RATE, False, id="no higher than it")
+])
+def test_whether_anything_rose_above_the_calm_is_told_from_whether_it_came_back(
+    rate_during: float, *, rises: bool
+) -> None:
+    # Where nothing did, every minute reads as recovered, so this is the question
+    # that has to be asked before that answer is worth anything. One minute is
+    # enough: whether it persisted is another question.
+    a_window = a_window_of([CALM_ERROR_RATE] * _JUST_ENOUGH_CALM + [rate_during])
+    the_onset = a_window[_JUST_ENOUGH_CALM].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: rises_above_its_calm(a_window, DEFAULT_THRESHOLDS, onset=the_onset)) \
+        .then(the_answer_was(expected=rises))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("calm_minutes", "the_incidents", "too_little"), [
+    pytest.param(_JUST_ENOUGH_CALM - 1, _JUST_ENOUGH_CALM, True,
+                 id="the incident is most of what is left"),
+    pytest.param(_JUST_ENOUGH_CALM - 1, _JUST_ENOUGH_CALM - 2, False,
+                 id="a short incident leaves the window's own calm"),
+    pytest.param(_JUST_ENOUGH_CALM, _LONGER_THAN_ITS_CALM, False,
+                 id="enough calm before however long the incident")
+])
+def test_a_window_has_lost_the_calm_where_little_is_left_and_the_incident_is_half_of_it(
+    calm_minutes: int, the_incidents: int, *, too_little: bool
+) -> None:
+    a_window = a_window_of(
+        [CALM_ERROR_RATE] * calm_minutes + [_AN_INCIDENTS_RATE] * (the_incidents + 1)
+    )
+    # An onset an alert stated is dated to its second, and the minute holding it
+    # is the incident's.
+    the_onset = to_iso(parse_iso(a_window[calm_minutes].bucket_id) + timedelta(seconds=30))
+    the_action = a_window[calm_minutes + the_incidents].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: has_too_little_calm_before(a_window, the_onset, the_action)) \
+        .then(the_answer_was(expected=too_little))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("calm_again_for", "rate_since_the_action", "in_part"), [
+    pytest.param(0, CALM_ERROR_RATE, True, id="up as the action came, and gone since"),
+    pytest.param(0, _AN_INCIDENTS_RATE, False, id="up as the action came, and up since"),
+    pytest.param(5, CALM_ERROR_RATE, False, id="gone some minutes before the action")
+])
+def test_part_of_an_incident_came_back_only_where_it_was_up_until_the_action(
+    calm_again_for: int, rate_since_the_action: float, *, in_part: bool
+) -> None:
+    # The tail settled higher for most of the window, so the window's own
+    # quietest half takes that for ordinary and sees the error rate alone.
+    some_minutes_failing = 5
+    error_rates = (
+        [CALM_ERROR_RATE] * (_JUST_ENOUGH_CALM + _LONGER_THAN_ITS_CALM)
+        + [_AN_INCIDENTS_RATE] * some_minutes_failing
+        + [CALM_ERROR_RATE] * calm_again_for
+    )
+    a_window = a_window_of(
+        error_rates + [rate_since_the_action] * 3,
+        p99_ms_values=[CALM_P99_MS] * _JUST_ENOUGH_CALM
+        + [CALM_P99_MS * 2] * (len(error_rates) + 3 - _JUST_ENOUGH_CALM)
+    )
+    the_action = a_window[len(error_rates)].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: has_recovered_in_part_since(a_window, the_action, DEFAULT_THRESHOLDS)) \
+        .then(the_answer_was(expected=in_part))
 
 
 def _no_minute_read_as_a_recovery() -> Assertion[dict[str, bool]]:

@@ -27,6 +27,7 @@ from core.replay import CallType, Replay, ReplayEntry
 from core.still_wanted import StillWanted
 from evidence_contract import AlertRuleStanding, MetricBucket
 from incident_events import IncidentEvent, Narrator, Publisher, RecoveryChecked
+from investigation_contract import EstablishedOnset
 from mitigation import (
     Action,
     ChangeMade,
@@ -92,6 +93,7 @@ from mitigation_contract import (
 )
 
 from mitigation_test.framework.assertions import the_verdict_is
+from mitigation_test.framework.attempts import a_measured_onset
 from mitigation_test.framework.builders import (
     ACTION_TIME,
     DONT_CARE_FLAG,
@@ -295,7 +297,7 @@ class _Incident(TypedDict, total=False):
     incident_id: str
     still_wanted: StillWanted
     onset: datetime | None
-    incident_began: str | None
+    incident_began: EstablishedOnset | None
     rule: str | None
 
 
@@ -2757,7 +2759,7 @@ def test_the_watch_is_handed_what_the_action_was_taken_with() -> None:
     some_settings = _some_mitigation_settings()
     some_thresholds = _some_thresholds()
     some_action = an_action_setting(DONT_CARE_FLAG, enabled=False)
-    some_minute_it_began = to_iso_minute(THE_ONSET)
+    some_minute_it_began = a_measured_onset(THE_ONSET)
     some_question = wanted_all_along()
 
     Scenario() \

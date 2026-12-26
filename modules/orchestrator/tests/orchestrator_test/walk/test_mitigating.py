@@ -24,6 +24,7 @@ import pytest
 from argus_testkit import Assertion, Kept, Scenario, all_of, calling
 from core.models import IncidentStatus
 from core.replay import Recorder, ReplayEntry
+from investigation_contract import EstablishedOnset
 from mitigation import AttemptAnswer, AttemptFor, Course, HandedOver, Reached
 from mitigation.autonomy import Admitted, admit
 from mitigation_contract import (
@@ -52,7 +53,6 @@ from orchestrator_test.framework.builders import (
     a_mitigating_incident_dated_from,
     an_action_with_an_undo_descriptor,
     an_incident_in,
-    the_minute_stated,
 )
 
 # A service other than the one that alerted, which nothing in the register
@@ -87,12 +87,13 @@ def test_the_attempt_is_handed_the_incident_s_candidate_and_action(
 
 
 @pytest.mark.unit
-def test_the_attempt_is_handed_the_minute_the_incident_was_dated_from(
+def test_the_attempt_is_handed_the_minute_the_incident_was_dated_from_and_how_it_is_known(
     attempts: MagicMock,
     still_wanted: MagicMock
 ) -> None:
-    # What a resumed attempt asks the metrics to still reach back to, as the
-    # investigation stated it.
+    # What a resumed attempt asks the metrics to still reach back to, and what
+    # the watch reads the service's calm from before. How the minute is known
+    # goes with it, since only a measured one says a level moved.
     Scenario() \
         .given(
             calling(lambda: _the_attempt_answers(attempts, _a_verdict(Verdict.CONFIRMED))),
@@ -104,7 +105,7 @@ def test_the_attempt_is_handed_the_minute_the_incident_was_dated_from(
                                       recorder=_a_recorder_nobody_reads())) \
         .then(_the_attempt_was_for(
             _what_the_walk_knows_of(a_dated_incident,
-                                    incident_began=the_minute_stated(SOME_ONSET)),
+                                    incident_began=a_dated_incident.history.onset),
             attempts
         ))
 
@@ -467,7 +468,8 @@ def _with_unreachable(state: IncidentState, platform: Platform) -> IncidentState
     })})
 
 
-def _what_the_walk_knows_of(state: IncidentState, *, incident_began: str | None) -> AttemptFor:
+def _what_the_walk_knows_of(state: IncidentState, *,
+                            incident_began: EstablishedOnset | None) -> AttemptFor:
     """The attempt `state` describes, dated from `incident_began`."""
     if state.action is None or state.cursor.hypothesis is None:
         raise AssertionError(f"Expected an incident with an action for a candidate, got "

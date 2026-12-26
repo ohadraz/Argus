@@ -620,7 +620,7 @@ def _when_the_incident_began(attempt: AttemptFor) -> datetime | None:
     one the alert stated, else when the alert fired - `None` where nothing
     states one."""
     if attempt.incident_began is not None:
-        return parse_iso(attempt.incident_began)
+        return parse_iso(attempt.incident_began.minute)
 
     return attempt.alert.stated_onset if attempt.alert.stated_onset is not None \
         else attempt.alert.started_at

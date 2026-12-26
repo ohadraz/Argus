@@ -23,8 +23,12 @@ from anomaly.recovery import (
     find_back_to_normal,
     find_recovery,
     has_a_reading_since,
+    has_recovered_in_part_since,
     has_recovered_since,
+    has_too_little_calm_before,
     minutes_a_recovery_must_hold,
+    persists_above_its_calm,
+    rises_above_its_calm,
 )
 from anomaly.settings import AnomalySettings
 
@@ -38,9 +42,13 @@ __all__ = [
     "find_recovery",
     "has_a_departure_in_it",
     "has_a_reading_since",
+    "has_recovered_in_part_since",
     "has_recovered_since",
+    "has_too_little_calm_before",
     "is_within_its_own_noise",
     "minutes_a_recovery_must_hold",
+    "persists_above_its_calm",
+    "rises_above_its_calm",
     "signals_judged_in",
     "the_end_of_the_onset"
 ]

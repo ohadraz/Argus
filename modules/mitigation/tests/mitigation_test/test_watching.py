@@ -4,7 +4,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Protocol, TypedDict, Unpack, cast
+from typing import NamedTuple, Protocol, TypedDict, Unpack, cast
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
@@ -30,6 +30,7 @@ from incident_events import (
     RecoveryChecked,
     RetrievalUnanswered,
 )
+from investigation_contract import EstablishedOnset, HowTheMinuteIsKnown
 from mitigation import Verdict
 from mitigation.tools import Arrival, MitigationSettings, Sleeper, an_action_in_force_at_once
 from mitigation.watching import Settled, what_watching_the_service_settled
@@ -43,7 +44,10 @@ from mitigation_contract import (
 
 from mitigation_test.framework.builders import (
     ACTION_TIME,
+    CALM_MEMORY_BYTES,
     CALM_MINUTES,
+    CALM_P95_MS,
+    CALM_P99_MS,
     CALM_RATE,
     FAILING_MINUTES,
     FAILING_RATE,
@@ -157,7 +161,7 @@ class _WatchedWith(TypedDict):
     narrator: Narrator
     onset: datetime | None
     read_the_rule: Callable[[], AlertRuleStanding] | None
-    incident_began: str | None
+    incident_began: EstablishedOnset | None
 
 
 class _Instead(TypedDict, total=False):
@@ -172,7 +176,7 @@ class _Instead(TypedDict, total=False):
     narrator: Narrator
     onset: datetime | None
     read_the_rule: Callable[[], AlertRuleStanding] | None
-    incident_began: str | None
+    incident_began: EstablishedOnset | None
 
 
 def _watched_with(**instead: Unpack[_Instead]) -> _WatchedWith:
@@ -1052,7 +1056,7 @@ def test_a_recovery_is_recorded_after_the_minute_the_incident_began() -> None:
     # later. Where the incident began was decided by the investigation, and the
     # recovery is looked for after it.
     window = _a_window_that_flapped_before_the_incident()
-    the_incident_began = window[_THE_INCIDENTS_FIRST_MINUTE].bucket_id
+    the_incident_began = _dated_from(window[_THE_INCIDENTS_FIRST_MINUTE])
     the_minute_it_came_back = window[_THE_INCIDENTS_FIRST_MINUTE + 3].bucket_id
 
     Scenario() \
@@ -1079,7 +1083,7 @@ def test_a_recovery_the_rule_confirmed_is_recorded_after_the_minute_the_incident
     # The same where the rule that paged is what confirms the action: the minute
     # recorded is still read off the metrics, and still after the incident began.
     window = _a_window_that_flapped_before_the_incident()
-    the_incident_began = window[_THE_INCIDENTS_FIRST_MINUTE].bucket_id
+    the_incident_began = _dated_from(window[_THE_INCIDENTS_FIRST_MINUTE])
     the_minute_it_came_back = window[_THE_INCIDENTS_FIRST_MINUTE + 3].bucket_id
     # Any span long enough for a one-minute evaluation to follow the change.
     some_time_later = 3 * _A_MINUTE
@@ -1107,6 +1111,14 @@ def test_a_recovery_the_rule_confirmed_is_recorded_after_the_minute_the_incident
             _the_verdict_is(Verdict.CONFIRMED),
             _the_recovery_was_recorded_at(published, the_minute_it_came_back)
         ))
+
+
+def _dated_from(minute: MetricBucket,
+                how_known: HowTheMinuteIsKnown = HowTheMinuteIsKnown.MEASURED
+                ) -> EstablishedOnset:
+    """An incident dated from `minute`, by its metrics unless a case says how
+    else."""
+    return EstablishedOnset(minute=minute.bucket_id, how_known=how_known)
 
 
 def _the_first_calm_minute_after_the_failure(window: list[MetricBucket]) -> str:
@@ -2146,6 +2158,314 @@ def test_a_measured_onset_is_still_judged_on_the_levels_it_always_was() -> None:
             _the_reason_mentions("the service was no longer at the incident's level"),
             _the_reason_does_not_mention("baseline"),
             _the_reason_is("the service was no longer at the incident's level")
+        ))
+
+
+# How many minutes of metrics are kept, and so the most a window ever holds.
+_THE_LONGEST_WINDOW = 360
+# The minutes every window below ends on: the one the action fell inside, and
+# the two after it.
+_FROM_THE_ACTION_ON = 3
+
+
+class _Reads(NamedTuple):
+    """What the service reads in a minute of one of the windows below: where it
+    runs when nothing is wrong, unless a case says otherwise."""
+
+    error_rate: float = CALM_RATE
+    p95_ms: int = CALM_P95_MS
+    p99_ms: int = CALM_P99_MS
+    memory_used_bytes: int = CALM_MEMORY_BYTES
+
+
+_CALM = _Reads()
+_FAILING = _Reads(error_rate=FAILING_RATE)
+_SLOW = _Reads(p95_ms=CALM_P95_MS * 9 // 5, p99_ms=CALM_P99_MS * 9 // 5)
+_SLOW_AND_FAILING = _SLOW._replace(error_rate=FAILING_RATE / 2)
+_A_LITTLE_SLOW = _Reads(p95_ms=CALM_P95_MS * 3 // 2)
+_FAILING_AND_VERY_SLOW = _FAILING._replace(p95_ms=CALM_P95_MS * 4)
+_HEAVY = _Reads(memory_used_bytes=CALM_MEMORY_BYTES * 5 // 2)
+_FAILING_AND_HEAVY = _HEAVY._replace(error_rate=FAILING_RATE)
+
+# So many minutes reading so.
+type _Stretch = tuple[int, _Reads]
+
+
+class _ALongIncident(NamedTuple):
+    """A window an incident is judged in: `during` the incident up to its
+    action, `before` it, and `since` the action. Calm fills whatever is left of
+    `window` ahead of them, and what does not fit has left it."""
+
+    during: list[_Stretch]
+    since: _Reads
+    before: tuple[_Stretch, ...] = ()
+    window: int = _THE_LONGEST_WINDOW
+
+    def its_first_minute(self) -> int:
+        return self.window - _FROM_THE_ACTION_ON - sum(minutes for minutes, _ in self.during)
+
+    def the_action_was_at(self) -> datetime:
+        return WINDOW_START + timedelta(minutes=self.window - _FROM_THE_ACTION_ON, seconds=30)
+
+    def minutes(self) -> list[MetricBucket]:
+        _, as_the_action_came = self.during[-1]
+        each_minute = [
+            reads for minutes, reads in [
+                (self.window, _CALM), *self.before, *self.during,
+                (1, as_the_action_came), (_FROM_THE_ACTION_ON - 1, self.since)
+            ]
+            for _ in range(minutes)
+        ][-self.window:]
+
+        return [bucket.model_copy(update=reads._asdict()) for bucket, reads in
+                zip(a_window_of([CALM_RATE] * self.window), each_minute, strict=True)]
+
+
+def _an_older_episode(ended_ago: int) -> tuple[_Stretch, ...]:
+    """An hour of failing that ended `ended_ago` minutes before this incident."""
+    an_hour = 60
+
+    return (an_hour, _FAILING), (ended_ago, _CALM)
+
+
+def _settled(incident: _ALongIncident, **instead: Unpack[_Instead]) -> Settled:
+    """What the watch settles on `incident` at the look its deadline is owed, for
+    an incident its metrics dated unless a case says otherwise."""
+    window = incident.minutes()
+    acted_at = incident.the_action_was_at()
+    watched_with = _watched_with(acted_from=acted_at,
+                                 incident_began=_dated_from(window[incident.its_first_minute()]))
+    watched_with.update(instead)
+
+    return what_watching_the_service_settled(
+        _metrics_reading(window), an_action_in_force_at_once, **watched_with,
+        now=a_clock_that_runs_out_after_one_look(acted_at)
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("incident", [
+    pytest.param(_ALongIncident([(185, _FAILING)], since=_FAILING), id="failing for 185 minutes"),
+    pytest.param(_ALongIncident([(240, _FAILING)], since=_FAILING), id="failing for 240 minutes"),
+    pytest.param(_ALongIncident([(300, _FAILING)], since=_FAILING), id="failing for 300 minutes"),
+    pytest.param(_ALongIncident([(5, _SLOW_AND_FAILING), (180, _SLOW)], since=_SLOW),
+                 id="slow for 185 minutes, failing in the first five"),
+    pytest.param(_ALongIncident([(5, _SLOW_AND_FAILING), (235, _SLOW)], since=_SLOW),
+                 id="slow for 240 minutes, failing in the first five"),
+    pytest.param(_ALongIncident([(120, _FAILING)], since=_FAILING, before=_an_older_episode(50)),
+                 id="failing for 120 minutes, and for an hour before that"),
+    pytest.param(_ALongIncident([(200, _FAILING)], since=_FAILING, before=_an_older_episode(50)),
+                 id="failing for 200 minutes, and for an hour before that"),
+    pytest.param(_ALongIncident([(8, _FAILING)], since=_FAILING, window=26),
+                 id="failing for 8 minutes of a short window")
+])
+def test_an_action_that_did_nothing_is_refuted_however_long_the_incident(
+    incident: _ALongIncident
+) -> None:
+    # Once an incident has held for about half the window, the window's quietest
+    # half is minutes of the incident. Measured from that, nothing departed, every
+    # minute read as recovered, and an action that did nothing was confirmed.
+    Scenario() \
+        .given(incident) \
+        .when(lambda: _settled(incident)) \
+        .then(all_of(
+            _the_verdict_is(Verdict.REFUTED),
+            _the_reason_mentions("still at the incident's level")
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("incident", [
+    pytest.param(_ALongIncident([(330, _FAILING)], since=_CALM), id="failing for 330 minutes"),
+    pytest.param(_ALongIncident([(185, _SLOW)], since=_CALM), id="slow for 185 minutes"),
+    pytest.param(_ALongIncident([(240, _SLOW)], since=_CALM), id="slow for 240 minutes"),
+    pytest.param(_ALongIncident([(200, _A_LITTLE_SLOW)], since=_CALM),
+                 id="a little slow for 200 minutes"),
+    pytest.param(_ALongIncident([(270, _FAILING)], since=_CALM, before=_an_older_episode(50)),
+                 id="failing for 270 minutes, and for an hour before that"),
+    pytest.param(_ALongIncident([(8, _FAILING)], since=_CALM, window=26),
+                 id="failing for 8 minutes of a short window")
+])
+def test_an_action_that_worked_is_confirmed_however_long_the_incident(
+    incident: _ALongIncident
+) -> None:
+    # The same blindness from the other side: in a window the incident fills, the
+    # onset's own rule finds no departure at all, and an action that had ended the
+    # incident was refuted for a service that "never departed" and put back.
+    Scenario() \
+        .given(incident) \
+        .when(lambda: _settled(incident)) \
+        .then(_the_verdict_is(Verdict.CONFIRMED))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("incident", "because"), [
+    pytest.param(_ALongIncident([(345, _FAILING)], since=_FAILING),
+                 "too few minutes from before the incident", id="345 minutes, did nothing"),
+    pytest.param(_ALongIncident([(345, _FAILING)], since=_CALM),
+                 "too few minutes from before the incident", id="345 minutes, worked"),
+    pytest.param(_ALongIncident([(20, _FAILING)], since=_FAILING, window=30),
+                 "too few minutes from before the incident", id="a young service, did nothing"),
+    pytest.param(_ALongIncident([(20, _FAILING)], since=_CALM, window=30),
+                 "too few minutes from before the incident", id="a young service, worked"),
+    pytest.param(_ALongIncident([(260, _FAILING)], since=_FAILING, before=_an_older_episode(15)),
+                 "nothing in the minutes read now stands out",
+                 id="260 minutes just after another incident, did nothing"),
+    pytest.param(_ALongIncident([(260, _FAILING)], since=_CALM, before=_an_older_episode(15)),
+                 "nothing in the minutes read now stands out",
+                 id="260 minutes just after another incident, worked"),
+    pytest.param(_ALongIncident([(240, _FAILING)], since=_FAILING, before=_an_older_episode(5)),
+                 "as unsettled in the minutes before the incident",
+                 id="240 minutes straight after another incident, did nothing"),
+    pytest.param(_ALongIncident([(240, _FAILING)], since=_CALM, before=_an_older_episode(5)),
+                 "as unsettled in the minutes before the incident",
+                 id="240 minutes straight after another incident, worked"),
+    pytest.param(_ALongIncident([(200, _FAILING), (40, _FAILING_AND_VERY_SLOW)], since=_FAILING),
+                 "part of what was wrong cleared",
+                 id="a late slowness cleared and the errors did not"),
+    pytest.param(_ALongIncident([(170, _HEAVY), (30, _FAILING_AND_HEAVY)], since=_HEAVY),
+                 "part of what was wrong cleared",
+                 id="the errors cleared and the memory did not")
+])
+def test_a_window_that_cannot_say_whether_the_action_helped_is_handed_to_a_person(
+    incident: _ALongIncident, because: str
+) -> None:
+    # A verdict either way here is a guess: confirmed closes an incident that may
+    # be going on, and refuted puts back a change that may have ended it. The
+    # person it goes to is told what could not be told.
+    Scenario() \
+        .given(incident) \
+        .when(lambda: _settled(incident)) \
+        .then(all_of(
+            _the_verdict_is(Verdict.ESCALATED),
+            _the_reason_mentions(because),
+            _the_reason_mentions("could not be told")
+        ))
+
+
+@pytest.mark.unit
+def test_the_calm_leaving_the_window_while_the_wait_goes_on_ends_it() -> None:
+    # The window slides as the wait goes on, and the calm is what it slides off.
+    # Asked only at the first look, a wait begun with just enough calm would be
+    # settled on a window that no longer held it.
+    the_longest_the_calm_outlasts = _THE_LONGEST_WINDOW - _FROM_THE_ACTION_ON - 20
+    incident = _ALongIncident([(the_longest_the_calm_outlasts, _FAILING)], since=_FAILING)
+    window = incident.minutes()
+    a_look_before_the_deadline = 10
+
+    Scenario() \
+        .given(
+            fetch_metrics := _the_service_read_in_turn(window, window[1:])
+        ) \
+        .when(
+            lambda: what_watching_the_service_settled(
+                fetch_metrics,
+                an_action_in_force_at_once,
+                **_watched_with(
+                    acted_from=incident.the_action_was_at(),
+                    incident_began=_dated_from(window[incident.its_first_minute()])
+                ),
+                now=a_clock_reading_at(incident.the_action_was_at(), 0, a_look_before_the_deadline)
+            )
+        ) \
+        .then(all_of(
+            _the_verdict_is(Verdict.ESCALATED),
+            _the_reason_mentions("too few minutes from before the incident"),
+            _the_service_was_looked_at(fetch_metrics, times=2)
+        ))
+
+
+@pytest.mark.unit
+def test_the_wait_on_a_long_flap_lasts_as_long_as_its_rhythm_asks() -> None:
+    # The deadline is read by the bar the verdict is. Against the window's own
+    # quietest half this flap has no rhythm, and the wait ended a minute before a
+    # recovery from it could have shown.
+    four_broken_and_one_clear = [(4, _FAILING), (1, _CALM)]
+    # From half way through the action's minute to the end of the two clear ones
+    # that are one more than its pause.
+    the_wait_its_rhythm_earns = 30 + 2 * _A_MINUTE_IN_SECONDS
+
+    Scenario() \
+        .given(
+            published := _a_page_listening(),
+            incident := _ALongIncident(four_broken_and_one_clear * 60, since=_FAILING)
+        ) \
+        .when(lambda: _settled(incident,
+                               narrator=Narrator(_SOME_INCIDENT_ID, published.append))) \
+        .then(_the_wait_allowed(published, the_wait_its_rhythm_earns))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("how_known", "verdict"), [
+    pytest.param(HowTheMinuteIsKnown.STATED_BY_THE_ALERT, Verdict.CONFIRMED,
+                 id="an onset the alert stated"),
+    pytest.param(HowTheMinuteIsKnown.NOTHING_DATES_IT, Verdict.CONFIRMED,
+                 id="an onset nothing dates"),
+    pytest.param(HowTheMinuteIsKnown.MEASURED, Verdict.ESCALATED,
+                 id="an onset the metrics showed")
+])
+def test_a_receipt_settles_only_an_incident_whose_metrics_never_moved(
+    how_known: HowTheMinuteIsKnown, verdict: Verdict
+) -> None:
+    # What the store removed is the whole of what was wrong only where nothing
+    # else was. A measured onset says a level moved, and the count says nothing
+    # about whether it came back - so a window that no longer shows the move
+    # leaves that unanswered.
+    a_flat_window = _ALongIncident([(30, _CALM)], since=_CALM)
+
+    Scenario() \
+        .given(
+            the_onset := _dated_from(a_flat_window.minutes()[a_flat_window.its_first_minute()],
+                                     how_known)
+        ) \
+        .when(lambda: _settled(a_flat_window, action_type=DISCARD_CACHE_ENTRIES,
+                               incident_began=the_onset)) \
+        .then(_the_verdict_is(verdict))
+
+
+@pytest.mark.unit
+def test_a_receipt_does_not_settle_an_incident_still_above_its_calm() -> None:
+    # The alert dated this one, and its metrics fail for most of the window and
+    # failed earlier in it too, which the onset's own rule cannot see. The receipt
+    # was taken for the whole of what was wrong with the service still failing.
+    incident = _ALongIncident([(270, _FAILING)], since=_FAILING, before=_an_older_episode(50))
+
+    Scenario() \
+        .given(
+            the_onset := _dated_from(incident.minutes()[incident.its_first_minute()],
+                                     HowTheMinuteIsKnown.STATED_BY_THE_ALERT)
+        ) \
+        .when(lambda: _settled(incident, action_type=DISCARD_CACHE_ENTRIES,
+                               incident_began=the_onset)) \
+        .then(_the_verdict_is(Verdict.REFUTED))
+
+
+@pytest.mark.unit
+def test_a_blind_spot_is_waited_on_though_its_window_holds_no_calm() -> None:
+    # Nothing was published, so there is no calm in the window and none is owed:
+    # what answers a blind spot is its rows returning, at whatever level.
+    an_onset_the_alert_stated = EstablishedOnset(
+        minute=to_iso_minute(THE_ONSET), how_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT
+    )
+    nothing_published: list[MetricBucket] = []
+
+    Scenario() \
+        .given(
+            fetch_metrics := _the_service_read_in_turn(
+                nothing_published, a_window_whose_readings_return_at(CALM_RATE)
+            )
+        ) \
+        .when(
+            lambda: what_watching_the_service_settled(
+                fetch_metrics,
+                an_action_in_force_at_once,
+                **_watched_with(onset=THE_ONSET, incident_began=an_onset_the_alert_stated),
+                now=a_clock_frozen_at(ACTION_TIME)
+            )
+        ) \
+        .then(all_of(
+            _the_verdict_is(Verdict.CONFIRMED),
+            _the_reason_mentions("the service could be read again")
         ))
 
 

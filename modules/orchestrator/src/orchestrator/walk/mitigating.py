@@ -94,8 +94,7 @@ def mitigation_node(
             alert=state.alert,
             hypothesis=state.cursor.hypothesis,
             action=state.action.proposed_action,
-            incident_began=(state.history.onset.minute if state.history.onset is not None
-                            else None)
+            incident_began=state.history.onset
         ),
         admission,
         still_wanted=partial(still_wanted, state.incident_id),

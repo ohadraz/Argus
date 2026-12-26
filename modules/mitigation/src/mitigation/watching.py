@@ -23,8 +23,12 @@ from anomaly import (
     find_recovery,
     has_a_departure_in_it,
     has_a_reading_since,
+    has_recovered_in_part_since,
     has_recovered_since,
+    has_too_little_calm_before,
     minutes_a_recovery_must_hold,
+    persists_above_its_calm,
+    rises_above_its_calm,
 )
 from core import said_in_its_words, to_iso_minute
 from core.still_wanted import StillWanted
@@ -35,6 +39,7 @@ from incident_events import (
     RecoveryChecked,
     RetrievalUnanswered,
 )
+from investigation_contract import EstablishedOnset, HowTheMinuteIsKnown
 from mitigation_contract import ActionType, the_kind
 
 from mitigation.actions import Verdict
@@ -111,6 +116,47 @@ _RULE_NOT_READ_SINCE_THE_DEADLINE = Settled(
     "so nothing was measured either way"
 )
 
+# What a wait settles as where the metrics cannot say what the change did, though
+# the service was read throughout. `ESCALATED`, not `REFUTED`, in each: refuting
+# strikes the explanation off and puts the change back, and none of these windows
+# holds the evidence that would take.
+#
+# Too little of the window is from before the incident to say what is usual, and
+# the incident is half of it or more: it has pushed the calm out, or the metrics
+# began not long before it did.
+_NOTHING_LEFT_TO_COMPARE_WITH = Settled(
+    Verdict.ESCALATED,
+    "the metrics hold too few minutes from before the incident began to say what "
+    "is usual for this service - so whether the change helped could not be told"
+)
+
+# The metrics showed the incident when it was dated, and no longer do.
+_THE_INCIDENT_IS_LOST_FROM_THE_WINDOW = Settled(
+    Verdict.ESCALATED,
+    "the metrics showed this incident when it was investigated, and nothing in "
+    "the minutes read now stands out from the rest - so whether the change "
+    "helped could not be told"
+)
+
+# Something moved, and none of it above where the service stood before the
+# incident: that stretch was itself unsettled.
+_AS_UNSETTLED_BEFORE_THE_INCIDENT = Settled(
+    Verdict.ESCALATED,
+    "the service was as unsettled in the minutes before the incident as it has "
+    "been during it, so there was no usual level to compare with - and whether "
+    "the change helped could not be told"
+)
+
+# Part of what was wrong went with the change, and part has not. What has not may
+# be the incident going on or the level this service now runs at, and the two look
+# the same in a window.
+_ONLY_PART_CAME_BACK = Settled(
+    Verdict.ESCALATED,
+    "part of what was wrong cleared once the change was made, and part was still "
+    "above its usual level when the verification wait ran out - so whether the "
+    "change helped, or that part has another cause, could not be told"
+)
+
 
 def what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBucket]],
                                       has_arrived: HasArrived,
@@ -127,7 +173,7 @@ def what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBuc
                                       read_the_rule: (
                                           Callable[[], AlertRuleStanding] | None
                                       ),
-                                      incident_began: str | None) -> Settled:
+                                      incident_began: EstablishedOnset | None) -> Settled:
     """What the service did once the change was in force, within the time the
     recovery it is waiting for needs.
 
@@ -191,6 +237,12 @@ def what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBuc
     is the same expiry and the opposite finding: the first is a measurement that
     went against the hypothesis, this is no measurement at all, and only one of
     them is evidence.
+
+    And where the service was read and its window cannot say: a recovery is
+    measured from the calm before `incident_began`, and an incident that has
+    pushed that calm out of the window, or was never above it, leaves nothing to
+    measure one from. Nor can a window say of a service only part of which came
+    back, at the deadline, whether the rest is the incident or its new normal.
 
     And a look is owed at the deadline, not only before it. The deadline is where
     the minutes a recovery would show in have all been reported, so a look before
@@ -344,7 +396,7 @@ class _Watching:
     acted_from: datetime
     narrator: Narrator
     onset: datetime | None
-    incident_began: str | None
+    incident_began: EstablishedOnset | None
     arrived_at: datetime
     first_minute_begins: datetime
     first_whole_minute: str
@@ -373,6 +425,19 @@ class _Watching:
     # the change did, so a wait that read only those measured nothing.
     the_rule_was_read: bool = False
     an_evaluation_since_the_change_was_read: bool = False
+
+    @property
+    def began(self) -> str | None:
+        """The minute the incident is dated from, however it is known - what
+        its calm is read from before, and no recovery is dated before."""
+        return self.incident_began.minute if self.incident_began is not None else None
+
+    @property
+    def the_metrics_dated_it(self) -> bool:
+        """Whether the incident's minute was measured, and so whether a level
+        moved in it: the other two grades say no judged series did."""
+        return (self.incident_began is not None
+                and self.incident_began.how_known is HowTheMinuteIsKnown.MEASURED)
 
     def a_look_by_the_window(self,
                              asked_at: datetime,
@@ -453,7 +518,8 @@ class _Watching:
         # service kept misbehaving and the verdict would never be reached.
         self.watch_until = _when_a_recovery_would_have_shown(
             self.first_minute_begins, buckets, self.thresholds,
-            reporting_lag_minutes=self.settings.metrics_reporting_lag_minutes
+            reporting_lag_minutes=self.settings.metrics_reporting_lag_minutes,
+            onset=self.began
         )
 
         # Measured here rather than before the first read, because the
@@ -565,7 +631,7 @@ class _Watching:
             self.an_evaluation_since_the_change_was_read or followed_the_change
         )
         came_back_at = (
-            find_recovery(buckets, self.thresholds, since=self.incident_began)
+            find_recovery(buckets, self.thresholds, since=self.began)
             if resolved else None
         )
 
@@ -659,9 +725,15 @@ class _Watching:
         # window without one as recovered - true of the minutes, and silent about
         # whether anything was ever wrong - so acting on that alone confirms
         # whatever was just done on the strength of a window that was never
-        # evidence of anything. Asked here, on the first window that answered,
-        # because that is where the window finally exists to be asked about.
-        departed = has_a_departure_in_it(buckets, self.thresholds)
+        # evidence of anything.
+        #
+        # Asked by the onset's rule and of the calm before the incident, since
+        # each misses what the other sees: the first takes its calm from the
+        # whole window and finds nothing in one the incident fills, and the
+        # second counts no run still too short to be a state.
+        departed_by_the_onsets_rule = has_a_departure_in_it(buckets, self.thresholds)
+        departed = (departed_by_the_onsets_rule
+                    or persists_above_its_calm(buckets, self.thresholds, self.began))
 
         # An action that answers with what it changed is settled by its own
         # answer wherever the window holds no departure to judge it by - and it
@@ -684,12 +756,33 @@ class _Watching:
         # levels by the recovery check and the deadline: confirmed if the level
         # came down, refuted when the time runs out, exactly as every other kind
         # is.
-        if not departed and the_kind(self.action_type).reports_what_it_changed:
+        #
+        # Nor for an incident the metrics dated: a level moved in that one, and a
+        # receipt says nothing about a level - so a window that no longer shows
+        # the move has lost it, which is asked below.
+        if (not departed and not self.the_metrics_dated_it
+                and the_kind(self.action_type).reports_what_it_changed):
             return Settled(
                 Verdict.CONFIRMED,
                 "the store reported what it removed, which is the whole of "
                 "what was wrong"
             )
+
+        # Whether the window can say anything, asked at every look and not only the
+        # first: it slides while the wait goes on, and the calm is what leaves it.
+        # An incident whose sight was absent is not asked - its rows returning are
+        # what answer it, and until they do there is no level to compare.
+        if (not self.the_sight_was_absent and self.began is not None
+                and has_too_little_calm_before(buckets, self.began,
+                                               to_iso_minute(self.acted_from))):
+            return _NOTHING_LEFT_TO_COMPARE_WITH
+
+        if (not self.the_sight_was_absent and departed_by_the_onsets_rule
+                and not rises_above_its_calm(buckets, self.thresholds, self.began)):
+            return _AS_UNSETTLED_BEFORE_THE_INCIDENT
+
+        if not self.the_sight_was_absent and not departed and self.the_metrics_dated_it:
+            return _THE_INCIDENT_IS_LOST_FROM_THE_WINDOW
 
         # Refused to an incident whose sight was absent, which is the split this
         # function is built around. A departure is a fact about levels, and a
@@ -711,7 +804,9 @@ class _Watching:
                 "improvement for it to show"
             )
 
-        recovered = has_recovered_since(buckets, self.first_whole_minute, self.thresholds)
+        recovered = has_recovered_since(
+            buckets, self.first_whole_minute, self.thresholds, onset=self.began
+        )
         # Which minute the service came back at, asked only where it has come
         # back - and asked of the whole window rather than of the minutes since
         # the action. The two questions are different and only one of them is
@@ -728,7 +823,7 @@ class _Watching:
         # answer where this is absent, so an undatable confirmation costs the
         # document nothing.
         came_back_at = (
-            find_recovery(buckets, self.thresholds, since=self.incident_began)
+            find_recovery(buckets, self.thresholds, since=self.began)
             if recovered else None
         )
 
@@ -763,6 +858,9 @@ class _Watching:
             )
 
         if asked_at >= self.watch_until:
+            if has_recovered_in_part_since(buckets, self.first_whole_minute, self.thresholds):
+                return _ONLY_PART_CAME_BACK
+
             return Settled(
                 Verdict.REFUTED,
                 "the service was still at the incident's level when the verification "
@@ -863,7 +961,8 @@ def _when_the_change_reached_the_service(has_arrived: HasArrived,
 def _when_a_recovery_would_have_shown(first_minute_begins: datetime,
                                       buckets: Sequence[MetricBucket],
                                       thresholds: AnomalyThresholds,
-                                      reporting_lag_minutes: int) -> datetime:
+                                      reporting_lag_minutes: int,
+                                      onset: str | None) -> datetime:
     """The moment past which there is nothing left to wait for.
 
     The clear minutes a recovery has to show, counted from the first minute that
@@ -898,7 +997,8 @@ def _when_a_recovery_would_have_shown(first_minute_begins: datetime,
     turning that into an instant needs the moment the wait started from.
     """
     return first_minute_begins + timedelta(
-        minutes=minutes_a_recovery_must_hold(buckets, thresholds) + reporting_lag_minutes
+        minutes=(minutes_a_recovery_must_hold(buckets, thresholds, onset)
+                 + reporting_lag_minutes)
     )
 
 

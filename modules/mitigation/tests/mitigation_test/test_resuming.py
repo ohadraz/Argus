@@ -127,6 +127,7 @@ from mitigation_test.framework.attempts import (
     Acting,
     a_candidate_blaming,
     a_determined_hypothesis,
+    a_measured_onset,
     a_plan_for,
     a_plan_refused_as,
     a_random_id,
@@ -140,7 +141,6 @@ from mitigation_test.framework.attempts import (
     no_longer_wanted,
     noting_when_it_is_taken,
     the_action_came_back,
-    the_minute_stated,
 )
 from mitigation_test.framework.builders import a_clock_frozen_at, an_admission_of
 
@@ -2696,7 +2696,7 @@ def test_a_change_told_as_made_is_watched_for_its_own_incident_and_owes_its_put_
             incident_id=an_attempt.incident_id,
             still_wanted=still_wanted,
             onset=an_attempt.alert.stated_onset,
-            incident_began=the_minute_stated(SOME_RECENT_ONSET),
+            incident_began=a_measured_onset(SOME_RECENT_ONSET),
             rule=some_rule
         )
         got = handed.get("waiting_on")
@@ -3238,7 +3238,7 @@ def _an_attempt_dated_only_by(source: str, instant: datetime) -> AttemptFor:
 
     match source:
         case "investigation":
-            return replace(attempt, incident_began=the_minute_stated(instant))
+            return replace(attempt, incident_began=a_measured_onset(instant))
         case "stated-onset":
             return replace(attempt, incident_began=None, alert=attempt.alert.model_copy(
                 update={"stated_onset": instant, "started_at": None}))

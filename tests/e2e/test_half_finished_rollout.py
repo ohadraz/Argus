@@ -362,7 +362,8 @@ def _recovery_is_refused_since_the_restart() -> Assertion[datetime]:
 
         while utc_now() < deadline:
             if has_recovered_since(
-                _the_window(), _to_minute(restarted_at), the_configured_thresholds()
+                _the_window(), _to_minute(restarted_at), the_configured_thresholds(),
+                onset=None
             ):
                 raise AssertionError(
                     f"A restart read as a recovery, so the near-miss for this "

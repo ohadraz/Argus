@@ -429,6 +429,66 @@ def _metrics_that_flapped_before_the_onset() -> Metrics:
 
 
 @pytest.mark.unit
+def test_an_incident_longer_than_the_calm_read_before_it_ends_where_its_action_ended_it() -> None:
+    # Two hours of incident against the hour of calm before it. The range the
+    # service keeps was read from the quietest half of all of it, which is mostly
+    # the incident - and a service that had come back was said never to have. The
+    # minute the action fell inside is part broken still, and is not the end of it.
+    some_calm_rate = 0.01
+    the_minute_it_was_acted_on = ONSET + timedelta(hours=2)
+    the_minute_it_came_back = the_minute_it_was_acted_on + timedelta(minutes=1)
+
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(ended_at=the_minute_it_came_back + timedelta(minutes=20))
+        ) \
+        .when(
+            lambda: measure(evidence, some_sources(metrics=_metrics_reading_from_the_onset(
+                [some_calm_rate * 30] * 120 + [some_calm_rate * 4] + [some_calm_rate] * 20
+            )))
+        ) \
+        .then(
+            _it_was_back_to_normal_at(the_minute_it_came_back)
+        )
+
+
+@pytest.mark.unit
+def test_an_incident_that_only_eased_after_its_first_minutes_has_not_ended() -> None:
+    # Failing worst in its first five minutes and up ever since. For most of the
+    # window, what it eased to was taken for the range the service keeps, and the
+    # incident was said to be over five minutes in.
+    some_calm_rate = 0.01
+
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(ended_at=ONSET + timedelta(minutes=110))
+        ) \
+        .when(
+            lambda: measure(evidence, some_sources(metrics=_metrics_reading_from_the_onset(
+                [some_calm_rate * 30] * 5 + [some_calm_rate * 8] * 105
+            )))
+        ) \
+        .then(_it_never_recovered())
+
+
+def _metrics_reading_from_the_onset(error_rates: list[float]) -> Metrics:
+    """The calm hour before `ONSET`, and then a minute per rate from it."""
+    some_calm_rate = 0.01
+    the_hour = [some_calm_rate] * 60
+    first_minute = ONSET - timedelta(minutes=len(the_hour))
+
+    def metrics_between(dont_care_start: datetime,
+                        dont_care_end: datetime,
+                        dont_care_rule: str | None) -> list[MetricBucket]:
+        return [
+            a_bucket(at=first_minute + timedelta(minutes=minute), error_rate=rate)
+            for minute, rate in enumerate(the_hour + error_rates)
+        ]
+
+    return metrics_between
+
+
+@pytest.mark.unit
 def test_where_the_service_came_back_is_judged_on_the_hour_before_it_only() -> None:
     # The calm read further back is for how far the rate varies. Where the
     # service came back is judged on the window it always was: a noisier

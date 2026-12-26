@@ -558,7 +558,7 @@ def test_a_flat_window_recovers_from_an_incident_it_never_had() -> None:
         .when(
             lambda: {
                 "recovered": has_recovered_since(
-                    a_window, the_action, DEFAULT_THRESHOLDS
+                    a_window, the_action, DEFAULT_THRESHOLDS, onset=None
                 ),
                 "had an incident": has_a_departure_in_it(
                     a_window, DEFAULT_THRESHOLDS

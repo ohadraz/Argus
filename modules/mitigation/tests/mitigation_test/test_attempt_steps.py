@@ -31,7 +31,7 @@ from argus_testkit import (
 from core import RunLost
 from core.models import AlarmClaim
 from incident_events import ActionTaken, IncidentEvent, Publisher
-from investigation_contract import Hypothesis
+from investigation_contract import EstablishedOnset, Hypothesis
 from mitigation import AttemptFor, AttemptLedger, IncidentWaitedOn
 from mitigation.attempt_steps import (
     the_change_was_made,
@@ -48,6 +48,7 @@ from mitigation_test.framework.attempts import (
     SOME_APPLICATION,
     THE_SERVICE_THAT_ALERTED,
     a_determined_hypothesis,
+    a_measured_onset,
     a_random_id,
     an_action_with_an_undo_descriptor,
     an_attempt_at,
@@ -591,9 +592,10 @@ def test_the_minute_the_investigation_dated_the_incident_from_reaches_the_agent(
 ) -> None:
     # Mitigation looks for the service's recovery after the incident began, or a
     # service that flapped before it is credited with a recovery from an incident
-    # that had not yet begun. Where it began is the investigation's to say, and
-    # nothing else the agent is handed says it.
-    the_incident_began = "2026-09-04T21:48:00Z"
+    # that had not yet begun. Where it began, and
+    # how that is known, are the investigation's to say, and nothing else the
+    # agent is handed says either.
+    the_incident_began = a_measured_onset(datetime(2026, 9, 4, 21, 48, tzinfo=UTC))
 
     Scenario() \
         .given(
@@ -659,10 +661,10 @@ def _an_attempt_dated_at(onset: datetime) -> AttemptFor:
     return replace(attempt, alert=attempt.alert.model_copy(update={"stated_onset": onset}))
 
 
-def _an_attempt_begun_at(minute: str) -> AttemptFor:
-    """An attempt for an incident the investigation dated from `minute`."""
+def _an_attempt_begun_at(onset: EstablishedOnset) -> AttemptFor:
+    """An attempt for an incident the investigation dated from `onset`."""
     return replace(an_attempt_at(proposing=an_action_with_an_undo_descriptor()),
-                   incident_began=minute)
+                   incident_began=onset)
 
 
 def _an_attempt_paged_by(rule: str, claim: AlarmClaim) -> AttemptFor:
@@ -695,7 +697,7 @@ def _the_onset_handed_over_is(expected: datetime | None) -> Assertion[IncidentWa
     return assertion
 
 
-def _the_beginning_handed_over_is(expected: str | None) -> Assertion[IncidentWaitedOn]:
+def _the_beginning_handed_over_is(expected: EstablishedOnset | None) -> Assertion[IncidentWaitedOn]:
     """Which minute the wait was told the incident began in, or none."""
     def assertion(waiting_on: IncidentWaitedOn) -> bool:
         handed_over = waiting_on.incident_began

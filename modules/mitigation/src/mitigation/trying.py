@@ -22,6 +22,7 @@ from core.replay import Replay, receipted
 from core.still_wanted import StillWanted
 from evidence_contract import AlertRuleStanding, MetricBucket
 from incident_events import Narrator, Publisher
+from investigation_contract import EstablishedOnset
 from mitigation_contract import (
     ActionType,
     ChangeFound,
@@ -149,7 +150,7 @@ class WatchTheService(Protocol):
                  narrator: Narrator,
                  onset: datetime | None,
                  read_the_rule: Callable[[], AlertRuleStanding] | None,
-                 incident_began: str | None) -> Settled:
+                 incident_began: EstablishedOnset | None) -> Settled:
         ...
 
 
@@ -169,8 +170,10 @@ class IncidentWaitedOn:
     ever published: one whose minutes were not is judged by whether readings
     come back rather than by whether a level does.
 
-    `incident_began` is the minute the investigation dated the incident from,
-    and is what the recovery is dated after - not to be confused with `onset`.
+    `incident_began` is the minute the investigation dated the incident from and
+    how that minute is known - not to be confused with `onset`. The recovery is
+    measured from the calm before it and dated after it, and how it is known says
+    whether a level moved in this incident at all.
     A recovery found by re-reading where the incident began from the window
     being polled can be the end of an earlier episode of a service that flaps,
     which would date this incident's end before its start.
@@ -184,7 +187,7 @@ class IncidentWaitedOn:
     incident_id: str
     still_wanted: StillWanted
     onset: datetime | None
-    incident_began: str | None
+    incident_began: EstablishedOnset | None
     rule: str | None
 
 

@@ -20,7 +20,13 @@ from unittest.mock import MagicMock, create_autospec
 
 from core import RunLost
 from core.models import Alert
-from investigation_contract import Evidence, FailureMode, Hypothesis
+from investigation_contract import (
+    EstablishedOnset,
+    Evidence,
+    FailureMode,
+    HowTheMinuteIsKnown,
+    Hypothesis,
+)
 from mitigation import AttemptFor, ChangeMade, Resuming, ports
 from mitigation.autonomy import Admitted
 from mitigation_contract import (
@@ -164,12 +170,14 @@ def a_resumed_attempt(began: datetime = SOME_RECENT_ONSET,
 
     return AttemptFor(incident_id=attempt.incident_id, alert=attempt.alert,
                       hypothesis=attempt.hypothesis, action=attempt.action,
-                      incident_began=the_minute_stated(began))
+                      incident_began=a_measured_onset(began))
 
 
-def the_minute_stated(instant: datetime) -> str:
-    """`instant` as the investigation states a minute."""
-    return instant.strftime("%Y-%m-%dT%H:%M:%SZ")
+def a_measured_onset(instant: datetime) -> EstablishedOnset:
+    """`instant` as the investigation dates an incident whose metrics showed it
+    begin."""
+    return EstablishedOnset(minute=instant.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                            how_known=HowTheMinuteIsKnown.MEASURED)
 
 
 def an_action_with_an_undo_descriptor() -> RevertFeatureFlag:

@@ -107,7 +107,7 @@ def the_service_returned_to_baseline() -> Assertion[Any]:
         the_latest_minute = buckets[-1].bucket_id
 
         if not has_recovered_since(
-            buckets, the_latest_minute, the_configured_thresholds()
+            buckets, the_latest_minute, the_configured_thresholds(), onset=None
         ):
             raise AssertionError(
                 f"The Target Service's minute [{the_latest_minute}] still departs "

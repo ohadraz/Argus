@@ -270,7 +270,8 @@ def measure(evidence: IncidentEvidence, sources: Sources) -> Measurements:
         # there only where the rows it resumed with say so.
         found_back: datetime | None = resumed.in_minute
         back_to_normal_at = (resumed.at
-                             if _back_to_normal_from(resumed.in_minute, recent, sources.thresholds)
+                             if _back_to_normal_from(resumed.in_minute, recent, sources.thresholds,
+                                                     began)
                              == resumed.in_minute else None)
         back_before_the_action = False
         measured_until = resumed.at
@@ -508,7 +509,7 @@ def _when_the_service_came_back(recorded: datetime | None,
     incident started can open on an earlier episode and end that one instead.
     """
     if recorded is not None:
-        back = _back_to_normal_from(recorded, metrics, thresholds)
+        back = _back_to_normal_from(recorded, metrics, thresholds, began)
         if back is not None or reported is None:
             return back
 
@@ -520,13 +521,14 @@ def _when_the_service_came_back(recorded: datetime | None,
 
     recovered = find_recovery(metrics, thresholds, since=to_iso(began))
 
-    return (_back_to_normal_from(parse_iso(recovered), metrics, thresholds)
+    return (_back_to_normal_from(parse_iso(recovered), metrics, thresholds, began)
             if recovered is not None else None)
 
 
 def _back_to_normal_from(recovered: datetime,
                          metrics: list[MetricBucket],
-                         thresholds: AnomalyThresholds) -> datetime | None:
+                         thresholds: AnomalyThresholds,
+                         began: datetime) -> datetime | None:
     """Where the service was back inside the range it keeps when nothing is
     wrong, looking from the minute it fell off the incident's level - `None`
     where the minutes read from there never get back.
@@ -536,7 +538,9 @@ def _back_to_normal_from(recovered: datetime,
     impact needs, and a fix landing mid-minute leaves the minutes between the
     two still broken. The recovery is where looking starts and nothing before
     it is looked at, so a lull before Mitigation saw the service leave the
-    incident is not the end of it.
+    incident is not the end of it. The range it keeps is read from the calm
+    before `began`, the instant the incident is dated from: an incident longer
+    than that calm would otherwise be most of what the range is read from.
 
     The recovery itself where the read holds no minute from it on: nothing
     read then says otherwise.
@@ -545,7 +549,8 @@ def _back_to_normal_from(recovered: datetime,
     if not any(parse_iso(bucket.bucket_id) >= looking_from for bucket in metrics):
         return recovered
 
-    back = find_back_to_normal(metrics, thresholds, since=to_iso(looking_from))
+    back = find_back_to_normal(metrics, thresholds, since=to_iso(looking_from),
+                               onset=to_iso(began))
 
     return parse_iso(back) if back is not None else None
 

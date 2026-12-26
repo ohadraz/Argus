@@ -22,7 +22,7 @@ from incident_events import (
     VerdictReached,
     publish,
 )
-from investigation_contract import Hypothesis
+from investigation_contract import EstablishedOnset, Hypothesis
 from mitigation_contract import (
     Action,
     ActionProgress,
@@ -55,14 +55,14 @@ _A_CHANGE_LOST_AFTER_IT_WAS_ASKED_FOR: Final = (
 class AttemptFor:
     """What the walk knows of the attempt it hands over: the incident, the alert
     that opened it, the candidate under test and the action proposed for it -
-    and the minute the investigation dated the incident from, where it dated
-    one, as it states minutes."""
+    and the minute the investigation dated the incident from and how it is
+    known, where it dated one."""
 
     incident_id: str
     alert: Alert
     hypothesis: Hypothesis
     action: Action
-    incident_began: str | None
+    incident_began: EstablishedOnset | None
 
 
 class Course(StrEnum):
@@ -173,8 +173,8 @@ def what_the_wait_is_handed(attempt: AttemptFor,
         incident_id=attempt.incident_id,
         still_wanted=still_wanted,
         onset=attempt.alert.stated_onset,
-        # The minute the investigation dated the incident from, so the
-        # recovery is never dated before it.
+        # The minute the investigation dated the incident from, so the recovery is
+        # measured from the calm before it and never dated before it.
         incident_began=attempt.incident_began,
         # The rule that paged, where the alert is about a series - the action
         # is judged by whether it stops firing. A finding's check runs on its
