@@ -2524,8 +2524,10 @@ def test_a_requeue_the_database_failed_raises_that_failure_and_not_the_fences(
 def test_a_failure_to_release_the_fence_is_logged_and_never_raised_over_what_ended_the_run(
     a_clean_database: None, caplog: pytest.LogCaptureFixture
 ) -> None:
-    # The connection itself is gone, so rolling back and taking the fence down
-    # fail as well. What ended the run is still what is raised.
+    # The connection itself is gone, so taking the fence down fails as well. What
+    # ended the run is still what is raised. It is the worker being stopped rather
+    # than a write refused on that connection: a client whose server hangs up is told
+    # so in one of two errors, whichever reaches it first.
     dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
     dont_care_worker = "a-worker"
 
@@ -2543,13 +2545,13 @@ def test_a_failure_to_release_the_fence_is_logged_and_never_raised_over_what_end
                     conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
-                    walk=_a_walk_that_ends_the_connection(conn),
+                    walk=_a_walk_stopped_with_its_connection_gone(conn),
                     unwind=_an_unwind_that_must_not_be_called(),
                     **_taken_with(trying_again=SOME_TRYING_AGAIN)
-                ))
+                ), even=_TheWorkerWasStopped)
             ) \
             .then(all_of(
-                an_error_was_raised(psycopg.errors.AdminShutdown),
+                an_error_was_raised(_TheWorkerWasStopped),
                 one_record_was_logged(caplog, THE_WORKER, logging.WARNING,
                                       "run's fence could not be released after the run failed",
                                       failure=psycopg.OperationalError)
@@ -2609,14 +2611,17 @@ def _a_walk_whose_run_is_then_locked_by(somebody_else: psycopg.Connection) -> Ca
     return walk
 
 
-def _a_walk_that_ends_the_connection(conn: psycopg.Connection) -> Callable[[str], None]:
-    """A walk a later try may finish, that ends with the server having closed
-    `conn`."""
+class _TheWorkerWasStopped(BaseException):
+    """What stops a worker mid-walk, and is no failure of the run it was on."""
+
+
+def _a_walk_stopped_with_its_connection_gone(conn: psycopg.Connection) -> Callable[[str], None]:
+    """A walk whose worker is stopped once the server has closed `conn`."""
     def walk(dont_care_incident_id: str) -> None:
         with connect_from_env() as another:
             another.execute("SELECT pg_terminate_backend(%s)", (conn.info.backend_pid,))
 
-        raise ModelUnavailable("the model could not be reached for now")
+        raise _TheWorkerWasStopped
 
     return walk
 
