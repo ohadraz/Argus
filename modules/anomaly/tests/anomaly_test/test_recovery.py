@@ -2621,3 +2621,282 @@ def test_a_new_process_serves_where_the_start_time_is_not_the_one_from_before(
             as_read, _the_minute_after(the_change.bucket_id), acted_in=the_change.bucket_id
         )) \
         .then(the_answer_was(expected=serves))
+
+
+# Where p95 usually is: it is judged slow above 260 ms, and nine in ten of these minutes
+# are at 220 or under.
+_USUALLY = [200, 200, 200, 200, 220] * 8
+# About as high as that line: two minutes of three pass it, and none is back at 220.
+_A_LITTLE_SLOW = [265, 275, 245] * 8
+_ONLY_FOUR_MINUTES_OF_IT = [265, 245, 275, 265]
+# Back in two minutes of every five, which so short an incident may show by luck.
+_BACK_NOW_AND_THEN = [200, 245, 240, 200, 245] * 12
+_AS_SLOW_SINCE = [245, 240, 240, 265, 245, 240, 245, 240, 240, 270]
+# Slow by far, and back where it usually is in each of its pauses.
+_A_FLAP = [600, 600, 210] * 6 + [600, 600]
+# The middle and the tail over the forty minutes `_USUALLY` is: the first is judged slow
+# above 104 ms and the second above 455.
+_USUAL_MEDIANS = [80, 80, 80, 80, 84] * 8
+_USUAL_TAILS = [350, 350, 350, 350, 370] * 8
+_TAILS_IN_AND_OUT = [470, 480, 350] * 8
+_A_MEGABYTE = 1024**2
+
+
+class _AnAction(NamedTuple):
+    """An action taken in the course of an incident, and the window it is judged in."""
+
+    window: list[MetricBucket]
+    taken_after: int
+    onset: str | None
+
+    def the_first_minute_since(self) -> str:
+        return self.window[self.taken_after].bucket_id
+
+    def the_minute_it_was_taken_in(self) -> str:
+        return self.window[self.taken_after - 1].bucket_id
+
+    def the_window_as_it_was_taken(self) -> list[MetricBucket]:
+        return self.window[:self.taken_after]
+
+
+def _an_action_after(before: list[int],
+                     since: Sequence[int] = (),
+                     *,
+                     usually: Sequence[int] = _USUALLY,
+                     dated_late_by: int = 0,
+                     error_rates: list[float] | None = None,
+                     medians: list[int] | None = None,
+                     tails: list[int] | None = None,
+                     memory_bytes: list[int] | None = None) -> _AnAction:
+    """An action after an incident whose p95 read `before`, itself after it read `usually`,
+    and `since` the action. The incident is dated from the first minute of `before`, or
+    `dated_late_by` minutes later. Every other series is given for the whole window."""
+    latencies = [*usually, *before, *since]
+    window = a_window_of(error_rates or [CALM_ERROR_RATE] * len(latencies),
+                         p95_ms_values=latencies, p50_ms_values=medians, p99_ms_values=tails,
+                         memory_bytes=memory_bytes)
+
+    return _AnAction(window, len(usually) + len(before),
+                     window[len(usually) + dated_late_by].bucket_id)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("action", "recovered"), [
+    pytest.param(_an_action_after(_A_LITTLE_SLOW, [245, 240]), False, id="as slow as before"),
+    pytest.param(_an_action_after(_A_LITTLE_SLOW, [221, 221]), False, id="nearly back"),
+    pytest.param(_an_action_after(_A_LITTLE_SLOW, [220, 220]), True,
+                 id="as high as one in ten of its usual minutes"),
+    pytest.param(_an_action_after(_A_LITTLE_SLOW, [200, 210]), True, id="back for two minutes"),
+    pytest.param(_an_action_after(_A_LITTLE_SLOW, [200, 245]), False, id="back for one of two"),
+    pytest.param(_an_action_after(_A_LITTLE_SLOW, [200, 245, 200, 245, 200]), True,
+                 id="back for three of five"),
+    pytest.param(_an_action_after(_ONLY_FOUR_MINUTES_OF_IT, [245, 200, 200, 200, 200]), True,
+                 id="back from the second minute on"),
+    # It was back in two of its own twenty by luck, so two since say less.
+    pytest.param(
+        _an_action_after([265, 275, 245] * 5 + [265, 200, 275, 265, 200, 275, 265, 275],
+                         [200, 210]),
+        False, id="back for two, as it was twice before the action"
+    ),
+    pytest.param(
+        _an_action_after([270] + [200] * 9 + [265, 275, 245] * 3 + [265], [245, 240]),
+        False, id="as slow, after a stray minute of the calm's"
+    ),
+    pytest.param(_an_action_after([265, 245] * 9 + [265, 275], [245, 240]), False,
+                 id="as slow, every other minute before it"),
+    pytest.param(_an_action_after(_A_LITTLE_SLOW, [245, 240], dated_late_by=22), False,
+                 id="as slow, and dated two minutes before the action"),
+    pytest.param(_an_action_after([265, 270, 268, 245, 240, 245], [245, 240]), False,
+                 id="as slow, and never over the line in the last three minutes"),
+    pytest.param(
+        _an_action_after([300, 300, 210] * 8 + [265, 275, 245] * 6 + [265, 275], [245, 240]),
+        False, id="as slow, after an hour of flapping"
+    ),
+    pytest.param(_an_action_after(_A_FLAP, [200, 210]), True, id="a flap that stopped"),
+    pytest.param(
+        _an_action_after([400, 400, 210, 400, 400, 250, 400, 400, 210, 400, 400, 210, 400, 400],
+                         [200, 210]),
+        True, id="a flap that stopped, once not quite back in its pauses"
+    ),
+    pytest.param(
+        _an_action_after([600, 600, 212] * 6 + [600, 600], [210, 212],
+                         usually=[198, 200, 202] * 13),
+        True, id="a flap that stopped, of a service that hardly moves"
+    ),
+    pytest.param(_an_action_after([400] * 12 + [250], [200]), True,
+                 id="twice as slow, and ending as the action came"),
+    # The middle rose with the tail and stays just under its own line.
+    pytest.param(
+        _an_action_after([200] * 24, [200, 210], medians=_USUAL_MEDIANS + [95] * 24 + [95, 96],
+                         tails=_USUAL_TAILS + _TAILS_IN_AND_OUT + [350, 350]),
+        False, id="the tail back and the middle not"
+    ),
+    pytest.param(
+        _an_action_after(_A_LITTLE_SLOW, [200, 210],
+                         medians=_USUAL_MEDIANS + [106, 110, 95] * 8 + [95, 96]),
+        False, id="one of two that rose back"
+    ),
+    pytest.param(
+        _an_action_after(_A_FLAP, [200, 210],
+                         memory_bytes=([CALM_MEMORY_BYTES] * len(_USUALLY)
+                                       + [480 * _A_MEGABYTE] * (len(_A_FLAP) + 2))),
+        True, id="a flap that stopped, with memory a little higher and no part of it"
+    )
+])
+def test_a_small_slowdown_is_over_only_where_the_service_is_back_where_it_usually_is(
+    action: _AnAction, *, recovered: bool
+) -> None:
+    # An incident that stands about as high as the line has minutes under it all along,
+    # and the first two after an action that did nothing were taken for the recovery.
+    Scenario() \
+        .given(action) \
+        .when(lambda: has_recovered_since(action.window, action.the_first_minute_since(),
+                                          DEFAULT_THRESHOLDS, onset=action.onset)) \
+        .then(the_answer_was(expected=recovered))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("action", "minutes_after_it"), [
+    pytest.param(_an_action_after(_A_LITTLE_SLOW, [200, 210]), 0, id="back at once"),
+    pytest.param(_an_action_after(_A_LITTLE_SLOW, [200, 245, 200, 210]), 0,
+                 id="back at once, but for one minute"),
+    # In the twenty minutes from the first it is back too seldom to be told from luck.
+    pytest.param(_an_action_after(_ONLY_FOUR_MINUTES_OF_IT, _BACK_NOW_AND_THEN), 3,
+                 id="back now and then, and for more of the minutes from the fourth on"),
+    pytest.param(
+        _an_action_after([200] * 24, [200, 210], medians=_USUAL_MEDIANS + [95] * 24 + [80, 82],
+                         tails=_USUAL_TAILS + _TAILS_IN_AND_OUT + [350, 350]),
+        0, id="the middle back a minute after the tail read clear"
+    )
+])
+def test_a_small_slowdown_is_dated_over_from_the_first_minute_the_service_is_back_for(
+    action: _AnAction, minutes_after_it: int
+) -> None:
+    Scenario() \
+        .given(action) \
+        .when(lambda: find_recovery(action.window, DEFAULT_THRESHOLDS, since=action.onset)) \
+        .then(_the_recovery_is(action.window[action.taken_after + minutes_after_it].bucket_id))
+
+
+@pytest.mark.unit
+def test_a_small_slowdown_back_too_seldom_is_not_over_however_long_it_is_watched() -> None:
+    # Over a whole hour, being back now and then would come to look like more than luck,
+    # so no more than twenty minutes of it are asked.
+    action = _an_action_after(_ONLY_FOUR_MINUTES_OF_IT, _BACK_NOW_AND_THEN)
+
+    Scenario() \
+        .given(action) \
+        .when(lambda: has_recovered_since(action.window, action.the_first_minute_since(),
+                                          DEFAULT_THRESHOLDS, onset=action.onset)) \
+        .then(the_answer_was(expected=False))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("action", "minutes"), [
+    pytest.param(_an_action_after(_A_LITTLE_SLOW), 10, id="a little slow"),
+    pytest.param(_an_action_after(_A_LITTLE_SLOW, dated_late_by=22), 10,
+                 id="a little slow, and dated two minutes before the action"),
+    pytest.param(_an_action_after([265, 275, 245] * 4 + [275], usually=_USUALLY[:20]), 10,
+                 id="a little slow, after twenty minutes of calm"),
+    pytest.param(_an_action_after([265, 275, 245] * 4 + [275], usually=_USUALLY[:19]), 2,
+                 id="a little slow, after too few to say where it usually is"),
+    pytest.param(_an_action_after(_A_FLAP), 2, id="a flap"),
+    pytest.param(_an_action_after([600, 600, 212] * 6 + [600, 600], usually=[198, 200, 202] * 13),
+                 2, id="a flap of a service that hardly moves"),
+    pytest.param(_an_action_after([600] * 24), 1, id="three times as slow")
+])
+def test_a_small_slowdown_is_watched_for_ten_minutes(action: _AnAction, minutes: int) -> None:
+    Scenario() \
+        .given(action) \
+        .when(lambda: minutes_to_wait_for_a_recovery(
+            action.the_window_as_it_was_taken(), DEFAULT_THRESHOLDS, onset=action.onset
+        )) \
+        .then(the_answer_was(expected=minutes))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("action", "clear"), [
+    pytest.param(_an_action_after(_A_LITTLE_SLOW, [245, 240]), False, id="as slow as before"),
+    pytest.param(
+        _an_action_after(_A_LITTLE_SLOW, [245, 240],
+                         usually=[200, 200, 200, 200, 220, 200, 200, 200, 200, 250] * 3
+                         + [200] * 10),
+        False, id="as slow, and one in thirteen of its usual minutes higher"
+    ),
+    pytest.param(
+        _an_action_after(_A_LITTLE_SLOW, [200, 210],
+                         medians=_USUAL_MEDIANS + [106, 110, 95] * 8 + [95, 96]),
+        False, id="one of two that rose back"
+    ),
+    # One of them is as high as a well service is now and then, so it may be over.
+    pytest.param(_an_action_after(_A_LITTLE_SLOW, [200, 245]), True, id="back for one of two"),
+    pytest.param(_an_action_after(_A_LITTLE_SLOW, [200, 245, 200, 245, 200]), False,
+                 id="back for three of five, more than a well service is not"),
+    # Its usual minutes are then its own, so its own minutes are nothing unusual.
+    pytest.param(_an_action_after(_A_LITTLE_SLOW, [245, 240], dated_late_by=22), True,
+                 id="as slow, and dated two minutes before the action"),
+    pytest.param(
+        _an_action_after(_A_FLAP, [200, 210],
+                         memory_bytes=([CALM_MEMORY_BYTES] * len(_USUALLY)
+                                       + [480 * _A_MEGABYTE] * (len(_A_FLAP) + 2))),
+        True, id="a flap that stopped, with memory a little higher and no part of it"
+    )
+])
+def test_a_small_slowdown_that_goes_on_has_not_been_clear_since_the_action(
+    action: _AnAction, *, clear: bool
+) -> None:
+    # Every minute since is under the line, as many were before the action. Said to be
+    # clear, a service as slow as ever went to a person as one that may have recovered.
+    Scenario() \
+        .given(action) \
+        .when(lambda: has_been_clear_since(action.window, action.the_first_minute_since(),
+                                           DEFAULT_THRESHOLDS, onset=action.onset)) \
+        .then(the_answer_was(expected=clear))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("action", "in_part"), [
+    pytest.param(_an_action_after(_A_LITTLE_SLOW, _AS_SLOW_SINCE), False, id="as slow as before"),
+    pytest.param(_an_action_after(_A_LITTLE_SLOW, [200]), False, id="back for too short a time"),
+    pytest.param(_an_action_after(_A_LITTLE_SLOW, [220, 220]), True, id="back"),
+    pytest.param(
+        _an_action_after(_A_LITTLE_SLOW, _AS_SLOW_SINCE,
+                         error_rates=([CALM_ERROR_RATE] * len(_USUALLY)
+                                      + [_THREE_IN_TEN, _THREE_IN_TEN, CALM_ERROR_RATE] * 8
+                                      + [CALM_ERROR_RATE] * len(_AS_SLOW_SINCE))),
+        True, id="as slow, and its errors ended"
+    ),
+    pytest.param(
+        _an_action_after(_A_LITTLE_SLOW, _AS_SLOW_SINCE,
+                         memory_bytes=([CALM_MEMORY_BYTES] * len(_USUALLY)
+                                       + [_HIGHER_MEMORY, _HIGHER_MEMORY, CALM_MEMORY_BYTES] * 8
+                                       + [CALM_MEMORY_BYTES] * len(_AS_SLOW_SINCE))),
+        True, id="as slow, and its memory came down"
+    ),
+    pytest.param(
+        _an_action_after([200] * 24, [200] * 10,
+                         error_rates=([CALM_ERROR_RATE] * len(_USUALLY)
+                                      + [0.018, 0.019, 0.0145] * 8
+                                      + [0.0145] * 3 + [0.018] + [0.0145] * 5 + [0.019])),
+        False, id="a few more errors than usual, and as many since"
+    ),
+    pytest.param(
+        _an_action_after([200] * 24, [200] * 10,
+                         memory_bytes=([CALM_MEMORY_BYTES] * len(_USUALLY)
+                                       + [megabytes * _A_MEGABYTE for megabytes in (
+                                           [580, 590, 560] * 8
+                                           + [560] * 3 + [580] + [560] * 5 + [590]
+                                       )])),
+        False, id="a little more memory than usual, and as much since"
+    )
+])
+def test_a_small_rise_that_goes_on_is_no_part_of_the_incident_that_came_back(
+    action: _AnAction, *, in_part: bool
+) -> None:
+    Scenario() \
+        .given(action) \
+        .when(lambda: has_recovered_in_part_since(
+            action.window, action.the_first_minute_since(), DEFAULT_THRESHOLDS,
+            onset=action.onset, acted_in=action.the_minute_it_was_taken_in()
+        )) \
+        .then(the_answer_was(expected=in_part))

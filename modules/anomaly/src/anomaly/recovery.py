@@ -40,6 +40,9 @@ _AS_GOOD_AS_NEVER: Final = 1 / 100
 # The longest a verdict is waited for so that luck can be told from a recovery.
 _THE_LONGEST_WAIT_TO_RULE_OUT_LUCK: Final = 10
 
+# How many of the calm's minutes are inside the range the service usually keeps to.
+_NEARLY_ALL: Final = 9 / 10
+
 
 # The signals that are one thing read at three places: how slowly the service answers.
 _THE_SLOWNESS: Final = ("p50_ms", "p95_ms", "p99_ms")
@@ -77,7 +80,9 @@ def has_recovered_since(buckets: Sequence[MetricBucket],
     given - and the mitigation that fixed it is then refuted and put back.
 
     So a minute has recovered once it has fallen most of the way from the
-    incident's own level back towards the baseline. Both ends come from the
+    incident's own level back towards the baseline - and, where the incident is so
+    small that its own minutes fall that far, once the service is back where it
+    usually is as well (`_the_small_rise`). Both ends come from the
     window: the baseline from the calm before `onset` - the minute the incident
     began, `None` from a caller that holds none (`_against_its_calm`) - and the
     incident from the minutes that departed. A window with no departure in it
@@ -144,6 +149,9 @@ def has_recovered_in_part_since(buckets: Sequence[MetricBucket],
 
     Up as the change was made, and not merely before `moment`: a rollout takes
     minutes, and what it is ending may be over before the last of them.
+
+    A small rise that is not over has not come back, though minutes of it read clear
+    (`_the_small_rise`), and only another series can have.
     """
     from_index = _first_index_at_or_after(buckets, moment)
 
@@ -151,10 +159,15 @@ def has_recovered_in_part_since(buckets: Sequence[MetricBucket],
         return False
 
     acted_at = _how_many_come_before(buckets, acted_in)
+    a_small_rise = _the_small_rise(buckets, thresholds, onset, from_index)
+    remaining = (a_small_rise.rose
+                 if a_small_rise is not None and not a_small_rise.is_over_since(from_index)
+                 else frozenset())
 
     return (
-        _something_of_it_came_back(buckets, from_index, thresholds, onset, acted_at)
-        or _the_rise_over_the_quietest_half_came_back(buckets, moment, thresholds, acted_at)
+        _something_of_it_came_back(buckets, from_index, thresholds, onset, acted_at, remaining)
+        or (not remaining
+            and _the_rise_over_the_quietest_half_came_back(buckets, moment, thresholds, acted_at))
     )
 
 
@@ -162,9 +175,12 @@ def _something_of_it_came_back(buckets: Sequence[MetricBucket],
                                from_index: int,
                                thresholds: AnomalyThresholds,
                                onset: str | None,
-                               acted_at: int) -> bool:
+                               acted_at: int,
+                               remaining: frozenset[str]) -> bool:
     """Whether the errors, the slowness, the paging rule's own series or the heap was
-    part of the incident as the change was made and has come back since.
+    part of the incident as the change was made and has come back since - none of them
+    where a series it is read at is one of the `remaining`, those of a small rise that is
+    not over.
 
     The slowness is one thing read at three places, and came back where every one of
     them that was up did: a tail that reads clear by luck while the middle is still
@@ -174,12 +190,13 @@ def _something_of_it_came_back(buckets: Sequence[MetricBucket],
     each = dict(zip(signals_judged_in(buckets), _each_series(buckets, thresholds, onset),
                     strict=True))
     alone = [[judged] for signal, judged in each.items()
-             if signal not in (*_THE_SLOWNESS, _THE_HEAP)]
-    the_slowness = [each[signal] for signal in _THE_SLOWNESS]
+             if signal not in (*_THE_SLOWNESS, _THE_HEAP, *remaining)]
+    the_slowness = ([] if remaining & {*_THE_SLOWNESS} else
+                    [each[signal] for signal in _THE_SLOWNESS])
     a_new_process_serves = a_new_process_serves_since(
         buckets, buckets[from_index].bucket_id, buckets[acted_at].bucket_id
     )
-    the_heap = [] if a_new_process_serves else [each[_THE_HEAP]]
+    the_heap = [] if a_new_process_serves or _THE_HEAP in remaining else [each[_THE_HEAP]]
 
     began = _the_minutes_before(buckets, onset)
     must_hold = _minutes_to_hold_from(from_index, buckets, thresholds, onset)
@@ -418,6 +435,8 @@ def minutes_a_recovery_must_hold(buckets: Sequence[MetricBucket],
     `clear_minutes_a_recovery_has_to_show` for the service's own rhythm and why it
     is a recurrence rather than a maximum, and `_minutes_that_rule_out_luck` for
     the other half. `minutes_to_wait_for_a_recovery` is this number as a wait.
+    Where the incident's own minutes read clear, a recovery has more to show than
+    these (`_the_small_rise`).
     """
     return _minutes_to_hold_from(len(buckets), buckets, thresholds, onset)
 
@@ -442,10 +461,18 @@ def minutes_to_wait_for_a_recovery(buckets: Sequence[MetricBucket],
     wait, and past ten the answer is a person's (`has_been_clear_since`). What the
     service's own rhythm asks for is waited out however long it is: a shorter wait
     could only refute the action that worked.
+
+    The whole ten where the incident is a small rise (`_the_small_rise`): one in ten of
+    a well service's minutes is as high as one of its own, so it takes more of them to
+    tell the two apart.
     """
-    return min(minutes_a_recovery_must_hold(buckets, thresholds, onset),
-               max(_THE_LONGEST_WAIT_TO_RULE_OUT_LUCK,
-                   _minutes_its_rhythm_asks_for(buckets, thresholds, onset)))
+    at_most = max(_THE_LONGEST_WAIT_TO_RULE_OUT_LUCK,
+                  _minutes_its_rhythm_asks_for(buckets, thresholds, onset))
+
+    if _the_small_rise(buckets, thresholds, onset, the_action=len(buckets)) is not None:
+        return at_most
+
+    return min(minutes_a_recovery_must_hold(buckets, thresholds, onset), at_most)
 
 
 def has_been_clear_since(buckets: Sequence[MetricBucket],
@@ -458,6 +485,9 @@ def has_been_clear_since(buckets: Sequence[MetricBucket],
     What a wait that ends without a recovery asks last. A service at the
     incident's level in none of those minutes is not still at it, and has not held
     long enough to be known to have left it either.
+
+    A small rise's own minutes are clear of it (`_the_small_rise`), so there it is
+    `False` too where the service is back in so few of them that the rise goes on.
     """
     from_index = _first_index_at_or_after(buckets, moment)
 
@@ -468,8 +498,11 @@ def has_been_clear_since(buckets: Sequence[MetricBucket],
         buckets, thresholds, onset, the_action=from_index
     )
 
-    return not any(
-        _the_unwell_minutes(buckets, still_the_incident, thresholds, onset)[from_index:]
+    a_small_rise = _the_small_rise(buckets, thresholds, onset, from_index)
+
+    return (
+        not any(_the_unwell_minutes(buckets, still_the_incident, thresholds, onset)[from_index:])
+        and (a_small_rise is None or not a_small_rise.goes_on_since(from_index))
     )
 
 
@@ -524,6 +557,162 @@ def _minutes_that_rule_out_luck(buckets: Sequence[MetricBucket],
 
     return (min(ceil(log(_AS_GOOD_AS_NEVER) / log(by_luck)), len(buckets) + 1)
             if by_luck < 1 else len(buckets) + 1)
+
+
+class _ASmallRise(NamedTuple):
+    """An incident so little above the calm that its own minutes read clear of it."""
+
+    # The series that rose.
+    rose: frozenset[str]
+    # Which of the window's minutes are back where the service usually is, in all of them.
+    is_back: list[bool]
+    # How often a minute of the incident's own is.
+    by_luck: float
+    # How often a minute from before it is.
+    when_well: float
+
+    def is_over_from(self, minute: int) -> bool:
+        """Whether the service is back in `minute`, and in so many of the minutes from it
+        on that the incident would show them less than one time in a hundred.
+
+        In so many and not in every one: one in ten of a well service's own minutes is
+        higher than the other nine.
+        """
+        from_here = self.is_back[minute:minute + FEWEST_CALM_MINUTES]
+
+        return from_here[0] and any(
+            chance_of_at_most(read - sum(from_here[:read]), read, 1 - self.by_luck)
+            <= _AS_GOOD_AS_NEVER
+            for read in range(1, len(from_here) + 1)
+        )
+
+    def is_over_since(self, minute: int) -> bool:
+        """Whether it is over from `minute` or from any after it."""
+        return any(self.is_over_from(later) for later in range(minute, len(self.is_back)))
+
+    def goes_on_since(self, minute: int) -> bool:
+        """Whether so few of the minutes from `minute` on are back that the service would
+        show them less than one time in a hundred if it were over."""
+        since = self.is_back[minute:]
+
+        return chance_of_at_most(sum(since), len(since), self.when_well) <= _AS_GOOD_AS_NEVER
+
+
+def _the_small_rise(buckets: Sequence[MetricBucket],
+                    thresholds: AnomalyThresholds,
+                    onset: str | None,
+                    the_action: int) -> _ASmallRise | None:
+    """The incident going on at `the_action` where its clear minutes say nothing, since
+    it is about as high as the line they are clear under - `None` of any other.
+
+    That line is never under the bar, which is how high chance takes the calm. A service
+    that answers sixty requests a minute and is 1.8 times as slow as usual stands at it:
+    half of its minutes read clear, and the first of them after an action that did
+    nothing was taken for the recovery. Such an incident is over where the service is
+    back where it usually is (`_still_up`), in everything that rose, in more minutes than
+    the incident shows by luck.
+
+    Read off the last twenty minutes before `the_action`, from the first of them that
+    departed and without the one after the last that did: an incident begins and ends
+    part way through a minute, and neither says how high it is. Where that shows none,
+    from the first run of them that lasted: a minute of the calm's own departs now and
+    then, and most of the clear ones after it are the calm's. That run alone would not
+    do, since an incident this small departs one minute at a time for a while before a
+    run of it lasts.
+    """
+    departed = _minutes_above_the_calm(buckets, thresholds, onset)
+    the_last = range(max(0, the_action - FEWEST_CALM_MINUTES), the_action)
+    failing = [minute for minute in the_last if departed[minute]]
+    lasting = [minute for minute in persisted_runs(departed[:the_action], thresholds)
+               if minute in the_last]
+
+    for first in (*failing[:1], *lasting[:1]):
+        its_minutes = [minute for minute in range(first, the_action) if minute != failing[-1] + 1]
+        a_small_rise = _a_small_rise_over(its_minutes, departed, buckets, thresholds, onset,
+                                          the_action)
+        if a_small_rise is not None:
+            return a_small_rise
+
+    return None
+
+
+def _a_small_rise_over(its_minutes: Sequence[int],
+                       departed: Sequence[bool],
+                       buckets: Sequence[MetricBucket],
+                       thresholds: AnomalyThresholds,
+                       onset: str | None,
+                       the_action: int) -> _ASmallRise | None:
+    """The small rise an incident is, taken to be `its_minutes`: where most of the clear
+    ones among them are still up in one series it is in - `None` where they are in none.
+
+    A flap's are not. The service was back in them, and how long it stays back is its
+    rhythm's to say.
+    """
+    began = _the_minutes_before(buckets, onset)
+    if began is None:
+        return None
+
+    before = min(began, its_minutes[0])
+    clear = [minute for minute in its_minutes if not departed[minute]]
+    each = {
+        signal: _still_up(judged, thresholds, before, the_action)
+        for signal, judged in _the_series_it_is_in(buckets, thresholds, onset, its_minutes).items()
+    }
+    rose = {signal: still_up for signal, still_up in each.items()
+            if sum(still_up[minute] for minute in clear) * 2 > len(clear)}
+    if not rose:
+        return None
+
+    is_back = [not any(minute) for minute in zip(*rose.values(), strict=True)]
+
+    return _ASmallRise(
+        frozenset(rose), is_back,
+        by_luck=(1 + sum(is_back[minute] for minute in its_minutes)) / (1 + len(its_minutes)),
+        when_well=sum(is_back[:before]) / (1 + before)
+    )
+
+
+def _the_series_it_is_in(buckets: Sequence[MetricBucket],
+                         thresholds: AnomalyThresholds,
+                         onset: str | None,
+                         its_minutes: Sequence[int]) -> dict[str, _AgainstItsCalm]:
+    """The series that departed in one of `its_minutes`, and all three places the
+    slowness is read at where one of them did: a service whose tail is over its bar is
+    slow in the middle as well, and says so more plainly there."""
+    each = dict(zip(signals_judged_in(buckets), _each_series(buckets, thresholds, onset),
+                    strict=True))
+    departed = {signal for signal, judged in each.items()
+                if any(judged.departed[minute] for minute in its_minutes)}
+
+    return {signal: judged for signal, judged in each.items()
+            if signal in departed or (signal in _THE_SLOWNESS and departed & {*_THE_SLOWNESS})}
+
+
+def _still_up(judged: _AgainstItsCalm,
+              thresholds: AnomalyThresholds,
+              before: int,
+              the_action: int) -> list[bool]:
+    """Whether each minute of one series is above where the service usually is: higher
+    than nine in ten of its minutes before `before`, and than where most of the rise from
+    the middle of them has gone.
+
+    The rise to the incident's own level (`_the_incidents_own_level`), or to the bar in
+    a series that never reached it. Both, because either alone is too strict: a well
+    service that moves a lot is above the second in many of its minutes, and one that
+    hardly moves at all is above the first a hair from where it usually is.
+    """
+    calm = sorted(judged.series.before(before).readings)
+    if len(calm) < FEWEST_CALM_MINUTES:
+        return [False] * len(judged.departed)
+
+    level = (_the_incidents_own_level(judged.series.values, judged.departed, the_action)
+             if any(judged.departed) else judged.bar)
+    usual = median(calm)
+
+    return minutes_above(judged.series.values, max(
+        calm[ceil(len(calm) * _NEARLY_ALL) - 1],
+        level - thresholds.recovery_fraction_of_the_rise * (level - usual)
+    ))
 
 
 def _where_it_was_failing(departed: Sequence[bool],
@@ -641,7 +830,8 @@ def find_recovery(buckets: Sequence[MetricBucket],
     whose last bad minute came alone, the pause before that minute was dated the
     end, a minute before a minute still at the incident's level. Only here, where
     a minute is being named; `has_recovered_since` keeps asking for any stretch,
-    for the reason its docstring gives.
+    for the reason its docstring gives. Of a small rise it is the first of the
+    minutes the service is back for as well (`_the_small_rise`).
     """
     began = _where_the_incident_persisted_from(buckets, thresholds, since)
 
@@ -672,6 +862,11 @@ def find_recovery(buckets: Sequence[MetricBucket],
         must_hold = _minutes_to_hold_from(index, buckets, thresholds, since)
 
         if run_length_from(clear, index) < must_hold:
+            continue
+
+        a_small_rise = _the_small_rise(buckets, thresholds, since, index)
+
+        if a_small_rise is not None and not a_small_rise.is_over_from(index):
             continue
 
         if _stays_clear_of_the_incident(
@@ -911,14 +1106,20 @@ def _stays_clear_of_the_incident(buckets: Sequence[MetricBucket],
     its last minute is always the freshest sample and always the end of whatever
     run it is in, so one noisy minute would deny a verdict for as long as anybody
     waited.
+
+    And clear is not enough where the incident's own minutes are clear of it too. There
+    the service has to be back where it usually is besides, somewhere in the stretch and
+    for as long as `_the_small_rise` says.
     """
     stretch = _the_unwell_minutes(buckets, still_the_incident, thresholds, onset)[from_index:]
+    a_small_rise = _the_small_rise(buckets, thresholds, onset, from_index)
 
     return (
         _stays_clear_for_long_enough_to_be_a_recovery(
             stretch, _minutes_to_hold_from(from_index, buckets, thresholds, onset)
         )
         and not _departs_for_long_enough_to_be_the_incident(stretch, thresholds)
+        and (a_small_rise is None or a_small_rise.is_over_since(from_index))
     )
 
 

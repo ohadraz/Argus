@@ -2851,6 +2851,53 @@ def test_an_action_on_a_service_too_thin_to_show_an_incident_is_handed_to_a_pers
         ))
 
 
+def _p95s(*each: int) -> list[_Stretch]:
+    """A minute of each of these p95s, and everything else as usual."""
+    return [(1, _Reads(p95_ms=p95_ms)) for p95_ms in each]
+
+
+# A service judged slow above 260 ms, where it usually is, and one that stands about as
+# high as that line: two minutes of three pass it and none is back where it was.
+_USUALLY_FAST = tuple(_p95s(200, 200, 200, 200, 220) * 72)
+_ABOUT_AS_SLOW_AS_THE_LINE = _p95s(265, 275, 245) * 8
+_AS_SLOW_SINCE = [_Reads(p95_ms=p95_ms) for p95_ms in (245, 240, 265)] * 8
+_FAILING_TOO_IN_ITS_SLOW_MINUTES = [
+    (minutes, reads._replace(error_rate=FAILING_RATE) if reads.p95_ms > 260 else reads)
+    for minutes, reads in _ABOUT_AS_SLOW_AS_THE_LINE
+]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("during", "since", "verdict", "because"), [
+    pytest.param(_ABOUT_AS_SLOW_AS_THE_LINE, _AS_SLOW_SINCE, Verdict.REFUTED,
+                 "still at the incident's level", id="it did nothing"),
+    pytest.param(_ABOUT_AS_SLOW_AS_THE_LINE, [_CALM], Verdict.CONFIRMED,
+                 "no longer at the incident's level", id="it ended the slowdown"),
+    pytest.param(_FAILING_TOO_IN_ITS_SLOW_MINUTES, _AS_SLOW_SINCE, Verdict.ESCALATED,
+                 "part of what was wrong cleared", id="it ended the errors and not the slowdown")
+])
+def test_an_action_on_a_small_slowdown_is_judged_by_whether_the_service_is_back(
+    during: list[_Stretch], since: list[_Reads], verdict: Verdict, because: str
+) -> None:
+    # Half of a small slowdown's own minutes read clear, and the first two after an
+    # action that did nothing confirmed it.
+    service = _AServiceAsItRuns(during, since=since, before=_USUALLY_FAST)
+    # From half way through the action's minute to the end of the tenth after it, and the
+    # minute the service's metrics come late by.
+    ten_minutes_of_evidence = 30 + (10 + _A_MINUTE_LATE) * _A_MINUTE_IN_SECONDS
+
+    Scenario() \
+        .given(service, published := _a_page_listening()) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
+            service, narrator=Narrator(_SOME_INCIDENT_ID, published.append)
+        ))) \
+        .then(all_of(
+            _the_verdict_is(verdict),
+            _the_reason_mentions(because),
+            _the_wait_allowed(published, ten_minutes_of_evidence)
+        ))
+
+
 @pytest.mark.unit
 def test_the_calm_leaving_the_window_while_the_wait_goes_on_ends_it() -> None:
     # The window slides as the wait goes on, and the calm is what it slides off.
