@@ -28,6 +28,7 @@ from anomaly.departing import (
     minutes_above,
     persisted_runs,
     run_length_from,
+    signals_judged_in,
     the_error_rate_in,
     the_judged_series,
 )
@@ -38,6 +39,11 @@ _AS_GOOD_AS_NEVER: Final = 1 / 100
 
 # The longest a verdict is waited for so that luck can be told from a recovery.
 _THE_LONGEST_WAIT_TO_RULE_OUT_LUCK: Final = 10
+
+
+# The signals that are one thing read at three places: how slowly the service answers.
+_THE_SLOWNESS: Final = ("p50_ms", "p95_ms", "p99_ms")
+_THE_HEAP: Final = "memory_used_bytes"
 
 
 class _AgainstItsCalm(NamedTuple):
@@ -123,35 +129,135 @@ def has_recovered_since(buckets: Sequence[MetricBucket],
 
 def has_recovered_in_part_since(buckets: Sequence[MetricBucket],
                                 moment: str,
-                                thresholds: AnomalyThresholds) -> bool:
-    """Whether something the window's own quietest half shows as the incident
-    was up as `moment` came and has come back since.
+                                thresholds: AnomalyThresholds,
+                                onset: str | None,
+                                acted_in: str) -> bool:
+    """Whether part of what was wrong when the change was made, in the minute
+    `acted_in`, has come back from `moment` on.
 
-    For a service `has_recovered_since` finds still up, judged by the calm from
-    before the incident. The window's quietest half takes a level held for more
-    than half the window to be ordinary, so it sees only what rose above that -
-    and where it saw such a rise in the last minutes before `moment` and sees it
-    gone, part of what was wrong came back and part did not. Up in those last
-    minutes, as many as a recovery has to hold for and one more, rather than
-    anywhere in the window: a rise that ended earlier did not end with whatever
-    happened at `moment`.
+    For a service `has_recovered_since` finds still up. Two readings show it and
+    either is enough, since each misses what the other sees. One asks each thing
+    that can go wrong by itself, against the calm before `onset`
+    (`_something_of_it_came_back`). The other takes the window's own quietest half
+    for ordinary, and so sees one series fall back to a level it had long held
+    (`_the_rise_over_the_quietest_half_came_back`).
 
-    Come back is recovered, or clear in every minute read since for however few
-    of them there are (`has_been_clear_since`): the part of a service that has not
-    failed once since is no more still failing than the whole of one is.
+    Up as the change was made, and not merely before `moment`: a rollout takes
+    minutes, and what it is ending may be over before the last of them.
     """
     from_index = _first_index_at_or_after(buckets, moment)
 
     if from_index is None:
         return False
 
+    acted_at = _how_many_come_before(buckets, acted_in)
+
+    return (
+        _something_of_it_came_back(buckets, from_index, thresholds, onset, acted_at)
+        or _the_rise_over_the_quietest_half_came_back(buckets, moment, thresholds, acted_at)
+    )
+
+
+def _something_of_it_came_back(buckets: Sequence[MetricBucket],
+                               from_index: int,
+                               thresholds: AnomalyThresholds,
+                               onset: str | None,
+                               acted_at: int) -> bool:
+    """Whether the errors, the slowness, the paging rule's own series or the heap was
+    part of the incident as the change was made and has come back since.
+
+    The slowness is one thing read at three places, and came back where every one of
+    them that was up did: a tail that reads clear by luck while the middle is still
+    slow is no recovery. The heap says nothing where a new process serves, since
+    starting one empties it whatever else it did.
+    """
+    each = dict(zip(signals_judged_in(buckets), _each_series(buckets, thresholds, onset),
+                    strict=True))
+    alone = [[judged] for signal, judged in each.items()
+             if signal not in (*_THE_SLOWNESS, _THE_HEAP)]
+    the_slowness = [each[signal] for signal in _THE_SLOWNESS]
+    a_new_process_serves = a_new_process_serves_since(
+        buckets, buckets[from_index].bucket_id, buckets[acted_at].bucket_id
+    )
+    the_heap = [] if a_new_process_serves else [each[_THE_HEAP]]
+
+    began = _the_minutes_before(buckets, onset) or 0
+    must_hold = _minutes_to_hold_from(from_index, buckets, thresholds, onset)
+
+    def was_up(judged: _AgainstItsCalm) -> bool:
+        still = _still_at_its_level(judged, thresholds, from_index)
+        the_last_minutes = max(must_hold, _its_own_pauses_ask_for(judged, thresholds)) + 1
+
+        return (
+            _departs_for_long_enough_to_be_the_incident(
+                judged.departed[began:from_index], thresholds
+            )
+            and any(still[max(0, acted_at - the_last_minutes):acted_at])
+        )
+
+    def came_back(judged: _AgainstItsCalm) -> bool:
+        since = _still_at_its_level(judged, thresholds, from_index)[from_index:]
+
+        return (
+            _stays_clear_for_long_enough_to_be_a_recovery(
+                since, _its_own_pauses_ask_for(judged, thresholds)
+            )
+            and not _departs_for_long_enough_to_be_the_incident(since, thresholds)
+        )
+
+    what_was_up = [
+        [judged for judged in one_thing if was_up(judged)]
+        for one_thing in (*alone, the_slowness, the_heap)
+    ]
+
+    return any(up and all(came_back(judged) for judged in up) for up in what_was_up)
+
+
+def _still_at_its_level(judged: _AgainstItsCalm,
+                        thresholds: AnomalyThresholds,
+                        the_action: int) -> list[bool]:
+    """Whether each minute of one series is still up at the level the incident held it
+    at before `the_action`."""
+    return minutes_above(judged.series.values,
+                         _subsided_threshold(judged, thresholds, the_action))
+
+
+def _its_own_pauses_ask_for(judged: _AgainstItsCalm, thresholds: AnomalyThresholds) -> int:
+    """`clear_minutes_a_recovery_has_to_show` of one series.
+
+    From its own first lasting run and not from the onset, which can be dated late: a
+    service that flapped on after a revert had its rhythm cut off by it, and read as
+    come back in one of its pauses.
+    """
+    first = next(persisted_runs(judged.departed, thresholds), 0)
+
+    return clear_minutes_a_recovery_has_to_show(judged.departed[first:])
+
+
+def _the_rise_over_the_quietest_half_came_back(buckets: Sequence[MetricBucket],
+                                               moment: str,
+                                               thresholds: AnomalyThresholds,
+                                               acted_at: int) -> bool:
+    """Whether what the window's own quietest half shows as the incident was up as the
+    change was made and has come back from `moment` on.
+
+    The quietest half takes a level held for more than half the window to be ordinary,
+    so it sees only what rose above that. Up in the last minutes before the change, as
+    many as a recovery has to hold for and one more, rather than anywhere in the
+    window: a rise that ended earlier did not end with the change.
+
+    Come back is recovered, or clear in every minute read since for however few
+    of them there are (`has_been_clear_since`): the part of a service that has not
+    failed once since is no more still failing than the whole of one is.
+    """
+    from_index = _how_many_come_before(buckets, moment)
     still_the_incident = _minutes_still_at_the_incidents_level(
         buckets, thresholds, onset=None, the_action=from_index
     )
     the_last_minutes = _minutes_to_hold_from(from_index, buckets, thresholds, onset=None) + 1
 
     return (
-        any(still_the_incident[max(0, from_index - the_last_minutes):from_index])
+        any(still_the_incident[max(0, acted_at - the_last_minutes):acted_at])
         and (has_recovered_since(buckets, moment, thresholds, onset=None)
              or has_been_clear_since(buckets, moment, thresholds, onset=None))
     )
@@ -1000,7 +1106,7 @@ def _minutes_still_at_the_incidents_level(
         return []
 
     each_series = [
-        minutes_above(judged.series.values, _subsided_threshold(judged, thresholds, the_action))
+        _still_at_its_level(judged, thresholds, the_action)
         for judged in _each_series(buckets, thresholds, onset)
     ]
 

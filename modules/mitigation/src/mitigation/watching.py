@@ -44,7 +44,7 @@ from incident_events import (
     RetrievalUnanswered,
 )
 from investigation_contract import EstablishedOnset
-from mitigation_contract import ActionType, the_kind
+from mitigation_contract import RESTART_SERVICE, ActionType, the_kind
 
 from mitigation.actions import Verdict
 from mitigation.tools import Arrival, Clock, HasArrived, MitigationSettings, Sleeper
@@ -531,6 +531,14 @@ class _Watching:
             onset=self.began, acted_in=self.acted_in
         )
 
+    def nothing_was_restarted(self, buckets: list[MetricBucket]) -> bool:
+        """Whether the change was a restart and the process from before it still serves:
+        what came back since came back by itself."""
+        return (self.action_type == RESTART_SERVICE
+                and not a_new_process_serves_since(
+                    buckets, self.first_whole_minute, self.acted_in
+                ))
+
     def judged_by_what_fails_since(self,
                                    asked_at: datetime,
                                    buckets: list[MetricBucket],
@@ -993,8 +1001,9 @@ class _Watching:
             ):
                 return _CLEAR_FOR_TOO_FEW_MINUTES
 
-            if has_recovered_in_part_since(
-                buckets, to_iso_minute(self.judged_from), self.thresholds
+            if not self.nothing_was_restarted(buckets) and has_recovered_in_part_since(
+                buckets, to_iso_minute(self.judged_from), self.thresholds,
+                onset=self.began, acted_in=self.acted_in
             ):
                 return _ONLY_PART_CAME_BACK
 

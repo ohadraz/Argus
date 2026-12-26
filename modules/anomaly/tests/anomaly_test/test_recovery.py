@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import NamedTuple
 
 import pytest
 from anomaly import (
@@ -26,6 +27,7 @@ from anomaly_test.framework.anomaly import (
     CALM_ERROR_RATE,
     CALM_MEMORY_BYTES,
     CALM_MINUTES,
+    CALM_P50_MS,
     CALM_P95_MS,
     CALM_P99_MS,
     DEFAULT_THRESHOLDS,
@@ -1661,8 +1663,241 @@ def test_part_of_an_incident_came_back_only_where_it_was_up_until_the_action(
 
     Scenario() \
         .given(a_window) \
-        .when(lambda: has_recovered_in_part_since(a_window, the_action, DEFAULT_THRESHOLDS)) \
+        .when(lambda: has_recovered_in_part_since(
+            a_window, the_action, DEFAULT_THRESHOLDS, onset=None, acted_in=the_action
+        )) \
         .then(the_answer_was(expected=in_part))
+
+
+_HIGHER_MEMORY = CALM_MEMORY_BYTES * 9 // 5
+
+
+class _AMinuteOf(NamedTuple):
+    """What one minute reads, calm wherever it does not say."""
+
+    error_rate: float = CALM_ERROR_RATE
+    p50_ms: int = CALM_P50_MS
+    p95_ms: int = CALM_P95_MS
+    p99_ms: int = CALM_P99_MS
+    memory_bytes: int = CALM_MEMORY_BYTES
+
+
+_CALM = _AMinuteOf()
+_FAILING = _AMinuteOf(error_rate=_AN_INCIDENTS_RATE)
+_SLOW = _AMinuteOf(p50_ms=CALM_P50_MS * 3, p95_ms=CALM_P95_MS * 3, p99_ms=CALM_P99_MS * 3)
+_SLOW_BUT_FOR_ITS_TAIL = _SLOW._replace(p99_ms=CALM_P99_MS)
+_HEAVY = _AMinuteOf(memory_bytes=_HIGHER_MEMORY)
+_FAILING_AND_HEAVY = _FAILING._replace(memory_bytes=_HIGHER_MEMORY)
+_SLOW_AND_HEAVY = _SLOW._replace(memory_bytes=_HIGHER_MEMORY)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("before_the_change", "until_in_force", "since", "in_part"), [
+    pytest.param([_FAILING_AND_HEAVY] * 15, [_FAILING_AND_HEAVY], [_HEAVY] * 3, True,
+                 id="the errors ended, the memory stayed"),
+    pytest.param([_HEAVY] * 45 + [_FAILING_AND_HEAVY] * 15, [_FAILING_AND_HEAVY], [_HEAVY] * 3,
+                 True, id="the errors ended, the memory was up for an hour and stayed"),
+    pytest.param([_SLOW_AND_HEAVY] * 15, [_SLOW_AND_HEAVY], [_HEAVY] * 3, True,
+                 id="the slowdown ended, the memory stayed"),
+    pytest.param([_FAILING_AND_HEAVY] * 15, [_FAILING_AND_HEAVY], [_FAILING] * 3, True,
+                 id="the memory came down, the errors go on"),
+    # Five minutes in which the new revision's replicas took over, one by one.
+    pytest.param([_FAILING_AND_HEAVY] * 15, [_FAILING_AND_HEAVY] + [_HEAVY] * 5, [_HEAVY] * 3,
+                 True, id="the errors ended while the change rolled out"),
+    pytest.param([_FAILING_AND_HEAVY] * 15, [_FAILING_AND_HEAVY], [_FAILING_AND_HEAVY] * 3,
+                 False, id="nothing came back"),
+    pytest.param([_FAILING_AND_HEAVY] * 15, [_FAILING_AND_HEAVY],
+                 [_HEAVY] + [_FAILING_AND_HEAVY] * 2, False, id="the errors paused and went on"),
+    pytest.param([_FAILING_AND_HEAVY] * 15 + [_HEAVY] * 5, [_HEAVY], [_HEAVY] * 3, False,
+                 id="the errors had ended before the change"),
+    pytest.param([_HEAVY] * 14 + [_FAILING_AND_HEAVY], [_HEAVY], [_HEAVY] * 3, False,
+                 id="one stray minute of errors is nothing to come back from"),
+    pytest.param([_SLOW] * 15, [_SLOW], [_SLOW_BUT_FOR_ITS_TAIL] * 3, False,
+                 id="the tail reads clear while the rest is slow")
+])
+def test_part_of_the_incident_came_back_where_one_thing_that_was_up_at_the_change_is_clear(
+    before_the_change: list[_AMinuteOf],
+    until_in_force: list[_AMinuteOf],
+    since: list[_AMinuteOf],
+    *, in_part: bool
+) -> None:
+    # What stayed up had been up too briefly for the window's own quietest half to take it
+    # for ordinary, so by that nothing came back, and a change that had ended the rest was
+    # put back.
+    calm = [_CALM] * 200
+    a_window = _a_window_reading(calm + before_the_change + until_in_force + since)
+    the_onset = a_window[len(calm)].bucket_id
+    the_change = a_window[len(calm) + len(before_the_change)].bucket_id
+    in_force_from = a_window[-len(since)].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: has_recovered_in_part_since(
+            a_window, in_force_from, DEFAULT_THRESHOLDS, onset=the_onset, acted_in=the_change
+        )) \
+        .then(the_answer_was(expected=in_part))
+
+
+@pytest.mark.unit
+def test_an_earlier_incident_makes_a_stray_minute_no_part_of_this_one() -> None:
+    # The service failed for a while hours before, so its errors have a level to fall
+    # from. In this incident one minute failed, just before the change.
+    calm_before, an_earlier_incident, calm_after = [_CALM] * 100, [_FAILING] * 5, [_CALM] * 100
+    this_one = [_HEAVY] * 14 + [_FAILING_AND_HEAVY]
+    a_window = _a_window_reading(
+        calm_before + an_earlier_incident + calm_after + this_one + [_HEAVY] * 4
+    )
+    the_change_at = len(a_window) - 4
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: has_recovered_in_part_since(
+            a_window, a_window[the_change_at + 1].bucket_id, DEFAULT_THRESHOLDS,
+            onset=a_window[the_change_at - len(this_one)].bucket_id,
+            acted_in=a_window[the_change_at].bucket_id
+        )) \
+        .then(the_answer_was(expected=False))
+
+
+@pytest.mark.unit
+def test_errors_pausing_as_the_change_was_made_are_seen_as_far_back_as_they_pause() -> None:
+    # Three clear minutes is a pause this service keeps taking, so four before the change
+    # are not yet its errors having ended without it. The onset is dated at the last of
+    # them, after which no pause has repeated.
+    calm = [_CALM] * 200
+    flapping = ([_FAILING_AND_HEAVY] * 2 + [_HEAVY] * 3) * 6
+    paused = [_HEAVY] * 4
+    a_window = _a_window_reading(
+        calm + flapping + [_FAILING_AND_HEAVY] * 2 + paused + [_HEAVY] * 5
+    )
+    the_onset_at = len(calm) + len(flapping)
+    the_change_at = the_onset_at + 2 + len(paused)
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: has_recovered_in_part_since(
+            a_window, a_window[the_change_at + 1].bucket_id, DEFAULT_THRESHOLDS,
+            onset=a_window[the_onset_at].bucket_id, acted_in=a_window[the_change_at].bucket_id
+        )) \
+        .then(the_answer_was(expected=True))
+
+
+@pytest.mark.unit
+def test_errors_clear_by_luck_as_the_change_was_made_are_seen_as_far_back_as_luck_goes(
+) -> None:
+    # One request in ten failed and by luck none did in the three minutes before the
+    # change. No pause repeats: it is how few requests there are that says to look back.
+    calm, up_before_them, since = 300, 45, 30
+    errors = [0.1] * 12 + [0.0] * 3
+    the_change_at = calm + up_before_them + len(errors)
+    a_window = a_window_of(
+        [0.0] * (calm + up_before_them) + errors + [0.0] * since,
+        memory_bytes=_memory_settling_higher(calm, up_before_them + len(errors) + since),
+        requests_a_minute=_A_FEW_REQUESTS
+    )
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: has_recovered_in_part_since(
+            a_window, a_window[the_change_at].bucket_id, DEFAULT_THRESHOLDS,
+            onset=a_window[calm].bucket_id, acted_in=a_window[the_change_at].bucket_id
+        )) \
+        .then(the_answer_was(expected=True))
+
+
+@pytest.mark.unit
+def test_evenly_spaced_strays_of_the_calm_are_no_pause_the_incident_has_to_outlast() -> None:
+    # One failing minute in every ten, hours before. Taken for this incident's rhythm they
+    # would ask its errors to stay away for ten minutes, and three have been read.
+    strays = ([_FAILING] + [_CALM] * 9) * 4
+    calm = [_CALM] * 160
+    a_window = _a_window_reading(
+        strays + calm + [_FAILING_AND_HEAVY] * 16 + [_HEAVY] * 3
+    )
+    the_change_at = len(a_window) - 4
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: has_recovered_in_part_since(
+            a_window, a_window[the_change_at + 1].bucket_id, DEFAULT_THRESHOLDS,
+            onset=a_window[len(strays) + len(calm)].bucket_id,
+            acted_in=a_window[the_change_at].bucket_id
+        )) \
+        .then(the_answer_was(expected=True))
+
+
+@pytest.mark.unit
+def test_a_heap_a_new_process_emptied_is_no_part_of_the_incident_that_came_back() -> None:
+    # Any restart empties it, one that ended nothing included.
+    calm, during, since = 200, 15, 3
+    as_read = _a_window_reading(
+        [_CALM] * calm + [_FAILING_AND_HEAVY] * (during + 1) + [_FAILING] * since
+    )
+    a_window = as_read[:-since] + [
+        bucket.model_copy(update={
+            "process_start_time_seconds": parse_iso(bucket.bucket_id).timestamp()
+        })
+        for bucket in as_read[-since:]
+    ]
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: has_recovered_in_part_since(
+            a_window, a_window[-since].bucket_id, DEFAULT_THRESHOLDS,
+            onset=a_window[calm].bucket_id, acted_in=a_window[calm + during].bucket_id
+        )) \
+        .then(the_answer_was(expected=False))
+
+
+@pytest.mark.unit
+def test_the_paging_rules_own_series_coming_back_is_part_of_the_incident_that_did() -> None:
+    calm, during, since = 200, 16, 3
+    a_quiet_queue, a_backed_up_one = 10.0, 90.0
+    a_window = a_window_of(
+        [CALM_ERROR_RATE] * (calm + during + since),
+        memory_bytes=_memory_settling_higher(calm, during + since),
+        rule_readings=([a_quiet_queue] * calm + [a_backed_up_one] * during
+                       + [a_quiet_queue] * since)
+    )
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: has_recovered_in_part_since(
+            a_window, a_window[calm + during].bucket_id, DEFAULT_THRESHOLDS,
+            onset=a_window[calm].bucket_id, acted_in=a_window[calm + during - 1].bucket_id
+        )) \
+        .then(the_answer_was(expected=True))
+
+
+@pytest.mark.unit
+def test_a_pause_a_flapping_service_keeps_taking_is_not_part_of_it_coming_back() -> None:
+    # Two failing minutes and three clear ones, over and over, and the revert changed
+    # nothing. The onset is dated at the last of them, after which no pause has repeated.
+    calm = [_CALM] * 200
+    flapping = ([_FAILING_AND_HEAVY] * 2 + [_HEAVY] * 3) * 6
+    the_last_failing = [_FAILING_AND_HEAVY] * 2
+    one_more_pause = [_HEAVY] * 3
+    a_window = _a_window_reading(calm + flapping + the_last_failing + one_more_pause)
+    the_change_at = len(calm) + len(flapping) + 1
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: has_recovered_in_part_since(
+            a_window, a_window[the_change_at + 1].bucket_id, DEFAULT_THRESHOLDS,
+            onset=a_window[the_change_at - 1].bucket_id,
+            acted_in=a_window[the_change_at].bucket_id
+        )) \
+        .then(the_answer_was(expected=False))
+
+
+def _a_window_reading(minutes: list[_AMinuteOf]) -> list[MetricBucket]:
+    return a_window_of(
+        [minute.error_rate for minute in minutes],
+        p50_ms_values=[minute.p50_ms for minute in minutes],
+        p95_ms_values=[minute.p95_ms for minute in minutes],
+        p99_ms_values=[minute.p99_ms for minute in minutes],
+        memory_bytes=[minute.memory_bytes for minute in minutes]
+    )
 
 
 def _no_minute_read_as_a_recovery() -> Assertion[dict[str, bool]]:
@@ -2020,7 +2255,8 @@ def test_a_blip_hours_before_does_not_hide_that_part_of_the_incident_cleared(
     Scenario() \
         .given(a_window) \
         .when(lambda: has_recovered_in_part_since(
-            a_window, a_window[the_action_at].bucket_id, DEFAULT_THRESHOLDS
+            a_window, a_window[the_action_at].bucket_id, DEFAULT_THRESHOLDS,
+            onset=None, acted_in=a_window[the_action_at].bucket_id
         )) \
         .then(the_answer_was(expected=True))
 
@@ -2044,28 +2280,37 @@ def test_part_of_the_incident_that_paused_as_the_action_came_is_still_seen_to_ha
     Scenario() \
         .given(a_window) \
         .when(lambda: has_recovered_in_part_since(
-            a_window, a_window[the_action_at].bucket_id, DEFAULT_THRESHOLDS
+            a_window, a_window[the_action_at].bucket_id, DEFAULT_THRESHOLDS,
+            onset=None, acted_in=a_window[the_action_at].bucket_id
         )) \
         .then(the_answer_was(expected=True))
 
 
 @pytest.mark.unit
-def test_part_of_the_incident_clear_in_every_minute_since_has_cleared_however_few() -> None:
+@pytest.mark.parametrize("rolled_out_for", [
+    pytest.param(0, id="in force at once"),
+    pytest.param(5, id="the errors ended while it rolled out")
+])
+def test_part_of_the_incident_clear_in_every_minute_since_has_cleared_however_few(
+    rolled_out_for: int
+) -> None:
     # Two clear minutes are needed to rule out luck and one has been read. It is not
     # known to be over, and it has not failed once since: that is a person's to judge.
     before, higher_for = 340, 200
     errors = [_THREE_IN_TEN, _THREE_IN_TEN, 0.0] * 5 + [_THREE_IN_TEN] * 2
     the_action_at = before + len(errors)
     a_window = a_window_of(
-        [0.0] * before + errors + [0.0],
-        memory_bytes=_memory_settling_higher(the_action_at - higher_for, higher_for + 1),
+        [0.0] * before + errors + [0.0] * (rolled_out_for + 1),
+        memory_bytes=_memory_settling_higher(the_action_at - higher_for,
+                                             higher_for + rolled_out_for + 1),
         requests_a_minute=_A_FEW_REQUESTS
     )
 
     Scenario() \
         .given(a_window) \
         .when(lambda: has_recovered_in_part_since(
-            a_window, a_window[the_action_at].bucket_id, DEFAULT_THRESHOLDS
+            a_window, a_window[the_action_at + rolled_out_for].bucket_id, DEFAULT_THRESHOLDS,
+            onset=None, acted_in=a_window[the_action_at].bucket_id
         )) \
         .then(the_answer_was(expected=True))
 
@@ -2123,9 +2368,7 @@ def test_a_service_has_been_clear_since_the_action_only_in_every_minute_read(
 
 def _memory_settling_higher(calm_minutes: int, higher_minutes: int) -> list[int]:
     """A heap that steps up once and stays there: the level the service now runs at."""
-    higher = CALM_MEMORY_BYTES * 9 // 5
-
-    return [CALM_MEMORY_BYTES] * calm_minutes + [higher] * higher_minutes
+    return [CALM_MEMORY_BYTES] * calm_minutes + [_HIGHER_MEMORY] * higher_minutes
 
 
 def _it_holds_for_and_is_waited_for(must_hold: int,

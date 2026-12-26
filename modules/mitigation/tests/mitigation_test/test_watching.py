@@ -2348,7 +2348,13 @@ def test_an_action_that_worked_is_confirmed_however_long_the_incident(
                  id="a late slowness cleared and the errors did not"),
     pytest.param(_ALongIncident([(170, _HEAVY), (30, _FAILING_AND_HEAVY)], since=_HEAVY),
                  "part of what was wrong cleared",
-                 id="the errors cleared and the memory did not")
+                 id="the errors cleared and the memory did not"),
+    pytest.param(_ALongIncident([(45, _HEAVY), (15, _FAILING_AND_HEAVY)], since=_HEAVY),
+                 "part of what was wrong cleared",
+                 id="the errors cleared and the memory, up for an hour, did not"),
+    pytest.param(_ALongIncident([(100, _FAILING), (100, _FAILING_AND_HEAVY)], since=_HEAVY),
+                 "part of what was wrong cleared",
+                 id="errors for most of the window cleared, and the memory did not")
 ])
 def test_a_window_that_cannot_say_whether_the_action_helped_is_handed_to_a_person(
     incident: _ALongIncident, because: str
@@ -2382,16 +2388,19 @@ _A_MINUTE_LATE = 1
 class _AServiceAsItRuns:
     """A service read as time passes: `during` its incident, and then a minute of
     `since` at a time from the first whole one after the action, the last of them for
-    good. The clock and the sleeper move it on, its metrics come a minute late, and the
-    first `unread_for` minutes of asking for them go unanswered."""
+    good. The clock and the sleeper move it on, its metrics come a minute late, the
+    first `unread_for` minutes of asking for them go unanswered, and the change is in
+    force once `rolls_out_for` whole minutes have passed."""
 
     def __init__(self, during: list[_Stretch], since: list[_Reads],
                  before: tuple[_Stretch, ...] = (),
-                 *, a_new_process: bool = False, unread_for: int = 0) -> None:
+                 *, a_new_process: bool = False, unread_for: int = 0,
+                 rolls_out_for: int = 0) -> None:
         self._incident = _ALongIncident(during, since=_CALM, before=before)
         self._since = since
         self._a_new_process = a_new_process
         self._unread_for = unread_for
+        self._rolls_out_for = rolls_out_for
         self.acted_at = self._incident.the_action_was_at()
         self.first_whole_minute = self.acted_at.replace(second=0) + _A_MINUTE
         self.began = _dated_from(self._incident.minutes()[self._incident.its_first_minute()])
@@ -2402,6 +2411,12 @@ class _AServiceAsItRuns:
 
     def sleep(self, seconds: float) -> None:
         self._now += timedelta(seconds=seconds)
+
+    def has_arrived(self) -> Arrival:
+        in_force_at = self.first_whole_minute + self._rolls_out_for * _A_MINUTE
+        is_in_force = not self._rolls_out_for or self._now >= in_force_at
+
+        return Arrival.ARRIVED if is_in_force else Arrival.STILL_ARRIVING
 
     def metrics(self) -> list[MetricBucket]:
         if self._now < self.first_whole_minute + self._unread_for * _A_MINUTE:
@@ -2448,7 +2463,7 @@ def _a_watch_as_it_runs(service: _AServiceAsItRuns, **instead: Unpack[_Instead])
     )
     watched_with.update(instead)
 
-    return _AWatchOf(fetch_metrics=service.metrics, has_arrived=an_action_in_force_at_once,
+    return _AWatchOf(fetch_metrics=service.metrics, has_arrived=service.has_arrived,
                      now=service.now, **watched_with)
 
 
@@ -2652,6 +2667,56 @@ class _APersonWhoStopsOnReadingALook:
 
     def still_wants_it(self) -> bool:
         return not self._has_stopped
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("action_type", "a_new_process", "verdict", "because"), [
+    pytest.param(RESTART_SERVICE, False, Verdict.REFUTED, "still at the incident's level",
+                 id="a restart that restarted nothing"),
+    pytest.param(RESTART_SERVICE, True, Verdict.ESCALATED, "part of what was wrong cleared",
+                 id="a restart"),
+    pytest.param(REVERT_FEATURE_FLAG, False, Verdict.ESCALATED, "part of what was wrong cleared",
+                 id="a flag, which starts no process")
+])
+def test_what_came_back_is_not_put_down_to_a_restart_that_never_happened(
+    action_type: ActionType, verdict: Verdict, because: str, *, a_new_process: bool
+) -> None:
+    # The errors ended and the memory is as high as it was. Of a restart after which the
+    # same process serves, they ended by themselves.
+    service = _AServiceAsItRuns([(45, _HEAVY), (15, _FAILING_AND_HEAVY)], since=[_HEAVY],
+                                a_new_process=a_new_process)
+
+    Scenario() \
+        .given(service) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
+            service, action_type=action_type
+        ))) \
+        .then(all_of(
+            _the_verdict_is(verdict),
+            _the_reason_mentions(because)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("service", [
+    pytest.param(_AServiceAsItRuns(
+        [(45, _HEAVY), (15, _FAILING_AND_HEAVY)], a_new_process=True,
+        since=[_HEAVY._replace(error_rate=FAILING_RATE * 2)] * 3 + [_HEAVY]
+    ), id="failing more for three minutes as a new process started"),
+    pytest.param(_AServiceAsItRuns(
+        [(45, _HEAVY), (15, _FAILING_AND_HEAVY)], since=[_HEAVY], rolls_out_for=2
+    ), id="while the change rolled out for two")
+])
+def test_errors_that_ended_as_the_change_came_into_force_are_still_part_of_what_did(
+    service: _AServiceAsItRuns
+) -> None:
+    Scenario() \
+        .given(service) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(service))) \
+        .then(all_of(
+            _the_verdict_is(Verdict.ESCALATED),
+            _the_reason_mentions("part of what was wrong cleared")
+        ))
 
 
 def _it_was_settled_once_reported(service: _AServiceAsItRuns,
