@@ -261,6 +261,55 @@ def test_the_model_is_told_the_alerts_minute_had_not_been_reported_yet() -> None
 
 
 @pytest.mark.unit
+def test_the_model_is_told_an_incident_could_be_in_rows_that_never_depart() -> None:
+    # The alarm watches a series and every minute of it is in the rows, so none of the
+    # other reasons nothing dates it is true - and told the first of them, that what
+    # raised it knows what no series does, a model stops looking at the metrics.
+    a_window = a_steady_window()
+
+    Scenario() \
+        .given(a_window) \
+        .when(
+            lambda: the_opening_message(
+                an_alert(stated_onset=None), to_iso_minute(AN_ALERT_TIME), a_window,
+                how_the_minute_is_known=HowTheMinuteIsKnown.NOTHING_DATES_IT,
+                **_told_with(could_hide_an_incident=True)
+            )
+        ) \
+        .then(
+            all_of(
+                _the_message_mentions(
+                    "error rate moves so far by itself",
+                    "no sign that the service is well"
+                ),
+                _the_message_avoids("knows something no series does")
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_finding_no_series_carries_is_told_as_one_whatever_the_rows_could_hide() -> None:
+    a_window = a_steady_window()
+
+    Scenario() \
+        .given(a_window) \
+        .when(
+            lambda: the_opening_message(
+                an_alert(stated_onset=None, claim=AlarmClaim.ITS_OWN_FINDING),
+                to_iso_minute(AN_ALERT_TIME), a_window,
+                how_the_minute_is_known=HowTheMinuteIsKnown.NOTHING_DATES_IT,
+                **_told_with(could_hide_an_incident=True)
+            )
+        ) \
+        .then(
+            all_of(
+                _the_message_mentions("knows something no series does"),
+                _the_message_avoids("error rate moves so far by itself")
+            )
+        )
+
+
+@pytest.mark.unit
 def test_the_model_is_told_the_rules_series_could_not_be_read() -> None:
     # An alarm nothing dates was a check's own finding, which knows something no
     # series does - but this rule watches a series, and the series is not in the
@@ -1195,6 +1244,7 @@ class _ToldWith(TypedDict):
     already_read: Sequence[Reading]
     opened_already_elevated: bool
     rows_stop_at: str | None
+    could_hide_an_incident: bool
     placement: RecordedPlacement | None
     leads: Sequence[ThreadMessage]
     metrics_answered: bool
@@ -1208,6 +1258,7 @@ class _Instead(TypedDict, total=False):
     already_read: Sequence[Reading]
     opened_already_elevated: bool
     rows_stop_at: str | None
+    could_hide_an_incident: bool
     placement: RecordedPlacement | None
     leads: Sequence[ThreadMessage]
     metrics_answered: bool
@@ -1216,10 +1267,11 @@ class _Instead(TypedDict, total=False):
 def _told_with(**instead: Unpack[_Instead]) -> _ToldWith:
     """What the message is written from, as a case about something else needs it:
     an incident with no earlier round, that nobody wrote about, whose metrics
-    were read, open calm and go on to the end, and whose placement was not
-    recorded. A case names what it writes the message from instead."""
+    were read, open calm, go on to the end and would show an incident, and whose
+    placement was not recorded. A case names what it writes the message from instead."""
     built = _ToldWith(already_refuted=[], already_read=[], opened_already_elevated=False,
-                      rows_stop_at=None, placement=None, leads=[], metrics_answered=True)
+                      rows_stop_at=None, could_hide_an_incident=False, placement=None, leads=[],
+                      metrics_answered=True)
     built.update(instead)
 
     return built

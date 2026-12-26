@@ -22,6 +22,7 @@ from anomaly_test.framework.anomaly import (
     a_window_departing_from,
     a_window_of,
 )
+from anomaly_test.framework.windows import A_FULL_WINDOW_MINUTES, a_window_failing_at
 
 # An onset dated to its minute, and one stated to its second a little way into
 # that minute.
@@ -43,6 +44,19 @@ A_RATE_PAST_ITS_LINE = 0.3
 # its line for most of its minutes.
 FEWEST_CALM_MINUTES = 20
 MINUTES_OF_AN_EARLIER_INCIDENT = 30
+
+# The services that fail only now and then: how often a request of theirs fails with
+# nothing wrong, how many a minute they answer, and what an incident fails.
+FAILING_NOW_AND_THEN = [0.0005, 0.005]
+FEWER_AND_MORE_REQUESTS = [30, 200]
+AN_INCIDENTS_RATE = 0.3
+MINUTES_OF_AN_INCIDENT = 10
+
+# How many windows each is asked of, how many of them may say the wrong thing, and
+# how many where the paging rule's own series is judged beside the rest (§16).
+HOW_MANY_WINDOWS = 40
+A_FEW_OF_THEM = 3
+A_FEW_OF_THEM_WITH_THE_RULES_SERIES = 8
 
 
 @pytest.mark.unit
@@ -592,6 +606,117 @@ def test_the_rules_line_dates_an_incident_where_most_of_the_minutes_it_was_read_
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("requests_a_minute", FEWER_AND_MORE_REQUESTS)
+@pytest.mark.parametrize("rate", FAILING_NOW_AND_THEN)
+@pytest.mark.parametrize(("rules_line", "at_most"), [
+    pytest.param(None, A_FEW_OF_THEM, id="no rule"),
+    pytest.param(RuleLine(at=0.05, fires_on_it=False), A_FEW_OF_THEM_WITH_THE_RULES_SERIES,
+                 id="the rule's own series")
+])
+def test_a_healthy_service_that_fails_now_and_then_is_not_in_an_incident(
+        rate: float, requests_a_minute: int, rules_line: RuleLine | None, at_most: int
+) -> None:
+    # A calm of noughts has no spread, so the bar over it was nought, and two
+    # minutes with a failed request in each were an incident.
+    healthy_windows = [
+        a_window_failing_at([rate] * A_FULL_WINDOW_MINUTES,
+                            requests_a_minute=requests_a_minute,
+                            seed=seed, rules_line=rules_line)
+        for seed in range(HOW_MANY_WINDOWS)
+    ]
+
+    Scenario() \
+        .given(
+            healthy_windows
+        ) \
+        .when(
+            lambda: [find_onset(window, DEFAULT_THRESHOLDS) for window in healthy_windows]
+        ) \
+        .then(
+            _no_more_were_dated_than(at_most)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("requests_a_minute", FEWER_AND_MORE_REQUESTS)
+@pytest.mark.parametrize("rate", [0.0, *FAILING_NOW_AND_THEN])
+def test_an_incident_on_a_service_that_fails_now_and_then_is_dated_from_its_start(
+        rate: float, requests_a_minute: int) -> None:
+    # Within two minutes, because a minute of thirty requests can show too few of an
+    # incident's failures for that minute alone to be told from the calm.
+    calm_minutes = A_FULL_WINDOW_MINUTES - MINUTES_OF_AN_INCIDENT
+    windows_ending_in_an_incident = [
+        a_window_failing_at(
+            [rate] * calm_minutes + [AN_INCIDENTS_RATE] * MINUTES_OF_AN_INCIDENT,
+            requests_a_minute=requests_a_minute, seed=seed
+        )
+        for seed in range(HOW_MANY_WINDOWS)
+    ]
+    its_first_minutes = [
+        bucket.bucket_id
+        for bucket in windows_ending_in_an_incident[0][calm_minutes:calm_minutes + 3]
+    ]
+
+    Scenario() \
+        .given(
+            windows_ending_in_an_incident
+        ) \
+        .when(
+            lambda: [find_onset(window, DEFAULT_THRESHOLDS)
+                     for window in windows_ending_in_an_incident]
+        ) \
+        .then(
+            _all_but_a_few_were_dated_in(its_first_minutes)
+        )
+
+
+@pytest.mark.unit
+def test_an_incident_longer_than_the_calm_it_followed_is_dated_from_its_start() -> None:
+    # The calm failed one request twice, and the incident is most of the window. How
+    # often a service fails when it is well cannot be read off a window that is mostly
+    # not well: read off this one, the bar would stand over the incident.
+    a_few_requests = 10
+    one_failure = 1 / a_few_requests
+    the_calm = [*[0.0] * 10, one_failure, *[0.0] * 5, one_failure, *[0.0] * 5]
+    a_window = a_window_of(the_calm + [2 * one_failure] * 60, requests_a_minute=a_few_requests)
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: find_onset(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _the_onset_is(a_window[len(the_calm)].bucket_id)
+        )
+
+
+@pytest.mark.unit
+def test_what_the_paging_rule_let_pass_is_not_dated_as_an_incident() -> None:
+    # One failure stands in five of the rule's readings running, which is long enough
+    # to be a state - and the rule read all five and did not page. The minutes the
+    # share is taken over never failed twice.
+    under_its_line = SOME_LINE.at / 2
+    what_the_rule_let_pass = [0.0] * 20 + [under_its_line] * 5
+    rule_readings = what_the_rule_let_pass * 3 + [0.0] * 5
+    a_window = a_window_of(
+        [0.0] * len(rule_readings), rule_readings=rule_readings, line=SOME_LINE
+    )
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: find_onset(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _no_onset_was_found()
+        )
+
+
+@pytest.mark.unit
 def test_a_window_that_never_departed_has_no_incident_in_it() -> None:
     # The state the recovery question answers wrongly rather than cannot express.
     # Asked of a flat window, `has_recovered_since` says every minute recovered -
@@ -749,6 +874,39 @@ def _the_onset_is(expected: str) -> Assertion[str | None]:
         return True
 
     return the_onset_is
+
+
+def _no_more_were_dated_than(at_most: int) -> Assertion[list[str | None]]:
+    """That few enough of these healthy windows were read as an incident."""
+    def no_more_were_dated(onsets: list[str | None]) -> bool:
+        dated = [onset for onset in onsets if onset is not None]
+
+        if len(dated) > at_most:
+            raise AssertionError(
+                f"Expected no more than [{at_most}] of [{len(onsets)}] healthy windows "
+                f"to be read as an incident, and [{len(dated)}] were."
+            )
+
+        return True
+
+    return no_more_were_dated
+
+
+def _all_but_a_few_were_dated_in(minutes: list[str]) -> Assertion[list[str | None]]:
+    """That nearly every window was dated from one of these minutes."""
+    def all_but_a_few_were_dated(onsets: list[str | None]) -> bool:
+        elsewhere = [onset for onset in onsets if onset not in minutes]
+
+        if len(elsewhere) > A_FEW_OF_THEM:
+            raise AssertionError(
+                f"Expected all but [{A_FEW_OF_THEM}] of [{len(onsets)}] windows to be "
+                f"dated from one of [{minutes}], and [{len(elsewhere)}] were not: "
+                f"[{elsewhere}]."
+            )
+
+        return True
+
+    return all_but_a_few_were_dated
 
 
 def _no_onset_was_found() -> Assertion[str | None]:

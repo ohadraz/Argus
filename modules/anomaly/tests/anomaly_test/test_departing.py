@@ -8,12 +8,13 @@ from anomaly.departing import (
     THE_QUIETEST_MINUTES,
     THE_WINDOWS_OPENING,
     CalmStretch,
+    could_hide_an_incident,
     is_within_its_own_noise,
     minutes_departed,
     signals_judged_in,
 )
 from argus_testkit import Assertion, Scenario, the_answer_was
-from evidence_contract import MetricBucket
+from evidence_contract import MetricBucket, RuleLine
 
 from anomaly_test.framework.anomaly import (
     CALM_ERROR_RATE,
@@ -27,7 +28,9 @@ from anomaly_test.framework.anomaly import (
     a_window_of,
 )
 from anomaly_test.framework.windows import (
+    A_FULL_WINDOW_MINUTES,
     a_quiet_window_of,
+    a_window_failing_at,
     with_the_cpu_saturated,
     with_the_error_rate_raised,
 )
@@ -41,6 +44,13 @@ SOME_INCIDENT_MINUTES = 4
 SOME_WINDOW_MINUTES = 90
 SOME_SEED = 1
 SOME_MINUTE_THE_LOAD_ARRIVES = 40
+
+# A service that fails a request now and then with nothing wrong with it, and how
+# many a minute it is asked for: so few that one failure is a tenth of a minute, and
+# enough that it is lost among them.
+_FAILING_NOW_AND_THEN = 0.005
+_A_FEW_REQUESTS = 10
+_MANY_REQUESTS = 200
 
 # A window in which no minute should depart is asked against both calm
 # stretches, because `find_onset` asks both and dates the incident from the
@@ -87,6 +97,135 @@ def test_a_rise_past_two_of_a_series_own_steps_is_not_within_its_noise() -> None
         ) \
         .when(
             lambda: is_within_its_own_noise(past_two_of_its_steps, quiet)
+        ) \
+        .then(
+            the_answer_was(expected=False)
+        )
+
+
+@pytest.mark.unit
+def test_a_share_of_requests_resolves_no_less_than_one_of_them() -> None:
+    # One failure in 198 requests and one in 203 are two readings a hair apart, and
+    # the hair is a difference of traffic. Taken for the series' step, it puts the bar
+    # just over them, and two minutes that failed three requests each are an incident.
+    some_usual_minute = 200
+    a_calm_half_of_it_failing_once = [1 / 198, 1 / 203] * 20 + [1 / some_usual_minute] * 20
+    three_failures = 3 / some_usual_minute
+    a_window = a_window_of(a_calm_half_of_it_failing_once + [three_failures] * 2,
+                           requests_a_minute=some_usual_minute)
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: minutes_departed(a_window, DEFAULT_THRESHOLDS, THE_QUIETEST_MINUTES)
+        ) \
+        .then(
+            _no_minute_departed()
+        )
+
+
+@pytest.mark.unit
+def test_a_share_sampled_over_fewer_requests_than_its_volume_resolves_its_own_step() -> None:
+    # The volume says a thousand requests, and the rate moves in half-percent steps: it
+    # was read over two hundred. Four of its steps up is inside what a calm that moves in
+    # them may do, and past what one that moved in thousandths would.
+    a_calm_that_seldom_moves = [0.010, 0.010, 0.015] * 20
+    four_steps_up = [0.030] * 2
+    a_window = a_window_of(a_calm_that_seldom_moves + four_steps_up,
+                           requests_a_minute=1_000)
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: minutes_departed(a_window, DEFAULT_THRESHOLDS, THE_WINDOWS_OPENING)
+        ) \
+        .then(
+            _no_minute_departed()
+        )
+
+
+@pytest.mark.unit
+@_AGAINST_EITHER_CALM_STRETCH
+def test_a_failed_request_in_the_windows_first_minutes_does_not_make_the_later_ones_an_incident(
+        calm: CalmStretch) -> None:
+    # The failures it has now and then come each with its three retries, over a little
+    # more traffic or a little less, and two of them fall in the first minutes. They come
+    # often enough that two will share a minute, and that minute stand beside another
+    # - which neither stretch may read as the service leaving its calm.
+    a_hundred_requests = 100
+    one_failure, one_over_less_traffic = 4 / a_hundred_requests, 4 / 99
+    now_and_then = [0.0, one_failure, *[0.0] * 9, one_over_less_traffic, *[0.0] * 8]
+    a_window = a_window_of(
+        now_and_then * 10 + [2 * one_failure] * 2 + [0.0] * 5,
+        requests_a_minute=a_hundred_requests
+    )
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: minutes_departed(a_window, DEFAULT_THRESHOLDS, calm)
+        ) \
+        .then(
+            _no_minute_departed()
+        )
+
+
+@pytest.mark.unit
+def test_a_service_of_few_requests_that_fails_now_and_then_cannot_show_an_incident() -> None:
+    # A failed request is a tenth of a minute here, so the bar over the minutes that
+    # fail by chance stands above what most rules page at.
+    a_thin_window = a_window_failing_at(
+        [_FAILING_NOW_AND_THEN] * A_FULL_WINDOW_MINUTES,
+        requests_a_minute=_A_FEW_REQUESTS,
+        seed=SOME_SEED
+    )
+
+    Scenario() \
+        .given(
+            a_thin_window
+        ) \
+        .when(
+            lambda: could_hide_an_incident(a_thin_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            the_answer_was(expected=True)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("a_window", [
+    pytest.param(
+        a_window_failing_at([_FAILING_NOW_AND_THEN] * A_FULL_WINDOW_MINUTES,
+                            requests_a_minute=_MANY_REQUESTS, seed=SOME_SEED),
+        id="many requests"
+    ),
+    pytest.param(
+        a_window_failing_at([0.0] * A_FULL_WINDOW_MINUTES,
+                            requests_a_minute=_A_FEW_REQUESTS, seed=SOME_SEED),
+        id="few requests and none of them failed"
+    ),
+    pytest.param(
+        a_window_failing_at([_FAILING_NOW_AND_THEN] * A_FULL_WINDOW_MINUTES,
+                            requests_a_minute=_A_FEW_REQUESTS, seed=SOME_SEED,
+                            rules_line=RuleLine(at=0.05, fires_on_it=False)),
+        id="few requests and the paging rule's own series"
+    ),
+    pytest.param([], id="no minutes")
+])
+def test_a_window_an_incident_would_show_in_is_not_too_thin(
+        a_window: list[MetricBucket]) -> None:
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: could_hide_an_incident(a_window, DEFAULT_THRESHOLDS)
         ) \
         .then(
             the_answer_was(expected=False)

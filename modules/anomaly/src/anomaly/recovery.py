@@ -9,8 +9,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from itertools import groupby
-from math import inf
+from math import ceil, exp, inf, lgamma, log
 from statistics import median
+from typing import Final, NamedTuple
 
 from core import parse_iso, to_iso_minute
 from evidence_contract import MetricBucket
@@ -19,13 +20,37 @@ from anomaly.departing import (
     FEWEST_CALM_MINUTES,
     THE_QUIETEST_MINUTES,
     AnomalyThresholds,
+    JudgedSeries,
     departure_threshold,
+    is_nought_when_quiet,
     minutes_above,
     persisted_runs,
     run_length_from,
+    the_error_rate_in,
     the_judged_series,
-    the_readings_in,
 )
+
+# How often an incident still going may read clear by luck for as long as a
+# recovery has to hold.
+_AS_GOOD_AS_NEVER: Final = 1 / 100
+
+# The longest a verdict is waited for so that luck can be told from a recovery.
+_THE_LONGEST_WAIT_TO_RULE_OUT_LUCK: Final = 10
+
+
+class _AgainstItsCalm(NamedTuple):
+    """One judged series beside what its calm says of it."""
+
+    series: JudgedSeries
+    # What a minute departs above.
+    bar: float
+    # Whether the calm the bar was drawn from is all nought.
+    is_nought_when_calm: bool
+
+    @property
+    def departed(self) -> list[bool]:
+        """Which of the window's minutes are above the bar."""
+        return minutes_above(self.series.values, self.bar)
 
 
 def has_recovered_since(buckets: Sequence[MetricBucket],
@@ -46,7 +71,7 @@ def has_recovered_since(buckets: Sequence[MetricBucket],
     So a minute has recovered once it has fallen most of the way from the
     incident's own level back towards the baseline. Both ends come from the
     window: the baseline from the calm before `onset` - the minute the incident
-    began, `None` from a caller that holds none (`_the_departure_bar`) - and the
+    began, `None` from a caller that holds none (`_against_its_calm`) - and the
     incident from the minutes that departed. A window with no departure in it
     has no incident to have recovered from, and every minute in it counts as
     recovered, so whether anything rose above the calm at all is asked first
@@ -108,6 +133,10 @@ def has_recovered_in_part_since(buckets: Sequence[MetricBucket],
     minutes, as many as a recovery has to hold for and one more, rather than
     anywhere in the window: a rise that ended earlier did not end with whatever
     happened at `moment`.
+
+    Come back is recovered, or clear in every minute read since for however few
+    of them there are (`has_been_clear_since`): the part of a service that has not
+    failed once since is no more still failing than the whole of one is.
     """
     from_index = _first_index_at_or_after(buckets, moment)
 
@@ -117,11 +146,12 @@ def has_recovered_in_part_since(buckets: Sequence[MetricBucket],
     still_the_incident = _minutes_still_at_the_incidents_level(
         buckets, thresholds, onset=None, the_action=from_index
     )
-    the_last_minutes = minutes_a_recovery_must_hold(buckets, thresholds, onset=None) + 1
+    the_last_minutes = _minutes_to_hold_from(from_index, buckets, thresholds, onset=None) + 1
 
     return (
         any(still_the_incident[max(0, from_index - the_last_minutes):from_index])
-        and has_recovered_since(buckets, moment, thresholds, onset=None)
+        and (has_recovered_since(buckets, moment, thresholds, onset=None)
+             or has_been_clear_since(buckets, moment, thresholds, onset=None))
     )
 
 
@@ -226,15 +256,191 @@ def minutes_a_recovery_must_hold(buckets: Sequence[MetricBucket],
     rather than how long ago - and a duration computed here would differ between
     two reads of one unchanged window.
 
-    One for any window with no rhythm in it, which is nearly all of them, so
-    nothing about the ordinary case gets slower. A verdict is reached the moment
-    the clear minutes have been seen; this only says when to stop waiting for
-    them. See `clear_minutes_a_recovery_has_to_show` for where the number comes
-    from and why it is a recurrence rather than a maximum.
+    Asked as the window ends: what is asked about a minute inside it is asked of
+    the failing that was going on at that minute (`_minutes_to_hold_from`).
+
+    One for any window with no rhythm in it whose incident could not read clear
+    by luck, which is nearly all of them, so nothing about the ordinary case gets
+    slower. A verdict is reached the moment the clear minutes have been seen; this
+    only says when to stop waiting for them. See
+    `clear_minutes_a_recovery_has_to_show` for the service's own rhythm and why it
+    is a recurrence rather than a maximum, and `_minutes_that_rule_out_luck` for
+    the other half. `minutes_to_wait_for_a_recovery` is this number as a wait.
     """
+    return _minutes_to_hold_from(len(buckets), buckets, thresholds, onset)
+
+
+def _minutes_to_hold_from(the_action: int,
+                          buckets: Sequence[MetricBucket],
+                          thresholds: AnomalyThresholds,
+                          onset: str | None) -> int:
+    """`minutes_a_recovery_must_hold`, of a recovery that would begin at
+    `the_action` rather than as the window ends."""
+    return max(_minutes_its_rhythm_asks_for(buckets, thresholds, onset),
+               _minutes_that_rule_out_luck(buckets, thresholds, onset, the_action))
+
+
+def minutes_to_wait_for_a_recovery(buckets: Sequence[MetricBucket],
+                                   thresholds: AnomalyThresholds,
+                                   onset: str | None) -> int:
+    """How many minutes it is worth watching for a recovery: what one must hold
+    for, and no more than ten of them where it is luck that is being ruled out.
+
+    A thin service's incident can ask for more clear minutes than anybody should
+    wait, and past ten the answer is a person's (`has_been_clear_since`). What the
+    service's own rhythm asks for is waited out however long it is: a shorter wait
+    could only refute the action that worked.
+    """
+    return min(minutes_a_recovery_must_hold(buckets, thresholds, onset),
+               max(_THE_LONGEST_WAIT_TO_RULE_OUT_LUCK,
+                   _minutes_its_rhythm_asks_for(buckets, thresholds, onset)))
+
+
+def has_been_clear_since(buckets: Sequence[MetricBucket],
+                         moment: str,
+                         thresholds: AnomalyThresholds,
+                         onset: str | None) -> bool:
+    """Whether every minute read from `moment` on is clear of the incident, for
+    however few of them there are - `False` where none was read.
+
+    What a wait that ends without a recovery asks last. A service at the
+    incident's level in none of those minutes is not still at it, and has not held
+    long enough to be known to have left it either.
+    """
+    from_index = _first_index_at_or_after(buckets, moment)
+
+    if from_index is None:
+        return False
+
+    still_the_incident = _minutes_still_at_the_incidents_level(
+        buckets, thresholds, onset, the_action=from_index
+    )
+
+    return not any(
+        _the_unwell_minutes(buckets, still_the_incident, thresholds, onset)[from_index:]
+    )
+
+
+def _minutes_its_rhythm_asks_for(buckets: Sequence[MetricBucket],
+                                 thresholds: AnomalyThresholds,
+                                 onset: str | None) -> int:
     return clear_minutes_a_recovery_has_to_show(
         _departures_from_the_incident(buckets, thresholds, onset)
     )
+
+
+def _minutes_that_rule_out_luck(buckets: Sequence[MetricBucket],
+                                thresholds: AnomalyThresholds,
+                                onset: str | None,
+                                the_action: int) -> int:
+    """How many clear minutes in a row this incident, still going at
+    `the_action`, would show fewer than one time in a hundred.
+
+    On a service that answers ten requests a minute, an incident failing one in
+    ten leaves every third minute without a failure, and the first such minute
+    after an action that did nothing was taken for the recovery. So the share of
+    requests that failed and how many a minute answered are read off the failing
+    that was going on at `the_action` (`_where_it_was_failing`), and say how likely
+    one of its minutes is to read clear.
+
+    The error rate's alone, since it is the one series that is a count of
+    something, and one where it was not failing then: this incident is in another
+    series.
+    """
+    rate = _against_its_calm(the_error_rate_in(buckets), thresholds,
+                             _the_minutes_before(buckets, onset)) if buckets else None
+    if rate is None or rate.series.requests is None:
+        return 1
+
+    failing_minutes = _where_it_was_failing(
+        rate.departed, thresholds, _the_minutes_before(buckets, onset) or 0, the_action
+    )
+    if failing_minutes is None:
+        return 1
+
+    requests = rate.series.requests[failing_minutes]
+    shares = [value or 0.0 for value in rate.series.values[failing_minutes]]
+    failing = sum(share * asked for share, asked in zip(shares, requests, strict=True)
+                  ) / max(1, sum(requests))
+    a_minute = max(1, round(median(requests)))
+    clear_at = _subsided_threshold(rate, thresholds, the_action)
+    by_luck = _chance_of_at_most(int(clear_at * a_minute + _A_ROUNDING), a_minute, failing)
+
+    if by_luck <= _AS_GOOD_AS_NEVER:
+        return 1
+
+    return (min(ceil(log(_AS_GOOD_AS_NEVER) / log(by_luck)), len(buckets) + 1)
+            if by_luck < 1 else len(buckets) + 1)
+
+
+def _where_it_was_failing(departed: Sequence[bool],
+                          thresholds: AnomalyThresholds,
+                          since: int,
+                          the_action: int) -> slice | None:
+    """The failing that was going on at `the_action`: from its first lasting run
+    to its last departed minute, or `None` where there was none.
+
+    Departed minutes are one stretch until twenty clear ones running part them,
+    which is what an incident's end is everywhere here. A stretch over by
+    `the_action` is another incident's, or was how this one opened, and says
+    nothing of what the minutes from there on would show.
+    """
+    before = [minute for minute in range(since, the_action) if departed[minute]]
+
+    if not before or the_action - before[-1] > FEWEST_CALM_MINUTES:
+        return None
+
+    began = ended = before[-1]
+
+    for minute in reversed(before):
+        if began - minute > FEWEST_CALM_MINUTES:
+            break
+        began = minute
+
+    for minute in range(the_action, len(departed)):
+        if minute - ended > FEWEST_CALM_MINUTES:
+            break
+        if departed[minute]:
+            ended = minute
+
+    lasting = next(persisted_runs(departed[began:ended + 1], thresholds), None)
+
+    return slice(began + lasting, ended + 1) if lasting is not None else None
+
+
+# What a share times a count may fall short of the whole number it is.
+_A_ROUNDING: Final = 1e-9
+
+
+def _chance_of_at_most(failures: int, requests: int, failing: float) -> float:
+    """The chance that `failures` or fewer of `requests` fail, where each does
+    with chance `failing`.
+
+    Summed away from the likeliest, in logarithms, so that a minute of a million
+    requests costs no more than one of ten: downwards where that many are fewer
+    than usual, and as what is left of more than that failing where they are not."""
+    if failures >= requests:
+        return 1.0
+
+    if failing >= 1:
+        return 0.0
+
+    if failures >= requests * failing:
+        return 1 - _chance_of_at_most(requests - failures - 1, requests, 1 - failing)
+
+    likeliest = exp(
+        lgamma(requests + 1) - lgamma(failures + 1) - lgamma(requests - failures + 1)
+        + failures * log(failing) + (requests - failures) * log(1 - failing)
+    )
+    total = term = likeliest
+
+    for count in range(failures, 0, -1):
+        term *= count / (requests - count + 1) * (1 - failing) / failing
+        total += term
+        if term <= total * _A_ROUNDING:
+            break
+
+    return total
 
 
 def find_recovery(buckets: Sequence[MetricBucket],
@@ -332,8 +538,6 @@ def find_recovery(buckets: Sequence[MetricBucket],
                   if parse_iso(bucket.bucket_id) >= onset), len(buckets))
         )
 
-    clear_minutes = minutes_a_recovery_must_hold(buckets, thresholds, since)
-
     for index in range(began + 1, len(buckets)):
         still_the_incident = _minutes_still_at_the_incidents_level(
             buckets, thresholds, since, the_action=index
@@ -347,7 +551,9 @@ def find_recovery(buckets: Sequence[MetricBucket],
             for unwell in _the_unwell_minutes(buckets, still_the_incident,
                                               thresholds, since)
         ]
-        if run_length_from(clear, index) < clear_minutes:
+        must_hold = _minutes_to_hold_from(index, buckets, thresholds, since)
+
+        if run_length_from(clear, index) < must_hold:
             continue
 
         if _stays_clear_of_the_incident(
@@ -409,8 +615,7 @@ def find_back_to_normal(buckets: Sequence[MetricBucket],
 
     moved = [
         departed for departed in (
-            minutes_above(values, bar)
-            for values, bar in _each_series_and_its_bar(buckets, thresholds, onset)
+            judged.departed for judged in _each_series(buckets, thresholds, onset)
         )
         if any(run < start for run in persisted_runs(departed, thresholds))
     ]
@@ -419,7 +624,7 @@ def find_back_to_normal(buckets: Sequence[MetricBucket],
         and not (bucket.rule_reading is not None and bucket.rule_reading.is_past_its_line())
         for index, bucket in enumerate(buckets)
     ]
-    hold = minutes_a_recovery_must_hold(buckets, thresholds, onset)
+    hold = _minutes_to_hold_from(start, buckets, thresholds, onset)
 
     return next((buckets[index].bucket_id for index in range(start, len(buckets))
                  if run_length_from(inside, index) >= hold), None)
@@ -434,11 +639,11 @@ def _how_many_come_before(buckets: Sequence[MetricBucket], moment: str) -> int:
     return sum(bucket.bucket_id < its_minute for bucket in buckets)
 
 
-def _the_departure_bar(values: Sequence[float | None],
-                       thresholds: AnomalyThresholds,
-                       before_the_onset: int | None) -> float:
-    """The value one series has to exceed to count as the incident: drawn from
-    the quietest half of its readings before the incident began.
+def _against_its_calm(series: JudgedSeries,
+                      thresholds: AnomalyThresholds,
+                      before_the_onset: int | None) -> _AgainstItsCalm:
+    """One series beside the value it has to exceed to count as the incident:
+    drawn from the quietest half of its readings before the incident began.
 
     Of those rather than of the whole window's, because once an incident has
     held for about half the window the quietest half is minutes of the incident.
@@ -452,25 +657,32 @@ def _the_departure_bar(values: Sequence[float | None],
     `FEWEST_CALM_MINUTES` readings come before, or where `before_the_onset` -
     how many of the window's minutes do - is `None`.
     """
-    calm = the_readings_in(values[:before_the_onset]) if before_the_onset is not None else []
+    before = series.before(before_the_onset) if before_the_onset is not None else None
+    calm = (before if before is not None and len(before.readings) >= FEWEST_CALM_MINUTES
+            else series)
 
-    return departure_threshold(
-        calm if len(calm) >= FEWEST_CALM_MINUTES else the_readings_in(values),
-        thresholds, THE_QUIETEST_MINUTES
+    return _AgainstItsCalm(
+        series,
+        bar=departure_threshold(calm, thresholds, THE_QUIETEST_MINUTES),
+        is_nought_when_calm=is_nought_when_quiet(calm.readings)
     )
 
 
-def _each_series_and_its_bar(
-    buckets: Sequence[MetricBucket],
-    thresholds: AnomalyThresholds,
-    onset: str | None
-) -> list[tuple[list[float | None], float]]:
+def _each_series(buckets: Sequence[MetricBucket],
+                 thresholds: AnomalyThresholds,
+                 onset: str | None) -> list[_AgainstItsCalm]:
     """Each judged series beside the bar its minutes depart above, in an
     incident that began at `onset`."""
-    before_the_onset = _how_many_come_before(buckets, onset) if onset is not None else None
+    before_the_onset = _the_minutes_before(buckets, onset)
 
-    return [(values, _the_departure_bar(values, thresholds, before_the_onset))
-            for values in the_judged_series(buckets)]
+    return [_against_its_calm(series, thresholds, before_the_onset)
+            for series in the_judged_series(buckets)]
+
+
+def _the_minutes_before(buckets: Sequence[MetricBucket], onset: str | None) -> int | None:
+    """How many of the window's minutes come before `onset`, or `None` from a
+    caller that holds none."""
+    return _how_many_come_before(buckets, onset) if onset is not None else None
 
 
 def _minutes_above_the_calm(buckets: Sequence[MetricBucket],
@@ -480,8 +692,7 @@ def _minutes_above_the_calm(buckets: Sequence[MetricBucket],
     if not buckets:
         return []
 
-    each_series = [minutes_above(values, bar)
-                   for values, bar in _each_series_and_its_bar(buckets, thresholds, onset)]
+    each_series = [judged.departed for judged in _each_series(buckets, thresholds, onset)]
 
     return [any(minute) for minute in zip(*each_series, strict=True)]
 
@@ -587,7 +798,7 @@ def _stays_clear_of_the_incident(buckets: Sequence[MetricBucket],
 
     return (
         _stays_clear_for_long_enough_to_be_a_recovery(
-            stretch, minutes_a_recovery_must_hold(buckets, thresholds, onset)
+            stretch, _minutes_to_hold_from(from_index, buckets, thresholds, onset)
         )
         and not _departs_for_long_enough_to_be_the_incident(stretch, thresholds)
     )
@@ -778,22 +989,24 @@ def _minutes_still_at_the_incidents_level(
         return []
 
     each_series = [
-        minutes_above(values, _subsided_threshold(values, thresholds, bar, the_action))
-        for values, bar in _each_series_and_its_bar(buckets, thresholds, onset)
+        minutes_above(judged.series.values, _subsided_threshold(judged, thresholds, the_action))
+        for judged in _each_series(buckets, thresholds, onset)
     ]
 
     return [any(minute) for minute in zip(*each_series, strict=True)]
 
 
-def _subsided_threshold(values: Sequence[float | None],
+def _subsided_threshold(judged: _AgainstItsCalm,
                         thresholds: AnomalyThresholds,
-                        departed: float,
                         the_action: int) -> float:
     """What a minute has to have fallen below to count as no longer the
     incident, or `inf` where this series never was the incident.
 
-    Between the departure bar, which is `departed`, and the incident's own level
-    (`_the_incidents_own_level`), and never below that bar.
+    Between the departure bar and the incident's own level
+    (`_the_incidents_own_level`), and never below that bar - except over a calm of
+    noughts, where it is a fifth of the level whatever the bar. That bar is how
+    high chance takes the calm, not where the calm is: measured down to it, an
+    incident just over it was over at every minute it dipped.
 
     A series that never departed for long enough to be a state has no level to
     fall back from, and `inf` leaves it out of the judgement: no minute exceeds
@@ -803,15 +1016,18 @@ def _subsided_threshold(values: Sequence[float | None],
     the worst one, which a single noisy sample moves arbitrarily far
     (spec §16).
     """
-    above = minutes_above(values, departed)
+    above = judged.departed
 
     if not _departs_for_long_enough_to_be_the_incident(above, thresholds):
         return inf
 
     subsided = thresholds.recovery_fraction_of_the_rise
-    level = _the_incidents_own_level(values, above, the_action)
+    level = _the_incidents_own_level(judged.series.values, above, the_action)
 
-    return max(departed, level - subsided * (level - departed))
+    if judged.is_nought_when_calm:
+        return level * (1 - subsided)
+
+    return max(judged.bar, level - subsided * (level - judged.bar))
 
 
 def _the_incidents_own_level(values: Sequence[float | None],

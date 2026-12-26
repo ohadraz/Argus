@@ -7,10 +7,12 @@ from anomaly import (
     find_back_to_normal,
     find_recovery,
     has_a_reading_since,
+    has_been_clear_since,
     has_recovered_in_part_since,
     has_recovered_since,
     has_too_little_calm_before,
     minutes_a_recovery_must_hold,
+    minutes_to_wait_for_a_recovery,
     persists_above_its_calm,
     rises_above_its_calm,
 )
@@ -20,6 +22,7 @@ from evidence_contract import MetricBucket, RuleLine
 
 from anomaly_test.framework.anomaly import (
     CALM_ERROR_RATE,
+    CALM_MEMORY_BYTES,
     CALM_MINUTES,
     CALM_P95_MS,
     CALM_P99_MS,
@@ -1721,6 +1724,421 @@ def _back_to_normal_at(expected: str | None) -> Assertion[str | None]:
         return True
 
     return back_to_normal_at
+
+
+# A service that answers so few requests that one failure is a tenth of its minute,
+# and one that answers enough for a failure to be lost among them.
+_A_FEW_REQUESTS = 10
+_MANY_REQUESTS = 200
+
+# A calm in which nothing failed, and an incident failing three requests in ten.
+_NOTHING_FAILED = [0.0] * 40
+_THREE_IN_TEN = 0.3
+
+
+@pytest.mark.unit
+def test_over_a_calm_of_noughts_a_minute_with_a_failure_in_it_is_not_the_incident_over() -> None:
+    # A service that fails a request now and then, so its bar stands above one failure
+    # in ten. Measured down to that bar, an incident was over at the first minute that
+    # failed once - which an incident still going does as well.
+    one_failure = 1 / _A_FEW_REQUESTS
+    a_window = a_window_of(
+        ([0.0] * 9 + [one_failure]) * 6 + [_THREE_IN_TEN] * 10 + [one_failure] * 10,
+        requests_a_minute=_A_FEW_REQUESTS
+    )
+    the_onset = a_window[60].bucket_id
+    the_action = a_window[70].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: has_recovered_since(a_window, the_action, DEFAULT_THRESHOLDS,
+                                          onset=the_onset)) \
+        .then(the_answer_was(expected=False))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("requests_a_minute", "minutes"), [
+    # None of ten requests fails in 28 minutes of a thousand at three in ten: one
+    # clear minute is not rare enough to be a recovery, and two running are.
+    pytest.param(_A_FEW_REQUESTS, 2, id="few requests"),
+    pytest.param(_MANY_REQUESTS, 1, id="many requests")
+])
+def test_a_recovery_holds_for_as_long_as_the_incident_could_read_clear_by_luck(
+    requests_a_minute: int, minutes: int
+) -> None:
+    a_window = a_window_of(_NOTHING_FAILED + [_THREE_IN_TEN] * 10,
+                           requests_a_minute=requests_a_minute)
+    the_onset = a_window[len(_NOTHING_FAILED)].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: minutes_a_recovery_must_hold(a_window, DEFAULT_THRESHOLDS,
+                                                   onset=the_onset)) \
+        .then(the_answer_was(expected=minutes))
+
+
+@pytest.mark.unit
+def test_failures_before_the_incident_do_not_lengthen_the_wait_for_its_end() -> None:
+    # The errors are another incident's, long over, and this one is slowness: a
+    # reading of it is not a count of requests, and does not read clear by luck.
+    another_incident = [_THREE_IN_TEN] * 3
+    error_rates = _NOTHING_FAILED + another_incident + _NOTHING_FAILED + [0.0] * 10
+    the_slowness = [CALM_P95_MS] * (len(error_rates) - 10) + [CALM_P95_MS * 5] * 10
+    a_window = a_window_of(error_rates, p95_ms_values=the_slowness,
+                           requests_a_minute=_A_FEW_REQUESTS)
+    the_onset = a_window[-10].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: minutes_a_recovery_must_hold(a_window, DEFAULT_THRESHOLDS,
+                                                   onset=the_onset)) \
+        .then(the_answer_was(expected=1))
+
+
+@pytest.mark.unit
+def test_failing_parted_by_more_clear_minutes_than_an_incident_pauses_for_is_not_one_incident(
+) -> None:
+    # Bad for two minutes in every thirty, and clear between for longer than the twenty
+    # that end an incident. Only the last two were going on as the window ends, and
+    # those never read clear by luck: what asks for the wait is the rhythm.
+    bad_now_and_then = ([_THREE_IN_TEN] * 2 + [0.0] * 28) * 2 + [_THREE_IN_TEN] * 2
+    a_window = a_window_of(_NOTHING_FAILED + bad_now_and_then,
+                           requests_a_minute=_A_FEW_REQUESTS)
+    the_onset = a_window[len(_NOTHING_FAILED)].bucket_id
+    one_more_than_its_pause = 29
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: minutes_a_recovery_must_hold(a_window, DEFAULT_THRESHOLDS,
+                                                   onset=the_onset)) \
+        .then(the_answer_was(expected=one_more_than_its_pause))
+
+
+@pytest.mark.unit
+def test_errors_over_long_before_do_not_lengthen_the_wait_for_later_ones_to_end() -> None:
+    # Two bad minutes, twenty-five clear, then six bad ones. Taken as one stretch they
+    # failed so few of their requests that seven clear minutes would be asked for.
+    a_window = a_window_of(
+        _NOTHING_FAILED + [_THREE_IN_TEN] * 2 + [0.0] * 25 + [_THREE_IN_TEN] * 6,
+        requests_a_minute=_A_FEW_REQUESTS
+    )
+    the_onset = a_window[len(_NOTHING_FAILED)].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: minutes_a_recovery_must_hold(a_window, DEFAULT_THRESHOLDS,
+                                                   onset=the_onset)) \
+        .then(the_answer_was(expected=2))
+
+
+@pytest.mark.unit
+def test_errors_from_before_the_onset_do_not_lengthen_the_wait_for_the_incident_to_end(
+) -> None:
+    # Two bad minutes came and went a quarter of an hour before the incident began. They
+    # are none of it, and counted in they make it one that is often clear.
+    before_it_began = [_THREE_IN_TEN] * 2 + [0.0] * 15
+    a_window = a_window_of(_NOTHING_FAILED + before_it_began + [_THREE_IN_TEN] * 6,
+                           requests_a_minute=_A_FEW_REQUESTS)
+    the_onset = a_window[len(_NOTHING_FAILED) + len(before_it_began)].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: minutes_a_recovery_must_hold(a_window, DEFAULT_THRESHOLDS,
+                                                   onset=the_onset)) \
+        .then(the_answer_was(expected=2))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("requests_a_minute", [
+    pytest.param(_MANY_REQUESTS, id="longer than the window"),
+    # Where chance never fails as many as a clear minute may, no wait is long enough.
+    pytest.param(100_000, id="for ever")
+])
+def test_a_recovery_is_asked_to_hold_no_longer_than_past_the_window_s_end(
+    requests_a_minute: int
+) -> None:
+    # Two bad minutes and two stray ones, too far apart to be a rhythm and too near to be
+    # another incident: most minutes of such an incident are clear.
+    errors = ([_THREE_IN_TEN] * 2 + [CALM_ERROR_RATE] * 19 + [_THREE_IN_TEN]
+              + [CALM_ERROR_RATE] * 17 + [_THREE_IN_TEN])
+    a_window = a_window_of([CALM_ERROR_RATE] * 40 + errors,
+                           requests_a_minute=requests_a_minute)
+    the_onset = a_window[40].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: minutes_a_recovery_must_hold(a_window, DEFAULT_THRESHOLDS,
+                                                   onset=the_onset)) \
+        .then(the_answer_was(expected=len(a_window) + 1))
+
+
+@pytest.mark.unit
+def test_a_stray_failure_long_after_an_incident_does_not_keep_its_end_from_being_dated(
+) -> None:
+    # Two minutes failed one request of their four, and one more did half an hour on.
+    # Taken as one stretch, they are an incident that is clear for most of its length,
+    # and no clear stretch inside it would be long enough.
+    one_of_four = 1 / 4
+    a_window = a_window_of(
+        _NOTHING_FAILED + [one_of_four] * 2 + [0.0] * 30 + [one_of_four] + [0.0] * 5,
+        requests_a_minute=4
+    )
+    the_onset = a_window[len(_NOTHING_FAILED)].bucket_id
+    the_minute_after_it = a_window[len(_NOTHING_FAILED) + 2].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS, since=the_onset)) \
+        .then(_the_recovery_is(the_minute_after_it))
+
+
+@pytest.mark.unit
+def test_an_incident_that_fails_less_and_less_is_not_over_at_its_first_clear_minutes(
+) -> None:
+    # Two failing minutes, then one after five clear ones and one after seven. By the first
+    # two alone, five clear minutes would end it.
+    one_of_four = 1 / 4
+    fading = [one_of_four] * 2 + [0.0] * 5 + [one_of_four] + [0.0] * 7 + [one_of_four]
+    a_window = a_window_of(_NOTHING_FAILED + fading + [0.0] * 20, requests_a_minute=4)
+    the_onset = a_window[len(_NOTHING_FAILED)].bucket_id
+    the_minute_after_it = a_window[len(_NOTHING_FAILED) + len(fading)].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS, since=the_onset)) \
+        .then(_the_recovery_is(the_minute_after_it))
+
+
+@pytest.mark.unit
+def test_a_service_is_back_to_normal_only_past_a_minute_clear_by_luck_however_long_ago(
+) -> None:
+    # What rules out luck is read from the errors going on where the looking starts, and
+    # half an hour of calm after them does not make its first clear minute any surer.
+    failing = [_THREE_IN_TEN] * 6
+    a_window = a_window_of(
+        _NOTHING_FAILED + failing + [0.0] + [_THREE_IN_TEN] + [0.0] * 30,
+        requests_a_minute=_A_FEW_REQUESTS
+    )
+    the_onset = a_window[len(_NOTHING_FAILED)].bucket_id
+    the_first_clear_minute = a_window[len(_NOTHING_FAILED) + len(failing)].bucket_id
+    the_first_that_lasted = a_window[len(_NOTHING_FAILED) + len(failing) + 2].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: find_back_to_normal(a_window, DEFAULT_THRESHOLDS,
+                                          since=the_first_clear_minute, onset=the_onset)) \
+        .then(_the_recovery_is(the_first_that_lasted))
+
+
+@pytest.mark.unit
+def test_an_incident_that_is_mostly_clear_has_not_ended_for_being_clear_longer_than_it_pauses(
+) -> None:
+    # Four failures in twenty-four minutes of four requests: such an incident shows
+    # twenty-seven clear minutes running once in a hundred times. Twenty-two part it from
+    # the next one, and do not yet say the action ended it.
+    one_of_four, clear_since = 1 / 4, 22
+    errors = ([one_of_four] * 2 + [0.0] * 12 + [one_of_four] + [0.0] * 8 + [one_of_four])
+    a_window = a_window_of(_NOTHING_FAILED + errors + [0.0] * clear_since,
+                           requests_a_minute=4)
+    the_onset = a_window[len(_NOTHING_FAILED)].bucket_id
+    the_action = a_window[-clear_since].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: has_recovered_since(a_window, the_action, DEFAULT_THRESHOLDS,
+                                          onset=the_onset)) \
+        .then(the_answer_was(expected=False))
+
+
+@pytest.mark.unit
+def test_errors_that_opened_a_slowdown_do_not_lengthen_the_wait_for_its_end() -> None:
+    # An hour of slowness, opened by three failing minutes and with one stray one in
+    # the quiet that followed them. Read as one stretch of failing, they were an incident
+    # so mild that no number of clear minutes could end it.
+    calm, slow, since = 100, 60, 10
+    error_rates = ([CALM_ERROR_RATE] * calm + [0.09, 0.12, 0.06] + [CALM_ERROR_RATE] * 19
+                   + [0.045] + [CALM_ERROR_RATE] * 37 + [CALM_ERROR_RATE] * since)
+    a_window = a_window_of(
+        error_rates,
+        p95_ms_values=[CALM_P95_MS] * calm + [CALM_P95_MS * 3] * slow + [CALM_P95_MS] * since,
+        requests_a_minute=_MANY_REQUESTS
+    )
+    the_onset = a_window[calm].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS, since=the_onset)) \
+        .then(_the_recovery_is(a_window[calm + slow].bucket_id))
+
+
+@pytest.mark.unit
+def test_a_clear_minute_before_the_incidents_last_failing_one_is_not_its_end() -> None:
+    # Six failing minutes, a clear one, and one more; then a stray one half an hour on.
+    # Two clear minutes running are needed where one reads clear by luck, so the end is
+    # after the last of them, and the stray one is no part of it.
+    a_window = a_window_of(
+        _NOTHING_FAILED + [_THREE_IN_TEN] * 6 + [0.0] + [_THREE_IN_TEN]
+        + [0.0] * 30 + [_THREE_IN_TEN] + [0.0] * 5,
+        requests_a_minute=_A_FEW_REQUESTS
+    )
+    the_onset = a_window[len(_NOTHING_FAILED)].bucket_id
+    the_first_clear_minute_that_lasted = a_window[len(_NOTHING_FAILED) + 8].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS, since=the_onset)) \
+        .then(_the_recovery_is(the_first_clear_minute_that_lasted))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("failing", "slower_by"), [
+    pytest.param(_THREE_IN_TEN, 1, id="the action ended errors"),
+    pytest.param(CALM_ERROR_RATE, 3, id="the action ended a slowdown")
+])
+def test_a_blip_hours_before_does_not_hide_that_part_of_the_incident_cleared(
+    failing: float, slower_by: int
+) -> None:
+    # Memory settled higher for good, and what was wrong besides it went with the action.
+    # Two failing minutes hours earlier were taken for the start of the errors, and the
+    # wait they asked for was longer than the window, so an action that had worked was
+    # said to have cleared nothing and put back.
+    before, lasted, since = 342, 15, 3
+    the_action_at = before + lasted
+    a_blip, higher_for = 0.045, 200
+    error_rates = [CALM_ERROR_RATE] * before + [failing] * lasted + [CALM_ERROR_RATE] * since
+    error_rates[the_action_at - 280:the_action_at - 278] = [a_blip] * 2
+    a_window = a_window_of(
+        error_rates,
+        p95_ms_values=([CALM_P95_MS] * before + [CALM_P95_MS * slower_by] * lasted
+                       + [CALM_P95_MS] * since),
+        memory_bytes=_memory_settling_higher(the_action_at - higher_for, higher_for + since),
+        requests_a_minute=_MANY_REQUESTS
+    )
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: has_recovered_in_part_since(
+            a_window, a_window[the_action_at].bucket_id, DEFAULT_THRESHOLDS
+        )) \
+        .then(the_answer_was(expected=True))
+
+
+@pytest.mark.unit
+def test_part_of_the_incident_that_paused_as_the_action_came_is_still_seen_to_have_ended(
+) -> None:
+    # One request in ten failed, and by luck none did in the three minutes before the
+    # action. How far back to look for it is asked of the errors as the action came, not
+    # of the half hour of calm since, which has forgotten them.
+    before, higher_for, since = 300, 150, 30
+    one_in_ten = 0.1
+    errors = [one_in_ten] * 12 + [0.0] * 3
+    the_action_at = before + len(errors)
+    a_window = a_window_of(
+        [0.0] * before + errors + [0.0] * since,
+        memory_bytes=_memory_settling_higher(the_action_at - higher_for, higher_for + since),
+        requests_a_minute=_A_FEW_REQUESTS
+    )
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: has_recovered_in_part_since(
+            a_window, a_window[the_action_at].bucket_id, DEFAULT_THRESHOLDS
+        )) \
+        .then(the_answer_was(expected=True))
+
+
+@pytest.mark.unit
+def test_part_of_the_incident_clear_in_every_minute_since_has_cleared_however_few() -> None:
+    # Two clear minutes are needed to rule out luck and one has been read. It is not
+    # known to be over, and it has not failed once since: that is a person's to judge.
+    before, higher_for = 340, 200
+    errors = [_THREE_IN_TEN, _THREE_IN_TEN, 0.0] * 5 + [_THREE_IN_TEN] * 2
+    the_action_at = before + len(errors)
+    a_window = a_window_of(
+        [0.0] * before + errors + [0.0],
+        memory_bytes=_memory_settling_higher(the_action_at - higher_for, higher_for + 1),
+        requests_a_minute=_A_FEW_REQUESTS
+    )
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: has_recovered_in_part_since(
+            a_window, a_window[the_action_at].bucket_id, DEFAULT_THRESHOLDS
+        )) \
+        .then(the_answer_was(expected=True))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("clear_between", "must_hold", "is_waited_for"), [
+    # One request in eleven over the whole of it, at four requests a minute: none fails
+    # in two minutes of three, and it takes twelve such running to be rare enough.
+    pytest.param(4, 12, 10, id="luck is waited out for ten minutes at most"),
+    # Over so much clear time it fails one request in twenty-five, and more than eight
+    # minutes in ten read clear: it takes twenty-eight running to rule that out.
+    pytest.param(12, 28, 13, id="a rhythm longer than that is waited out")
+])
+def test_a_recovery_is_waited_for_no_longer_than_ten_minutes_unless_its_rhythm_is_longer(
+    clear_between: int, must_hold: int, is_waited_for: int
+) -> None:
+    four_requests = 4
+    a_flap = [1 / four_requests] * 2 + [0.0] * clear_between
+    a_window = a_window_of(_NOTHING_FAILED + a_flap * 6 + a_flap[:2],
+                           requests_a_minute=four_requests)
+    the_onset = a_window[len(_NOTHING_FAILED)].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: (
+            minutes_a_recovery_must_hold(a_window, DEFAULT_THRESHOLDS, onset=the_onset),
+            minutes_to_wait_for_a_recovery(a_window, DEFAULT_THRESHOLDS, onset=the_onset)
+        )) \
+        .then(_it_holds_for_and_is_waited_for(must_hold, is_waited_for))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("since_the_action", "clear"), [
+    pytest.param([0.0], True, id="one clear minute"),
+    pytest.param([0.0, _THREE_IN_TEN], False, id="a clear minute and a failing one"),
+    pytest.param([_THREE_IN_TEN, _THREE_IN_TEN], False, id="still failing"),
+    pytest.param([], False, id="no minute read")
+])
+def test_a_service_has_been_clear_since_the_action_only_in_every_minute_read(
+    since_the_action: list[float], *, clear: bool
+) -> None:
+    up_to_the_action = _NOTHING_FAILED + [_THREE_IN_TEN] * 10
+    a_window = a_window_of(up_to_the_action + [_THREE_IN_TEN], requests_a_minute=_A_FEW_REQUESTS)
+    the_action = a_window[-1].bucket_id
+    the_window_read = a_window_of(up_to_the_action + since_the_action,
+                                  requests_a_minute=_A_FEW_REQUESTS)
+    the_onset = a_window[len(_NOTHING_FAILED)].bucket_id
+
+    Scenario() \
+        .given(the_window_read) \
+        .when(lambda: has_been_clear_since(the_window_read, the_action, DEFAULT_THRESHOLDS,
+                                           onset=the_onset)) \
+        .then(the_answer_was(expected=clear))
+
+
+def _memory_settling_higher(calm_minutes: int, higher_minutes: int) -> list[int]:
+    """A heap that steps up once and stays there: the level the service now runs at."""
+    higher = CALM_MEMORY_BYTES * 9 // 5
+
+    return [CALM_MEMORY_BYTES] * calm_minutes + [higher] * higher_minutes
+
+
+def _it_holds_for_and_is_waited_for(must_hold: int,
+                                    is_waited_for: int) -> Assertion[tuple[int, int]]:
+    def it_holds_for_and_is_waited_for(measured: tuple[int, int]) -> bool:
+        if measured != (must_hold, is_waited_for):
+            raise AssertionError(
+                f"Expected a recovery that has to hold for [{must_hold}] minutes and is "
+                f"waited for [{is_waited_for}], and it was [{measured[0]}] and "
+                f"[{measured[1]}]."
+            )
+
+        return True
+
+    return it_holds_for_and_is_waited_for
 
 
 def _the_recovery_is(expected: str) -> Assertion[str | None]:

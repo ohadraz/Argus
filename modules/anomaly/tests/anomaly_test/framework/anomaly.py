@@ -60,7 +60,8 @@ def a_window_of(error_rates: list[float],
                 p99_ms_values: list[int] | None = None,
                 rule_readings: Sequence[float | None] | None = None,
                 worse_when: WorseWhen = "above",
-                line: RuleLine | None = None) -> list[MetricBucket]:
+                line: RuleLine | None = None,
+                requests_a_minute: int = _REQUEST_VOLUME) -> list[MetricBucket]:
     """A window of one minute per error rate, every other series calm unless
     stated, and the rule's series carried where `rule_readings` gives one."""
     latencies = p95_ms_values or [CALM_P95_MS] * len(error_rates)
@@ -76,7 +77,7 @@ def a_window_of(error_rates: list[float],
             p50_ms=p50_ms,
             p95_ms=p95_ms,
             p99_ms=p99_ms,
-            request_volume=_REQUEST_VOLUME,
+            request_volume=requests_a_minute,
             memory_used_bytes=memory_used,
             memory_limit_bytes=_MEMORY_LIMIT_BYTES,
             process_start_time_seconds=_WINDOW_OPENS_AT.timestamp(),

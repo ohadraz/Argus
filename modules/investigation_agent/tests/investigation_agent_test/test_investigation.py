@@ -907,7 +907,8 @@ def test_the_opening_message_is_written_from_what_the_loop_measured_and_was_hand
     # loop hands it the value it measured, and not something near it, is this.
     # A window already elevated at its first minute and stopping before the
     # alert, so every handing has a value no default shares: the rows, where
-    # they stop, that it opened elevated, what was tried, what was read, the
+    # they stop, that it opened elevated, that half of it elevated could hide an
+    # incident, what was tried, what was read, the
     # placement and the lead.
     some_flag_that_did_not_help = "checkout-v2"
     some_time_the_flag_was_changed = "2026-08-20T10:40:00Z"
@@ -954,6 +955,7 @@ def test_the_opening_message_is_written_from_what_the_loop_measured_and_was_hand
                 opened_already_elevated=True,
                 how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED,
                 rows_stop_at=a_window[-1].bucket_id,
+                could_hide_an_incident=True,
                 placement=RecordedPlacement(onset=parse_iso(the_onset_of(a_window)),
                                             pods=tuple(a_pair_of_pods)),
                 leads=[a_lead_written],
@@ -991,11 +993,36 @@ def test_a_read_of_the_metrics_that_answered_with_no_minute_is_handed_on_as_answ
                 opened_already_elevated=False,
                 how_the_minute_is_known=HowTheMinuteIsKnown.NOTHING_DATES_IT,
                 rows_stop_at=None,
+                could_hide_an_incident=False,
                 placement=RecordedPlacement(onset=parse_iso(the_alarm_s_minute), pods=(),
                                             against_the_alarm=True),
                 leads=NOBODY_WROTE,
                 metrics_answered=True
             )
+        )
+
+
+@pytest.mark.unit
+def test_a_window_of_few_requests_is_told_to_the_model_as_one_that_could_hide_a_fault() -> None:
+    # One failed request every ten minutes, at ten requests a minute: the handing the
+    # windows above cannot pin, since both answer enough for their rows to say.
+    a_few_requests = 10
+    a_thin_window = [
+        bucket.model_copy(update={"request_volume": a_few_requests})
+        for bucket in a_window_of(([0.0] * 9 + [1 / a_few_requests]) * 6)
+    ]
+    investigation = an_investigation(a_model_that_says(a_turn_answering(an_explanation())))
+
+    Scenario() \
+        .given(
+            calling(investigation.metrics_showed(a_thin_window))
+        ) \
+        .when(
+            lambda: investigation.investigate(alert=an_alert(stated_onset=None))
+        ) \
+        .then(
+            _what_was_asked_first_mentions(investigation.model,
+                                           "error rate moves so far by itself")
         )
 
 

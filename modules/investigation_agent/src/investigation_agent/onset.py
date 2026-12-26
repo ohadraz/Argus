@@ -18,6 +18,7 @@ from typing import NamedTuple
 
 from anomaly import (
     AnomalyThresholds,
+    could_hide_an_incident,
     earliest_bucket_is_anomalous,
     find_onset,
     signals_judged_in,
@@ -74,10 +75,14 @@ def the_onset_or_an_ending(alert: Alert,
     )
     # Still short of the alarm's minute only where the loop's reads of the
     # metrics (`investigation._the_metrics_read`) gave up on it.
-    # Its minute was never read, so the window says nothing about it either.
-    the_window_cannot_contradict_it = _a_flat_window_says_nothing_about(
-        alert, metric_buckets
-    ) or (bool(metric_buckets) and where_the_rows_stop(metric_buckets, alert) is not None)
+    # Its minute was never read, so the window says nothing about it either. Nor
+    # does one whose error rate moves too far by itself for a fault to show in,
+    # which is not asked before those reads give up: a later minute could date it.
+    the_window_cannot_contradict_it = (
+        _a_flat_window_says_nothing_about(alert, metric_buckets)
+        or (bool(metric_buckets) and where_the_rows_stop(metric_buckets, alert) is not None)
+        or could_hide_an_incident(metric_buckets, thresholds)
+    )
 
     if onset is None:
         if not the_window_cannot_contradict_it and metric_buckets:
@@ -96,8 +101,9 @@ def the_onset_or_an_ending(alert: Alert,
             )
 
         # Nothing here contradicts the alarm and nothing dates it: a rule whose
-        # subject this window does not carry, or a window with no minutes in it
-        # at all - read and empty, or never answered. So the investigation goes
+        # subject this window does not carry, a service whose error rate moves too
+        # far by itself for a fault to show in it, or a window with no minutes in it at
+        # all - read and empty, or never answered. So the investigation goes
         # on, but it has to be anchored on something, and the only minute anybody
         # knows is the one the alarm fired in. That is where to look from and not
         # when this began.

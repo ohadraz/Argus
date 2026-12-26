@@ -76,12 +76,13 @@ class OpeningMessage(Protocol):
     A seam because the loop's half of the message is what it hands over: the
     alert, the window, the minute and how it is known, what an earlier round
     tried and read, whether the window opened already elevated, where the rows
-    stop, the placement, the leads and whether the metrics read answered. What
-    the message makes of them is tested against the message itself; that the
-    loop hands over what it measured, and not something near it, is tested
-    against this. A `Protocol` rather than a `Callable` because most of it is
-    handed by keyword, and none of it is defaulted: a value left out would be a
-    message that says something else, with nothing saying so.
+    stop, whether they could hide an incident, the placement, the leads and
+    whether the metrics read answered. What the message makes of them is tested
+    against the message itself; that the loop hands over what it measured, and
+    not something near it, is tested against this. A `Protocol` rather than a
+    `Callable` because most of it is handed by keyword, and none of it is
+    defaulted: a value left out would be a message that says something else, with
+    nothing saying so.
     """
 
     def __call__(self,
@@ -94,6 +95,7 @@ class OpeningMessage(Protocol):
                  opened_already_elevated: bool,
                  how_the_minute_is_known: HowTheMinuteIsKnown,
                  rows_stop_at: str | None,
+                 could_hide_an_incident: bool,
                  placement: RecordedPlacement | None,
                  leads: Sequence[ThreadMessage],
                  metrics_answered: bool) -> str: ...
@@ -108,6 +110,7 @@ def the_opening_message(alert: Alert,
                         opened_already_elevated: bool,
                         how_the_minute_is_known: HowTheMinuteIsKnown,
                         rows_stop_at: str | None,
+                        could_hide_an_incident: bool,
                         placement: RecordedPlacement | None,
                         leads: Sequence[ThreadMessage],
                         metrics_answered: bool) -> str:
@@ -148,7 +151,8 @@ def the_opening_message(alert: Alert,
         _the_onset_paragraph(
             alert, onset, how_the_minute_is_known, rows_stop_at,
             _the_rule_whose_series_was_not_read(alert, metric_buckets),
-            no_minute
+            no_minute,
+            could_hide_an_incident=could_hide_an_incident
         )
     ]
 
@@ -375,7 +379,9 @@ def _the_onset_paragraph(alert: Alert,
                          how_the_minute_is_known: HowTheMinuteIsKnown,
                          rows_stop_at: str | None,
                          unread_rule: str | None,
-                         no_minute: str | None = None) -> str:
+                         no_minute: str | None = None,
+                         *,
+                         could_hide_an_incident: bool) -> str:
     """What the model is told about the minute it is working from.
 
     Five cases, and each but the first is one a model gets wrong unprompted.
@@ -393,8 +399,9 @@ def _the_onset_paragraph(alert: Alert,
     anything began, and a model told it plainly as an onset would date the
     incident from the moment somebody noticed - then look for a change there and
     find the one that was deploying while the alarm went off. Its last sentence
-    says why nothing dates it, which `unread_rule` decides: a rule whose own
-    series the window lacks, or something that knows what no series carries.
+    says why nothing dates it (`_what_raised_it`): a rule whose own series the
+    window lacks, an error rate that moves too far by itself to show a fault, or
+    something that knows what no series carries.
     Where there is no window at all, `no_minute` says why instead, whatever the
     grade: told of a window below in which no series departs, a model reads a
     service nobody could see as one that looked flat.
@@ -431,7 +438,8 @@ def _the_onset_paragraph(alert: Alert,
             f"where to look from, not when anything started. Do not treat it as "
             f"the onset and do not reach for a change at it: a change in that "
             f"minute is a change that happened as the alarm went off. "
-            f"{_what_raised_it(alert, unread_rule, rows_stop_at)}"
+            + _what_raised_it(alert, unread_rule, rows_stop_at,
+                              could_hide_an_incident=could_hide_an_incident)
         )
 
     if rows_stop_at is not None:
@@ -457,17 +465,23 @@ def _the_onset_paragraph(alert: Alert,
     )
 
 
-def _what_raised_it(alert: Alert, unread_rule: str | None, rows_stop_at: str | None) -> str:
+def _what_raised_it(alert: Alert,
+                    unread_rule: str | None,
+                    rows_stop_at: str | None,
+                    *,
+                    could_hide_an_incident: bool) -> str:
     """Why nothing in the window dates the incident, said of whatever paged.
 
-    Three different absences. A check's own finding knows something no series
+    Four different absences. A check's own finding knows something no series
     carries, so the metrics were never going to show it. A rule watching a
     series fired on a series this window lacks, so the departure is real and
     simply out of sight - and a model told the first of a case that is the
     second stops looking at the metrics for the one thing they would show. And
     a series alarm whose minute the metrics source had not reported yet, however
     long it was waited for: the departure may be in that minute, out of sight
-    the same way.
+    the same way. And an error rate that moves by itself as far as a fault would
+    move it, as it does on a service of few requests: every minute is in the rows,
+    and none of them can say.
     """
     if unread_rule is not None:
         return (
@@ -482,6 +496,14 @@ def _what_raised_it(alert: Alert, unread_rule: str | None, rows_stop_at: str | N
             f"It was raised on a series, and the metrics source had not yet "
             f"reported the minutes after {rows_stop_at}, the minute the alarm fired "
             f"in among them - so whatever it fired on is not in the rows below."
+        )
+
+    if could_hide_an_incident and alert.claim is not AlarmClaim.ITS_OWN_FINDING:
+        return (
+            "It was raised on a series, and this service's error rate moves so far by "
+            "itself, from one minute to the next, that a fault can be in the rows "
+            "below without departing from them. Nothing departing here is no sign that "
+            "the service is well."
         )
 
     return (

@@ -21,12 +21,13 @@ of these numbers is the *shape* they give a series, not their exact values.
 """
 from __future__ import annotations
 
+import math
 import random
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
 from core import to_iso_minute
-from evidence_contract import MetricBucket
+from evidence_contract import MetricBucket, RuleLine, RuleReading
 
 # How many requests a minute's figures are measured over, and so how coarse the
 # error rate is: two hundred requests report 1.0% and 1.5% and nothing between.
@@ -71,6 +72,58 @@ def a_quiet_window_of(minutes: int, seed: int) -> list[MetricBucket]:
             to_iso_minute(_WINDOW_STARTS_AT + timedelta(minutes=offset)), entropy
         )
         for offset in range(minutes)
+    ]
+
+
+# How long a window the metrics source keeps, how far traffic swings over it either
+# side of its average, and how many minutes the paging rule reads its share over.
+A_FULL_WINDOW_MINUTES = 360
+TRAFFIC_SWINGS_BY = 0.3
+THE_RULE_READS_OVER_MINUTES = 5
+
+
+def a_window_failing_at(rates: Sequence[float],
+                        requests_a_minute: int,
+                        seed: int,
+                        rules_line: RuleLine | None = None) -> list[MetricBucket]:
+    """A window of one minute per rate, each request of it failing with that
+    chance, on a service whose traffic is never the same two minutes running.
+
+    The requests are counted as well as the failures, because a share of a varying
+    count is what a rare failure is read as: one failure in 198 requests and one in
+    203 are two readings, and a window of constant traffic hides every rule that
+    takes the gap between them for something. Latency and memory stand still, so
+    what is dated is dated by the failures.
+
+    `rules_line` puts the paging rule's own series in the window: the share failed
+    over the last five minutes, compared with that line.
+    """
+    entropy = random.Random(seed)
+    requests = [_how_many_come_in(minute, requests_a_minute, entropy)
+                for minute in range(len(rates))]
+    failures = [entropy.binomialvariate(asked, rate)
+                for asked, rate in zip(requests, rates, strict=True)]
+
+    return [
+        MetricBucket(
+            bucket_id=to_iso_minute(_WINDOW_STARTS_AT + timedelta(minutes=minute)),
+            error_rate=failures[minute] / requests[minute],
+            p50_ms=A_CACHED_PAGE_MS,
+            p95_ms=A_RECOMPUTED_PAGE_MS,
+            p99_ms=A_RECOMPUTED_PAGE_MS,
+            request_volume=requests[minute],
+            memory_used_bytes=A_QUIET_HEAP_BYTES,
+            memory_limit_bytes=THE_HEAP_LIMIT_BYTES,
+            process_start_time_seconds=_WINDOW_STARTS_AT.timestamp(),
+            cpu_used_cores=0.77,
+            cpu_limit_cores=3.0,
+            rule_reading=(
+                None if rules_line is None
+                else RuleReading(value=_the_share_failed_by(minute, failures, requests),
+                                 worse_when="above", line=rules_line)
+            )
+        )
+        for minute in range(len(rates))
     ]
 
 
@@ -145,6 +198,25 @@ def with_the_cpu_saturated(window: Sequence[MetricBucket],
         else bucket
         for offset, bucket in enumerate(window)
     ]
+
+
+def _how_many_come_in(minute: int, requests_a_minute: int, entropy: random.Random) -> int:
+    """One minute's requests: the hour's swing, and the scatter of a count."""
+    average = requests_a_minute * (
+        1 + TRAFFIC_SWINGS_BY * math.sin(2 * math.pi * minute / A_FULL_WINDOW_MINUTES)
+    )
+
+    return max(1, round(entropy.gauss(average, math.sqrt(average))))
+
+
+def _the_share_failed_by(minute: int,
+                         failures: Sequence[int],
+                         requests: Sequence[int]) -> float:
+    """What the paging rule reads at `minute`: failures over requests, across the
+    minutes it looks back over."""
+    read_over = slice(max(0, minute + 1 - THE_RULE_READS_OVER_MINUTES), minute + 1)
+
+    return sum(failures[read_over]) / sum(requests[read_over])
 
 
 def _every_core_of(bucket: MetricBucket) -> float:

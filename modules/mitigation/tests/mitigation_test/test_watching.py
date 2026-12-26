@@ -2175,6 +2175,12 @@ _THE_LONGEST_WINDOW = 360
 _FROM_THE_ACTION_ON = 3
 
 
+# How many requests a minute a service answers where the errors of an incident are
+# plain in every minute, and where one failed request is a tenth of a minute.
+_ENOUGH_REQUESTS_TO_SHOW_A_FAULT = 1000
+_TOO_FEW_TO_TELL_IN_A_MINUTE = 10
+
+
 class _Reads(NamedTuple):
     """What the service reads in a minute of one of the windows below: where it
     runs when nothing is wrong, unless a case says otherwise."""
@@ -2183,6 +2189,7 @@ class _Reads(NamedTuple):
     p95_ms: int = CALM_P95_MS
     p99_ms: int = CALM_P99_MS
     memory_used_bytes: int = CALM_MEMORY_BYTES
+    request_volume: int = _ENOUGH_REQUESTS_TO_SHOW_A_FAULT
 
 
 _CALM = _Reads()
@@ -2355,6 +2362,85 @@ def test_a_window_that_cannot_say_whether_the_action_helped_is_handed_to_a_perso
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
             _the_reason_mentions(because),
+            _the_reason_mentions("could not be told")
+        ))
+
+
+# A service of few requests: when nothing fails, when one does, and in an incident
+# failing two in ten - none of which fail in one minute of every nine.
+_THIN_AND_CALM = _Reads(error_rate=0.0, request_volume=_TOO_FEW_TO_TELL_IN_A_MINUTE)
+_THIN_WITH_A_FAILURE = _THIN_AND_CALM._replace(error_rate=1 / _TOO_FEW_TO_TELL_IN_A_MINUTE)
+_THIN_AND_FAILING = _THIN_AND_CALM._replace(error_rate=2 / _TOO_FEW_TO_TELL_IN_A_MINUTE)
+_THIN_ALL_THROUGH: tuple[_Stretch, ...] = ((_THE_LONGEST_WINDOW, _THIN_AND_CALM),)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("since", "verdict", "because"), [
+    pytest.param(_THIN_AND_CALM, Verdict.ESCALATED, "too few of them to tell a recovery from luck",
+                 id="clear in both minutes since"),
+    pytest.param(_THIN_AND_FAILING, Verdict.REFUTED, "still at the incident's level",
+                 id="failing in both")
+])
+def test_a_service_clear_for_too_few_minutes_to_rule_out_luck_is_handed_to_a_person(
+    since: _Reads, verdict: Verdict, because: str
+) -> None:
+    # An incident still going on so few requests reads clear in one minute of nine, so
+    # the first clear one was taken for the recovery and an action that did nothing was
+    # confirmed. Refuted instead, an action that worked would be put back on a service
+    # that has not failed once since.
+    incident = _ALongIncident([(20, _THIN_AND_FAILING)], since=since, before=_THIN_ALL_THROUGH)
+
+    Scenario() \
+        .given(incident) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_of(incident))) \
+        .then(all_of(
+            _the_verdict_is(verdict),
+            _the_reason_mentions(because)
+        ))
+
+
+@pytest.mark.unit
+def test_the_wait_to_tell_a_recovery_from_luck_is_never_longer_than_ten_minutes() -> None:
+    # Two failing minutes and four clear ones, of four requests each: a recovery from
+    # it would have to hold for twelve minutes to be told from the incident's own luck.
+    four_requests = 4
+    failing = _THIN_AND_CALM._replace(error_rate=1 / four_requests, request_volume=four_requests)
+    clear = failing._replace(error_rate=0.0)
+    # From half way through the action's minute to the end of the tenth after it.
+    ten_minutes_of_evidence = 30 + 10 * _A_MINUTE_IN_SECONDS
+
+    Scenario() \
+        .given(
+            published := _a_page_listening(),
+            incident := _ALongIncident([(2, failing), (4, clear)] * 6 + [(2, failing)],
+                                       since=failing, before=((_THE_LONGEST_WINDOW, clear),))
+        ) \
+        .when(lambda: what_watching_the_service_settled(
+            **_a_watch_of(incident, narrator=Narrator(_SOME_INCIDENT_ID, published.append))
+        )) \
+        .then(_the_wait_allowed(published, ten_minutes_of_evidence))
+
+
+@pytest.mark.unit
+def test_an_action_on_a_service_too_thin_to_show_an_incident_is_handed_to_a_person() -> None:
+    # One failed request every ten minutes, and nothing departs. On a service that
+    # answers more that refutes the action; here an incident would look the same.
+    failing_now_and_then = ((9, _THIN_AND_CALM), (1, _THIN_WITH_A_FAILURE)) * 36
+    a_window = _ALongIncident([(1, _THIN_AND_CALM)], since=_THIN_AND_CALM,
+                              before=failing_now_and_then)
+    the_alarms_minute = EstablishedOnset(
+        minute=to_iso_minute(a_window.the_action_was_at()),
+        how_known=HowTheMinuteIsKnown.NOTHING_DATES_IT
+    )
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: what_watching_the_service_settled(
+            **_a_watch_of(a_window, incident_began=the_alarms_minute)
+        )) \
+        .then(all_of(
+            _the_verdict_is(Verdict.ESCALATED),
+            _the_reason_mentions("error rate moves too far by itself"),
             _the_reason_mentions("could not be told")
         ))
 

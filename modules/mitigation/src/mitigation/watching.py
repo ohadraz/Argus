@@ -19,14 +19,16 @@ from typing import Literal, NamedTuple
 
 from anomaly import (
     AnomalyThresholds,
+    could_hide_an_incident,
     find_onset,
     find_recovery,
     has_a_departure_in_it,
     has_a_reading_since,
+    has_been_clear_since,
     has_recovered_in_part_since,
     has_recovered_since,
     has_too_little_calm_before,
-    minutes_a_recovery_must_hold,
+    minutes_to_wait_for_a_recovery,
     persists_above_its_calm,
     rises_above_its_calm,
 )
@@ -145,6 +147,23 @@ _AS_UNSETTLED_BEFORE_THE_INCIDENT = Settled(
     "the service was as unsettled in the minutes before the incident as it has "
     "been during it, so there was no usual level to compare with - and whether "
     "the change helped could not be told"
+)
+
+# Nothing departed, on a service whose error rate moves so far by itself - for want of
+# requests, mostly - that a fault need not have.
+_AN_INCIDENT_COULD_BE_HIDDEN = Settled(
+    Verdict.ESCALATED,
+    "the service's error rate moves too far by itself, from one minute to the next, "
+    "to show whether it was failing - so whether the change helped could not be told"
+)
+
+# Every minute since the change was clear, and an incident still going on this
+# service would show as many by luck.
+_CLEAR_FOR_TOO_FEW_MINUTES = Settled(
+    Verdict.ESCALATED,
+    "every minute since the change was clear, but there were too few of them to "
+    "tell a recovery from luck when the verification wait ran out - so whether "
+    "the change ended the incident could not be told"
 )
 
 # Part of what was wrong went with the change, and part has not. What has not may
@@ -796,8 +815,13 @@ class _Watching:
         # So what reaches this point is an incident whose minutes were published,
         # never moved, and whose action does not answer for itself. For that one
         # there is no evidence left to wait for: no level departed, so none can
-        # come back, and nothing the action did says otherwise.
+        # come back, and nothing the action did says otherwise. Unless the error rate
+        # moves so far by itself that a fault need not have departed from it, which is
+        # a person's to judge rather than a reason to undo the change.
         if not self.the_sight_was_absent and not departed:
+            if could_hide_an_incident(buckets, self.thresholds):
+                return _AN_INCIDENT_COULD_BE_HIDDEN
+
             return Settled(
                 Verdict.REFUTED,
                 "nothing in this window ever departed, so there was no "
@@ -858,6 +882,11 @@ class _Watching:
             )
 
         if asked_at >= self.watch_until:
+            if has_been_clear_since(
+                buckets, self.first_whole_minute, self.thresholds, onset=self.began
+            ):
+                return _CLEAR_FOR_TOO_FEW_MINUTES
+
             if has_recovered_in_part_since(buckets, self.first_whole_minute, self.thresholds):
                 return _ONLY_PART_CAME_BACK
 
@@ -977,7 +1006,7 @@ def _when_a_recovery_would_have_shown(first_minute_begins: datetime,
     rollback met the first time the walk read such a source.
 
     How many is the window's own answer rather than a setting -
-    `minutes_a_recovery_must_hold`. The figure it replaces was a flat three
+    `minutes_to_wait_for_a_recovery`. The figure it replaces was a flat three
     minutes, which is wrong in both directions at once: longer than a step
     incident needs, and far short of the six clear minutes a service failing one
     minute in five has to hold still for. The second direction is the one that
@@ -997,7 +1026,7 @@ def _when_a_recovery_would_have_shown(first_minute_begins: datetime,
     turning that into an instant needs the moment the wait started from.
     """
     return first_minute_begins + timedelta(
-        minutes=(minutes_a_recovery_must_hold(buckets, thresholds, onset)
+        minutes=(minutes_to_wait_for_a_recovery(buckets, thresholds, onset)
                  + reporting_lag_minutes)
     )
 

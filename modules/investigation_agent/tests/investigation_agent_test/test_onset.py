@@ -198,6 +198,53 @@ def test_an_undated_finding_is_anchored_on_the_minute_the_alarm_fired_in() -> No
 
 
 @pytest.mark.unit
+def test_a_flat_window_of_too_few_requests_does_not_disprove_the_alarm() -> None:
+    # One failed request every ten minutes, on a service where that is a tenth of the
+    # minute. An incident would stand no higher, so nothing departing is no evidence
+    # that nothing is wrong, and the alarm's minute is where to look from.
+    a_window = _a_window_of_few_requests()
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: the_onset_or_an_ending(
+                an_alert(stated_onset=None), DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES,
+                a_window, metrics_answered=True, thresholds=some_thresholds(),
+                established_onset=None, narrator=DONT_CARE_NARRATOR
+            )
+        ) \
+        .then(
+            _the_onset_established_is(EstablishedOnset(
+                minute=to_iso_minute(AN_ALERT_TIME),
+                how_known=HowTheMinuteIsKnown.NOTHING_DATES_IT
+            ))
+        )
+
+
+@pytest.mark.unit
+def test_a_flat_window_of_too_few_requests_still_waits_for_the_alarms_minute() -> None:
+    # The minute the alarm fired in may be the one that shows it, so a window short of
+    # it is read again though it could not have disproved the alarm as it stands.
+    a_window_short_of_the_alarm = _a_window_of_few_requests()[:MINUTES_BEFORE_THE_ALERT]
+
+    Scenario() \
+        .given(
+            a_window_short_of_the_alarm
+        ) \
+        .when(
+            lambda: a_flat_window_short_of_the_alarms_minute(
+                an_alert(stated_onset=None), a_window_short_of_the_alarm, some_thresholds(),
+                established_onset=None
+            )
+        ) \
+        .then(
+            the_answer_was(expected=True)
+        )
+
+
+@pytest.mark.unit
 def test_the_onset_it_found_is_published() -> None:
     # A measurement, and the anchor of every window that follows - so it is
     # stated in the account rather than left to be re-derived from the buckets
@@ -448,6 +495,17 @@ def test_an_undated_ending_says_whether_it_had_minutes_to_judge(
         .then(
             _an_ending_where(the_only_candidate_says(the_candidate_says))
         )
+
+
+def _a_window_of_few_requests() -> list[MetricBucket]:
+    """An hour of a service that answers ten requests a minute and fails one of them
+    every ten minutes, past the minute the alert fired in."""
+    a_few_requests = 10
+
+    return [
+        bucket.model_copy(update={"request_volume": a_few_requests})
+        for bucket in a_window_of(([0.0] * 9 + [1 / a_few_requests]) * 6)
+    ]
 
 
 def _an_ending_where(expected: Assertion[Findings]) -> Assertion[TheOnset | Findings]:

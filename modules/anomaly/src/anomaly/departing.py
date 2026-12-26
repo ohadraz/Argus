@@ -12,7 +12,9 @@ from collections.abc import Callable, Iterator, Sequence
 from statistics import median
 from typing import Final, NamedTuple
 
-from evidence_contract import RULE_READING_FIELD, MetricBucket, RuleReading
+from evidence_contract import RULE_READING_FIELD, MetricBucket, RuleLine, RuleReading
+
+from anomaly.rare_failures import how_high_chance_takes, the_highest_the_rule_let_pass
 
 # Five of a bucket's series are judged here - the error rate, the median, the
 # 95th, the 99th and the memory in use - and the rest are retrieved without being
@@ -61,6 +63,11 @@ _QUIET_SPREAD_QUANTILE = 0.9
 # minutes look like when one of them caught one more failure.
 _WITHIN_THE_NOISE_OF_ITS_OWN_STEPS = 2.0
 
+# The most the error rate's bar may stand above its calm in a window that is to be
+# evidence of a well service: one request in twenty. A bar higher than that hides
+# failures most rules page on.
+_THE_MOST_A_BAR_MAY_STAND_ABOVE_ITS_CALM: Final = 0.05
+
 # How much of a window its opening is taken to be. A tenth, bounded below at
 # three minutes, and both bounds are load-bearing. Longer, and the opening
 # reaches into a departure that really is visible - a window whose calm first
@@ -89,6 +96,34 @@ _MINIMUM_OPENING_SPREAD_AS_FRACTION_OF_BASELINE = 0.4
 # series moves when nothing is wrong, and its bar then sits inside that
 # movement (spec §16).
 FEWEST_CALM_MINUTES: Final = 20
+
+
+class JudgedSeries(NamedTuple):
+    """One of a window's series that a departure can appear in, turned so that
+    worse is higher, and what else its bar is drawn from."""
+
+    # A reading for each minute, `None` where the minute has none - which only
+    # the rule's series has.
+    values: Sequence[float | None]
+    # How many requests each reading is a share of, minute for minute: the error
+    # rate's alone, and `None` for a series that is no share of requests.
+    requests: Sequence[int] | None = None
+    # The line the paging rule compares its own series with, and `None` for every
+    # other and for a rule whose line could not be read.
+    line: RuleLine | None = None
+
+    @property
+    def readings(self) -> list[float]:
+        """The readings the series actually has, in window order - what a
+        baseline is drawn from. A minute with no reading has no place in one."""
+        return [value for value in self.values if value is not None]
+
+    def before(self, minute: int) -> JudgedSeries:
+        """The series as it stood when the window's `minute` began."""
+        return self._replace(
+            values=self.values[:minute],
+            requests=self.requests[:minute] if self.requests is not None else None
+        )
 
 
 class CalmStretch(NamedTuple):
@@ -187,8 +222,8 @@ def minutes_departed(buckets: Sequence[MetricBucket],
         return []
 
     each_series = [
-        minutes_above(values, departure_threshold(the_readings_in(values), thresholds, calm))
-        for values in the_judged_series(buckets)
+        minutes_above(series.values, departure_threshold(series, thresholds, calm))
+        for series in the_judged_series(buckets)
     ]
 
     return [any(minute) for minute in zip(*each_series, strict=True)]
@@ -223,6 +258,9 @@ THE_JUDGED_SIGNALS: tuple[str, ...] = tuple(
     name for name, _ in _THE_SERIES_A_DEPARTURE_APPEARS_IN
 )
 
+# The one of the five that is a share of the requests a minute served.
+_A_SHARE_OF_REQUESTS: Final = "error_rate"
+
 # What the paging rule's own series is reported under, beside the five.
 _THE_RULES_SERIES = RULE_READING_FIELD
 
@@ -242,7 +280,7 @@ def signals_judged_in(buckets: Sequence[MetricBucket]) -> tuple[str, ...]:
     return THE_JUDGED_SIGNALS
 
 
-def the_judged_series(buckets: Sequence[MetricBucket]) -> list[list[float | None]]:
+def the_judged_series(buckets: Sequence[MetricBucket]) -> list[JudgedSeries]:
     """One window read as the series a departure can appear in.
 
     Named once, because every question about whether a signal moved is asked of
@@ -250,15 +288,29 @@ def the_judged_series(buckets: Sequence[MetricBucket]) -> list[list[float | None
     different rule wearing this one's name. The five always; the rule's series
     where the window carries it, turned so that worse is higher.
     """
-    five: list[list[float | None]] = [
-        [read(bucket) for bucket in buckets]
-        for _, read in _THE_SERIES_A_DEPARTURE_APPEARS_IN
+    five = [
+        JudgedSeries(
+            [read(bucket) for bucket in buckets],
+            requests=([bucket.request_volume for bucket in buckets]
+                      if name == _A_SHARE_OF_REQUESTS else None)
+        )
+        for name, read in _THE_SERIES_A_DEPARTURE_APPEARS_IN
     ]
 
     if not _carries_the_rules_series(buckets):
         return five
 
-    return [*five, [_oriented(bucket.rule_reading) for bucket in buckets]]
+    return [*five, JudgedSeries(
+        [_oriented(bucket.rule_reading) for bucket in buckets],
+        line=next(bucket.rule_reading.line for bucket in buckets
+                  if bucket.rule_reading is not None)
+    )]
+
+
+def the_error_rate_in(buckets: Sequence[MetricBucket]) -> JudgedSeries:
+    """The one judged series that is a share of requests, with how many each
+    minute's is a share of."""
+    return next(series for series in the_judged_series(buckets) if series.requests is not None)
 
 
 def _carries_the_rules_series(buckets: Sequence[MetricBucket]) -> bool:
@@ -272,12 +324,6 @@ def _oriented(reading: RuleReading | None) -> float | None:
         return None
 
     return reading.value if reading.worse_when == "above" else -reading.value
-
-
-def the_readings_in(values: Sequence[float | None]) -> list[float]:
-    """The readings a series actually has, in window order - what a baseline is
-    drawn from. A minute with no reading has no place in one."""
-    return [value for value in values if value is not None]
 
 
 def run_length_from(departures: Sequence[bool], start: int) -> int:
@@ -301,7 +347,7 @@ def persisted_runs(departures: Sequence[bool],
             yield start
 
 
-def departure_threshold(values: Sequence[float],
+def departure_threshold(series: JudgedSeries,
                         thresholds: AnomalyThresholds,
                         calm: CalmStretch) -> float:
     """The value a minute has to exceed to count as the incident, derived
@@ -344,31 +390,77 @@ def departure_threshold(values: Sequence[float],
     of the baseline that catches it is a tenth of one percent, which is nothing.
     A series only resolves differences the size of its own step, so a departure
     inside a couple of those is a departure the measurement cannot claim to have
-    seen. Read from the series rather than from `request_volume`, because the
-    reported volume is not always the number of requests a rate was actually
-    measured over, and a floor derived from an overstated one is no floor.
+    seen. Read from the series, and from its requests only where they make the
+    step larger (`_what_the_series_resolves`), because the reported volume is not
+    always the number of requests a rate was actually measured over, and a floor
+    derived from an overstated one is no floor.
+
+    Raised where that arithmetic has too little to say, and never lowered. Over a
+    calm of noughts, to how high chance takes a series that fails now and then
+    (`how_high_chance_takes`) - asked where both the stretch and the window's
+    quietest half are nought, so a window that opens on a failure is judged as
+    the rest of it is. Over any calm, to the highest the paging rule has let its
+    own series go (`the_highest_the_rule_let_pass`).
     """
     deviations = thresholds.deviations_from_baseline
 
-    quiet = calm.minutes(values)
+    readings = series.readings
+    quiet = calm.minutes(readings)
     baseline = median(quiet)
     spread = max(
         calm.spread(quiet, baseline),
         abs(baseline) * calm.minimum_spread_as_fraction_of_baseline,
-        _WITHIN_THE_NOISE_OF_ITS_OWN_STEPS * _what_the_series_resolves(quiet)
+        _WITHIN_THE_NOISE_OF_ITS_OWN_STEPS * _what_the_series_resolves(quiet, series.requests)
     )
+    bar = baseline + deviations * spread
 
-    return baseline + deviations * spread
+    if baseline == 0 and is_nought_when_quiet(readings):
+        bar = max(bar, how_high_chance_takes(
+            readings, series.requests, persistence_minutes=thresholds.persistence_minutes
+        ))
+
+    if series.line is not None:
+        bar = the_highest_the_rule_let_pass(readings, series.line, bar)
+
+    return bar
+
+
+def could_hide_an_incident(buckets: Sequence[MetricBucket],
+                           thresholds: AnomalyThresholds) -> bool:
+    """Whether the error rate moves so far by itself in this window that an incident
+    worth a page could sit under its bar unseen - as it does where a minute has so
+    few requests that one or two failures are a tenth of it.
+
+    Asked of a window nothing departs in, which on such a service is no evidence
+    that nothing is wrong. `False` of one that carries the paging rule's own series,
+    which shows what the rule saw however far the error rate moves.
+    """
+    if not buckets or _carries_the_rules_series(buckets):
+        return False
+
+    rate = the_error_rate_in(buckets)
+    calm = median(THE_QUIETEST_MINUTES.minutes(rate.readings))
+
+    return (departure_threshold(rate, thresholds, THE_QUIETEST_MINUTES) - calm
+            > _THE_MOST_A_BAR_MAY_STAND_ABOVE_ITS_CALM)
+
+
+def is_nought_when_quiet(readings: Sequence[float]) -> bool:
+    """Whether a series' quietest half is all nought, in one that never goes
+    below it: a calm with no level of its own to return to but nought."""
+    return min(readings) >= 0 and max(_the_quietest_minutes(readings)) == 0
 
 
 def is_within_its_own_noise(rise: float, quiet: Sequence[float]) -> bool:
     """Whether `rise` is no more than two of the steps `quiet` - a series'
     calm readings - moves in: a move the series cannot claim to have seen, by
-    the floor the departure bar puts on its spread."""
-    return rise <= _WITHIN_THE_NOISE_OF_ITS_OWN_STEPS * _what_the_series_resolves(quiet)
+    the steps its readings show, whatever a request of its traffic is worth: a mean
+    over many minutes moves by less than one."""
+    return rise <= (_WITHIN_THE_NOISE_OF_ITS_OWN_STEPS
+                    * _what_the_series_resolves(quiet, requests=None))
 
 
-def _what_the_series_resolves(quiet: Sequence[float]) -> float:
+def _what_the_series_resolves(quiet: Sequence[float], requests: Sequence[int] | None) -> float:
     """The finest difference these readings actually distinguish.
 
     The smallest gap between two distinct values. A rate sampled over two
@@ -385,11 +477,20 @@ def _what_the_series_resolves(quiet: Sequence[float]) -> float:
     Zero where every reading is identical, which is right: a series that never
     moved offers no evidence about how far it moves, and the other two floors
     are what stand in for that.
+
+    Never less than one request of a usual minute, where the stretch holds a
+    failure at all. Traffic that varies makes the gap between two readings a gap
+    between two volumes: one failure in 198 requests and one in 203 are a tenth of
+    a thousandth apart, which nothing resolves.
     """
     distinct = sorted(set(quiet))
     gaps = [later - earlier for earlier, later in zip(distinct, distinct[1:], strict=False)]
+    smallest = min(gaps) if gaps else 0.0
 
-    return min(gaps) if gaps else 0.0
+    if requests is None or not any(quiet):
+        return smallest
+
+    return max(smallest, 1 / max(1, median(requests)))
 
 
 def _the_quietest_minutes(values: Sequence[float]) -> list[float]:

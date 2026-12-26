@@ -51,6 +51,7 @@ from agent_runtime import (
 )
 from anomaly import (
     AnomalyThresholds,
+    could_hide_an_incident,
     has_a_reading_since,
 )
 from conversation_contract import (
@@ -508,6 +509,11 @@ class Investigator:
                 # never what time it is now, so rows that stop early are invisible to
                 # it and the gap is Argus's to state.
                 rows_stop_at=where_the_rows_stop(metric_buckets, alert),
+                # Whether a fault could be in the rows without departing from them.
+                # Measured here for the reason the elevation is.
+                could_hide_an_incident=could_hide_an_incident(
+                    metric_buckets, self.thresholds
+                ),
                 placement=placement,
                 leads=shown,
                 metrics_answered=metrics_answered
