@@ -83,7 +83,13 @@ _WHOLE_NUMBERS: Final = frozenset({
 # with the end of the minute it describes. Public because a stand-in for
 # Prometheus has to answer exactly these; `ANSWERED_WITHOUT_FAILING` is asked only
 # where one of them went unanswered.
+#
+# Asked in this order, and the requests before the error rate: a minute whose
+# requests were read by then can be read for its error rate too, so one that
+# comes back without it has not failed. The other way round, a minute that ended
+# between the two would be read as one that failed nothing.
 QUERIES: Final[Mapping[str, str]] = {
+    "request_volume": "sum(increase(http_requests_total[1m]))",
     "error_rate": (
         'sum(rate(http_requests_total{code=~"5.."}[1m]))'
         " / sum(rate(http_requests_total[1m]))"
@@ -91,7 +97,6 @@ QUERIES: Final[Mapping[str, str]] = {
     "p50_ms": 'max(http_request_duration_seconds{quantile="0.5"}) * 1000',
     "p95_ms": 'max(http_request_duration_seconds{quantile="0.95"}) * 1000',
     "p99_ms": 'max(http_request_duration_seconds{quantile="0.99"}) * 1000',
-    "request_volume": "sum(increase(http_requests_total[1m]))",
     "memory_used_bytes": "max(max_over_time(process_resident_memory_bytes[1m]))",
     "memory_limit_bytes": "max(container_spec_memory_limit_bytes)",
     "process_start_time_seconds": "max(process_start_time_seconds)",

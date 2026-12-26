@@ -8,6 +8,7 @@ the shape of the question and the reading of the answer.
 
 from __future__ import annotations
 
+import itertools
 import json
 import logging
 from collections.abc import Iterable, Mapping, Sequence
@@ -309,6 +310,39 @@ def test_a_minute_nothing_says_failed_nothing_is_not_reported(
         ) \
         .then(
             _the_buckets_were_for([to_iso(the_next_minute)])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("questions_before_it", range(1, len(QUERY_FOR)))
+def test_a_minute_that_can_be_read_only_partway_through_is_not_said_to_have_failed_nothing(
+    questions_before_it: int
+) -> None:
+    # A field is a question of its own, so a minute Prometheus can first answer
+    # for between two of them has the later fields and not the earlier ones. Its
+    # error rate missing for that reason says nothing about its failures.
+    a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    a_failing_minute = a_minute + timedelta(minutes=1)
+    dont_care_reading = "1"
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_that_can_read(
+                a_failing_minute,
+                after=questions_before_it,
+                samples={query: [(_the_end_of(minute), dont_care_reading)
+                                 for minute in (a_minute, a_failing_minute)]
+                         for query in (*QUERY_FOR.values(), WHAT_WAS_ANSWERED_WITHOUT_FAILING)}
+            )
+        ) \
+        .when(
+            lambda: buckets_between(
+                a_minute, a_failing_minute,
+                settings=as_handed(PrometheusSettings)(prometheus_base_url=SOME_BASE_URL),
+                get=prometheus, rule_series=None)
+        ) \
+        .then(
+            _the_buckets_were_for([to_iso(a_minute)])
         )
 
 
@@ -1204,6 +1238,28 @@ def _a_prometheus_answering(samples: Mapping[str, Sequence[tuple[float, str]]],
             },
             request=request
         )
+
+    return get
+
+
+def _a_prometheus_that_can_read(the_late_minute: datetime,
+                                *,
+                                after: int,
+                                samples: Mapping[str, Sequence[tuple[float, str]]]) -> Any:
+    """An HTTP call answering each query with its samples, those of
+    `the_late_minute` left out of the first `after` answers."""
+    at_first = _a_prometheus_answering({
+        query: [sample for sample in answered if sample[0] != _the_end_of(the_late_minute)]
+        for query, answered in samples.items()
+    })
+    from_then_on = _a_prometheus_answering(samples)
+    turns = itertools.count()
+
+    def get(url: str, **asked: Any) -> httpx2.Response:
+        answering = at_first if next(turns) < after else from_then_on
+        response: httpx2.Response = answering(url, **asked)
+
+        return response
 
     return get
 
