@@ -451,6 +451,32 @@ def test_a_rollout_on_one_revision_with_replicas_not_available_says_how_many(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("size", "unavailable", "paused", "said_as"), [
+    (3, 3, False, "no replica is running, of a deployment sized for 3; 3 replicas are not "
+                  "available"),
+    (3, 3, True, "no replica is running, of a deployment sized for 3; 3 replicas are not "
+                 "available; its rolling update is paused"),
+    (0, 0, False, "no replica is running, of a deployment sized for 0")
+], ids=["not-started", "paused", "sized-for-none"])
+def test_a_rollout_with_nothing_running_is_said_as_that(
+        size: int, unavailable: int, said_as: str, *, paused: bool) -> None:
+    # Not as "0 of 0 replicas", nor as "all 0": no revision is running at all.
+    some_read = RolloutRead(incident_id=new_id(), account=RolloutAccount(
+        progress=RolloutProgress(replicas_wanted=size, replicas_serving=0, replicas_updated=0,
+                                 replicas_unavailable=unavailable, is_paused=paused),
+        going_out=a_deploy(SOME_REVISION, SOME_MINUTE),
+        before_it=a_deploy(AN_EARLIER_REVISION, AN_EARLIER_MINUTE)))
+
+    Scenario() \
+        .given(some_read) \
+        .when(lambda: build_narration([some_read])) \
+        .then(all_of(
+            the_only_line_mentions(said_as),
+            the_only_line_does_not_say("0 of 0"),
+            the_only_line_does_not_say("all 0")))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("unavailable", [0, 2], ids=["all-available", "some-unavailable"])
 def test_a_split_rollout_says_how_many_replicas_are_not_available_where_any_are(
         unavailable: int) -> None:

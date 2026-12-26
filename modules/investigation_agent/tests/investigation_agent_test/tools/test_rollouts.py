@@ -286,6 +286,48 @@ def test_a_fleet_on_one_revision_with_replicas_not_available_is_not_said_to_have
 
 
 @pytest.mark.unit
+def test_a_deployment_with_nothing_running_is_said_as_that_and_not_as_a_split() -> None:
+    # "0 of 0 replicas are running" one revision "and 0" the other, with the minute
+    # they first differed, tells of two versions where there is none.
+    Scenario() \
+        .given(platform := a_platform_reporting(RolloutAccount(
+            progress=RolloutProgress(replicas_wanted=SOME_FLEET_SIZE, replicas_serving=0,
+                                     replicas_updated=0, replicas_unavailable=SOME_FLEET_SIZE,
+                                     is_paused=True),
+            going_out=a_deploy_being_rolled_out(), before_it=a_deploy_still_serving()))) \
+        .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
+        .then(all_of(
+            _the_answer_mentions(f"No replica of the deployment of {SOME_SERVICE} is running."),
+            _the_answer_mentions(f"The deployment is sized for {SOME_FLEET_SIZE} replicas."),
+            _the_answer_mentions(f"{SOME_FLEET_SIZE} replicas are not available"),
+            _the_answer_mentions("paused"),
+            _the_answer_mentions(THE_REVISION_BEING_ROLLED_OUT),
+            _the_answer_mentions(WHEN_IT_LANDED),
+            _the_answer_does_not_mention("0 of 0"),
+            _the_answer_does_not_mention("differed"),
+            _the_answer_does_not_mention(THE_REVISION_STILL_SERVING),
+            _the_answer_reaches_no_verdict(),
+            _it_was_served()
+        ))
+
+
+@pytest.mark.unit
+def test_a_deployment_sized_for_nothing_is_not_said_to_run_all_of_none() -> None:
+    Scenario() \
+        .given(platform := a_platform_reporting(RolloutAccount(
+            progress=RolloutProgress(replicas_wanted=0, replicas_serving=0, replicas_updated=0),
+            going_out=None, before_it=None))) \
+        .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
+        .then(all_of(
+            _the_answer_mentions(f"No replica of the deployment of {SOME_SERVICE} is running."),
+            _the_answer_mentions("The deployment is sized for 0 replicas."),
+            _the_answer_does_not_mention("all 0"),
+            _the_answer_does_not_mention("available"),
+            _the_answer_does_not_mention("paused")
+        ))
+
+
+@pytest.mark.unit
 def test_a_split_fleet_with_replicas_not_available_says_how_many() -> None:
     some_unavailable = 2
 

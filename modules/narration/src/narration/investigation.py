@@ -366,6 +366,14 @@ def _how_far_it_rolled_out(account: RolloutAccount, beside: str) -> str:
         return (f"the platform had not looked at the latest change to it, so how far that "
                 f"change has got is not known yet{paused}")
 
+    unavailable = progress.replicas_unavailable
+    not_available = (f"{unavailable} replica{' is' if unavailable == 1 else 's are'} "
+                     f"not available" if unavailable else "")
+
+    if serving == 0:
+        return (f"no replica is running, of a deployment sized for {progress.replicas_wanted}"
+                f"{f'; {not_available}' if not_available else ''}{paused}")
+
     if progress.has_converged:
         every = "its 1 replica runs" if serving == 1 else f"all {serving} replicas run"
         if account.going_out is None:
@@ -373,10 +381,6 @@ def _how_far_it_rolled_out(account: RolloutAccount, beside: str) -> str:
 
         return (f"{every} revision {account.going_out.reference}, "
                 f"deployed at {a_moment(account.going_out.occurred_at, beside=beside)}")
-
-    unavailable = progress.replicas_unavailable
-    not_available = (f"{unavailable} replica{' is' if unavailable == 1 else 's are'} "
-                     f"not available" if unavailable else "")
 
     if progress.has_every_replica_updated:
         if account.going_out is None:

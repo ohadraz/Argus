@@ -82,6 +82,9 @@ def _as_the_model_reads_it(service: str, account: RolloutAccount) -> list[str]:
     if progress.is_awaiting_the_platform:
         return _not_looked_at_yet(service, account)
 
+    if progress.replicas_serving == 0:
+        return _nothing_running(service, account)
+
     if progress.has_converged:
         return _converged(service, progress.replicas_serving, account.going_out)
 
@@ -109,13 +112,46 @@ def _not_looked_at_yet(service: str, account: RolloutAccount) -> list[str]:
         said.append(_PAUSED)
 
     if account.going_out is not None:
-        said.append(
-            f"The latest deployment in the history is of revision "
-            f"[{account.going_out.reference}], deployed at "
-            f"{account.going_out.occurred_at}."
-        )
+        said.append(_the_latest_deployment(account.going_out))
 
     return said
+
+
+def _nothing_running(service: str, account: RolloutAccount) -> list[str]:
+    """A deployment with no replica at all, whether it was sized for none or has
+    yet to start any.
+
+    Said as that, rather than as a split of nought and nought: with no replica
+    there are no two revisions to differ, and no minute they first differed at.
+    """
+    progress = account.progress
+    said = [
+        f"No replica of the deployment of {service} is running.",
+        _the_size(progress.replicas_wanted)
+    ]
+
+    if progress.replicas_unavailable:
+        said.append(_so_many_unavailable(progress.replicas_unavailable))
+
+    if progress.is_paused:
+        said.append(_PAUSED)
+
+    if account.going_out is not None:
+        said.append(_the_latest_deployment(account.going_out))
+
+    return said
+
+
+def _the_latest_deployment(going_out: ChangeEvent) -> str:
+    """The history's latest deployment, where no replica is known to run it."""
+    return (
+        f"The latest deployment in the history is of revision "
+        f"[{going_out.reference}], deployed at {going_out.occurred_at}."
+    )
+
+
+def _the_size(wanted: int) -> str:
+    return f"The deployment is sized for {wanted} replica{'' if wanted == 1 else 's'}."
 
 
 def _converged(service: str, serving: int, going_out: ChangeEvent | None) -> list[str]:
@@ -197,9 +233,7 @@ def _still_converging(service: str, account: RolloutAccount) -> list[str]:
     # finishes with, so the size is said wherever the two differ.
     wanted = progress.replicas_wanted
     if serving != wanted:
-        said.append(
-            f"The deployment is sized for {wanted} replica{'' if wanted == 1 else 's'}."
-        )
+        said.append(_the_size(wanted))
 
     if progress.replicas_unavailable:
         said.append(_so_many_unavailable(progress.replicas_unavailable))
