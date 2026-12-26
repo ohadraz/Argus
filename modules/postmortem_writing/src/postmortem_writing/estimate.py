@@ -108,17 +108,16 @@ class ErrorRates(BaseModel):
     # requests at that minute's rate. What a reader asks after how long and how
     # bad. `None` where it was not counted.
     failed_requests: int | None = None
-    # Whether the rise is no more than two of the steps the rate moves in, and to
-    # a count of failures chance reaches (`failures_are_within_their_noise`): a rate
-    # read over a few hundred requests moves in half-percent steps, and one minute
-    # landing a step higher lifted a stretch's mean past the calm's ceiling - told
-    # as a rise, it was noise.
+    # Whether no more requests failed than chance alone explains
+    # (`failures_are_within_their_noise`): over a few hundred requests one failure
+    # more lifts a stretch's mean past the calm's ceiling, and on traffic that fell
+    # away the same failures are a larger share of it. Told as a rise, it was noise.
     within_its_own_noise: bool = False
 
     @property
     def rose_beyond_its_variation(self) -> bool | None:
         """Whether the broken stretch's average went higher than stretches as
-        long go on their own, and by more than the rate's own steps - `None`
+        long go on their own, with more requests failed than chance explains - `None`
         where nobody can say how high that is."""
         if self.passed_its_ceiling_within_its_noise:
             return False
@@ -128,10 +127,9 @@ class ErrorRates(BaseModel):
     @property
     def passed_its_ceiling_within_its_noise(self) -> bool:
         """Whether the broken stretch's average went higher than stretches as
-        long go on their own, but by no more than two of the rate's own steps -
-        the one case the floor turns, as `latency_over`'s does: a stretch no
-        higher than the calm's stays that, and one nobody can say of stays
-        unsaid."""
+        long go on their own, with no more requests failed than chance explains -
+        the one case the count turns: a stretch no higher than the calm's stays
+        that, and one nobody can say of stays unsaid."""
         return (self._beyond(self.while_broken, self.usual_ceiling) is True
                 and self.within_its_own_noise)
 

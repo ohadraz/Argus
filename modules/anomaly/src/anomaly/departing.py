@@ -9,7 +9,7 @@ departed off this module, so neither decides that for itself.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
-from statistics import fmean, median
+from statistics import median
 from typing import Final, NamedTuple
 
 from evidence_contract import RULE_READING_FIELD, MetricBucket, RuleLine, RuleReading
@@ -457,9 +457,7 @@ def is_nought_when_quiet(readings: Sequence[float]) -> bool:
 
 def is_within_its_own_noise(rise: float, quiet: Sequence[float]) -> bool:
     """Whether `rise` is no more than two of the steps `quiet` - a series'
-    calm readings - moves in: a move the series cannot claim to have seen, by
-    the steps its readings show, whatever a request of its traffic is worth: a mean
-    over many minutes moves by less than one."""
+    calm readings - moves in: a move the series cannot claim to have seen."""
     return rise <= (_WITHIN_THE_NOISE_OF_ITS_OWN_STEPS
                     * _what_the_series_resolves(quiet, requests=None))
 
@@ -467,23 +465,16 @@ def is_within_its_own_noise(rise: float, quiet: Sequence[float]) -> bool:
 def failures_are_within_their_noise(broken: Sequence[MetricBucket],
                                     the_hour: Sequence[MetricBucket],
                                     calm: Sequence[MetricBucket]) -> bool:
-    """Whether the requests that failed over the `broken` minutes rose no further
-    than noise does over `the_hour` before them: by no more than two of the steps the
-    error rate moves in over all the `calm` read (`is_within_its_own_noise`), and to a
-    count chance alone reaches more than one time in a thousand.
+    """Whether chance alone, more than one time in a thousand, fails as many requests
+    as failed over the `broken` minutes, at the rate of `the_hour` before them - or of
+    all the `calm` read, where that says more (`_how_often_one_fails`).
 
-    Both, because a step is what one minute resolves. An average over thirty of
-    them resolves far less, and on perfectly steady traffic a service that failed
-    forty-five requests where one or two were usual had not risen by two.
+    Counted, and not held to the steps the rate moves in as a latency is
+    (`is_within_its_own_noise`). On steady traffic a step is a whole request of a
+    minute, which an average over thirty minutes hides many failures under. Where
+    traffic varies it is the gap between two volumes, which any rise at all is past.
     """
-    quiet = [minute.error_rate for minute in calm]
-    rise = (fmean(minute.error_rate for minute in broken)
-            - fmean(minute.error_rate for minute in the_hour))
-
-    if not is_within_its_own_noise(rise, quiet):
-        return False
-
-    step = _what_the_series_resolves(quiet, requests=None)
+    step = _what_the_series_resolves([minute.error_rate for minute in calm], requests=None)
     counted = _failures_counted(broken, step)
     by_chance = 1 - chance_of_at_most(
         round(counted.failed) - 1, round(counted.of), _how_often_one_fails(the_hour, calm, step)
@@ -506,13 +497,14 @@ class _Counted(NamedTuple):
 
 def _failures_counted(minutes: Sequence[MetricBucket], step: float) -> _Counted:
     """The failures of `minutes`, each counted as as many requests as its rate
-    resolves and never more than it answered.
+    resolves, never more than it answered and never fewer than one: a minute that has
+    a rate answered something, though the volume beside it can be read as nought.
 
     A rate can be read over a fraction of the volume reported beside it, and a minute
     of a hundred requests is no evidence about a thousand. `step` is what the rate
     moves in, nought where it never moved.
     """
-    of = [min(1 / step, minute.request_volume) if step else minute.request_volume
+    of = [max(1, min(1 / step, minute.request_volume) if step else minute.request_volume)
           for minute in minutes]
 
     return _Counted(

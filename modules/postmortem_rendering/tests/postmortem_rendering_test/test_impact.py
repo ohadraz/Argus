@@ -839,6 +839,32 @@ def test_an_error_rate_that_did_not_rise_is_one_card_saying_so() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("while_broken", "levels_said", "note"), [
+    pytest.param(0.010, "0.5% to 1.0%", "within its normal variation", id="higher"),
+    pytest.param(0.005, "0.5% to 0.5%", "no rise", id="the same")
+])
+def test_an_error_rate_that_went_up_by_no_more_than_it_varies_is_not_noted_as_no_rise(
+    while_broken: float, levels_said: str, note: str
+) -> None:
+    # "0.5% to 1.0%, no rise" reads as a mistake.
+    Scenario() \
+        .given(
+            some_postmortem := a_postmortem(
+                impact=Impact(duration=DONT_CARE_DURATION, extent=ImpactExtent.MEASURED,
+                              peak_error_rate=DONT_CARE_PEAK, requests_failed=DONT_CARE_FAILED,
+                              error_rates=ErrorRateLevels(before=0.005, while_broken=while_broken,
+                                                          rose=False)))
+        ) \
+        .when(
+            lambda: the_impact(some_postmortem, an_alert()).cards[1]
+        ) \
+        .then(
+            the_answer_was(Card(value=levels_said,
+                                label="error rate, before onset and while broken on average",
+                                note=note)))
+
+
+@pytest.mark.unit
 def test_an_error_rate_nobody_could_say_rose_or_not_is_one_card_saying_so() -> None:
     # "No rise" is a claim, and nothing measured it: the rate went above the
     # calm by an amount nobody could hold to its own variation. A peak and a

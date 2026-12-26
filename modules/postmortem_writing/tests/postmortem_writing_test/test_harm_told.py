@@ -155,10 +155,14 @@ def test_a_rise_within_the_rate_s_own_variation_is_told_as_none_beyond_it() -> N
         ))
 
 
+_NO_MORE_THAN_CHANCE = "no more requests failed than chance alone explains"
+
+
 @pytest.mark.unit
-def test_a_rise_within_two_of_the_rate_s_own_steps_is_told_as_none_beyond_its_variation() -> None:
+def test_a_rise_of_no_more_failures_than_chance_explains_is_told_as_none_beyond_its_variation(
+) -> None:
     # Said as that rather than as stretches averaging as high on their own,
-    # which a stretch lifted past the calm's ceiling by one minute's step did not.
+    # which none did where a failure more lifted this one past the calm's ceiling.
     Scenario() \
         .given(
             an_incident_whose_errors_moved_a_step := a_measured_incident(
@@ -170,15 +174,14 @@ def test_a_rise_within_two_of_the_rate_s_own_steps_is_told_as_none_beyond_its_va
             lambda: the_harm_told(an_evidence_bundle(), an_incident_whose_errors_moved_a_step)
         ) \
         .then(all_of(
-            says(f"{THE_RISE_WITHIN_ITS_VARIATION} - no more than two of the steps the rate "
-                 f"moves in."),
+            says(f"{THE_RISE_WITHIN_ITS_VARIATION} - {_NO_MORE_THAN_CHANCE}."),
             does_not_say("averaged as high on their own")
         ))
 
 
 @pytest.mark.unit
-def test_a_rise_within_its_steps_and_no_higher_than_the_calm_s_stretches_is_told_as_those() -> None:
-    # The steps floor only a rise that passed the calm's ceiling: one at or
+def test_a_rise_chance_explains_no_higher_than_the_calm_s_stretches_is_told_as_those() -> None:
+    # The count turns only a rise that passed the calm's ceiling: one at or
     # under it already averaged as high on its own, and is told that.
     Scenario() \
         .given(
@@ -194,7 +197,7 @@ def test_a_rise_within_its_steps_and_no_higher_than_the_calm_s_stretches_is_told
         .then(all_of(
             says(f"{THE_RISE_WITHIN_ITS_VARIATION} - stretches as long before it began averaged "
                  f"as high on their own."),
-            does_not_say("two of the steps the rate moves in")
+            does_not_say(_NO_MORE_THAN_CHANCE)
         ))
 
 

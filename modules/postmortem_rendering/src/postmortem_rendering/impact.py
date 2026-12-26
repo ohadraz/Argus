@@ -220,16 +220,24 @@ def _no_rise_measured(impact: Impact | None, start: str) -> Card | None:
     off instead, the rate reads as one nobody measured. A document written
     before the levels were carried shows the two cards it always did. Said as
     the series' card says its levels: the one before, then the one while
-    broken.
+    broken. Where the second is the higher and that was no rise, the note says why
+    not, since "no rise" beside a figure that went up reads as a mistake.
     """
     levels = impact.error_rates if impact else None
 
     if levels is None or levels.rose is True:
         return None
 
+    if levels.rose is None:
+        note = NOT_TOLD_APART
+    elif levels.while_broken > levels.before:
+        note = "within its normal variation"
+    else:
+        note = "no rise"
+
     return Card(value=f"{said_as_a_share(levels.before)} to {said_as_a_share(levels.while_broken)}",
                 label=f"error rate, {_before_and_while_broken(start)}",
-                note="no rise" if levels.rose is False else NOT_TOLD_APART)
+                note=note)
 
 
 def _the_peak_and_count(impact: Impact | None) -> tuple[Card, Card]:

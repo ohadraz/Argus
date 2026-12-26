@@ -1247,10 +1247,10 @@ def test_latency_past_the_calm_s_stretches_departed_only_past_its_single_minutes
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("while_broken", "rose"), [
-    pytest.param(0.02, False, id="within-two-of-its-steps"),
-    pytest.param(0.30, True, id="beyond-them")
+    pytest.param(0.02, False, id="as-many-as-chance-fails"),
+    pytest.param(0.30, True, id="more-than-chance-fails")
 ])
-def test_failed_requests_past_the_calm_by_no_more_than_two_of_its_own_steps_did_not_rise(
+def test_failed_requests_past_the_calm_by_no_more_than_chance_explains_did_not_rise(
         while_broken: float, *, rose: bool) -> None:
     # A rate read over a few hundred requests moves in half-percent steps, and one
     # minute landing a step higher lifted a stretch's mean past how high the
@@ -1302,6 +1302,43 @@ def test_failures_too_many_for_chance_rose_however_little_each_minute_shows() ->
         ) \
         .then(
             the_answer_was(expected=True)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("calm_volumes", "broken_volume", "broken_failed", "rose"), [
+    pytest.param((190, 197, 204, 211), 40, [1, 0, 1, 0, 0], False,
+                 id="traffic falls to a fifth and two fail"),
+    pytest.param((200, 200, 200, 200), 40, [1, 0, 1, 0, 0], False,
+                 id="the same after steady traffic"),
+    pytest.param((190, 197, 204, 211), 40, [2, 1, 2, 1, 2], True,
+                 id="traffic falls to a fifth and eight fail"),
+    pytest.param((190, 197, 204, 211), 200, [2, 1, 2, 1, 1], False,
+                 id="traffic stays and seven fail where five are usual")
+])
+def test_failed_requests_rose_by_their_count_and_not_by_their_share_of_fewer_requests(
+    calm_volumes: tuple[int, ...], broken_volume: int, broken_failed: list[int], *, rose: bool
+) -> None:
+    # One request a minute always fails. Where the traffic falls that one is a larger share of
+    # it, and told by the share, nothing going wrong was a rise in errors.
+    calm = [(1, volume) for volume in calm_volumes] * 30
+    broken = [(failed, broken_volume) for failed in broken_failed]
+
+    Scenario() \
+        .given(
+            buckets := [
+                _a_bucket(at=INCIDENT_START + timedelta(minutes=minute - len(calm)),
+                          error_rate=failed / volume, request_volume=volume)
+                for minute, (failed, volume) in enumerate(calm + broken)
+            ]
+        ) \
+        .when(
+            lambda: _rose(error_rates_over(
+                buckets, INCIDENT_START, INCIDENT_START + timedelta(minutes=len(broken))
+            ))
+        ) \
+        .then(
+            the_answer_was(rose)
         )
 
 

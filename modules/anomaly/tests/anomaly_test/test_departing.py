@@ -119,9 +119,10 @@ _ONE_OF_THEM = 1 / _THIRTY_REQUESTS
     # Three of a hundred and fifty requests where a twelfth of one is usual: chance does
     # it once in twelve thousand times, and two of them three times in a thousand.
     pytest.param([1, 1, 0, 0, 0], 1, True, id="as rarely as three in a thousand"),
-    pytest.param([1, 1, 1, 0, 0], 1, False, id="more rarely than once in a thousand")
+    pytest.param([1, 1, 1, 0, 0], 1, False, id="more rarely than once in a thousand"),
+    pytest.param([_THIRTY_REQUESTS] * 5, 0, False, id="every request, where none ever failed")
 ])
-def test_failures_within_two_steps_are_noise_only_where_chance_fails_as_many(
+def test_failures_are_noise_only_where_chance_fails_as_many(
     failed_each_minute: list[int], failed_before: int, *, is_noise: bool
 ) -> None:
     Scenario() \
@@ -188,15 +189,33 @@ def test_failures_are_counted_in_the_steps_of_the_rate_and_not_in_its_volume() -
 
 
 @pytest.mark.unit
-def test_failures_past_two_steps_are_no_noise_though_chance_would_fail_as_many() -> None:
-    # Six of a minute's thirty requests where three are usual: chance does that one
-    # minute in fourteen, and three of the rate's steps are a move it can be seen to make.
-
+def test_failures_chance_would_reach_are_noise_however_many_steps_the_rate_moved() -> None:
+    # Six of a minute's thirty requests where three are usual is three of the rate's steps,
+    # and chance does it one minute in fourteen.
     Scenario() \
         .given(
             broken := a_window_of([6 * _ONE_OF_THEM], requests_a_minute=_THIRTY_REQUESTS),
             the_hour := a_window_of([failed * _ONE_OF_THEM for failed in (2, 3, 4)] * 20,
                                     requests_a_minute=_THIRTY_REQUESTS)
+        ) \
+        .when(
+            lambda: failures_are_within_their_noise(broken, the_hour, calm=the_hour)
+        ) \
+        .then(
+            the_answer_was(expected=True)
+        )
+
+
+@pytest.mark.unit
+def test_a_minute_with_a_rate_answered_something_whatever_volume_is_read_beside_it() -> None:
+    # An outage whose volumes were read as nought. Counted as no requests, half an hour of
+    # nothing but failures would be no more than chance explains.
+    no_volume = 0
+
+    Scenario() \
+        .given(
+            broken := a_window_of([1.0] * 30, requests_a_minute=no_volume),
+            the_hour := a_window_of(_A_QUIET_HOUR, requests_a_minute=no_volume)
         ) \
         .when(
             lambda: failures_are_within_their_noise(broken, the_hour, calm=the_hour)
