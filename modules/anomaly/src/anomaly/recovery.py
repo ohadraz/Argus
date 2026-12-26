@@ -8,7 +8,7 @@ uses.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from itertools import groupby
+from itertools import dropwhile, pairwise
 from math import ceil, inf, log
 from statistics import median
 from typing import Final, NamedTuple
@@ -181,16 +181,16 @@ def _something_of_it_came_back(buckets: Sequence[MetricBucket],
     )
     the_heap = [] if a_new_process_serves else [each[_THE_HEAP]]
 
-    began = _the_minutes_before(buckets, onset) or 0
+    began = _the_minutes_before(buckets, onset)
     must_hold = _minutes_to_hold_from(from_index, buckets, thresholds, onset)
 
     def was_up(judged: _AgainstItsCalm) -> bool:
         still = _still_at_its_level(judged, thresholds, from_index)
-        the_last_minutes = max(must_hold, _its_own_pauses_ask_for(judged, thresholds)) + 1
+        the_last_minutes = max(must_hold, _its_own_pauses_ask_for(judged, thresholds, began)) + 1
 
         return (
             _departs_for_long_enough_to_be_the_incident(
-                judged.departed[began:from_index], thresholds
+                judged.departed[began or 0:from_index], thresholds
             )
             and any(still[max(0, acted_at - the_last_minutes):acted_at])
         )
@@ -200,7 +200,7 @@ def _something_of_it_came_back(buckets: Sequence[MetricBucket],
 
         return (
             _stays_clear_for_long_enough_to_be_a_recovery(
-                since, _its_own_pauses_ask_for(judged, thresholds)
+                since, _its_own_pauses_ask_for(judged, thresholds, began)
             )
             and not _departs_for_long_enough_to_be_the_incident(since, thresholds)
         )
@@ -222,16 +222,16 @@ def _still_at_its_level(judged: _AgainstItsCalm,
                          _subsided_threshold(judged, thresholds, the_action))
 
 
-def _its_own_pauses_ask_for(judged: _AgainstItsCalm, thresholds: AnomalyThresholds) -> int:
+def _its_own_pauses_ask_for(judged: _AgainstItsCalm,
+                            thresholds: AnomalyThresholds,
+                            began: int | None) -> int:
     """`clear_minutes_a_recovery_has_to_show` of one series.
 
-    From its own first lasting run and not from the onset, which can be dated late: a
+    From all of its minutes and not from the onset on, which can be dated late: a
     service that flapped on after a revert had its rhythm cut off by it, and read as
     come back in one of its pauses.
     """
-    first = next(persisted_runs(judged.departed, thresholds), 0)
-
-    return clear_minutes_a_recovery_has_to_show(judged.departed[first:])
+    return clear_minutes_a_recovery_has_to_show(judged.departed, thresholds, began)
 
 
 def _the_rise_over_the_quietest_half_came_back(buckets: Sequence[MetricBucket],
@@ -477,7 +477,8 @@ def _minutes_its_rhythm_asks_for(buckets: Sequence[MetricBucket],
                                  thresholds: AnomalyThresholds,
                                  onset: str | None) -> int:
     return clear_minutes_a_recovery_has_to_show(
-        _departures_from_the_incident(buckets, thresholds, onset)
+        _minutes_above_the_calm(buckets, thresholds, onset), thresholds,
+        began=_the_minutes_before(buckets, onset)
     )
 
 
@@ -617,8 +618,8 @@ def find_recovery(buckets: Sequence[MetricBucket],
     `_the_incidents_own_level`.
 
     How long a recovery has to hold for is *not* bounded the same way, and the
-    asymmetry is deliberate. `clear_minutes_a_recovery_has_to_show` reads its
-    gaps off the departures across the whole window, because a rhythm that began
+    asymmetry is deliberate. `clear_minutes_a_recovery_has_to_show` reads the
+    incident's pauses to the end of the window, because a rhythm that began
     shortly before the action has repeated only after it and gaps bounded here
     would not see it. What makes that safe is recurrence rather than a boundary:
     the clear stretch a recovery is itself accruing happens once, so it cannot
@@ -935,116 +936,88 @@ def _the_unwell_minutes(buckets: Sequence[MetricBucket],
     return list(still_the_incident)
 
 
-def clear_minutes_a_recovery_has_to_show(departures: Sequence[bool]) -> int:
-    """How many clear minutes in a row this service has to hold before a
-    recovery counts, given which of its minutes departed: one more than the
-    longest gap between departures that `departures` shows more than once, so
-    one where no gap recurs.
+class _Run(NamedTuple):
+    """Departed minutes side by side, named by the first and the last of them."""
 
-    A gap the service has already taken twice proves nothing, because it has
-    twice been exactly that well and gone back. Recurring, rather than the
-    longest gap outright: one stray minute an hour from the incident makes a
-    gap of an hour, and the clear stretch a recovery is accruing is itself the
-    longest gap there is. Neither happens twice (spec §16).
+    first: int
+    last: int
+
+
+def clear_minutes_a_recovery_has_to_show(departures: Sequence[bool],
+                                         thresholds: AnomalyThresholds,
+                                         began: int | None) -> int:
+    """How many clear minutes in a row this service has to hold before a recovery
+    from the incident that began at the minute `began` counts, given which of the
+    window's minutes departed: one more than the longest pause the incident has taken
+    twice, so one where it has taken none twice. `began` is `None` where nothing dates
+    the incident, and the whole window is then the stretch it is in.
+
+    A pause taken twice proves nothing, because the service has twice been exactly
+    that well and gone back. Twice, rather than the longest outright: the clear
+    stretch a recovery is accruing is itself the longest there is, and happens once
+    (spec §16).
+
+    A pause is the incident's in two places. One is the stretch it is in
+    (`_the_stretch_it_is_in`), from the first run there that lasted. The other is
+    between two runs that each lasted, however far apart and whatever single minutes
+    lie between them, since one stray inside a real cycle would otherwise make its
+    pauses unequal and hide it. Never pooled: a length seen once in each has not been
+    taken twice. Strays of the calm are in neither, which on a service that answers
+    few requests fall at equal distances by chance, and hours before.
+
+    Where no run lasted every pause counts. That is a service that flaps a minute at a
+    time, with no calm to tell from its rhythm.
     """
-    return 1 + _the_longest_gap_the_service_keeps_taking(departures)
+    runs = _the_runs_of(departures)
+    lasting = [run for run in runs
+               if run.last - run.first + 1 >= thresholds.persistence_minutes]
+
+    if not lasting:
+        return 1 + _the_longest_pause_taken_twice(runs)
+
+    its_own = _the_stretch_it_is_in(runs, began) if began is not None else runs
+    from_the_first_that_lasted = dropwhile(lambda run: run not in lasting, its_own)
+
+    return 1 + max(_the_longest_pause_taken_twice(lasting),
+                   _the_longest_pause_taken_twice(list(from_the_first_that_lasted)))
 
 
-def _departures_from_the_incident(buckets: Sequence[MetricBucket],
-                                  thresholds: AnomalyThresholds,
-                                  onset: str | None) -> list[bool]:
-    """Which minutes departed, from where the incident first persisted onwards -
-    or across the whole window, where nothing in it persisted.
-
-    What `clear_minutes_a_recovery_has_to_show` reads its rhythm off, and cut
-    for the reason recurrence alone does not cover. A well service draws the
-    occasional minute clear of its own quietest half's bar, and recurrence makes
-    one such minute harmless - but strays that happen to fall at equal spacing
-    bound a gap that recurs, and the calm then reads as a rhythm the incident
-    after it is asked to hold for. Sampled frozen windows of the Target
-    Service's flag scenario do exactly that, asking a step incident for seven
-    clear minutes and more than thirty, so the mitigation that ended it was
-    refuted. The calm before an incident is not a rhythm the incident has.
-
-    From the first persisted run rather than from `find_onset`'s minute, because
-    that is the incident this module measures a recovery against - see
-    `_where_the_incident_persisted_from`. And the whole window where nothing
-    persisted, because that is the window a flapping service produces: there is
-    no calm before it to cut, and every departure in it is the rhythm.
-    """
-    departures = _minutes_above_the_calm(buckets, thresholds, onset)
-    persisted_from = _where_the_incident_persisted_from(buckets, thresholds, onset)
-
-    return departures if persisted_from is None else departures[persisted_from:]
-
-
-def _the_longest_gap_the_service_keeps_taking(departures: Sequence[bool]) -> int:
-    """The longest gap between departures whose length this window shows more
-    than once, or zero where no length repeats.
-
-    Keeps taking, not took once. A length that occurs twice is a length the
-    service has demonstrably returned from at that length, which is what makes it
-    a rhythm rather than an incident. A length that occurs once says only that the
-    window happened to contain it, and the single occurrence may be the quiet an
-    unlucky sample fell either side of.
-
-    Between departures, so the calm the window opens with is not a gap and neither
-    is the stretch it ends on. Both are bounded on one side only - the opening is
-    followed by the onset and nothing precedes it, the closing stretch is the
-    recovery being waited for and nothing follows it - and a one-sided stretch is
-    not a length the service has returned from. Counting the opening would have
-    every window ask for one more minute than the calm it began with, which is
-    most of the window and never available; counting the closing one is the
-    self-defeat described above.
-
-    Returned properly, the departed run after the gap reaching
-    `anomaly_persistence_minutes`, is deliberately *not* required here - and that
-    is the difference from the rule this replaces. The shape this exists to catch
-    is made entirely of departed runs of one minute, so a persistence requirement
-    on the return would discard every gap in it and answer zero. What that
-    requirement was guarding against is now guarded by recurrence instead: a lone
-    jittery sample after a recovery used to count as the incident coming back, and
-    it cannot now, because a gap it bounds occurs once.
-
-    Zero where nothing repeats, which is the ordinary case and the important one.
-    Nothing in such a window says the service bounces, so nothing in it justifies
-    waiting to find out, and the caller asks for the one clear minute a step
-    incident is entitled to be believed on.
-    """
-    runs = _the_runs_from_the_first_departure(departures)
-    gaps = [
-        gap
-        for (elevated, gap), (_, _after) in zip(runs, runs[1:], strict=False)
-        if not elevated
+def _the_runs_of(departures: Sequence[bool]) -> list[_Run]:
+    """The runs of departed minutes, in window order."""
+    return [
+        _Run(first, first + run_length_from(departures, first) - 1)
+        for first, departed in enumerate(departures)
+        if departed and (first == 0 or not departures[first - 1])
     ]
 
-    return max((gap for gap in set(gaps) if gaps.count(gap) > 1), default=0)
+
+def _the_stretch_it_is_in(runs: Sequence[_Run], began: int) -> Sequence[_Run]:
+    """The runs from the first still going at `began` or later, and those before it
+    until twenty clear minutes part one from the next."""
+    start = next((index for index, run in enumerate(runs) if run.last >= began),
+                 len(runs) - 1)
+
+    while start > 0 and _the_pause_between(runs[start - 1], runs[start]) < FEWEST_CALM_MINUTES:
+        start -= 1
+
+    return runs[start:]
 
 
-def _the_runs_from_the_first_departure(
-    elevated_minutes: Sequence[bool]
-) -> list[tuple[bool, int]]:
-    """The window's alternating runs of elevated and clear minutes, with the calm
-    it opens with dropped.
+def _the_longest_pause_taken_twice(runs: Sequence[_Run]) -> int:
+    """The longest pause between these runs that two pairs of them share, or nought.
 
-    Runs rather than indices because what is being read is a shape - a lull and
-    the return after it are adjacent runs, and `zip(runs, runs[1:])` is that
-    sentence. Alternating by construction, so the run after a clear one is the
-    departed one without having to check.
-
-    Named for a bare vector of elevated minutes rather than for
-    `still_the_incident`, because the two callers hand it different ones: the
-    minutes at the incident's level, to measure how long this incident pauses
-    for, and the minutes that departed at all, to see whether anything is
-    oscillating. The shape being read is the same either way, and a parameter
-    named after one caller's vector is how the other's gets mistaken for it.
+    Between two runs, so neither the calm a window opens with nor the clear minutes it
+    ends on is one: each has a departure on one side only, and the last of them is the
+    recovery being waited for. The run after a pause need not last. A flap is made of
+    single minutes, and asked for more it would have no pauses at all.
     """
-    runs = [
-        (elevated, len(list(group)))
-        for elevated, group in groupby(elevated_minutes)
-    ]
+    pauses = [_the_pause_between(before, after) for before, after in pairwise(runs)]
 
-    return runs[1:] if runs and not runs[0][0] else runs
+    return max((pause for pause in pauses if pauses.count(pause) > 1), default=0)
+
+
+def _the_pause_between(before: _Run, after: _Run) -> int:
+    return after.first - before.last - 1
 
 
 def _stays_clear_for_long_enough_to_be_a_recovery(

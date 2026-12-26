@@ -455,6 +455,25 @@ def test_find_onset_bridges_the_pause_a_flapping_service_keeps_taking_however_lo
 
 
 @pytest.mark.unit
+def test_find_onset_does_not_reach_back_to_a_run_that_only_strays_of_the_calm_make_near() -> None:
+    # Two strays forty minutes apart, and forty again to a run that lasted. That is chance and
+    # not a pause this service keeps taking, so the thirty clear minutes after that run end it.
+    # Joined across them, the incident was dated half an hour before it began.
+    some_steady_rate, failing = 0.01, 0.30
+    before_the_incident = (
+        [some_steady_rate] * 60 + [failing] * 2
+        + ([some_steady_rate] * 40 + [failing]) * 2
+        + [some_steady_rate] * 40 + [failing] * 3 + [some_steady_rate] * 30
+    )
+    a_window = a_window_of(before_the_incident + [failing] * 12)
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: find_onset(a_window, DEFAULT_THRESHOLDS)) \
+        .then(_the_onset_is(a_window[len(before_the_incident)].bucket_id))
+
+
+@pytest.mark.unit
 def test_find_onset_does_not_reach_back_to_a_lone_minute_before_a_flap() -> None:
     # One minute departing alone is not an incident, and a pause before it is
     # not one the incident took: only runs that are themselves a state are

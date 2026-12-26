@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import NamedTuple
 
@@ -1806,10 +1807,16 @@ def test_errors_clear_by_luck_as_the_change_was_made_are_seen_as_far_back_as_luc
 
 
 @pytest.mark.unit
-def test_evenly_spaced_strays_of_the_calm_are_no_pause_the_incident_has_to_outlast() -> None:
-    # One failing minute in every ten, hours before. Taken for this incident's rhythm they
-    # would ask its errors to stay away for ten minutes, and three have been read.
-    strays = ([_FAILING] + [_CALM] * 9) * 4
+@pytest.mark.parametrize("the_first_lasts", [
+    pytest.param(1, id="single minutes"),
+    pytest.param(2, id="the first of them two minutes long")
+])
+def test_evenly_spaced_strays_of_the_calm_are_no_pause_the_incident_has_to_outlast(
+    the_first_lasts: int
+) -> None:
+    # A failing minute after every nine, hours before. Taken for this incident's rhythm
+    # they would ask its errors to stay away for ten minutes, and three have been read.
+    strays = [_FAILING] * (the_first_lasts - 1) + ([_FAILING] + [_CALM] * 9) * 4
     calm = [_CALM] * 160
     a_window = _a_window_reading(
         strays + calm + [_FAILING_AND_HEAVY] * 16 + [_HEAVY] * 3
@@ -2049,6 +2056,78 @@ def test_failing_parted_by_more_clear_minutes_than_an_incident_pauses_for_is_not
         .when(lambda: minutes_a_recovery_must_hold(a_window, DEFAULT_THRESHOLDS,
                                                    onset=the_onset)) \
         .then(the_answer_was(expected=one_more_than_its_pause))
+
+
+# What follows is written as minutes clear and minutes slow by turns, the first of them clear.
+_STRAYS_OF_THE_CALM_THEN_A_STEP = (60, 2, 40, 1, 40, 1, 90, 12, 3)
+_A_STRAY_INSIDE_A_CYCLE = (60, 3, 57, 3, 20, 1, 36, 3, 3)
+_ONE_PAUSE_OF_THAT_CYCLE = 57
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("by_turns", "dated_at_turn", "must_hold"), [
+    pytest.param(_STRAYS_OF_THE_CALM_THEN_A_STEP, 7, 1, id="two strays as far apart, hours before"),
+    pytest.param(_STRAYS_OF_THE_CALM_THEN_A_STEP, None, 41, id="the same, dated by nothing"),
+    pytest.param(_A_STRAY_INSIDE_A_CYCLE, 1, _ONE_PAUSE_OF_THAT_CYCLE + 1,
+                 id="a stray inside one pause of a cycle"),
+    pytest.param(_A_STRAY_INSIDE_A_CYCLE, 7, _ONE_PAUSE_OF_THAT_CYCLE + 1,
+                 id="the same, dated at its last run"),
+    pytest.param((60, 3, 6, 1, 6, 1, 6, 1, 2), 1, 7, id="single minutes after a run that lasted"),
+    pytest.param((60, 2, 5, 1, 5, 1, 19, 12, 3), 7, 6, id="nineteen clear minutes before the step"),
+    pytest.param((60, 2, 5, 1, 5, 1, 20, 12, 3), 7, 1, id="twenty clear minutes before the step"),
+    pytest.param((60, 3, 6, 1, 6, 1, 25, 2, 3), 5, 7, id="dated at the last run of its stretch"),
+    pytest.param((60, 1, 7, 1, 7, 1, 7, 1, 2), 1, 8, id="single minutes and no run that lasts"),
+    pytest.param((60, 1, 9, 1, 9, 12, 3), 5, 1, id="single minutes before the first that lasted"),
+    # Seven clear minutes once between two that lasted, and once beside a stray.
+    pytest.param((60, 3, 7, 3, 40, 3, 7, 1, 3), 5, 1, id="as long once in each place"),
+    pytest.param((60, 2, 5, 1, 5, 1, 60, 1, 3), 7, 1, id="nothing that lasts where it is dated")
+])
+def test_a_recovery_has_to_outlast_the_pauses_of_the_incident_and_no_others(
+    by_turns: tuple[int, ...], dated_at_turn: int | None, must_hold: int
+) -> None:
+    a_window = _a_window_clear_and_slow_by(by_turns)
+    onset = (a_window[sum(by_turns[:dated_at_turn])].bucket_id
+             if dated_at_turn is not None else None)
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: minutes_a_recovery_must_hold(a_window, DEFAULT_THRESHOLDS, onset=onset)) \
+        .then(the_answer_was(expected=must_hold))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("by_turns", "recovered"), [
+    # Asked to hold for the forty minutes between two strays, an action that had ended the
+    # incident was refuted and put back.
+    pytest.param(_STRAYS_OF_THE_CALM_THEN_A_STEP, True, id="a step, strays hours before it"),
+    # The stray made its pauses unequal, so none was taken twice and the first clear minute
+    # confirmed an action that had done nothing.
+    pytest.param(_A_STRAY_INSIDE_A_CYCLE, False, id="one more pause of a cycle")
+])
+def test_a_service_has_recovered_where_it_has_outlasted_the_incidents_own_pauses(
+    by_turns: tuple[int, ...], *, recovered: bool
+) -> None:
+    a_window = _a_window_clear_and_slow_by(by_turns)
+    clear_since = by_turns[-1]
+    the_last_run = clear_since + by_turns[-2]
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: has_recovered_since(
+            a_window, a_window[-clear_since].bucket_id, DEFAULT_THRESHOLDS,
+            onset=a_window[-the_last_run].bucket_id
+        )) \
+        .then(the_answer_was(expected=recovered))
+
+
+def _a_window_clear_and_slow_by(by_turns: Sequence[int]) -> list[MetricBucket]:
+    p95_ms_values = [
+        CALM_P95_MS * 5 if turn % 2 else CALM_P95_MS
+        for turn, minutes in enumerate(by_turns)
+        for _ in range(minutes)
+    ]
+
+    return a_window_of([0.0] * len(p95_ms_values), p95_ms_values=p95_ms_values)
 
 
 @pytest.mark.unit

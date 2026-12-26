@@ -209,8 +209,8 @@ def _back_across_the_pauses_it_keeps_taking(departures: Sequence[bool],
 
     Measured rather than set, for the reason the recovery's wait is: a bridge of
     one minute fits two bad minutes for one good and is wrong about the next
-    ratio. Read from where the incident first persisted, as the recovery's is,
-    so strays in the calm before it are no rhythm of its own. Only runs that are
+    ratio. Read off the pauses that are the incident's, as the recovery's is, so
+    strays in the calm before it are no rhythm of its own. Only runs that are
     themselves a state are joined: a minute departing alone is not an incident,
     and a pause before it is not one the incident took. Where no pause recurs a
     recovery asks for one clear minute, no pause is shorter, and the latest run
@@ -220,7 +220,7 @@ def _back_across_the_pauses_it_keeps_taking(departures: Sequence[bool],
     if persisted_from is None:
         return index
 
-    clear_minutes = clear_minutes_a_recovery_has_to_show(departures[persisted_from:])
+    clear_minutes = clear_minutes_a_recovery_has_to_show(departures, thresholds, began=index)
 
     while index > persisted_from:
         before = index - 1
