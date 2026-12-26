@@ -422,6 +422,58 @@ def test_a_change_the_platform_has_not_looked_at_is_said_to_be_not_known_yet(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("unavailable", "said_as"), [
+    (1, "1 replica is not available"),
+    (2, "2 replicas are not available")
+], ids=["one", "more"])
+@pytest.mark.parametrize("on_record", [True, False], ids=["named", "not-on-record"])
+def test_a_rollout_on_one_revision_with_replicas_not_available_says_how_many(
+        unavailable: int, said_as: str, *, on_record: bool) -> None:
+    # "all 6 replicas run" the new revision, of a fleet still starting, says it
+    # serves where it does not yet.
+    some_fleet_size = 6
+    some_read = RolloutRead(incident_id=new_id(), account=RolloutAccount(
+        progress=RolloutProgress(replicas_wanted=some_fleet_size,
+                                 replicas_serving=some_fleet_size,
+                                 replicas_updated=some_fleet_size,
+                                 replicas_unavailable=unavailable),
+        going_out=a_deploy(SOME_REVISION, SOME_MINUTE) if on_record else None,
+        before_it=None))
+
+    Scenario() \
+        .given(some_read) \
+        .when(lambda: build_narration([some_read])) \
+        .then(all_of(
+            the_only_line_mentions(f"no replica runs a revision before {SOME_REVISION}"
+                                   if on_record else "the history does not name the one they run"),
+            the_only_line_mentions(said_as),
+            the_only_line_does_not_say(f"all {some_fleet_size}")))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("unavailable", [0, 2], ids=["all-available", "some-unavailable"])
+def test_a_split_rollout_says_how_many_replicas_are_not_available_where_any_are(
+        unavailable: int) -> None:
+    some_fleet_size = 6
+    some_updated = 2
+    some_read = RolloutRead(incident_id=new_id(), account=RolloutAccount(
+        progress=RolloutProgress(replicas_wanted=some_fleet_size,
+                                 replicas_serving=some_fleet_size,
+                                 replicas_updated=some_updated,
+                                 replicas_unavailable=unavailable),
+        going_out=a_deploy(SOME_REVISION, SOME_MINUTE),
+        before_it=a_deploy(AN_EARLIER_REVISION, AN_EARLIER_MINUTE)))
+
+    Scenario() \
+        .given(some_read) \
+        .when(lambda: build_narration([some_read])) \
+        .then(all_of(
+            the_only_line_mentions(f"{some_updated} of {some_fleet_size} replicas run"),
+            (the_only_line_mentions(f"{unavailable} replicas are not available") if unavailable
+             else the_only_line_does_not_say("available"))))
+
+
+@pytest.mark.unit
 def test_a_split_rollout_running_more_replicas_than_its_size_says_the_size() -> None:
     # A rolling update surging past its size: "3 of 6" alone reads as a fleet
     # of six the rollout finishes with, where it finishes with three.

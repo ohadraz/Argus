@@ -57,7 +57,6 @@ from deployment_platform.argocd.served import (
     AskedOperation,
     BoundedAutoscaler,
     DeployedApplication,
-    GenerationMetadata,
     Initiator,
     Landed,
     LandedFrom,
@@ -354,13 +353,14 @@ class _OneServer[S: ArgoCdServerSettings]:
         platform finds a live resource by group, kind, namespace and name, and
         refuses a request that leaves them out.
 
-        A manifest carrying no rollout status, or an empty one, reads as converged,
-        and that is a decision rather than a fallback: nothing in it says any
-        replica is lagging. In a status that says anything, a count left out is
-        zero, which is how Kubernetes writes one.
+        A manifest naming no generation and carrying no rollout status, or an empty
+        one, reads as converged, and that is a decision rather than a fallback:
+        nothing in it says any replica is lagging. In any other, a number left out
+        of the status is zero, which is how Kubernetes writes one.
 
         A status of a generation before the Deployment's own says nothing of the
         change made since: it is reported as it stands, and as awaiting the platform.
+        So is the empty one of a Deployment the platform has never looked at.
         A manifest that does not say how many replicas it was asked for is refused,
         because a guessed count is how a rollout nobody can read becomes one
         reported as converged.
@@ -369,8 +369,9 @@ class _OneServer[S: ArgoCdServerSettings]:
         deployment = _read_as(SizedDeployment, self._the_live_deployment(application), what)
         wanted = deployment.spec.replicas
         is_paused = bool(deployment.spec.paused)
+        generation = deployment.metadata.generation if deployment.metadata is not None else None
 
-        if not deployment.status:
+        if not deployment.status and generation is None:
             return RolloutProgress(
                 replicas_wanted=wanted,
                 replicas_serving=wanted,
@@ -384,9 +385,10 @@ class _OneServer[S: ArgoCdServerSettings]:
             replicas_wanted=wanted,
             replicas_serving=status.replicas,
             replicas_updated=status.updated_replicas,
+            replicas_unavailable=status.unavailable_replicas,
             is_paused=is_paused,
             has_failed=_cannot_finish(status),
-            is_awaiting_the_platform=_is_behind(status, deployment.metadata)
+            is_awaiting_the_platform=_is_behind(status, generation)
         )
 
     def placements_of(self, application: str, /) -> list[PodPlacement]:
@@ -1115,16 +1117,10 @@ def _whether_argus_started(initiated_by: str | None, argus: str) -> bool | None:
     return initiated_by.casefold() == argus.casefold()
 
 
-def _is_behind(status: RolloutStatus, metadata: GenerationMetadata | None) -> bool:
-    """Whether the status is known to describe a generation before the
-    Deployment's own. Known only where both are said: with either missing,
-    nothing says the status is old."""
-    return (
-        status.observed_generation is not None
-        and metadata is not None
-        and metadata.generation is not None
-        and status.observed_generation < metadata.generation
-    )
+def _is_behind(status: RolloutStatus, generation: int | None) -> bool:
+    """Whether the status describes a generation before the Deployment's own.
+    Where the Deployment names none, nothing says the status is old."""
+    return generation is not None and status.observed_generation < generation
 
 
 def _cannot_finish(status: RolloutStatus) -> bool:

@@ -88,6 +88,7 @@ WRITTEN_AT_ANNOTATION: Final = "argus/written-at"
 # Kubernetes' vocabulary for the parts of a Deployment and an autoscaler read here.
 REPLICAS: Final = "replicas"
 _UPDATED_REPLICAS: Final = "updatedReplicas"
+_UNAVAILABLE_REPLICAS: Final = "unavailableReplicas"
 _GENERATION: Final = "generation"
 _OBSERVED_GENERATION: Final = "observedGeneration"
 _PAUSED: Final = "paused"
@@ -309,7 +310,7 @@ class GenerationMetadata(ServedShape):
 
 class SizedDeployment(ServedShape):
     """A Deployment, for how far its rollout has got. Its status is kept as it
-    came, because an empty one is read apart from one that says anything - which
+    came, because an empty one may be read apart from one that says anything - which
     is read as `RolloutStatus`."""
 
     metadata: GenerationMetadata | None = Field(default=None, alias=METADATA)
@@ -326,11 +327,13 @@ class Condition(ServedShape):
 
 class RolloutStatus(ServedShape):
     """A Deployment's status, for its counts, its conditions and the generation
-    they are of. Kubernetes writes no count of zero, so one left out is zero."""
+    they are of. Kubernetes writes no number that is zero, so one left out is zero:
+    a count, and the generation of a Deployment it has yet to look at."""
 
-    observed_generation: int | None = Field(default=None, alias=_OBSERVED_GENERATION)
+    observed_generation: int = Field(default=0, ge=0, alias=_OBSERVED_GENERATION)
     replicas: int = Field(default=0, ge=0, alias=REPLICAS)
     updated_replicas: int = Field(default=0, ge=0, alias=_UPDATED_REPLICAS)
+    unavailable_replicas: int = Field(default=0, ge=0, alias=_UNAVAILABLE_REPLICAS)
     conditions: list[Condition] = Field(default_factory=list, alias=_CONDITIONS)
 
 

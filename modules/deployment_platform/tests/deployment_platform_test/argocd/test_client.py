@@ -942,18 +942,75 @@ def test_a_status_of_the_generation_before_is_read_as_one_awaiting_the_platform(
 
 @pytest.mark.integration
 @pytest.mark.parametrize(
+    ("status", "serving"),
+    [
+        ({}, 0),
+        ({"replicas": 3, "updatedReplicas": 3}, 3)
+    ],
+    ids=["an empty status", "a status naming no generation"]
+)
+def test_a_deployment_the_platform_has_never_looked_at_is_awaiting_it(
+    status: dict[str, int], serving: int
+) -> None:
+    # Kubernetes stores a new Deployment as generation 1 and leaves the observed one
+    # out while it is zero. Read as saying nothing, a deployment with no pod yet
+    # reads as one whose every replica arrived.
+    platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
+        "metadata": {"generation": 1},
+        "spec": {"replicas": 3},
+        "status": status
+    })))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(lambda: argo_cd.rollout_of(SOME_APPLICATION)) \
+        .then(the_answer_was(RolloutProgress(
+            replicas_wanted=3,
+            replicas_serving=serving,
+            replicas_updated=serving,
+            is_awaiting_the_platform=True
+        )))
+
+
+@pytest.mark.integration
+def test_replicas_the_platform_says_are_unavailable_are_counted() -> None:
+    # The moment after a scale-out: Kubernetes counts a pod in `replicas` as soon as
+    # it is created, and in `unavailableReplicas` until it serves.
+    platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
+        "metadata": {"generation": 5},
+        "spec": {"replicas": 6},
+        "status": {
+            "observedGeneration": 5,
+            "replicas": 6,
+            "updatedReplicas": 6,
+            "availableReplicas": 3,
+            "unavailableReplicas": 3
+        }
+    })))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(lambda: argo_cd.rollout_of(SOME_APPLICATION)) \
+        .then(the_answer_was(RolloutProgress(
+            replicas_wanted=6,
+            replicas_serving=6,
+            replicas_updated=6,
+            replicas_unavailable=3
+        )))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
     ("metadata", "observed"),
     [
         ({"generation": 5}, {"observedGeneration": 5}),
         ({"generation": 5}, {"observedGeneration": 6}),
-        ({"generation": 5}, {}),
         ({}, {"observedGeneration": 4}),
         ({}, {})
     ],
     ids=[
         "observed",
         "observed past the one read",
-        "a status naming no generation",
         "a deployment naming no generation",
         "neither naming one"
     ]
@@ -961,9 +1018,9 @@ def test_a_status_of_the_generation_before_is_read_as_one_awaiting_the_platform(
 def test_a_status_not_known_to_be_behind_is_read_as_it_stands(
     metadata: dict[str, int], observed: dict[str, int]
 ) -> None:
-    # Behind is established by the two numbers together. With either missing
-    # nothing says the counts are old, and a platform that serves neither would
-    # otherwise have no rollout that ever finished.
+    # Behind is the Deployment's own number being past the one observed. Where the
+    # Deployment names none, nothing says the counts are old, and a platform that
+    # serves no generation would otherwise have no rollout that ever finished.
     platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
         "metadata": metadata,
         "spec": {"replicas": 3},

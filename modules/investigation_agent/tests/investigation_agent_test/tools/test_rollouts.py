@@ -24,6 +24,7 @@ incident says it in its own words rather than in these.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 from unittest.mock import create_autospec
 
@@ -249,6 +250,71 @@ def test_a_change_not_looked_at_with_no_deploy_on_record_names_no_revision() -> 
             _the_answer_mentions("is not known yet"),
             _the_answer_does_not_mention("revision [")
         ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("unavailable", "said_as"), [
+    (1, "1 replica is not available"),
+    (2, "2 replicas are not available")
+], ids=["one", "more"])
+@pytest.mark.parametrize("on_record", [True, False], ids=["named", "not-on-record"])
+def test_a_fleet_on_one_revision_with_replicas_not_available_is_not_said_to_have_converged(
+        unavailable: int, said_as: str, *, on_record: bool) -> None:
+    # "All 6 replicas are running" of a fleet still starting is evidence nobody has,
+    # and "not converged" would name a rollout where one replica may have stopped
+    # answering long after it. What is known is said: one revision, and how many of
+    # its replicas are not there to serve.
+    Scenario() \
+        .given(platform := a_platform_reporting(RolloutAccount(
+            progress=RolloutProgress(replicas_wanted=SOME_FLEET_SIZE,
+                                     replicas_serving=SOME_FLEET_SIZE,
+                                     replicas_updated=SOME_FLEET_SIZE,
+                                     replicas_unavailable=unavailable),
+            going_out=a_deploy_being_rolled_out() if on_record else None, before_it=None))) \
+        .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
+        .then(all_of(
+            _the_answer_mentions(f"No replica of the deployment of {SOME_SERVICE} is still "
+                                 f"running an earlier revision"),
+            _the_answer_mentions(said_as),
+            _the_answer_mentions(THE_REVISION_BEING_ROLLED_OUT if on_record
+                                 else "holds no deployment at all"),
+            _the_answer_does_not_mention("converged"),
+            _the_answer_does_not_mention(f"all {SOME_FLEET_SIZE}"),
+            _the_answer_reaches_no_verdict(),
+            _it_was_served()
+        ))
+
+
+@pytest.mark.unit
+def test_a_split_fleet_with_replicas_not_available_says_how_many() -> None:
+    some_unavailable = 2
+
+    Scenario() \
+        .given(platform := a_platform_reporting(RolloutAccount(
+            progress=RolloutProgress(replicas_wanted=SOME_FLEET_SIZE,
+                                     replicas_serving=SOME_FLEET_SIZE,
+                                     replicas_updated=HALF_OF_IT,
+                                     replicas_unavailable=some_unavailable),
+            going_out=a_deploy_being_rolled_out(), before_it=a_deploy_still_serving()))) \
+        .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
+        .then(all_of(
+            _the_answer_mentions(f"{HALF_OF_IT} of {SOME_FLEET_SIZE}"),
+            _the_answer_mentions(f"{some_unavailable} replicas are not available"),
+            _the_answer_reaches_no_verdict()
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("the_account", [
+    pytest.param(lambda: a_split_fleet(), id="split"),
+    pytest.param(lambda: a_converged_fleet(), id="converged")
+])
+def test_a_fleet_with_every_replica_available_says_nothing_of_it(
+        the_account: Callable[[], RolloutAccount]) -> None:
+    Scenario() \
+        .given(platform := a_platform_reporting(the_account())) \
+        .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
+        .then(_the_answer_does_not_mention("available"))
 
 
 @pytest.mark.unit

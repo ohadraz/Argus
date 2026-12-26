@@ -212,20 +212,25 @@ def test_a_log_read_stored_in_a_shape_after_the_one_this_release_writes_is_newer
 
 
 @pytest.mark.unit
-def test_a_rollout_read_is_written_past_the_first_shape_of_its_kind() -> None:
-    # The counts of a change the platform has yet to look at are of before it. An
-    # older release knows no such thing, and would say every replica runs the new
-    # revision: it waits for the release that does.
+def test_a_rollout_read_is_written_a_shape_on_for_each_thing_it_came_to_say() -> None:
+    # That the platform has yet to look at the change, and then how many replicas
+    # are not available. A release that knows neither, or the first alone, would say
+    # every replica runs the new revision: it waits for the release that does.
+    what_it_came_to_say = ("is_awaiting_the_platform", "replicas_unavailable")
+
     Scenario() \
         .given(kind := RolloutRead.model_fields["kind"].default) \
         .when(lambda: SHIPPED.current(kind)) \
-        .then(_it_is_past_the_first_shape())
+        .then(the_answer_was(FIRST_SHAPE + len(what_it_came_to_say)))
 
 
 @pytest.mark.unit
-def test_a_rollout_stored_before_one_could_be_awaiting_the_platform_is_read_as_looked_at() -> None:
-    # The row as the first shape had it, which is how one looked at is still
-    # written: nothing in it says the platform had yet to look.
+@pytest.mark.parametrize("shape", [FIRST_SHAPE, FIRST_SHAPE + 1],
+                         ids=["before-either", "before-the-unavailable"])
+def test_a_rollout_stored_in_an_earlier_shape_is_read_as_an_ordinary_one(shape: int) -> None:
+    # The row as the first shape had it, which is how an ordinary one is still
+    # written: nothing in it says the platform had yet to look, or that a replica
+    # was not available.
     looked_at = _a_rollout_read(awaiting_the_platform=False)
     in_the_first_shape: Stored = {
         "id": looked_at.id,
@@ -243,14 +248,18 @@ def test_a_rollout_stored_before_one_could_be_awaiting_the_platform_is_read_as_l
 
     Scenario() \
         .given(in_the_first_shape) \
-        .when(lambda: parse_stored_event(looked_at.kind, FIRST_SHAPE, in_the_first_shape)) \
+        .when(lambda: parse_stored_event(looked_at.kind, shape, in_the_first_shape)) \
         .then(_it_is(looked_at))
 
 
 @pytest.mark.unit
-def test_a_rollout_awaiting_the_platform_is_read_back_as_one() -> None:
+@pytest.mark.parametrize(("awaiting_the_platform", "unavailable"), [(True, 0), (False, 1)],
+                         ids=["awaiting-the-platform", "one-unavailable"])
+def test_a_rollout_that_is_no_ordinary_one_is_read_back_as_it_was(
+        unavailable: int, *, awaiting_the_platform: bool) -> None:
     Scenario() \
-        .given(published := _a_rollout_read(awaiting_the_platform=True)) \
+        .given(published := _a_rollout_read(awaiting_the_platform=awaiting_the_platform,
+                                            unavailable=unavailable)) \
         .when(lambda: parse_stored_event(published.kind, SHIPPED.current(published.kind),
                                          published.model_dump(mode="json"))) \
         .then(_it_is(published))
@@ -723,13 +732,14 @@ def _a_verdict_in(read_back: object) -> VerdictReached | MitigationResumed:
     return read_back
 
 
-def _a_rollout_read(*, awaiting_the_platform: bool) -> RolloutRead:
+def _a_rollout_read(*, awaiting_the_platform: bool, unavailable: int = 0) -> RolloutRead:
     """Every replica counted as updated, whether or not the platform had looked
-    at the latest change."""
+    at the latest change and however many were available."""
     return RolloutRead(incident_id=new_id(), account=RolloutAccount(
         progress=RolloutProgress(replicas_wanted=SOME_FLEET_SIZE,
                                  replicas_serving=SOME_FLEET_SIZE,
                                  replicas_updated=SOME_FLEET_SIZE,
+                                 replicas_unavailable=unavailable,
                                  is_awaiting_the_platform=awaiting_the_platform),
         going_out=None, before_it=None))
 

@@ -632,7 +632,8 @@ class RollBackDeploymentKind(
         return f"roll [{action.application}] back to its previous revision"
 
     def arrival(self, action: RollBackDeployment, rollouts: RolloutReader, /) -> HasArrived:
-        """Whether the revision a rollback returned to has reached every replica.
+        """Whether the revision a rollback returned to has reached every replica,
+        and every one is available.
 
         One of the two kinds that change a Deployment, and so one of the two with
         a count to wait on - the revision reaching every replica, which is not the
@@ -654,12 +655,14 @@ class RollBackDeploymentKind(
         that is in force on every replica as one that never applied, and wake somebody
         about it.
 
-        The pause answers for a fleet that has *not* finished, which is the case it
-        is read for. A rolling update nobody is advancing satisfies no count it has
-        not already satisfied, so a caller told only "not yet" would spend the whole
-        of its time waiting for a convergence that is not coming. Reported as a
-        state rather than judged as a duration, which is what makes it readable here
-        at all rather than a judgement §16 keeps out of this side.
+        The pause answers for a fleet not yet all on the new revision, which is the
+        case it is read for: a pause stops replicas being replaced, and not one
+        already replaced from becoming available. A rolling update nobody is
+        advancing satisfies no count it has not already satisfied, so a caller told
+        only "not yet" would spend the whole of its time waiting for a convergence
+        that is not coming. Reported as a state rather than judged as a duration,
+        which is what makes it readable here at all rather than a judgement §16
+        keeps out of this side.
 
         A platform reporting the Deployment failed - past the deadline it declares,
         or unable to create its pods - is not converging it either, and ends the
@@ -673,10 +676,9 @@ class RollBackDeploymentKind(
         if progress.has_converged:
             return Arrival.ARRIVED
 
-        if progress.is_paused or progress.has_failed:
-            return Arrival.WILL_NOT_ARRIVE
+        is_held = progress.is_paused and not progress.has_every_replica_updated
 
-        return Arrival.STILL_ARRIVING
+        return Arrival.WILL_NOT_ARRIVE if is_held or progress.has_failed else Arrival.STILL_ARRIVING
 
     def put_back_as(self, descriptor: DeploymentRollbackUndo, /) -> str:
         return f"to revision [{descriptor.was_on.revision}]"
@@ -735,11 +737,11 @@ class ScaleOutKind(_PutBackByOneTool[ScaleOut, OnAnApplication, ReplicaUndo, Cap
         return f"scale [{action.application}] out"
 
     def arrival(self, action: ScaleOut, rollouts: RolloutReader, /) -> HasArrived:
-        """Whether the replicas a scale-out asked for are running.
+        """Whether the replicas a scale-out asked for are available.
 
         A different question from the rollback's and not a spelling of it. Every
         replica that exists can be on the right revision while half the replicas asked
-        for have yet to start, so one answer would be wrong for one of the two actions
+        for have yet to be created, so one answer would be wrong for one of the two actions
         - see `RolloutProgress`.
         """
         return partial(self._how_the_capacity_is_arriving, rollouts, action.application)

@@ -85,6 +85,9 @@ def _as_the_model_reads_it(service: str, account: RolloutAccount) -> list[str]:
     if progress.has_converged:
         return _converged(service, progress.replicas_serving, account.going_out)
 
+    if progress.has_every_replica_updated:
+        return _not_all_available(service, progress.replicas_unavailable, account.going_out)
+
     return _still_converging(service, account)
 
 
@@ -136,6 +139,35 @@ def _converged(service: str, serving: int, going_out: ChangeEvent | None) -> lis
     ]
 
 
+def _not_all_available(service: str, unavailable: int, going_out: ChangeEvent | None) -> list[str]:
+    """A deployment on one revision, with replicas that are not available.
+
+    Not said to have converged, which reads as every replica serving, nor to be
+    converging still: a rollout's last replicas starting and a replica that has
+    since stopped answering are one state here, and only the second is no rollout.
+    """
+    on = (
+        "The deployment history holds no deployment at all, so nothing here names "
+        "which revision it is on." if going_out is None
+        else f"The revision it is on is [{going_out.reference}], deployed at "
+             f"{going_out.occurred_at}."
+    )
+
+    return [
+        f"No replica of the deployment of {service} is still running an earlier "
+        f"revision, but {_so_many_unavailable(unavailable)}",
+        on
+    ]
+
+
+def _so_many_unavailable(unavailable: int) -> str:
+    """How many replicas are not available, and what the platform means by it."""
+    return (
+        f"{unavailable} replica{' is' if unavailable == 1 else 's are'} not available: "
+        f"either created and not ready to serve, or not created yet."
+    )
+
+
 def _every_replica(serving: int) -> str:
     """Every replica serving, agreeing in number with how many there are."""
     return "its 1 replica is" if serving == 1 else f"all {serving} replicas are"
@@ -168,6 +200,9 @@ def _still_converging(service: str, account: RolloutAccount) -> list[str]:
         said.append(
             f"The deployment is sized for {wanted} replica{'' if wanted == 1 else 's'}."
         )
+
+    if progress.replicas_unavailable:
+        said.append(_so_many_unavailable(progress.replicas_unavailable))
 
     if progress.is_paused:
         said.append(_PAUSED)

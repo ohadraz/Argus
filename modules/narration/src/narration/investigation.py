@@ -355,7 +355,9 @@ def _how_far_it_rolled_out(account: RolloutAccount, beside: str) -> str:
     count: each is of the deployment before it.
 
     A revision the history does not hold is said not to be named, rather than
-    left out: a split said with one subject reads as no split at all."""
+    left out: a split said with one subject reads as no split at all.
+
+    Replicas that are not available are said by how many, and never beside "all"."""
     progress = account.progress
     serving = progress.replicas_serving
     paused = "; its rolling update is paused" if progress.is_paused else ""
@@ -371,6 +373,18 @@ def _how_far_it_rolled_out(account: RolloutAccount, beside: str) -> str:
 
         return (f"{every} revision {account.going_out.reference}, "
                 f"deployed at {a_moment(account.going_out.occurred_at, beside=beside)}")
+
+    unavailable = progress.replicas_unavailable
+    not_available = (f"{unavailable} replica{' is' if unavailable == 1 else 's are'} "
+                     f"not available" if unavailable else "")
+
+    if progress.has_every_replica_updated:
+        if account.going_out is None:
+            return (f"no replica runs an earlier revision, the history does not name the one "
+                    f"they run, and {not_available}")
+
+        return (f"no replica runs a revision before {account.going_out.reference}, deployed at "
+                f"{a_moment(account.going_out.occurred_at, beside=beside)}, and {not_available}")
 
     updated = progress.replicas_updated
     going_out = (f"revision {account.going_out.reference}, deployed at "
@@ -388,7 +402,8 @@ def _how_far_it_rolled_out(account: RolloutAccount, beside: str) -> str:
 
     return (f"{updated} of {serving} replica{'' if serving == 1 else 's'} "
             f"run{'s' if updated == 1 else ''} {going_out} and {behind} "
-            f"still run{'s' if behind == 1 else ''} {before_it}{sized}{paused}")
+            f"still run{'s' if behind == 1 else ''} {before_it}{sized}"
+            f"{f'; {not_available}' if not_available else ''}{paused}")
 
 
 def _any_of(signals: Sequence[str]) -> str:

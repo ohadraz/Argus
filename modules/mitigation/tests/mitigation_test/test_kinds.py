@@ -1402,6 +1402,41 @@ def test_a_rollback_is_still_arriving_while_the_fleet_is_split() -> None:
 @pytest.mark.unit
 @pytest.mark.parametrize(("kind", "an_action"), EVERY_KIND_WITH_SOMETHING_TO_WAIT_FOR)
 @pytest.mark.parametrize(
+    ("paused", "failed", "arrival"),
+    [
+        (False, False, Arrival.STILL_ARRIVING),
+        (True, False, Arrival.STILL_ARRIVING),
+        (False, True, Arrival.WILL_NOT_ARRIVE)
+    ],
+    ids=["starting", "starting while paused", "past the deadline"]
+)
+def test_replicas_that_are_there_and_not_available_are_waited_for(
+    kind: ActionKind[Any, Any],
+    an_action: Callable[[], Action],
+    arrival: Arrival,
+    *, paused: bool,
+    failed: bool
+) -> None:
+    # Every count is met seconds after the write, and the replicas are still
+    # starting. Judged from here, a change that works is refuted and put back.
+    #
+    # A pause stops replicas being replaced, and every one here has been: it keeps
+    # none of them from becoming available. A platform out of its own deadline
+    # does say they are not coming.
+    Scenario() \
+        .given(
+            one_still_starting := _a_rollout_reporting(
+                wanted=SOME_FLEET_SIZE, serving=SOME_FLEET_SIZE, updated=SOME_FLEET_SIZE,
+                unavailable=1, paused=paused, failed=failed
+            )
+        ) \
+        .when(lambda: kind.arrival(an_action(), one_still_starting)()) \
+        .then(_the_arrival_is(arrival))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("kind", "an_action"), EVERY_KIND_WITH_SOMETHING_TO_WAIT_FOR)
+@pytest.mark.parametrize(
     ("updated", "paused", "failed"),
     [
         (SOME_FLEET_SIZE, False, False),
@@ -3145,13 +3180,15 @@ def _an_accelerator_pin_restorer_that_puts_back(
 def _a_rollout_of(wanted: int,
                   serving: int,
                   updated: int,
-                  *, paused: bool = False,
+                  *, unavailable: int = 0,
+                  paused: bool = False,
                   failed: bool = False,
                   awaiting_the_platform: bool = False) -> RolloutProgress:
     return RolloutProgress(
         replicas_wanted=wanted,
         replicas_serving=serving,
         replicas_updated=updated,
+        replicas_unavailable=unavailable,
         is_paused=paused,
         has_failed=failed,
         is_awaiting_the_platform=awaiting_the_platform
@@ -3161,13 +3198,14 @@ def _a_rollout_of(wanted: int,
 def _a_rollout_reporting(wanted: int,
                          serving: int,
                          updated: int,
-                         *, paused: bool = False,
+                         *, unavailable: int = 0,
+                         paused: bool = False,
                          failed: bool = False,
                          awaiting_the_platform: bool = False) -> MagicMock:
     """A platform answering with one rollout's counts, however often it is asked."""
     rollouts: MagicMock = create_autospec(RolloutReader, instance=True)
     rollouts.return_value = _a_rollout_of(
-        wanted, serving, updated, paused=paused, failed=failed,
+        wanted, serving, updated, unavailable=unavailable, paused=paused, failed=failed,
         awaiting_the_platform=awaiting_the_platform
     )
 

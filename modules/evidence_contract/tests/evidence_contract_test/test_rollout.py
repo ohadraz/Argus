@@ -10,7 +10,8 @@ for, and the only things it concludes are the two that are arithmetic.
 
 Two questions, because two actions arrive differently. A rollback has arrived when
 every replica is on the revision it returned to. A scale-out has arrived when
-every replica it asked for is running. Both are counts reaching targets, and
+there is every replica it asked for. Neither has while a replica is not
+available. Both are counts reaching targets, and
 neither is the question *stuck* - a rollout part way through is the ordinary
 condition of every deployment for a minute or two, so how long either may take is
 a judgement nothing here makes.
@@ -148,9 +149,52 @@ def test_a_change_the_platform_has_not_looked_at_has_arrived_by_neither_count() 
 
 
 @pytest.mark.unit
-def test_a_change_the_platform_has_looked_at_is_written_without_saying_so() -> None:
-    # What nearly every rollout is, and how one was written before there was
-    # anything to say: a row or an answer kept then and one kept now are alike.
+def test_replicas_that_only_exist_have_arrived_by_neither_count() -> None:
+    # A platform counts a replica from the moment it is created. One still starting
+    # serves nobody, so a change judged by those minutes is judged before it could
+    # have helped - and a mitigation that works is refuted and put back.
+    Scenario() \
+        .given(one_still_starting := 1) \
+        .when(
+            lambda: RolloutProgress(
+                replicas_wanted=SOME_FLEET_SIZE,
+                replicas_serving=SOME_FLEET_SIZE,
+                replicas_updated=SOME_FLEET_SIZE,
+                replicas_unavailable=one_still_starting
+            )
+        ) \
+        .then(all_of(
+            _it_reports_converged(expected=False),
+            _it_has_every_replica_it_asked_for(expected=False),
+            _it_has_every_replica_updated(expected=True)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("serving", "updated", "awaiting"), [
+    (SOME_FLEET_SIZE, HALF_OF_IT, False),
+    (0, 0, False),
+    (SOME_FLEET_SIZE, SOME_FLEET_SIZE, True)
+], ids=["split", "nothing-running", "not-looked-at"])
+def test_a_fleet_not_all_on_the_new_revision_does_not_have_every_replica_updated(
+        serving: int, updated: int, *, awaiting: bool) -> None:
+    Scenario() \
+        .when(
+            lambda: RolloutProgress(
+                replicas_wanted=SOME_FLEET_SIZE,
+                replicas_serving=serving,
+                replicas_updated=updated,
+                is_awaiting_the_platform=awaiting
+            )
+        ) \
+        .then(_it_has_every_replica_updated(expected=False))
+
+
+@pytest.mark.unit
+def test_an_ordinary_rollout_is_written_without_what_there_is_nothing_to_say_of() -> None:
+    # Looked at by the platform, with no replica unavailable: what nearly every
+    # rollout is, and how one was written before either could be said. A row or an
+    # answer kept then and one kept now are alike.
     Scenario() \
         .given(
             some_progress := RolloutProgress(
@@ -170,14 +214,17 @@ def test_a_change_the_platform_has_looked_at_is_written_without_saying_so() -> N
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("unavailable", [0, HALF_OF_IT], ids=["all-available", "some-unavailable"])
 @pytest.mark.parametrize("awaiting", [True, False], ids=["not-looked-at", "looked-at"])
-def test_a_rollout_read_back_is_the_one_written(*, awaiting: bool) -> None:
-    # Across the wire and out of a stored row alike. Looked at is written by
-    # saying nothing, so a row from before the field reads as the second of these.
+def test_a_rollout_read_back_is_the_one_written(unavailable: int, *, awaiting: bool) -> None:
+    # Across the wire and out of a stored row alike. Looked at, and none
+    # unavailable, are written by saying nothing, so a row from before either field
+    # reads as one that says both.
     some_progress = RolloutProgress(
         replicas_wanted=SOME_FLEET_SIZE,
         replicas_serving=SOME_FLEET_SIZE,
         replicas_updated=HALF_OF_IT,
+        replicas_unavailable=unavailable,
         is_awaiting_the_platform=awaiting
     )
 
@@ -416,6 +463,22 @@ def _it_reports_converged(*, expected: bool) -> Assertion[RolloutProgress]:
         return True
 
     return it_reports_converged
+
+
+def _it_has_every_replica_updated(*, expected: bool) -> Assertion[RolloutProgress]:
+    """That the model's answer about every replica being on the revision, available
+    or not, came back this way."""
+    def it_has_every_replica_updated(progress: RolloutProgress) -> bool:
+        if progress.has_every_replica_updated is not expected:
+            raise AssertionError(
+                f"Expected every replica updated [{expected}] for "
+                f"[{progress.replicas_updated}] of [{progress.replicas_serving}], and it "
+                f"answered [{progress.has_every_replica_updated}]."
+            )
+
+        return True
+
+    return it_has_every_replica_updated
 
 
 def _it_has_every_replica_it_asked_for(*, expected: bool) -> Assertion[RolloutProgress]:

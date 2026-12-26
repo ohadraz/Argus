@@ -141,6 +141,24 @@ def test_a_rollout_read_rules_out_a_rollout_under_way_only_where_it_finished(
 
 
 @pytest.mark.unit
+def test_a_rollout_with_replicas_not_available_yet_rules_no_rollout_out() -> None:
+    # Every replica is on the new revision and one has yet to serve, which is how
+    # the end of a rollout looks.
+    some_read = RolloutRead(incident_id=new_id(), account=RolloutAccount(
+        progress=RolloutProgress(replicas_wanted=SOME_FLEET_SIZE,
+                                 replicas_serving=SOME_FLEET_SIZE,
+                                 replicas_updated=SOME_FLEET_SIZE,
+                                 replicas_unavailable=1),
+        going_out=a_deploy(SOME_REVISION, SOME_MINUTE),
+        before_it=a_deploy(AN_EARLIER_REVISION, AN_EARLIER_MINUTE)))
+
+    Scenario() \
+        .given(some_read) \
+        .when(lambda: build_narration([some_read])) \
+        .then(_the_only_line_rules_out(RULES_OUT_NOTHING))
+
+
+@pytest.mark.unit
 def test_a_change_the_platform_has_not_looked_at_rules_no_rollout_out() -> None:
     # Every count is met and is of before the change, which may be the rollout.
     some_read = RolloutRead(incident_id=new_id(), account=RolloutAccount(

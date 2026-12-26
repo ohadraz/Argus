@@ -18,8 +18,9 @@ class RolloutProgress(BaseModel):
 
     Two arrivals, because two actions arrive differently. A rollback has arrived
     when every replica is on the revision it returned to; a scale-out has arrived
-    when every replica it asked for is running. One answer would be wrong for one
-    of them: a fleet wholly on the new revision and still short of the count it
+    when there is every replica it asked for. Neither has while any replica is not
+    available, because one that only exists serves nobody. One answer would be
+    wrong for one of them: a fleet wholly on the new revision and still short of the count it
     was told to run is finished for the rollback and half done for the scale-out.
     Both targets are on the live resource - the count asked for is `spec.replicas`,
     which is the field a scale-out writes - so neither has to be remembered from
@@ -45,9 +46,21 @@ class RolloutProgress(BaseModel):
     # the answer that must never be arrived at by arithmetic on nonsense is that
     # the rollout converged. Refused here so a malformed count is an error the
     # caller handles rather than a confirmation it acts on.
+    #
+    # Serving and updated are of the replicas there are, ready or not: the platform
+    # counts one from the moment it is created. How many of them do not serve yet is
+    # `replicas_unavailable`.
     replicas_wanted: int = Field(ge=0)
     replicas_serving: int = Field(ge=0)
     replicas_updated: int = Field(ge=0)
+    # How many replicas the platform says are not available: created and not ready
+    # yet, or still to be created. So it can be more than there are, and is said on
+    # its own rather than out of any count above.
+    #
+    # Defaulted because none is the ordinary answer, and a platform that does not say
+    # has to read as one with nothing to say. Left out of what is written while it is
+    # zero, for the reason `is_awaiting_the_platform` is.
+    replicas_unavailable: int = Field(default=0, ge=0, exclude_if=lambda count: count == 0)
     # Whether the platform has stopped converging this deployment, which is what
     # ends a caller's wait before the time it is given. A rollout stopped part way
     # satisfies neither count above and never will, so a caller holding only those
@@ -92,8 +105,9 @@ class RolloutProgress(BaseModel):
     is_awaiting_the_platform: bool = Field(default=False, exclude_if=lambda awaiting: not awaiting)
 
     @property
-    def has_converged(self) -> bool:
-        """Whether every replica is on the revision being rolled out.
+    def has_every_replica_updated(self) -> bool:
+        """Whether every replica there is is on the revision being rolled out,
+        available or not.
 
         Reached rather than matched, and the difference is not pedantry: a
         platform scaling a deployment up reports the new replicas as updated
@@ -102,18 +116,13 @@ class RolloutProgress(BaseModel):
         scale-up took, which is exactly when a scale-out mitigation is waiting to
         be judged.
 
-        With nothing serving there is no replica to be on it, so a deployment
-        asked to run some has not converged: one that takes every pod down before
-        starting the new ones is there in the middle of each rollout. Asked to run
-        none, it has.
+        With no replica there is none to be on it, so a deployment asked to run
+        some has not got there: one that takes every pod down before starting the
+        new ones is there in the middle of each rollout. Asked to run none, it has.
 
         Never while the platform has yet to look at the change: the counts are of
         before it, and every replica on the revision it replaces would read as
         every replica on the one it brings.
-
-        Here rather than at each caller because two spellings of one comparison
-        drift apart, and the two callers are a tier that reports and an agent
-        that waits - the pair least likely to notice they had come to disagree.
         """
         if self.is_awaiting_the_platform:
             return False
@@ -124,16 +133,32 @@ class RolloutProgress(BaseModel):
         return self.replicas_updated >= self.replicas_serving
 
     @property
+    def has_converged(self) -> bool:
+        """Whether every replica is on the revision being rolled out, and none is
+        unavailable.
+
+        Both, because the platform counts a replica as updated from the moment it is
+        created. One still starting serves nobody, and a rollback judged by those
+        minutes is judged before it could have helped.
+
+        Here rather than at each caller because two spellings of one comparison
+        drift apart, and the two callers are a tier that reports and an agent
+        that waits - the pair least likely to notice they had come to disagree.
+        """
+        return self.has_every_replica_updated and self.replicas_unavailable == 0
+
+    @property
     def has_every_replica_it_asked_for(self) -> bool:
-        """Whether the deployment is running the number of replicas it was told
-        to run.
+        """Whether the deployment has the number of replicas it was told to run,
+        and none is unavailable.
 
         What a scale-out waits on, and a different comparison from
         `has_converged`: that one asks whether the replicas that exist are on the
-        right revision, this one whether they exist at all. Doubling a fleet is
-        accepted the moment the count is written and the new replicas take as long
-        as they take to start, so a caller measuring in between is measuring the
-        shortage the action was meant to end.
+        right revision, this one whether there are enough of them. Doubling a fleet
+        is accepted the moment the count is written, the new replicas are there a
+        moment later, and they take as long as they take to start serving - so a
+        caller measuring in between is measuring the shortage the action was meant
+        to end.
 
         More than asked for counts, for the reason more updated than serving
         counts: a controller that overshot while settling has still given the
@@ -142,6 +167,7 @@ class RolloutProgress(BaseModel):
         the change, for the reason `has_converged` gives.
         """
         return (not self.is_awaiting_the_platform
+                and self.replicas_unavailable == 0
                 and self.replicas_serving >= self.replicas_wanted)
 
 

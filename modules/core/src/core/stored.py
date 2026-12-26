@@ -154,11 +154,18 @@ def looked_at(raw: Stored) -> Stored:
     return raw
 
 
+def with_none_unavailable(raw: Stored) -> Stored:
+    """A rollout read stored before one could say how many replicas were not
+    available. It stands as it was written: saying nothing of that is how a rollout
+    with none unavailable is written still."""
+    return raw
+
+
 # The shapes this release reads and writes.
 SHIPPED: Final = Shapes(upcasters={
     RETRIEVAL_REQUESTED: (read_whole,),
     LOGS_RETRIEVED: (read_whole,),
-    ROLLOUT_READ: (looked_at,),
+    ROLLOUT_READ: (looked_at, with_none_unavailable),
     POSTMORTEM: (narrowed_to_nothing,)
 })
 

@@ -420,7 +420,7 @@ class RolloutReader(Protocol):
     """How far a service's rollout has got, as counts.
 
     What an action that changes a Deployment waits on: the revision reaching
-    every replica, or the replicas asked for existing. Which of the two counts
+    every replica, or the replicas asked for being available. Which of the two counts
     answers is the kind's to say; this only reads them.
     """
 
