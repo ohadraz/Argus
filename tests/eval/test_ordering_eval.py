@@ -305,11 +305,9 @@ def the_setup_under_test() -> Setup:
 def _it_held(satisfy: Assertion[Ordered], ordering: Ordered) -> bool:
     """Whether one ordering satisfied the claim, as a boolean rather than a raise."""
     try:
-        satisfy(ordering)
+        return bool(satisfy(ordering))
     except AssertionError:
         return False
-
-    return True
 
 
 def _read_as(read_as: tuple[str, ...]) -> Assertion[Ordered]:

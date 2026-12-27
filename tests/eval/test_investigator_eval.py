@@ -4060,11 +4060,9 @@ def the_setup_under_test() -> Setup:
 def _it_held[R: Run](satisfy: Assertion[R], run: R) -> bool:
     """Whether one run satisfied the claim, as a boolean rather than a raise."""
     try:
-        satisfy(run)
+        return bool(satisfy(run))
     except AssertionError:
         return False
-
-    return True
 
 
 def _the_walk_s_cap() -> int:

@@ -11,6 +11,23 @@ POLL_TIMEOUT_SECONDS = 30
 type Assertion[T] = Callable[[T], bool]
 
 
+def _held[T](assertion: Assertion[T], result: T) -> None:
+    """Asks `result` of one assertion, and raises where it answers anything but
+    that it holds.
+
+    An assertion says what is wrong by raising. One that answers `False`, or
+    nothing, has not said that the claim holds, and `Scenario.then` fails on it -
+    so an assertion that runs others does too, or the same claim would fail alone
+    and pass inside it.
+    """
+    answered = assertion(result)
+
+    if not answered:
+        raise AssertionError(
+            f"Expected the assertion to hold, and it answered [{answered!r}]: {assertion!r}"
+        )
+
+
 def all_of[T](*assertions: Assertion[T]) -> Assertion[T]:
     """Combines assertions so a failing one doesn't hide the ones after it.
 
@@ -24,7 +41,7 @@ def all_of[T](*assertions: Assertion[T]) -> Assertion[T]:
 
         for assertion in assertions:
             try:
-                assertion(result)
+                _held(assertion, result)
             except AssertionError as assertion_error:
                 failures.append(str(assertion_error))
 
@@ -55,7 +72,7 @@ def eventually[T](assertion: Assertion[T],
 
         while True:
             try:
-                assertion(result)
+                _held(assertion, result)
                 return True
             except AssertionError as assertion_error:
                 last_error = assertion_error
@@ -221,7 +238,7 @@ def at_least[T](passing: int, satisfy: Assertion[T]) -> Assertion[list[T]]:
 
         for result in results:
             try:
-                satisfy(result)
+                _held(satisfy, result)
             except AssertionError as assertion_error:
                 failures.append(str(assertion_error))
 

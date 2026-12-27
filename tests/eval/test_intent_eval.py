@@ -213,11 +213,9 @@ def the_setup_under_test() -> Setup:
 def _it_held(satisfy: Assertion[Reading], reading: Reading) -> bool:
     """Whether one reading satisfied the claim, as a boolean rather than a raise."""
     try:
-        satisfy(reading)
+        return bool(satisfy(reading))
     except AssertionError:
         return False
-
-    return True
 
 
 def _read_as(meant: Meaning) -> Assertion[Reading]:

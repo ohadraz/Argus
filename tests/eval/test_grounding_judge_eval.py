@@ -300,11 +300,9 @@ def the_setup_under_test() -> Setup:
 def _it_held(satisfy: Assertion[Judged], judged: Judged) -> bool:
     """Whether one judgement satisfied the claim, as a boolean rather than a raise."""
     try:
-        satisfy(judged)
+        return bool(satisfy(judged))
     except AssertionError:
         return False
-
-    return True
 
 
 def _let_stand() -> Assertion[Judged]:

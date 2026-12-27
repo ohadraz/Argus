@@ -375,11 +375,9 @@ def the_setup_under_test() -> Setup:
 
 def _it_held(satisfy: Assertion[Answered], answered: Answered) -> bool:
     try:
-        satisfy(answered)
+        return bool(satisfy(answered))
     except AssertionError:
         return False
-
-    return True
 
 
 def _answered_as_the_record_says(asked: Asked) -> Assertion[Answered]:
