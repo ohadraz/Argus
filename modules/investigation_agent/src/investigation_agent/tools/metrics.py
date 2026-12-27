@@ -8,7 +8,6 @@ this channel's only refusal is of a second identical read.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Sequence
 from typing import Final
 
@@ -16,6 +15,13 @@ from agent_runtime import ToolCall, ToolDefinition
 from incident_events import MetricsRetrieved, Narrator, RetrievalRequested
 from investigation_contract import Reading, RetrievalChannel
 
+from investigation_agent.minutes import (
+    HOW_THE_ROWS_ARE_LAID_OUT,
+    WHAT_AN_EMPTY_CELL_IS,
+    the_minutes_as_rows,
+    what_no_minute_means,
+    what_the_rules_reading_is,
+)
 from investigation_agent.retrieval import MetricsFetcher
 from investigation_agent.tools.results import (
     Served,
@@ -56,9 +62,11 @@ def read_metrics(call: ToolCall,
     for the rule that paged as the loop's own read was - so the model's second look
     shows the same columns as its first.
 
-    Rendered as JSON rather than prose because they are already structured, and
-    re-describing them in sentences would lose the per-minute alignment that
-    makes an onset visible.
+    Rendered as the opening renders them, a row a minute, and not an object each: that
+    is over three times the size, and the one time this read is needed, where the
+    loop's own went unanswered, an answer too large to send cannot be asked for any
+    narrower. What the rows cannot say of themselves is said before them, in Argus's
+    own words.
 
     A second identical read is refused like any other: the span is fixed, so
     asking again returns the same four numbers a minute at the same cost.
@@ -87,9 +95,9 @@ def read_metrics(call: ToolCall,
         # the expensive way round.
         #
         # Said as a failure to read rather than as an empty window, because a
-        # channel that answered with no minutes is a finding about the service
-        # and this is the absence of one - opposite claims that would otherwise
-        # arrive identically.
+        # channel that answered with no minutes is one that works, and this is
+        # one that does not: neither says how the service is doing, and they are
+        # put right by different people.
         return could_not_be_read(
             call,
             ("the metrics could not be read, so nothing here says what the "
@@ -107,6 +115,15 @@ def read_metrics(call: ToolCall,
         buckets=list(buckets)
     )
 
-    return served(
-        call, json.dumps([bucket.model_dump() for bucket in buckets], indent=2), reading
-    )
+    minutes = list(buckets)
+    no_minute = what_no_minute_means(minutes, metrics_answered=True)
+
+    if no_minute is not None:
+        return served(call, None, reading, said_first=[no_minute])
+
+    rules_reading = what_the_rules_reading_is(rule, minutes)
+
+    return served(call, the_minutes_as_rows(minutes), reading, said_first=[
+        f"{HOW_THE_ROWS_ARE_LAID_OUT} {WHAT_AN_EMPTY_CELL_IS}",
+        *([rules_reading] if rules_reading is not None else [])
+    ])

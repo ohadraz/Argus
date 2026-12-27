@@ -12,9 +12,15 @@ from __future__ import annotations
 from unittest.mock import Mock, call, create_autospec
 
 import pytest
-from agent_runtime import ToolDefinition, ToolResult
+from agent_runtime import RETRIEVED_TAG, ToolDefinition, ToolResult
 from argus_testkit import Assertion, Scenario, all_of
-from evidence_contract import MetricBucket
+from evidence_contract import MetricBucket, RuleReading
+from investigation_agent.minutes import (
+    HOW_THE_ROWS_ARE_LAID_OUT,
+    WHAT_AN_EMPTY_CELL_IS,
+    the_minutes_as_rows,
+    what_no_minute_means,
+)
 from investigation_agent.retrieval import MetricsFetcher
 from investigation_agent.tools import METRICS_TOOL
 from investigation_agent.tools.metrics import metrics_tool
@@ -92,6 +98,76 @@ def test_the_buckets_that_came_back_are_what_the_model_is_shown() -> None:
         ) \
         .then(
             _the_result_shows(a_bucket_that_came_back)
+        )
+
+
+@pytest.mark.unit
+def test_the_minutes_are_shown_as_the_opening_shows_them_with_what_the_rows_leave_unsaid(
+) -> None:
+    # An object each is over three times the size, and too large to send cannot be
+    # asked for any narrower. What Argus says of the rows is Argus's own, so it
+    # stands before what was retrieved and never inside it.
+    some_minutes = [
+        _a_bucket(bucket_id="2026-08-29T22:16:00Z", error_rate=0.02),
+        _a_bucket(bucket_id="2026-08-29T22:17:00Z", error_rate=0.42)
+    ]
+    some_fetch_metrics = create_autospec(MetricsFetcher, instance=True,
+                                         return_value=some_minutes)
+
+    Scenario() \
+        .given(
+            some_dispatcher := a_dispatcher(reads_metrics=some_fetch_metrics)
+        ) \
+        .when(
+            lambda: some_dispatcher.hold(a_call_to(METRICS_TOOL))
+        ) \
+        .then(
+            all_of(
+                _it_was_retrieved(the_minutes_as_rows(some_minutes)),
+                _argus_says_first(HOW_THE_ROWS_ARE_LAID_OUT),
+                _argus_says_first(WHAT_AN_EMPTY_CELL_IS)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_the_rules_column_is_explained_before_the_rows_that_carry_it() -> None:
+    some_rule = "kuki-rule"
+    some_fetch_metrics = create_autospec(MetricsFetcher, instance=True, return_value=[
+        _a_bucket(bucket_id="2026-08-29T22:16:00Z", error_rate=0.02).model_copy(
+            update={THE_RULES_COLUMN: RuleReading(value=0.4, worse_when="below")})
+    ])
+
+    Scenario() \
+        .given(
+            some_dispatcher := a_dispatcher(reads_metrics=some_fetch_metrics, rule=some_rule)
+        ) \
+        .when(
+            lambda: some_dispatcher.hold(a_call_to(METRICS_TOOL))
+        ) \
+        .then(
+            all_of(
+                _argus_says_first(f"the rule that fired ({some_rule})"),
+                _argus_says_first("worse when below")
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_source_that_answered_with_no_minute_is_said_to_have() -> None:
+    # A read that worked and says nothing of the service, in the words the opening
+    # has for it: taken for a fact about the service, it reads as one that is well.
+    some_fetch_metrics = create_autospec(MetricsFetcher, instance=True, return_value=[])
+
+    Scenario() \
+        .given(
+            some_dispatcher := a_dispatcher(reads_metrics=some_fetch_metrics)
+        ) \
+        .when(
+            lambda: some_dispatcher.hold(a_call_to(METRICS_TOOL))
+        ) \
+        .then(
+            _the_result_is(what_no_minute_means([], metrics_answered=True))
         )
 
 
@@ -242,6 +318,51 @@ def _the_result_shows(bucket: MetricBucket) -> Assertion[ToolResult]:
         if missing:
             raise AssertionError(
                 f"Expected the result to show {missing}, got [{result.content}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_was_retrieved(expected: str) -> Assertion[ToolResult]:
+    """`expected` is in the result whole, inside the fence what was retrieved is in."""
+    def assertion(result: ToolResult) -> bool:
+        said_first, _, retrieved = result.content.partition(f"<{RETRIEVED_TAG}")
+
+        if expected not in retrieved:
+            raise AssertionError(
+                f"Expected [{expected}] among what was retrieved, got [{retrieved}] "
+                f"after [{said_first}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _argus_says_first(expected: str) -> Assertion[ToolResult]:
+    """`expected` is said before the fence, as Argus's own words."""
+    def assertion(result: ToolResult) -> bool:
+        said_first, _, _ = result.content.partition(f"<{RETRIEVED_TAG}")
+
+        if expected not in said_first:
+            raise AssertionError(
+                f"Expected [{expected}] said before what was retrieved, got [{said_first}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_result_is(expected: str | None) -> Assertion[ToolResult]:
+    """All a result says, and that it says it of a read that worked."""
+    def assertion(result: ToolResult) -> bool:
+        if result.content != expected or result.failed:
+            raise AssertionError(
+                f"Expected the result [{expected}], and no failure, got [{result.content}], "
+                f"failed=[{result.failed}]."
             )
 
         return True

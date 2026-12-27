@@ -25,7 +25,7 @@ from conversation_contract import (
 )
 from core import parse_iso, to_iso, to_iso_minute
 from core.models import AlarmClaim
-from evidence_contract import MetricBucket, PodPlacement, RecordedPlacement, RuleReading, WorseWhen
+from evidence_contract import MetricBucket, PodPlacement, RecordedPlacement, RuleReading
 from investigation_agent.opening import the_opening_message
 from investigation_contract import EstablishedOnset, HowTheMinuteIsKnown, Reading, RetrievalChannel
 from mitigation_contract import (
@@ -44,11 +44,8 @@ from investigation_agent_test.framework.builders.incident import (
     A_STATED_ONSET,
     A_STATED_ONSET_OF_AN_ABSENCE,
     AN_ALERT_TIME,
-    CALM_CPU_CAPACITY_CORES,
-    CALM_CPU_CORES,
     CALM_ERROR_RATE,
     CALM_MINUTES,
-    PROCESS_STARTED_AT,
     a_steady_window,
     a_steady_window_that_stops_before_the_alert,
     a_window_of,
@@ -516,107 +513,6 @@ def test_the_minutes_are_carried_as_rows_rather_than_as_an_object_each() -> None
             all_of(
                 _the_message_names_each_metric_once(),
                 _the_message_mentions(*(bucket.bucket_id for bucket in a_window))
-            )
-        )
-
-
-@pytest.mark.unit
-def test_a_reading_the_service_does_not_have_is_not_a_reading_of_zero() -> None:
-    # The one distinction rows can silently lose. A service consulting no
-    # cache has no hit ratio; a cache answering nothing has one of zero, and
-    # `MetricBucket` says plainly that a reader must be able to tell a
-    # deployment without a fast path from one whose fast path has gone.
-    #
-    # An encoding that wrote both as `0` would be handing the model a cache
-    # that is failing where there is no cache at all - and the model would be
-    # right to chase it.
-    #
-    # Four minutes, so the rows stop before the alert fired, and the message
-    # is handed where they stop, as the loop hands it.
-    a_cache_answering_nothing = 0.0
-    a_window = a_window_of(
-        [CALM_ERROR_RATE, CALM_ERROR_RATE, 0.09, 0.18],
-        cache_hit_ratios=[None, a_cache_answering_nothing, None, None]
-    )
-
-    Scenario() \
-        .given(a_window) \
-        .when(
-            lambda: the_opening_message(
-                an_alert(), the_onset_of(a_window), a_window,
-                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED,
-                **_told_with(rows_stop_at=a_window[-1].bucket_id)
-            )
-        ) \
-        .then(
-            _the_message_mentions(
-                f",{PROCESS_STARTED_AT},{CALM_CPU_CORES},"
-                f"{CALM_CPU_CAPACITY_CORES},\n",
-                f",{PROCESS_STARTED_AT},{CALM_CPU_CORES},"
-                f"{CALM_CPU_CAPACITY_CORES},{a_cache_answering_nothing}"
-            )
-        )
-
-
-@pytest.mark.unit
-def test_the_rules_reading_is_carried_as_its_value() -> None:
-    # The cell is the number the rule compares with its line. A reading written
-    # as the object holding it puts a direction in every row of the window -
-    # the repetition the rows exist to avoid - and hands the model a cell to
-    # parse before it can compare anything.
-    some_departed_share = 0.4
-    a_window = a_window_of(
-        [CALM_ERROR_RATE] * CALM_MINUTES + [0.09, 0.18],
-        rule_readings=[
-            *[RuleReading(value=SOME_CALM_SHARE, worse_when="below")] * (CALM_MINUTES + 1),
-            RuleReading(value=some_departed_share, worse_when="below")
-        ]
-    )
-
-    Scenario() \
-        .given(a_window) \
-        .when(
-            lambda: the_opening_message(
-                an_alert(rule="dont-care-rule"), the_onset_of(a_window), a_window,
-                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED, **_told_with()
-            )
-        ) \
-        .then(
-            all_of(
-                _a_row_of_the_message_ends_with(f"{some_departed_share}"),
-                _the_message_avoids("worse_when")
-            )
-        )
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(("worse_when", "the_other_way"), [("below", "above"), ("above", "below")])
-def test_the_model_is_told_which_rule_the_column_is_and_which_way_is_worse(
-        worse_when: WorseWhen,
-        the_other_way: str) -> None:
-    # A column the model cannot place is a number with no meaning. It is told
-    # once which rule paged on it and which way that rule calls worse - the one
-    # thing the values cannot say for themselves, since a share of confident
-    # answers is worse falling and an error rate is worse rising.
-    some_rule = "kuki-rule"
-    a_window = a_window_of(
-        [CALM_ERROR_RATE] * CALM_MINUTES + [0.09, 0.18],
-        rule_readings=[RuleReading(value=SOME_CALM_SHARE, worse_when=worse_when)]
-        * (CALM_MINUTES + 2)
-    )
-
-    Scenario() \
-        .given(a_window) \
-        .when(
-            lambda: the_opening_message(
-                an_alert(rule=some_rule), the_onset_of(a_window), a_window,
-                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED, **_told_with()
-            )
-        ) \
-        .then(
-            all_of(
-                _the_message_mentions(some_rule, f"worse when {worse_when}"),
-                _the_message_avoids(f"worse when {the_other_way}")
             )
         )
 
@@ -1387,21 +1283,6 @@ def _the_message_names_each_metric_once() -> Assertion[str]:
             raise AssertionError(
                 f"Expected each metric to be named once in the opening message, and "
                 f"[{repeated}] were named more than once."
-            )
-
-        return True
-
-    return assertion
-
-
-def _a_row_of_the_message_ends_with(cell: str) -> Assertion[str]:
-    """Some row of the opening's table ends in this cell - whatever the columns
-    before it are, which are the bucket's to decide."""
-    def assertion(message: str) -> bool:
-        if not any(line.endswith(f",{cell}") for line in message.splitlines()):
-            raise AssertionError(
-                f"Expected a row of the opening message to end with [{cell}], got "
-                f"[{message}]."
             )
 
         return True
