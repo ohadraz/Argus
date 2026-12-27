@@ -21,11 +21,13 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "argus-postgres_testkit",
     "argus-argus_testkit",
 ]
 
 
 [tool.uv.sources]
+argus-postgres_testkit = { workspace = true }
 argus-agent_runtime = { workspace = true }
 argus-core = { workspace = true }
 argus-conversation_contract = { workspace = true }

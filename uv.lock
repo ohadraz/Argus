@@ -1561,6 +1561,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-postgres-testkit" },
 ]
 
 [package.metadata]
@@ -1575,7 +1576,10 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
-dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
+dev = [
+    { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
+]
 
 [[package]]
 name = "argus-metrics-source"
