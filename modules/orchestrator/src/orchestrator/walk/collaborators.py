@@ -109,10 +109,6 @@ class FixPorts:
     # pushes it rather than asking the model again.
     claimed_fix: FixClaimedIn
     claim_fix: ClaimFixFor
-    # Whether this is the run's last try, on which Code-Fix's step says what
-    # stopped it rather than leaving it to a later try. The two writers are
-    # built with the same question.
-    last_try: Callable[[], bool]
 
 
 @dataclass(frozen=True)
@@ -132,9 +128,10 @@ class ClosingPorts:
 class WalkPorts:
     """What every step runs inside, and what several of them share.
 
-    What says where an incident stands, whether anybody still wants it and
-    whether the run is still this process's; and what no one step owns: where
-    events and receipts go, what people said, and how many rounds there are.
+    What says where an incident stands, whether anybody still wants it, whether
+    the run is still this process's and whether it is on its last try; and what
+    no one step owns: where events and receipts go, what people said, and how
+    many rounds there are.
     """
 
     transition_incident: TransitionIncident
@@ -149,6 +146,11 @@ class WalkPorts:
     # ending by the agents between their steps, so a walk paused past its lease
     # stops at its next turn rather than paying for every turn left.
     still_held: StillHeld
+    # Whether this is the run's last try, on which a step that answers its own
+    # failures - Code-Fix's, and the filing for long-term memory - says what
+    # stopped it rather than leaving it to a later try. The two writers are
+    # built with the same question.
+    last_try: Callable[[], bool]
     # Holds the walk off its next step while a person Argus asked to confirm
     # the incident is over has yet to answer (D11). Asked before every node.
     wait_for_people: WaitForPeople

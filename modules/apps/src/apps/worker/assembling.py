@@ -439,7 +439,7 @@ def against(connections: Connections,
                                          models=models),
         mitigation=_the_mitigation(connections, read, write, holding, thresholds, records,
                                    publisher, settings=settings),
-        fix=_the_fix(read, write, holding, records, recorder,
+        fix=_the_fix(read, write, records, recorder,
                      settings=settings, vendors=vendors, models=models),
         closing=_the_closing(connections, read, holding, thresholds, records, recorder,
                              settings=settings, vendors=vendors, models=models),
@@ -609,7 +609,6 @@ def _the_mitigation(connections: Connections,
 
 def _the_fix(read: ReadTier,
              write: WriteTier,
-             holding: Holding,
              records: Records,
              recorder: Recorder,
              *,
@@ -638,8 +637,7 @@ def _the_fix(read: ReadTier,
         propose_fix=code_fix.propose_fix,
         what_argus_did=records.what_argus_did,
         claimed_fix=records.claimed_fix,
-        claim_fix=records.claim_fix,
-        last_try=holding.on_its_last_try
+        claim_fix=records.claim_fix
     )
 
 
@@ -738,6 +736,7 @@ def _the_walk(connections: Connections,
         recorder=recorder,
         ended_by_a_person=ended_by_a_person_via(connections),
         still_held=still_held_via(connections, holding),
+        last_try=holding.on_its_last_try,
         wait_for_people=waiting_for_people_via(connections, publisher),
         leads_of=records.leads,
         max_rounds=settings.investigation.investigation_max_rounds

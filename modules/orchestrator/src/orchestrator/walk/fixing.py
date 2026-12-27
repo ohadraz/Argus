@@ -105,13 +105,12 @@ def codefix_node(state: IncidentState,
 
     `last_try` is asked once the agent is stopped by what a later try may get
     past: a model or a database out of reach for now, or a row a newer Argus
-    wrote. On the
-    run's last try the step says the fix could not be proposed and the walk
-    goes on, since no later try is coming. The incident is then written up,
-    except where the row is one of what Argus did: the next step reads the same
-    rows, and the run fails there. On any other try it raises, and the run is
-    tried again from this step, the model asked afresh unless a fix was already
-    claimed.
+    wrote. On the run's last try the step says the fix could not be proposed and
+    the walk goes on, since no later try is coming. The incident is then written
+    up, except where the row is one of what Argus did: the next step reads the
+    same rows, and the run fails there. On any other try it raises, and the run
+    is tried again from this step, the model asked afresh unless a fix was
+    already claimed.
     """
     narrator = Narrator(state.incident_id, publisher)
 

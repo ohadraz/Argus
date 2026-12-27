@@ -99,8 +99,8 @@ class Holding:
 
         Beside the claim because it is a fact about the claim: a run that fails
         for want of a model or a database now, or of a release that can read a
-        row, is tried again unless this is its last try, and what is written on the last one
-        has no later one to wait for."""
+        row, is tried again unless this is its last try, and what is written on
+        the last one has no later one to wait for."""
         return self._held is not None and self._last_try
 
     @contextmanager

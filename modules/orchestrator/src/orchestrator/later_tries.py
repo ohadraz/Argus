@@ -2,7 +2,8 @@
 
 One list, because two things answer by it and have to agree: the worker, which
 requeues a run whose walk raised one, and a step of the walk that answers every
-other failure itself and has to let these through to the worker.
+other failure itself - Code-Fix's, and the filing for long-term memory - and has
+to let these through to the worker on all but the run's last try.
 """
 
 from __future__ import annotations

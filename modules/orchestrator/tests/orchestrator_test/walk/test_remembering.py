@@ -11,8 +11,10 @@ what this node produces and this incident is over either way, so a filing that
 fails has to cost the walk nothing at all - and has to say so, because silence
 here is indistinguishable from an incident that had nothing worth filing.
 
-All but one failure: a filing refused because the run was lost is not this
-incident's to swallow or to say. A newer claim walks it now.
+Two kinds of failure are not the step's to swallow or to say. What a later try
+of the run may get past is raised until the last try, since a filing said as
+failed is never made again. And a filing refused because the run was lost is
+another walk's incident: a newer claim walks it now.
 """
 
 from __future__ import annotations
@@ -40,6 +42,7 @@ from mitigation_contract import REVERT_FEATURE_FLAG, TakenAction, Verdict
 from orchestrator.walk.ports import ActionsTaken, RememberIncident
 from orchestrator.walk.remembering import remembering_node
 from orchestrator.walk.state import IncidentState
+from postgres import StoreError, StoreUnavailable
 
 from orchestrator_test.framework.builders import an_incident_state
 
@@ -66,7 +69,8 @@ def test_what_was_tried_is_filed_against_the_incident() -> None:
                     _an_action(the_flag_that_did_not_help, Verdict.REFUTED)
                 ),
                 remember=_a_filing_keeping(filed),
-                publisher=create_autospec(Publisher, instance=True))
+                publisher=create_autospec(Publisher, instance=True),
+                last_try=_a_later_try_is_coming)
         ) \
         .then(
             all_of(
@@ -94,7 +98,8 @@ def test_an_incident_with_nothing_judged_files_nothing() -> None:
                     _an_action("new-checkout-flow", Verdict.STOPPED)
                 ),
                 remember=_a_filing_keeping(filed),
-                publisher=create_autospec(Publisher, instance=True))
+                publisher=create_autospec(Publisher, instance=True),
+                last_try=_a_later_try_is_coming)
         ) \
         .then(_nothing_was_filed(filed))
 
@@ -115,7 +120,8 @@ def test_an_incident_with_no_actions_at_all_files_nothing() -> None:
                 an_incident_that_did_nothing,
                 actions_taken=_actions(),
                 remember=_a_filing_keeping(filed),
-                publisher=create_autospec(Publisher, instance=True))
+                publisher=create_autospec(Publisher, instance=True),
+                last_try=_a_later_try_is_coming)
         ) \
         .then(_nothing_was_filed(filed))
 
@@ -136,7 +142,8 @@ def test_a_filing_that_fails_does_not_stop_the_walk() -> None:
                     _an_action("new-checkout-flow", Verdict.REFUTED)
                 ),
                 remember=_a_filing_that_fails(),
-                publisher=create_autospec(Publisher, instance=True))
+                publisher=create_autospec(Publisher, instance=True),
+                last_try=_a_later_try_is_coming)
         ) \
         .then(_it_returned_without_raising())
 
@@ -147,7 +154,7 @@ def test_a_filing_that_fails_is_said_on_the_timeline() -> None:
     # worth filing, and the two call for different things from whoever reads
     # it: one is Argus working correctly, the other is Argus failing to file
     # what it tried.
-    why_it_could_not_be_written = "connection refused"
+    why_it_could_not_be_written = "value too long for the column"
     published: Kept[IncidentEvent] = Kept()
 
     Scenario() \
@@ -161,12 +168,72 @@ def test_a_filing_that_fails_is_said_on_the_timeline() -> None:
                     _an_action("new-checkout-flow", Verdict.REFUTED)
                 ),
                 remember=_a_filing_that_fails(why_it_could_not_be_written),
-                publisher=published.take)
+                publisher=published.take,
+                last_try=_a_later_try_is_coming)
         ) \
         .then(
             all_of(
                 _an_event_of_kind_was_published(published, "remembering-failed"),
                 _an_event_mentioning(published, why_it_could_not_be_written)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_database_out_of_reach_is_raised_and_not_said_while_a_later_try_is_coming() -> None:
+    # The database may answer in a minute, and the run is tried again from this
+    # step. Said as a filing that failed, the walk would go on, the step would
+    # never run again, and nothing would ever remember the incident.
+    published: Kept[IncidentEvent] = Kept()
+
+    Scenario() \
+        .given(
+            an_incident_that_is_over := _an_incident_in(IncidentStatus.ESCALATED)
+        ) \
+        .when(
+            attempting(lambda: remembering_node(
+                an_incident_that_is_over,
+                actions_taken=_actions(
+                    _an_action("new-checkout-flow", Verdict.REFUTED)
+                ),
+                remember=_a_filing_out_of_reach(),
+                publisher=published.take,
+                last_try=_a_later_try_is_coming))
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(StoreUnavailable),
+                _nothing_was_published(published)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_database_out_of_reach_on_the_last_try_is_said_as_a_filing_that_failed() -> None:
+    # No later try is coming. Raised here, it would cost the incident its
+    # write-up as well as its memory.
+    what_the_database_said = "the server closed the connection"
+    published: Kept[IncidentEvent] = Kept()
+
+    Scenario() \
+        .given(
+            an_incident_that_is_over := _an_incident_in(IncidentStatus.ESCALATED)
+        ) \
+        .when(
+            lambda: remembering_node(
+                an_incident_that_is_over,
+                actions_taken=_actions(
+                    _an_action("new-checkout-flow", Verdict.REFUTED)
+                ),
+                remember=_a_filing_out_of_reach(what_the_database_said),
+                publisher=published.take,
+                last_try=_no_later_try_is_coming)
+        ) \
+        .then(
+            all_of(
+                _it_returned_without_raising(),
+                _an_event_of_kind_was_published(published, "remembering-failed"),
+                _an_event_mentioning(published, what_the_database_said)
             )
         )
 
@@ -190,7 +257,8 @@ def test_a_lost_run_is_raised_and_not_said_as_a_filing_that_failed() -> None:
                     _an_action("new-checkout-flow", Verdict.REFUTED)
                 ),
                 remember=_a_filing_told_the_run_was_lost(),
-                publisher=published.take), even=RunLost)
+                publisher=published.take,
+                last_try=_no_later_try_is_coming), even=RunLost)
         ) \
         .then(
             all_of(
@@ -219,7 +287,8 @@ def test_what_was_filed_is_said_on_the_timeline() -> None:
                     _an_action(the_flag_that_did_not_help, Verdict.REFUTED)
                 ),
                 remember=_a_filing_keeping(Kept()),
-                publisher=published.take)
+                publisher=published.take,
+                last_try=_a_later_try_is_coming)
         ) \
         .then(
             all_of(
@@ -244,7 +313,8 @@ def test_an_incident_that_filed_nothing_says_nothing() -> None:
                 an_incident_that_did_nothing,
                 actions_taken=_actions(),
                 remember=_a_filing_keeping(Kept()),
-                publisher=published.take)
+                publisher=published.take,
+                last_try=_a_later_try_is_coming)
         ) \
         .then(_nothing_was_published(published))
 
@@ -268,7 +338,8 @@ def test_what_was_filed_is_logged(caplog: pytest.LogCaptureFixture) -> None:
                 an_incident_that_is_over,
                 actions_taken=_actions(*the_actions_judged),
                 remember=_a_filing_keeping(Kept()),
-                publisher=create_autospec(Publisher, instance=True))
+                publisher=create_autospec(Publisher, instance=True),
+                last_try=_a_later_try_is_coming)
         ) \
         .then(
             one_record_was_logged(caplog, "orchestrator.walk.remembering", logging.INFO,
@@ -294,13 +365,24 @@ def test_a_filing_that_fails_is_logged_as_a_warning(
                     _an_action("new-checkout-flow", Verdict.REFUTED)
                 ),
                 remember=_a_filing_that_fails(),
-                publisher=create_autospec(Publisher, instance=True))
+                publisher=create_autospec(Publisher, instance=True),
+                last_try=_a_later_try_is_coming)
         ) \
         .then(
             one_record_was_logged(caplog, "orchestrator.walk.remembering", logging.WARNING,
                                   "incident could not be remembered",
-                                  failure=ConnectionError)
+                                  failure=StoreError)
         )
+
+
+def _a_later_try_is_coming() -> bool:
+    """The answer to whether this is the run's last try, on any but the last."""
+    return False
+
+
+def _no_later_try_is_coming() -> bool:
+    """The same answer, on the last."""
+    return True
 
 
 def _an_incident_in(status: IncidentStatus,
@@ -338,8 +420,17 @@ def _a_filing_keeping(filed: Kept[RememberedIncident]) -> RememberIncident:
 
 
 def _a_filing_that_fails(refusal: str = "dont care") -> RememberIncident:
+    """A database that answers and will not take the row, now or later."""
     def remember(dont_care_record: RememberedIncident) -> None:
-        raise ConnectionError(refusal)
+        raise StoreError(refusal, sqlstate=None)
+
+    return remember
+
+
+def _a_filing_out_of_reach(said: str = "dont care") -> RememberIncident:
+    """A database that could not answer for now."""
+    def remember(dont_care_record: RememberedIncident) -> None:
+        raise StoreUnavailable(said, sqlstate=None)
 
     return remember
 

@@ -38,6 +38,7 @@ from fix_contract import (
     ProposedFix,
 )
 from incident_events import IncidentEvent, Publisher, StepRunAgain
+from incident_memory import RememberedIncident
 from incident_record import EndedByAPerson, WaitForPeople, the_current_step
 from investigation_agent import Findings
 from investigation_contract import EstablishedOnset, Evidence, FailureMode, Hypothesis, Reading
@@ -56,6 +57,7 @@ from mitigation import (
 )
 from mitigation.autonomy import Admitted, admit
 from mitigation_contract import (
+    REVERT_FEATURE_FLAG,
     ActionProgress,
     AlreadyClaimed,
     Attempt,
@@ -67,6 +69,7 @@ from mitigation_contract import (
     Planned,
     RevertFeatureFlag,
     RollBackDeployment,
+    TakenAction,
     UndoDescriptor,
     WhatArgusDid,
 )
@@ -93,6 +96,7 @@ from orchestrator.walk.graph import (
     recursion_limit,
 )
 from orchestrator.walk.state import IncidentState, Recommended, WhatWasLearnt
+from postgres import StoreUnavailable
 from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument
 
 from orchestrator_test.framework.builders import (
@@ -170,8 +174,7 @@ def collaborators(transition_incident: MagicMock) -> Collaborators:
                 ProposedFix(pull_request=None, explanation=None)),
             what_argus_did=lambda dont_care_incident_id, /: [],
             claimed_fix=lambda dont_care_incident_id, /: None,
-            claim_fix=lambda dont_care_incident_id, fix, /, **dont_care_keywords: fix,
-            last_try=lambda: False
+            claim_fix=lambda dont_care_incident_id, fix, /, **dont_care_keywords: fix
         ),
         closing=ClosingPorts(
             actions_taken=lambda dont_care_incident: [],
@@ -187,6 +190,7 @@ def collaborators(transition_incident: MagicMock) -> Collaborators:
                 lambda dont_care_incident_id, dont_care_step, dont_care_saying, /: False),
             ended_by_a_person=nobody_ended_the_incident(),
             still_held=lambda: True,
+            last_try=lambda: False,
             wait_for_people=lambda dont_care_incident_id, /: False,
             publisher=create_autospec(Publisher, instance=True),
             recorder=create_autospec(Recorder, instance=True),
@@ -733,6 +737,67 @@ def test_an_incident_whose_fix_a_newer_argus_claimed_is_still_written_up_on_its_
 
 
 @pytest.mark.component
+def test_a_walk_the_database_stopped_at_its_filing_files_it_when_it_is_walked_again(
+    collaborators: Collaborators
+) -> None:
+    # The step stops the walk rather than answering for it, so the run tried
+    # again begins at the filing - with everything before it already done, and
+    # the write-up still to come.
+    filed: Kept[RememberedIncident] = Kept()
+
+    Scenario() \
+        .given(
+            a_walk_whose_filing_is_out_of_reach_once := _with(
+                collaborators,
+                actions_taken=lambda dont_care_incident: [_a_judged_action()],
+                remember_incident=_a_filing_out_of_reach_once(filed)
+            )
+        ) \
+        .when(lambda: _the_walk_resumed_after_it_stopped(
+            _an_incident_just_alerted(), a_walk_whose_filing_is_out_of_reach_once,
+            stopped_by=StoreUnavailable)) \
+        .then(all_of(
+            _the_resumed_walk_went(REMEMBERING_NODE, POSTMORTEM_NODE, SYNOPSIS_NODE),
+            _one_record_was_filed(filed)
+        ))
+
+
+@pytest.mark.component
+def test_an_incident_whose_filing_is_out_of_reach_on_its_last_try_is_still_written_up(
+    collaborators: Collaborators
+) -> None:
+    # Whether it is the last try reaches the filing through the graph, as it
+    # reaches Code-Fix's step: one that never heard would fail the run there,
+    # and an incident already over would get neither document.
+    recorded: list[str] = []
+
+    Scenario() \
+        .given(
+            a_walk_on_its_last_try := _with(
+                collaborators,
+                actions_taken=lambda dont_care_incident: [_a_judged_action()],
+                remember_incident=_a_filing_out_of_reach(),
+                record_postmortem=lambda incident_id, dont_care_document: recorded.append(
+                    incident_id),
+                last_try=lambda: True
+            )
+        ) \
+        .when(lambda: _the_walk_of(_an_incident_just_alerted(), a_walk_on_its_last_try)) \
+        .then(all_of(
+            _the_walk_went(INVESTIGATOR_NODE,
+                           MITIGATION_PROPOSAL_NODE,
+                           TIER_GATE_NODE,
+                           MITIGATION_NODE,
+                           CODEFIX_NODE,
+                           REMEMBERING_NODE,
+                           POSTMORTEM_NODE,
+                           SYNOPSIS_NODE),
+            _the_incident_ended(IncidentStatus.MITIGATED),
+            _a_postmortem_was_recorded(recorded)
+        ))
+
+
+@pytest.mark.component
 def test_every_candidate_and_every_line_a_walk_writes_belongs_to_a_step(
     collaborators: Collaborators
 ) -> None:
@@ -1195,6 +1260,46 @@ def _a_postmortem_failing_once(written: list[bool]) -> ports.WritePostmortem:
     return write
 
 
+def _a_judged_action() -> TakenAction:
+    """An action that reached a verdict on the subject it names, which is what
+    an incident has to have for anything of it to be filed."""
+    return TakenAction(
+        id=DONT_CARE_ACTION_ID,
+        incident_id=DONT_CARE_INCIDENT_ID,
+        hypothesis_id=DONT_CARE_ACTION_ID,
+        type=REVERT_FEATURE_FLAG,
+        subject=SOME_FLAG,
+        has_a_way_back=True,
+        undo_descriptor=None,
+        outcome=Verdict.CONFIRMED,
+        taken_at=datetime(2026, 8, 30, 10, 14, tzinfo=UTC)
+    )
+
+
+def _a_filing_out_of_reach() -> ports.RememberIncident:
+    """A filing whose database cannot answer for now."""
+    def remember(dont_care_record: RememberedIncident) -> None:
+        raise StoreUnavailable("the server closed the connection", sqlstate=None)
+
+    return remember
+
+
+def _a_filing_out_of_reach_once(filed: Kept[RememberedIncident]) -> ports.RememberIncident:
+    """A filing whose database cannot answer the first time it is asked, and
+    takes the record every time after."""
+    asked: list[RememberedIncident] = []
+
+    def remember(record: RememberedIncident) -> None:
+        asked.append(record)
+
+        if len(asked) == 1:
+            raise StoreUnavailable("the server closed the connection", sqlstate=None)
+
+        filed.take(record)
+
+    return remember
+
+
 def _the_walk_resumed_after_it_stopped(incident: IncidentState,
                                        collaborators: Collaborators,
                                        stopped_by: type[BaseException] = RuntimeError
@@ -1203,8 +1308,8 @@ def _the_walk_resumed_after_it_stopped(incident: IncidentState,
     `stopped_by`, then walked again on its own thread from the checkpoint it
     left - as the worker resumes it - and the steps the resumed walk took.
 
-    `stopped_by` is what the step raised: Code-Fix answers every failure but a
-    lost run as a fix it could not propose, so a lost run is what stops it."""
+    `stopped_by` is what the step raised. Code-Fix and the filing answer most
+    failures themselves, so a case of either names one they let through."""
     graph = build_graph(MemorySaver(), collaborators)
     config: Any = {"configurable": {"thread_id": incident.incident_id},
                    "recursion_limit": A_GENEROUS_BUDGET}
@@ -1215,6 +1320,27 @@ def _the_walk_resumed_after_it_stopped(incident: IncidentState,
     return [name
             for step in graph.stream(None, config=config, stream_mode="updates")
             for name in step]
+
+
+def _the_resumed_walk_went(*expected: str) -> Assertion[list[str]]:
+    def assertion(resumed: list[str]) -> bool:
+        if resumed != list(expected):
+            raise AssertionError(
+                f"Expected the resumed walk to go {list(expected)}, it went {resumed}.")
+
+        return True
+
+    return assertion
+
+
+def _one_record_was_filed(filed: Kept[RememberedIncident]) -> Assertion[object]:
+    def assertion(dont_care_resumed: object) -> bool:
+        if len(filed.taken) != 1:
+            raise AssertionError(f"Expected one record filed, got {filed.taken}.")
+
+        return True
+
+    return assertion
 
 
 def _the_step_was_asked_again_at_its_own_number(asked_at: list[tuple[str, int]],

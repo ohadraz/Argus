@@ -326,12 +326,13 @@ def test_the_agents_leave_their_receipts_where_the_walk_does() -> None:
 
 @pytest.mark.unit
 @pytest.mark.parametrize("last_try", [True, False], ids=["last-try", "tries-left"])
-def test_both_writers_are_told_of_the_last_try_by_the_claim_the_process_holds(
+def test_the_walk_and_both_writers_are_told_of_the_last_try_by_the_claim_the_process_holds(
     *, last_try: bool
 ) -> None:
-    # On a run's last try a model out of reach ends the write-up, and on any
-    # other the run. A writer that asked anywhere else would lose the write-up
-    # nobody is coming to write again, or give up one a later try would write.
+    # On a run's last try a model or a database out of reach ends the step that
+    # met it, and on any other the run. One that asked anywhere else would lose
+    # the write-up nobody is coming to write again, or give up a fix, a memory
+    # or a write-up a later try would make.
     holding = Holding()
 
     Scenario() \
@@ -346,11 +347,12 @@ def test_both_writers_are_told_of_the_last_try_by_the_claim_the_process_holds(
                                      models=_models_that_must_not_be_asked())
         ) \
         .when(
-            lambda: _what_each_writer_is_told_while_holding(collaborators, holding,
-                                                            last_try=last_try)
+            lambda: _what_each_is_told_while_holding(collaborators, holding,
+                                                     last_try=last_try)
         ) \
         .then(
-            the_answer_was({"the postmortem's writer": last_try,
+            the_answer_was({"the walk's own steps": last_try,
+                            "the postmortem's writer": last_try,
                             "the synopsis's writer": last_try})
         )
 
@@ -782,15 +784,17 @@ def _the_action_held_while(collaborators: Collaborators,
         return holding.current_action()
 
 
-def _what_each_writer_is_told_while_holding(collaborators: Collaborators,
-                                            holding: Holding,
-                                            *, last_try: bool) -> dict[str, bool]:
-    """Whether each writer takes the run the process holds for its last try."""
+def _what_each_is_told_while_holding(collaborators: Collaborators,
+                                     holding: Holding,
+                                     *, last_try: bool) -> dict[str, bool]:
+    """Whether the walk's steps and each writer take the run the process holds
+    for its last try."""
     postmortem = _the_postmortem_writer_asked_by(collaborators.closing.write_postmortem)
     synopsis = _the_synopsis_writer_asked_by(collaborators.closing.write_synopsis)
 
     with holding.of(SOME_FENCE, last_try=last_try):
-        return {"the postmortem's writer": postmortem.last_try(),
+        return {"the walk's own steps": collaborators.walk.last_try(),
+                "the postmortem's writer": postmortem.last_try(),
                 "the synopsis's writer": synopsis.last_try()}
 
 
