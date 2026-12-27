@@ -267,6 +267,31 @@ def test_a_window_longer_than_one_read_shows_its_last_lines_and_says_how_many_we
 
 
 @pytest.mark.unit
+def test_a_read_whose_last_line_is_whole_never_says_it_was_cut() -> None:
+    # Told its last line was cut, a model reads the end of a whole error as
+    # missing, and spends a read looking for it.
+    some_lines = _some_log_lines(SOME_LINES_IN_THE_WINDOW)
+
+    Scenario() \
+        .given(
+            a_ceiling_holding_the_last_few := _characters_in(some_lines[-SOME_LINES_THAT_FIT:]),
+            some_fetch_logs := _a_log_reader_returning(some_lines)
+        ) \
+        .when(
+            lambda: read_logs(
+                a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME),
+                AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                DONT_CARE_NARRATOR,
+                some_investigation_settings(
+                    log_ceiling_characters=a_ceiling_holding_the_last_few
+                ),
+                some_evidence_windows()
+            )
+        ) \
+        .then(_the_model_was_not_told("only its first"))
+
+
+@pytest.mark.unit
 def test_what_was_left_out_is_counted_in_lines_and_not_in_entries() -> None:
     # An error with its traceback is one entry and several lines, and the
     # sentence says lines.

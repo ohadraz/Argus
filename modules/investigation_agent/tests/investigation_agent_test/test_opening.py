@@ -397,6 +397,23 @@ def test_a_model_with_no_minute_of_metrics_is_told_why_and_never_of_a_flat_windo
 
 
 @pytest.mark.unit
+def test_a_window_with_no_minute_says_there_are_no_metrics() -> None:
+    # Under the heading the rows would be under, where a model looks for them:
+    # with nothing there it cannot tell an empty read from a section left out.
+    no_minutes: list[MetricBucket] = []
+
+    Scenario() \
+        .given(no_minutes) \
+        .when(
+            lambda: the_opening_message(
+                an_alert(stated_onset=None), to_iso_minute(AN_ALERT_TIME), no_minutes,
+                how_the_minute_is_known=HowTheMinuteIsKnown.NOTHING_DATES_IT, **_told_with()
+            )
+        ) \
+        .then(_the_message_mentions("## Per-minute metrics\nNone."))
+
+
+@pytest.mark.unit
 def test_a_stated_onset_over_no_minute_of_metrics_is_never_told_of_a_flat_window() -> None:
     # The stated onset's own paragraph is about a window that was read and is
     # flat. With no window at all, the minute is still the alert's testimony,
@@ -1187,6 +1204,21 @@ def test_a_very_long_lead_is_shown_cut_and_said_to_be_before_what_was_made_of_it
             ),
             _the_message_avoids(some_pasted_log)
         ))
+
+
+@pytest.mark.unit
+def test_the_model_is_told_how_severe_the_alert_is() -> None:
+    some_severity = "critical"
+    a_window = a_window_that_starts_calm()
+    an_alert_of_that_severity = an_alert().model_copy(update={"severity": some_severity})
+
+    Scenario() \
+        .given(an_alert_of_that_severity) \
+        .when(lambda: the_opening_message(
+            an_alert_of_that_severity, the_onset_of(a_window), a_window,
+            how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED, **_told_with()
+        )) \
+        .then(_the_message_mentions(f"severity: {some_severity}"))
 
 
 @pytest.mark.unit

@@ -451,6 +451,30 @@ def test_a_contributing_factor_is_read_with_its_label_and_the_record_s_items_tha
 
 
 @pytest.mark.unit
+def test_a_contributing_factor_not_in_its_declared_shape_costs_only_itself() -> None:
+    # A factor with no words is no factor, and refusing the list for it would
+    # lose the ones the model did write.
+    Scenario() \
+        .given(
+            a_submission_with_one_readable_factor := {
+                CONTRIBUTING_FACTORS_FIELD: [
+                    {LABEL_FIELD: "CF-1", FACTOR_FIELD: "the canary started at 40%"},
+                    {LABEL_FIELD: "CF-2"},
+                    "not a factor"
+                ]
+            }
+        ) \
+        .when(
+            lambda: SubmittedPostmortem.model_validate(
+                a_submission_with_one_readable_factor).contributing_factors
+        ) \
+        .then(
+            the_answer_was([SubmittedFactor(label="CF-1", factor="the canary started at 40%",
+                                            addressed_by=[])])
+        )
+
+
+@pytest.mark.unit
 def test_a_proposed_item_of_a_kind_nobody_declared_costs_only_itself() -> None:
     # The four kinds are Google's, and a fifth is a proposal nobody can file.
     Scenario() \

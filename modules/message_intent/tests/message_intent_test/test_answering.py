@@ -424,14 +424,15 @@ def test_a_silent_record_is_said_in_argus_own_words(the_models_words: str) -> No
     lambda: _a_submission({ANSWER_FIELD: SOME_ANSWER}),
     lambda: _a_submission({ANSWER_FIELD: SOME_ANSWER, RESTS_ON_FIELD: []}),
     lambda: _a_submission({ANSWER_FIELD: SOME_ANSWER, RESTS_ON_FIELD: FIRST_LABEL}),
+    lambda: _a_submission({ANSWER_FIELD: SOME_ANSWER, RESTS_ON_FIELD: [1]}),
     lambda: _a_submission({ANSWER_FIELD: SOME_ANSWER, RESTS_ON_FIELD: [A_LABEL_NOT_HELD]}),
     lambda: _a_submission({ANSWER_FIELD: SOME_ANSWER,
                            RESTS_ON_FIELD: [FIRST_LABEL, A_LABEL_NOT_HELD]}),
     lambda: _a_submission({ANSWER_FIELD: SOME_ANSWER, RESTS_ON_FIELD: [to_iso(FIRST_MOMENT)]}),
     lambda: _a_submission({SILENT_FIELD: False, ANSWER_FIELD: SOME_ANSWER})
 ], ids=["prose", "blank-answer", "nothing-submitted", "no-labels", "empty-labels",
-        "labels-not-a-list", "a-label-not-held", "one-of-them-not-held",
-        "a-moment-for-a-label", "not-silent-and-no-labels"])
+        "labels-not-a-list", "a-number-for-a-label", "a-label-not-held",
+        "one-of-them-not-held", "a-moment-for-a-label", "not-silent-and-no-labels"])
 def test_an_answer_that_cannot_be_used_is_read_as_no_answer(
         unusable: Callable[[], Turn]) -> None:
     # Read as none, which is what the asking asks again about.
