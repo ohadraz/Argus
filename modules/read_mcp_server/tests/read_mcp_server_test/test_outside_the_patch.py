@@ -526,13 +526,16 @@ def test_a_method_of_a_changed_functions_name_is_not_that_function() -> None:
 
 
 @pytest.mark.unit
-def test_a_changed_function_called_through_its_module_is_called() -> None:
+@pytest.mark.parametrize("some_import", [
+    "from shop import summary", "import summary", "import shop.summary as summary"
+], ids=["from-its-package", "by-its-own-name", "by-its-dotted-name"])
+def test_a_changed_function_called_through_its_module_is_called(some_import: str) -> None:
     some_guarded_summary = (
         "def average(account, count):\n"
         "    return account.month // count if count else 0\n"
     )
     some_page_calling_through_the_module = (
-        "from shop import summary\n"
+        f"{some_import}\n"
         "\n"
         "\n"
         "def render(account):\n"

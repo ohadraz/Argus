@@ -89,6 +89,23 @@ THE_PORT_MOVED_BACK = (
     "+  port: 6379\n"
 )
 
+# The same change to a file that ends with no newline, each way round: git says so
+# under the line it is about, on both sides.
+THE_PORT_THAT_MOVED_AT_THE_FILE_S_END = (
+    "@@ -1 +1 @@\n"
+    "-port: 6379\n"
+    "\\ No newline at end of file\n"
+    "+port: 6380\n"
+    "\\ No newline at end of file"
+)
+THE_PORT_MOVED_BACK_AT_THE_FILE_S_END = (
+    "@@ -1 +1 @@\n"
+    "-port: 6380\n"
+    "\\ No newline at end of file\n"
+    "+port: 6379\n"
+    "\\ No newline at end of file"
+)
+
 
 @pytest.mark.unit
 def test_a_changed_file_comes_back_with_its_path_and_what_changed_in_it() -> None:
@@ -413,6 +430,34 @@ def test_a_deploy_from_another_line_says_what_it_brought_and_what_it_took_away()
                                                  status="modified",
                                                  patch=THE_PORT_MOVED_BACK)])
         ))
+
+
+@pytest.mark.unit
+def test_a_no_newline_note_on_the_side_taken_away_stays_under_its_own_line() -> None:
+    # Turned round, the two lines change places. A note left where it was reads
+    # as said of the other line, or of no line at all, and the patch is not one
+    # git would write.
+    compared = two_comparisons(
+        {"status": "behind", "merge_base_commit": {"sha": DONT_CARE_HEAD}, "files": []},
+        {"status": "ahead", "merge_base_commit": {"sha": DONT_CARE_HEAD},
+         "files": [{"filename": THE_CONFIGURATION_FILE, "status": "modified",
+                    "patch": THE_PORT_THAT_MOVED_AT_THE_FILE_S_END}]})
+
+    Scenario() \
+        .when(
+            lambda: the_difference_between(
+                DONT_CARE_BASE,
+                DONT_CARE_HEAD,
+                some_settings(),
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
+            )
+        ) \
+        .then(
+            _what_was_taken_away_is([ChangedFile(path=THE_CONFIGURATION_FILE,
+                                                 status="modified",
+                                                 patch=THE_PORT_MOVED_BACK_AT_THE_FILE_S_END)])
+        )
 
 
 @pytest.mark.unit

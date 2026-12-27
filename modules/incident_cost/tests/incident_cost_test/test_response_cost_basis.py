@@ -181,7 +181,7 @@ def test_an_unpriced_title_is_named_where_no_cost_could_be_published() -> None:
         ) \
         .then(
             _names_a_line_mentioning(UNPRICED_TITLE_ASSUMPTION_LABEL,
-                                     SOME_TITLE_NO_BAND_COVERS)
+                                     f"no pay band covers [{SOME_TITLE_NO_BAND_COVERS}]")
         )
 
 
@@ -222,8 +222,8 @@ def test_a_band_no_rate_converted_names_its_title_its_currency_and_why(
 
 @pytest.mark.unit
 def test_a_responder_with_no_title_is_said_to_have_none() -> None:
-    # "no pay band covers [(no title recorded)]" blames a band for a title
-    # nobody recorded; what stopped the figure is the missing title.
+    # "no pay band covers [None]" blames a band for a title nobody recorded;
+    # what stopped the figure is the missing title, and that is all that is said.
     Scenario() \
         .given(
             a_response_nobody_could_price := [Share(title=None, minutes=DONT_CARE_MINUTES)]
@@ -233,11 +233,12 @@ def test_a_responder_with_no_title_is_said_to_have_none() -> None:
                                         bands_reported_as({SOME_TITLE: SOME_BAND}),
                                         DONT_CARE_WORKING_YEAR)
         ) \
-        .then(
+        .then(all_of(
             _names_a_line_mentioning(UNPRICED_TITLE_ASSUMPTION_LABEL,
                                      "no title was recorded for a responder, so no pay "
-                                     "band could price them")
-        )
+                                     "band could price them"),
+            _says_nothing_about("no pay band covers")
+        ))
 
 
 @pytest.mark.unit

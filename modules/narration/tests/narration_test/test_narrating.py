@@ -169,6 +169,26 @@ def test_identical_looks_at_a_service_that_has_not_recovered_are_counted() -> No
 
 
 @pytest.mark.unit
+def test_identical_looks_are_counted_wherever_in_the_account_they_fall() -> None:
+    # A wait is never the first thing an account says, so what a look is held
+    # against is the line just written and not the one the account opens with.
+    some_incident = new_id()
+    one_onset = 1
+    how_many_times_it_looked = 3
+
+    an_account_whose_wait_comes_later: list[IncidentEvent] = [
+        OnsetDetected(incident_id=some_incident, onset=SOME_MINUTE),
+        *(RecoveryChecked(incident_id=some_incident, minute=SOME_MINUTE, recovered=False)
+          for _ in range(how_many_times_it_looked))
+    ]
+
+    Scenario() \
+        .given(an_account_whose_wait_comes_later) \
+        .when(lambda: build_narration(an_account_whose_wait_comes_later)) \
+        .then(_the_lines_each_stand_for([one_onset, how_many_times_it_looked]))
+
+
+@pytest.mark.unit
 def test_a_look_that_found_something_different_is_a_line_of_its_own() -> None:
     # The moment the whole wait was for. Folded into the count above it, the
     # page would report that Argus looked twice and never that the service came
