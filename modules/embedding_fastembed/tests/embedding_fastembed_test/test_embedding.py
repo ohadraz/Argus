@@ -41,6 +41,7 @@ from argus_testkit import (
     Scenario,
     all_of,
     an_error_was_raised,
+    as_handed,
     attempting,
     the_answer_was,
     the_error_mentioned,
@@ -48,8 +49,9 @@ from argus_testkit import (
 from embedding_fastembed import ModelNotFetched, a_fit_check, an_embedder, load
 from repository_index import IndexSettings
 
-# The model this deployment indexes with, which is the one worth asking about.
-THE_CONFIGURED_MODEL = IndexSettings().repository_index_embedding_model
+# The model a deployment that sets none indexes with, which is the one worth
+# asking about.
+THE_DEFAULT_MODEL = as_handed(IndexSettings)().repository_index_embedding_model
 
 SOME_TEXT = "def summary() -> None:\n    return None\n"
 
@@ -84,7 +86,7 @@ def test_code_is_nearer_a_description_of_what_it_does_than_unrelated_code() -> N
                 SOME_CODE_ABOUT_SOMETHING_ELSE
             ]
         ) \
-        .when(lambda: an_embedder(THE_CONFIGURED_MODEL)(some_texts)) \
+        .when(lambda: an_embedder(THE_DEFAULT_MODEL)(some_texts)) \
         .then(_the_second_is_nearer_the_first_than_the_third_is())
 
 
@@ -105,7 +107,7 @@ def test_a_model_nobody_has_is_refused_rather_than_quietly_replaced() -> None:
 @pytest.mark.integration
 def test_a_short_text_fits_the_window_the_model_reads() -> None:
     Scenario() \
-        .when(lambda: a_fit_check(THE_CONFIGURED_MODEL)([SOME_TEXT])) \
+        .when(lambda: a_fit_check(THE_DEFAULT_MODEL)([SOME_TEXT])) \
         .then(the_answer_was([True]))
 
 
@@ -114,7 +116,7 @@ def test_a_text_longer_than_the_window_the_model_reads_does_not_fit() -> None:
     # The case the check exists for: the model would embed its start and drop
     # the rest, and nothing else would ever say so.
     Scenario() \
-        .when(lambda: a_fit_check(THE_CONFIGURED_MODEL)([SOME_TEXT_LONGER_THAN_THE_WINDOW])) \
+        .when(lambda: a_fit_check(THE_DEFAULT_MODEL)([SOME_TEXT_LONGER_THAN_THE_WINDOW])) \
         .then(the_answer_was([False]))
 
 
@@ -123,7 +125,7 @@ def test_each_text_is_answered_in_the_order_it_was_given() -> None:
     # A batch out and a batch back, paired by position - as the embedder's are.
     Scenario() \
         .given(some_texts := [SOME_TEXT_LONGER_THAN_THE_WINDOW, SOME_TEXT]) \
-        .when(lambda: a_fit_check(THE_CONFIGURED_MODEL)(some_texts)) \
+        .when(lambda: a_fit_check(THE_DEFAULT_MODEL)(some_texts)) \
         .then(the_answer_was([False, True]))
 
 
@@ -144,13 +146,13 @@ def test_a_model_loaded_ahead_is_the_one_a_text_is_then_embedded_with() -> None:
     # What a process that embeds in a loop does before its loop: the files are
     # had and the model runs, so nothing is left for the first text to fail of.
     def load_then_embed() -> list[list[float]]:
-        load(THE_CONFIGURED_MODEL)
+        load(THE_DEFAULT_MODEL)
 
-        return an_embedder(THE_CONFIGURED_MODEL)([SOME_TEXT])
+        return an_embedder(THE_DEFAULT_MODEL)([SOME_TEXT])
 
     Scenario() \
         .when(load_then_embed) \
-        .then(the_answer_was(an_embedder(THE_CONFIGURED_MODEL)([SOME_TEXT])))
+        .then(the_answer_was(an_embedder(THE_DEFAULT_MODEL)([SOME_TEXT])))
 
 
 @pytest.mark.integration
@@ -182,10 +184,10 @@ def test_loading_a_model_nobody_has_is_refused_before_anything_is_downloaded() -
 def test_a_model_that_could_not_be_downloaded_is_said_as_that(failure: Exception) -> None:
     Scenario() \
         .given(fetch := Mock(spec=_fetching, side_effect=failure)) \
-        .when(attempting(lambda: load(THE_CONFIGURED_MODEL, fetch=fetch))) \
+        .when(attempting(lambda: load(THE_DEFAULT_MODEL, fetch=fetch))) \
         .then(all_of(
             an_error_was_raised(ModelNotFetched),
-            the_error_mentioned(THE_CONFIGURED_MODEL),
+            the_error_mentioned(THE_DEFAULT_MODEL),
             the_error_mentioned(str(failure))
         ))
 

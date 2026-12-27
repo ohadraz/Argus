@@ -21,18 +21,27 @@ import math
 from collections.abc import Callable
 
 import pytest
-from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting, calling
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    an_error_was_raised,
+    as_handed,
+    attempting,
+    calling,
+)
 from core.embedding import Embedder
 from embedder_double import EmbedderState, HeldVector, InMemoryEmbedder
 from embedding_fastembed import an_embedder
 from incident_memory import IncidentMemorySettings
 from repository_index import IndexSettings
 
-# Each distinct model a deployment configures: the repository index's and
-# long-term memory's. One row where the two name the same model, since a row
-# per setting would ask one model the same questions twice.
-THE_CONFIGURED_MODELS = sorted({IndexSettings().repository_index_embedding_model,
-                                IncidentMemorySettings().incident_memory_embedding_model})
+# Each distinct model a deployment that sets none runs with: the repository
+# index's and long-term memory's. One row where the two name the same model,
+# since a row per setting would ask one model the same questions twice.
+THE_DEFAULT_MODELS = sorted({
+    as_handed(IndexSettings)().repository_index_embedding_model,
+    as_handed(IncidentMemorySettings)().incident_memory_embedding_model
+})
 
 SOME_TEXT = "def summary() -> None:\n    return None\n"
 SOME_SHORT_TEXT = "a"
@@ -74,7 +83,7 @@ type _StandsUp = Callable[[EmbedderState], Embedder]
 EVERY_ADAPTER = pytest.mark.parametrize("stand_up", [
     pytest.param(_in_memory, id="in-memory"),
     *(pytest.param(_fastembed_running(model), id=f"fastembed-{model}")
-      for model in THE_CONFIGURED_MODELS)
+      for model in THE_DEFAULT_MODELS)
 ])
 
 

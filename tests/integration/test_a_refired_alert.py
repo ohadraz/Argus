@@ -50,7 +50,7 @@ from alert_source.grafana import (
     THE_ALERTING_PATH,
 )
 from apps.web import the_app_for
-from argus_testkit import Assertion, Scenario, all_of
+from argus_testkit import Assertion, Scenario, all_of, as_handed
 from chat_platform.slack import SlackDeliverySettings
 from core import utc_now
 from core.models import NOTIFICATION_KEY, IncidentStatus
@@ -73,12 +73,13 @@ from tests.framework.grafana import (
     VERSION,
 )
 
-# The web process's application, as its root builds it.
-app = the_app_for(RepositorySettings(),
+# The web process's application, as its root builds it, with no optional platform
+# configured: each case stands in the on-call one it asks about.
+app = the_app_for(as_handed(RepositorySettings)(target_repositories=()),
                   database=DatabaseSettings(),
-                  pushes=GitHubPushSettings(),
-                  oncall=PagerDutyDeliverySettings(),
-                  chat=SlackDeliverySettings())
+                  pushes=as_handed(GitHubPushSettings)(),
+                  oncall=as_handed(PagerDutyDeliverySettings)(),
+                  chat=as_handed(SlackDeliverySettings)())
 
 # The on-call platform's name, as its adapter gives it.
 THE_ON_CALL_PLATFORM = "PagerDuty"
