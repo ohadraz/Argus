@@ -22,15 +22,21 @@ at.
 
 What a replaced file no longer holds is read off the same two trees, the other
 way round. Code-Fix sends whole files, and a file sent with its code left out is
-valid Python that deletes what it leaves out, be it a whole function or a
-function's body: nothing in the patch shows it, and the file it replaces does.
+valid Python that deletes what it leaves out, be it a whole function, a function's
+body or a few lines behind a comment that says they are unchanged: nothing in the
+patch shows it, and the file it replaces does. The lines are found by what is
+missing where a comment or a bare `...` now stands, and never by what the comment
+says.
 """
 
 from __future__ import annotations
 
 import ast
+import io
 import re
+import tokenize
 from collections.abc import Iterator, Mapping, Sequence
+from difflib import SequenceMatcher
 from typing import Final, NamedTuple
 
 from fix_contract import CodeOutsideThePatch, CodeUse
@@ -61,6 +67,12 @@ _A_PACKAGE_S_FILE: Final = "__init__.py"
 _A_TEST_STARTS_WITH: Final = "test"
 # How a function still named, whose body is what was left out, is said.
 _ITS_BODY: Final = "{name} (its body)"
+# What stands for code nobody wrote out, where it is a line of its own.
+_AN_ELLIPSIS: Final = "..."
+# How a definition that lost some of its lines that way is said, and such lines where they
+# stood in none.
+_PART_OF_ITS_BODY: Final = "{name} (part of its body)"
+_OUTSIDE_ANY_DEFINITION: Final = "some of the code outside its functions and classes"
 
 Parents = dict[ast.AST, ast.AST]
 
@@ -110,19 +122,23 @@ def _what_is_gone(source: Mapping[str, str],
                   patch: Mapping[str, str],
                   suite_naming: SuiteNaming) -> dict[str, list[str]]:
     """What each file `patch` replaces no longer holds, by path: the names it no
-    longer defines, then the functions left with no body, each in the order the
-    file defined them - no entry for a file that lost nothing."""
+    longer defines, then the functions left with no body, then what lost some of its
+    lines behind a comment, each in the order the file held them - no entry for a
+    file that lost nothing."""
     gone: dict[str, list[str]] = {}
 
     for path, text in patch.items():
-        before, after = _parsed(path, source.get(path, "")), _parsed(path, text)
+        held = source.get(path, "")
+        before, after = _parsed(path, held), _parsed(path, text)
 
         if before is None or after is None:
             continue
 
         lost = (_the_tests_lost(before, after) if suite_naming.is_a_test_file(path)
                 else _the_names_lost(before, after, path))
-        lost += [_ITS_BODY.format(name=name) for name in _the_functions_emptied(before, after)]
+        emptied = _the_functions_emptied(before, after)
+        lost += [_ITS_BODY.format(name=name) for name in emptied]
+        lost += _what_lost_lines_to_a_stand_in(held, before, text, after, said=emptied)
         if lost:
             gone[path] = lost
 
@@ -163,6 +179,98 @@ def _the_functions_emptied(before: ast.Module, after: ast.Module) -> list[str]:
     return [name for name, something in did.items() if something and does.get(name) is False]
 
 
+def _what_lost_lines_to_a_stand_in(held: str,
+                                   before: ast.Module,
+                                   sent: str,
+                                   after: ast.Module,
+                                   *,
+                                   said: Sequence[str]) -> list[str]:
+    """Each function and class of `before` some of whose lines are gone from `sent`
+    where a comment or a bare `...` now stands, but for those `said` already to be left
+    with no body - and the file's own lines, said as the file's.
+
+    Line by line over the whole file: a changed stretch whose new side holds one of
+    the two, and less code than its old side. So a comment beside a fixed line, a
+    removal with no comment, and a line replaced by one with a comment over it are
+    none. A rewrite meant to be shorter, with a comment in it, is one, and costs the
+    model a turn to say so. A comment over a line that was kept, with a line below
+    that one gone, is none either: it is what an ordinary fix looks like.
+
+    One no longer defined is not named here: it is a name lost, or in a test file a
+    test renamed."""
+    old, new = _lines_of(held), _lines_of(sent)
+    spans = list(_definitions_in(before.body))
+    still_defined = {name for name, _ in _definitions_in(after.body)}
+    lost: dict[str, None] = {}
+
+    for tag, start, end, new_start, new_end in SequenceMatcher(
+        None, [line.text for line in old], [line.text for line in new], autojunk=False
+    ).get_opcodes():
+        was, now = old[start:end], new[new_start:new_end]
+
+        if (tag == "equal" or not any(line.stands_for_code for line in now)
+                or _lines_of_code(was) <= _lines_of_code(now)):
+            continue
+
+        for number, line in enumerate(was, start=start + 1):
+            if not line.is_code:
+                continue
+
+            name = _the_definition_at(number, spans)
+
+            if name is None:
+                lost[_OUTSIDE_ANY_DEFINITION] = None
+            elif name in still_defined and name not in said:
+                lost[_PART_OF_ITS_BODY.format(name=name)] = None
+
+    return list(lost)
+
+
+class _Line(NamedTuple):
+    """One line of a file, stripped, and whether it is one of the two that code left
+    out leaves in its place: a comment and nothing else, or a bare `...`."""
+
+    text: str
+    stands_for_code: bool
+
+    @property
+    def is_code(self) -> bool:
+        return bool(self.text) and not self.stands_for_code
+
+
+def _lines_of(source: str) -> list[_Line]:
+    """A file's lines. Which are comments, or a bare `...`, is the tokeniser's to say:
+    a line of a string can open with a `#` too, or be three dots."""
+    stand_for_code = {token.start[0]
+                      for token in tokenize.generate_tokens(io.StringIO(source).readline)
+                      if (token.type == tokenize.COMMENT
+                          and not token.line[:token.start[1]].strip())
+                      or (token.string == _AN_ELLIPSIS and token.line.strip() == _AN_ELLIPSIS)}
+
+    # Cut where the tokeniser cuts, so that a number means one line to both.
+    return [_Line(line.strip(), number in stand_for_code)
+            for number, line in enumerate(io.StringIO(source), start=1)]
+
+
+def _lines_of_code(lines: Sequence[_Line]) -> int:
+    return sum(line.is_code for line in lines)
+
+
+def _the_definition_at(number: int,
+                       definitions: Sequence[tuple[str, ast.stmt]]) -> str | None:
+    """The innermost of `definitions` that line `number` stands in, or `None` where
+    it stands in none."""
+    return next((name for name, definition in reversed(definitions)
+                 if _where_it_starts(definition) <= number <= (definition.end_lineno or 0)), None)
+
+
+def _where_it_starts(definition: ast.stmt) -> int:
+    """The first line of a definition, its decorators included."""
+    decorators = definition.decorator_list if isinstance(definition, _A_DEFINITION) else []
+
+    return min([definition.lineno, *(decorator.lineno for decorator in decorators)])
+
+
 def _which_functions_do_something(tree: ast.Module) -> dict[str, bool]:
     """Each function a module defines, a method as `Class.method`, and whether
     any definition of it has a body. Any, since one name may have several: each
@@ -179,13 +287,26 @@ def _functions_in(statements: Sequence[ast.stmt],
                   within: str = "") -> Iterator[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef]]:
     """Each function `statements` define, with its name, under an `if` or a `try`
     included. What a function defines inside itself is its body."""
+    for name, definition in _definitions_in(statements, within):
+        if isinstance(definition, _A_FUNCTION):
+            yield name, definition
+
+
+def _definitions_in(
+    statements: Sequence[ast.stmt],
+    within: str = ""
+) -> Iterator[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef]]:
+    """Each function and class `statements` define, with its name, a class before
+    what its body defines - under an `if` or a `try` included. What a function defines
+    inside itself is its body."""
     for statement in statements:
-        if isinstance(statement, _A_FUNCTION):
+        if isinstance(statement, _A_DEFINITION):
             yield f"{within}{statement.name}", statement
-        elif isinstance(statement, ast.ClassDef):
-            yield from _functions_in(statement.body, f"{within}{statement.name}.")
+
+            if isinstance(statement, ast.ClassDef):
+                yield from _definitions_in(statement.body, f"{within}{statement.name}.")
         else:
-            yield from _functions_in(_statements_inside(statement), within)
+            yield from _definitions_in(_statements_inside(statement), within)
 
 
 def _does_something(function: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:

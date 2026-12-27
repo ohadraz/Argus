@@ -124,8 +124,10 @@ class CodeOutsideThePatch(BaseModel):
     is not a test lost: its tests are here only where it has fewer, the ones no
     longer there. After them, in any file, each function that did something and
     is now a name over nothing, as `name (its body)` - an entry of its own, so
-    a function first left out whole and then sent hollow is two losses. A file
-    that lost nothing is not here, nor is one that is not Python.
+    a function first left out whole and then sent hollow is two losses. Last, each
+    function or class with fewer lines than it had where a comment or a bare `...` now
+    stands, as `name (part of its body)`, and the file's own lines lost that way said as the
+    file's. A file that lost nothing is not here, nor is one that is not Python.
     """
 
     uses: list[CodeUse]

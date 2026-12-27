@@ -51,6 +51,34 @@ THE_SHOP = {
     RECONCILIATION: RECONCILIATION_CHECKING_THE_MONTH
 }
 
+# A file whose every part can lose some of its lines and still be valid Python: its
+# imports, a table, a class's fields and a function's body.
+A_WHOLE_FILE = (
+    "import logging\n"
+    "from datetime import date\n"
+    "\n"
+    "RATES = {\n"
+    '    "book": 5,\n'
+    '    "food": 8,\n'
+    "}\n"
+    "\n"
+    "\n"
+    "class Sale:\n"
+    "    price: int\n"
+    "    day: date\n"
+    "    shop: str\n"
+    "\n"
+    "\n"
+    "def average(sales):\n"
+    "    total = 0\n"
+    "    for sale in sales:\n"
+    "        total += sale.price\n"
+    "    logging.info(total)\n"
+    "    return total // len(sales)\n"
+)
+# How what a file lost outside any function or class is said.
+SOME_OF_ITS_OWN_CODE = "some of the code outside its functions and classes"
+
 DONT_CARE_DEFINED = {"average": [SUMMARY], "reconcile": [RECONCILIATION]}
 
 # The shop's suite is pytest's, collected under the names pytest looks for.
@@ -1056,6 +1084,81 @@ def test_a_test_sent_as_its_name_alone_has_lost_its_body_whatever_the_count() ->
             ).gone
         ) \
         .then(the_answer_was({a_test_file: ["test_a_refund_is_recorded (its body)"]}))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("whole", "sent", "gone"), [
+    ("    total = 0\n    for sale in sales:\n        total += sale.price\n",
+     "    # ... as before ...\n", "average (part of its body)"),
+    ("    logging.info(total)\n    return total // len(sales)\n",
+     "    return total // max(len(sales), 1)\n    # the rest is unchanged\n",
+     "average (part of its body)"),
+    ("    logging.info(total)\n    return total // len(sales)\n",
+     "    # Nothing sold averages nothing.\n    return total // max(len(sales), 1)\n",
+     "average (part of its body)"),
+    ("    total = 0\n    for sale in sales:\n        total += sale.price\n",
+     "    ...\n", "average (part of its body)"),
+    ("    price: int\n    day: date\n", "    # the other fields\n", "Sale (part of its body)"),
+    ('    "book": 5,\n    "food": 8,\n', "    # the rates as they are\n", SOME_OF_ITS_OWN_CODE),
+    ("import logging\nfrom datetime import date\n", "# imports unchanged\n",
+     SOME_OF_ITS_OWN_CODE)
+], ids=["the-first-lines", "the-last-lines", "beside-the-line-that-is-fixed", "an-ellipsis",
+        "a-class-s-fields", "a-table-s-entries", "the-imports"])
+def test_lines_left_out_where_a_comment_or_an_ellipsis_now_stands_are_named_by_what_held_them(
+        whole: str, sent: str, gone: str) -> None:
+    # Every name is still there and every function still does something, so nothing
+    # but the lines says what went. Found by what is missing and never by what the
+    # comment says: one that says nothing of it deletes as much.
+    Scenario() \
+        .when(
+            lambda: code_outside_the_patch(
+                {LEDGER: A_WHOLE_FILE},
+                {LEDGER: A_WHOLE_FILE.replace(whole, sent)},
+                PYTEST_S_NAMING
+            ).gone
+        ) \
+        .then(the_answer_was({LEDGER: [gone]}))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("whole", "sent"), [
+    ("    return total // len(sales)\n",
+     "    # Nothing sold averages nothing.\n    return total // max(len(sales), 1)\n"),
+    ("    logging.info(total)\n", ""),
+    ("    total = 0\n", "    # In cents.\n    total = 0\n"),
+    ("    return total // len(sales)\n",
+     "    # Nothing sold averages nothing.\n    if not sales:\n        return 0\n"
+     "    return total // len(sales)\n"),
+    ("    logging.info(total)\n", '    logging.info("""\n# total\n...\n""")\n')
+], ids=["a-line-for-a-line-with-a-comment", "a-plain-removal", "a-comment-added",
+        "a-fix-with-a-comment", "a-string-s-own-lines"])
+def test_a_change_that_leaves_nothing_out_has_lost_nothing(whole: str, sent: str) -> None:
+    # Each sent back costs a turn, and an ordinary fix is commented.
+    Scenario() \
+        .when(
+            lambda: code_outside_the_patch(
+                {LEDGER: A_WHOLE_FILE},
+                {LEDGER: A_WHOLE_FILE.replace(whole, sent)},
+                PYTEST_S_NAMING
+            ).gone
+        ) \
+        .then(the_answer_was({}))
+
+
+@pytest.mark.unit
+def test_a_function_left_with_no_body_is_not_said_to_have_lost_part_of_it_too() -> None:
+    # One loss, said once and as the larger.
+    its_body = A_WHOLE_FILE[A_WHOLE_FILE.index("    total = 0\n"):]
+
+    Scenario() \
+        .when(
+            lambda: code_outside_the_patch(
+                {LEDGER: A_WHOLE_FILE},
+                {LEDGER: A_WHOLE_FILE.replace(its_body, "    # unchanged\n    ...\n")},
+                PYTEST_S_NAMING
+            ).gone
+        ) \
+        .then(the_answer_was({LEDGER: ["average (its body)"]}))
 
 
 @pytest.mark.unit
