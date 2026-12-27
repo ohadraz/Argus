@@ -32,7 +32,8 @@ SOME_DEFINED = {
     "average_spend_per_item_this_month": [SUMMARY],
     "reconcile_monthly_totals": [RECONCILIATION],
     "render_monthly_statement": [STATEMENT],
-    "record_purchase_deriving_the_month": [STATEMENT]
+    "record_purchase_deriving_the_month": [STATEMENT],
+    "read_month": [SUMMARY, STATEMENT]
 }
 
 
@@ -42,9 +43,11 @@ SOME_DEFINED = {
     "`spend_summary` and `spend_reconciliation` keep trusting the stored figure.",
     "`average_spend_per_item_this_month` and `reconcile_monthly_totals` read it as true.",
     "average_spend_per_item_this_month and reconcile_monthly_totals read it as true.",
-    f"{SUMMARY} divides it, and `reconcile_monthly_totals` reads it as true."
+    f"{SUMMARY} divides it, and `reconcile_monthly_totals` reads it as true.",
+    f"`read_month` and {RECONCILIATION} read it as true."
 ], ids=["two-paths", "two-modules-as-code", "two-functions-as-code",
-        "two-functions-by-their-shape", "a-path-and-a-function"])
+        "two-functions-by-their-shape", "a-path-and-a-function",
+        "a-path-and-a-function-two-files-define"])
 def test_a_sentence_naming_two_pieces_outside_the_patch_is_its_paragraph(sentence: str) -> None:
     some_explanation = (
         f"The fix changes {LEDGER}.\n\n"
@@ -104,11 +107,13 @@ def test_an_explanation_naming_at_most_one_piece_outside_the_patch_at_once_has_n
 
 @pytest.mark.unit
 def test_a_name_several_files_define_is_one_piece_however_often_it_is_said() -> None:
-    some_defined_twice = {"average": [SUMMARY, STATEMENT]}
+    # A name shaped like an identifier: a plain word is no piece whatever else is
+    # true of it, so this asked of one could not fail.
+    some_defined_twice = {"read_month": [SUMMARY, STATEMENT]}
 
     Scenario() \
         .when(
-            lambda: the_group_outside("`average` is called twice: `average` again.",
+            lambda: the_group_outside("`read_month` is called twice: `read_month` again.",
                                       SOME_PATCH, SOME_LISTING, some_defined_twice)
         ) \
         .then(
@@ -120,13 +125,14 @@ def test_a_name_several_files_define_is_one_piece_however_often_it_is_said() -> 
 def test_a_word_joined_to_another_by_a_hyphen_is_not_a_name() -> None:
     # A port called `http-metrics` was read as the function `metrics` the
     # service's endpoints define, and the drift case's one piece became two.
+    # Asked with a half shaped like an identifier, which nothing else drops.
     some_endpoints = "src/io_shop/endpoints.py"
 
     Scenario() \
         .when(
-            lambda: the_group_outside(f"{VALUES} names the port `http-metrics`.",
+            lambda: the_group_outside(f"{VALUES} names the port `http-metricsPort`.",
                                       SOME_PATCH, [*SOME_LISTING, some_endpoints],
-                                      {"metrics": [some_endpoints]})
+                                      {"metricsPort": [some_endpoints]})
         ) \
         .then(
             the_answer_was(None)
@@ -137,14 +143,15 @@ def test_a_word_joined_to_another_by_a_hyphen_is_not_a_name() -> None:
 def test_a_word_a_dot_leads_into_another_is_not_a_name() -> None:
     # The values file's key `metrics.portName` was read as the same function.
     # What a dotted name calls is its last part; what comes before it is a
-    # module or an object, and a module is a file the file check finds.
+    # module or an object, and a module is a file the file check finds. Asked
+    # with an object shaped like an identifier, which nothing else drops.
     some_endpoints = "src/io_shop/endpoints.py"
 
     Scenario() \
         .when(
-            lambda: the_group_outside(f"The test reads `metrics.portName` from {VALUES}.",
+            lambda: the_group_outside(f"The test reads `serviceMonitor.portName` from {VALUES}.",
                                       SOME_PATCH, [*SOME_LISTING, some_endpoints],
-                                      {"metrics": [some_endpoints]})
+                                      {"serviceMonitor": [some_endpoints]})
         ) \
         .then(
             the_answer_was(None)
@@ -163,6 +170,24 @@ def test_a_plain_word_in_backticks_is_not_a_name() -> None:
             lambda: the_group_outside(f"{VALUES} says otherwise (`metrics` != `http-metrics`).",
                                       SOME_PATCH, [*SOME_LISTING, some_endpoints],
                                       {"metrics": [some_endpoints]})
+        ) \
+        .then(
+            the_answer_was(None)
+        )
+
+
+@pytest.mark.unit
+def test_a_plain_word_in_backticks_is_not_a_module() -> None:
+    # `endpoints` is as likely a key of the values file as the service's own
+    # `endpoints.py`. Nothing in a plain word says which, so it is not a piece.
+    some_endpoints = "src/io_shop/endpoints.py"
+    nothing_defined: dict[str, list[str]] = {}
+
+    Scenario() \
+        .when(
+            lambda: the_group_outside(f"{VALUES} says otherwise (`endpoints`).",
+                                      SOME_PATCH, [*SOME_LISTING, some_endpoints],
+                                      nothing_defined)
         ) \
         .then(
             the_answer_was(None)

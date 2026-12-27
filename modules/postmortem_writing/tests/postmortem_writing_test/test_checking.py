@@ -2705,6 +2705,24 @@ def test_a_root_cause_saying_a_check_is_missing_is_named(missing_check: str) -> 
 
 
 @pytest.mark.unit
+def test_a_root_cause_saying_no_checkout_went_through_blames_no_missing_check() -> None:
+    # "No checkout" opens as "no check" does, and is the harm this shop's
+    # outages do: read as a check that is missing, the sentence saying it would
+    # be sent back.
+    Scenario() \
+        .given(
+            an_answer_saying_the_harm := _an_answer(
+                root_cause="No checkout went through while the flag was on.")
+        ) \
+        .when(
+            lambda: faults_in(an_answer_saying_the_harm, given=SOME_GIVEN)
+        ) \
+        .then(
+            _found_nothing_wrong()
+        )
+
+
+@pytest.mark.unit
 def test_a_missing_check_is_named_by_its_sentence_and_the_rest_is_kept() -> None:
     # Handed the whole root cause back, a model moved the missing check out by
     # deleting the sentence it was in - and with it that the two files name
@@ -2914,6 +2932,29 @@ def test_a_role_said_where_no_lines_outside_the_patch_were_shown_is_accepted() -
         ) \
         .when(
             lambda: faults_in(an_answer_lumping_them, given=SOME_GIVEN)
+        ) \
+        .then(
+            _found_nothing_wrong()
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("sentence", [
+    "The monthly statement and the spend summary read it as the month's figure until the books "
+    "are reconciled.",
+    "The reconciliation passes again once the summary and reconciled statement derive the month "
+    "themselves."
+], ids=["beside-a-role", "in-a-list-said-to-derive"])
+def test_a_word_a_line_s_name_only_opens_names_no_line(sentence: str) -> None:
+    # `reconcile` is the checking line's function, and "reconciled" is what
+    # happens to the books: read as that line's name, it puts the checking line
+    # among the readers the sentence says something of.
+    Scenario() \
+        .given(
+            an_answer := _an_answer(root_cause=sentence)
+        ) \
+        .when(
+            lambda: faults_in(an_answer, given=_given_lines_of_two_kinds())
         ) \
         .then(
             _found_nothing_wrong()

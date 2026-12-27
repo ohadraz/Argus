@@ -42,13 +42,18 @@ def test_a_series_that_keeps_its_metric_s_unit_is_in_it(query: str, unit: Unit) 
 @pytest.mark.unit
 @pytest.mark.parametrize("query", [
     'max(http_request_duration_seconds{quantile="0.95"}) * 1000',
+    "avg_over_time(http_request_duration_seconds[5m]) * 1000",
+    'quantile_over_time(0.95, http_request_duration_seconds{quantile="0.5"}[5m]) * 1000',
+    "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[5m]))) "
+    "* 1000",
     "rate(process_cpu_seconds_total[1m])",
     "deriv(process_resident_memory_bytes[5m])",
     "count(http_request_duration_seconds)",
     'sum(rate(http_requests_total{code=~"5.."}[1m])) / sum(rate(http_requests_total[1m]))',
     "max(some_count)"
-], ids=["rescaled", "a-rate", "a-derivative", "a-count", "a-ratio-of-two-rates",
-        "a-name-carrying-no-unit"])
+], ids=["rescaled", "over-time-rescaled", "a-quantile-over-time-rescaled",
+        "a-histogram-quantile-rescaled", "a-rate", "a-derivative", "a-count",
+        "a-ratio-of-two-rates", "a-name-carrying-no-unit"])
 def test_a_series_that_changed_its_metric_s_unit_or_names_none_has_none(query: str) -> None:
     # The name says seconds, and a series rescaled to milliseconds, a rate per
     # second or a count of series is not in seconds: unknown, not wrong.

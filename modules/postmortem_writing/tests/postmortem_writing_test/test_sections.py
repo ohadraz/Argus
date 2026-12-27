@@ -764,6 +764,30 @@ def test_a_setting_of_the_same_last_name_moving_elsewhere_carries_nothing() -> N
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("moved", [["-  timeout: 50", "+  timeout: 500"],
+                                   ["-  timeout: 15", "+  timeout: 150"]],
+                         ids=["its-values-open-these", "its-values-end-these"])
+def test_a_setting_moving_between_longer_values_carries_nothing(moved: list[str]) -> None:
+    # The suspect went from 5 to 50. Its key is this one, and each of its states
+    # is inside the one here on the same side of the move, and is not that one.
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                candidates=[a_candidate("dont care", subject="database.timeout",
+                                        from_state="5", to_state="50")],
+                changes=[_a_deploy_of(SOME_REVISION, at="2026-09-02T11:58:00Z")],
+                deployment_changes=[_what_the_deploy_of(SOME_REVISION, [
+                    "@@ -61,7 +61,7 @@ cache:", " database:", *moved])])
+        ) \
+        .when(
+            lambda: getattr(trigger_of(evidence), "carried_by", None)
+        ) \
+        .then(
+            the_answer_was(None)
+        )
+
+
+@pytest.mark.unit
 def test_a_setting_two_deploys_both_moved_carries_neither() -> None:
     # Which of two carried it is not something a diff can say, and a trigger
     # credited to either would be a guess said as a finding.
