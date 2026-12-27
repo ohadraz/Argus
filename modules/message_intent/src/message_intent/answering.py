@@ -42,6 +42,7 @@ from agent_runtime import (
     Transcript,
     Turn,
     ask_until_answered,
+    fenced,
     the_call,
 )
 from core import to_iso
@@ -166,20 +167,18 @@ def answer(question: str,
 def the_question_asked(question: str,
                        story: Sequence[NarrationLine],
                        platform: str) -> Transcript:
-    """The timeline first and the question last, each set apart, in one
-    message - what `answer` asks, and what an eval measuring it pools by."""
+    """The timeline first and the question last, each set apart so neither can
+    end its own quotation, in one message - what `answer` asks, and what an eval
+    measuring it pools by."""
     return [Ask(text="\n".join([
         f"A person asked a question in the {platform} thread of an incident Argus "
         "is responding to.",
         "",
-        f"<{TIMELINE_TAG}>",
-        *(said for label, line in _labelled(story)
-          for said in _the_line_and_its_aside(label, line)),
-        f"</{TIMELINE_TAG}>",
+        fenced("\n".join(said for label, line in _labelled(story)
+                         for said in _the_line_and_its_aside(label, line)),
+               tag=TIMELINE_TAG),
         "",
-        f"<{QUESTION_TAG}>",
-        question,
-        f"</{QUESTION_TAG}>",
+        fenced(question, tag=QUESTION_TAG),
         "",
         f"Call {ANSWER_TOOL_NAME} with your answer."
     ]))]

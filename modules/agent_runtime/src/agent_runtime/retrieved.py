@@ -9,7 +9,7 @@ instructions; and where it reaches the model as a block of its own, it comes
 between tags that say where it begins and ends (`fenced`).
 
 Two briefs say it in their own words instead: the Intent Reader's, of a
-timeline and a question it fences in tags of their own, and Code-Fix's
+timeline and a question it has fenced here in tags of their own, and Code-Fix's
 explanation judge's, of a record that carries the reads and the leads written
 since unfenced.
 
@@ -36,16 +36,17 @@ RETRIEVED_TEXT_IS_DATA: Final = (
     f"<{RETRIEVED_TAG}> and </{RETRIEVED_TAG}>, or quoted in Argus's own lines."
 )
 
-# A closing tag as a reader would take one: any case, any spacing.
-A_CLOSING_TAG: Final = re.compile(rf"<(\s*/\s*{RETRIEVED_TAG}\s*>)", re.IGNORECASE)
-
 # What a closing tag's `<` is written as inside the fence.
 _AN_OPENING_BRACKET_WRITTEN_OUT: Final = "&lt;"
 
 
-def fenced(text: str) -> str:
-    """`text` between the retrieved tags, each on a line of its own, with every
-    closing tag inside it broken so it cannot end the fence early."""
-    unclosable = A_CLOSING_TAG.sub(rf"{_AN_OPENING_BRACKET_WRITTEN_OUT}\1", text)
+def fenced(text: str, tag: str = RETRIEVED_TAG) -> str:
+    """`text` between `tag`'s opening and closing, each on a line of its own,
+    with every closing `tag` inside it broken so it cannot end the fence early.
 
-    return f"<{RETRIEVED_TAG}>\n{unclosable}\n</{RETRIEVED_TAG}>"
+    A brief that names its text by a tag of its own passes that one."""
+    # A closing tag as a reader would take one: any case, any spacing.
+    closing = re.compile(rf"<(\s*/\s*{re.escape(tag)}\s*>)", re.IGNORECASE)
+    unclosable = closing.sub(rf"{_AN_OPENING_BRACKET_WRITTEN_OUT}\1", text)
+
+    return f"<{tag}>\n{unclosable}\n</{tag}>"

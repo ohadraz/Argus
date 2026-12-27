@@ -77,6 +77,22 @@ def test_a_broken_closing_tag_keeps_every_other_character() -> None:
 
 
 @pytest.mark.unit
+def test_text_under_a_tag_of_its_own_cannot_close_that_fence() -> None:
+    # A module that says what its text is by the tag it stands between is owed
+    # the same fence. A closing tag of another name ends nothing here, and stays.
+    some_tag = "kuki"
+    the_tag_less_its_bracket = f"/{some_tag}>"
+    some_other_closing_tag = f"</{RETRIEVED_TAG}>"
+
+    Scenario() \
+        .when(lambda: fenced(f"{some_other_closing_tag}<{the_tag_less_its_bracket}",
+                             tag=some_tag)) \
+        .then(the_answer_was(
+            f"<{some_tag}>\n{some_other_closing_tag}&lt;{the_tag_less_its_bracket}"
+            f"\n</{some_tag}>"))
+
+
+@pytest.mark.unit
 def test_an_opening_tag_inside_is_left_as_written() -> None:
     # An opening tag closes nothing, so nothing about it is changed.
     some_text = f"a stray <{RETRIEVED_TAG}> in a log line"
