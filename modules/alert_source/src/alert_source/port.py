@@ -30,14 +30,26 @@ class OnlyResolved:
 
 
 class AlertSource(Protocol):
-    """A sender of alerts, for the one question the web application asks it."""
+    """A sender of alerts, as an application that hears one asks after it."""
+
+    @property
+    def verifies(self) -> bool:
+        """Whether a delivery is read only once it is proved to be the sender's.
+
+        Asked by an application anybody can reach, before it serves: it hears no
+        sender that answers `False`, since there whoever finds the address could
+        open an incident.
+        """
+        ...
 
     def parse_delivery(self, body: bytes, headers: Mapping[str, str], /) -> Alert | OnlyResolved:
         """What one delivery says: the alert that fired, or that only
         resolutions were sent.
 
         The bytes that arrived and the headers they came with, so a sender
-        that signs its deliveries is verified over what it sent. Raises
+        that signs its deliveries is verified over what it sent, before any of
+        it is read. Raises `AlertUnverified` where the sender is believed only
+        once it has signed and this delivery is not signed as it arrived, and
         `AlertUnreadable` for a delivery this sender's shape does not fit.
         """
         ...

@@ -1,4 +1,4 @@
-"""What was sent, written as Grafana sends it.
+"""What was sent, written and signed as Grafana sends it.
 
 The port's suite runs the Grafana adapter over these bytes, beside the double
 over its own writing of the same thing. One writer of Grafana's envelope serves
@@ -16,19 +16,50 @@ group key's hash and each firing are Grafana's own names, read off fields no
 `Reference` says how to fill), and stale keys without their count or a count
 without its keys (`a_grafana_payload` writes the count from the keys, so it
 says both or neither).
+
+How a delivery is signed (`http/hmac.go` in `grafana/alerting`): an HMAC-SHA256
+under the contact point's secret, in lower-case hex with nothing before it, over
+the body - or, for a contact point given a timestamp header, over the unix
+seconds sent in that header, a colon, and the body.
 """
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
+from datetime import datetime
 
 from alert_source import OnlyResolved
-from alert_source.grafana import RESOLVED
+from alert_source.grafana import RESOLVED, SIGNATURE_HEADER, TIMESTAMP_SEPARATOR
 from alert_source_double import Sent
 from core import to_iso
 from core.models import AlarmClaim
 
 from alert_source_test.framework.builders import a_grafana_payload
+
+
+def as_grafana_signs(body: bytes, secret: str) -> dict[str, str]:
+    """The header Grafana signs `body` in, under `secret`, for a contact point
+    given no timestamp header."""
+    return {SIGNATURE_HEADER: _an_hmac_over(body, secret)}
+
+
+def as_grafana_signs_at(moment: datetime,
+                        body: bytes,
+                        secret: str,
+                        *,
+                        timestamp_header: str) -> dict[str, str]:
+    """The two headers Grafana signs `body` in at `moment`, under `secret`, for
+    a contact point told to send its timestamp in `timestamp_header`."""
+    timestamp = str(int(moment.timestamp()))
+    signed = f"{timestamp}{TIMESTAMP_SEPARATOR}".encode() + body
+
+    return {timestamp_header: timestamp, SIGNATURE_HEADER: _an_hmac_over(signed, secret)}
+
+
+def _an_hmac_over(signed: bytes, secret: str) -> str:
+    return hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
 
 
 def as_grafana_sends(sent: Sent) -> bytes:

@@ -57,7 +57,8 @@ FORM_CONTENT_TYPE: Final = "application/x-www-form-urlencoded"
 PAYLOAD: Final = "payload"
 
 # The envelope, and the two kinds of it read: Slack checking the address, and
-# an event happening.
+# an event happening. The challenge it checks an address with is answered under
+# the word it came under (docs.slack.dev, "url_verification").
 TYPE: Final = "type"
 URL_VERIFICATION: Final = "url_verification"
 CHALLENGE: Final = "challenge"
@@ -125,7 +126,7 @@ def _what_it_says(body: bytes, headers: Mapping[str, str]) -> Delivery:
     envelope = json.loads(body)
 
     if envelope.get(TYPE) == URL_VERIFICATION:
-        return Handshake(challenge=text_under(envelope, CHALLENGE))
+        return Handshake(answer={CHALLENGE: text_under(envelope, CHALLENGE)})
 
     if envelope.get(TYPE) != EVENT_CALLBACK:
         return Irrelevant(why=f"an envelope of type [{envelope.get(TYPE)}]")
@@ -208,6 +209,10 @@ def _verify(body: bytes, headers: Mapping[str, str], secret: str, now: datetime)
     An empty secret refuses everything: it is a deployment that never set one,
     and anybody can sign under it. The signature is compared in constant time,
     so how long a refusal takes says nothing about how close a guess was.
+
+    Whoever found the address chooses what both headers hold, so nonsense in
+    either is a refusal too: a timestamp naming no moment, and a signature
+    holding anything but ASCII, which only compares as bytes.
     """
     if not secret:
         raise ChatDeliveryUnverified(
@@ -217,10 +222,15 @@ def _verify(body: bytes, headers: Mapping[str, str], secret: str, now: datetime)
     timestamp = _the_header(headers, TIMESTAMP_HEADER)
     stated = _the_header(headers, SIGNATURE_HEADER)
 
-    if not timestamp or not stated or not timestamp.isdigit():
+    if not timestamp or not stated:
         raise ChatDeliveryUnverified("the delivery carries no signature")
 
-    signed_at = datetime.fromtimestamp(int(timestamp), tz=now.tzinfo)
+    # Text that is no number is the first; a number past any calendar is either
+    # of the others, by the operating system.
+    try:
+        signed_at = datetime.fromtimestamp(int(timestamp), tz=now.tzinfo)
+    except (ValueError, OverflowError, OSError) as no_moment:
+        raise ChatDeliveryUnverified("the delivery's timestamp names no moment") from no_moment
 
     if abs(now - signed_at) > _LONGEST_BELIEVED:
         raise ChatDeliveryUnverified(f"the delivery was signed at {signed_at}, too far from now")
@@ -229,7 +239,7 @@ def _verify(body: bytes, headers: Mapping[str, str], secret: str, now: datetime)
     expected = f"{SIGNATURE_VERSION}=" + hmac.new(secret.encode(), signed,
                                                   hashlib.sha256).hexdigest()
 
-    if not hmac.compare_digest(expected, stated):
+    if not hmac.compare_digest(expected.encode(), stated.encode()):
         raise ChatDeliveryUnverified("the delivery's signature does not match its body")
 
 

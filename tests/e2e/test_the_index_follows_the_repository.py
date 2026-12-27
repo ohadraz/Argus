@@ -53,7 +53,7 @@ from repository_index.records import get as the_index_recorded_for
 from web_app import BRANCH_REF_PREFIX
 
 from tests.e2e.framework.argus import (
-    ARGUS_WEB_BASE_URL,
+    ARGUS_WEBHOOKS_BASE_URL,
     DATABASE_URL,
     REQUEST_TIMEOUT_SECONDS,
     THE_INDEX_CATCHES_UP_SECONDS,
@@ -225,7 +225,7 @@ def _a_signed_push_of(sha: str) -> Callable[[], httpx2.Response]:
         body = _a_push_naming(sha)
 
         return httpx2.post(
-            f"{ARGUS_WEB_BASE_URL}{PUSH_WEBHOOK_PATH}",
+            f"{ARGUS_WEBHOOKS_BASE_URL}{PUSH_WEBHOOK_PATH}",
             content=body,
             headers={SIGNATURE_HEADER: _the_signature_over(body)},
             timeout=REQUEST_TIMEOUT_SECONDS
@@ -238,7 +238,7 @@ def _an_unsigned_push_of(sha: str) -> Callable[[], httpx2.Response]:
     """The same delivery from somebody who does not have the secret."""
     def step() -> httpx2.Response:
         return httpx2.post(
-            f"{ARGUS_WEB_BASE_URL}{PUSH_WEBHOOK_PATH}",
+            f"{ARGUS_WEBHOOKS_BASE_URL}{PUSH_WEBHOOK_PATH}",
             content=_a_push_naming(sha),
             timeout=REQUEST_TIMEOUT_SECONDS
         )

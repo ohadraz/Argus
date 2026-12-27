@@ -1,7 +1,7 @@
 """The alert source's port, as every sender of alerts answers it.
 
 What the port promises, asked of each adapter over one thing sent, which each
-is delivered written as its own sender writes it: the Grafana adapter over
+is delivered written and signed as its own sender does it: the Grafana adapter over
 Grafana's webhook (`framework.grafana_world`), and the double over Argus's own
 alert (`alert_source_double`). A promise one keeps and the other does not fails
 here, so the double cannot drift from the port, and the port names nothing only
@@ -9,8 +9,9 @@ Grafana's wire could answer.
 
 The promises and nothing beyond them. Which alert of a group is read, a
 resolved one beside a firing, a claim spelled as no member is, keys split on a
-comma, a count that disagrees with its keys, the names Grafana pages with, and
-a rule's link in either release's shape are the wire suite's
+comma, a count that disagrees with its keys, the names Grafana pages with, a
+rule's link in either release's shape, a header name cased otherwise, and the
+timestamp Grafana can sign beside the body are the wire suite's
 (`test_grafana.py`).
 """
 
@@ -21,13 +22,23 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import pytest
-from alert_source import AlertSource, AlertUnreadable, OnlyResolved
-from alert_source.grafana import GrafanaAlerts
-from alert_source_double import AlertsAsArgusWrites, Sent, a_delivery_of
-from argus_testkit import Scenario, an_error_was_raised, attempting, the_answer_was
+from alert_source import AlertSource, AlertUnreadable, AlertUnverified, OnlyResolved
+from alert_source.grafana import GrafanaAlerts, SignedGrafanaAlerts
+from alert_source_double import (
+    AlertsAsArgusWrites,
+    AlertsSignedAsArgusWrites,
+    Sent,
+    a_delivery_of,
+    headers_signing,
+)
+from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting, the_answer_was
 from core.models import NOTIFICATION_KEY, AlarmClaim, Alert, Reference
 
-from alert_source_test.framework.grafana_world import as_grafana_sends
+from alert_source_test.framework.grafana_world import as_grafana_sends, as_grafana_signs
+
+THE_SECRET = "the-secret"
+SOME_OTHER_SECRET = "some-other-secret"
+NO_SECRET = ""
 
 DONT_CARE_HEADERS: dict[str, str] = {}
 
@@ -59,9 +70,42 @@ class _Sender:
     writes: Callable[[Sent], bytes]
 
 
+@dataclass(frozen=True)
+class _SigningSender:
+    """One row: a sender verifying under the secret it is built with, how what
+    it is sent is written as it sends it, and how it signs any bytes at all."""
+
+    built: Callable[[str], AlertSource]
+    writes: Callable[[Sent], bytes]
+    signs: Callable[[bytes, str], dict[str, str]]
+
+
 EVERY_SENDER = pytest.mark.parametrize("sender", [
     pytest.param(_Sender(AlertsAsArgusWrites(), a_delivery_of), id="in-memory"),
     pytest.param(_Sender(GrafanaAlerts(), as_grafana_sends), id="grafana")
+])
+
+EVERY_SIGNING_SENDER = pytest.mark.parametrize("sender", [
+    pytest.param(_SigningSender(AlertsSignedAsArgusWrites, a_delivery_of, headers_signing),
+                 id="in-memory"),
+    pytest.param(_SigningSender(SignedGrafanaAlerts, as_grafana_sends, as_grafana_signs),
+                 id="grafana")
+])
+
+# Every sender there is, believing and signing alike.
+EVERY_ONE_OF_THEM = pytest.mark.parametrize("sender", [
+    pytest.param(_Sender(AlertsAsArgusWrites(), a_delivery_of), id="in-memory-believing"),
+    pytest.param(_Sender(GrafanaAlerts(), as_grafana_sends), id="grafana-believing"),
+    pytest.param(_Sender(AlertsSignedAsArgusWrites(THE_SECRET), a_delivery_of),
+                 id="in-memory-signed"),
+    pytest.param(_Sender(SignedGrafanaAlerts(THE_SECRET), as_grafana_sends), id="grafana-signed")
+])
+
+NO_ALERT_AT_ALL = pytest.mark.parametrize("delivery", [
+    pytest.param(b"\xff", id="not-text"),
+    pytest.param(b"not json at all", id="not-json"),
+    pytest.param(b"[]", id="a-list"),
+    pytest.param(b'"some string"', id="a-string")
 ])
 
 
@@ -91,12 +135,7 @@ def test_a_delivery_of_resolutions_alone_is_only_resolved(sender: _Sender) -> No
 
 @pytest.mark.unit
 @EVERY_SENDER
-@pytest.mark.parametrize("delivery", [
-    pytest.param(b"\xff", id="not-text"),
-    pytest.param(b"not json at all", id="not-json"),
-    pytest.param(b"[]", id="a-list"),
-    pytest.param(b'"some string"', id="a-string")
-])
+@NO_ALERT_AT_ALL
 def test_a_delivery_not_in_the_sender_s_shape_is_unreadable(sender: _Sender,
                                                             delivery: bytes) -> None:
     # Unreadable, and never another error: the route that receives it refuses
@@ -104,6 +143,101 @@ def test_a_delivery_not_in_the_sender_s_shape_is_unreadable(sender: _Sender,
     Scenario() \
         .when(attempting(lambda: sender.source.parse_delivery(delivery, DONT_CARE_HEADERS))) \
         .then(an_error_was_raised(AlertUnreadable))
+
+
+@pytest.mark.unit
+@EVERY_SIGNING_SENDER
+def test_an_alert_sent_and_signed_is_the_alert_read(sender: _SigningSender) -> None:
+    Scenario() \
+        .given(
+            delivery := sender.writes(AN_ALERT_SAYING_EVERYTHING),
+            headers := sender.signs(delivery, THE_SECRET)
+        ) \
+        .when(lambda: sender.built(THE_SECRET).parse_delivery(delivery, headers)) \
+        .then(the_answer_was(AN_ALERT_SAYING_EVERYTHING))
+
+
+@pytest.mark.unit
+@EVERY_SIGNING_SENDER
+def test_a_delivery_carrying_no_signature_is_unverified(sender: _SigningSender) -> None:
+    Scenario() \
+        .given(delivery := sender.writes(AN_ALERT_SAYING_LITTLE)) \
+        .when(attempting(lambda: sender.built(THE_SECRET).parse_delivery(delivery, {}))) \
+        .then(an_error_was_raised(AlertUnverified))
+
+
+@pytest.mark.unit
+@EVERY_SIGNING_SENDER
+def test_a_delivery_signed_with_another_secret_is_unverified(sender: _SigningSender) -> None:
+    Scenario() \
+        .given(
+            delivery := sender.writes(AN_ALERT_SAYING_LITTLE),
+            headers := sender.signs(delivery, SOME_OTHER_SECRET)
+        ) \
+        .when(attempting(lambda: sender.built(THE_SECRET).parse_delivery(delivery, headers))) \
+        .then(an_error_was_raised(AlertUnverified))
+
+
+@pytest.mark.unit
+@EVERY_SIGNING_SENDER
+def test_a_delivery_altered_after_it_was_signed_is_unverified(sender: _SigningSender) -> None:
+    # The signature is over the bytes that were sent, and a space is a
+    # different document.
+    Scenario() \
+        .given(
+            delivery := sender.writes(AN_ALERT_SAYING_LITTLE),
+            headers := sender.signs(delivery, THE_SECRET)
+        ) \
+        .when(attempting(lambda: sender.built(THE_SECRET).parse_delivery(
+            delivery + b" ", headers
+        ))) \
+        .then(an_error_was_raised(AlertUnverified))
+
+
+@pytest.mark.unit
+@EVERY_SIGNING_SENDER
+def test_a_sender_told_to_verify_under_no_secret_is_not_built(sender: _SigningSender) -> None:
+    # A signature under an empty key is one anybody can make, so a sender
+    # verifying under one would believe everybody while looking as if it did not.
+    Scenario() \
+        .when(attempting(lambda: sender.built(NO_SECRET))) \
+        .then(an_error_was_raised(ValueError))
+
+
+@pytest.mark.unit
+@EVERY_SIGNING_SENDER
+@NO_ALERT_AT_ALL
+def test_a_signed_delivery_that_is_no_alert_is_unreadable(sender: _SigningSender,
+                                                          delivery: bytes) -> None:
+    Scenario() \
+        .given(headers := sender.signs(delivery, THE_SECRET)) \
+        .when(attempting(lambda: sender.built(THE_SECRET).parse_delivery(delivery, headers))) \
+        .then(an_error_was_raised(AlertUnreadable))
+
+
+@pytest.mark.unit
+@EVERY_SIGNING_SENDER
+@NO_ALERT_AT_ALL
+def test_an_unsigned_delivery_is_unverified_before_it_is_read(sender: _SigningSender,
+                                                              delivery: bytes) -> None:
+    # A body nobody signed is refused for that, whatever it holds.
+    Scenario() \
+        .when(attempting(lambda: sender.built(THE_SECRET).parse_delivery(delivery, {}))) \
+        .then(an_error_was_raised(AlertUnverified))
+
+
+@pytest.mark.unit
+@EVERY_ONE_OF_THEM
+def test_a_sender_says_it_verifies_exactly_where_it_refuses_an_unsigned_delivery(
+    sender: _Sender
+) -> None:
+    # The webhook application takes a sender's word for this as it starts,
+    # and hears none that answers no. A sender that said yes and believed everybody
+    # would have it open an incident for whoever found the address.
+    Scenario() \
+        .given(an_unsigned_delivery := sender.writes(AN_ALERT_SAYING_LITTLE)) \
+        .when(attempting(lambda: sender.source.parse_delivery(an_unsigned_delivery, {}))) \
+        .then(_it_was_refused_exactly_where(verified=sender.source.verifies))
 
 
 @pytest.mark.unit
@@ -133,3 +267,18 @@ def test_what_a_row_cannot_say_is_refused_as_the_suite_s_mistake(
     Scenario() \
         .when(attempting(asked)) \
         .then(an_error_was_raised(ValueError))
+
+
+def _it_was_refused_exactly_where(*, verified: bool) -> Assertion[Exception | None]:
+    def assertion(refusal: Exception | None) -> bool:
+        refused = isinstance(refusal, AlertUnverified)
+
+        if refused != verified:
+            raise AssertionError(
+                f"Expected a sender that says [{verified}] of verifying to refuse an "
+                f"unsigned delivery exactly then, got [{refusal!r}]."
+            )
+
+        return True
+
+    return assertion

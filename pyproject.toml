@@ -496,7 +496,7 @@ type = "forbidden"
 source_modules = ["chat_platform"]
 forbidden_modules = ["*"]
 # `web_app` serves the endpoints the platform delivers to, so whatever this
-# imports the web process installs. A port that reached into the incident
+# imports both its processes install. A port that reached into the incident
 # record or an agent would be a port that decided something, where its job is
 # to say what the platform said.
 ignore_imports = [
@@ -709,7 +709,7 @@ ignore_imports = [
     "web_app.** -> repository_index.records",
     # The ports a person's resolution, a person's words in an incident's thread
     # and their press of an offer, an alert and a push arrive through. Their
-    # adapters are the web process's root's to build (`apps.web`).
+    # adapters are `apps`'s to build.
     "web_app.** -> oncall_source",
     "web_app.** -> chat_platform",
     "web_app.** -> alert_source",
@@ -718,18 +718,30 @@ ignore_imports = [
 unmatched_ignore_imports_alerting = "warn"
 
 [[tool.importlinter.contracts]]
+name = "the webhook application imports none of the pages'"
+type = "forbidden"
+# The webhook process holds only the secrets and the database grants its deliveries
+# need, and a page, a view or a read of an incident needs more. What the two
+# applications share is `web_app.serving`'s and `web_app.alerts`'s, and neither
+# reaches one either.
+source_modules = ["web_app.webhooks"]
+forbidden_modules = ["web_app.pages", "web_app.views", "web_app.reads"]
+
+[[tool.importlinter.contracts]]
 name = "the senders' ports and adapters know only the kernel"
 type = "forbidden"
 source_modules = ["alert_source", "push_source"]
 forbidden_modules = ["*"]
-# `web_app` hears every sender, so whatever these import the web process
-# installs - and a port that reached into the incident record or an agent would
+# `web_app` hears every sender, so whatever these import both its processes
+# install - and a port that reached into the incident record or an agent would
 # be a port that decided something, where its job is to say what the sender
 # said. The alert's model, which is what an alert source answers in; a push
-# source answers in values of its own, and its GitHub adapter declares its
-# settings on the kernel's base for an adapter's.
+# source answers in values of its own. Each one's adapter declares its settings
+# on the kernel's base for an adapter's, and Grafana's reads the moment a
+# signature's age is counted to.
 ignore_imports = [
     "alert_source.** -> core.models",
+    "alert_source.grafana -> core",
     "push_source.github -> core",
 ]
 unmatched_ignore_imports_alerting = "warn"
@@ -912,6 +924,7 @@ modules = [
     "apps.relay",
     "apps.schema",
     "apps.web",
+    "apps.webhooks",
     "apps.worker",
     "apps.write_mcp",
 ]

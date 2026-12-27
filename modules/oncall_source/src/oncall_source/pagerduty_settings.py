@@ -39,7 +39,7 @@ class PagerDutyDeliverySettings(PagerDutySettings):
 
     A class of its own because the worker reads the platform and never hears
     from it, and a process that cannot be told anything has no use for the
-    secret that proves who is telling. The web process's root reads this one.
+    secret that proves who is telling. The webhook process's root reads this one.
     """
 
     # Returned once when the subscription is created. A person resolving an

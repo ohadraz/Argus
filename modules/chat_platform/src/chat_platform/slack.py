@@ -102,7 +102,8 @@ class SlackSettings(AdapterSettings):
     # it is still written, and nobody is told.
     #
     # The synopsis states what each title's time on the incident cost, so who
-    # is here is who sees pay. Nothing checks that a member is not one of the
+    # is here is sent what people are paid - and whoever opens the pages can download
+    # it too, by decision (spec §14). Nothing checks that a member is not one of the
     # people priced, or that a channel is private: both are the configurer's.
     executive_synopsis_slack_to: str = Field(default="")
 
@@ -120,7 +121,7 @@ class SlackDeliverySettings(SlackSettings):
     A class of its own because the relay posts and the Intent Reader asks who
     somebody is, and neither is ever delivered anything: a process that cannot
     be told anything has no use for the secret that proves who is telling. The
-    web process's root reads this one.
+    webhook process's root reads this one.
     """
 
     # What a delivery from Slack - a person writing in an incident's thread, a

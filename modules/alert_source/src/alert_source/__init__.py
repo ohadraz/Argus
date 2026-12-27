@@ -10,11 +10,12 @@ wired, and everything else is handed it typed as the port.
 
 from __future__ import annotations
 
-from alert_source.failures import AlertUnreadable
+from alert_source.failures import AlertUnreadable, AlertUnverified
 from alert_source.port import AlertSource, OnlyResolved
 
 __all__ = [
     "AlertSource",
     "AlertUnreadable",
+    "AlertUnverified",
     "OnlyResolved"
 ]

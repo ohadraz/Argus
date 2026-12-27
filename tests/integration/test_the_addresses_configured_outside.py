@@ -2,8 +2,8 @@
 
 The Slack app, the repository's webhook, the PagerDuty subscription and
 Grafana's contact point each post to an address a person typed into that
-vendor's console. The name in one is given in `apps.web`, or where its adapter is chosen,
-and one misspelt there leaves a live deployment deaf with nothing logged: the
+vendor's console. The name in one is given in `apps.webhooks`, or where its adapter is
+chosen, and one misspelt there leaves a live deployment deaf with nothing logged: the
 vendor's console alone shows the refusals. So each is written out here, as it is
 typed there, rather than built from the root's own names.
 
@@ -36,13 +36,16 @@ from alert_source.grafana import (
     LABELS,
     RESOLVED,
     SERVICE_LABEL,
+    SIGNATURE_HEADER,
     STATUS,
+    GrafanaAlertSettings,
 )
-from apps.web import the_app_for
+from apps.webhooks import the_app_for
 from argus_testkit import Assertion, Scenario, as_handed
 from chat_platform import slack_deliveries as slack
 from chat_platform.slack import SlackDeliverySettings
 from core import utc_now
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from oncall_source import pagerduty_webhooks as pagerduty
 from oncall_source.pagerduty_settings import PagerDutyDeliverySettings
@@ -55,23 +58,30 @@ from target_repository import RepositorySettings
 SLACKS_SECRET = "some-slack-signing-secret"
 GITHUBS_SECRET = "some-github-webhook-secret"
 PAGERDUTYS_SECRET = "some-pagerduty-webhook-secret"
+GRAFANAS_SECRET = "some-grafana-webhook-secret"
 
 # What makes each optional platform one this deployment has. Neither is asked
 # anything here.
 DONT_CARE_TOKEN = "xoxb-dont-care"
 DONT_CARE_KEY = "dont-care-key"
 
-# The web process's application, as its root builds it, with every platform
-# configured.
-app = the_app_for(
-    as_handed(RepositorySettings)(target_repositories=()),
-    database=DatabaseSettings(),
-    pushes=as_handed(GitHubPushSettings)(github_webhook_secret=GITHUBS_SECRET),
-    oncall=as_handed(PagerDutyDeliverySettings)(pagerduty_api_key=DONT_CARE_KEY,
-                                                pagerduty_webhook_secret=PAGERDUTYS_SECRET),
-    chat=as_handed(SlackDeliverySettings)(slack_bot_token=DONT_CARE_TOKEN,
-                                          slack_signing_secret=SLACKS_SECRET)
-)
+
+def _the_webhook_app(*, grafanas_secret: str) -> FastAPI:
+    """The webhook process's application, as its root builds it, with every platform
+    configured and Grafana's secret this one."""
+    return the_app_for(
+        as_handed(RepositorySettings)(target_repositories=()),
+        database=DatabaseSettings(),
+        alerts=as_handed(GrafanaAlertSettings)(grafana_webhook_secret=grafanas_secret),
+        pushes=as_handed(GitHubPushSettings)(github_webhook_secret=GITHUBS_SECRET),
+        oncall=as_handed(PagerDutyDeliverySettings)(pagerduty_api_key=DONT_CARE_KEY,
+                                                    pagerduty_webhook_secret=PAGERDUTYS_SECRET),
+        chat=as_handed(SlackDeliverySettings)(slack_bot_token=DONT_CARE_TOKEN,
+                                              slack_signing_secret=SLACKS_SECRET)
+    )
+
+
+app = _the_webhook_app(grafanas_secret=GRAFANAS_SECRET)
 
 
 class _Sent(NamedTuple):
@@ -116,15 +126,16 @@ def _a_pagerduty_ping() -> _Sent:
 
 
 def _a_grafana_resolution() -> _Sent:
-    """Grafana saying a rule stopped firing, which opens no incident. Grafana
-    signs nothing."""
-    return _Sent(json.dumps({
+    """Grafana saying a rule stopped firing, which opens no incident."""
+    body = json.dumps({
         STATUS: RESOLVED,
         ALERTS: [{
             STATUS: RESOLVED,
             LABELS: {ALERT_NAME_LABEL: "DontCareAlert", SERVICE_LABEL: "dont-care-service"}
         }]
-    }).encode(), {})
+    }).encode()
+
+    return _Sent(body, {SIGNATURE_HEADER: _digest_of(body, GRAFANAS_SECRET)})
 
 
 @pytest.mark.component
@@ -147,6 +158,33 @@ def test_an_address_configured_outside_is_heard_by_its_own_vendor_s_adapter(
             .then(_it_was_received(address, received))
 
 
+@pytest.mark.component
+@pytest.mark.parametrize("address", ["/webhooks/alerts", "/webhooks/alerts/grafana"],
+                         ids=["unnamed", "grafana"])
+def test_an_unsigned_alert_is_refused_where_grafana_s_secret_is_set(address: str) -> None:
+    an_unsigned_resolution = _a_grafana_resolution().body
+
+    with TestClient(app) as client:
+        Scenario() \
+            .when(lambda: client.post(address, content=an_unsigned_resolution)) \
+            .then(_it_was_refused_as_unsigned(address))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("address", ["/webhooks/alerts", "/webhooks/alerts/grafana"],
+                         ids=["unnamed", "grafana"])
+def test_no_alert_is_heard_where_grafana_s_secret_is_not_set(address: str) -> None:
+    # Anybody can post to this process, so with nothing to verify a sender by there is
+    # no sender: whoever found the address could open an incident with it.
+    no_secret = ""
+    an_unsigned_resolution = _a_grafana_resolution().body
+
+    with TestClient(_the_webhook_app(grafanas_secret=no_secret)) as client:
+        Scenario() \
+            .when(lambda: client.post(address, content=an_unsigned_resolution)) \
+            .then(_nobody_was_heard_at(address))
+
+
 def _signed_by_slack(body: bytes, *, content_type: str) -> _Sent:
     """`body` as Slack sends it now: signed with the moment it was sent at, which
     is believed for a few minutes alone."""
@@ -162,6 +200,34 @@ def _signed_by_slack(body: bytes, *, content_type: str) -> _Sent:
 
 def _digest_of(signed: bytes, secret: str) -> str:
     return hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
+
+
+def _it_was_refused_as_unsigned(address: str) -> Assertion[httpx2.Response]:
+    def assertion(response: httpx2.Response) -> bool:
+        if response.status_code != HttpStatus.UNAUTHORIZED:
+            raise AssertionError(
+                f"Expected an alert nobody signed to be refused at [{address}] with "
+                f"[{HttpStatus.UNAUTHORIZED.value}], got [{response.status_code}]: "
+                f"{response.text}"
+            )
+
+        return True
+
+    return assertion
+
+
+def _nobody_was_heard_at(address: str) -> Assertion[httpx2.Response]:
+    def assertion(response: httpx2.Response) -> bool:
+        if response.status_code != HttpStatus.NOT_FOUND:
+            raise AssertionError(
+                f"Expected no sender of alerts to be heard at [{address}], answered "
+                f"[{HttpStatus.NOT_FOUND.value}], got [{response.status_code}]: "
+                f"{response.text}"
+            )
+
+        return True
+
+    return assertion
 
 
 def _it_was_received(address: str, expected: HttpStatus) -> Assertion[httpx2.Response]:

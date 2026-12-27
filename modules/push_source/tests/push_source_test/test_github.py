@@ -30,6 +30,7 @@ from push_source.github import (
     FORM_CONTENT_TYPE,
     REF_FIELD,
     REPOSITORY_FIELD,
+    SIGNATURE_HEADER,
     GitHubPushes,
 )
 
@@ -81,6 +82,19 @@ def test_a_delivery_signed_with_the_wrong_secret_is_refused() -> None:
 
     Scenario() \
         .when(attempting(lambda: GitHubPushes(SOME_SECRET).parse_delivery(body, headers))) \
+        .then(an_error_was_raised(PushUnverified))
+
+
+@pytest.mark.unit
+def test_a_signature_that_is_not_ascii_is_refused() -> None:
+    # Whoever found the address chooses what is in this header, so whatever it
+    # holds is a refusal and never an error of Argus's.
+    body, _ = as_github_sends(THE_PUSH, signed_with=SOME_SECRET)
+
+    Scenario() \
+        .when(attempting(lambda: GitHubPushes(SOME_SECRET).parse_delivery(
+            body, {SIGNATURE_HEADER: "sha256=d\xe9j\xe0-vu"}
+        ))) \
         .then(an_error_was_raised(PushUnverified))
 
 

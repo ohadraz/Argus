@@ -1,4 +1,4 @@
-"""The on-call platform: what the web process hears, and what the worker reads."""
+"""The on-call platform: what the webhook process hears, and what the worker reads."""
 
 from __future__ import annotations
 

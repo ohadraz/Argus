@@ -3,7 +3,7 @@
 A page reads an incident several ways, and read at the database's own isolation
 each would see whatever was committed when it ran: a page torn between two
 moments. Every route that only reads takes its connections from `a_moment_of`;
-what that hands out is `test_app.py`'s.
+what that hands out is `test_pages.py`'s.
 """
 
 from __future__ import annotations
@@ -17,7 +17,8 @@ from argus_testkit import Assertion, Scenario
 from fastapi import Depends
 from fastapi.testclient import TestClient
 from postgres import Connections, UnitOfWork
-from web_app.app import a_moment_of, connections_of
+from web_app.pages import a_moment_of
+from web_app.serving import connections_of
 
 from web_app_test.framework.application import app
 

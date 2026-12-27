@@ -18,7 +18,7 @@ Reading: `nearest` answers with the passages it `Found`, each a `Chunk`, and
 are built from.
 
 The watermark is named by its own module, `repository_index.records`, because it
-is all of the index the web process may name, and a contract can say so only of a
+is all of the index the web application may name, and a contract can say so only of a
 module.
 """
 

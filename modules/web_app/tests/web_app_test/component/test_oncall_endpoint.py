@@ -7,7 +7,7 @@ days, and a refusal is dropped - so an outage of the platform's own API is a
 failure here, and a forgery, or a delivery the platform signed in none of its
 shapes, is a refusal.
 
-The platform is stood in through the app's own dependency seam: it is somebody
+The platform is stood in through the application's own dependency seam: it is somebody
 else's API, and what it says is decided in the adapter's suite. The incident
 record is real, because whether the person's word reaches the incident is the
 question.
@@ -47,9 +47,9 @@ from oncall_source import (
 )
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from postgres import connect_from_env
-from web_app.app import oncall_platform_of
+from web_app.webhooks import oncall_platform_of
 
-from web_app_test.framework.application import app
+from web_app_test.framework.application import webhook_app
 from web_app_test.framework.assertions import the_incident_is, the_response_was
 from web_app_test.framework.event_loop import handed_off_the_event_loop, on_an_event_loop
 from web_app_test.framework.observing import observing_the_app, the_span_named
@@ -77,7 +77,8 @@ def test_a_persons_resolution_in_the_platform_resolves_the_incident() -> None:
     with _the_platform_saying(ResolvedByAPerson(platform_incident=_a_platform_incident(),
                                                 by=some_person),
                               keys=[some_key], note=some_note,
-                              paged_at=_the_start_of(incident_id)), TestClient(app) as client:
+                              paged_at=_the_start_of(incident_id)), \
+            TestClient(webhook_app) as client:
         Scenario() \
             .when(lambda: client.post(ONCALL_WEBHOOK, content=DONT_CARE_BODY)) \
             .then(all_of(
@@ -101,7 +102,7 @@ def test_a_resolution_from_the_platform_continues_the_incidents_trace() -> None:
     with _the_platform_saying(ResolvedByAPerson(platform_incident=_a_platform_incident(),
                                                 by="dont care"),
                               keys=[some_key], paged_at=_the_start_of(incident_id)), \
-            observing_the_app() as spans, TestClient(app) as client:
+            observing_the_app(webhook_app) as spans, TestClient(webhook_app) as client:
         Scenario() \
             .when(lambda: client.post(ONCALL_WEBHOOK, content=DONT_CARE_BODY)) \
             .then(_it_was_resolved_inside_the_trace_it_kept(spans, incident_id))
@@ -112,7 +113,7 @@ def test_a_delivery_about_anything_else_is_accepted() -> None:
     # Received intact, and nothing to do. Answered as received, because a
     # platform told "error" about news Argus does not need disables the hook.
     with _the_platform_saying(Irrelevant(event="incident.annotated"), keys=[]), \
-            TestClient(app) as client:
+            TestClient(webhook_app) as client:
         Scenario() \
             .when(lambda: client.post(ONCALL_WEBHOOK, content=DONT_CARE_BODY)) \
             .then(the_response_was(HttpStatus.ACCEPTED))
@@ -134,7 +135,7 @@ def test_the_platform_is_handed_the_bytes_that_arrived_off_the_event_loop() -> N
     platform = create_autospec(OnCallPlatform, instance=True)
     platform.parse_delivery.side_effect = parse_delivery
 
-    with _the_platform_being(platform), TestClient(app) as client:
+    with _the_platform_being(platform), TestClient(webhook_app) as client:
         Scenario() \
             .when(lambda: client.post(ONCALL_WEBHOOK, content=some_body)) \
             .then(all_of(
@@ -147,7 +148,8 @@ def test_the_platform_is_handed_the_bytes_that_arrived_off_the_event_loop() -> N
 def test_a_forged_delivery_is_refused() -> None:
     # A refusal, not a failure: the platform drops it rather than send a
     # forgery again for two days.
-    with _the_platform_refusing(OnCallDeliveryUnverified("forged")), TestClient(app) as client:
+    with _the_platform_refusing(OnCallDeliveryUnverified("forged")), \
+            TestClient(webhook_app) as client:
         Scenario() \
             .when(lambda: client.post(ONCALL_WEBHOOK, content=DONT_CARE_BODY)) \
             .then(the_response_was(HttpStatus.UNAUTHORIZED))
@@ -157,11 +159,12 @@ def test_a_forged_delivery_is_refused() -> None:
 def test_a_forged_delivery_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     # The likeliest way to meet a refusal is a deployment holding the wrong
     # secret, and a refusal nobody can see is one nobody can fix.
-    with _the_platform_refusing(OnCallDeliveryUnverified("forged")), TestClient(app) as client:
+    with _the_platform_refusing(OnCallDeliveryUnverified("forged")), \
+            TestClient(webhook_app) as client:
         Scenario() \
             .given(calling(lambda: caplog.set_level(logging.WARNING))) \
             .when(lambda: client.post(ONCALL_WEBHOOK, content=DONT_CARE_BODY)) \
-            .then(one_record_was_logged(caplog, "web_app.app", logging.WARNING,
+            .then(one_record_was_logged(caplog, "web_app.webhooks", logging.WARNING,
                                         "on-call delivery refused"))
 
 
@@ -173,13 +176,13 @@ def test_an_unreadable_delivery_is_refused_as_unprocessable_and_logged(
     # as the alert, push and chat doors refuse theirs, not failed - and logged,
     # since whoever configured the subscription learns of it nowhere else.
     with _the_platform_refusing(OnCallDeliveryUnreadable("unreadable")), \
-            TestClient(app) as client:
+            TestClient(webhook_app) as client:
         Scenario() \
             .given(calling(lambda: caplog.set_level(logging.WARNING))) \
             .when(lambda: client.post(ONCALL_WEBHOOK, content=DONT_CARE_BODY)) \
             .then(all_of(
                 the_response_was(HttpStatus.UNPROCESSABLE_ENTITY),
-                one_record_was_logged(caplog, "web_app.app", logging.WARNING,
+                one_record_was_logged(caplog, "web_app.webhooks", logging.WARNING,
                                       "on-call delivery rejected")
             ))
 
@@ -191,7 +194,7 @@ def test_a_platform_that_cannot_be_read_is_answered_as_unavailable() -> None:
     with _the_platform_saying(ResolvedByAPerson(platform_incident=_a_platform_incident(),
                                                 by="dont care"),
                               keys=OnCallPlatformUnavailable("unreachable")), \
-            TestClient(app) as client:
+            TestClient(webhook_app) as client:
         Scenario() \
             .when(lambda: client.post(ONCALL_WEBHOOK, content=DONT_CARE_BODY)) \
             .then(the_response_was(HttpStatus.SERVICE_UNAVAILABLE))
@@ -201,7 +204,7 @@ def test_a_platform_that_cannot_be_read_is_answered_as_unavailable() -> None:
 def test_without_an_on_call_platform_there_is_no_door() -> None:
     # The platform is optional, and a deployment without one behaves as though
     # the feature did not exist.
-    with _no_platform(), TestClient(app) as client:
+    with _no_platform(), TestClient(webhook_app) as client:
         Scenario() \
             .when(lambda: client.post(ONCALL_WEBHOOK, content=DONT_CARE_BODY)) \
             .then(the_response_was(HttpStatus.NOT_FOUND))
@@ -288,12 +291,12 @@ def _no_platform() -> Generator[None]:
 @contextmanager
 def _the_platform_being(platform: Any) -> Generator[None]:
     """FastAPI's own seam for standing something in, put back as the block ends."""
-    app.dependency_overrides[oncall_platform_of] = lambda: platform
+    webhook_app.dependency_overrides[oncall_platform_of] = lambda: platform
 
     try:
         yield
     finally:
-        app.dependency_overrides.pop(oncall_platform_of, None)
+        webhook_app.dependency_overrides.pop(oncall_platform_of, None)
 
 
 def _the_account_says_it_was_reported_as(incident_id: str,

@@ -3,7 +3,7 @@
 Which repository holds a service, which branch of it is deployed, which of its
 directories are the service, what its tests are named by, and which ways code is
 searched - one declaration (`RepositorySettings`), read by Code-Fix in the worker,
-the index in its own process, the read and the write tier and the web process,
+the index in its own process, the read and the write tier and the webhook process,
 which agree on a repository only by reading the same one. Beside it, what that
 declaration means: `TargetRepository` is one repository with all of that said of
 it, which `RepositoryOf` answers with for a service, or with none;

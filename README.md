@@ -29,7 +29,8 @@ See [`AGENTS.md`](AGENTS.md) for the full, tool-agnostic policy and its rational
 
 Argus runs as several processes, each started by its own composition root in `modules/apps` (`python -m apps.<process>`):
 
-- **`web`** - receives alerts (`/webhooks/alerts/<sender>`), code pushes and chat and on-call deliveries, records the incident and queues a run for it, and serves Argus's own incident pages and postmortems.
+- **`webhooks`** - what other systems deliver to: receives signed alerts (`/webhooks/alerts/<sender>`), code pushes and chat and on-call deliveries, and records them; an alert becomes an incident with a run queued for it.
+- **`web`** - serves Argus's own incident pages and postmortems, and receives alerts too, unsigned.
 - **`worker`** - claims queued runs and walks each incident through the **`orchestrator`**: a LangGraph `StateGraph`, checkpointed in Postgres, that moves an incident from `acknowledged` through `investigating` and `mitigating` to an ending (`mitigated`, `resolved`, `recommended`, `escalated`, `disproven` or `withdrawn`), with a `fixing` step for Code-Fix.
 - **`read_mcp` and `write_mcp`** - the two MCP servers the agents' tools are served from, split by autonomy tier rather than by integration: reads on one, writes on the other.
 - **`relay`**, **`intent_reader`**, **`deliverer`**, **`indexer`** and **`schema`** - posting to the chat, understanding what people reply, carrying what each incident tried into long-term memory, keeping the index of the Target Service's source current, and applying the database schema.
@@ -113,7 +114,9 @@ What `.env` needs:
 - **Both:** `GITHUB_TOKEN`, and your fork's name as the `repository` in `TARGET_REPOSITORIES`, for the pull requests; `SLACK_BOT_TOKEN`, `SLACK_WAR_ROOM_CHANNEL` and `SLACK_SIGNING_SECRET`, for the war room. `PAGERDUTY_API_KEY` and `PAGERDUTY_WEBHOOK_SECRET` page someone too; left empty, nobody is paged.
 - **Paid only:** `ANTHROPIC_API_KEY`, and `GITHUB_READ_TOKEN` past GitHub's 60 unauthenticated reads an hour. The paid demo refuses to start while `../Argus-Demo-Target-App` has a commit GitHub does not, because Code-Fix reads the repository from GitHub.
 
-A reply in Slack, a press of a button there and a resolution in PagerDuty reach Argus as webhooks, on port 8000. For those to arrive, point a tunnel at it (`cloudflared tunnel --url http://localhost:8000`, or `ngrok http 8000`), set `ARGUS_BASE_URL` to the tunnel's address, and give that address to the Slack app and the PagerDuty webhook. Without one, the demos still walk; nothing from outside reaches them.
+A reply in Slack, a press of a button there and a resolution in PagerDuty reach Argus as webhooks, on port 8001. For those to arrive, point a tunnel at it (`cloudflared tunnel --url http://localhost:8001`, or `ngrok http 8001`), and give the tunnel's address to the Slack app and the PagerDuty webhook. The pages are on port 8000, and a link to one in a Slack message opens on this machine. For links that open anywhere, point a second tunnel at port 8000 and set `ARGUS_BASE_URL` to its address. Without a tunnel, the demos still walk; nothing from outside reaches them.
+
+**Security is knowingly left aside.** This is a course project about the agent, so Argus has no login and no identity provider, and both its ports may be opened to anybody. Whoever reaches the pages can read every incident and end any of them. That is a decision, not an oversight (`docs/spec-and-architecture.md` §14).
 
 Other useful sessions - `uv run python -m nox --list` shows the full set:
 

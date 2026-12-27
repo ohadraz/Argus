@@ -54,6 +54,7 @@ from chat_platform.slack_deliveries import (
     ID,
     MESSAGE_EVENT,
     PAYLOAD,
+    SIGNATURE_HEADER,
     SUBTYPE,
     TEXT,
     THREAD_TS,
@@ -106,6 +107,25 @@ def test_a_reply_in_a_thread_is_parsed_as_a_person_writing() -> None:
 
 
 @pytest.mark.unit
+def test_what_a_person_wrote_is_read_out_of_slacks_spelling() -> None:
+    # That it is read out here, before the message is kept, shown on a page or read by a
+    # model. Every spelling is `test_slack_text.py`'s.
+    some_delivery = an_event({TYPE: MESSAGE_EVENT, CHANNEL: SOME_CHANNEL, USER: SOME_PERSON,
+                              TEXT: "<@U0DANA|dana>, latency &gt; 2s",
+                              TS: SOME_REPLY, THREAD_TS: SOME_THREAD})
+
+    Scenario() \
+        .given(some_delivery) \
+        .when(lambda: parse_delivery(some_delivery, _signed(some_delivery), SOME_SECRET, NOW)) \
+        .then(_it_is_parsed_as(Written(
+            thread=a_chat_thread(THE_CHAT_PLATFORM, SOME_CHANNEL, SOME_THREAD),
+            message=a_chat_message(THE_CHAT_PLATFORM, SOME_CHANNEL, SOME_REPLY),
+            person_id=SOME_PERSON,
+            text="@dana, latency > 2s"
+        )))
+
+
+@pytest.mark.unit
 def test_a_press_of_the_confirm_button_is_parsed_as_that_person_pressing_it() -> None:
     # The button's value is the message the offer was made about, which is
     # what the press is checked against.
@@ -124,13 +144,15 @@ def test_a_press_of_the_confirm_button_is_parsed_as_that_person_pressing_it() ->
 
 @pytest.mark.unit
 def test_slack_checking_the_address_is_answered_with_its_challenge() -> None:
+    # The whole answer, since Slack reads it: the challenge back, under the word
+    # it was sent under (docs.slack.dev, "url_verification").
     some_challenge = "some-challenge"
     some_delivery = json.dumps({TYPE: URL_VERIFICATION, CHALLENGE: some_challenge}).encode()
 
     Scenario() \
         .given(some_delivery) \
         .when(lambda: parse_delivery(some_delivery, _signed(some_delivery), SOME_SECRET, NOW)) \
-        .then(_it_is_parsed_as(Handshake(challenge=some_challenge)))
+        .then(_it_is_parsed_as(Handshake(answer={"challenge": some_challenge})))
 
 
 @pytest.mark.unit
@@ -158,16 +180,33 @@ def test_a_delivery_with_no_signature_is_refused() -> None:
 
 
 @pytest.mark.unit
-def test_a_delivery_whose_timestamp_is_not_a_number_is_refused() -> None:
+def test_a_signature_that_is_not_ascii_is_refused() -> None:
+    # Whoever found the address chooses what is in this header, so whatever it
+    # holds is a refusal and never an error of Argus's.
+    some_delivery = _a_reply()
+    not_ascii = {**_signed(some_delivery), SIGNATURE_HEADER: "v0=d\xe9j\xe0-vu"}
+
+    Scenario() \
+        .given(some_delivery) \
+        .when(attempting(lambda: parse_delivery(some_delivery, not_ascii, SOME_SECRET, NOW))) \
+        .then(an_error_was_raised(ChatDeliveryUnverified))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("no_moment", [
+    pytest.param("some-moment", id="not-a-number"),
+    pytest.param("\xb2", id="a-digit-that-is-no-number"),
+    pytest.param("9" * 30, id="past-every-calendar")
+])
+def test_a_delivery_whose_timestamp_is_no_moment_is_refused(no_moment: str) -> None:
     # Signed correctly over what it says, and still no moment anybody can
     # check its age against.
     some_delivery = _a_reply()
-    not_a_number = "some-moment"
 
     Scenario() \
         .given(some_delivery) \
         .when(attempting(lambda: parse_delivery(
-            some_delivery, _signed(some_delivery, timestamp=not_a_number), SOME_SECRET, NOW
+            some_delivery, _signed(some_delivery, timestamp=no_moment), SOME_SECRET, NOW
         ))) \
         .then(an_error_was_raised(ChatDeliveryUnverified))
 

@@ -1074,6 +1074,10 @@ $fencing$;
 # the Intent Reader - and by nothing else. The read tier reads the index and the
 # write tier asks whether a run is still held, and neither writes a row.
 #
+# The webhook process is granted by the column where a table holds more
+# than it reads: whoever takes it over holds what it was granted, so it can read
+# neither an alert as it arrived nor what Argus made of one.
+#
 # The schema itself is granted first: a schema created again by a drop grants
 # nobody but its owner the use of it. Advisory locks, the snapshot the relay
 # reads and the settings a worker's fence is said in need no grant at all.
@@ -1098,11 +1102,20 @@ GRANT SELECT ON incident, hypothesis, action, incident_event, replay_log, postmo
                 incident_reference, thread_message, event_cursor
     TO @@WEB@@, @@WORKER@@, @@RELAY@@, @@INTENT_READER@@;
 
--- Intake, ingestion, a person's ending and the push webhook.
+-- Intake, and a person's ending from a page.
 GRANT INSERT, UPDATE ON incident TO @@WEB@@;
-GRANT INSERT ON incident_reference, incident_run, incident_event, thread_message TO @@WEB@@;
+GRANT INSERT ON incident_reference, incident_run, incident_event TO @@WEB@@;
 GRANT UPDATE ON action TO @@WEB@@;
-GRANT SELECT, INSERT, UPDATE ON repository_index TO @@WEB@@;
+
+-- Intake; what a person said in a thread, or on call; their ending from either; and
+-- the push webhook. The run is queued and the events are told, and neither is read.
+GRANT SELECT (id, status, created_at, ended_at, alert_rule, alert_service, trace_context),
+      INSERT, UPDATE (status, ended_at) ON incident TO @@WEBHOOKS@@;
+GRANT SELECT, INSERT ON incident_reference, thread_message TO @@WEBHOOKS@@;
+GRANT SELECT (id), INSERT ON incident_run TO @@WEBHOOKS@@;
+GRANT INSERT ON incident_event TO @@WEBHOOKS@@;
+GRANT SELECT (incident_id, open_until), UPDATE (open_until) ON action TO @@WEBHOOKS@@;
+GRANT SELECT, INSERT, UPDATE ON repository_index TO @@WEBHOOKS@@;
 
 -- The walk, its checkpoints and the record it files for long-term memory.
 GRANT UPDATE ON incident, incident_run, thread_message TO @@WORKER@@;
@@ -1134,7 +1147,7 @@ GRANT SELECT, INSERT, UPDATE ON repository_index_build TO @@INDEXER@@;
 
 -- The numbers an event and a replayed call are filed under.
 GRANT USAGE ON SEQUENCE incident_event_seq_seq
-    TO @@WEB@@, @@WORKER@@, @@RELAY@@, @@INTENT_READER@@;
+    TO @@WEB@@, @@WEBHOOKS@@, @@WORKER@@, @@RELAY@@, @@INTENT_READER@@;
 GRANT USAGE ON SEQUENCE replay_log_seq_seq TO @@WORKER@@, @@INTENT_READER@@;
 """
 

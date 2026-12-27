@@ -6,11 +6,11 @@ emptied after each case, and the in-memory double (`chat_platform_double`). A
 promise one keeps and the other does not fails here, so the double cannot drift
 from the ports, and the ports name nothing only Slack's wire could answer.
 
-The promises and nothing beyond them. Slack's markup, blocks and buttons, its
-error names and `Retry-After`, the SDK's address and timeout, which of Slack's
-events are irrelevant, real names before display names, header casing and what
-is logged are the wire suites' (`test_slack.py`, `test_slack_deliveries.py`,
-`test_slack_posting.py`).
+The promises and nothing beyond them. Slack's markup, blocks and buttons, how it
+spells a mention or a link a person wrote, its error names and `Retry-After`, the SDK's
+address and timeout, which of Slack's events are irrelevant, real names before display
+names, header casing and what is logged are the wire suites' (`test_slack.py`,
+`test_slack_deliveries.py`, `test_slack_posting.py`, `test_slack_text.py`).
 """
 
 from __future__ import annotations
@@ -71,6 +71,11 @@ SOME_PERSON = "U0SOMEPERSON"
 SOME_NAME = "Some Person"
 SOMEBODY_NAMELESS = "U0NAMELESS"
 SOMEBODY_NOT_HELD = "U0NOBODY"
+# The platform checking the address, and the answer it is to be given: the
+# challenge under Slack's word for it, which is the one answer both platforms'
+# writers can say.
+A_HANDSHAKE = Handshake(answer={"challenge": "some-challenge"})
+
 SOME_LINE = Line(who="some-agent", text="some line")
 SOME_OTHER_LINE = Line(who="some-agent", text="some other line")
 
@@ -177,9 +182,14 @@ def _what_each_delivery_says() -> list[Any]:
     return [
         pytest.param(Written(thread=thread, message=message, person_id=SOME_PERSON,
                              text="some words"), id="a-person-writing-in-a-thread"),
+        # Characters a platform may keep for itself: whatever it spells them as, what
+        # crosses the port is what the person typed.
+        pytest.param(Written(thread=thread, message=message, person_id=SOME_PERSON,
+                             text="p99 > 2s & errors < 1%"),
+                     id="a-person-writing-characters-a-platform-keeps-for-itself"),
         pytest.param(Pressed(thread=thread, person_id=SOME_PERSON, message=message),
                      id="a-person-pressing-an-offer"),
-        pytest.param(Handshake(challenge="some-challenge"), id="the-platform-checking-the-address")
+        pytest.param(A_HANDSHAKE, id="the-platform-checking-the-address")
     ]
 
 
@@ -239,7 +249,7 @@ def test_a_delivery_the_platform_did_not_sign_just_now_as_it_arrived_is_unverifi
     # Believed, it would end an incident nobody ended.
     Scenario() \
         .given(platform := stand_up(_a_platform(), slack),
-               delivery := platform.sends(Handshake(challenge="dont-care"),
+               delivery := platform.sends(A_HANDSHAKE,
                                           signed_with=signed_with, at=at)) \
         .when(attempting(lambda: platform.answers.parse_delivery(
             delivery[0] + b" " if altered else delivery[0], delivery[1]
@@ -252,7 +262,7 @@ def test_a_delivery_the_platform_did_not_sign_just_now_as_it_arrived_is_unverifi
 def test_a_delivery_carrying_no_signature_is_unverified(stand_up: _StandsUp, slack: str) -> None:
     Scenario() \
         .given(platform := stand_up(_a_platform(), slack),
-               delivery := platform.sends(Handshake(challenge="dont-care"),
+               delivery := platform.sends(A_HANDSHAKE,
                                           signed_with=THE_SECRET, at=NOW)) \
         .when(attempting(lambda: platform.answers.parse_delivery(delivery[0], {}))) \
         .then(an_error_was_raised(ChatDeliveryUnverified))
@@ -267,7 +277,7 @@ def test_a_platform_holding_no_secret_refuses_even_a_delivery_signed_with_none(
     # that set no secret trusts nothing rather than everything.
     Scenario() \
         .given(platform := stand_up(_a_platform(), slack, secret=NO_SECRET),
-               delivery := platform.sends(Handshake(challenge="dont-care"),
+               delivery := platform.sends(A_HANDSHAKE,
                                           signed_with=NO_SECRET, at=NOW)) \
         .when(attempting(lambda: platform.answers.parse_delivery(*delivery))) \
         .then(an_error_was_raised(ChatDeliveryUnverified))

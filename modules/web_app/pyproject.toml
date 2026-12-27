@@ -20,8 +20,8 @@ dependencies = [
     # page without either.
     "argus-repository_index",
     # The ports a person's resolution, a person's words in an incident's
-    # thread, an alert and a push arrive through. Their adapters are built by
-    # the process's root (`apps.web`), and this package names none of them.
+    # thread, an alert and a push arrive through. Their adapters are built
+    # in `apps`, and this package names none of them.
     "argus-oncall_source",
     "argus-chat_platform",
     "argus-alert_source",

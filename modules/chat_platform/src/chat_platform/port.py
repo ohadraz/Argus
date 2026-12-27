@@ -52,9 +52,13 @@ class ChatDeliveryUnreadable(Exception):
 
 class Handshake(BaseModel):
     """The platform checking that the address answers before it sends anything
-    to it. Answered with `challenge`, and nothing else is done."""
+    to it. Answered with `answer`, and nothing else is done.
 
-    challenge: str
+    The whole answer, a JSON object as the platform reads it, because its words
+    are the platform's: whoever answers sends it back and spells none of them.
+    """
+
+    answer: dict[str, str]
 
 
 class Written(BaseModel):

@@ -6,11 +6,13 @@ an Argus `Delivery` - through `as_slack_sends` for the Slack adapter, beside
 the double over its own writing of the same thing. Every word of Slack's it
 speaks is imported from the adapter, so the two cannot spell one differently.
 
-How each is written: the platform checking the address as `url_verification`;
+How each is written: the platform checking the address as `url_verification`,
+its challenge the one it is to be answered with;
 a person writing in a thread as a message event, its thread and its id the
-places the references name; a press as a `block_actions` form whose one action
-is the confirm button, its value the message the offer was made about; and
-something Argus does not act on as an envelope of a type it does not read.
+places the references name, and `&`, `<` and `>` in it as Slack's entities;
+a press as a `block_actions` form whose one action is the confirm button, its
+value the message the offer was made about; and something Argus does not act on
+as an envelope of a type it does not read.
 """
 
 from __future__ import annotations
@@ -58,6 +60,12 @@ APP_RATE_LIMITED: Final = "app_rate_limited"
 # The id of the message a button was pressed on, which the adapter does not
 # read: the button's value names the message the offer was made about.
 _THE_OFFERS_OWN_MESSAGE: Final = "1760000200.000300"
+
+
+# The characters Slack keeps for itself, and what it delivers in place of each
+# (docs.slack.dev, "Formatting message text"). Written here rather than
+# taken from the adapter, whose reading of them is what is asked about.
+_AS_SLACK_DELIVERS_THEM: Final = str.maketrans({"&": "&amp;", "<": "&lt;", ">": "&gt;"})
 
 
 def an_event(event: dict[str, Any]) -> bytes:
@@ -135,15 +143,16 @@ def as_slack_sends(said: Delivery,
     """`said` as Slack delivers it, and the headers signing exactly those
     bytes as sent at `at`."""
     match said:
-        case Handshake(challenge=challenge):
-            body = json.dumps({TYPE: URL_VERIFICATION, CHALLENGE: challenge}).encode()
+        case Handshake(answer=answer):
+            body = json.dumps({TYPE: URL_VERIFICATION, CHALLENGE: answer[CHALLENGE]}).encode()
 
             return body, slack_signed(body, secret=signed_with, at=at)
         case Written(thread=thread, message=message, person_id=person_id, text=text):
             channel, opened_by = the_place_of(thread.value)
             _, written = the_place_of(message.value)
             body = an_event({TYPE: MESSAGE_EVENT, CHANNEL: channel, USER: person_id,
-                             TEXT: text, TS: written, THREAD_TS: opened_by})
+                             TEXT: text.translate(_AS_SLACK_DELIVERS_THEM),
+                             TS: written, THREAD_TS: opened_by})
 
             return body, slack_signed(body, secret=signed_with, at=at)
         case Pressed(thread=thread, person_id=person_id, message=message):

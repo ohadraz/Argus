@@ -399,6 +399,12 @@ schema = [
 web = [
     { name = "argus-alert-source" },
     { name = "argus-background-loop" },
+    { name = "argus-web-app" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+webhooks = [
+    { name = "argus-alert-source" },
+    { name = "argus-background-loop" },
     { name = "argus-chat-platform", extra = ["slack"] },
     { name = "argus-oncall-source", extra = ["pagerduty"] },
     { name = "argus-push-source" },
@@ -448,7 +454,7 @@ write-mcp = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "argus-apps", extra = ["deliverer", "indexer", "intent-reader", "read-mcp", "relay", "schema", "web", "worker", "write-mcp"] },
+    { name = "argus-apps", extra = ["deliverer", "indexer", "intent-reader", "read-mcp", "relay", "schema", "web", "webhooks", "worker", "write-mcp"] },
     { name = "argus-argus-testkit" },
     { name = "argus-bamboohr-double" },
     { name = "argus-serving-testkit" },
@@ -459,6 +465,7 @@ requires-dist = [
     { name = "argus-agent-runtime", marker = "extra == 'intent-reader'", editable = "modules/agent_runtime" },
     { name = "argus-agent-runtime", marker = "extra == 'worker'", editable = "modules/agent_runtime" },
     { name = "argus-alert-source", marker = "extra == 'web'", editable = "modules/alert_source" },
+    { name = "argus-alert-source", marker = "extra == 'webhooks'", editable = "modules/alert_source" },
     { name = "argus-alerting-platform", extras = ["grafana"], marker = "extra == 'read-mcp'", editable = "modules/alerting_platform" },
     { name = "argus-anomaly", marker = "extra == 'worker'", editable = "modules/anomaly" },
     { name = "argus-background-loop", marker = "extra == 'deliverer'", editable = "modules/background_loop" },
@@ -467,12 +474,13 @@ requires-dist = [
     { name = "argus-background-loop", marker = "extra == 'read-mcp'", editable = "modules/background_loop" },
     { name = "argus-background-loop", marker = "extra == 'relay'", editable = "modules/background_loop" },
     { name = "argus-background-loop", marker = "extra == 'web'", editable = "modules/background_loop" },
+    { name = "argus-background-loop", marker = "extra == 'webhooks'", editable = "modules/background_loop" },
     { name = "argus-background-loop", marker = "extra == 'worker'", editable = "modules/background_loop" },
     { name = "argus-background-loop", marker = "extra == 'write-mcp'", editable = "modules/background_loop" },
     { name = "argus-cache-store", extras = ["redis"], marker = "extra == 'write-mcp'", editable = "modules/cache_store" },
     { name = "argus-chat-platform", extras = ["slack"], marker = "extra == 'intent-reader'", editable = "modules/chat_platform" },
     { name = "argus-chat-platform", extras = ["slack"], marker = "extra == 'relay'", editable = "modules/chat_platform" },
-    { name = "argus-chat-platform", extras = ["slack"], marker = "extra == 'web'", editable = "modules/chat_platform" },
+    { name = "argus-chat-platform", extras = ["slack"], marker = "extra == 'webhooks'", editable = "modules/chat_platform" },
     { name = "argus-code-host", extras = ["github"], marker = "extra == 'indexer'", editable = "modules/code_host" },
     { name = "argus-code-host", extras = ["github"], marker = "extra == 'read-mcp'", editable = "modules/code_host" },
     { name = "argus-code-host", extras = ["github"], marker = "extra == 'write-mcp'", editable = "modules/code_host" },
@@ -509,14 +517,14 @@ requires-dist = [
     { name = "argus-mitigation", marker = "extra == 'worker'", editable = "modules/mitigation" },
     { name = "argus-narration", marker = "extra == 'relay'", editable = "modules/narration" },
     { name = "argus-narration", marker = "extra == 'worker'", editable = "modules/narration" },
-    { name = "argus-oncall-source", extras = ["pagerduty"], marker = "extra == 'web'", editable = "modules/oncall_source" },
+    { name = "argus-oncall-source", extras = ["pagerduty"], marker = "extra == 'webhooks'", editable = "modules/oncall_source" },
     { name = "argus-oncall-source", extras = ["pagerduty"], marker = "extra == 'worker'", editable = "modules/oncall_source" },
     { name = "argus-orchestrator", marker = "extra == 'worker'", editable = "modules/orchestrator" },
     { name = "argus-pay-band-source", extras = ["bamboohr"], marker = "extra == 'worker'", editable = "modules/pay_band_source" },
     { name = "argus-postgres", editable = "modules/postgres" },
     { name = "argus-postgres", extras = ["migrations"], marker = "extra == 'schema'", editable = "modules/postgres" },
     { name = "argus-postmortem-writing", marker = "extra == 'worker'", editable = "modules/postmortem_writing" },
-    { name = "argus-push-source", marker = "extra == 'web'", editable = "modules/push_source" },
+    { name = "argus-push-source", marker = "extra == 'webhooks'", editable = "modules/push_source" },
     { name = "argus-read-mcp-client", marker = "extra == 'worker'", editable = "modules/read_mcp_client" },
     { name = "argus-read-mcp-server", marker = "extra == 'read-mcp'", editable = "modules/read_mcp_server" },
     { name = "argus-repository-index", marker = "extra == 'indexer'", editable = "modules/repository_index" },
@@ -525,7 +533,7 @@ requires-dist = [
     { name = "argus-service-register", extras = ["target-service"], marker = "extra == 'read-mcp'", editable = "modules/service_register" },
     { name = "argus-target-repository", marker = "extra == 'indexer'", editable = "modules/target_repository" },
     { name = "argus-target-repository", marker = "extra == 'read-mcp'", editable = "modules/target_repository" },
-    { name = "argus-target-repository", marker = "extra == 'web'", editable = "modules/target_repository" },
+    { name = "argus-target-repository", marker = "extra == 'webhooks'", editable = "modules/target_repository" },
     { name = "argus-target-repository", marker = "extra == 'worker'", editable = "modules/target_repository" },
     { name = "argus-target-repository", marker = "extra == 'write-mcp'", editable = "modules/target_repository" },
     { name = "argus-telemetry", editable = "modules/telemetry" },
@@ -534,16 +542,18 @@ requires-dist = [
     { name = "argus-vector-store-qdrant", marker = "extra == 'read-mcp'", editable = "modules/vector_store_qdrant" },
     { name = "argus-vector-store-qdrant", marker = "extra == 'worker'", editable = "modules/vector_store_qdrant" },
     { name = "argus-web-app", marker = "extra == 'web'", editable = "modules/web_app" },
+    { name = "argus-web-app", marker = "extra == 'webhooks'", editable = "modules/web_app" },
     { name = "argus-write-mcp-client", marker = "extra == 'worker'", editable = "modules/write_mcp_client" },
     { name = "argus-write-mcp-server", marker = "extra == 'write-mcp'", editable = "modules/write_mcp_server" },
     { name = "langgraph-checkpoint-postgres", marker = "extra == 'worker'", specifier = ">=2.0" },
     { name = "uvicorn", extras = ["standard"], marker = "extra == 'web'", specifier = ">=0.30" },
+    { name = "uvicorn", extras = ["standard"], marker = "extra == 'webhooks'", specifier = ">=0.30" },
 ]
-provides-extras = ["worker", "web", "read-mcp", "write-mcp", "deliverer", "indexer", "relay", "intent-reader", "schema"]
+provides-extras = ["worker", "web", "webhooks", "read-mcp", "write-mcp", "deliverer", "indexer", "relay", "intent-reader", "schema"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "argus-apps", extras = ["worker", "web", "read-mcp", "write-mcp", "deliverer", "indexer", "relay", "intent-reader", "schema"] },
+    { name = "argus-apps", extras = ["worker", "web", "webhooks", "read-mcp", "write-mcp", "deliverer", "indexer", "relay", "intent-reader", "schema"] },
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
     { name = "argus-bamboohr-double", editable = "test_support/bamboohr_double" },
     { name = "argus-serving-testkit", editable = "test_support/serving_testkit" },

@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 
 # One image per Argus process, all from this file: `PROCESS` names the process
-# (`web`, `worker`, `read_mcp`, `write_mcp`, `deliverer`, `indexer`, `relay`,
-# `intent_reader`, `schema`), and the image installs that process's extra of
+# (`web`, `webhooks`, `worker`, `read_mcp`, `write_mcp`, `deliverer`, `indexer`,
+# `relay`, `intent_reader`, `schema`), and the image installs that process's extra of
 # `argus-apps` and nothing else - spec §20.1: installing a process installs what
 # it runs. Built from the repository root, which is the context every
 # `compose/` service names.

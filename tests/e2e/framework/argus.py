@@ -82,7 +82,10 @@ from tests.framework.assertions import (
     the_cause_was_identified_as,
 )
 
+# Where the pages answer, and the shop's monitoring posts its alerts.
 ARGUS_WEB_BASE_URL = "http://localhost:8000"
+# Where the vendors deliver.
+ARGUS_WEBHOOKS_BASE_URL = "http://localhost:8001"
 TARGET_SERVICE_BASE_URL = "http://localhost:8080"
 DATABASE_URL = DatabaseSettings().database_url
 

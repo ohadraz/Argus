@@ -4,9 +4,12 @@ may log in as it.
 A role per process, granted only what its code does, is what bounds a
 compromised process by its code rather than by the database: the read tier,
 which answers whatever an agent asks of it, holds a credential that reads the
-index and nothing else, and the internet-facing web process can neither take a
-run off the queue nor rewrite a fix somebody claimed. The grants are the
-schema's, so these cases ask a database it was applied to.
+index and nothing else, the web process can neither take a run off the queue nor
+rewrite a fix somebody claimed, and the webhook process can read
+neither an alert as it arrived nor anything Argus wrote of one. The grants are the
+schema's, so these cases ask a database it was applied to. That what each role may
+do is enough is asked where the process runs: the webhook process's in
+`tests/integration/`.
 
 Who logs in as a role is the deployment's. A role is let in with the password
 configured for it, and a role with none cannot log in at all - which is also
@@ -37,6 +40,26 @@ NEVER_MADE_BY_ITS_PROCESS = [
     (ProcessRole.READ_MCP, "DELETE FROM incident WHERE false"),
     (ProcessRole.WEB, "UPDATE incident_run SET epoch = epoch WHERE false"),
     (ProcessRole.WEB, "DELETE FROM fix_claim WHERE false"),
+    # What the web process alone would need them for is heard by another.
+    (ProcessRole.WEB, "INSERT INTO thread_message SELECT * FROM thread_message WHERE false"),
+    (ProcessRole.WEB, "SELECT pending_sha FROM repository_index WHERE false"),
+    # What Argus made of an alert, and the account it is told in.
+    (ProcessRole.WEBHOOKS, "SELECT 1 FROM hypothesis WHERE false"),
+    (ProcessRole.WEBHOOKS, "SELECT 1 FROM postmortem WHERE false"),
+    (ProcessRole.WEBHOOKS, "SELECT 1 FROM executive_synopsis WHERE false"),
+    (ProcessRole.WEBHOOKS, "SELECT 1 FROM replay_log WHERE false"),
+    (ProcessRole.WEBHOOKS, "SELECT 1 FROM incident_event WHERE false"),
+    (ProcessRole.WEBHOOKS, "SELECT 1 FROM incident_memory WHERE false"),
+    # The columns a table it reads keeps beside the ones it reads.
+    (ProcessRole.WEBHOOKS, "SELECT alert_payload FROM incident WHERE false"),
+    (ProcessRole.WEBHOOKS, "SELECT undo_descriptor FROM action WHERE false"),
+    (ProcessRole.WEBHOOKS, "SELECT state FROM incident_run WHERE false"),
+    # What a person's ending and an intake never write.
+    (ProcessRole.WEBHOOKS, "UPDATE incident SET alert_rule = alert_rule WHERE false"),
+    (ProcessRole.WEBHOOKS, "UPDATE action SET outcome = NULL WHERE false"),
+    (ProcessRole.WEBHOOKS, "UPDATE incident_run SET epoch = epoch WHERE false"),
+    (ProcessRole.WEBHOOKS, "UPDATE thread_message SET person_name = NULL WHERE false"),
+    (ProcessRole.WEBHOOKS, "DELETE FROM incident WHERE false"),
     (ProcessRole.WRITE_MCP, "DELETE FROM action WHERE false"),
     (ProcessRole.RELAY, "DELETE FROM hypothesis WHERE false"),
     (ProcessRole.INTENT_READER, "UPDATE incident_run SET epoch = epoch WHERE false"),

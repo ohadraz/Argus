@@ -98,6 +98,20 @@ def test_a_delivery_signed_with_another_secret_is_refused() -> None:
 
 
 @pytest.mark.unit
+def test_a_signature_that_is_not_ascii_is_refused() -> None:
+    # Whoever found the address chooses what is in this header, so whatever it
+    # holds is a refusal and never an error of Argus's.
+    some_delivery = _a_resolution(agent=a_person("some person"))
+
+    Scenario() \
+        .given(some_delivery) \
+        .when(attempting(lambda: parse_delivery(
+            some_delivery, {SIGNATURE_HEADER: "v1=d\xe9j\xe0-vu"}, SOME_SECRET
+        ))) \
+        .then(an_error_was_raised(OnCallDeliveryUnverified))
+
+
+@pytest.mark.unit
 def test_a_delivery_with_no_signature_is_refused() -> None:
     some_delivery = _a_resolution(agent=a_person("some person"))
 

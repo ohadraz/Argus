@@ -5,7 +5,7 @@ is GitHub's in the push source's. What is left here is the door: whose it is,
 what the source is handed, where the work after it runs, and what the sender is
 told.
 
-The source is stood in through the app's own dependency seam: it is somebody
+The source is stood in through the application's own dependency seam: it is somebody
 else's signature scheme, decided in the adapter's suite.
 """
 
@@ -21,9 +21,9 @@ import pytest
 from argus_testkit import Scenario, all_of
 from fastapi.testclient import TestClient
 from push_source import Pushed, PushSource, PushUnreadable
-from web_app.app import push_sources_of
+from web_app.webhooks import push_sources_of
 
-from web_app_test.framework.application import app
+from web_app_test.framework.application import webhook_app
 from web_app_test.framework.assertions import it_was_handed_nothing, the_response_was
 from web_app_test.framework.event_loop import handed_off_the_event_loop, on_an_event_loop
 
@@ -53,7 +53,7 @@ def test_the_source_is_handed_the_bytes_that_arrived_off_the_event_loop() -> Non
     a_source = create_autospec(PushSource, instance=True)
     a_source.parse_delivery.side_effect = parse_delivery
 
-    with _the_sender_of_pushes_being(a_source), TestClient(app) as client:
+    with _the_sender_of_pushes_being(a_source), TestClient(webhook_app) as client:
         Scenario() \
             .when(lambda: client.post(PUSH_WEBHOOK, content=some_body)) \
             .then(all_of(
@@ -70,7 +70,7 @@ def test_a_delivery_the_source_cannot_read_is_refused_as_unprocessable() -> None
     a_source = create_autospec(PushSource, instance=True)
     a_source.parse_delivery.side_effect = PushUnreadable("dont-care")
 
-    with _the_sender_of_pushes_being(a_source), TestClient(app) as client:
+    with _the_sender_of_pushes_being(a_source), TestClient(webhook_app) as client:
         Scenario() \
             .when(lambda: client.post(PUSH_WEBHOOK, content=DONT_CARE_BODY)) \
             .then(the_response_was(HttpStatus.UNPROCESSABLE_ENTITY))
@@ -83,7 +83,7 @@ def test_a_sender_of_pushes_is_heard_at_no_other_name_s_address() -> None:
     # secret rather than the address.
     a_source = create_autospec(PushSource, instance=True)
 
-    with _the_sender_of_pushes_being(a_source), TestClient(app) as client:
+    with _the_sender_of_pushes_being(a_source), TestClient(webhook_app) as client:
         Scenario() \
             .when(lambda: client.post(f"/webhooks/{SOME_OTHER_SENDER}/push",
                                       content=DONT_CARE_BODY)) \
@@ -97,9 +97,9 @@ def test_a_sender_of_pushes_is_heard_at_no_other_name_s_address() -> None:
 def _the_sender_of_pushes_being(source: Any) -> Generator[None]:
     """FastAPI's own seam for standing something in, put back as the block ends:
     `source`, registered as `SOME_SENDER`."""
-    app.dependency_overrides[push_sources_of] = lambda: {SOME_SENDER: source}
+    webhook_app.dependency_overrides[push_sources_of] = lambda: {SOME_SENDER: source}
 
     try:
         yield
     finally:
-        app.dependency_overrides.pop(push_sources_of, None)
+        webhook_app.dependency_overrides.pop(push_sources_of, None)

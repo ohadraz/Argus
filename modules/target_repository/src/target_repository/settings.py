@@ -80,7 +80,7 @@ class RepositorySettings(DeclaredSettings):
     their code is searched.
 
     Read by Code-Fix in the worker, the index in its own process, the read and
-    the write tier and the web process, which agree on them only by reading the
+    the write tier and the webhook process, which agree on them only by reading the
     same declaration. A reader of these is handed what it reads - `of`,
     `repositories` or `code_search` - by its process's root.
     """

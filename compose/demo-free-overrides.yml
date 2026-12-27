@@ -83,6 +83,7 @@ services:
 
   read-mcp: *a-reader
   web: *a-reader
+  webhooks: *a-reader
   deliverer: *a-reader
   indexer: *a-reader
   relay: *a-reader

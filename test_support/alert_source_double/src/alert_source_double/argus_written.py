@@ -4,7 +4,12 @@ Everything it says is what the port promises and its suite pins over both
 adapters: an alert sent is the alert read, a delivery of resolutions alone is
 `OnlyResolved`, and a delivery not in this sender's shape - bytes that are no
 text or no JSON, JSON that is no alert - is `AlertUnreadable`, never another
-error.
+error. Built to believe signed deliveries alone, a delivery not signed with its
+secret as it arrived is `AlertUnverified`, refused before a byte of it is read,
+and an empty secret is refused as it is built.
+
+Signed with an HMAC-SHA256 under a header of its own: the double proves nothing
+to anybody, but a signature is the one construction worth copying correctly.
 
 An alert naming references is refused, written or read, as a suite's mistake
 rather than answered: references are a sender's own names for an incident (for
@@ -15,16 +20,22 @@ suite that needs an incident to carry one files it into the record itself.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 from collections.abc import Mapping
 from typing import Final
 
-from alert_source import AlertUnreadable, OnlyResolved
+from alert_source import AlertUnreadable, AlertUnverified, OnlyResolved
 from core.models import Alert
 
 # What a delivery saying only that rules stopped firing is written as: a word
 # no alert carries, so neither can be read as the other.
 ONLY_RESOLVED: Final = "only_resolved"
+
+# Where this double's signature travels: a header no sender sends, so a delivery
+# signed for another sender is unsigned here.
+SIGNATURE_HEADER: Final = "X-Alert-Double-Signature"
 
 # What a sender is sent, in Argus's terms.
 type Sent = Alert | OnlyResolved
@@ -41,9 +52,19 @@ def a_delivery_of(sent: Sent) -> bytes:
     return sent.model_dump_json().encode()
 
 
+def headers_signing(body: bytes, secret: str) -> dict[str, str]:
+    """The header signing `body` under `secret`, as this double signs."""
+    return {SIGNATURE_HEADER: hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()}
+
+
 class AlertsAsArgusWrites:
     """An `AlertSource` whose deliveries are Argus's own alerts. Holds nothing,
-    and reads no header: nothing it is sent is signed."""
+    and reads no header: whoever sends it a delivery is believed."""
+
+    @property
+    def verifies(self) -> bool:
+        """`False`: whoever sends a delivery is believed."""
+        return False
 
     def parse_delivery(self, body: bytes, headers: Mapping[str, str], /) -> Alert | OnlyResolved:
         """What one delivery says, or `AlertUnreadable` saying what was wrong
@@ -64,6 +85,40 @@ class AlertsAsArgusWrites:
         _refuse_references_in(alert)
 
         return alert
+
+
+class AlertsSignedAsArgusWrites:
+    """An `AlertSource` whose deliveries are Argus's own alerts, signed with
+    `secret`."""
+
+    def __init__(self, secret: str) -> None:
+        # Anybody can sign under an empty secret.
+        if not secret:
+            raise ValueError("no secret is held, so no delivery can be trusted")
+
+        self._secret = secret
+        self._alerts = AlertsAsArgusWrites()
+
+    @property
+    def verifies(self) -> bool:
+        """`True`: a delivery nobody signed under the secret is never read."""
+        return True
+
+    def parse_delivery(self, body: bytes, headers: Mapping[str, str], /) -> Alert | OnlyResolved:
+        """What a verified delivery says, or `AlertUnreadable` where it is no
+        alert of this sender's writing."""
+        # Header names are case-insensitive, and a web framework may hand them
+        # over lower-cased.
+        signature = next((value for name, value in headers.items()
+                          if name.lower() == SIGNATURE_HEADER.lower()), None)
+        expected = headers_signing(body, self._secret)[SIGNATURE_HEADER]
+
+        # As bytes: compared as text, a signature holding anything but ASCII
+        # fails rather than being refused.
+        if signature is None or not hmac.compare_digest(signature.encode(), expected.encode()):
+            raise AlertUnverified("the delivery is not signed with this double's secret")
+
+        return self._alerts.parse_delivery(body, headers)
 
 
 def _refuse_references_in(alert: Alert) -> None:

@@ -24,7 +24,12 @@ NOT_AN_ALERT: Final = "not an alert as Argus writes one"
 
 
 class AlertsAsArgusWritesThem:
-    """An `AlertSource` whose deliveries are Argus's own alerts."""
+    """An `AlertSource` whose deliveries are Argus's own alerts, believed whoever
+    sends them."""
+
+    @property
+    def verifies(self) -> bool:
+        return False
 
     def parse_delivery(self, body: bytes, headers: Mapping[str, str], /) -> Alert | OnlyResolved:
         sent = json.loads(body)

@@ -48,7 +48,7 @@ class WatchedRepositories:
     not depend on how many services are read in it.
 
     Neither is this endpoint's to declare, so both are handed over as their
-    owners declared them, by the web process's root. No credential that reads
+    owners declared them, by the webhook process's root. No credential that reads
     or writes a repository, and not even the secret a delivery is verified
     under - that is the push source's, which is handed a delivery first.
     Nothing here fetches anything - it is handed what happened and writes one

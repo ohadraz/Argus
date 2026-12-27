@@ -3,9 +3,10 @@
 One role per process, granted by the schema only what that process's code does
 to the record (`migrations/versions/rev_001_the_schema.py`). So a process that
 is compromised reaches what its code reaches and nothing else: the read tier
-reads the index, and the web process can neither take a run off the queue nor
-rewrite a fix somebody claimed. The schema job applies the schema as the
-database's owner, which no long-running process logs in as.
+reads the index, the web process can neither take a run off the queue nor
+rewrite a fix somebody claimed, and the webhook process reads
+nothing Argus wrote. The schema job applies the schema as the database's owner,
+which no long-running process logs in as.
 
 A role is created unable to log in. Who logs in as it is the deployment's to
 say: here the schema job lets each role in with the password the environment
@@ -30,6 +31,7 @@ class ProcessRole(StrEnum):
     (`python -m apps.<process>`)."""
 
     WEB = "argus_web"
+    WEBHOOKS = "argus_webhooks"
     WORKER = "argus_worker"
     READ_MCP = "argus_read_mcp"
     WRITE_MCP = "argus_write_mcp"

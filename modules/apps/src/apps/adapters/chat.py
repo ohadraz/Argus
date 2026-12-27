@@ -1,9 +1,9 @@
-"""The chat platform: what the web process hears, whom the Intent Reader asks
+"""The chat platform: what the webhook process hears, whom the Intent Reader asks
 about people, and what the relay posts to.
 
 A function per process, each typed as the side of the port it uses, so no root can
 lean on what this vendor alone offers. The secret that deliveries are signed with is
-handed over by the web process's alone, since no other is ever delivered anything.
+handed over by the webhook process's alone, since no other is ever delivered anything.
 """
 
 from __future__ import annotations

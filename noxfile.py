@@ -2423,7 +2423,7 @@ _GITHUB_AS_CONFIGURED: Final[dict[str, str | None]] = dict.fromkeys(_GITHUB_AT_T
 # The write tier's name among `_LOCAL_SERVICES`.
 _THE_WRITE_TIER: Final = "write_mcp"
 
-# Where both `web_app` and the worker find "PagerDuty" when a suite is
+# Where both the webhook process and the worker find "PagerDuty" when a suite is
 # running. Not for the reason GitHub's double exists - Argus never writes to
 # PagerDuty - but because a suite has no account to read, and what an incident
 # there holds is something each case has to say for itself.
@@ -2538,8 +2538,8 @@ _LOCAL_SERVICES: list[tuple[str, list[str], str | None]] = [
     # offline suite opened a real draft pull request on every run, and a pull
     # request number, once spent, is spent for good.
     _GITHUB_DOUBLE,
-    # PagerDuty, for a stack that has no account. Up before `web_app`, which
-    # reads it the moment a resolution is delivered.
+    # PagerDuty, for a stack that has no account. Up before the webhook process,
+    # which reads it the moment a resolution is delivered.
     _PAGERDUTY_DOUBLE,
     (
         # Bound to every interface, not just loopback: the Target Environment's
@@ -2549,6 +2549,13 @@ _LOCAL_SERVICES: list[tuple[str, list[str], str | None]] = [
         "web_app",
         ["-m", "apps.web", "--host", "0.0.0.0", "--port", "8000"],
         "http://localhost:8000/openapi.json"
+    ),
+    (
+        # What the vendors deliver to (spec §19). On every interface, as the pages are:
+        # who may reach either is knowingly left aside (spec §14).
+        "webhooks",
+        ["-m", "apps.webhooks", "--host", "0.0.0.0", "--port", "8001"],
+        "http://localhost:8001/health"
     ),
     (
         # What actually walks an incident. `web_app` only writes the run down
@@ -2610,8 +2617,8 @@ _LOCAL_SERVICES: list[tuple[str, list[str], str | None]] = [
         # What understands what a person wrote in an incident's thread, and
         # offers to resolve it when that is what they said. Its own process
         # rather than the worker's: a message is not a run, and understanding
-        # one must not wait behind a walk. `web_app` has already ingested the
-        # message, so a stack without this takes people's words in and never
+        # one must not wait behind a walk. The webhook process has already ingested
+        # the message, so a stack without this takes people's words in and never
         # answers them.
         #
         # No readiness URL, for the relay's reason: what it is ready for shows
@@ -2633,6 +2640,7 @@ _THE_ROLE_OF_EACH_PROCESS: Final = {
     "read_mcp": "argus_read_mcp",
     _THE_WRITE_TIER: "argus_write_mcp",
     "web_app": "argus_web",
+    "webhooks": "argus_webhooks",
     "worker": "argus_worker",
     "memory": "argus_deliverer",
     "index-catch-up": "argus_indexer",

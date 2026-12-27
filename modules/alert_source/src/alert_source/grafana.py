@@ -4,16 +4,19 @@ Argus's own `Alert`, and the only module that knows that webhook's shape."""
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from datetime import datetime, timedelta
 from typing import Any, Final
 from urllib.parse import urlsplit
 
+from core import AdapterSettings, utc_now
 from core.models import ALERT_FIRING, NOTIFICATION_KEY, AlarmClaim, Alert, Reference
 from pydantic import ValidationError
 
-from alert_source.failures import AlertUnreadable
+from alert_source.failures import AlertUnreadable, AlertUnverified
 from alert_source.port import OnlyResolved
 
 logger = logging.getLogger(__name__)
@@ -39,6 +42,19 @@ ANNOTATIONS: Final = "annotations"
 FINGERPRINT: Final = "fingerprint"
 STARTS_AT: Final = "startsAt"
 GENERATOR_URL: Final = "generatorURL"
+
+# How Grafana signs a notification: the header its signature is sent in unless
+# the contact point names another, and what it puts between the timestamp and the
+# body where it signs both. Its documentation gives the header; that the digest is
+# lower-case hex with nothing before it, and the timestamp unix seconds, is its
+# source's to say (`http/hmac.go` in `grafana/alerting`).
+SIGNATURE_HEADER: Final = "X-Grafana-Alerting-Signature"
+TIMESTAMP_SEPARATOR: Final = ":"
+
+# How far a delivery's timestamp may be from now, either way, and still be
+# believed: the signature covers the timestamp, so a recorded delivery stays
+# correctly signed for ever, and only its age gives a replay away.
+_LONGEST_BELIEVED: Final = timedelta(minutes=5)
 
 # What Grafana calls an alert whose rule has stopped firing.
 RESOLVED: Final = "resolved"
@@ -76,14 +92,37 @@ GRAFANA_MANAGED: Final = "grafana"
 _FIRING_SEPARATOR: Final = "@"
 
 
-class GrafanaAlerts:
-    """Grafana, as a sender of alerts.
+class GrafanaAlertSettings(AdapterSettings):
+    """What the process that hears Grafana is told about it: how it signs.
 
-    Holds nothing: Grafana's webhook is not signed here, so a delivery is read
-    for what it says and nothing proves who said it - the route it arrives on
-    is the deployment's to keep private. Built where the web application is
-    wired, and handed on typed as `AlertSource`.
+    Both are the contact point's own, set there under its HMAC signature, and
+    said here again because a delivery names neither.
     """
+
+    # The secret Grafana signs its notifications with. Empty is a deployment
+    # whose Grafana signs nothing, so there is nothing to verify an alert by.
+    grafana_webhook_secret: str = ""
+
+    # The header the contact point was told to send its timestamp in, which is
+    # what has Grafana sign the timestamp as well as the body - and so what lets
+    # a recorded notification be refused once it is old. Empty is a contact point
+    # that names none, which is how one starts out.
+    grafana_webhook_timestamp_header: str = ""
+
+
+class GrafanaAlerts:
+    """Grafana, as a sender of alerts whoever posts one is believed to be.
+
+    Holds nothing: a delivery is read for what it says and nothing proves who
+    said it, so the route it arrives on is the deployment's to keep private.
+    Built where the web application is wired, and handed on typed as
+    `AlertSource`.
+    """
+
+    @property
+    def verifies(self) -> bool:
+        """`False`: whoever posts is believed."""
+        return False
 
     def parse_delivery(self, body: bytes, headers: Mapping[str, str], /) -> Alert | OnlyResolved:
         """What one notification says: the first alert still firing in it, or
@@ -117,6 +156,87 @@ class GrafanaAlerts:
         # meet `.get` on something that is no object.
         except (AttributeError, LookupError, TypeError, ValueError) as unreadable:
             raise AlertUnreadable(repr(unreadable)) from unreadable
+
+
+class SignedGrafanaAlerts:
+    """Grafana, as a sender of alerts believed once its signature is verified.
+
+    `webhook_secret` is the secret the contact point signs with, and
+    `timestamp_header` the header it was told to send its timestamp in, or empty
+    where it was told of none. `now` is the moment a timestamp's age is counted
+    to: the real clock's, since it is Grafana's that it is compared with.
+
+    Refuses to be built with no secret: a digest under an empty key is one
+    anybody can compute, so it would believe everybody while looking as if it
+    did not.
+    """
+
+    def __init__(self,
+                 webhook_secret: str,
+                 *,
+                 timestamp_header: str = "",
+                 now: Callable[[], datetime] = utc_now) -> None:
+        if not webhook_secret:
+            raise ValueError("Grafana's signature cannot be verified under an empty secret")
+
+        self._webhook_secret = webhook_secret
+        self._timestamp_header = timestamp_header
+        self._now = now
+        self._alerts = GrafanaAlerts()
+
+    @property
+    def verifies(self) -> bool:
+        """`True`: a delivery nobody signed under the secret is never read."""
+        return True
+
+    def parse_delivery(self, body: bytes, headers: Mapping[str, str], /) -> Alert | OnlyResolved:
+        """What one notification says, once its signature proves Grafana sent it.
+
+        Verified over the bytes that arrived before any of them is read, so a
+        body nobody signed never reaches a parser: `AlertUnverified` for one not
+        signed under the secret as it arrived, and, where a timestamp is signed
+        too, for one signed more than five minutes from now in either direction.
+        A header holding nonsense is a refusal as well, since whoever found the
+        address chooses what is in it. A verified notification is read as
+        `GrafanaAlerts` reads one."""
+        timestamp = (_the_header(headers, self._timestamp_header)
+                     if self._timestamp_header else None)
+
+        self._verify(body, _the_header(headers, SIGNATURE_HEADER), timestamp)
+
+        return self._alerts.parse_delivery(body, headers)
+
+    def _verify(self, body: bytes, signature: str | None, timestamp: str | None) -> None:
+        """That these bytes, and the timestamp where one is signed, were signed
+        with the secret, not too far from now - or the refusal.
+
+        The signature first, so a timestamp is read as a moment only once
+        Grafana is known to have written it. Compared in constant time, and as
+        bytes: compared as text, a signature holding anything but ASCII fails
+        rather than being refused.
+        """
+        signed = (f"{timestamp or ''}{TIMESTAMP_SEPARATOR}".encode() + body
+                  if self._timestamp_header else body)
+        expected = hmac.new(self._webhook_secret.encode(), signed, hashlib.sha256).hexdigest()
+
+        if signature is None or not hmac.compare_digest(expected.encode(), signature.encode()):
+            logger.warning("alert signature rejected", extra={"signed": signature is not None})
+            raise AlertUnverified(
+                "the delivery is not signed with this deployment's webhook secret"
+            )
+
+        if self._timestamp_header and not self._is_recent(timestamp):
+            logger.warning("alert timestamp rejected", extra={"timestamp": timestamp})
+            raise AlertUnverified("the delivery does not say it was signed just now")
+
+    def _is_recent(self, timestamp: str | None) -> bool:
+        """Whether unix seconds, as text, are within the longest believed of now."""
+        try:
+            signed_at = int(timestamp or "")
+        except ValueError:
+            return False
+
+        return abs(int(self._now().timestamp()) - signed_at) <= _LONGEST_BELIEVED.total_seconds()
 
 
 def parse_grafana_alert(raw_payload: dict[str, Any]) -> Alert:
@@ -191,6 +311,17 @@ def reports_only_resolutions(raw_payload: dict[str, Any]) -> bool:
         logger.warning("notification carried no alerts")
 
     return all(alert.get(STATUS) == RESOLVED for alert in alerts)
+
+
+def _the_header(headers: Mapping[str, str], name: str) -> str | None:
+    """One header, however the server that received it cased the name.
+
+    HTTP header names are case-insensitive, and a web framework's mapping may
+    hand them over lower-cased.
+    """
+    wanted = name.lower()
+
+    return next((value for key, value in headers.items() if key.lower() == wanted), None)
 
 
 def _the_rule_linked_from(generator_url: str | None) -> str | None:

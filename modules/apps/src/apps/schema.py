@@ -78,6 +78,7 @@ class DatabaseLogins(DeclaredSettings):
     """
 
     web_database_password: SecretStr | None = None
+    webhooks_database_password: SecretStr | None = None
     worker_database_password: SecretStr | None = None
     read_mcp_database_password: SecretStr | None = None
     write_mcp_database_password: SecretStr | None = None
@@ -90,6 +91,7 @@ class DatabaseLogins(DeclaredSettings):
         """Each process's role, and the password it logs in with or `None`."""
         passwords = {
             ProcessRole.WEB: self.web_database_password,
+            ProcessRole.WEBHOOKS: self.webhooks_database_password,
             ProcessRole.WORKER: self.worker_database_password,
             ProcessRole.READ_MCP: self.read_mcp_database_password,
             ProcessRole.WRITE_MCP: self.write_mcp_database_password,

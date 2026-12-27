@@ -1,8 +1,13 @@
-"""The web process's root: its telemetry, its senders and platforms, then the app.
+"""The web process's root: its telemetry, then the pages an incident is read on.
 
-`python -m apps.web`. What each route does is `web_app`'s; this decides whom
-the application hears from - each sender's and each platform's adapter, handed
-to it as the port - and serves it.
+`python -m apps.web`. What each route does is `web_app`'s; this hands it the sender
+whose alerts it takes unsigned, and serves it. It holds no secret a
+delivery is signed with: what other systems deliver is another process's
+(`apps.webhooks`).
+
+Its pages ask nobody who they are, and may be opened to the internet all the same.
+Security is knowingly left aside in this course project (spec §14): no login, no
+identity provider, and nothing here that keeps anybody out.
 
 A `main` of its own rather than uvicorn's command line, because the app is
 built here, from this deployment's configuration, and because something has
@@ -18,68 +23,18 @@ from argparse import ArgumentParser
 from typing import Final
 
 import uvicorn
-from alert_source.grafana import GrafanaAlerts
 from core import TelemetrySettings, the_clock
-from fastapi import FastAPI
 from postgres import DatabaseSettings, require_schema_at
-from push_source.github import GitHubPushes, GitHubPushSettings
-from target_repository import RepositorySettings
 from telemetry import start_telemetry
-from web_app import WatchedRepositories, an_app
+from web_app import a_page_app
 
-from apps.adapters.chat import HEARD_AT, ChatDeliverySettings, the_chat_platform_heard
-from apps.adapters.oncall import OnCallDeliverySettings, the_oncall_platform_heard
+from apps.adapters.alerts import the_unsigned_alert_senders
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
 from apps.starting.database import BETWEEN_ASKS, once_the_database_answers
 
 # What this process is called in its telemetry, and the directory its runs are
 # written under.
 _SERVICE: Final = "argus-web"
-
-# The senders of alerts this deployment hears, each at a route of its own,
-# `/webhooks/alerts/<name>`, named for the sender. The first is heard at
-# `/webhooks/alerts` too, with no name: every sender configured before senders
-# had routes of their own posts there.
-GRAFANA_ALERTS: Final = "grafana"
-
-# The name the sender of pushes is heard under: `/webhooks/<name>/push`. It is in
-# an address somebody configured with the vendor, so renaming it leaves the
-# vendor's deliveries unheard until its side is edited too. The chat platform's is
-# said beside the choice of it (`apps.adapters.chat.HEARD_AT`).
-GITHUB_PUSHES: Final = "github"
-
-
-def the_app_for(target: RepositorySettings,
-                *,
-                database: DatabaseSettings,
-                pushes: GitHubPushSettings,
-                oncall: OnCallDeliverySettings,
-                chat: ChatDeliverySettings) -> FastAPI:
-    """The application, hearing from what this deployment is configured for.
-
-    Each sender and platform is built here and nowhere else in this process,
-    from its own settings, and handed to the application as its port. The push
-    source holds the secret the deployment was given for it, and nothing that
-    reads a repository; which repositories a push may be news of is what `target`
-    declares, and it holds no credential. Where the
-    deployment has no chat platform none is registered, and where it has no
-    on-call platform that one is `None`. Building any of them reaches nothing:
-    each asks its vendor only when a delivery arrives.
-    """
-    chat_platform = the_chat_platform_heard(chat)
-
-    return an_app(
-        database=database,
-        watched=WatchedRepositories(
-            repositories=target.repositories,
-            code_search=target.code_search
-        ),
-        alert_sources={GRAFANA_ALERTS: GrafanaAlerts()},
-        the_unnamed_senders_name=GRAFANA_ALERTS,
-        push_sources={GITHUB_PUSHES: GitHubPushes(pushes.github_webhook_secret)},
-        oncall_platform=the_oncall_platform_heard(oncall),
-        chat_platforms={HEARD_AT: chat_platform} if chat_platform is not None else {}
-    )
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -96,11 +51,10 @@ def main(argv: list[str] | None = None) -> None:
     """
 
     the_clock()
-    parser = ArgumentParser(description="Serves Argus's dashboard and its webhooks.")
+    parser = ArgumentParser(description="Serves the pages an incident is read on.")
     parser.add_argument("--host", default="127.0.0.1", help="the interface to listen on")
     parser.add_argument("--port", type=int, default=8000, help="the port to listen on")
     listening = parser.parse_args(argv)
-    target = RepositorySettings()
 
     with start_telemetry(TelemetrySettings(), _SERVICE,
                          also=to_the_trace_backend(TraceBackendSettings())):
@@ -112,11 +66,7 @@ def main(argv: list[str] | None = None) -> None:
         once_the_database_answers(lambda: require_schema_at(database), pause=BETWEEN_ASKS,
                                   called="asking the database for its schema")
 
-        app = the_app_for(target,
-                          database=database,
-                          pushes=GitHubPushSettings(),
-                          oncall=OnCallDeliverySettings(),
-                          chat=ChatDeliverySettings())
+        app = a_page_app(database=database, alert_sources=the_unsigned_alert_senders())
         uvicorn.run(app, host=listening.host, port=listening.port, log_config=None)
 
 

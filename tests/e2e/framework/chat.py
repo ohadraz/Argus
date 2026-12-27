@@ -57,7 +57,7 @@ from incident_record import incident_names_on, incident_reads_on
 
 from tests.e2e.framework.argus import (
     A_POLL_SECONDS,
-    ARGUS_WEB_BASE_URL,
+    ARGUS_WEBHOOKS_BASE_URL,
     DATABASE_URL,
     REQUEST_TIMEOUT_SECONDS,
     the_answers_recorded_for,
@@ -268,7 +268,7 @@ def _deliver(body: bytes, content_type: str, path: str) -> httpx2.Response:
     signature = f"{SIGNATURE_VERSION}=" + hmac.new(secret, signed, hashlib.sha256).hexdigest()
 
     return httpx2.post(
-        f"{ARGUS_WEB_BASE_URL}{path}",
+        f"{ARGUS_WEBHOOKS_BASE_URL}{path}",
         content=body,
         headers={CONTENT_TYPE_HEADER: content_type,
                  TIMESTAMP_HEADER: timestamp,

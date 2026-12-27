@@ -149,7 +149,9 @@ def _verify(body: bytes, headers: Mapping[str, str], secret: str) -> None:
 
     An empty secret refuses everything: it is a deployment that never set one,
     and anybody can sign under it. Each signature is compared in constant time,
-    so how long a refusal takes says nothing about how close a guess was.
+    so how long a refusal takes says nothing about how close a guess was - and as
+    bytes, because compared as text one holding anything but ASCII fails rather
+    than being refused.
     """
     if not secret:
         raise OnCallDeliveryUnverified(
@@ -160,7 +162,8 @@ def _verify(body: bytes, headers: Mapping[str, str], secret: str) -> None:
     stated = _the_header(headers, SIGNATURE_HEADER)
     signatures = stated.split(_SIGNATURES_ARE_SEPARATED_BY) if stated else []
 
-    if not any(hmac.compare_digest(expected, signature.strip()) for signature in signatures):
+    if not any(hmac.compare_digest(expected.encode(), signature.strip().encode())
+               for signature in signatures):
         raise OnCallDeliveryUnverified("the delivery's signature does not match its body")
 
 

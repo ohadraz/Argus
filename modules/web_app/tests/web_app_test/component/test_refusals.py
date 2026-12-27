@@ -37,7 +37,7 @@ from incident_record import CurrentIncidentUnreadable
 from incident_record.repository import events, incidents, runs
 from postgres import StoreUnavailable, UnitOfWork, connect_from_env, translating
 from psycopg import sql
-from web_app.app import connections_of
+from web_app.serving import connections_of
 
 from web_app_test.framework.application import app
 
@@ -62,7 +62,7 @@ THE_SERVERS_OWN_WORDS: Final = "Internal Server Error"
 # What the store says went wrong, which is the log's to say.
 WHAT_WENT_WRONG: Final = "some-database-is-not-there"
 CANNOT_BE_READ: Final = "Argus has an incident it cannot read."
-THE_APP: Final = "web_app.app"
+THE_APP: Final = "web_app.pages"
 CANNOT_BE_SHOWN: Final = "current incident cannot be shown: its record cannot be read"
 ITS_PAGE_CANNOT_BE_SHOWN: Final = "incident cannot be shown: its record cannot be read"
 

@@ -8,7 +8,7 @@ three seconds and retries what it is not answered for, so everything Argus
 receives intact is answered as received, and only a forgery, or a delivery the
 platform signed in none of its shapes, is refused.
 
-The platform is stood in through the app's own dependency seam: it is somebody
+The platform is stood in through the application's own dependency seam: it is somebody
 else's API, and what it says is decided in the adapter's suite. The incident
 record is real, because whether the person's word reaches the incident is the
 question.
@@ -47,9 +47,9 @@ from incident_record import NO_TRACE_CONTEXT
 from incident_record.repository import conversation, events, incidents, references
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from postgres import connect_from_env
-from web_app.app import chat_platforms_of
+from web_app.webhooks import chat_platforms_of
 
-from web_app_test.framework.application import app
+from web_app_test.framework.application import webhook_app
 from web_app_test.framework.assertions import (
     it_was_handed_nothing,
     the_incident_is,
@@ -88,7 +88,7 @@ def test_a_person_writing_in_an_incidents_thread_is_heard_on_that_incident() -> 
 
     with _the_platform_saying(Written(thread=a_thread, message=a_message,
                                       person_id=SOME_PERSON, text=SOME_WORDS)), \
-            TestClient(app) as client:
+            TestClient(webhook_app) as client:
         Scenario() \
             .when(lambda: client.post(EVENTS_WEBHOOK, content=DONT_CARE_BODY)) \
             .then(all_of(
@@ -111,12 +111,12 @@ def test_the_platform_is_handed_the_bytes_that_arrived_off_the_event_loop(door: 
     def parse_delivery(body: bytes, headers: Mapping[str, str]) -> Delivery:
         asked.append((body, on_an_event_loop()))
 
-        return Handshake(challenge="some-challenge")
+        return Handshake(answer={"challenge": "some-challenge"})
 
     platform = create_autospec(ChatPlatformReads, instance=True)
     platform.parse_delivery.side_effect = parse_delivery
 
-    with _the_platform_being(platform), TestClient(app) as client:
+    with _the_platform_being(platform), TestClient(webhook_app) as client:
         Scenario() \
             .when(lambda: client.post(door, content=some_body)) \
             .then(all_of(
@@ -133,7 +133,7 @@ def test_the_person_an_offer_was_made_to_pressing_it_resolves_the_incident() -> 
 
     with _the_platform_saying(Pressed(thread=a_thread, person_id=SOME_PERSON,
                                       message=a_message)), \
-            TestClient(app) as client:
+            TestClient(webhook_app) as client:
         Scenario() \
             .when(lambda: client.post(INTERACTIONS_WEBHOOK, content=DONT_CARE_BODY)) \
             .then(all_of(
@@ -156,7 +156,7 @@ def test_the_person_a_withdrawal_offer_was_made_to_pressing_it_withdraws_the_inc
 
     with _the_platform_saying(Pressed(thread=a_thread, person_id=SOME_PERSON,
                                       message=a_message)), \
-            TestClient(app) as client:
+            TestClient(webhook_app) as client:
         Scenario() \
             .when(lambda: client.post(INTERACTIONS_WEBHOOK, content=DONT_CARE_BODY)) \
             .then(all_of(
@@ -186,7 +186,7 @@ def test_an_ending_from_the_thread_continues_the_incidents_trace(offered: Offere
 
     with _the_platform_saying(Pressed(thread=a_thread, person_id=SOME_PERSON,
                                       message=a_message)), \
-            observing_the_app() as spans, TestClient(app) as client:
+            observing_the_app(webhook_app) as spans, TestClient(webhook_app) as client:
         Scenario() \
             .when(lambda: client.post(INTERACTIONS_WEBHOOK, content=DONT_CARE_BODY)) \
             .then(_it_ended_inside_the_trace_it_kept(spans, incident_id, span_name))
@@ -202,7 +202,7 @@ def test_a_press_on_an_offer_that_expired_leaves_the_incident_as_it_was() -> Non
 
     with _the_platform_saying(Pressed(thread=a_thread, person_id=SOME_PERSON,
                                       message=a_message)), \
-            TestClient(app) as client:
+            TestClient(webhook_app) as client:
         Scenario() \
             .when(lambda: client.post(INTERACTIONS_WEBHOOK, content=DONT_CARE_BODY)) \
             .then(all_of(
@@ -224,7 +224,7 @@ def test_a_press_in_one_incidents_thread_on_anothers_message_ends_neither() -> N
 
     with _the_platform_saying(Pressed(thread=a_thread, person_id=SOME_PERSON,
                                       message=a_message)), \
-            TestClient(app) as client:
+            TestClient(webhook_app) as client:
         Scenario() \
             .when(lambda: client.post(INTERACTIONS_WEBHOOK, content=DONT_CARE_BODY)) \
             .then(all_of(
@@ -235,14 +235,15 @@ def test_a_press_in_one_incidents_thread_on_anothers_message_ends_neither() -> N
 
 
 @pytest.mark.component
-def test_the_platform_checking_the_address_is_answered_with_its_challenge() -> None:
-    some_challenge = "some-challenge"
+def test_the_platform_checking_the_address_is_answered_as_it_asks_to_be() -> None:
+    # In the platform's own words, whatever they are: its adapter says the whole answer.
+    some_answer = {"some-word-of-the-platform": "some-challenge"}
 
-    with _the_platform_saying(Handshake(challenge=some_challenge)), TestClient(app) as client:
+    with _the_platform_saying(Handshake(answer=some_answer)), TestClient(webhook_app) as client:
         Scenario() \
             .when(lambda: client.post(EVENTS_WEBHOOK, content=DONT_CARE_BODY)) \
             .then(all_of(the_response_was(HttpStatus.OK),
-                         _the_challenge_was_answered(some_challenge)))
+                         _it_was_answered_with(some_answer)))
 
 
 @pytest.mark.component
@@ -251,13 +252,14 @@ def test_a_forged_delivery_is_refused_and_logged(webhook: str,
                                                  caplog: pytest.LogCaptureFixture) -> None:
     # The likeliest way to meet a refusal is a deployment holding the wrong
     # secret, and a refusal nobody can see is one nobody can fix.
-    with _the_platform_refusing(ChatDeliveryUnverified("forged")), TestClient(app) as client:
+    with _the_platform_refusing(ChatDeliveryUnverified("forged")), \
+            TestClient(webhook_app) as client:
         Scenario() \
             .given(calling(lambda: caplog.set_level(logging.WARNING))) \
             .when(lambda: client.post(webhook, content=DONT_CARE_BODY)) \
             .then(all_of(
                 the_response_was(HttpStatus.UNAUTHORIZED),
-                one_record_was_logged(caplog, "web_app.app", logging.WARNING,
+                one_record_was_logged(caplog, "web_app.webhooks", logging.WARNING,
                                       "chat delivery refused")
             ))
 
@@ -271,13 +273,13 @@ def test_an_unreadable_delivery_is_refused_as_unprocessable_and_logged(
     # as the alert and push doors refuse theirs, not failed - and logged, since
     # whoever configured the app learns of it nowhere else.
     with _the_platform_refusing(ChatDeliveryUnreadable("unreadable")), \
-            TestClient(app) as client:
+            TestClient(webhook_app) as client:
         Scenario() \
             .given(calling(lambda: caplog.set_level(logging.WARNING))) \
             .when(lambda: client.post(webhook, content=DONT_CARE_BODY)) \
             .then(all_of(
                 the_response_was(HttpStatus.UNPROCESSABLE_ENTITY),
-                one_record_was_logged(caplog, "web_app.app", logging.WARNING,
+                one_record_was_logged(caplog, "web_app.webhooks", logging.WARNING,
                                       "chat delivery rejected")
             ))
 
@@ -287,7 +289,7 @@ def test_an_unreadable_delivery_is_refused_as_unprocessable_and_logged(
 def test_without_a_chat_platform_there_is_no_door(webhook: str) -> None:
     # The platform is optional, and a deployment without one behaves as though
     # the feature did not exist.
-    with _the_platforms_being({}), TestClient(app) as client:
+    with _the_platforms_being({}), TestClient(webhook_app) as client:
         Scenario() \
             .when(lambda: client.post(webhook, content=DONT_CARE_BODY)) \
             .then(the_response_was(HttpStatus.NOT_FOUND))
@@ -304,7 +306,7 @@ def test_a_chat_platform_is_heard_at_no_other_name_s_addresses(webhook: str) -> 
     # chase the secret rather than the address.
     a_platform = create_autospec(ChatPlatformReads, instance=True)
 
-    with _the_platform_being(a_platform), TestClient(app) as client:
+    with _the_platform_being(a_platform), TestClient(webhook_app) as client:
         Scenario() \
             .when(lambda: client.post(webhook, content=DONT_CARE_BODY)) \
             .then(all_of(
@@ -392,12 +394,12 @@ def _the_platform_being(platform: Any) -> Generator[None]:
 @contextmanager
 def _the_platforms_being(platforms: Mapping[str, Any]) -> Generator[None]:
     """FastAPI's own seam for standing something in, put back as the block ends."""
-    app.dependency_overrides[chat_platforms_of] = lambda: platforms
+    webhook_app.dependency_overrides[chat_platforms_of] = lambda: platforms
 
     try:
         yield
     finally:
-        app.dependency_overrides.pop(chat_platforms_of, None)
+        webhook_app.dependency_overrides.pop(chat_platforms_of, None)
 
 
 def _the_incident_heard(incident_id: str,
@@ -444,13 +446,13 @@ def _the_account_says_it_was_reported_as(
     return assertion
 
 
-def _the_challenge_was_answered(expected: str) -> Assertion[httpx2.Response]:
+def _it_was_answered_with(expected: dict[str, str]) -> Assertion[httpx2.Response]:
     def assertion(response: httpx2.Response) -> bool:
-        answered = response.json().get("challenge")
+        answered = response.json()
 
         if answered != expected:
             raise AssertionError(
-                f"Expected the challenge [{expected}] answered, got [{answered}]."
+                f"Expected the platform to be answered with [{expected}], got [{answered}]."
             )
 
         return True

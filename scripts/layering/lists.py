@@ -160,6 +160,8 @@ THE_DOORS: Mapping[str, str] = {
     "revenue_source.stripe_settings": "the settings of Stripe's adapter",
     "service_register.target_service": "the Target Service's adapter",
     "telemetry.langfuse": "Langfuse's part of the telemetry a root starts",
+    # A choice a root makes, which a suite builds the same application with.
+    "apps.adapters.alerts": "whom each process believes an alert from",
     # The modules a rule tells apart from their package, which it could not once
     # the package offered what they hold.
     "incident_memory.delivering": "the deliverer's, which the walk's contract forbids the walk",
@@ -227,6 +229,8 @@ READ_BY_ANOTHER = {
     "FAKETIME_NO_CACHE": "libfaketime, which puts the stack's postgres on the stack's clock",
     "FAKETIME_TIMESTAMP_FILE": "libfaketime, which puts the stack's postgres on the stack's "
                                "clock",
+    "FORWARDED_ALLOW_IPS": "uvicorn, which believes only the callers it names about the "
+                           "scheme a page was asked for under",
     "LD_PRELOAD": "the dynamic loader, which loads libfaketime into the stack's postgres",
     "POSTGRES_DB": "the postgres image's entrypoint, which creates the database",
     "POSTGRES_PASSWORD": "the postgres image's entrypoint, which creates its first login",
@@ -292,9 +296,8 @@ BUILT_BY_ONE_ROOT: dict[str, tuple[frozenset[str], str]] = {
     "apps.read_mcp": (frozenset({"argocd", "grafana", "prometheus", "unleash"}),
                       "the reading sides of the deployment platform and the flags, and the "
                       "alert rules and the metrics, which the read tier alone serves"),
-    "apps.web": (frozenset({"github", "grafana"}),
-                 "the senders of pushes and of alerts, whose deliveries the web process "
-                 "alone hears"),
+    "apps.webhooks": (frozenset({"github"}),
+                      "the sender of pushes, whose deliveries the webhook process alone hears"),
     "apps.worker.assembling": (frozenset({"bamboohr", "frankfurter", "stripe"}),
                                "the pay bands, the rates and the revenue an incident's cost "
                                "is worked out from, which the walk alone reads"),
@@ -309,10 +312,7 @@ VENDORS_OF_ONE_ROOT: dict[str, frozenset[str]] = {
 
 # The ports several vendors may answer at once, and why that is no swap left half
 # made. Reported stale the day no root chooses an adapter of one.
-ANSWERED_BY_SEVERAL: Mapping[str, str] = {
-    "alert_source": "hears as many senders as are registered, each at an address of its own "
-                    "- which is what registering them is for"
-}
+ANSWERED_BY_SEVERAL: Mapping[str, str] = {}
 
 # The adapters named for no vendor, and why there is none to name. Each covers a
 # module and everything beneath it, and is reported stale the day no adapter there

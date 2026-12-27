@@ -5,9 +5,10 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from http import HTTPStatus as HttpStatus
 from typing import Any
+from unittest.mock import create_autospec
 
 import pytest
-from alert_source import AlertUnreadable
+from alert_source import AlertSource, AlertUnreadable, AlertUnverified
 from argus_testkit import Assertion, Scenario, all_of, one_record_was_logged
 from core.models import IncidentStatus
 from core.telemetry import ARGUS_INCIDENT_ID
@@ -16,7 +17,7 @@ from incident_record.repository import events, incidents, runs
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import SpanKind
 from postgres import connect_from_env
-from web_app.app import alert_sources_of
+from web_app.alerts import alert_sources_of
 
 from web_app_test.framework.application import SOME_SENDER, app
 from web_app_test.framework.assertions import the_response_was
@@ -169,16 +170,34 @@ def test_an_alert_that_cannot_be_read_is_refused_and_logged_as_a_warning(
             .then(all_of(
                 the_response_was(HttpStatus.UNPROCESSABLE_ENTITY),
                 _it_was_refused_saying(f"the alert could not be read: {NOT_AN_ALERT}"),
-                one_record_was_logged(caplog, "web_app.app", logging.WARNING,
+                one_record_was_logged(caplog, "web_app.alerts", logging.WARNING,
                                       "alert payload rejected", failure=AlertUnreadable)
+            ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("address", ["/webhooks/alerts", f"/webhooks/alerts/{SOME_SENDER}"],
+                         ids=["with-no-name", "on-its-own-route"])
+def test_an_alert_its_sender_did_not_sign_is_refused_as_unauthorized(address: str) -> None:
+    # Told apart from one that cannot be read: this is about who sent it, and
+    # whoever configured the sender has a secret to look at and not a payload.
+    some_refusal = "some reason it is not believed"
+    a_sender = create_autospec(AlertSource, instance=True)
+    a_sender.parse_delivery.side_effect = AlertUnverified(some_refusal)
+
+    with _the_sender_of_alerts_being(a_sender), TestClient(app) as client:
+        Scenario() \
+            .when(lambda: client.post(address, content=b"dont-care")) \
+            .then(all_of(
+                the_response_was(HttpStatus.UNAUTHORIZED),
+                _it_was_refused_saying(some_refusal)
             ))
 
 
 @pytest.mark.component
 def test_an_alert_delivered_on_its_sender_s_own_route_opens_an_incident() -> None:
     # One route per sender, named for it, and read by the adapter that knows
-    # its shape. The unnamed route is the same sender's, for whoever configured
-    # it before senders had routes of their own.
+    # its shape. The route that names nobody is the same sender's.
     some_service = "kuki-named-route"
     some_payload = an_alert_delivery(service=some_service)
 
@@ -238,11 +257,44 @@ def test_an_alert_delivered_on_a_route_no_sender_is_named_by_is_not_found() -> N
             ))
 
 
+@pytest.mark.component
+@pytest.mark.parametrize("address", ["/webhooks/alerts", f"/webhooks/alerts/{SOME_SENDER}"],
+                         ids=["with-no-name", "on-its-own-route"])
+def test_where_no_sender_of_alerts_is_heard_neither_address_is_there(address: str) -> None:
+    with _no_sender_of_alerts(), TestClient(app) as client:
+        Scenario() \
+            .when(lambda: client.post(address, content=b"dont-care")) \
+            .then(the_response_was(HttpStatus.NOT_FOUND))
+
+
+@contextmanager
+def _no_sender_of_alerts() -> Generator[None]:
+    """No sender at all, put back as the block ends."""
+    app.dependency_overrides[alert_sources_of] = lambda: {}
+
+    try:
+        yield
+    finally:
+        app.dependency_overrides.pop(alert_sources_of, None)
+
+
 @contextmanager
 def _the_sender_of_alerts_being_named(name: str) -> Generator[None]:
     """FastAPI's own seam for standing something in, put back as the block ends:
     the suite's sender of alerts, registered as `name`."""
     app.dependency_overrides[alert_sources_of] = lambda: {name: AlertsAsArgusWritesThem()}
+
+    try:
+        yield
+    finally:
+        app.dependency_overrides.pop(alert_sources_of, None)
+
+
+@contextmanager
+def _the_sender_of_alerts_being(source: AlertSource) -> Generator[None]:
+    """`source`, heard at the suite's sender's own route and with no name, put
+    back as the block ends."""
+    app.dependency_overrides[alert_sources_of] = lambda: {SOME_SENDER: source}
 
     try:
         yield

@@ -9,6 +9,10 @@ The second is the one with teeth. An `Alert` that carried `labels` through
 would let every later reader reach for `alert.labels["service"]` instead of
 `alert.service`, and the vendor's shape would be load-bearing everywhere by
 the time anybody noticed.
+
+And, where a secret is held, that Grafana is who sent it: what Grafana signs is
+the body alone or the body after a timestamp, by how its contact point is set
+up, and a delivery signed any other way is refused before it is read.
 """
 
 from __future__ import annotations
@@ -16,9 +20,10 @@ from __future__ import annotations
 import json
 import logging
 import traceback
+from datetime import UTC, datetime, timedelta
 
 import pytest
-from alert_source import AlertUnreadable, OnlyResolved
+from alert_source import AlertUnreadable, AlertUnverified, OnlyResolved
 from alert_source.grafana import (
     ALERTS,
     ANNOTATIONS,
@@ -26,9 +31,11 @@ from alert_source.grafana import (
     GRAFANA_SOURCE,
     LABELS,
     RESOLVED,
+    SIGNATURE_HEADER,
     STALE_ENTRIES_FOUND_ANNOTATION,
     STATUS,
     GrafanaAlerts,
+    SignedGrafanaAlerts,
     parse_grafana_alert,
     reports_only_resolutions,
 )
@@ -45,6 +52,23 @@ from core import to_iso
 from core.models import ALERT_FIRING, NOTIFICATION_KEY, AlarmClaim, Alert, Reference
 
 from alert_source_test.framework.builders import FIRING, a_grafana_payload
+from alert_source_test.framework.grafana_world import (
+    as_grafana_sends,
+    as_grafana_signs,
+    as_grafana_signs_at,
+)
+
+SOME_ALERT = Alert(service="some-service", alert_name="SomeAlert")
+
+SOME_SECRET = "some-webhook-secret"
+
+# What a contact point was told to call the header it sends its timestamp in:
+# Grafana has no name of its own for it.
+SOME_TIMESTAMP_HEADER = "X-Some-Timestamp"
+NOW = datetime(2026, 12, 27, 9, 30, tzinfo=UTC)
+
+# How far from now a delivery may say it was signed and still be believed.
+THE_LONGEST_BELIEVED = timedelta(minutes=5)
 
 SOME_RULE = "some-rule"
 DONT_CARE_HEADERS: dict[str, str] = {}
@@ -666,6 +690,171 @@ def test_a_notification_of_no_alerts_is_logged_as_a_warning(
         .then(
             one_record_was_logged(caplog, "alert_source.grafana", logging.WARNING,
                                   "notification carried no alerts")
+        )
+
+
+@pytest.mark.unit
+def test_a_signature_grafana_s_own_code_makes_is_verified() -> None:
+    # Spelled out rather than computed, so that it is Grafana's construction
+    # held to and not this suite's copy of it: the HMAC-SHA256 of the body
+    # under the secret, in lower-case hex with nothing before it.
+    #   printf '{"alerts": []}' | openssl dgst -sha256 -hmac some-webhook-secret
+    a_body = b'{"alerts": []}'
+    its_signature = "d9d298397dbf17b9b28a428010df3cf401e675c63b42eb6d5cc4a28bb96a275f"
+
+    Scenario() \
+        .when(lambda: SignedGrafanaAlerts(SOME_SECRET).parse_delivery(
+            a_body, {"X-Grafana-Alerting-Signature": its_signature}
+        )) \
+        .then(the_answer_was(OnlyResolved()))
+
+
+@pytest.mark.unit
+def test_a_signature_under_a_header_name_cased_otherwise_is_read() -> None:
+    # Header names are case-insensitive, and a web framework may hand them on
+    # lower-cased.
+    a_delivery = as_grafana_sends(SOME_ALERT)
+    lower_cased = {name.lower(): value
+                   for name, value in as_grafana_signs(a_delivery, SOME_SECRET).items()}
+
+    Scenario() \
+        .when(lambda: SignedGrafanaAlerts(SOME_SECRET).parse_delivery(a_delivery, lower_cased)) \
+        .then(the_answer_was(SOME_ALERT))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("malformed", [
+    pytest.param("", id="empty"),
+    pytest.param("not a digest", id="no-hex"),
+    pytest.param("d\xe9j\xe0-vu", id="not-ascii")
+])
+def test_a_signature_that_is_no_digest_is_unverified(malformed: str) -> None:
+    # Whoever found the address chooses what is in this header, so whatever it
+    # holds is a refusal and never an error of Argus's.
+    a_delivery = as_grafana_sends(SOME_ALERT)
+
+    Scenario() \
+        .when(attempting(lambda: SignedGrafanaAlerts(SOME_SECRET).parse_delivery(
+            a_delivery, {SIGNATURE_HEADER: malformed}
+        ))) \
+        .then(an_error_was_raised(AlertUnverified))
+
+
+@pytest.mark.unit
+def test_an_alert_signed_with_its_timestamp_is_read() -> None:
+    a_delivery = as_grafana_sends(SOME_ALERT)
+
+    Scenario() \
+        .given(headers := as_grafana_signs_at(NOW, a_delivery, SOME_SECRET,
+                                              timestamp_header=SOME_TIMESTAMP_HEADER)) \
+        .when(lambda: SignedGrafanaAlerts(SOME_SECRET, timestamp_header=SOME_TIMESTAMP_HEADER,
+                                          now=lambda: NOW).parse_delivery(a_delivery, headers)) \
+        .then(the_answer_was(SOME_ALERT))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("away_from_now", [
+    pytest.param(-THE_LONGEST_BELIEVED - timedelta(seconds=1), id="too-long-ago"),
+    pytest.param(THE_LONGEST_BELIEVED + timedelta(seconds=1), id="too-far-ahead")
+])
+def test_an_alert_signed_too_far_from_now_is_unverified(away_from_now: timedelta) -> None:
+    # The signature covers the timestamp, so a recorded delivery stays correctly
+    # signed for ever and only its age gives a replay away.
+    a_delivery = as_grafana_sends(SOME_ALERT)
+
+    Scenario() \
+        .given(headers := as_grafana_signs_at(NOW + away_from_now, a_delivery, SOME_SECRET,
+                                              timestamp_header=SOME_TIMESTAMP_HEADER)) \
+        .when(attempting(lambda: SignedGrafanaAlerts(
+            SOME_SECRET, timestamp_header=SOME_TIMESTAMP_HEADER, now=lambda: NOW
+        ).parse_delivery(a_delivery, headers))) \
+        .then(an_error_was_raised(AlertUnverified))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("away_from_now", [
+    pytest.param(-THE_LONGEST_BELIEVED, id="ago"),
+    pytest.param(THE_LONGEST_BELIEVED, id="ahead")
+])
+def test_an_alert_signed_as_far_from_now_as_is_believed_is_read(away_from_now: timedelta) -> None:
+    a_delivery = as_grafana_sends(SOME_ALERT)
+
+    Scenario() \
+        .given(headers := as_grafana_signs_at(NOW + away_from_now, a_delivery, SOME_SECRET,
+                                              timestamp_header=SOME_TIMESTAMP_HEADER)) \
+        .when(lambda: SignedGrafanaAlerts(SOME_SECRET, timestamp_header=SOME_TIMESTAMP_HEADER,
+                                          now=lambda: NOW).parse_delivery(a_delivery, headers)) \
+        .then(the_answer_was(SOME_ALERT))
+
+
+@pytest.mark.unit
+def test_an_alert_whose_timestamp_was_changed_after_it_was_signed_is_unverified() -> None:
+    # A replay made young again.
+    a_delivery = as_grafana_sends(SOME_ALERT)
+    signed_long_ago = as_grafana_signs_at(NOW - timedelta(days=1), a_delivery, SOME_SECRET,
+                                          timestamp_header=SOME_TIMESTAMP_HEADER)
+
+    Scenario() \
+        .given(headers := {**signed_long_ago, SOME_TIMESTAMP_HEADER: str(int(NOW.timestamp()))}) \
+        .when(attempting(lambda: SignedGrafanaAlerts(
+            SOME_SECRET, timestamp_header=SOME_TIMESTAMP_HEADER, now=lambda: NOW
+        ).parse_delivery(a_delivery, headers))) \
+        .then(an_error_was_raised(AlertUnverified))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("sent", [
+    pytest.param({}, id="absent"),
+    pytest.param({SOME_TIMESTAMP_HEADER: ""}, id="empty"),
+    pytest.param({SOME_TIMESTAMP_HEADER: "some-moment"}, id="not-a-number"),
+    pytest.param({SOME_TIMESTAMP_HEADER: "\xb2"}, id="a-digit-that-is-no-number")
+])
+def test_an_alert_whose_timestamp_cannot_be_read_is_unverified(sent: dict[str, str]) -> None:
+    # Signed over the very text it was sent with, so the timestamp is all that
+    # is wrong with it.
+    a_delivery = as_grafana_sends(SOME_ALERT)
+    signed = sent.get(SOME_TIMESTAMP_HEADER, "").encode() + b":" + a_delivery
+
+    Scenario() \
+        .given(headers := {**as_grafana_signs(signed, SOME_SECRET), **sent}) \
+        .when(attempting(lambda: SignedGrafanaAlerts(
+            SOME_SECRET, timestamp_header=SOME_TIMESTAMP_HEADER, now=lambda: NOW
+        ).parse_delivery(a_delivery, headers))) \
+        .then(an_error_was_raised(AlertUnverified))
+
+
+@pytest.mark.unit
+def test_an_alert_signed_over_its_body_alone_is_unverified_where_a_timestamp_is_expected() -> None:
+    # Believed, it would be one a replay could be made of by leaving the
+    # timestamp out.
+    a_delivery = as_grafana_sends(SOME_ALERT)
+
+    Scenario() \
+        .given(headers := {**as_grafana_signs(a_delivery, SOME_SECRET),
+                           SOME_TIMESTAMP_HEADER: str(int(NOW.timestamp()))}) \
+        .when(attempting(lambda: SignedGrafanaAlerts(
+            SOME_SECRET, timestamp_header=SOME_TIMESTAMP_HEADER, now=lambda: NOW
+        ).parse_delivery(a_delivery, headers))) \
+        .then(an_error_was_raised(AlertUnverified))
+
+
+@pytest.mark.unit
+def test_an_alert_signed_with_the_wrong_secret_is_logged_as_a_warning(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # A secret rotated on one side only, or somebody who is not Grafana - and
+    # whether it was signed at all is the first thing that tells them apart.
+    a_delivery = as_grafana_sends(SOME_ALERT)
+
+    Scenario() \
+        .given(headers := as_grafana_signs(a_delivery, "not-the-secret")) \
+        .when(attempting(lambda: SignedGrafanaAlerts(SOME_SECRET).parse_delivery(
+            a_delivery, headers
+        ))) \
+        .then(
+            one_record_was_logged(caplog, "alert_source.grafana", logging.WARNING,
+                                  "alert signature rejected",
+                                  values={"signed": True})
         )
 
 

@@ -71,12 +71,12 @@ def receive_chat_delivery(body: bytes,
                           headers: Mapping[str, str],
                           *,
                           platform: ChatPlatformReads,
-                          record: ChatRecord) -> str | None:
+                          record: ChatRecord) -> dict[str, str] | None:
     """Acts on one delivery from the chat platform: ingests a person writing
     in an incident's thread, or ends the incident on a press of its offer.
 
-    Returns the challenge where the platform is checking the address, and
-    `None` for every other delivery. Raises `ChatDeliveryUnverified` for one the
+    Returns what the platform is to be answered with where it is checking the
+    address, and `None` for every other delivery. Raises `ChatDeliveryUnverified` for one the
     platform did not sign, and `ChatDeliveryUnreadable` for one it signed in
     none of its shapes; every other outcome returns, because a delivery
     about something Argus does not act on was still received.
@@ -84,8 +84,8 @@ def receive_chat_delivery(body: bytes,
     delivery = platform.parse_delivery(body, headers)
 
     match delivery:
-        case Handshake(challenge=challenge):
-            return challenge
+        case Handshake(answer=answer):
+            return answer
         case Written():
             _ingest(delivery, record)
         case Pressed():

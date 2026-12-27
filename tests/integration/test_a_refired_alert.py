@@ -19,8 +19,10 @@ share the key.
 Across modules because the defect lives between them: the parser says what a
 notification names, intake decides what it joins, the schema decides what two
 incidents may both hold, and the on-call door decides which of them a page
-reaches. The on-call platform is stood in through the app's own seam - what
-PagerDuty says is decided in the adapter's suite - and everything else is real.
+reaches. Each is asked at the application that serves it, over the one record both
+keep: an alert at the pages' address, a page at the webhooks'.
+The on-call platform is stood in through that application's own seam - what PagerDuty
+says is decided in the adapter's suite - and everything else is real.
 """
 
 from __future__ import annotations
@@ -48,8 +50,10 @@ from alert_source.grafana import (
     STATUS,
     SUMMARY_ANNOTATION,
     THE_ALERTING_PATH,
+    GrafanaAlertSettings,
 )
-from apps.web import the_app_for
+from apps.adapters.alerts import the_unsigned_alert_senders
+from apps.webhooks import the_app_for
 from argus_testkit import Assertion, Scenario, all_of, as_handed
 from chat_platform.slack import SlackDeliverySettings
 from core import utc_now
@@ -61,7 +65,7 @@ from oncall_source.pagerduty_settings import PagerDutyDeliverySettings
 from postgres import DatabaseSettings, connect_from_env
 from push_source.github import GitHubPushSettings
 from target_repository import RepositorySettings
-from web_app import oncall_platform_of
+from web_app import a_page_app, oncall_platform_of
 
 from tests.framework.grafana import (
     ENDS_AT,
@@ -73,13 +77,18 @@ from tests.framework.grafana import (
     VERSION,
 )
 
-# The web process's application, as its root builds it, with no optional platform
+# The web process's application, as its root builds it: where the monitoring inside the
+# network posts its alerts.
+app = a_page_app(database=DatabaseSettings(), alert_sources=the_unsigned_alert_senders())
+
+# The webhook process's application, as its root builds it, with no optional platform
 # configured: each case stands in the on-call one it asks about.
-app = the_app_for(as_handed(RepositorySettings)(target_repositories=()),
-                  database=DatabaseSettings(),
-                  pushes=as_handed(GitHubPushSettings)(),
-                  oncall=as_handed(PagerDutyDeliverySettings)(),
-                  chat=as_handed(SlackDeliverySettings)())
+webhook_app = the_app_for(as_handed(RepositorySettings)(target_repositories=()),
+                          database=DatabaseSettings(),
+                          alerts=as_handed(GrafanaAlertSettings)(),
+                          pushes=as_handed(GitHubPushSettings)(),
+                          oncall=as_handed(PagerDutyDeliverySettings)(),
+                          chat=as_handed(SlackDeliverySettings)())
 
 # The on-call platform's name, as its adapter gives it.
 THE_ON_CALL_PLATFORM = "PagerDuty"
@@ -109,7 +118,7 @@ DONT_CARE_BODY = b"{}"
 def no_platform_left_behind() -> Iterator[None]:
     """The app's seam put back after each case that stood a platform in."""
     yield
-    app.dependency_overrides.pop(oncall_platform_of, None)
+    webhook_app.dependency_overrides.pop(oncall_platform_of, None)
 
 
 @pytest.mark.component
@@ -246,7 +255,7 @@ def test_a_person_resolving_a_new_firings_page_resolves_the_new_incident() -> No
     its_resolution = _a_notification(_an_alert(SOME_FINGERPRINT, SOME_START, status=RESOLVED))
     the_next_firing = _a_notification(_an_alert(SOME_FINGERPRINT, A_LATER_START))
 
-    with TestClient(app) as client:
+    with TestClient(app) as client, TestClient(webhook_app) as webhook_client:
         Scenario() \
             .given(
                 first := _ended_as(IncidentStatus.ESCALATED,
@@ -259,7 +268,7 @@ def test_a_person_resolving_a_new_firings_page_resolves_the_new_incident() -> No
                     opened_at=_the_start_of(second)
                 ))
             ) \
-            .when(lambda: client.post(ONCALL_WEBHOOK, content=DONT_CARE_BODY)) \
+            .when(lambda: webhook_client.post(ONCALL_WEBHOOK, content=DONT_CARE_BODY)) \
             .then(all_of(
                 _the_incident_is(second, IncidentStatus.RESOLVED),
                 _the_incident_is(first, IncidentStatus.ESCALATED)
@@ -273,7 +282,7 @@ def test_a_person_resolving_a_page_two_incidents_share_resolves_both() -> None:
     # person resolving it is ending both.
     the_firing = _a_notification(_an_alert(SOME_FINGERPRINT, SOME_START))
 
-    with TestClient(app) as client:
+    with TestClient(app) as client, TestClient(webhook_app) as webhook_client:
         Scenario() \
             .given(
                 first := _ended_as(IncidentStatus.MITIGATED,
@@ -285,7 +294,7 @@ def test_a_person_resolving_a_page_two_incidents_share_resolves_both() -> None:
                     opened_at=_the_start_of(first)
                 ))
             ) \
-            .when(lambda: client.post(ONCALL_WEBHOOK, content=DONT_CARE_BODY)) \
+            .when(lambda: webhook_client.post(ONCALL_WEBHOOK, content=DONT_CARE_BODY)) \
             .then(all_of(
                 _the_incident_is(first, IncidentStatus.RESOLVED),
                 _the_incident_is(second, IncidentStatus.RESOLVED)
@@ -405,7 +414,7 @@ def _a_page_resolved_by_a_person(page: str, keys: list[str], opened_at: datetime
 def _the_platform_is(platform: Any) -> Any:
     """FastAPI's own seam for standing something in; put back by
     `no_platform_left_behind`."""
-    app.dependency_overrides[oncall_platform_of] = lambda: platform
+    webhook_app.dependency_overrides[oncall_platform_of] = lambda: platform
 
     return platform
 

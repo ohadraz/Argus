@@ -6,18 +6,28 @@ it lives where nothing that ships can install it. It is held to the port by
 the port's own suite, which runs it beside the vendor's adapter, each sent the
 same thing written in its own sender's bytes.
 
-A parser holds nothing, so there is no seed. What two senders differ in is how
-a delivery is written: `a_delivery_of` writes what was sent - an `Alert`, or
-`OnlyResolved` - as this sender sends it, and `AlertsAsArgusWrites` reads it
-back.
+A parser holds nothing but the secret it verifies under, where it has one, so
+there is no seed. What two senders differ in is how a delivery is written and
+signed: `a_delivery_of` writes what was sent - an `Alert`, or `OnlyResolved` -
+as this sender sends it, and `headers_signing` signs any bytes.
+`AlertsAsArgusWrites` reads a delivery back whoever sent it, and
+`AlertsSignedAsArgusWrites` only once its signature is verified.
 """
 
 from __future__ import annotations
 
-from alert_source_double.argus_written import AlertsAsArgusWrites, Sent, a_delivery_of
+from alert_source_double.argus_written import (
+    AlertsAsArgusWrites,
+    AlertsSignedAsArgusWrites,
+    Sent,
+    a_delivery_of,
+    headers_signing,
+)
 
 __all__ = [
     "AlertsAsArgusWrites",
+    "AlertsSignedAsArgusWrites",
     "Sent",
-    "a_delivery_of"
+    "a_delivery_of",
+    "headers_signing"
 ]

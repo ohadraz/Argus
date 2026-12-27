@@ -2,7 +2,7 @@
 settings say it.
 
 What is posted there, and how, is `communication`'s, and tested there. That the
-web process believes what is signed with its secret is asked of its whole
+webhook process believes what is signed with its secret is asked of its whole
 application, in `tests/integration/test_the_addresses_configured_outside.py`.
 """
 

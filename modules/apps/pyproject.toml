@@ -64,6 +64,12 @@ worker = [
 web = [
     "argus-background_loop",
     "argus-web_app",
+    "argus-alert_source",
+    "uvicorn[standard]>=0.30",
+]
+webhooks = [
+    "argus-background_loop",
+    "argus-web_app",
     "argus-target_repository",
     "argus-alert_source",
     "argus-push_source",
@@ -139,7 +145,7 @@ dev = [
     # Every process, because the suite asserts what each root builds - resolved
     # here rather than relied on from an `--all-packages` venv, since
     # `test_module` resolves this module against its own declarations alone.
-    "argus-apps[worker,web,read_mcp,write_mcp,deliverer,indexer,relay,intent_reader,schema]",
+    "argus-apps[worker,web,webhooks,read_mcp,write_mcp,deliverer,indexer,relay,intent_reader,schema]",
     "argus-bamboohr_double",
     "argus-serving_testkit",
 ]

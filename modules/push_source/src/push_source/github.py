@@ -47,11 +47,11 @@ PAYLOAD_FIELD: Final = "payload"
 
 
 class GitHubPushSettings(AdapterSettings):
-    """What the web process is told about the pushes it hears: who signs them.
+    """What the webhook process is told about the pushes it hears: who signs them.
 
     No credential that reads or writes a repository - nothing here fetches
     anything. Which repository a push must be news of is the code host's
-    settings' to name, and the web process's root reads it there.
+    settings' to name, and the webhook process's root reads it there.
     """
 
     # The secret GitHub signs its push deliveries with, so Argus can tell a
@@ -131,7 +131,9 @@ def _verified(body: bytes, signature: str | None, secret: str) -> None:
     `compare_digest` rather than `==`: a comparison that returns early on the
     first wrong byte tells an attacker how much of a guess was right, and a
     signature can be guessed a byte at a time by anybody who can time the
-    answer.
+    answer. As bytes, because compared as text a signature holding anything but
+    ASCII fails rather than being refused, and whoever found the address chooses
+    what is in it.
     """
     if not secret:
         logger.warning("push refused: no webhook secret is configured")
@@ -141,7 +143,7 @@ def _verified(body: bytes, signature: str | None, secret: str) -> None:
 
     expected = SIGNATURE_PREFIX + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
 
-    if signature is None or not hmac.compare_digest(expected, signature):
+    if signature is None or not hmac.compare_digest(expected.encode(), signature.encode()):
         logger.warning("push signature rejected", extra={"signed": signature is not None})
         raise PushUnverified(
             "the delivery is not signed with this deployment's webhook secret"

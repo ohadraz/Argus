@@ -1,12 +1,13 @@
-"""The application this suite drives.
+"""The two applications this suite drives.
 
-Built as the process's root (`apps.web`) builds it, on the database the
-suite's environment names, but hearing from a stand-in: one sender of alerts,
-heard at its own route and with no name. No sender of pushes, on-call platform
-or chat platform - a case about any of them stands its own in through the app's
-dependency seam. Which vendor answers each port is the root's to choose and each
-adapter's suite's to test; the suite cannot import the root, which installs
-this module.
+Each built as its process's root builds it (`apps.web`, `apps.webhooks`), on the
+database the suite's environment names. `app` is the one an incident is read on, and
+hears its alerts from a stand-in, at the stand-in's own route and with no name.
+`webhook_app` is the one other systems deliver to, and hears from nobody: a case about a
+sender of pushes, an on-call platform or a chat platform stands its own in through the
+application's dependency seam. Which vendor answers each port is the root's to choose
+and each adapter's suite's to test; the suite cannot import a root, which installs this
+module.
 """
 
 from __future__ import annotations
@@ -15,8 +16,7 @@ from typing import Final
 
 from postgres import DatabaseSettings
 from target_repository import PYTEST_COLLECTS, CodeSearch, SuiteNaming, TargetRepository
-from web_app.app import an_app
-from web_app.pushes import WatchedRepositories
+from web_app import WatchedRepositories, a_page_app, a_webhook_app
 
 from web_app_test.framework.senders import AlertsAsArgusWritesThem
 
@@ -27,7 +27,12 @@ SOME_SENDER: Final = "some-sender"
 # own source in, so whose it is matters to none of them.
 SOME_REPOSITORY: Final = "some-owner/some-repository"
 
-app = an_app(
+app = a_page_app(
+    database=DatabaseSettings(),
+    alert_sources={SOME_SENDER: AlertsAsArgusWritesThem()}
+)
+
+webhook_app = a_webhook_app(
     database=DatabaseSettings(),
     watched=WatchedRepositories(
         repositories=(TargetRepository(name=SOME_REPOSITORY,
@@ -36,8 +41,7 @@ app = an_app(
                                        suite_naming=SuiteNaming(PYTEST_COLLECTS)),),
         code_search=CodeSearch.BOTH
     ),
-    alert_sources={SOME_SENDER: AlertsAsArgusWritesThem()},
-    the_unnamed_senders_name=SOME_SENDER,
+    alert_sources={},
     push_sources={},
     oncall_platform=None,
     chat_platforms={}

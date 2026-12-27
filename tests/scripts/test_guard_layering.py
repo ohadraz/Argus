@@ -1860,7 +1860,7 @@ def test_a_workspace_package_is_named_whatever_its_extras_and_version(requiremen
 def test_a_root_importing_what_its_process_installs_passes() -> None:
     Scenario() \
         .given(a_graph := _a_graph_with(
-            ("apps.web", "web_app.app"),
+            ("apps.web", "web_app.pages"),
             ("apps.web", "telemetry"),
             ("apps.worker.process", "apps.worker.assembling"),
             ("apps.worker.assembling", "orchestrator.sources")
@@ -1876,7 +1876,7 @@ def test_a_root_importing_what_another_process_installs_is_refused() -> None:
     # agent because its root reached for the walk.
     Scenario() \
         .given(a_graph := _a_graph_with(
-            ("apps.web", "web_app.app"),
+            ("apps.web", "web_app.pages"),
             ("apps.web", "orchestrator.entrypoint")
         )) \
         .when(lambda: the_processes_reaching_past_their_extra(
@@ -1900,7 +1900,7 @@ def test_a_root_importing_a_third_party_is_not_held_to_its_extra() -> None:
     # A distribution's name is not its import name, so the rule holds the
     # workspace's packages alone - which `root_packages` names, not the graph.
     Scenario() \
-        .given(a_graph := _a_graph_with(("apps.web", "web_app.app"), ("apps.web", "uvicorn"))) \
+        .given(a_graph := _a_graph_with(("apps.web", "web_app.pages"), ("apps.web", "uvicorn"))) \
         .when(lambda: the_processes_reaching_past_their_extra(
             a_graph, what_each_process_installs(ROOTS), THE_WORKSPACE)) \
         .then(_these_are_refused([]))
@@ -2283,7 +2283,7 @@ def test_a_process_that_does_not_wait_for_the_database_is_reported(
     pytest.param([("apps.relay", "core")], id="it-reaches-no-database"),
     # The wait itself names the database's failure, and is no process.
     pytest.param([(A_SHARED_START, "postgres")], id="the-shared-wait"),
-    pytest.param([("web_app.app", "postgres")], id="a-library")
+    pytest.param([("web_app.pages", "postgres")], id="a-library")
 ])
 def test_a_process_that_waits_or_has_nothing_to_wait_for_passes(
     imports: list[tuple[str, str]]
@@ -2388,15 +2388,25 @@ def test_a_port_one_vendor_answers_passes(chosen: list[tuple[str, str]]) -> None
 
 
 @pytest.mark.unit
-def test_alerts_may_be_heard_from_several_senders_and_no_other_port_may() -> None:
-    # Asked with the allowance the guard ships: a second sender of alerts is what
-    # registering them by name is for, and it excuses nothing beside it.
+def test_no_port_may_be_answered_by_several_vendors() -> None:
+    # Asked with the allowances the guard ships. A second sender of alerts is no
+    # exception: its rules would be looked up on the platform of the first.
+    Scenario() \
+        .given(a_graph := _a_graph_with(("apps.web", "alert_source.grafana"),
+                                        ("apps.web", "alert_source.prometheus"))) \
+        .when(lambda: the_ports_answered_by_several_vendors(a_graph)) \
+        .then(the_answer_was([("alert_source", "grafana", "apps.web"),
+                              ("alert_source", "prometheus", "apps.web")]))
+
+
+@pytest.mark.unit
+def test_a_port_allowed_several_vendors_excuses_no_other() -> None:
     Scenario() \
         .given(a_graph := _a_graph_with(("apps.web", "alert_source.grafana"),
                                         ("apps.web", "alert_source.prometheus"),
                                         ("apps.web", "push_source.github"),
                                         ("apps.web", "push_source.slack"))) \
-        .when(lambda: the_ports_answered_by_several_vendors(a_graph)) \
+        .when(lambda: the_ports_answered_by_several_vendors(a_graph, {"alert_source"})) \
         .then(the_answer_was([("push_source", "github", "apps.web"),
                               ("push_source", "slack", "apps.web")]))
 

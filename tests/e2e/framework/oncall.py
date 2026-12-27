@@ -40,7 +40,7 @@ from oncall_source.pagerduty_webhooks import (
 )
 from pagerduty_double.server import DEFAULT_BASE_URL as PAGERDUTY_DOUBLE_BASE_URL
 
-from tests.e2e.framework.argus import ARGUS_WEB_BASE_URL, REQUEST_TIMEOUT_SECONDS
+from tests.e2e.framework.argus import ARGUS_WEBHOOKS_BASE_URL, REQUEST_TIMEOUT_SECONDS
 
 
 def the_on_call_platform_holds(incident_id: str,
@@ -119,7 +119,7 @@ def the_on_call_platform_delivers(delivery: dict[str, Any]) -> httpx2.Response:
     signature = SIGNATURE_VERSION + hmac.new(secret, body, hashlib.sha256).hexdigest()
 
     return httpx2.post(
-        f"{ARGUS_WEB_BASE_URL}/webhooks/oncall",
+        f"{ARGUS_WEBHOOKS_BASE_URL}/webhooks/oncall",
         content=body,
         headers={"Content-Type": "application/json", SIGNATURE_HEADER: signature},
         timeout=REQUEST_TIMEOUT_SECONDS

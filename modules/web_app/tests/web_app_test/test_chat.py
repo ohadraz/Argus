@@ -243,14 +243,14 @@ def test_a_press_on_an_incident_that_has_already_ended_is_said(
 
 
 @pytest.mark.unit
-def test_the_platform_checking_the_address_is_answered_with_its_challenge() -> None:
-    some_challenge = "some-challenge"
-    platform = _a_platform(saying=Handshake(challenge=some_challenge))
+def test_the_platform_checking_the_address_is_answered_as_it_asks_to_be() -> None:
+    some_answer = {"some-word-of-the-platform-s": "some-value"}
+    platform = _a_platform(saying=Handshake(answer=some_answer))
 
     Scenario() \
         .when(lambda: receive_chat_delivery(DONT_CARE_BODY, DONT_CARE_HEADERS,
                                             platform=platform, record=_a_record(knowing={}))) \
-        .then(_it_answers(some_challenge))
+        .then(_it_answers(some_answer))
 
 
 @pytest.mark.unit
@@ -427,8 +427,8 @@ def _nothing_ended(record: Any) -> Assertion[object]:
     return all_of(_nothing_was_resolved(record), _nothing_was_withdrawn(record))
 
 
-def _it_answers(expected: str | None) -> Assertion[str | None]:
-    def assertion(answer: str | None) -> bool:
+def _it_answers(expected: dict[str, str] | None) -> Assertion[dict[str, str] | None]:
+    def assertion(answer: dict[str, str] | None) -> bool:
         if answer != expected:
             raise AssertionError(
                 f"Expected the delivery answered with [{expected}], got [{answer}]."
