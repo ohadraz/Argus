@@ -94,13 +94,9 @@ jobs:
   # hold, once, against the Anthropic double. On every push, because nothing
   # else executes their code between paid runs, and a case that crashes would
   # otherwise be found after its samples were paid for.
-  #
-  # Report-only until it has been green here once, then it fails the build: a
-  # check nobody has seen pass on a runner may be red for the runner's reasons.
   rehearse-evals:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.0.1
