@@ -73,8 +73,8 @@ from orchestrator_test.framework.assertions import the_route_is
 from orchestrator_test.framework.builders import (
     a_deployment,
     a_determined_hypothesis,
+    a_new_id,
     a_placement,
-    a_random_id,
     an_undetermined_hypothesis,
 )
 
@@ -187,7 +187,7 @@ def test_a_candidate_the_gate_refused_is_recorded_as_never_having_been_tried(
     # the rejection clears the action on the way out.
     Scenario() \
         .given(
-            some_candidate := a_determined_hypothesis(a_random_id()),
+            some_candidate := a_determined_hypothesis(a_new_id()),
             a_gated_incident := _a_mitigating_incident(
                 proposing=_a_proposed_action(), about=some_candidate
             )
@@ -381,7 +381,7 @@ def test_a_candidate_refused_for_having_been_tried_enough_says_so_in_its_row(
 
     Scenario() \
         .given(
-            some_candidate := a_determined_hypothesis(a_random_id()),
+            some_candidate := a_determined_hypothesis(a_new_id()),
             an_incident_that_already_restarted_it := _a_mitigating_incident(
                 proposing=_a_proposed_restart(some_leaking_service),
                 about=some_candidate,
@@ -494,7 +494,7 @@ def test_a_candidate_naming_a_flag_the_provider_never_recorded_is_left_to_a_pers
     # was proposed", a write-up read it as Argus having no flag mitigation and
     # never told a person to switch the flag off.
     published: list[IncidentEvent] = []
-    some_candidate = a_determined_hypothesis(a_random_id()).model_copy(
+    some_candidate = a_determined_hypothesis(a_new_id()).model_copy(
         update={"subject": "kuki-flag"})
 
     Scenario() \
@@ -657,7 +657,7 @@ def test_a_refusal_and_its_recommendation_say_the_number_of_the_candidate_they_a
     # learns which cause was refused - a chat has no candidate panel to look
     # it up in, and two candidates refused for one reason read as one.
     published: list[IncidentEvent] = []
-    a_second_rounds_candidate = a_determined_hypothesis(a_random_id()).model_copy(
+    a_second_rounds_candidate = a_determined_hypothesis(a_new_id()).model_copy(
         update={"number": 3})
 
     Scenario() \
@@ -818,7 +818,7 @@ def test_a_candidate_refused_for_where_it_was_aimed_says_so_in_its_row(
     # incident up finds out which was meant.
     Scenario() \
         .given(
-            some_candidate := a_determined_hypothesis(a_random_id()),
+            some_candidate := a_determined_hypothesis(a_new_id()),
             an_incident_aimed_elsewhere := _a_mitigating_incident(
                 proposing=_a_proposed_restart("io-billing"),
                 about=some_candidate
@@ -1047,7 +1047,7 @@ def _a_mitigating_incident(proposing: Action | None = None,
                            whose_mode_has_no_mitigation: bool = False,
                            whose_flag_record_reads: list[FlagChange] | None = None
                            ) -> IncidentState:
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
     some_alert = Alert(
         service="kuki-service",
         alert_name="HighErrorRate",
@@ -1453,7 +1453,7 @@ def _a_cause_with_no_mitigation(mode: FailureMode) -> Hypothesis:
     second full builder would be a second place for a candidate's shape to
     drift.
     """
-    return a_determined_hypothesis(a_random_id(), failure_mode=mode)
+    return a_determined_hypothesis(a_new_id(), failure_mode=mode)
 
 
 def _a_dependency_of_ours(name: str) -> ServiceDependency:
@@ -1474,7 +1474,7 @@ def _a_dependency_of_ours(name: str) -> ServiceDependency:
 def _a_candidate_of(mode: FailureMode) -> Hypothesis:
     """A candidate naming everything any strategy reads off one: a flag the
     provider recorded, and the service at fault."""
-    return a_determined_hypothesis(a_random_id(), failure_mode=mode).model_copy(
+    return a_determined_hypothesis(a_new_id(), failure_mode=mode).model_copy(
         update={"subject": DONT_CARE_FLAG, "faulting_service": DONT_CARE_SERVICE}
     )
 
@@ -1573,7 +1573,7 @@ def _a_cause_nobody_named() -> Hypothesis:
     this node, and a candidate whose mode this version cannot spell arrives
     here looking exactly like one.
     """
-    return an_undetermined_hypothesis(a_random_id())
+    return an_undetermined_hypothesis(a_new_id())
 
 
 def _the_refusal_named_whose_service_it_is(expected: ServiceDependency | None,

@@ -49,7 +49,7 @@ from mitigation_test.framework.attempts import (
     THE_SERVICE_THAT_ALERTED,
     a_determined_hypothesis,
     a_measured_onset,
-    a_random_id,
+    a_new_id,
     an_action_with_an_undo_descriptor,
     an_attempt_at,
     the_claim_cannot_be_written,
@@ -351,7 +351,7 @@ def test_the_attempt_says_what_action_it_took_and_for_which_candidate() -> None:
     # The one moment production state changes. An account that omitted it
     # would describe an investigation rather than an intervention.
     published: list[IncidentEvent] = []
-    some_candidate = a_determined_hypothesis(a_random_id())
+    some_candidate = a_determined_hypothesis(a_new_id())
     the_action = an_action_with_an_undo_descriptor()
 
     Scenario() \
@@ -379,7 +379,7 @@ def test_the_action_announced_says_the_number_of_the_candidate_it_was_for() -> N
     # names no candidate, so this line is where a reader learns which cause the
     # action answered - and a reader told nothing takes it for the leader's.
     published: list[IncidentEvent] = []
-    a_later_rounds_candidate = a_determined_hypothesis(a_random_id()).model_copy(
+    a_later_rounds_candidate = a_determined_hypothesis(a_new_id()).model_copy(
         update={"number": SOME_LATER_CANDIDATE_S_NUMBER})
 
     Scenario() \

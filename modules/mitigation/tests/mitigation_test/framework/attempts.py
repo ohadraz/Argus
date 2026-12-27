@@ -10,8 +10,7 @@ answers - and one module holding both would hold two `a_plan_of`s.
 
 from __future__ import annotations
 
-import random
-import string
+import itertools
 from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -105,11 +104,14 @@ class Acting:
             self.happened.append(f"no longer acting for {action_id}")
 
 
-def a_random_id() -> str:
-    letters = "".join(random.choices(string.ascii_lowercase, k=4))
-    digits = "".join(random.choices(string.digits, k=3))
+# Counted up rather than drawn, so no two are ever the same and a failure names
+# the same ones when it is run again. At a fixed width, so none is the start of
+# another.
+_IDS_GIVEN_OUT = itertools.count(1)
 
-    return f"{letters}-{digits}"
+
+def a_new_id() -> str:
+    return f"some-id-{next(_IDS_GIVEN_OUT):04}"
 
 
 def a_determined_hypothesis(incident_id: str,
@@ -149,7 +151,7 @@ def an_attempt_at(proposing: Action,
                   alert: Alert | None = None) -> AttemptFor:
     """An attempt at `proposing`, for an incident the investigation dated from
     no minute - about `about` and opened by `alert` where a case gives them."""
-    incident_id = a_random_id()
+    incident_id = a_new_id()
 
     return AttemptFor(
         incident_id=incident_id,

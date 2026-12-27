@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-import random
-import string
+import itertools
 from datetime import UTC, datetime, timedelta
 from typing import cast
 from unittest.mock import MagicMock
@@ -54,18 +53,21 @@ def an_incident_state(
     alert: Alert, status: IncidentStatus, incident_id: str | None = None
 ) -> IncidentState:
     if incident_id is None:
-        incident_id = a_random_id()
+        incident_id = a_new_id()
 
     return IncidentState(incident_id=incident_id, alert=alert, status=status,
                          cursor=CandidateCursor(), evidence=RoundEvidence(),
                          history=WhatWasLearnt(), action=None, ending=None)
 
 
-def a_random_id() -> str:
-    letters = "".join(random.choices(string.ascii_lowercase, k=4))
-    digits = "".join(random.choices(string.digits, k=3))
+# Counted up rather than drawn, so no two are ever the same and a failure names
+# the same ones when it is run again. At a fixed width, so none is the start of
+# another.
+_IDS_GIVEN_OUT = itertools.count(1)
 
-    return f"{letters}-{digits}"
+
+def a_new_id() -> str:
+    return f"some-id-{next(_IDS_GIVEN_OUT):04}"
 
 
 def a_determined_hypothesis(incident_id: str,

@@ -128,9 +128,9 @@ from mitigation_test.framework.attempts import (
     a_candidate_blaming,
     a_determined_hypothesis,
     a_measured_onset,
+    a_new_id,
     a_plan_for,
     a_plan_refused_as,
-    a_random_id,
     a_resumed_attempt,
     an_action_with_an_undo_descriptor,
     an_agent_whose_answer_was_lost,
@@ -494,7 +494,7 @@ def test_a_resumed_attempt_says_it_caught_up_rather_than_acting(
     # only place that knows a second walk picked the incident up and read the
     # answer off the row, so it is the only place that can say so.
     the_outcome_the_first_attempt_recorded = Verdict.REFUTED
-    some_candidate = a_candidate_blaming(a_random_id(), SOME_FLAG_THE_CANDIDATE_BLAMES)
+    some_candidate = a_candidate_blaming(a_new_id(), SOME_FLAG_THE_CANDIDATE_BLAMES)
     published: list[IncidentEvent] = []
 
     Scenario() \
@@ -537,7 +537,7 @@ def test_a_resumed_attempt_acting_again_acts_for_the_row_the_earlier_attempt_cla
             calling(lambda: noting_when_it_is_taken(take, happened)),
             an_attempt := an_attempt_at(
                 an_action_with_an_undo_descriptor(),
-                about=a_candidate_blaming(a_random_id(), SOME_FLAG_THE_CANDIDATE_BLAMES)
+                about=a_candidate_blaming(a_new_id(), SOME_FLAG_THE_CANDIDATE_BLAMES)
             )
         ) \
         .when(lambda: the_earlier_attempt_resumed(
@@ -580,7 +580,7 @@ def test_a_claim_whose_verdict_this_version_cannot_read_escalates(
             ),
             an_attempt := an_attempt_at(
                 an_action_with_an_undo_descriptor(),
-                about=a_candidate_blaming(a_random_id(), SOME_FLAG_THE_CANDIDATE_BLAMES)
+                about=a_candidate_blaming(a_new_id(), SOME_FLAG_THE_CANDIDATE_BLAMES)
             )
         ) \
         .when(lambda: the_earlier_attempt_resumed(
@@ -614,7 +614,7 @@ def test_a_claim_nobody_could_account_for_escalates_without_asking_again(
                 progress=ActionProgress.UNKNOWN),
             an_attempt := an_attempt_at(
                 an_action_with_an_undo_descriptor(),
-                about=a_candidate_blaming(a_random_id(), SOME_FLAG_THE_CANDIDATE_BLAMES)
+                about=a_candidate_blaming(a_new_id(), SOME_FLAG_THE_CANDIDATE_BLAMES)
             )
         ) \
         .when(lambda: the_earlier_attempt_resumed(
@@ -772,7 +772,7 @@ def test_a_resumed_attempt_the_autonomy_policy_now_refuses_does_not_take_the_cla
     # The claim is settled as not performed, saying why, rather than left open
     # to close its subject to every incident after this one, the candidate is
     # kept as untested with that reason, and the incident goes to a person.
-    some_candidate = a_determined_hypothesis(a_random_id())
+    some_candidate = a_determined_hypothesis(a_new_id())
     its_plan = a_plan_for(A_ROLLBACK_NOBODY_LISTED)
 
     Scenario() \
@@ -1427,7 +1427,7 @@ def test_a_refutation_settled_owing_its_put_back_is_reported_as_the_outcome_on_f
     # the attempt recorded the refutation with nothing put back. That is an
     # outcome on file like any other: reported, and not put back here - the
     # withdrawal's unwinding is what puts it back.
-    some_candidate = a_candidate_blaming(a_random_id(), SOME_FLAG_THE_CANDIDATE_BLAMES)
+    some_candidate = a_candidate_blaming(a_new_id(), SOME_FLAG_THE_CANDIDATE_BLAMES)
     published: list[IncidentEvent] = []
 
     Scenario() \
@@ -1535,7 +1535,7 @@ def test_a_change_owed_back_is_recorded_as_the_live_attempt_records_its_put_back
     # The row is settled with what the put-back did, the candidate is tested
     # and settled, and the verdict reported - the same three things the
     # attempt that died would have done.
-    some_candidate = a_candidate_blaming(a_random_id(), SOME_FLAG_THE_CANDIDATE_BLAMES)
+    some_candidate = a_candidate_blaming(a_new_id(), SOME_FLAG_THE_CANDIDATE_BLAMES)
 
     Scenario() \
         .given(

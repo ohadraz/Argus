@@ -16,7 +16,7 @@ which of the two a given series is belongs to the rule, not to the number.
 from __future__ import annotations
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of
+from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
 from evidence_contract import RULE_READING_FIELD, MetricBucket, RuleLine, RuleReading
 from pydantic import ValidationError
 
@@ -106,8 +106,10 @@ def test_a_bucket_reporting_no_cpu_at_all_is_refused() -> None:
     # Unlike the capacity beside it, and unlike the hit ratio: every process uses
     # CPU, so an absent figure is a measurement that went astray rather than a
     # fact about the service - and nothing should be invited to read it as one.
-    with pytest.raises(ValidationError):
-        MetricBucket.model_validate(_a_minute_without_its_cpu())
+    Scenario() \
+        .given(a_minute := _a_minute_without_its_cpu()) \
+        .when(attempting(lambda: MetricBucket.model_validate(a_minute))) \
+        .then(an_error_was_raised(ValidationError))
 
 
 @pytest.mark.unit
@@ -147,8 +149,10 @@ def test_a_rule_reading_worse_neither_above_nor_below_is_refused() -> None:
     # Above and below are the two directions a threshold has. Anything else is a
     # reading nothing downstream could orient, and judging it either way would be
     # a guess presented as a departure.
-    with pytest.raises(ValidationError):
-        RuleReading.model_validate({"value": 0.41, "worse_when": "sideways"})
+    Scenario() \
+        .given(a_reading := {"value": 0.41, "worse_when": "sideways"}) \
+        .when(attempting(lambda: RuleReading.model_validate(a_reading))) \
+        .then(an_error_was_raised(ValidationError))
 
 
 @pytest.mark.unit

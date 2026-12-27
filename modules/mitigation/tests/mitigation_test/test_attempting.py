@@ -136,9 +136,9 @@ from mitigation_test.framework.attempts import (
     Acting,
     a_candidate_blaming,
     a_determined_hypothesis,
+    a_new_id,
     a_plan_for,
     a_plan_refused_as,
-    a_random_id,
     a_resumed_attempt,
     an_action_with_an_undo_descriptor,
     an_agent_whose_answer_was_lost,
@@ -294,7 +294,7 @@ def test_what_is_recorded_is_what_the_action_acted_on_not_what_the_candidate_cal
             an_attempt := an_attempt_at(
                 RestartService(service=some_restarted_service),
                 about=a_candidate_blaming(
-                    a_random_id(), "kuki heap (memory_used_bytes / heap of 2048MiB limit)"
+                    a_new_id(), "kuki heap (memory_used_bytes / heap of 2048MiB limit)"
                 )
             )
         ) \
@@ -560,7 +560,7 @@ def test_the_action_row_records_whether_the_action_was_performed(
             calling(lambda: the_action_came_back(take, Verdict.STOPPED, judged=False,
                                                  performed=performed)),
             an_attempt := an_attempt_at(an_action_with_an_undo_descriptor(),
-                                        about=a_determined_hypothesis(a_random_id()))
+                                        about=a_determined_hypothesis(a_new_id()))
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
@@ -587,7 +587,7 @@ def test_the_action_row_records_whether_what_the_attempt_left_is_known(
                                                  performed=False,
                                                  left_behind_known=left_behind_known)),
             an_attempt := an_attempt_at(an_action_with_an_undo_descriptor(),
-                                        about=a_determined_hypothesis(a_random_id()))
+                                        about=a_determined_hypothesis(a_new_id()))
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
@@ -607,7 +607,7 @@ def test_a_candidate_passed_over_untested_keeps_why_on_its_row_and_its_line(
     # The tier had nowhere to take the action, so nothing was tested - and the
     # tier's own sentence is the one thing a reader of the list or the line has
     # for why this explanation was never tried. Untested, so no verdict on it.
-    some_candidate = a_determined_hypothesis(a_random_id())
+    some_candidate = a_determined_hypothesis(a_new_id())
     some_reason = "[io-shop] has no revision before the one it is running"
 
     Scenario() \
@@ -648,7 +648,7 @@ def test_the_action_row_and_its_line_keep_what_putting_it_back_did(
                                                  undone=Undone.RESTORED,
                                                  undone_detail=some_flag_put_back)),
             an_attempt := an_attempt_at(an_action_with_an_undo_descriptor(),
-                                        about=a_determined_hypothesis(a_random_id()))
+                                        about=a_determined_hypothesis(a_new_id()))
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
@@ -681,7 +681,7 @@ def test_the_action_row_keeps_whether_putting_it_back_restored_its_reconciliatio
                                                  undone_detail=dont_care_what_it_said,
                                                  reconciliation_put_back=reconciliation_put_back)),
             an_attempt := an_attempt_at(an_action_with_an_undo_descriptor(),
-                                        about=a_determined_hypothesis(a_random_id()))
+                                        about=a_determined_hypothesis(a_new_id()))
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
@@ -707,7 +707,7 @@ def test_a_candidate_abandoned_mid_verification_is_not_recorded_as_tested(
         .given(
             calling(lambda: the_action_came_back(take, Verdict.STOPPED)),
             an_attempt := an_attempt_at(an_action_with_an_undo_descriptor(),
-                                        about=a_determined_hypothesis(a_random_id()))
+                                        about=a_determined_hypothesis(a_new_id()))
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
@@ -736,7 +736,7 @@ def test_a_candidate_nothing_was_measured_for_is_not_recorded_as_tested(
         .given(
             calling(lambda: the_action_came_back(take, Verdict.ESCALATED, judged=False)),
             an_attempt := an_attempt_at(an_action_with_an_undo_descriptor(),
-                                        about=a_determined_hypothesis(a_random_id()))
+                                        about=a_determined_hypothesis(a_new_id()))
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
@@ -760,7 +760,7 @@ def test_an_abandoned_action_still_records_what_would_put_it_back(
         .given(
             calling(lambda: the_action_came_back(take, Verdict.STOPPED, some_undo_descriptor)),
             an_attempt := an_attempt_at(an_action_with_an_undo_descriptor(),
-                                        about=a_determined_hypothesis(a_random_id()))
+                                        about=a_determined_hypothesis(a_new_id()))
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
@@ -780,7 +780,7 @@ def test_the_candidate_that_was_acted_on_records_what_the_attempt_settled(
     # candidate was genuinely tested - and the verdict is the answer it was
     # tested for. Without it the incident records a list of explanations and no
     # sign of which one the walk was on.
-    some_candidate = a_determined_hypothesis(a_random_id())
+    some_candidate = a_determined_hypothesis(a_new_id())
 
     Scenario() \
         .given(
@@ -1085,7 +1085,7 @@ def test_a_plan_refused_as_spent_passes_the_candidate_over_untested_saying_why(
 ) -> None:
     # As a spent write did: the tier's own sentence on the candidate's row and
     # on the verdict's line, and no verdict on the explanation.
-    some_candidate = a_determined_hypothesis(a_random_id())
+    some_candidate = a_determined_hypothesis(a_new_id())
 
     Scenario() \
         .given(
@@ -1347,7 +1347,7 @@ def test_the_verdict_on_a_change_made_says_the_number_of_the_candidate_it_was_fo
     # learns which cause the action answered - and a reader told nothing takes
     # it for the leader's. The announcement's own number is the step's
     # (`test_attempt_steps.py`); the verdict's line is written here.
-    a_second_rounds_candidate = a_determined_hypothesis(a_random_id()).model_copy(
+    a_second_rounds_candidate = a_determined_hypothesis(a_new_id()).model_copy(
         update={"number": SOME_LATER_CANDIDATE_S_NUMBER})
 
     Scenario() \
@@ -1371,7 +1371,7 @@ def test_an_attempt_that_ended_before_its_write_says_the_candidate_it_was_for(
 ) -> None:
     # Announced by nothing else: the verdict's line is the one saying what was
     # reached for, so it is the one saying for which candidate.
-    a_second_rounds_candidate = a_determined_hypothesis(a_random_id()).model_copy(
+    a_second_rounds_candidate = a_determined_hypothesis(a_new_id()).model_copy(
         update={"number": SOME_LATER_CANDIDATE_S_NUMBER})
 
     Scenario() \
@@ -1454,7 +1454,7 @@ def test_a_claim_refused_for_an_open_subject_is_handed_over_saying_whose_the_cha
     # holder, and the incident is handed over - in one sentence, said the same
     # way by the candidate's row, the answer and the line.
     published: list[IncidentEvent] = []
-    some_candidate = a_determined_hypothesis(a_random_id())
+    some_candidate = a_determined_hypothesis(a_new_id())
     an_attempt = an_attempt_at(an_action_with_an_undo_descriptor(), about=some_candidate)
     open_in = holder(an_attempt)
     said = f"{WHY_THE_SUBJECT_WAS_OPEN}{clause}"
@@ -1491,7 +1491,7 @@ def test_a_resumed_attempt_whose_claim_is_refused_for_an_open_subject_is_handed_
     # earlier attempt is read - there is no claim of this attempt's to resume -
     # and it is handed over as the live attempt is.
     published: list[IncidentEvent] = []
-    some_candidate = a_determined_hypothesis(a_random_id())
+    some_candidate = a_determined_hypothesis(a_new_id())
     said = f"{WHY_THE_SUBJECT_WAS_OPEN}{HELD_BY_ANOTHER_INCIDENT}"
 
     Scenario() \
@@ -1560,7 +1560,7 @@ def test_an_action_handed_a_refusal_with_no_earlier_claim_is_never_taken(
     # candidate alone.
     published: list[IncidentEvent] = []
     plan = _a_plan_nobody_checks()
-    some_candidate = a_determined_hypothesis(a_random_id())
+    some_candidate = a_determined_hypothesis(a_new_id())
 
     Scenario() \
         .given(

@@ -71,8 +71,8 @@ from orchestrator_test.framework.builders import (
     a_deployment,
     a_determined_hypothesis,
     a_divergence_blamed_on,
+    a_new_id,
     a_placement,
-    a_random_id,
     an_accelerator_blamed_on,
     an_undetermined_hypothesis,
 )
@@ -92,7 +92,7 @@ DONT_CARE_MOMENT_IT_WAS_TAKEN = datetime(2026, 8, 20, 11, 4, tzinfo=UTC)
 
 @pytest.mark.unit
 def test_a_refuted_candidate_hands_over_to_the_next_one() -> None:
-    incident_id = a_random_id()
+    incident_id = a_new_id()
     the_next_candidate = a_determined_hypothesis(incident_id)
 
     Scenario() \
@@ -116,7 +116,7 @@ def test_moving_to_the_next_candidate_is_published_rather_than_narrated() -> Non
     # Moving to the next candidate is progress through a phase rather than out
     # of one, so the only account of it has to be an event - and which
     # explanation is now under test is the thing the lines after this are about.
-    incident_id = a_random_id()
+    incident_id = a_new_id()
     the_next_candidate = a_determined_hypothesis(incident_id).model_copy(update={"number": 2})
     published: list[IncidentEvent] = []
 
@@ -139,7 +139,7 @@ def test_moving_to_the_next_candidate_is_published_rather_than_narrated() -> Non
 def test_the_candidate_chosen_next_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     # No move of status goes with it, so no line from the walk's narration
     # either: this is the only line saying which explanation is now on trial.
-    incident_id = a_random_id()
+    incident_id = a_new_id()
     the_next_candidate = a_determined_hypothesis(incident_id)
 
     Scenario() \
@@ -165,7 +165,7 @@ def test_what_was_tried_is_remembered_for_the_round_after() -> None:
     # A later investigation is only worth running because it can be told this.
     # Recorded here rather than in the investigator node, so the fact stays
     # attached to the attempt that produced it.
-    incident_id = a_random_id()
+    incident_id = a_new_id()
 
     Scenario() \
         .given(
@@ -184,7 +184,7 @@ def test_what_was_tried_is_remembered_at_the_moment_it_was_taken() -> None:
     # same change. Remembered when the walk moved on from it - after the
     # verification wait - it was dated minutes after that record, and
     # the round read two changes where there was one.
-    incident_id = a_random_id()
+    incident_id = a_new_id()
 
     Scenario() \
         .given(
@@ -201,7 +201,7 @@ def test_what_was_tried_is_remembered_at_the_moment_it_was_taken() -> None:
 def test_what_was_tried_is_remembered_with_why_it_did_not_help() -> None:
     # The reason the wait judged it on, carried to the round that reads the
     # attempt: which way it failed is evidence about the cause.
-    incident_id = a_random_id()
+    incident_id = a_new_id()
     some_reason = (
         "the rule that fired was still firing when the time it allows ran out"
     )
@@ -219,7 +219,7 @@ def test_what_was_tried_is_remembered_with_why_it_did_not_help() -> None:
 
 @pytest.mark.unit
 def test_a_walk_with_a_candidate_left_carries_on() -> None:
-    incident_id = a_random_id()
+    incident_id = a_new_id()
 
     Scenario() \
         .given(
@@ -243,7 +243,7 @@ def test_a_spent_list_buys_another_investigation() -> None:
     # the model has never seen it. One round is already spent here, which is the
     # ordinary shape of a hard incident by the time its first answer comes back
     # refuted.
-    incident_id = a_random_id()
+    incident_id = a_new_id()
 
     Scenario() \
         .given(
@@ -262,7 +262,7 @@ def test_a_spent_list_says_it_investigates_again_without_saying_anything_was_ref
     # refused or the tier had nowhere to take was never tested, and a line
     # saying every explanation was refuted puts a measurement in the record
     # that never happened.
-    incident_id = a_random_id()
+    incident_id = a_new_id()
 
     Scenario() \
         .given(
@@ -283,7 +283,7 @@ def test_a_spent_list_with_nothing_tried_since_its_round_looks_for_a_fix() -> No
     # Rounds left, and nothing refuted since this round began: its candidate's
     # action was never performed, so another round would be handed exactly the
     # evidence this one was. What is left is a permanent fix.
-    incident_id = a_random_id()
+    incident_id = a_new_id()
 
     Scenario() \
         .given(
@@ -309,7 +309,7 @@ def test_a_walk_that_has_used_every_round_ends() -> None:
     # It ends in `fixing`, not `escalated`: nothing reversible is left and what
     # remains is a permanent fix, which is what Code-Fix is for. `escalated`
     # comes later, once Code-Fix has nothing either.
-    incident_id = a_random_id()
+    incident_id = a_new_id()
 
     Scenario() \
         .given(
@@ -334,7 +334,7 @@ def test_a_walk_that_looks_for_a_fix_says_how_many_actions_it_took(
     # taken" reads as though Argus could not tell whether it had acted, and the
     # model writing the postmortem is handed that sentence as it stands. None at
     # all is the walk whose every candidate was passed over untested.
-    incident_id = a_random_id()
+    incident_id = a_new_id()
 
     Scenario() \
         .given(
@@ -356,7 +356,7 @@ def test_a_walk_that_looks_for_a_fix_does_not_say_its_actions_were_undone() -> N
     # A restart puts nothing back, and a change left as found was not put back
     # either, so "taken and undone" is false for both. Where a change was put
     # back or left as found, its verdict's own line says so.
-    incident_id = a_random_id()
+    incident_id = a_new_id()
 
     Scenario() \
         .given(
@@ -379,7 +379,7 @@ def test_a_walk_with_nothing_left_on_a_reachable_platform_escalates() -> None:
     # endings this node had. A further round would re-read the same evidence and
     # arrive at candidates on the same dead platform, and a permanent fix is not
     # what an incident needs when what failed is how Argus acts at all.
-    incident_id = a_random_id()
+    incident_id = a_new_id()
 
     Scenario() \
         .given(
@@ -402,7 +402,7 @@ def test_an_escalation_over_a_platform_names_it_and_what_it_took_away() -> None:
     # The actions are named rather than left to be looked up: a reader told only
     # a platform's name has to go and work out which of Argus's five went with
     # it, which is the thing saying anything at all exists to prevent.
-    incident_id = a_random_id()
+    incident_id = a_new_id()
 
     Scenario() \
         .given(
@@ -425,7 +425,7 @@ def test_an_escalation_over_a_platform_does_not_claim_the_evidence_ran_out() -> 
     # untried explanations are still on the list - what is gone is the means of
     # acting on them. A postmortem built on that would describe the wrong
     # incident.
-    incident_id = a_random_id()
+    incident_id = a_new_id()
 
     Scenario() \
         .given(
@@ -445,7 +445,7 @@ def test_a_doubtful_candidate_is_tried_like_any_other() -> None:
     # one doubtful has already been proved wrong about the ones above it, and
     # the cost of finding out is one reversible change and two minutes.
     some_doubtful_confidence = 0.4
-    incident_id = a_random_id()
+    incident_id = a_new_id()
     a_doubtful_candidate = a_determined_hypothesis(incident_id, some_doubtful_confidence)
 
     Scenario() \
@@ -467,7 +467,7 @@ def test_a_candidate_blaming_a_flag_already_tried_is_skipped() -> None:
     # the experiment that has already been run, against a world that
     # answered once - so the walk passes over it and reaches the first
     # explanation that is actually new.
-    incident_id = a_random_id()
+    incident_id = a_new_id()
     a_candidate_blaming_something_else = a_candidate_blaming(incident_id, ANOTHER_FLAG)
 
     Scenario() \
@@ -493,7 +493,7 @@ def test_a_candidate_naming_no_cause_is_never_tried() -> None:
     # names nothing to change, which is a different answer from "I am unsure
     # which of these it is" - and acting on it would mean changing production
     # with no hypothesis behind the change at all.
-    incident_id = a_random_id()
+    incident_id = a_new_id()
 
     Scenario() \
         .given(
@@ -521,7 +521,7 @@ def test_a_candidate_answered_by_a_restart_already_taken_is_skipped() -> None:
     # service comes from the alert, not from the candidate: hand this node any
     # other service and the identities stop matching, the second leak is taken
     # up, and one service is restarted twice on one incident.
-    incident_id = a_random_id()
+    incident_id = a_new_id()
     a_candidate_blaming_a_flag = a_candidate_blaming(incident_id, ANOTHER_FLAG)
 
     Scenario() \
@@ -548,7 +548,7 @@ def test_a_candidate_answered_by_a_discard_already_taken_is_skipped() -> None:
     # node knows only while it is still passing those keys down. Stop passing
     # them and the second wording is taken up as though it were a new
     # experiment, on an incident where nothing has changed since the first.
-    incident_id = a_random_id()
+    incident_id = a_new_id()
     a_candidate_blaming_a_flag = a_candidate_blaming(incident_id, ANOTHER_FLAG)
 
     Scenario() \
@@ -575,7 +575,7 @@ def test_a_corruption_answered_by_a_rollback_already_taken_is_skipped() -> None:
     # this node knows only while it is still passing that history down. Stop
     # passing it and the second reads as answered by nothing, which the guard
     # cannot match against the rollback already taken.
-    incident_id = a_random_id()
+    incident_id = a_new_id()
     a_candidate_blaming_a_flag = a_candidate_blaming(incident_id, ANOTHER_FLAG)
 
     Scenario() \
@@ -601,7 +601,7 @@ def test_a_moved_replica_answered_by_a_pin_already_taken_is_skipped() -> None:
     # the fleet to its card - which this node knows only while it still hands the
     # placement down. Stop handing it and the second wording reads as answered by
     # nothing, which the guard cannot match against the pin already taken.
-    incident_id = a_random_id()
+    incident_id = a_new_id()
     a_candidate_blaming_a_flag = a_candidate_blaming(incident_id, ANOTHER_FLAG)
 
     Scenario() \

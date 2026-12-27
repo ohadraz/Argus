@@ -66,8 +66,8 @@ from orchestrator_test.framework.builders import (
     a_determined_hypothesis,
     a_divergence_blamed_on,
     a_leak_blamed_on,
+    a_new_id,
     a_placement,
-    a_random_id,
     an_undetermined_hypothesis,
     discarding,
     restarting,
@@ -91,7 +91,7 @@ type Chosen = tuple[int, Hypothesis] | None
 
 @pytest.mark.unit
 def test_the_first_candidate_worth_an_experiment_is_the_one_taken_up() -> None:
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
     some_best_answer = a_determined_hypothesis(some_incident_id)
 
     Scenario() \
@@ -116,7 +116,7 @@ def test_a_candidate_naming_no_cause_is_passed_over() -> None:
     # "I found no cause" names nothing to change, which is a different answer
     # from being unsure which of several it is. Acting on it would mean changing
     # production with no hypothesis behind the change at all.
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
     some_candidate_that_named_something = a_determined_hypothesis(some_incident_id)
 
     Scenario() \
@@ -142,7 +142,7 @@ def test_an_action_already_taken_disqualifies_the_candidate_that_would_repeat_it
     # The same flag was reverted earlier in this incident and the service did
     # not recover. Doing it again would be running the experiment that has
     # already been run, against a world that answered once.
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
     some_candidate_blaming_something_else = a_candidate_blaming(some_incident_id,
                                                                 ANOTHER_FLAG)
 
@@ -175,7 +175,7 @@ def test_a_restart_already_taken_disqualifies_a_candidate_worded_nothing_like_it
     # restart addressed to the alert's service is the same experiment in both.
     # Compared by the candidate's own subject nothing matched, and the gate's
     # cap was all that stopped the walk restarting one service per candidate.
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
     restarting_the_shop = restarting(SOME_SERVICE)
 
     Scenario() \
@@ -200,7 +200,7 @@ def test_the_same_subject_done_a_different_way_is_still_worth_trying() -> None:
     # Both halves of the identity, or the cap answers a question nobody asked.
     # Restarting io-shop says nothing about whether a flag of the same name may
     # be reverted: they are different experiments about the same cause.
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
     some_only_candidate = a_candidate_blaming(some_incident_id, SOME_SERVICE)
 
     Scenario() \
@@ -223,7 +223,7 @@ def test_the_same_subject_done_a_different_way_is_still_worth_trying() -> None:
 def test_an_attempt_on_something_nobody_proposed_disqualifies_nothing() -> None:
     # A later round is told everything this incident tried, and most of it will
     # have nothing to do with the explanations now on the list.
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
     some_only_candidate = a_candidate_blaming(some_incident_id, SOME_FLAG)
 
     Scenario() \
@@ -245,7 +245,7 @@ def test_a_candidate_nothing_would_be_done_about_is_still_offered() -> None:
     # on. Nothing was tried that matches it, so nothing disqualifies it - the
     # gate is where an unanswerable proposal has always been refused, and
     # skipping it here would refuse it somewhere nobody records a reason.
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
     some_only_candidate = a_candidate_blaming(some_incident_id, SOME_FLAG)
 
     Scenario() \
@@ -262,7 +262,7 @@ def test_a_doubtful_candidate_is_worth_an_experiment_like_any_other() -> None:
     # The list is ordered by confidence, so a candidate this far down is only
     # ever reached once everything the model believed more has been refuted - by
     # which point the ranking has been proved wrong about the ones above it.
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
     some_barely_believed = 0.05
     some_doubtful_candidate = a_determined_hypothesis(some_incident_id,
                                                       confidence=some_barely_believed)
@@ -280,7 +280,7 @@ def test_what_the_walk_has_already_passed_is_not_reconsidered() -> None:
     # `start` is where the walk has got to, not a hint. A candidate behind it
     # was either tried or passed over on its own merits, and reaching back for
     # it would put the walk in a loop over the same list.
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
     dont_care_determined_candidate = a_determined_hypothesis(some_incident_id)
     some_determined_candidate_after_it = a_determined_hypothesis(some_incident_id)
 
@@ -306,7 +306,7 @@ def test_a_list_with_nothing_left_on_it_is_spent() -> None:
     # Which is what buys another investigation, or ends the walk. Distinct from
     # any candidate at all, so the caller can tell "nothing worth trying" from
     # "the first one".
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
 
     Scenario() \
         .given(
@@ -337,7 +337,7 @@ def test_a_candidate_whose_platform_is_unreachable_is_passed_over() -> None:
     # Passed over rather than refuted: nothing was attempted, so nothing was
     # tested, and a record saying otherwise would have the postmortem report that
     # the evidence ruled a cause out when nothing ruled it out.
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
     the_flag_is_still_revertible = a_candidate_blaming(some_incident_id, SOME_FLAG)
 
     Scenario() \
@@ -370,7 +370,7 @@ def test_a_list_whose_every_candidate_needs_the_unreachable_platform_is_spent() 
     # here is worth trying while the platform is down, and no further
     # investigation would change that - a later round re-reads the same evidence
     # and arrives at candidates on the same dead platform.
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
 
     Scenario() \
         .given(
@@ -392,7 +392,7 @@ def test_a_candidate_is_not_passed_over_while_its_platform_answers() -> None:
     # The half that decides whether the two above are worth having. A walk that
     # passed over the deployment platform's candidates whenever anything had
     # failed would satisfy both and quietly stop rolling anything back.
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
     the_rollback_is_still_worth_trying = a_candidate_blaming(
         some_incident_id, SOME_SERVICE
     )
@@ -426,7 +426,7 @@ def test_a_candidate_nothing_would_be_done_about_survives_an_unreachable_platfor
     # because the obvious implementation asks an absent action which platform it
     # would act through, and the walk that does it crashes rather than skipping -
     # on the one candidate shape that is already the odd one out everywhere else.
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
     nothing_would_be_done_about_it = an_undetermined_hypothesis(some_incident_id)
 
     Scenario() \
@@ -447,7 +447,7 @@ def test_a_candidate_nothing_would_be_done_about_survives_an_unreachable_platfor
 @pytest.mark.unit
 def test_a_walk_past_the_end_of_the_list_is_spent() -> None:
     # The ordinary way the last candidate's refutation arrives here.
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
 
     Scenario() \
         .given(
@@ -466,7 +466,7 @@ def test_a_flag_candidate_is_answered_by_reverting_that_flag() -> None:
     # Asked of Mitigation rather than guessed at, because which action answers
     # which cause is Mitigation's to say - and the flag has to be one the
     # provider actually recorded moving, not one the model named alone.
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
 
     Scenario() \
         .given(the_flag_that_moved := [_a_change_to(SOME_FLAG)]) \
@@ -485,7 +485,7 @@ def test_a_leak_candidate_is_answered_by_restarting_the_alerts_service() -> None
     # the model's prose about what is accumulating - one real one read "io-shop
     # process heap (memory_used_bytes / heap of 2048MiB limit)" - and the
     # action is addressed to the service the alert names.
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
 
     Scenario() \
         .given(dont_care_changes := [_a_change_to(SOME_FLAG)]) \
@@ -504,7 +504,7 @@ def test_a_candidate_no_strategy_answers_would_have_nothing_done_about_it() -> N
     # A cause nobody registered an action for, and a flag candidate the
     # provider recorded no change to, reach the same answer: there is nothing
     # this walk would do, so there is nothing to match against what it did.
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
 
     Scenario() \
         .given(nothing_the_candidate_blames_moved := [_a_change_to(ANOTHER_FLAG)]) \
@@ -526,7 +526,7 @@ def test_a_history_nobody_could_read_answers_nothing_at_all() -> None:
     # be read. An answer here that the node a few steps later contradicts would
     # be the walk skipping a candidate on the strength of an action it then
     # declines to take.
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
 
     Scenario() \
         .given(nobody_could_say := None) \
@@ -545,7 +545,7 @@ def test_a_divergence_candidate_is_answered_by_discarding_the_keys_handed_in() -
     # entry in a store is addressed by a key, a key's format belongs to whoever
     # wrote the store, and so the only thing that can answer this is what the
     # evidence carried - which has to arrive here as an argument or not at all.
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
 
     Scenario() \
         .given(the_keys_the_check_named := ["io-shop:summary:2026-09:shopper-4",
@@ -569,7 +569,7 @@ def test_a_corruption_candidate_is_answered_by_the_deployment_recorded() -> None
     # blamed, as the platform recorded it - and asked without the deploy
     # history, a corruption a revision caused would come back answered by
     # nothing, and the walk would pass over the one explanation it had.
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
 
     Scenario() \
         .given(the_revision_that_went_out := [a_deployment()]) \
@@ -600,7 +600,7 @@ def test_a_mode_argus_takes_nothing_for_ends_the_trying(
     # The gate stops at such a candidate instead of passing on, so whatever sits
     # behind it is never tried. Read off the diagnosis alone, which is why a flag
     # history nobody could read changes nothing about it.
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
 
     Scenario() \
         .given(
@@ -622,7 +622,7 @@ def test_an_action_nothing_could_confirm_ends_the_trying() -> None:
     # The ending that has an action. The alert dated the incident and the
     # readings already cover it, so nothing would say whether the revert worked:
     # the gate recommends it to a person and tries nothing after it.
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
 
     Scenario() \
         .given(the_flag_that_moved := [_a_change_to(SOME_FLAG)]) \
@@ -648,7 +648,7 @@ def test_an_action_something_could_confirm_does_not_end_the_trying(
 ) -> None:
     # Either is enough to judge the action by: a level that can be watched coming
     # back down, or a reading that is not there yet and will be.
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
 
     Scenario() \
         .given(the_flag_that_moved := [_a_change_to(SOME_FLAG)]) \
@@ -667,7 +667,7 @@ def test_an_action_that_answers_for_itself_does_not_end_the_trying() -> None:
     # The incident whose flag revert nothing could confirm, and a discard, which
     # needs no series to confirm it: the store says how many of the entries it
     # was named are gone.
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
 
     Scenario() \
         .given(the_keys_the_check_named := ["io-shop:summary:2026-09:shopper-4"]) \
@@ -690,7 +690,7 @@ def test_a_candidate_with_nothing_to_act_on_does_not_end_the_trying() -> None:
     # and a candidate that named no cause are gaps in the evidence, not a
     # decision to take nothing, and the walk goes on past both - on the very
     # incident where an action would have ended it.
-    some_incident_id = a_random_id()
+    some_incident_id = a_new_id()
 
     Scenario() \
         .given(nothing_the_candidate_blames_moved := [_a_change_to(ANOTHER_FLAG)]) \
