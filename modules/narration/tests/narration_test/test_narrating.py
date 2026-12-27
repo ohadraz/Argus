@@ -20,7 +20,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of
+from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import new_id
 from core.models import IncidentStatus
 from fix_contract import FixOutcome
@@ -211,6 +211,33 @@ def test_a_look_that_found_something_different_is_a_line_of_its_own() -> None:
         .then(_the_lines_each_stand_for(
             [one_look] * len(a_pair_of_looks_whose_answer_changed)
         ))
+
+
+@pytest.mark.unit
+def test_each_line_names_every_event_it_tells() -> None:
+    # What a destination joins a fact to its line by. Candidates formed together
+    # and looks that found the same thing are one line each, so that line names
+    # them all: an event folded into another's line still has to find it.
+    some_incident = new_id()
+    the_onset = OnsetDetected(incident_id=some_incident, onset=SOME_MINUTE)
+    a_candidate, another_candidate = (a_hypothesis(incident_id=some_incident),
+                                      a_hypothesis(incident_id=some_incident))
+    a_look, the_same_look_again = (
+        RecoveryChecked(incident_id=some_incident, minute=SOME_MINUTE, recovered=False),
+        RecoveryChecked(incident_id=some_incident, minute=SOME_MINUTE, recovered=False)
+    )
+
+    an_account: list[IncidentEvent] = [the_onset, a_candidate, another_candidate,
+                                       a_look, the_same_look_again]
+
+    Scenario() \
+        .given(an_account) \
+        .when(lambda: [line.tells for line in build_narration(an_account)]) \
+        .then(
+            the_answer_was([[the_onset.id],
+                            [a_candidate.id, another_candidate.id],
+                            [a_look.id, the_same_look_again.id]])
+        )
 
 
 @pytest.mark.unit

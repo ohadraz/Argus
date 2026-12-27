@@ -61,7 +61,7 @@ def build_narration(events: Sequence[IncidentEvent]) -> list[NarrationLine]:
         line = a_narration_line(event)
 
         if _says_the_same_as_the_last_look(line, narration):
-            narration[-1] = _looked_again(narration[-1])
+            narration[-1] = _looked_again(narration[-1], event)
             continue
 
         narration.append(line)
@@ -76,7 +76,7 @@ def each_wait_told_once(narration: list[NarrationLine]) -> list[NarrationLine]:
     took, and which of them a person's message fell between, is a matter of
     timing - so told look by look, one walk numbers differently from one run to
     the next. The last look is the one that says what the wait came to; the
-    looks before it said only that it had not yet.
+    looks before it said only that it had not yet, and are told by no line.
 
     A wait is the run of looks with no other line of the walk's between them.
     A line outside the walk stays where it fell and ends no wait.
@@ -157,14 +157,15 @@ def _the_walk_looks_again(after: list[NarrationLine]) -> bool:
     return following is not None and following.kind == _RECOVERY_CHECKED
 
 
-def _looked_again(line: NarrationLine) -> NarrationLine:
+def _looked_again(line: NarrationLine, event: IncidentEvent) -> NarrationLine:
     """One more identical look, counted rather than repeated.
 
     The count is kept because it is the sign of life: "looked six times" says
     Argus is waiting and working, where a single unrepeated line at the bottom
     of a still page reads as one that has stopped.
     """
-    return line.model_copy(update={"repeated": line.repeated + 1})
+    return line.model_copy(update={"repeated": line.repeated + 1,
+                                   "tells": [*line.tells, event.id]})
 
 
 def _also_carrying(line: NarrationLine, event: HypothesisFormed) -> NarrationLine:
@@ -173,7 +174,8 @@ def _also_carrying(line: NarrationLine, event: HypothesisFormed) -> NarrationLin
 
     return line.model_copy(update={
         "candidates": candidates,
-        "text": how_many_candidates(len(candidates))
+        "text": how_many_candidates(len(candidates)),
+        "tells": [*line.tells, event.id]
     })
 
 

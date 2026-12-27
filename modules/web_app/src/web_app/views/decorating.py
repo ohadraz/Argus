@@ -87,6 +87,8 @@ def decorated(line: NarrationLine, *, held: RowsHeld) -> DecoratedLine:
 
     return DecoratedLine(
         **line.model_dump(exclude={"links"}),
+        # No dump of a line carries it, so it is handed over beside the rest.
+        tells=line.tells,
         links=line.links | _the_incident_it_leads_to(line),
         emphasis_class=_dressed_as(line),
         link_target=target,

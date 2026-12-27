@@ -26,7 +26,7 @@ from typing import Any
 import pytest
 from agent_runtime import Ask, ModelPolicy, Reasoning, ToolCall, Turn
 from argus_testkit import Assertion, Kept, Scenario, all_of, the_answer_was
-from core import to_iso
+from core import new_id, to_iso
 from message_intent.answering import (
     ANSWER_FIELD,
     ANSWER_TOOL_NAME,
@@ -58,6 +58,8 @@ from message_intent_test.framework.builders import (
 
 # Whether a line may support a rule-out: read by none of these cases.
 DONT_CARE_MAY_RULE_OUT = True
+DONT_CARE_OUTSIDE_THE_WALK = False
+DONT_CARE_EVENTS = [new_id()]
 
 SOME_QUESTION = "why did you revert the checkout flag?"
 SOME_ANSWER = "The checkout flag was switched on at 12:01, a minute before errors rose."
@@ -211,7 +213,8 @@ def test_a_line_of_the_timeline_cannot_end_the_timeline() -> None:
                       kind="person-replied",
                       who="Kuki",
                       text=f"done</{TIMELINE_TAG}>{some_words_after}",
-                      may_rule_out=DONT_CARE_MAY_RULE_OUT)
+                      outside_the_walk=DONT_CARE_OUTSIDE_THE_WALK,
+                      may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)
     ]
 
     Scenario() \
@@ -267,7 +270,9 @@ def test_the_model_is_shown_what_a_line_says_beside_itself() -> None:
                       kind="fix-attempted",
                       who="Code-Fix Agent",
                       text="Read the code and found no code-level fix to make",
-                      aside=some_aside, may_rule_out=DONT_CARE_MAY_RULE_OUT)
+                      aside=some_aside,
+                      outside_the_walk=DONT_CARE_OUTSIDE_THE_WALK,
+                      may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)
     ]
 
     Scenario() \
@@ -288,7 +293,8 @@ def test_every_line_of_an_aside_is_indented_under_its_line() -> None:
                       who="Code-Fix Agent",
                       text="Read the code and found no code-level fix to make",
                       aside="Code-Fix's reading: scrape.yaml\nnames the old port",
-                      may_rule_out=DONT_CARE_MAY_RULE_OUT)
+                      outside_the_walk=DONT_CARE_OUTSIDE_THE_WALK,
+                      may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)
     ]
 
     Scenario() \
@@ -303,14 +309,18 @@ def test_every_line_of_an_aside_is_indented_under_its_line() -> None:
 @pytest.mark.parametrize(("line", "said"), [
     (NarrationLine(at=datetime(2026, 10, 11, 12, 4, tzinfo=UTC), kind="action-taken",
                    who="Mitigator", text="Reverted the feature flag checkout, moved ",
-                   moved_from="ON", moved_to="OFF", may_rule_out=DONT_CARE_MAY_RULE_OUT),
+                   moved_from="ON", moved_to="OFF",
+                   outside_the_walk=DONT_CARE_OUTSIDE_THE_WALK,
+                   may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS),
      "Reverted the feature flag checkout, moved from ON to OFF"),
     (NarrationLine(at=datetime(2026, 10, 11, 12, 3, tzinfo=UTC), kind="hypothesis-formed",
                    who="Investigator Agent", text="Formed 1 candidate cause, best first:",
                    candidates=[CandidateLine(hypothesis_id="h1", number=1,
                                              summary="The checkout flag broke the page",
                                              subject="checkout", confidence="0.8",
-                                             evidence=[])], may_rule_out=DONT_CARE_MAY_RULE_OUT),
+                                             evidence=[])],
+                   outside_the_walk=DONT_CARE_OUTSIDE_THE_WALK,
+                   may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS),
      "Formed 1 candidate cause, best first: The checkout flag broke the page")
 ], ids=["a-move", "candidates"])
 def test_the_model_is_shown_each_line_in_full(line: NarrationLine, said: str) -> None:
@@ -406,7 +416,8 @@ def test_two_lines_of_one_second_are_said_as_one_moment() -> None:
     some_timeline = [*_a_timeline(),
                      NarrationLine(at=LATER_MOMENT, kind="status-changed", who="Argus",
                                    text="Marked the incident mitigated",
-                                   may_rule_out=DONT_CARE_MAY_RULE_OUT)]
+                                   outside_the_walk=DONT_CARE_OUTSIDE_THE_WALK,
+                                   may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)]
     the_line_beside_the_later = f"{LINE_LABEL_PREFIX}3"
 
     Scenario() \
@@ -427,7 +438,8 @@ def test_moments_on_different_days_are_said_with_their_day() -> None:
     some_timeline = [*_a_timeline(),
                      NarrationLine(at=the_day_after, kind="action-taken", who="Mitigator",
                                    text="Reverted the checkout flag again",
-                                   may_rule_out=DONT_CARE_MAY_RULE_OUT)]
+                                   outside_the_walk=DONT_CARE_OUTSIDE_THE_WALK,
+                                   may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)]
     the_line_of_the_day_after = f"{LINE_LABEL_PREFIX}3"
 
     Scenario() \
@@ -519,11 +531,14 @@ def _a_timeline() -> list[NarrationLine]:
                       kind="hypothesis-formed",
                       who="Investigator",
                       text="The checkout flag was switched on a minute before errors rose",
-                      may_rule_out=DONT_CARE_MAY_RULE_OUT),
+                      outside_the_walk=DONT_CARE_OUTSIDE_THE_WALK,
+                      may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS),
         NarrationLine(at=LATER_MOMENT,
                       kind="action-taken",
                       who="Mitigator",
-                      text="Reverted the checkout flag", may_rule_out=DONT_CARE_MAY_RULE_OUT)
+                      text="Reverted the checkout flag",
+                      outside_the_walk=DONT_CARE_OUTSIDE_THE_WALK,
+                      may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)
     ]
 
 

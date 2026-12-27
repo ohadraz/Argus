@@ -36,7 +36,7 @@ import pytest
 from agent_runtime import build_llm_client
 from argus_testkit.assertions import Assertion, at_least
 from argus_testkit.scenario import Scenario
-from core import parse_iso
+from core import new_id, parse_iso
 from llm_anthropic import AnthropicSettings, to_tool
 from message_intent import (
     ANSWERING_BRIEF,
@@ -301,9 +301,12 @@ def _a_line(at: str, who: str, text: str) -> NarrationLine:
     # move and no candidates laid out beside it.
     dont_care_kind = "recorded"
     dont_care_may_rule_out = False
+    dont_care_outside_the_walk = False
+    dont_care_events = [new_id()]
 
     return NarrationLine(at=parse_iso(at), kind=dont_care_kind, who=who, text=text,
-                         may_rule_out=dont_care_may_rule_out)
+                         outside_the_walk=dont_care_outside_the_walk,
+                         may_rule_out=dont_care_may_rule_out, tells=dont_care_events)
 
 
 def _the_real_model_answers_repeatedly(asked: Asked) -> list[Answered]:

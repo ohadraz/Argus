@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import NamedTuple
 
+from core import UuidStr
 from evidence_contract import ChangeEvent, FlagChange
 from investigation_contract import RetrievalChannel
 from pydantic import BaseModel, Field
@@ -67,6 +68,12 @@ class NarrationLine(BaseModel):
     kind: str
     who: str
     text: str
+    # The events this line tells, by their ids and in the order published: one,
+    # or each of those folded into it. What a destination joins a fact it holds
+    # to its line by, rather than by the line's words or its place among others
+    # of its kind. Kept out of every dump, because it is an address within Argus
+    # and nothing a reader is told. Required, for the reason `may_rule_out` is.
+    tells: list[UuidStr] = Field(exclude=True)
     # One word inside `text` that the page sets apart - the flag a line is
     # about, the status an incident moved to. Split here rather than marked up
     # here: a view that returned HTML would be a view that could inject it, and
@@ -117,7 +124,9 @@ class NarrationLine(BaseModel):
     # walk's - and whether it is there at all - is a matter of timing, so a
     # destination numbering the walk's lines numbers these apart: counted with
     # them, a message written a second earlier renumbers everything after it.
-    outside_the_walk: bool = False
+    # Required, for the reason `may_rule_out` is: a line that forgot to say would
+    # be counted as the walk's.
+    outside_the_walk: bool
     # Whether the marked part was written in Markdown - so far, a model's answer
     # to a question from the thread. Said rather than rendered here: each
     # destination renders it in its own markup, and one that set it apart as a

@@ -4,31 +4,55 @@ around its mark, beside every other fact the line carries.
 
 from __future__ import annotations
 
+from typing import assert_never
+
 from fix_contract import FixOutcome
 from incident_events import (
     ActionRecommended,
     ActionRefused,
     ActionTaken,
+    AgentInvoked,
+    AlarmDisproven,
+    AlertAcknowledged,
     AnchoredOnTheAlarm,
+    AwaitingRecovery,
     CandidateSelected,
+    CandidatesReordered,
     ChangesRetrieved,
+    ChangeUndone,
+    ChannelsUnread,
     CommunicationFailed,
+    DeploymentChangesRead,
+    ExecutiveSynopsisWithheld,
+    ExecutiveSynopsisWritten,
     FixAttempted,
     FlagChangesRetrieved,
     HypothesisFormed,
     IncidentEvent,
+    IncidentRemembered,
+    LeadWeighed,
     LogsRetrieved,
     MessageUnderstood,
     MetricsRetrieved,
+    MitigationResumed,
     OfferExpired,
     OnsetDetected,
     PersonWrote,
+    PlacementRecorded,
+    PlatformUnavailable,
+    PostmortemWritten,
     QuestionAnswered,
     RecoveryChecked,
+    RememberingFailed,
     ResolutionOffered,
+    ResultWithheld,
     RetrievalRequested,
+    RetrievalUnanswered,
+    RolloutRead,
+    ServiceRegisterRead,
     SimilarIncidentsRecalled,
     StatusChanged,
+    StepRunAgain,
     VerdictReached,
     WithdrawalOffered,
 )
@@ -57,6 +81,7 @@ def the_line(event: IncidentEvent, said: Said) -> NarrationLine:
         kind=event.kind,
         who=said.who,
         text=said.text,
+        tells=[event.id],
         before_emphasis=before,
         emphasis=marked,
         after_emphasis=after,
@@ -99,6 +124,10 @@ def _outside_the_walk(event: IncidentEvent) -> bool:
     and its expiry, and the relay failing to post. A status move is outside
     only when a person reported it; the walk's own moves are its steps. A lead
     weighed is not: it answers a person, at a step the walk takes either way.
+
+    Every kind is named, so one added later is a type error here until somebody
+    says which it is. Taken for the walk's by default, a new kind of chat event
+    would move the label of every line of the walk after it.
     """
     match event:
         case StatusChanged():
@@ -106,8 +135,22 @@ def _outside_the_walk(event: IncidentEvent) -> bool:
         case (PersonWrote() | MessageUnderstood() | ResolutionOffered() | WithdrawalOffered()
               | OfferExpired() | QuestionAnswered() | CommunicationFailed()):
             return True
-        case _:
+        case (AlertAcknowledged() | AgentInvoked() | StepRunAgain()
+              | RetrievalRequested() | MetricsRetrieved() | LogsRetrieved()
+              | ChangesRetrieved() | DeploymentChangesRead() | RolloutRead()
+              | ServiceRegisterRead() | ChannelsUnread() | RetrievalUnanswered()
+              | ResultWithheld() | OnsetDetected() | AnchoredOnTheAlarm()
+              | HypothesisFormed() | AlarmDisproven() | LeadWeighed()
+              | CandidateSelected() | ActionRefused() | ActionRecommended()
+              | ActionTaken() | AwaitingRecovery() | RecoveryChecked() | VerdictReached()
+              | MitigationResumed() | ChangeUndone() | FlagChangesRetrieved()
+              | PlacementRecorded() | PlatformUnavailable() | FixAttempted()
+              | PostmortemWritten() | ExecutiveSynopsisWritten() | ExecutiveSynopsisWithheld()
+              | SimilarIncidentsRecalled() | CandidatesReordered() | IncidentRemembered()
+              | RememberingFailed()):
             return False
+        case _:
+            assert_never(event)
 
 
 def _the_minute_it_names(event: IncidentEvent) -> str:

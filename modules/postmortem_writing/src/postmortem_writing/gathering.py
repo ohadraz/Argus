@@ -106,21 +106,11 @@ from postmortem_writing.evidence import (
     ResolutionRecord,
 )
 
-# The kind a line telling an announcement carries: the event's own, read off
+# The kind a line telling a person's message carries: the event's own, read off
 # its type rather than spelled a second time.
-_ACTION_TAKEN: Final[str] = ActionTaken.model_fields["kind"].default
-# And the kind a line telling Argus refusing to act carries, at the gate or at
-# the claim.
-_ACTION_REFUSED: Final[str] = ActionRefused.model_fields["kind"].default
-# The kinds of a line telling a person's message and an incident's move.
 _PERSON_WROTE: Final[str] = PersonWrote.model_fields["kind"].default
-_STATUS_CHANGED: Final[str] = StatusChanged.model_fields["kind"].default
 # And the kind a line saying an agent was called in carries.
 _AGENT_INVOKED: Final[str] = AgentInvoked.model_fields["kind"].default
-# The moves as the narration sets them apart: a move to act, and a person's
-# report that the incident is over.
-_TO_ACT: Final = str(IncidentStatus.MITIGATING).upper()
-_RESOLVED: Final = str(IncidentStatus.RESOLVED).upper()
 # What a person can mean that bears on the incident whatever else came of it:
 # it ends, or they take it over.
 _AN_ENDING: Final = (Meaning.RESOLVE, Meaning.WITHDRAW)
@@ -154,6 +144,7 @@ def gather_evidence(incident_id: str,
     actions = [_as_it_was_found(taken_action) for taken_action in snapshot.actions]
     account = snapshot.account
     told = _the_account_told(account)
+    where = _where_each_event_is_told(told)
     reading = _the_reading_that_stands(account)
     changed = _what_changed(account)
 
@@ -169,7 +160,7 @@ def gather_evidence(incident_id: str,
         onset_stated_by_the_alert=snapshot.alert.stated_onset,
         anchored_at=_where_it_looked_from(account),
         recorded_recovery_at=_when_it_came_back(account),
-        resolution=_the_resolution(account, told),
+        resolution=_the_resolution(account, where),
         people_wrote=any(line.kind == _PERSON_WROTE for line in told),
         first_told=_when_people_were_first_told(snapshot.chat_thread),
         watched_and_never_recovered=_it_was_watched_and_never_came_back(account),
@@ -186,7 +177,7 @@ def gather_evidence(incident_id: str,
             {taken.hypothesis_id: taken
              for taken in actions
              if taken.hypothesis_id is not None}),
-        actions=_what_was_done(actions, account, told,
+        actions=_what_was_done(actions, account, where,
                                [hypothesis.id for hypothesis in considered]),
         log_lines=_what_was_read(account),
         log_reading_ended=_how_far_the_logs_were_read(account),
@@ -207,7 +198,7 @@ def gather_evidence(incident_id: str,
         uses_outside=reading.uses_outside if reading is not None else [],
         recommended_action=_what_is_still_owed(account),
         whose_service_failed=_whose_service_failed(account),
-        refusals=_what_was_refused(account, told),
+        refusals=_what_was_refused(account, where),
         # Off the record rather than the account: the account says a lead was
         # weighed, and the record is where its words and standing are kept
         # together - the latest standing, which is the one the walk acted on.
@@ -235,20 +226,28 @@ def _when_people_were_first_told(thread: RecordedReference | None) -> FirstTold 
     return FirstTold(platform=thread.reference.source, at=thread.recorded_at)
 
 
+def _where_each_event_is_told(told: list[NarrationLine]) -> dict[str, int]:
+    """Where in `told` each event is said, by the event's id - several at one
+    place where a line tells them together, and no place for one the timeline
+    leaves out.
+
+    What a fact read off the account is joined to its line by. The line's words
+    are the narration's to change, and a place counted among lines of a kind
+    holds only while each event has a line to itself.
+    """
+    return {event_id: position for position, line in enumerate(told) for event_id in line.tells}
+
+
 def _what_was_refused(account: list[IncidentEvent],
-                      told: list[NarrationLine]) -> list[RefusalRecord]:
+                      where: Mapping[str, int]) -> list[RefusalRecord]:
     """Each refusal to act, by its line and with which refusal it was.
 
     By the line, as an action is found: the document says a refusal as the
-    timeline does, and `told` is that timeline. By order, as a placement is
-    found (`_what_happened`): each refusal published is told as a line of its
-    own, in the order published.
+    timeline does, and `where` says where that is. The timeline leaves no
+    refusal out, so one with no line is a fault here and is raised.
     """
-    refused = [event.refusal for event in account if isinstance(event, ActionRefused)]
-    lines = [position for position, line in enumerate(told) if line.kind == _ACTION_REFUSED]
-
-    return [RefusalRecord(line=line, refusal=refusal)
-            for line, refusal in zip(lines, refused, strict=True)]
+    return [RefusalRecord(line=where[event.id], refusal=event.refusal)
+            for event in account if isinstance(event, ActionRefused)]
 
 
 def _whose_service_failed(account: list[IncidentEvent]) -> ServiceDependency | None:
@@ -395,31 +394,28 @@ def _when_it_came_back(account: list[IncidentEvent]) -> datetime | None:
 
 
 def _the_resolution(account: list[IncidentEvent],
-                    told: list[NarrationLine]) -> ResolutionRecord | None:
-    """A person reporting the incident resolved - when, who, and where in
-    `told` the line saying so sits - or `None` where nobody did.
+                    where: Mapping[str, int]) -> ResolutionRecord | None:
+    """A person reporting the incident resolved - when, who, and where in the
+    timeline the line saying so sits - or `None` where nobody did.
 
     Their report is the fact (spec §16), and the document ends the incident at
     it as said - searching the series for a level falling would be Argus
     corroborating a claim it does not test. Which of this and a recovery Argus
     recorded ends the incident is the document's to say, so both are carried.
 
-    The last, as the line is, though an incident is resolved at most once: the
-    row refuses a second, so there is one to find or none.
+    The last, though an incident is resolved at most once: the row refuses a
+    second, so there is one to find or none.
     """
-    reports = [(event.at, event.reported) for event in account
+    reports = [(event, event.reported) for event in account
                if isinstance(event, StatusChanged)
                and event.to_status is IncidentStatus.RESOLVED
                and event.reported is not None]
     if not reports:
         return None
 
-    lines = [position for position, line in enumerate(told)
-             if line.kind == _STATUS_CHANGED and line.outside_the_walk
-             and line.emphasis == _RESOLVED]
-    at, reported = reports[-1]
+    report, reported = reports[-1]
 
-    return ResolutionRecord(at=at, by=reported.by, line=lines[-1] if lines else None)
+    return ResolutionRecord(at=report.at, by=reported.by, line=where.get(report.id))
 
 
 def _it_was_handed_to_a_person(account: list[IncidentEvent]) -> bool:
@@ -554,7 +550,7 @@ def _the_account_told(account: list[IncidentEvent]) -> list[NarrationLine]:
         if not isinstance(event, IncidentRemembered | RememberingFailed)
     ]
     kept = _what_bore_on_it(about_this_incident)
-    told = _without_a_move_nothing_came_of(each_wait_told_once(build_narration(kept)))
+    told = _without_a_move_nothing_came_of(each_wait_told_once(build_narration(kept)), kept)
 
     return _each_message_as_meant(told, kept, about_this_incident)
 
@@ -582,11 +578,16 @@ def _what_bore_on_it(account: list[IncidentEvent]) -> list[IncidentEvent]:
                      and event.message not in bore)]
 
 
-def _without_a_move_nothing_came_of(told: list[NarrationLine]) -> list[NarrationLine]:
-    """`told` less a move to act after which the walk did nothing."""
+def _without_a_move_nothing_came_of(told: list[NarrationLine],
+                                    kept: list[IncidentEvent]) -> list[NarrationLine]:
+    """`told`, which is `kept` told, less a move of the walk's to act after
+    which the walk did nothing."""
+    moves_to_act = {event.id for event in kept
+                    if isinstance(event, StatusChanged) and event.reported is None
+                    and event.to_status is IncidentStatus.MITIGATING}
+
     return [line for position, line in enumerate(told)
-            if not (line.kind == _STATUS_CHANGED and not line.outside_the_walk
-                    and line.emphasis == _TO_ACT
+            if not (moves_to_act.intersection(line.tells)
                     and all(later.outside_the_walk for later in told[position + 1:]))]
 
 
@@ -596,14 +597,12 @@ def _each_message_as_meant(told: list[NarrationLine],
     """`told` with each person's message said as what it was understood to
     mean, by the name it was offered back to them under - read off `account`,
     since the offer itself is not among what was `kept`.
-
-    By order, as an action's line is found: each message kept is told as a line
-    of its own, in the order published.
     """
-    written = iter([event.message for event in kept if isinstance(event, PersonWrote)])
+    written = {event.id: event.message for event in kept if isinstance(event, PersonWrote)}
 
-    return [_a_message_as_meant(line, next(written), account)
-            if line.kind == _PERSON_WROTE else line
+    return [_a_message_as_meant(line, written[told_by[0]], account)
+            if (told_by := [event_id for event_id in line.tells if event_id in written])
+            else line
             for line in told]
 
 
@@ -653,7 +652,7 @@ def _a_candidate(hypothesis: Hypothesis, action: TakenAction | None) -> Candidat
 
 def _what_was_done(actions: list[TakenAction],
                    account: list[IncidentEvent],
-                   told: list[NarrationLine],
+                   where: Mapping[str, int],
                    considered: list[str]) -> list[ActionRecord]:
     """Every action, with what it came to and whether it still stands.
 
@@ -674,11 +673,10 @@ def _what_was_done(actions: list[TakenAction],
     the plan's read and before the write - the latest moment known to come
     before the write was sent, on the walk's own clock, as the walk dated it.
 
-    And where that line sits in `told`, the timeline the document numbers, so
+    And where that line sits in the timeline the document numbers (`where`), so
     the document can mark the line rather than say the action again beside it.
-    `told` is `account` told, so the two cannot disagree about how many
-    announcements there were. Where an account holds more than one of an
-    action, all three are read off the last.
+    Where an account holds more than one announcement of an action, all three
+    are read off the last.
 
     And which candidate it was for, by its place in `considered`, the
     candidates' ids in the order the document lists them - the place their
@@ -689,7 +687,6 @@ def _what_was_done(actions: list[TakenAction],
     """
     announced = [event for event in account if isinstance(event, ActionTaken)]
     said = {event.hypothesis_id: event for event in announced if event.hypothesis_id is not None}
-    where = _where_each_is_said(announced, told)
     before = _what_each_was_before(account)
 
     return [
@@ -701,7 +698,7 @@ def _what_was_done(actions: list[TakenAction],
                      standing=what_became_of(taken_action),
                      paused_sync_of=_whose_sync_it_left_stopped(taken_action),
                      may_have_paused_sync_of=_whose_sync_it_may_have_left_stopped(taken_action),
-                     line=where.get(taken_action.hypothesis_id or ""),
+                     line=_where_it_is_said(taken_action, said, where),
                      progress=taken_action.progress,
                      left_behind_known=_whether_what_it_left_is_known(taken_action),
                      candidate=(considered.index(taken_action.hypothesis_id) + 1
@@ -745,21 +742,14 @@ def _what_it_was_before(taken_action: TakenAction,
     return before.get(identity, [])
 
 
-def _where_each_is_said(announced: list[ActionTaken],
-                        told: list[NarrationLine]) -> dict[str, int]:
-    """Where in `told` each candidate's action is said, by its last
-    announcement.
+def _where_it_is_said(taken_action: TakenAction,
+                      said: Mapping[str, ActionTaken],
+                      where: Mapping[str, int]) -> int | None:
+    """Where in the timeline this action is said, by the announcement `said`
+    holds for its candidate - `None` for an action nothing announced."""
+    announced = said.get(taken_action.hypothesis_id or "")
 
-    By order rather than by moment. Every announcement is told as a line of its
-    own, in the order it was published, so the k-th line about an action taken
-    is the k-th announcement - where two announcements can share a moment under
-    a frozen clock.
-    """
-    lines = [position for position, line in enumerate(told) if line.kind == _ACTION_TAKEN]
-
-    return {event.hypothesis_id: position
-            for event, position in zip(announced, lines, strict=True)
-            if event.hypothesis_id is not None}
+    return where.get(announced.id) if announced is not None else None
 
 
 def _as_it_was_found(taken_action: TakenAction) -> TakenAction:
