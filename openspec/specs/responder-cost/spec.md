@@ -71,6 +71,11 @@ divisor is recorded.
 
 #### Scenario: A different working year gives a different rate
 - **GIVEN** two deployments configured with different working years
-- **WHEN** the same minutes at the same band are priced
+- **WHEN** the same minutes at the same annual band are priced
 - **THEN** the figures differ, each stating its own divisor
+
+#### Scenario: An hourly band costs the same whatever the working year
+- **GIVEN** two deployments configured with different working years
+- **WHEN** the same minutes at the same band stated by the hour are priced
+- **THEN** both figures are those minutes at the source's own hourly figure
 

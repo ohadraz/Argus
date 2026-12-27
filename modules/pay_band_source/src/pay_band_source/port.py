@@ -37,7 +37,7 @@ class PayBandSourceUnavailable(Exception):
 
 
 class PayBand(BaseModel):
-    """What one compensation level pays.
+    """What one compensation level pays a year.
 
     Three figures rather than one: a band is a range, and a midpoint published
     alone claims a precision the source does not have. The currency travels

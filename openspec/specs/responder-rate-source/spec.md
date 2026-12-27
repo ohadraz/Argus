@@ -33,6 +33,31 @@ SHALL NOT substitute another level's band, an average, or zero.
 - **WHEN** it is asked about
 - **THEN** no rate is returned, and the title is reported as unpriced
 
+#### Scenario: A level nobody filled in leaves only its own titles unpriced
+- **GIVEN** a level with a figure or its currency missing, and another that
+  states its whole band
+- **WHEN** a title on each is asked about
+- **THEN** the title on the first is reported as unpriced, and the title on the
+  second has its band
+
+### Requirement: Every band is said for a year
+The system SHALL answer every band as what a year is worth. A level the HR
+source states by the hour SHALL be turned into a year's worth by the working
+year a response is priced with, so that an hour of its titles' time costs what
+the source states. A level stated by any other measure SHALL be reported as a
+source that could not be read, and SHALL NOT be read as a year's worth.
+
+#### Scenario: An hourly band is worth the hours of a working year
+- **GIVEN** a level the HR source states by the hour
+- **WHEN** a title on it is asked about
+- **THEN** each figure of its band is the source's own, times the configured
+  working hours a year
+
+#### Scenario: A band stated by an unknown measure is not guessed at
+- **GIVEN** a level stated by neither a salary nor the hour
+- **WHEN** rates are asked for
+- **THEN** the answer says the source could not be read
+
 ### Requirement: A source that cannot be read says so
 The system SHALL distinguish an HR source that could not be reached or refused
 the request from one that answered with no band for a title. A failure to read

@@ -31,10 +31,14 @@ from argus_testkit import (
 from argus_testkit.collecting import Kept
 from pay_band_source import PayBand
 from pay_band_source.bamboohr_adapter import (
+    COMPENSATION_TYPE,
     CURRENCY_CODE,
     GROUPS,
+    HOURLY,
+    MAXIMUM,
     MIDPOINT,
     MINIMUM,
+    SALARY,
     THE_PAY_BANDS,
     AskHrSource,
     pay_bands,
@@ -55,9 +59,15 @@ SOME_TITLE_NOBODY_ASSIGNED = "Senior Buki"
 # A currency as Argus spells one, lower case as the rate source keys its table;
 # the provider writes the same code upper case (`_a_level`).
 SOME_CURRENCY = "usd"
+# A currency as ISO 4217 numbers one, which is not how the provider writes it.
+SOME_NUMERIC_CURRENCY_CODE = 840
+SOME_UNKNOWN_COMPENSATION_TYPE = "Commission"
 SOME_KEY = "some-hr-key"
+SOME_BAND = PayBand(minimum=Decimal(150_000), midpoint=Decimal(175_000),
+                    maximum=Decimal(200_000), currency=SOME_CURRENCY)
 
 DONT_CARE_URL = "http://hr.example"
+DONT_CARE_WORKING_YEAR = 2_080.0
 
 # An IPv6 host left unclosed: what the client refuses as no URL at all.
 A_BASE_URL_THAT_IS_NO_URL = "http://[::1"
@@ -89,6 +99,7 @@ def test_a_title_carries_the_band_of_the_level_it_is_assigned_to() -> None:
         ) \
         .when(
             lambda: pay_bands(settings=_settings_with(SOME_KEY),
+                              working_hours_a_year=DONT_CARE_WORKING_YEAR,
                               asking=a_source_answering)
         ) \
         .then(all_of(
@@ -116,6 +127,7 @@ def test_every_title_on_a_level_carries_that_level_s_band() -> None:
         ) \
         .when(
             lambda: pay_bands(settings=_settings_with(SOME_KEY),
+                              working_hours_a_year=DONT_CARE_WORKING_YEAR,
                               asking=a_source_answering)
         ) \
         .then(all_of(
@@ -150,6 +162,7 @@ def test_a_title_on_two_levels_carries_the_band_of_the_first_the_source_lists() 
         ) \
         .when(
             lambda: pay_bands(settings=_settings_with(SOME_KEY),
+                              working_hours_a_year=DONT_CARE_WORKING_YEAR,
                               asking=a_source_answering)
         ) \
         .then(
@@ -174,6 +187,7 @@ def test_a_band_s_currency_is_spelled_as_argus_spells_one() -> None:
         ) \
         .when(
             lambda: pay_bands(settings=_settings_with(SOME_KEY),
+                              working_hours_a_year=DONT_CARE_WORKING_YEAR,
                               asking=a_source_answering)
         ) \
         .then(
@@ -200,10 +214,88 @@ def test_a_title_no_level_lists_has_no_band() -> None:
         ) \
         .when(
             lambda: pay_bands(settings=_settings_with(SOME_KEY),
+                              working_hours_a_year=DONT_CARE_WORKING_YEAR,
                               asking=a_source_answering)
         ) \
         .then(all_of(
             _no_band_was_priced_for(SOME_TITLE_NOBODY_ASSIGNED)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("field", [MINIMUM, MIDPOINT, MAXIMUM, CURRENCY_CODE])
+def test_a_level_nobody_filled_in_costs_only_its_own_titles(field: str) -> None:
+    # The provider answers null for a figure or a currency nobody entered. That
+    # is a level with no band, and no reason to price nobody else's time.
+    Scenario() \
+        .given(
+            a_source_answering := _a_source_answering(_a_group(
+                {**_a_level(SOME_BAND, SOME_TITLE), field: None},
+                _a_level(SOME_BAND, SOME_OTHER_TITLE)
+            ))
+        ) \
+        .when(
+            lambda: pay_bands(settings=_settings_with(SOME_KEY),
+                              working_hours_a_year=DONT_CARE_WORKING_YEAR,
+                              asking=a_source_answering)
+        ) \
+        .then(all_of(
+            _no_band_was_priced_for(SOME_TITLE),
+            _the_band_for(SOME_OTHER_TITLE, is_=SOME_BAND)
+        ))
+
+
+@pytest.mark.unit
+def test_a_title_on_a_level_nobody_filled_in_carries_the_band_of_the_next_one_listing_it() -> None:
+    # The first level that states a band for the title, rather than the first
+    # to name it: the second level's band is what the source publishes for it.
+    Scenario() \
+        .given(
+            a_source_answering := _a_source_answering(_a_group(
+                {**_a_level(SOME_BAND, SOME_TITLE), MIDPOINT: None},
+                _a_level(SOME_BAND, SOME_TITLE)
+            ))
+        ) \
+        .when(
+            lambda: pay_bands(settings=_settings_with(SOME_KEY),
+                              working_hours_a_year=DONT_CARE_WORKING_YEAR,
+                              asking=a_source_answering)
+        ) \
+        .then(
+            _the_band_for(SOME_TITLE, is_=SOME_BAND)
+        )
+
+
+@pytest.mark.unit
+def test_a_level_paid_by_the_hour_is_worth_the_hours_of_a_working_year() -> None:
+    # Every band leaves here as what a year is worth, and the provider states
+    # this one by the hour. Beside it, a salary is a year's worth already.
+    some_working_year = 1_800.0
+    some_minimum_an_hour = Decimal(40)
+    some_midpoint_an_hour = Decimal("50.25")
+    some_maximum_an_hour = Decimal(60)
+
+    Scenario() \
+        .given(
+            an_hourly_band := _a_pay_band(some_minimum_an_hour, some_midpoint_an_hour,
+                                          some_maximum_an_hour),
+            a_source_answering := _a_source_answering(_a_group(
+                _a_level(an_hourly_band, SOME_TITLE, compensation_type=HOURLY),
+                _a_level(SOME_BAND, SOME_OTHER_TITLE, compensation_type=SALARY)
+            ))
+        ) \
+        .when(
+            lambda: pay_bands(settings=_settings_with(SOME_KEY),
+                              working_hours_a_year=some_working_year,
+                              asking=a_source_answering)
+        ) \
+        .then(all_of(
+            _the_band_for(SOME_TITLE, is_=_a_pay_band(
+                some_minimum_an_hour * Decimal(some_working_year),
+                some_midpoint_an_hour * Decimal(some_working_year),
+                some_maximum_an_hour * Decimal(some_working_year)
+            )),
+            _the_band_for(SOME_OTHER_TITLE, is_=SOME_BAND)
         ))
 
 
@@ -221,6 +313,7 @@ def test_without_a_credential_the_source_is_never_asked() -> None:
         .when(
             attempting(lambda: pay_bands(
                 settings=settings_without_a_key,
+                working_hours_a_year=DONT_CARE_WORKING_YEAR,
                 asking=a_factory_that_must_not_be_called(the_source_was_asked)))
         ) \
         .then(all_of(
@@ -240,6 +333,7 @@ def test_a_source_that_prices_nothing_is_not_a_source_that_could_not_be_read() -
         .given(a_source_answering_nothing := _a_source_answering(_a_group())) \
         .when(
             lambda: pay_bands(settings=_settings_with(SOME_KEY),
+                              working_hours_a_year=DONT_CARE_WORKING_YEAR,
                               asking=a_source_answering_nothing)
         ) \
         .then(all_of(
@@ -249,6 +343,7 @@ def test_a_source_that_prices_nothing_is_not_a_source_that_could_not_be_read() -
     Scenario() \
         .when(
             attempting(lambda: pay_bands(settings=_settings_with(SOME_KEY),
+                                         working_hours_a_year=DONT_CARE_WORKING_YEAR,
                                          asking=_a_source_that_cannot_be_read()))
         ) \
         .then(all_of(
@@ -265,7 +360,8 @@ def test_a_base_url_that_is_no_url_is_a_source_that_could_not_be_read() -> None:
     Scenario() \
         .given(settings := _settings_with(SOME_KEY, base_url=A_BASE_URL_THAT_IS_NO_URL)) \
         .when(
-            attempting(lambda: pay_bands(settings=settings))
+            attempting(lambda: pay_bands(settings=settings,
+                                         working_hours_a_year=DONT_CARE_WORKING_YEAR))
         ) \
         .then(
             _the_source_said_it_could_not_be_read()
@@ -282,8 +378,14 @@ def test_a_base_url_that_is_no_url_is_a_source_that_could_not_be_read() -> None:
                  id="a-level-missing-a-figure"),
     pytest.param(lambda: _as_json(_a_group(_a_level_with(MIDPOINT, "some text"))),
                  id="a-figure-that-is-no-number"),
-    pytest.param(lambda: _as_json(_a_group(_a_level_with(CURRENCY_CODE, None))),
-                 id="a-currency-that-is-not-text")
+    pytest.param(lambda: _as_json(_a_group(
+        _a_level_with(CURRENCY_CODE, SOME_NUMERIC_CURRENCY_CODE))),
+                 id="a-currency-that-is-not-text"),
+    pytest.param(lambda: _as_json(_a_group(_a_level_with(COMPENSATION_TYPE, removed=True))),
+                 id="a-level-not-saying-what-it-is-paid-by"),
+    pytest.param(lambda: _as_json(_a_group(
+        _a_level_with(COMPENSATION_TYPE, SOME_UNKNOWN_COMPENSATION_TYPE))),
+                 id="a-level-paid-by-neither-a-salary-nor-the-hour")
 ])
 def test_an_answer_in_a_shape_this_cannot_read_is_a_source_that_could_not_be_read(
     answer: Callable[[], bytes]
@@ -295,7 +397,9 @@ def test_an_answer_in_a_shape_this_cannot_read_is_a_source_that_could_not_be_rea
     Scenario() \
         .given(a_source := _a_source_answering_bytes(answer())) \
         .when(
-            attempting(lambda: pay_bands(settings=_settings_with(SOME_KEY), asking=a_source))
+            attempting(lambda: pay_bands(settings=_settings_with(SOME_KEY),
+                                         working_hours_a_year=DONT_CARE_WORKING_YEAR,
+                                         asking=a_source))
         ) \
         .then(
             _the_source_said_it_could_not_be_read()
@@ -309,7 +413,9 @@ def test_an_answer_that_is_not_json_is_said_to_be_in_a_shape_this_cannot_read() 
     Scenario() \
         .given(a_source := _a_source_answering_bytes(b"<html>login</html>")) \
         .when(
-            attempting(lambda: pay_bands(settings=_settings_with(SOME_KEY), asking=a_source))
+            attempting(lambda: pay_bands(settings=_settings_with(SOME_KEY),
+                                         working_hours_a_year=DONT_CARE_WORKING_YEAR,
+                                         asking=a_source))
         ) \
         .then(all_of(
             _the_source_said_it_could_not_be_read(),
@@ -327,7 +433,9 @@ def test_an_answer_that_is_not_utf_8_is_unreadable_without_the_bands_it_held() -
     Scenario() \
         .given(a_source := _a_source_answering_bytes(some_answer)) \
         .when(
-            attempting(lambda: pay_bands(settings=_settings_with(SOME_KEY), asking=a_source))
+            attempting(lambda: pay_bands(settings=_settings_with(SOME_KEY),
+                                         working_hours_a_year=DONT_CARE_WORKING_YEAR,
+                                         asking=a_source))
         ) \
         .then(all_of(
             _the_source_said_it_could_not_be_read(),
@@ -348,7 +456,9 @@ def test_the_bands_are_asked_for_at_the_providers_own_path_with_the_key() -> Non
             a_source := _a_source_recording_the_request_into(a_request)
         ) \
         .when(
-            lambda: pay_bands(settings=_settings_with(SOME_KEY), asking=a_source)
+            lambda: pay_bands(settings=_settings_with(SOME_KEY),
+                              working_hours_a_year=DONT_CARE_WORKING_YEAR,
+                              asking=a_source)
         ) \
         .then(all_of(
             _the_url_asked_for_was(f"{DONT_CARE_URL}{THE_PAY_BANDS}", a_request),
@@ -369,10 +479,10 @@ def _a_pay_band(minimum: Decimal,
     )
 
 
-def _a_level(band: PayBand, *titles: str) -> dict[str, Any]:
+def _a_level(band: PayBand, *titles: str, compensation_type: str = SALARY) -> dict[str, Any]:
     """One level in the provider's own shape, written by the stand-in's own
     writer, so the two cannot spell one apart."""
-    return a_level_as_bamboohr_writes(band, *titles)
+    return a_level_as_bamboohr_writes(band, *titles, compensation_type=compensation_type)
 
 
 def _a_group(*levels: dict[str, Any]) -> dict[str, Any]:
@@ -440,8 +550,8 @@ def _no_band_was_priced_for(title: str) -> Assertion[PayBandsByTitle]:
     def assertion(bands: PayBandsByTitle) -> bool:
         if title in bands:
             raise AssertionError(
-                f"Expected no band for [{title}], because no level lists it, "
-                f"but it was priced at {bands[title]}.")
+                f"Expected no band for [{title}], but it was priced at "
+                f"{bands[title]}.")
 
         return True
 

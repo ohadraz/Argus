@@ -774,7 +774,10 @@ def the_sources_for(settings: Configuration,
         charges=lambda started_at, ended_at: charges_between(started_at, ended_at,
                                                              settings=vendors.revenue),
         published=lambda base: rates_published_for(base, settings=vendors.rates),
-        bands=lambda: pay_bands(vendors.pay_bands)
+        # The working year the bands are divided by, handed to what turns a level
+        # paid by the hour into a year: one figure, so the two cancel out.
+        bands=lambda: pay_bands(vendors.pay_bands,
+                                working_hours_a_year=settings.costs.working_hours_a_year)
     )
 
 

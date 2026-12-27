@@ -9,7 +9,8 @@ error: a source that cannot be read leaves as `PayBandSourceUnavailable`.
 The provider answers levels carrying their titles - "this rung is worth this
 much, and these titles sit on it" - and every caller wants that sentence the
 other way round. Inverting it is part of reading the vendor, so it happens
-here.
+here. So is turning a level paid by the hour into a year's worth, which is what
+the port promises of every band.
 
 One fetch, because the endpoint takes no parameters and cannot be asked about a
 single title. A lookup per title would be this same call, made once per
@@ -25,7 +26,7 @@ second resource, that trade turns the other way.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from decimal import Decimal
 from typing import Any, Final
 
@@ -67,6 +68,10 @@ MINIMUM: Final = "min"
 MIDPOINT: Final = "mid"
 MAXIMUM: Final = "max"
 CURRENCY_CODE: Final = "currencyCode"
+COMPENSATION_TYPE: Final = "compensationType"
+# What a level's figures are paid by - the two the provider publishes.
+SALARY: Final = "Salary"
+HOURLY: Final = "Hourly"
 
 # What reading an answer in a shape other than the one above raises: a body that is
 # no JSON, a field missing, a value of another kind than the field holds, a figure that is no
@@ -78,6 +83,8 @@ _A_SHAPE_THIS_CANNOT_READ: Final = (AttributeError, LookupError, TypeError, Valu
 
 
 def pay_bands(settings: BambooHrSettings,
+              *,
+              working_hours_a_year: float,
               asking: AskHrSource = httpx2.get) -> PayBandsByTitle:
     """Every job title the HR source prices, against its own level's band.
 
@@ -86,7 +93,17 @@ def pay_bands(settings: BambooHrSettings,
     needs is between "no bands are configured" and "nobody could say", and an
     exception is the only way a reading can say the second.
 
-    A title appearing on two levels takes the first the source lists. That is a
+    `working_hours_a_year` turns a level paid by the hour into a year's worth. It
+    has to be the figure the caller divides a band by, and then what an hour of
+    such a title costs is exactly what the source says it is.
+
+    A level nobody filled in - a figure or the currency null - has no band, which
+    costs its own titles theirs and no other's. A level paid by neither a salary
+    nor the hour has one that cannot be read, and that is the source's answer
+    unread, as a figure left off a level is: its titles do have a band, so to
+    leave them out would say something untrue.
+
+    A title appearing on two levels takes the first that states a band. That is a
     misconfiguration at the source rather than something to resolve here, and
     picking silently beats raising: an incident's cost should not fail on a
     duplicate that does not involve its responders.
@@ -101,7 +118,7 @@ def pay_bands(settings: BambooHrSettings,
     answered = _asked(settings, asking)
 
     try:
-        return _as_bands_by_title(answered.json())
+        return _as_bands_by_title(answered.json(), working_hours_a_year)
     except _A_SHAPE_THIS_CANNOT_READ as error:
         raise PayBandSourceUnavailable(
             f"the HR source answered in a shape this cannot read: "
@@ -127,19 +144,23 @@ def _asked(settings: BambooHrSettings, asking: AskHrSource) -> httpx2.Response:
         ) from error
 
 
-def _as_bands_by_title(document: Any) -> PayBandsByTitle:
-    """Each title against the band of the first level the source lists it on.
+def _as_bands_by_title(document: Any, working_hours_a_year: float) -> PayBandsByTitle:
+    """Each title against the band of the first level that states one for it.
 
     Kept rather than overwritten: a title met again on a later level is the
-    misconfiguration `pay_bands` names, and the first listing stands.
+    misconfiguration `pay_bands` names, and the first band stands.
     """
+    # How many of what each kind of level is paid by there are in a year.
+    in_a_year = {SALARY: Decimal(1), HOURLY: Decimal(str(working_hours_a_year))}
     bands: dict[str, PayBand] = {}
 
     for group in document.get(GROUPS, []):
         for level in group.get(LEVELS, []):
-            for title in _titles_on(level):
-                if title not in bands:
-                    bands[title] = _a_band(level)
+            unpriced = [title for title in _titles_on(level) if title not in bands]
+            band = _a_band(level, in_a_year) if unpriced else None
+
+            if band is not None:
+                bands.update(dict.fromkeys(unpriced, band))
 
     return bands
 
@@ -152,14 +173,26 @@ def _titles_on(level: dict[str, Any]) -> list[str]:
     ]
 
 
-def _a_band(level: dict[str, Any]) -> PayBand:
-    """One level's band, its currency spelled as Argus spells one: lower case,
-    as the reporting currency and every rate table are. The provider writes
-    "USD", and compared as written, a band in the reporting currency would read
-    as a foreign one with no rate to convert it at."""
+def _a_band(level: dict[str, Any], in_a_year: Mapping[str, Decimal]) -> PayBand | None:
+    """One level's band, for a year, or `None` for a level nobody filled in.
+    `in_a_year` is how many of what a level is paid by a year holds, by the
+    provider's word for it.
+
+    Its currency is spelled as Argus spells one: lower case, as the reporting
+    currency and every rate table are. The provider writes "USD", and compared
+    as written, a band in the reporting currency would read as a foreign one
+    with no rate to convert it at."""
+    minimum, midpoint, maximum = level[MINIMUM], level[MIDPOINT], level[MAXIMUM]
+    currency = level[CURRENCY_CODE]
+
+    if None in (minimum, midpoint, maximum, currency):
+        return None
+
+    a_year = in_a_year[level[COMPENSATION_TYPE]]
+
     return PayBand(
-        minimum=Decimal(str(level[MINIMUM])),
-        midpoint=Decimal(str(level[MIDPOINT])),
-        maximum=Decimal(str(level[MAXIMUM])),
-        currency=level[CURRENCY_CODE].lower()
+        minimum=Decimal(str(minimum)) * a_year,
+        midpoint=Decimal(str(midpoint)) * a_year,
+        maximum=Decimal(str(maximum)) * a_year,
+        currency=currency.lower()
     )

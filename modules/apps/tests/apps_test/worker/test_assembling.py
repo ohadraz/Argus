@@ -17,17 +17,22 @@ asserted below.
 from __future__ import annotations
 
 import dataclasses
+import json
 import logging
+import threading
 from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import replace
+from decimal import Decimal
 from functools import partial
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any, cast
 from unittest.mock import MagicMock, call, create_autospec, sentinel
 
 import psycopg
 import pytest
 from agent_runtime import Conversations, LLMClient, ModelPolicy, ModelProvider, Reasoning
+from anomaly import AnomalyThresholds
 from apps.worker.assembling import (
     Configuration,
     Models,
@@ -37,6 +42,7 @@ from apps.worker.assembling import (
     bounds_within_their_windows,
     the_models_for,
     the_pools_for,
+    the_sources_for,
     the_store_for,
 )
 from argus_testkit import (
@@ -63,7 +69,8 @@ from investigation_agent import Investigator
 from llm_anthropic import AnthropicProvider, context_window_of
 from mitigation import Attempts, Mitigator
 from narration import ArgusAddressSettings
-from orchestrator import Collaborators
+from orchestrator import Collaborators, CostSettings
+from pay_band_source.bamboohr_settings import BambooHrSettings
 from postgres import (
     Connections,
     DatabaseSettings,
@@ -81,6 +88,11 @@ from apps_test.framework.passes import THE_DATABASE_OUT_OF_REACH
 SOME_SERVICE = "io-shop"
 SOME_WINDOW_START = "2026-08-29T20:00:00Z"
 SOME_WINDOW_END = "2026-08-29T22:15:00Z"
+
+# What a postmortem's metrics are judged by, which no case here reads.
+DONT_CARE_THRESHOLDS = AnomalyThresholds(deviations_from_baseline=3.0,
+                                         persistence_minutes=3,
+                                         recovery_fraction_of_the_rise=0.5)
 
 # How long a start waits between asks, where no case waits.
 DONT_CARE_PAUSE = 2.5
@@ -365,6 +377,34 @@ def test_the_postmortem_waits_for_the_chat_relay_before_it_reads_the_incident() 
             an_error_was_raised(_TheDatabaseWasReached),
             _the_place_asked_for_was(CHAT_RELAY, SOME_INCIDENT_ID, asked_about)
         ))
+
+
+@pytest.mark.component
+def test_an_hour_s_pay_becomes_a_year_s_by_the_working_year_the_response_is_priced_with() -> None:
+    # The response is priced by dividing a band by this year. A band multiplied by
+    # any other would cost an hour of the title's time something nobody is paid.
+    some_title = "Contract Engineer"
+    some_pay_an_hour = 50
+    some_working_year = 1_800.0
+    settings = replace(_a_configuration(),
+                       costs=as_handed(CostSettings)(working_hours_a_year=some_working_year))
+
+    with _an_hr_source_paying(some_title, an_hour=some_pay_an_hour) as where_it_is_served:
+        Scenario() \
+            .given(
+                sources := the_sources_for(settings,
+                                           _vendors_reading_pay_from(where_it_is_served),
+                                           _connections_that_must_not_be_opened(),
+                                           _a_read_tier_that_must_not_be_reached(),
+                                           DONT_CARE_THRESHOLDS)
+            ) \
+            .when(
+                lambda: (sources.money.bands() or {})[some_title].midpoint
+                / Decimal(sources.money.working_hours_a_year)
+            ) \
+            .then(
+                the_answer_was(Decimal(some_pay_an_hour))
+            )
 
 
 @pytest.mark.unit
@@ -670,6 +710,48 @@ def _vendors_reaching_two_addresses() -> Vendors:
         "anthropic_base_url": WHERE_THE_AGENTS_ARE_ANSWERED,
         "grounding_judge_anthropic_base_url": WHERE_THE_GROUNDING_JUDGE_IS_ANSWERED
     }))
+
+
+def _vendors_reading_pay_from(where_it_is_served: str) -> Vendors:
+    """The process's vendors' settings, with an HR source served there and a
+    credential for it."""
+    dont_care_key = "some-hr-key"
+
+    return replace(Vendors.read(as_handed), pay_bands=as_handed(BambooHrSettings)(
+        hr_api_key=dont_care_key,
+        hr_base_url=where_it_is_served
+    ))
+
+
+@contextmanager
+def _an_hr_source_paying(title: str, *, an_hour: int) -> Generator[str]:
+    """Where an HR source answers, on loopback, with one level paid by the hour
+    and one title on it. Served because the root binds the adapter to its
+    vendor's settings alone, so an address is the only way in."""
+    document = json.dumps({"groups": [{"levels": [{
+        "min": an_hour, "mid": an_hour, "max": an_hour, "currencyCode": "USD",
+        "compensationType": "Hourly", "jobTitles": [{"jobTitle": title}]
+    }]}]}).encode()
+
+    class Answering(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(document)))
+            self.end_headers()
+            self.wfile.write(document)
+
+        def log_message(self, format: str, *args: object) -> None:
+            """Nothing: the base class writes each request to stderr."""
+
+    with HTTPServer(("127.0.0.1", 0), Answering) as server:
+        serving = threading.Thread(target=server.serve_forever, daemon=True)
+        serving.start()
+
+        try:
+            yield f"http://127.0.0.1:{server.server_port}"
+        finally:
+            server.shutdown()
+            serving.join()
 
 
 def _settings_with_the_judges_effort_alone() -> Configuration:

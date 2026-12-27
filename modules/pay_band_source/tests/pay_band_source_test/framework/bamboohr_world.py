@@ -9,7 +9,8 @@ question.
 How a seed is said: the pay-grades path answers every level, each in a group
 of its own and in the seed's order, so the adapter's walk across groups is what
 is held; a level's figures as JSON numbers, its currency code upper case as
-BambooHR writes it, and its titles under `jobTitles`. Any other path is a 404.
+BambooHR writes it, paid by the year, and its titles under `jobTitles`. Any other
+path is a 404.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from typing import Any, Final
 import httpx2
 from pay_band_source import PayBand
 from pay_band_source.bamboohr_adapter import (
+    COMPENSATION_TYPE,
     CURRENCY_CODE,
     GROUPS,
     JOB_TITLE,
@@ -28,6 +30,7 @@ from pay_band_source.bamboohr_adapter import (
     MAXIMUM,
     MIDPOINT,
     MINIMUM,
+    SALARY,
     THE_PAY_BANDS,
     AskHrSource,
 )
@@ -68,16 +71,18 @@ def a_document_as_bamboohr_writes(*groups: Sequence[dict[str, Any]]) -> dict[str
     return {GROUPS: [{LEVELS: list(levels)} for levels in groups]}
 
 
-def a_level_as_bamboohr_writes(band: PayBand, *titles: str) -> dict[str, Any]:
+def a_level_as_bamboohr_writes(band: PayBand, *titles: str,
+                               compensation_type: str = SALARY) -> dict[str, Any]:
     """One level as BambooHR writes it: its figures as JSON numbers, cents and
-    all, its currency code upper case, and its titles under `jobTitles`. The
-    one writer of a level, which the stand-in and the wire suite both build
-    through."""
+    all, its currency code upper case, what the figures are paid by, and its
+    titles under `jobTitles`. The one writer of a level, which the stand-in and
+    the wire suite both build through."""
     return {
         MINIMUM: float(band.minimum),
         MIDPOINT: float(band.midpoint),
         MAXIMUM: float(band.maximum),
         CURRENCY_CODE: band.currency.upper(),
+        COMPENSATION_TYPE: compensation_type,
         JOB_TITLES: [{JOB_TITLE: title} for title in titles]
     }
 

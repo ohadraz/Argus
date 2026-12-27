@@ -7,9 +7,9 @@ does not fails here, so the double cannot drift from the port, and the port
 names nothing only BambooHR's wire could answer.
 
 The promises and nothing beyond them. BambooHR's path, its basic auth, how it
-nests levels in groups, the currency it writes upper case, the deployment
-holding no credential, and an answer in a shape it cannot read are the wire
-suite's (`test_bamboohr_adapter.py`).
+nests levels in groups, the currency it writes upper case, a level paid by the
+hour or not filled in, the deployment holding no credential, and an answer in a
+shape it cannot read are the wire suite's (`test_bamboohr_adapter.py`).
 """
 
 from __future__ import annotations
@@ -46,6 +46,7 @@ A_DOLLAR = Decimal(1)
 DONT_CARE_URL = "https://hr.invalid"
 DONT_CARE_KEY = "dont-care"
 DONT_CARE_TIMEOUT_SECONDS = 10.0
+DONT_CARE_WORKING_YEAR = 2_080.0
 
 
 def _in_memory(state: PayBandsState, *, unreachable: bool = False) -> PayBandSource:
@@ -57,6 +58,7 @@ def _bamboohr(state: PayBandsState, *, unreachable: bool = False) -> PayBandSour
                    as_handed(BambooHrSettings)(hr_api_key=DONT_CARE_KEY,
                                                hr_base_url=DONT_CARE_URL,
                                                hr_timeout_seconds=DONT_CARE_TIMEOUT_SECONDS),
+                   working_hours_a_year=DONT_CARE_WORKING_YEAR,
                    asking=bamboohr_nothing_reaches() if unreachable
                    else bamboohr_holding(state))
 
