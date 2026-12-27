@@ -64,6 +64,10 @@ class IncidentMemorySettings(DeclaredSettings):
     # causes. No floor refuses them all: two causes described alike score as
     # one, up to 0.99, which is why what memory recalls demotes a candidate and
     # never removes one.
+    #
+    # Measured for the model above: whoever names another measures it again and
+    # sets it beside it, and the worker refuses to start where only the model was
+    # named (`apps.starting.floors`).
     incident_memory_recall_limit: int = Field(default=5, gt=0)
     incident_memory_similarity_floor: float = Field(default=0.75, ge=0.0, le=1.0)
     # How many times one search is asked in all when the store fails it for

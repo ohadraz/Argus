@@ -32,6 +32,7 @@ from telemetry import start_telemetry
 from write_mcp_client import write_mcp
 
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
+from apps.starting.floors import the_floor_is_its_models
 from apps.worker.assembling import (
     Configuration,
     Vendors,
@@ -85,6 +86,11 @@ def main() -> None:
     settings = Configuration.read()
     vendors = Vendors.read()
     bounds_within_their_windows(settings.investigation, settings.fixes, vendors.model_settings)
+
+    if settings.memory.incident_memory_enabled:
+        the_floor_is_its_models(settings.memory, model="incident_memory_embedding_model",
+                                floor="incident_memory_similarity_floor")
+
     runs = RunSettings()
     database = DatabaseSettings()
     holding = Holding()

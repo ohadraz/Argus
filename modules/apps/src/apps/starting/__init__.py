@@ -5,12 +5,16 @@ transient is one answer, whichever process asks. Whether a process waits at all 
 its own, and so is how long between two asks where it makes one pass after another:
 the servers, which make none, share one pause.
 
+And refusing what no process should start with: a similarity floor measured for
+another embedding model than the one it would be used with (`floors`).
+
 Beside `apps.adapters` and not in it, since no vendor is chosen here. A module here
 names none either, and takes what it needs of one from there.
 
 No process: nothing here is started and nothing here has an extra. A module here
 runs in whichever process imports it, and each such process installs what it
-imports - so there is one per thing waited for, and this file imports nothing.
+imports - so there is one per thing waited for or refused, and this file imports
+nothing.
 """
 
 from __future__ import annotations

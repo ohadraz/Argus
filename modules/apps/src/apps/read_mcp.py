@@ -37,6 +37,7 @@ from apps.adapters.embedding import the_embedder_for
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
 from apps.adapters.vector_search import VectorStoreSettings, a_search_opened_on_first_use
 from apps.starting.database import BETWEEN_ASKS, once_the_database_answers
+from apps.starting.floors import the_floor_is_its_models
 
 # What this process is called in its telemetry, and the directory its runs are
 # written under.
@@ -119,7 +120,8 @@ def main() -> None:
     served until it answers.
 
     A deployment declaring several services that a source here would read as one is
-    refused before anything is opened (`each_service_read_alone`).
+    refused before anything is opened (`each_service_read_alone`), and so is one that
+    searches by meaning with another embedding model than its floor was measured for.
 
     Its telemetry is started first and closed last, so what it collected in its
     final seconds is on disk.
@@ -132,6 +134,12 @@ def main() -> None:
     each_service_read_alone(repository_settings, logs.why_it_tells_no_services_apart,
                             prometheus.why_it_tells_no_services_apart)
     the_one_service = the_one_service_declared(repository_settings)
+    index = IndexSettings()
+
+    if repository_settings.code_search.keeps_an_index:
+        the_floor_is_its_models(index, model="repository_index_embedding_model",
+                                floor="repository_index_similarity_floor")
+
     database = DatabaseSettings()
 
     with (
@@ -140,7 +148,6 @@ def main() -> None:
         once_the_database_answers(lambda: open_pool(database, holding=None),
                                   pause=BETWEEN_ASKS) as pool
     ):
-        index = IndexSettings()
         store = VectorStoreSettings()
         # The store's reading side, one for each repository's collection - the one
         # the catch-up loop fills, which pairs a repository with its collection the

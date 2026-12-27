@@ -134,7 +134,8 @@ class IndexSettings(DeclaredSettings):
     #
     # One embedder's numbers: this belongs to `bge-small-en-v1.5` over one
     # repository. Whoever names another model above takes the pair of measurements
-    # again and sets this beside it, or that model's real hits may be refused.
+    # again and sets this beside it: the read server refuses to start where the
+    # model was named and this was left alone (`apps.starting.floors`).
     repository_index_similarity_floor: float = Field(default=0.58, ge=0.0, le=1.0)
     # How a file whose structure nothing here understands is cut into passages,
     # in lines, and how many lines of each window the next one repeats - at
