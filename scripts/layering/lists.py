@@ -426,6 +426,24 @@ ARGUS_S_OWN_ON_THE_WIRE: dict[str, tuple[frozenset[str], str]] = {
         "the undo descriptors' own fields, named to the copy of a descriptor the adapter "
         "dates or completes - never sent to Argo CD"
     ),
+    "deployment_platform.argocd.accelerators": (
+        frozenset({"accelerator", "accelerator pin"}),
+        "what the pin to a card is called in the log, and the field its card is logged "
+        "under, handed to `marked_change` to log; the card's label is the server's to name"
+    ),
+    "deployment_platform.argocd.marked_change": (
+        frozenset({"application", "reconciliation_put_back", "reconciliation_still_suspended"}),
+        "the fields it logs under, on the logger the kind of change hands it; it asks "
+        "Argo CD nothing itself, only the adapter's own server"
+    ),
+    "deployment_platform.argocd.pinning": (
+        frozenset({"autoscaler floor"}),
+        "what the raised floor is called in the log, handed to `marked_change` to log"
+    ),
+    "deployment_platform.argocd.scaling": (
+        frozenset({"replica count"}),
+        "what the scale-out's count is called in the log, handed to `marked_change` to log"
+    ),
     "deployment_platform.argocd.server": (
         frozenset({"application"}),
         "`MarkedObject`'s value for the thing a mark sits on, which the adapter's own "

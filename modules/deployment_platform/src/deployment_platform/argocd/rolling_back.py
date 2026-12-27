@@ -103,6 +103,7 @@ from deployment_platform.argocd.sync_switch import (
     tried,
 )
 from deployment_platform.failures import DeploymentPlatformError
+from deployment_platform.policy import the_deployment_to_return_to
 from deployment_platform.port import Mark
 from deployment_platform.refusing import a_platform_refusal
 
@@ -209,7 +210,7 @@ def plan_rollback(application: str,
         raise _refusing(f"could not read [{application}]: {said_in_its_words(error)}", error,
                         asked_to_change=False, left_behind=None) from error
 
-    previous = _the_entry_to_return_to(history)
+    previous = the_deployment_to_return_to(history)
 
     if previous is None:
         raise NoEarlierRevision(
@@ -265,7 +266,7 @@ def roll_back_deployment(planned: Planned[DeploymentRollbackUndo],
 
     The entry the plan found running still the newest, by its number and of its
     revision, with no sync asked by a named account, is the one case that
-    writes, and only there is the plan held to this module's own rule: the
+    writes, and only there is the plan held to Argus's own rule: the
     entry it returns to has to be the one the rule gives over that history, of
     the revision it names - anything else is refused plainly, nothing written.
     Written, it is to the entry the plan names, never one worked out again. This
@@ -725,7 +726,7 @@ def _refuse_another_entry_than_the_rule_s(found: _SinceThePlan) -> None:
     if not found.still_as_found:
         return
 
-    the_rule_s = _the_entry_to_return_to(found.history)
+    the_rule_s = the_deployment_to_return_to(found.history)
 
     if (the_rule_s is not None
             and _entry_ref_of_entry(the_rule_s) == found.rolled_back_to.ref):
@@ -917,54 +918,6 @@ def _and_who_ran(run: SyncRun | None) -> str:
 
     return (f" and a sync to [{run.revision}] by [{run.initiated_by}] started since, "
             f"now [{run.phase.name.lower()}]")
-
-
-def _the_entry_to_return_to(history: list[HistoryEntry]) -> HistoryEntry | None:
-    """The entry a rollback from the newest of `history` returns to: the last of
-    the run before the one running - or `None` where there is none, or where the
-    newest run is itself a return (`_is_a_return`)."""
-    runs = _runs_of(history)
-
-    if len(runs) < 2 or _is_a_return(runs):
-        return None
-
-    return runs[-2]
-
-
-def _is_a_return(runs: list[HistoryEntry]) -> bool:
-    """Whether the newest of `runs` goes back on something: whether either part
-    of what it changed from the run before it - the revision, or the whole
-    source - is back to a value an earlier run held.
-
-    Either part apart, because a deployment goes back on either alone. Whole
-    entries compared would miss a revision reverted while the source has moved
-    on, and a rollback from that would re-apply the revision somebody
-    reverted. And only what it changed, because a part it left alone holding
-    an earlier value is no going back: a source edited at an unchanged
-    revision is a change of its own to roll back."""
-    newest, before = runs[-1].applied, runs[-2].applied
-    earlier = [run.applied for run in runs[:-1]]
-
-    return ((newest.revision != before.revision
-             and newest.revision in {applied.revision for applied in earlier})
-            or (newest.source != before.source
-                and newest.source in {applied.source for applied in earlier}))
-
-
-def _runs_of(history: list[HistoryEntry]) -> list[HistoryEntry]:
-    """The last entry of each run applying one source at one revision, oldest
-    first: consecutive entries applying the same are one deployment synced more
-    than once. A revision alone is not one deployment - a source edited at one
-    commit is a sync the platform runs and records as a deployment of its own."""
-    runs: list[HistoryEntry] = []
-
-    for entry in history:
-        if runs and runs[-1].applied == entry.applied:
-            runs[-1] = entry
-        else:
-            runs.append(entry)
-
-    return runs
 
 
 def _who_deployed(entries: list[HistoryEntry]) -> str:

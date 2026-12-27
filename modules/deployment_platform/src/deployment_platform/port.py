@@ -172,9 +172,11 @@ class PlatformChange[Asked, Record: PlatformUndo, Answer: PutBack](Protocol):
     def put_back(self, record: Record, mark: Mark, /) -> Answer:
         """Puts back what the change `record` tells of changed, where it is still
         Argus's, and says which of it was put back - nothing written over a
-        change of somebody's since. Somebody who set the very value Argus asked
-        for changed it as much as one who set another: a value alone never says
-        whose it is."""
+        change of somebody's since. The very value Argus asked for, on an
+        object that does not carry this action's mark, is somebody's as much as
+        another value is: a value alone never says whose it is. What cannot be
+        seen is a value changed and then set back to Argus's with the mark still
+        on the object, which reads as Argus's own."""
         ...
 
 

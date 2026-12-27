@@ -41,7 +41,7 @@ How Argo CD is asked any of this is the client's (`client.ArgoCdClient`).
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from datetime import datetime
 
 from core import said_in_its_words
 from mitigation_contract import (
@@ -53,22 +53,13 @@ from mitigation_contract import (
     NotMade,
     OnAnApplicationsCard,
     Planned,
-    a_change_made_since,
-    a_refusal_saying_what_it_left,
     an_exhausted_action,
 )
 
-from deployment_platform.argocd.server import ArgoCdServer, MarkedObject, MarkFound
-from deployment_platform.argocd.sync_switch import (
-    Switch,
-    is_this_claim_s,
-    suspend_where_it_is_to_be,
-    suspension_still_stands,
-    the_switch,
-    this_claim_s_suspension_stands,
-    tried,
-)
+from deployment_platform.argocd.marked_change import MarkedChange, Place, Reading, Words
+from deployment_platform.argocd.server import ArgoCdServer, MarkedObject
 from deployment_platform.failures import DeploymentPlatformError
+from deployment_platform.policy import may_ask_for_the_card
 from deployment_platform.port import Mark
 from deployment_platform.refusing import a_platform_refusal
 
@@ -94,18 +85,108 @@ class AcceleratorPinRefused(ChangeRefused):
     change it."""
 
 
-def _refusing(said: str, error: DeploymentPlatformError, *,
-              asked_to_change: bool,
-              left_behind: AcceleratorPinUndo | None) -> AcceleratorPinRefused:
-    """This module's refusal, of the kind `a_platform_refusal` decides.
+class _PinToACard:
+    """The pin to a card, as `marked_change` is told of it: the mark on the
+    Deployment, and the card its pods are held to - `None` where they are held to
+    none, which is a value to put back like any other."""
 
-    `left_behind` is what the failure cost, where it cost anything: a suspension
-    that landed before the pin did not travels on the failure, so a caller still
-    knows an application is sitting un-reconciled.
-    """
-    return AcceleratorPinRefused(a_platform_refusal(
-        said, error, asked_to_change=asked_to_change, left_behind=left_behind
-    ))
+    marked = MarkedObject.DEPLOYMENT
+    logger = logger
+    refusal = AcceleratorPinRefused
+    found_made = Made[AcceleratorPinUndo]
+    found_not_made = NotMade[AcceleratorPinUndo]
+    words = Words(
+        noun="card",
+        half="pin",
+        whose_sync="the application ",
+        put_back_of="accelerator pin",
+        already_made="deployment already pinned to accelerator",
+        refused="accelerator pin refused",
+        made="deployment pinned to accelerator",
+        from_field=None,
+        to_field="accelerator"
+    )
+
+    def asked_for(self, record: AcceleratorPinUndo, /) -> str:
+        return record.pinned_to
+
+    def found_at(self, record: AcceleratorPinUndo, /) -> str | None:
+        return record.was_pinned_to
+
+    def the_place(self, application: str, server: ArgoCdServer, /) -> Place:
+        """The Deployment itself, which nothing has to look for."""
+        return Place()
+
+    def the_value_at(self,
+                     application: str,
+                     place: Place,
+                     server: ArgoCdServer,
+                     /) -> Reading[str | None]:
+        return Reading(place=place, value=server.accelerator_pin_of(application))
+
+    def write(self,
+              application: str,
+              place: Place,
+              value: str | None,
+              mark: Mark,
+              server: ArgoCdServer,
+              /) -> datetime | None:
+        """Holds the pods to `value`, or takes the pin off where it is `None`: the
+        pods already placed stay where they are until something reschedules them."""
+        return server.set_accelerator_pin(application, value, mark)
+
+    def why_the_rule_gives_no_such_plan(self,
+                                        record: AcceleratorPinUndo,
+                                        reading: Reading[str | None],
+                                        /) -> str | None:
+        if may_ask_for_the_card(record.pinned_to, found=record.was_pinned_to):
+            return None
+
+        return (f"{self.named(record.application)} asks to hold its pods to "
+                f"[{record.pinned_to}], where it found them held already")
+
+    def what_to_write(self,
+                      record: AcceleratorPinUndo,
+                      reading: Reading[str | None],
+                      left_behind: AcceleratorPinUndo | None,
+                      /) -> tuple[AcceleratorPinUndo, str]:
+        """The change as planned: nothing but a person moves the card."""
+        return record, record.pinned_to
+
+    def answered(self, *,
+                 half: bool,
+                 sync: bool,
+                 left_because: str | None,
+                 sync_still_suspended: bool,
+                 left_to_what_moves_it: bool) -> AcceleratorPinRestored:
+        return AcceleratorPinRestored(pin_put_back=half, reconciliation_put_back=sync,
+                                      left_because=left_because,
+                                      reconciliation_still_suspended=sync_still_suspended)
+
+    def the_change(self, record: AcceleratorPinUndo, /) -> str:
+        return f"the pin from {_the_card(record.was_pinned_to)} to [{record.pinned_to}]"
+
+    def named(self, application: str, /) -> str:
+        return f"the pin of [{application}]"
+
+    def as_it_reads(self, application: str, reading: Reading[str | None], /) -> str:
+        return f"[{application}]'s pods are held to {_the_card(reading.value)}"
+
+    def neither(self, record: AcceleratorPinUndo, /) -> str:
+        return (f"neither {_the_card(record.was_pinned_to)} Argus found nor "
+                f"{_the_card(record.pinned_to)} it pinned them to")
+
+    def could_not_read(self, application: str, /) -> str:
+        return f"could not read which card [{application}] is held to now"
+
+    def could_not_write(self, record: AcceleratorPinUndo, /) -> str:
+        return f"[{record.application}] could not be held to [{record.pinned_to}]"
+
+
+def _refusing_the_plan(said: str, error: DeploymentPlatformError) -> AcceleratorPinRefused:
+    """A plan's refusal: a read that failed, with nothing changed before it."""
+    return AcceleratorPinRefused(a_platform_refusal(said, error, asked_to_change=False,
+                                                    left_behind=None))
 
 
 def plan_accelerator_pin(application: str,
@@ -121,13 +202,12 @@ def plan_accelerator_pin(application: str,
         since = platform.now(application)
         was_pinned_to = platform.accelerator_pin_of(application)
     except DeploymentPlatformError as error:
-        raise _refusing(
+        raise _refusing_the_plan(
             f"could not read which card [{application}] is held to: "
-            f"{said_in_its_words(error)}", error,
-            asked_to_change=False, left_behind=None
+            f"{said_in_its_words(error)}", error
         ) from error
 
-    if was_pinned_to == accelerator:
+    if not may_ask_for_the_card(accelerator, found=was_pinned_to):
         raise AlreadyPinned(
             an_exhausted_action(
                 f"[{application}] is already held to [{accelerator}], so there "
@@ -138,10 +218,9 @@ def plan_accelerator_pin(application: str,
     try:
         was_reconciling_itself = platform.is_syncing_itself(application)
     except DeploymentPlatformError as error:
-        raise _refusing(
+        raise _refusing_the_plan(
             f"could not read whether [{application}] syncs itself: "
-            f"{said_in_its_words(error)}", error,
-            asked_to_change=False, left_behind=None
+            f"{said_in_its_words(error)}", error
         ) from error
 
     return Planned(
@@ -158,67 +237,10 @@ def plan_accelerator_pin(application: str,
 def pin_to_accelerator(planned: Planned[AcceleratorPinUndo],
                        platform: ArgoCdServer,
                        mark: Mark) -> AcceleratorPinUndo:
-    """Makes the pin `planned` describes, where the platform still stands as the
-    plan found it, and reports what that cost - every write carrying `mark`.
-
-    Every comparison is made before anything is written. Pods still held where
-    the plan found them, under no mark of this claim's, are pinned; pods on the
-    plan's card under this claim's mark are this pin already made, answered with
-    the plan and nothing written twice; anything else - a selector somebody took
-    off as much as one somebody moved - is somebody's change since, refused with
-    nothing written, carrying the plan where this claim's marks show part of it
-    landed. The sync switch is held to the same rule (`sync_switch`).
-
-    A plan naming the card it found the pods held to is refused plainly, nothing
-    written: the plan is the caller's data, and the rule is this module's.
-
-    A pin written here is answered dated by the platform's answer to it, on its
-    own clock; one already made is answered undated, since the platform keeps no
-    moment of its own for a patch and the mark's moment is Argus's.
-
-    Raises rather than half-succeeding. A platform that refuses the pin after
-    sync was suspended leaves the suspension in place and says so - quietly
-    restoring it would hide a state somebody has to know about.
-    """
-    descriptor = planned.descriptor
-    application = descriptor.application
-    accelerator = descriptor.pinned_to
-    _, compared = _compared_with_the_plan(planned, platform, mark)
-
-    if compared.made:
-        logger.info("deployment already pinned to accelerator", extra={
-            "application": application, "accelerator": accelerator
-        })
-        # Undated: the platform keeps no moment of its own for the patch, and
-        # the mark's is Argus's clock.
-        return descriptor.model_copy(update={"written_at": None})
-
-    suspend_where_it_is_to_be(application, compared.switch, platform, mark, _refusing_a_change)
-
-    try:
-        answered_at = platform.set_accelerator_pin(application, accelerator, mark)
-    except DeploymentPlatformError as error:
-        logger.warning("accelerator pin refused", extra={
-            "application": application, "sync_suspended": descriptor.was_reconciling_itself
-        })
-        raise _refusing(
-            f"[{application}] could not be held to [{accelerator}]: {said_in_its_words(error)}",
-            error,
-            asked_to_change=True,
-            left_behind=descriptor if descriptor.was_reconciling_itself else None
-        ) from error
-
-    logger.info("deployment pinned to accelerator", extra={
-        "application": application, "accelerator": accelerator
-    })
-
-    return descriptor.model_copy(update={"written_at": answered_at})
-
-
-def _refusing_a_change(said: str, error: DeploymentPlatformError) -> AcceleratorPinRefused:
-    """This module's refusal of a change it asked for, with nothing before it
-    left behind."""
-    return _refusing(said, error, asked_to_change=True, left_behind=None)
+    """Makes the pin `planned` describes (`MarkedChange.make`): the Deployment's
+    pods held to its card. A selector somebody took off since is somebody's change
+    as much as one somebody moved."""
+    return MarkedChange(_PinToACard(), platform).make(planned, mark)
 
 
 def whether_it_was_made(planned: Planned[AcceleratorPinUndo],
@@ -226,384 +248,30 @@ def whether_it_was_made(planned: Planned[AcceleratorPinUndo],
                         action_id: str
                         ) -> Made[AcceleratorPinUndo] | NotMade[AcceleratorPinUndo]:
     """Whether the pin `planned` describes was made under the claim `action_id`
-    - the write's own rule on the plan, with the write left out, for a walk
-    resumed after the worker that claimed it died.
-
-    Made is answered with what the write would answer, dated by the moment the
-    claim's mark on the Deployment says the pin was written, `None` where it
-    says none. Pods still held where the plan found them, under no mark of the
-    claim's, are nothing landed - carrying the plan where the claim's
-    suspension of the sync stands, as `scaling`'s read does. Anything else is
-    refused exactly as the write refuses it on the same estate, since the two
-    are one compare. Writes nothing.
-    """
-    found, compared = _compared_with_the_plan(planned, platform, action_id)
-
-    if not compared.made:
-        return NotMade[AcceleratorPinUndo](left_behind=compared.left_behind)
-
-    return Made[AcceleratorPinUndo](
-        descriptor=planned.descriptor.model_copy(update={"written_at": None}),
-        made_at=None if found.pin_marked_by is None else found.pin_marked_by.written_at
-    )
+    (`MarkedChange.was_made`)."""
+    return MarkedChange(_PinToACard(), platform).was_made(planned, action_id)
 
 
 def still_argus_s(descriptor: AcceleratorPinUndo,
                   platform: ArgoCdServer,
                   action_id: str) -> ChangeFound:
-    """Whether the pin `descriptor` records is still as Argus left it - the
-    write's own "made" rule, read and not acted on, for a walk resumed after the
-    worker that made it died.
-
-    The pods held to the card the pin named under the claim `action_id`'s
-    mark, and the sync switch where the pin left it, is still Argus's. Anything
-    else is somebody's change since, saying what was found. A read that never
-    came back is a question nobody can answer. Writes nothing.
-    """
-    application = descriptor.application
-
-    try:
-        found = _what_is_there(application, platform)
-    except DeploymentPlatformError as error:
-        logger.warning("change ownership check failed", exc_info=True,
-                       extra={"application": application})
-        return ChangeFound(
-            still_argus_s=None,
-            found=f"could not read which card [{application}] is held to now: "
-                  f"{said_in_its_words(error)}"
-        )
-
-    compared = _compared(descriptor, found, action_id)
-
-    if compared.made:
-        return ChangeFound(still_argus_s=True)
-
-    return ChangeFound(
-        still_argus_s=False,
-        found=_what_became_of_it(descriptor, found, compared)
-    )
-
-
-@dataclass(frozen=True)
-class _Found:
-    """What the platform says of a pin's Deployment now: the card its pods are
-    held to, whether the application reconciles itself, and the marks on the
-    Application and on the Deployment."""
-
-    held_to: str | None
-    syncing_now: bool
-    switch_marked_by: MarkFound | None
-    pin_marked_by: MarkFound | None
-
-
-@dataclass(frozen=True)
-class _Compared:
-    """A pin held against what was found: where the sync switch stands, whether
-    the claim's pin landed, whether the change is made or somebody's since, and
-    what of the claim's is out there."""
-
-    switch: Switch
-    pin_landed: bool
-    made: bool
-    changed_since: bool
-    left_behind: AcceleratorPinUndo | None
-
-
-def _what_is_there(application: str, platform: ArgoCdServer) -> _Found:
-    """The reads a pin to a card is compared with. Raises
-    `DeploymentPlatformError` where any of them fails.
-
-    Each mark before the value it speaks for, and the card last of all. A person's
-    edit leaves the mark in place, so one made between the two reads is seen in
-    the value; read the other way round, it would be written over as Argus's own.
-    """
-    switch_marked_by = platform.mark_on(application, MarkedObject.APPLICATION)
-    pin_marked_by = platform.mark_on(application, MarkedObject.DEPLOYMENT)
-    syncing_now = platform.is_syncing_itself(application)
-    held_to = platform.accelerator_pin_of(application)
-
-    return _Found(
-        held_to=held_to,
-        syncing_now=syncing_now,
-        switch_marked_by=switch_marked_by,
-        pin_marked_by=pin_marked_by
-    )
-
-
-def _compared(descriptor: AcceleratorPinUndo, found: _Found, claim: Mark | str) -> _Compared:
-    """The one rule the write, the claimed read and the performed read share:
-    made is the pods on the plan's card under `claim`'s mark, with the switch
-    where the change needs it; as the plan found it is the pods where it found
-    them under no mark of `claim`'s; anything else - a selector somebody took
-    off as much as one somebody moved - is changed since."""
-    pin_landed = is_this_claim_s(found.pin_marked_by, claim)
-    left_behind = descriptor if pin_landed or this_claim_s_suspension_stands(
-        was_reconciling_itself=descriptor.was_reconciling_itself, syncing_now=found.syncing_now,
-        marked_by=found.switch_marked_by, claim=claim
-    ) else None
-    switch = the_switch(was_reconciling_itself=descriptor.was_reconciling_itself,
-                        syncing_now=found.syncing_now,
-                        marked_by=found.switch_marked_by, claim=claim)
-    made = pin_landed and found.held_to == descriptor.pinned_to
-    still_as_found = not pin_landed and found.held_to == descriptor.was_pinned_to
-    changed_since = switch is Switch.CHANGED_SINCE or not (made or still_as_found) or (
-        made and switch is Switch.TO_SUSPEND)
-
-    return _Compared(switch=switch, pin_landed=pin_landed,
-                     made=made and not changed_since, changed_since=changed_since,
-                     left_behind=left_behind)
-
-
-def _compared_with_the_plan(planned: Planned[AcceleratorPinUndo],
-                            platform: ArgoCdServer,
-                            claim: Mark | str) -> tuple[_Found, _Compared]:
-    """What the platform is now, held against `planned` for `claim` - every
-    comparison the write makes before it writes, raising as it raises.
-
-    The plan is held to this module's own rule from its own "was" first - a pin
-    moves the pods somewhere they were not held - and refused plainly where it
-    is not. A read that fails is refused as the platform's failure says.
-    Somebody's change since is refused as changed since, carrying what of the
-    claim's is out there.
-    """
-    descriptor = planned.descriptor
-    application = descriptor.application
-    accelerator = descriptor.pinned_to
-
-    if accelerator == descriptor.was_pinned_to:
-        raise AcceleratorPinRefused(a_refusal_saying_what_it_left(
-            f"the pin of [{application}] asks to hold its pods to [{accelerator}], "
-            f"where it found them held already",
-            left_behind=None
-        ))
-
-    try:
-        found = _what_is_there(application, platform)
-    except DeploymentPlatformError as error:
-        raise _refusing(
-            f"could not read which card [{application}] is held to now: "
-            f"{said_in_its_words(error)}", error,
-            asked_to_change=False, left_behind=None
-        ) from error
-
-    compared = _compared(descriptor, found, claim)
-
-    if compared.changed_since:
-        raise AcceleratorPinRefused(a_change_made_since(
-            _where_it_was_overtaken(descriptor, found, compared),
-            compared.left_behind,
-            performed=compared.pin_landed
-        ))
-
-    return found, compared
-
-
-def _what_became_of_it(descriptor: AcceleratorPinUndo,
-                       found: _Found,
-                       compared: _Compared) -> str:
-    """What was found, for a pin that was made and is no longer as Argus left
-    it: the mark that is missing where all else stands as it was left, and
-    otherwise that it does not."""
-    as_it_stands = _as_it_stands(descriptor.application, found)
-    the_pin = (f"the pin from {_the_card(descriptor.was_pinned_to)} to "
-               f"[{descriptor.pinned_to}]")
-
-    if found.held_to == descriptor.pinned_to and not found.syncing_now:
-        return f"{as_it_stands}, {_the_missing_mark(the_pin, compared)}"
-
-    return f"{as_it_stands}, which is not where {the_pin} left it"
-
-
-def _where_it_was_overtaken(descriptor: AcceleratorPinUndo,
-                            found: _Found,
-                            compared: _Compared) -> str:
-    """What was found, for a pin somebody has overtaken since its plan.
-
-    Where the card and the sync stand as the pin leaves them, only the marks
-    say who put them there, so the one that is missing is what is said. Where they
-    stand as the plan found them, this action's mark says it was here before
-    somebody put them back. Anywhere else is where neither would have them."""
-    as_it_stands = _as_it_stands(descriptor.application, found)
-    the_pin = (f"the pin from {_the_card(descriptor.was_pinned_to)} to "
-               f"[{descriptor.pinned_to}]")
-
-    if found.held_to == descriptor.pinned_to and not found.syncing_now:
-        return f"{as_it_stands}, {_the_missing_mark(the_pin, compared)}"
-
-    if found.held_to == descriptor.was_pinned_to and (
-            found.syncing_now is descriptor.was_reconciling_itself):
-        undone = the_pin if compared.pin_landed else f"the suspension for {the_pin}"
-
-        return (f"{as_it_stands}, which is where {the_pin} found it, and by this "
-                f"action's mark {undone} was made and undone since - by whom, nothing says")
-
-    return f"{as_it_stands}, which is not where {the_pin} found it or would leave it"
-
-
-def _the_missing_mark(the_pin: str, compared: _Compared) -> str:
-    """What sets a card and a sync standing where the pin leaves them apart
-    from the pin itself: which of the two carries no mark of this action's."""
-    unmarked = [*([] if compared.pin_landed else ["card"]),
-                *(["sync"] if compared.switch is Switch.CHANGED_SINCE else [])]
-
-    return (f"which is where {the_pin} leaves it, without this action's mark on the "
-            f"{' or the '.join(unmarked)}")
-
-
-def _as_it_stands(application: str, found: _Found) -> str:
-    """The card the pods are held to and the application's reconciliation, as a
-    sentence says them."""
-    return (f"[{application}]'s pods are held to {_the_card(found.held_to)} and the "
-            f"application {'is' if found.syncing_now else 'is not'} syncing itself")
+    """Whether the pin `descriptor` records is still as Argus left it
+    (`MarkedChange.still_argus_s`)."""
+    return MarkedChange(_PinToACard(), platform).still_argus_s(descriptor, action_id)
 
 
 def restore_accelerator_pin(descriptor: AcceleratorPinUndo,
                             platform: ArgoCdServer,
-                            mark: Mark
-                            ) -> AcceleratorPinRestored:
-    """Puts back both of the things a pin changed, where they are still Argus's,
-    and says which it managed - every write carrying `mark`, as the pin's did.
-
-    A pair rather than an exception, for the reason the other restores answer
-    one: a restore can half-succeed and the half that fails is the quiet one.
-
-    The platform is read before anything is written, and what it says decides how
-    much is. Pods still held to the card Argus asked for, by a Deployment carrying
-    `mark`'s action, are let go. Pods already held where Argus found them need no
-    write, and count as put back. Any other selector is somebody's change since -
-    one somebody took off as much as one somebody moved: nothing is written, sync is
-    not resumed, and the answer says what was found and whether Argus's suspension
-    still stands. Writing over it would be this module deciding that somebody
-    else's change should not stand, which is not its question to answer. A read
-    that never came back writes nothing and claims nothing - neither half back,
-    nothing found.
-
-    Both the card and the mark, because neither says it alone: a person can hold
-    the pods to the very card Argus asked for, and a person's edit leaves Argus's
-    mark where it was. Every selector Argus writes carries its mark in the same
-    patch, so the card without the mark is never Argus's own. The mark is read
-    first and the card last, so a card somebody chooses in between is seen, and
-    left.
-
-    The pin first and reconciliation second. Re-enabling sync first would have
-    the platform take the selector off on its own - unverifiably, at a moment
-    nothing here chose. Where there was no pin, putting it back is taking this
-    one off; the pods already placed stay where they are until something
-    reschedules them.
-    """
-    application = descriptor.application
-
-    try:
-        marked_by = platform.mark_on(application, MarkedObject.DEPLOYMENT)
-        held_to = platform.accelerator_pin_of(application)
-    except DeploymentPlatformError:
-        logger.exception("restore check failed",
-                         extra={"application": application, "read": "the pin and its mark"})
-        return _said(_nothing_established(), application)
-
-    if held_to == descriptor.pinned_to:
-        if not is_this_claim_s(marked_by, mark):
-            return _left_as_somebody_set_it(
-                f"[{application}]'s pods are held to {_the_card(held_to)}, which is the "
-                f"card Argus asked for, without this action's mark on it",
-                descriptor, platform
-            )
-
-        pin = tried(
-            application, "pin",
-            lambda: platform.set_accelerator_pin(application, descriptor.was_pinned_to, mark),
-            logger
-        )
-    elif held_to == descriptor.was_pinned_to:
-        # Already where Argus found them, whoever put them there: nothing is
-        # written for the pin, and it counts as put back.
-        pin = True
-    else:
-        return _left_as_somebody_set_it(
-            f"[{application}]'s pods are held to {_the_card(held_to)}, which is "
-            f"neither {_the_card(descriptor.was_pinned_to)} Argus found nor "
-            f"{_the_card(descriptor.pinned_to)} it pinned them to",
-            descriptor, platform
-        )
-
-    if not descriptor.was_reconciling_itself:
-        # It was already off when Argus found it, so leaving it off *is* the
-        # restore. Turning it on because that is the usual arrangement would be
-        # Argus starting something it did not stop.
-        return _said(
-            AcceleratorPinRestored(pin_put_back=pin, reconciliation_put_back=True),
-            application
-        )
-
-    return _said(
-        AcceleratorPinRestored(
-            pin_put_back=pin,
-            reconciliation_put_back=tried(
-                application, "automated sync",
-                lambda: platform.resume_sync(application, mark),
-                logger
-            )
-        ),
-        application
-    )
+                            mark: Mark) -> AcceleratorPinRestored:
+    """Puts the pods back where Argus found them and resumes the sync, where both
+    are still Argus's (`MarkedChange.put_back`). Where there was no pin, that is
+    taking this one off."""
+    return MarkedChange(_PinToACard(), platform).put_back(descriptor, mark)
 
 
 def _the_card(card: str | None) -> str:
     """A card as a sentence names it - including that there was none."""
     return "no card at all" if card is None else f"[{card}]"
-
-
-def _left_as_somebody_set_it(because: str,
-                             descriptor: AcceleratorPinUndo,
-                             platform: ArgoCdServer) -> AcceleratorPinRestored:
-    """The answer for a pin somebody changed since: nothing written, sync not
-    resumed, `because` said - and whether the reconciliation Argus suspended
-    still stands (`suspension_still_stands`). Where that cannot be read, the
-    answer claims nothing.
-    """
-    application = descriptor.application
-    still_suspended = suspension_still_stands(
-        application, platform, logger,
-        was_reconciling_itself=descriptor.was_reconciling_itself)
-
-    if still_suspended is None:
-        return _said(_nothing_established(), application)
-
-    return _said(
-        AcceleratorPinRestored(
-            pin_put_back=False,
-            reconciliation_put_back=False,
-            left_because=because,
-            reconciliation_still_suspended=still_suspended
-        ),
-        application
-    )
-
-
-def _nothing_established() -> AcceleratorPinRestored:
-    """The answer where whose the pin is could not be found out: nothing
-    written, neither half back, nothing found."""
-    return AcceleratorPinRestored(pin_put_back=False, reconciliation_put_back=False)
-
-
-def _said(restored: AcceleratorPinRestored, application: str) -> AcceleratorPinRestored:
-    """`restored`, once the log has been told how much of it there is."""
-    if restored.left_because is not None:
-        logger.warning("accelerator pin left as somebody set it", extra={
-            "application": application,
-            "found": restored.left_because,
-            "reconciliation_still_suspended": restored.reconciliation_still_suspended
-        })
-    elif restored.pin_put_back and restored.reconciliation_put_back:
-        logger.info("accelerator pin restored", extra={"application": application})
-    else:
-        logger.warning("accelerator pin not fully restored", extra={
-            "application": application,
-            "pin_put_back": restored.pin_put_back,
-            "reconciliation_put_back": restored.reconciliation_put_back
-        })
-
-    return restored
 
 
 class AcceleratorPinsOnArgoCd:

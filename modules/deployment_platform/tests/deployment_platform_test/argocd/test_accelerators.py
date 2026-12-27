@@ -669,6 +669,43 @@ def test_pods_somebody_held_to_the_card_the_plan_names_are_refused_naming_the_mi
 
 
 @pytest.mark.unit
+def test_a_re_ask_naming_where_it_found_the_pods_still_carries_the_suspension() -> None:
+    # A plan the rule does not give, whose suspension stands under this claim: the
+    # refusal says what this claim left out there, which a withdrawal puts back.
+    platform = a_platform(pinned_to=THE_FLEETS_CARD, reconciling_itself=False,
+                          marked={MarkedObject.APPLICATION: THIS_CLAIM})
+
+    Scenario() \
+        .given(a_plan := _a_plan(was_pinned_to=THE_FLEETS_CARD, was_reconciling_itself=True)) \
+        .when(attempting(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK))) \
+        .then(all_of(
+            it_was_refused_as(AcceleratorPinRefused),
+            what_it_left_is_known(expected=True),
+            it_left_behind(a_plan.descriptor),
+            _nothing_was_changed(platform)
+        ))
+
+
+@pytest.mark.unit
+def test_a_plan_naming_where_it_found_the_pods_is_not_judged_on_a_platform_unread() -> None:
+    # What of this claim's is out there cannot be said, so it is the platform's
+    # failure that is refused, and not the plan.
+    platform = a_platform(pinned_to=THE_FLEETS_CARD)
+    platform.accelerator_pin_of.side_effect = DeploymentPlatformUnavailable(
+        DONT_CARE_PLATFORM_WORDS
+    )
+
+    Scenario() \
+        .given(a_plan := _a_plan(was_pinned_to=THE_FLEETS_CARD, was_reconciling_itself=True)) \
+        .when(attempting(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK))) \
+        .then(all_of(
+            it_was_refused_as(AcceleratorPinRefused),
+            it_is_refused_as_unreachable(expected=True),
+            _nothing_was_changed(platform)
+        ))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("found_on", [THE_FLEETS_CARD, SOME_OTHER_CARD],
                          ids=["the-fleet-s-card", "another-card"])
 def test_a_plan_pinning_the_pods_where_it_found_them_is_refused_by_the_write(

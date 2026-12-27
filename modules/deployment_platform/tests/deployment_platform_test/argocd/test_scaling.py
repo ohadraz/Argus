@@ -773,6 +773,44 @@ def test_a_plan_asking_past_the_ceiling_is_refused_by_the_write() -> None:
 
 
 @pytest.mark.unit
+def test_a_re_ask_of_a_plan_the_rule_does_not_give_still_carries_the_suspension() -> None:
+    # The first asking's suspension landed under this claim and its count did not,
+    # and the most Argus may ask for has been lowered under the plan's count since.
+    # The count is not written - and the refusal says what this claim left out
+    # there, which a withdrawal puts back.
+    past_the_doubling = TWICE_THAT + 1
+    platform = a_platform(replicas=THE_COUNT_RUNNING, reconciling_itself=False,
+                          marked={MarkedObject.APPLICATION: THIS_CLAIM})
+
+    Scenario() \
+        .given(a_plan := _a_plan_asking_for(past_the_doubling)) \
+        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK))) \
+        .then(all_of(
+            it_was_refused_as(ScaleRefused),
+            what_it_left_is_known(expected=True),
+            it_left_behind(a_plan.descriptor),
+            _nothing_was_changed(platform)
+        ))
+
+
+@pytest.mark.unit
+def test_a_plan_the_rule_does_not_give_is_not_judged_on_a_platform_that_cannot_be_read() -> None:
+    # What of this claim's is out there cannot be said, so it is the platform's
+    # failure that is refused, and not the plan.
+    platform = a_platform(replicas=THE_COUNT_RUNNING)
+    platform.rollout_of.side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
+
+    Scenario() \
+        .given(a_plan := _a_plan_asking_for(TWICE_THAT + 1)) \
+        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK))) \
+        .then(all_of(
+            it_was_refused_as(ScaleRefused),
+            it_is_refused_as_unreachable(expected=True),
+            _nothing_was_changed(platform)
+        ))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("replicas", [THE_COUNT_RUNNING - 1, THE_COUNT_RUNNING,
                                       TWICE_THAT - 1],
                          ids=["fewer-than-it-found", "what-it-found", "short-of-the-doubling"])
