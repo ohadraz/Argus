@@ -295,10 +295,12 @@ jobs:
 
       # Every recording the double served to a question other than its own,
       # with the question asked whole, one line per case - read by
-      # `scripts/check_question_matching.py`. Report-only: kept after a red run
-      # as after a green one, and an upload that fails leaves the job as it
-      # was. Named per share, because two shares uploading under one name would
-      # refuse the second.
+      # `scripts/check_question_matching.py`. The session above has already
+      # failed on a difference that can only be a change in Argus
+      # (`scripts/check_instructions_held.py`); this keeps what it read, after a
+      # red run as after a green one, and an upload that fails leaves the job as
+      # it was. Named per share, because two shares uploading under one name
+      # would refuse the second.
       # `.e2e-reports/` is hidden, and the action leaves hidden files out unless
       # told otherwise.
       - name: Keep the replay's divergence report

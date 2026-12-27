@@ -3220,8 +3220,10 @@ def e2e_replay(session: nox.Session, mode: str) -> None:
     suite is done, `scripts/check_instructions_held.py` fails the session for
     any recording served under other instructions - model, settings, system
     prompt or tools - than the question it answered, and for any served with no
-    question beside it. The conversation is left to the report: it differs from
-    run to run by timing alone.
+    question beside it. It fails too where Code-Fix or the Investigator was
+    shown another conversation, since those two are shown the same evidence on
+    every run. Everybody else's conversation is left to the report: it differs
+    from run to run by timing alone.
 
     The stack runs on a simulated clock, `_THE_SIMULATED_SPEED` times real time,
     because a replayed case is mostly waiting for minutes to pass and a recorded
@@ -3258,7 +3260,8 @@ def e2e_replay(session: nox.Session, mode: str) -> None:
 
     # Every recording served is checked for being asked what it answered: a
     # recording asked under other instructions answers a request Argus no
-    # longer sends, and a green replay of it proves a pipeline that no longer
+    # longer sends, one shown other evidence answers a question nobody put to
+    # it, and a green replay of either proves a pipeline that no longer
     # exists. Under `both` alone, the mode every re-record captures: the other
     # two are left stale by decision, and failing them for it would hold the
     # nightly red for a reason everybody already knows.
