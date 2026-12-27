@@ -20,12 +20,14 @@ from typing import Final
 
 from agent_runtime import (
     Ask,
+    CountsRejections,
     LLMClient,
     ModelDidNotAnswer,
     ModelUnavailable,
     RequestRejected,
     Transcript,
     Turn,
+    count_rejections,
     sent_back,
     the_call,
 )
@@ -49,6 +51,13 @@ from executive_synopsis.synopsis_prompting import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Which answer a refusal here is counted as one of, and the two checks it can be
+# refused by that `overview_faults` has no part in: a turn that made no call, and
+# the grounding judge.
+_THE_ANSWER: Final = "overview"
+_NO_CALL: Final = "no_call"
+_GROUNDING: Final = "grounding"
 
 # What the grounding judge is told not to judge in an overview: what code
 # writes in, and the plainer words it is asked for. What supports a claim is
@@ -82,6 +91,7 @@ def the_overview(llm: LLMClient,
                  document: str,
                  labels: frozenset[str],
                  grounding_for: GroundingFor = Grounding,
+                 rejected: CountsRejections = count_rejections,
                  outage_ends_it: bool) -> Overview:
     """The overview for the finished incident, asked of the model at most twice.
 
@@ -104,20 +114,26 @@ def the_overview(llm: LLMClient,
 
     `grounding_for` is how the judge is called on: a seam, so this module's suite
     holds what the judge is handed and when, and leaves the grounding to its own.
+    `rejected` is told of each overview refused, by the checks that refused it - the
+    last one included, which is given up rather than sent back.
     """
     asked = overview_ask(service, symptom, cause, figures, paging, disproven=disproven,
                          resolution=resolution)
     grounding = _the_grounding(grounding_for, judge, asked, document, labels)
     try:
         submitted = llm.converse(asked, [SUBMIT_EXECUTIVE_OVERVIEW])
-        first, faults = _reading_of(submitted, figures, said)
-        if not faults:
-            faults = faults_of(grounding.flags_on(
+        first, found = _reading_of(submitted, figures, said)
+        if not found:
+            flagged = faults_of(grounding.flags_on(
                 {OVERVIEW_FIELD: _overview_from(submitted) or ""}) or [])
-        if not faults:
+            found = {_GROUNDING: flagged} if flagged else {}
+        if not found:
             return Overview(text=first)
 
-        logger.warning("executive overview rejected", extra={"faults": faults})
+        faults = _every_one_of(found)
+        logger.warning("executive overview rejected",
+                       extra={"checks": list(found), "faults": faults})
+        rejected(_THE_ANSWER, list(found))
         resubmitted = llm.converse(_asking_again(asked, submitted, faults),
                                    [SUBMIT_EXECUTIVE_OVERVIEW])
     except ModelDidNotAnswer as failure:
@@ -128,20 +144,23 @@ def the_overview(llm: LLMClient,
 
         return Overview(text=None,
                         withheld_because=f"the model could not be reached: {unreachable}")
-    except RequestRejected as rejected:
+    except RequestRejected as request_rejected:
         # The overview is the walk's last word on an incident already written
         # up, so it is given up with the API's own reason rather than failing a
         # run nothing is left to do in - and the record says why no synopsis
         # was sent. Nothing reached the model, so it is not said to have not
         # answered: the reason says the API rejected the request.
-        logger.error("executive overview given up", extra={"failure": str(rejected)})
-        return Overview(text=None, withheld_because=str(rejected))
+        logger.error("executive overview given up", extra={"failure": str(request_rejected)})
+        return Overview(text=None, withheld_because=str(request_rejected))
 
-    second, still = _reading_of(resubmitted, figures, said)
-    if not still:
+    second, found_again = _reading_of(resubmitted, figures, said)
+    if not found_again:
         return Overview(text=second)
 
-    logger.warning("executive overview given up", extra={"faults": still})
+    still = _every_one_of(found_again)
+    logger.warning("executive overview given up",
+                   extra={"checks": list(found_again), "faults": still})
+    rejected(_THE_ANSWER, list(found_again))
 
     return Overview(text=None,
                     withheld_because="the overview was refused twice: " + "; ".join(still))
@@ -165,18 +184,21 @@ def _the_grounding(grounding_for: GroundingFor, judge: LLMClient, asked: Transcr
 
 def _reading_of(turn: Turn,
                 figures: Mapping[str, str],
-                said: Mapping[str, str]) -> tuple[str, list[str]]:
+                said: Mapping[str, str]) -> tuple[str, dict[str, list[str]]]:
     """The overview one turn submitted, with its figures written in as prose
-    says them, and every fault found in it as the model wrote it."""
+    says them, and every fault found in it as the model wrote it, under the check
+    that found it."""
     overview = _overview_from(turn)
     if overview is None:
-        return "", [f"you answered without calling {OVERVIEW_TOOL_NAME}"]
+        return "", {_NO_CALL: [f"you answered without calling {OVERVIEW_TOOL_NAME}"]}
 
-    faults = [fault
-              for found in overview_faults(overview, figures, said=said).values()
-              for fault in found]
+    return (_with_figures_written(overview, figures, said),
+            overview_faults(overview, figures, said=said))
 
-    return _with_figures_written(overview, figures, said), faults
+
+def _every_one_of(faults: Mapping[str, list[str]]) -> list[str]:
+    """Every fault, whichever check found it, in the order they were found."""
+    return [fault for found in faults.values() for fault in found]
 
 
 def _overview_from(turn: Turn) -> str | None:

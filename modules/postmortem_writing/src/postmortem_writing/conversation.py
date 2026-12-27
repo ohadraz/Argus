@@ -19,6 +19,7 @@ from typing import Final, NamedTuple
 
 from agent_runtime import (
     Ask,
+    CountsRejections,
     FlaggedClaim,
     LLMClient,
     ModelDidNotAnswer,
@@ -26,6 +27,7 @@ from agent_runtime import (
     RequestRejected,
     Transcript,
     Turn,
+    count_rejections,
     the_call,
 )
 from conversation_contract import ThreadMessage
@@ -55,6 +57,7 @@ from postmortem_writing.checking import (
     faults_in_the_turn,
     names_the_flag,
     rates_named_in,
+    the_checks_of,
 )
 from postmortem_writing.citations import (
     the_candidates_labelled,
@@ -107,8 +110,13 @@ logger = logging.getLogger(__name__)
 # call the write-up gains is not taken for the walk going on.
 WRITE_UP_TOOLS: Final = frozenset({SUBMIT_TOOL_NAME, ORDER_TOOL_NAME})
 
-# The check the grounding judge's flags are filed under, beside the code's.
+# The checks that are not one of the code's: the grounding judge's flags are filed
+# under the first, and a turn that submitted more than one answer under the second.
 _GROUNDING: Final = "grounding"
+_GIVEN_MORE_THAN_ONCE: Final = "given_more_than_once"
+
+# Which answer a refusal here is counted as one of.
+_THE_ANSWER: Final = "postmortem"
 
 # What the grounding judge is told not to judge in a write-up: what code fills
 # in, and what is a proposal or a verdict rather than a claim. What supports a
@@ -159,6 +167,7 @@ def answer_worth_writing(llm: LLMClient,
                          judge: LLMClient,
                          *,
                          grounding_for: GroundingFor = Grounding,
+                         rejected: CountsRejections = count_rejections,
                          outage_ends_it: bool) -> Answered:
     """The model's answer, whatever is still wrong with it, and why the asking
     stopped where it did not end on an answer read through.
@@ -186,6 +195,10 @@ def answer_worth_writing(llm: LLMClient,
 
     `grounding_for` is how the judge is called on: a seam, so this module's suite
     holds what the judge is handed and when, and leaves the grounding to its own.
+
+    `rejected` is told of each answer sent back, by the checks that found
+    something in it. What is still wrong with the answer kept is no part of
+    that: its review says it.
 
     A model that does not answer - it refused, ran out of room, or paused - or
     an API that rejects the request ends the asking rather than the walk: the
@@ -242,7 +255,9 @@ def answer_worth_writing(llm: LLMClient,
             return _finished(llm, so_far, cause_asked=cause_asked)
 
         faults = _every_one_of(told)
-        logger.warning("postmortem answer rejected", extra={"faults": faults})
+        logger.warning("postmortem answer rejected",
+                       extra={"checks": the_checks_of(told), "faults": faults})
+        rejected(_THE_ANSWER, the_checks_of(told))
 
         asked_again = _asking_again(asked, submitted, faults)
         resubmitted = llm.converse(asked_again, [submit])
@@ -263,12 +278,14 @@ def answer_worth_writing(llm: LLMClient,
         # Untold is what a check found that found nothing in the first answer:
         # a fault quotes the answer, so one it was told of in other words is
         # new text and the same fault.
-        untold = _every_one_of({check: said for check, said in found.items()
-                                if check not in told})
+        found_since = {check: said for check, said in found.items() if check not in told}
+        untold = _every_one_of(found_since)
         if not untold:
             return _finished(llm, so_far, cause_asked=cause_asked)
 
-        logger.warning("postmortem answer rejected", extra={"faults": untold})
+        logger.warning("postmortem answer rejected",
+                       extra={"checks": the_checks_of(found_since), "faults": untold})
+        rejected(_THE_ANSWER, the_checks_of(found_since))
 
         # From the opening where the rewrite made no call: there is nothing in
         # its turn to refuse, and following the first refusal would ask about
@@ -543,7 +560,7 @@ def _reading_of(turn: Turn,
     return _Reading(answer=written.model_copy(update={
                         "cause_in_plain_words": in_the_summary.cause_in_plain_words,
                         "still_at_risk": in_the_summary.still_at_risk}),
-                    faults={**({faults_in_the_turn.__name__: of_the_turn} if of_the_turn else {}),
+                    faults={**({_GIVEN_MORE_THAN_ONCE: of_the_turn} if of_the_turn else {}),
                             **faults_by_check(_as_checked(answer, figures, given), leads,
                                               given=given)},
                     shown=_as_the_judge_reads_it(ruled, figures, given.rows, given.headings))

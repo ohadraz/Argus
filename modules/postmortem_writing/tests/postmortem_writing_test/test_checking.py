@@ -40,7 +40,7 @@ from typing import TypedDict, Unpack
 
 import pytest
 from agent_runtime import ToolCall, Turn
-from argus_testkit import Assertion, Scenario, all_of
+from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from fix_contract import CodeUse
 from grounded_writing import Figure
 from postmortem_contract import ActionItemType, Lessons
@@ -69,7 +69,13 @@ from postmortem_writing.answer import (
     SubmittedRuledOut,
     SubmittedStep,
 )
-from postmortem_writing.checking import Given, faults_in, faults_in_the_turn
+from postmortem_writing.checking import (
+    Given,
+    faults_by_check,
+    faults_in,
+    faults_in_the_turn,
+    the_checks_of,
+)
 from postmortem_writing.estimate import ErrorRates
 from postmortem_writing.figures import figures_of
 
@@ -3238,6 +3244,27 @@ def test_a_turn_submitting_once_has_nothing_wrong_with_it() -> None:
         ) \
         .then(
             _found_nothing_wrong()
+        )
+
+
+@pytest.mark.unit
+def test_a_check_is_named_once_however_many_places_it_found_a_fault_in() -> None:
+    # The places are the incident's own words, and each would be a series of its
+    # own on the chart a refusal is counted for.
+    Scenario() \
+        .given(
+            two_factors_nothing_answers := _an_answer(contributing_factors=[
+                SubmittedFactor(label=label, factor="The two names differ.",
+                                had_it_been_otherwise=DONT_CARE_PROSE, addressed_by=[])
+                for label in ("CF-1", "CF-2")
+            ])
+        ) \
+        .when(
+            lambda: the_checks_of(faults_by_check(two_factors_nothing_answers,
+                                                  given=SOME_GIVEN))
+        ) \
+        .then(
+            the_answer_was(["factors_nothing_answers"])
         )
 
 

@@ -45,7 +45,7 @@ only that its answer was wrong rewrites the part it liked least.
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from functools import partial
 from itertools import pairwise
 from typing import Final
@@ -125,6 +125,10 @@ _WORDS_THAT_PLACE_A_MOMENT: Final = frozenset({"at", "by", "since", "until", "ti
                                                "around", "about", "near"})
 _WORDS_A_RANGE_MAY_NOT_FOLLOW: Final = _WORDS_THAT_OPEN_A_RANGE | _WORDS_THAT_PLACE_A_MOMENT
 _A_RANGE_DASH: Final = re.compile(r"[–—]")
+
+# What stands between a check's name and the place it found a fault in, where a
+# fault is filed under both.
+_AT_A_PLACE: Final = " at "
 
 # What every fault about a figure the prose writes itself asks for instead.
 _STATE_IT_BY_ITS_NAME: Final = (
@@ -341,10 +345,19 @@ def faults_by_check(answer: SubmittedPostmortem,
     for check in checks:
         for fault in check():
             place, said = fault if isinstance(fault, tuple) else (None, fault)
-            key = check.func.__name__ if place is None else f"{check.func.__name__} at {place}"
+            key = (check.func.__name__ if place is None
+                   else f"{check.func.__name__}{_AT_A_PLACE}{place}")
             found.setdefault(key, []).append(said)
 
     return found
+
+
+def the_checks_of(filed_under: Iterable[str]) -> list[str]:
+    """The checks that found the faults filed under these (`faults_by_check`), each
+    once and without the place it found them in: a place holds a lead's label or a
+    step's, which are the incident's and not the check's."""
+    return list(dict.fromkeys(filed.partition(_AT_A_PLACE)[0].lstrip("_")
+                              for filed in filed_under))
 
 
 # A fault with the place it is in, as the check that found it names the place.

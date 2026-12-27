@@ -8,11 +8,13 @@ there is nothing to keep but the reason.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Unpack
+from typing import Any, Unpack
+from unittest.mock import Mock, call, create_autospec
 
 import pytest
 from agent_runtime import (
     AnswerTruncated,
+    CountsRejections,
     FlaggedClaim,
     LLMClient,
     ModelRefused,
@@ -23,6 +25,7 @@ from agent_runtime import (
     Transcript,
     Turn,
     TurnPaused,
+    count_rejections,
 )
 from argus_testkit import (
     Assertion,
@@ -95,6 +98,14 @@ AN_OVERVIEW_CLAIMING_IT = f"{A_GOOD_OVERVIEW} {SOME_UNGROUNDED_CLAIM}"
 AN_OVERVIEW_CLAIMING_IT_WRITTEN = f"{A_GOOD_OVERVIEW_WRITTEN} {SOME_UNGROUNDED_CLAIM}"
 SOME_REASON_IT_IS_NOT = "the postmortem says nothing of who switched it"
 THE_OVERVIEW_S_LOGGER = "executive_synopsis.synopsis_conversation"
+
+# What a refused overview is counted as, and the checks these cases have it counted
+# under: names a chart is drawn by, so restated here rather than imported.
+THE_OVERVIEW = "overview"
+NUMBERS_IN_DIGITS = "numbers_in_digits"
+FIGURES_LEFT_UNNAMED = "figures_left_unnamed"
+NO_CALL = "no_call"
+GROUNDING = "grounding"
 
 
 @pytest.mark.unit
@@ -410,16 +421,116 @@ def test_a_request_the_api_rejects_gives_the_overview_up_in_the_api_s_words() ->
         )
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(("refused", "checks"), [
+    ({OVERVIEW_FIELD: AN_OVERVIEW_IN_DIGITS}, [NUMBERS_IN_DIGITS, FIGURES_LEFT_UNNAMED]),
+    (None, [NO_CALL])
+], ids=["a-figure-in-digits-where-its-name-belongs", "no-call"])
+def test_a_refused_overview_is_counted_under_every_check_that_refused_it(
+        refused: dict[str, Any] | None, checks: list[str]) -> None:
+    rejected = _a_count_of_rejections()
+
+    Scenario() \
+        .given(
+            a_model := a_model_answering_in_turn(refused, {OVERVIEW_FIELD: A_GOOD_OVERVIEW})
+        ) \
+        .when(
+            lambda: _the_overview_from(a_model, rejected=rejected)
+        ) \
+        .then(
+            _the_rejections_counted_were(rejected, [checks])
+        )
+
+
+@pytest.mark.unit
+def test_an_overview_the_grounding_flags_is_counted_under_the_grounding() -> None:
+    rejected = _a_count_of_rejections()
+
+    Scenario() \
+        .given(
+            a_model := a_model_answering_in_turn({OVERVIEW_FIELD: AN_OVERVIEW_CLAIMING_IT},
+                                                 {OVERVIEW_FIELD: A_GOOD_OVERVIEW}),
+            a_grounding := a_grounding_flagging([_a_flag_on(SOME_UNGROUNDED_CLAIM)])
+        ) \
+        .when(
+            lambda: _the_overview_from(a_model, grounding_for=a_grounding, rejected=rejected)
+        ) \
+        .then(
+            _the_rejections_counted_were(rejected, [[GROUNDING]])
+        )
+
+
+@pytest.mark.unit
+def test_an_overview_given_up_is_counted_for_both_its_attempts() -> None:
+    # The one that costs an incident its synopsis is the last thing a count of
+    # refusals should leave out.
+    rejected = _a_count_of_rejections()
+    each_time = [NUMBERS_IN_DIGITS, FIGURES_LEFT_UNNAMED]
+
+    Scenario() \
+        .given(
+            a_model := a_model_answering_in_turn({OVERVIEW_FIELD: AN_OVERVIEW_IN_DIGITS},
+                                                 {OVERVIEW_FIELD: AN_OVERVIEW_IN_DIGITS})
+        ) \
+        .when(
+            lambda: _the_overview_from(a_model, rejected=rejected)
+        ) \
+        .then(
+            _the_rejections_counted_were(rejected, [each_time, each_time])
+        )
+
+
+@pytest.mark.unit
+def test_an_overview_accepted_first_time_counts_no_rejection() -> None:
+    rejected = _a_count_of_rejections()
+
+    Scenario() \
+        .given(
+            a_model := a_model_answering_in_turn({OVERVIEW_FIELD: A_GOOD_OVERVIEW})
+        ) \
+        .when(
+            lambda: _the_overview_from(a_model, rejected=rejected)
+        ) \
+        .then(
+            _the_rejections_counted_were(rejected, [])
+        )
+
+
+def _a_count_of_rejections() -> Mock:
+    rejected: Mock = create_autospec(CountsRejections, instance=True)
+
+    return rejected
+
+
+def _the_rejections_counted_were(rejected: Mock,
+                                 checks: list[list[str]]) -> Assertion[Overview]:
+    """That the overview was counted refused once for each of these, in this order:
+    each the checks that refused it."""
+    def assertion(_: Overview) -> bool:
+        expected = [call(THE_OVERVIEW, together) for together in checks]
+
+        if rejected.call_args_list != expected:
+            raise AssertionError(
+                f"Expected the rejections counted to be {expected}, "
+                f"got {rejected.call_args_list}.")
+
+        return True
+
+    return assertion
+
+
 def _the_overview_from(llm: LLMClient,
                        said: Mapping[str, str] = SOME_FIGURES_SAID,
                        grounding_for: GroundingFor = Grounding,
+                       rejected: CountsRejections = count_rejections,
                        **instead: Unpack[AskedInstead]) -> Overview:
     return the_overview(llm, service="io-shop", symptom="Checkout failed",
                         cause="A flag change turned off the path checkout relies on.",
                         figures=SOME_FIGURES, said=said, paging=Paging.ANSWERED,
                         disproven=False, resolution=DONT_CARE_RESOLUTION,
                         document=SOME_DOCUMENT, labels=SOME_LABELS,
-                        grounding_for=grounding_for, **asked_as_usual(**instead))
+                        grounding_for=grounding_for, rejected=rejected,
+                        **asked_as_usual(**instead))
 
 
 def _a_model_failing_with(failure: Exception) -> LLMClient:

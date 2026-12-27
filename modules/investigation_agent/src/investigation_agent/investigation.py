@@ -33,6 +33,7 @@ from agent_runtime import (
     Bound,
     Budget,
     Conversations,
+    CountsRejections,
     Ended,
     Exchange,
     ModelDidNotAnswer,
@@ -44,6 +45,7 @@ from agent_runtime import (
     ToolResult,
     Turn,
     converse_until,
+    count_rejections,
     on_one_line,
     the_calls,
     told_next,
@@ -273,9 +275,9 @@ class Investigator:
     """What finds the cause of an incident - built once, by the worker's root,
     from everything it needs, and asked with an incident.
 
-    Every field but the last three is required, so that one left out is a type
+    Every field but the last four is required, so that one left out is a type
     error where this is built rather than a collaborator that does nothing; the
-    three default to the real thing. What is known of the incident is no field
+    four default to the real thing. What is known of the incident is no field
     here: it comes with each call of `investigate`. The collaborators are the
     real retrieval calls and the real model in production and doubles in a test,
     with no monkeypatching either way.
@@ -315,6 +317,8 @@ class Investigator:
     What makes one rather than one, because a budget is spent by the
     investigation it bounds and this outlives every investigation it is asked
     for.
+
+    `rejected` is told of each answer sent back, by the check that refused it.
     """
 
     settings: InvestigationSettings
@@ -335,6 +339,7 @@ class Investigator:
     sleep: Callable[[float], None] = time.sleep
     open_with: OpeningMessage = the_opening_message
     budget_for: Callable[[InvestigationSettings], Budget] = a_budget_for
+    rejected: CountsRejections = count_rejections
 
     def investigate(self,
                     alert: Alert,
@@ -535,7 +540,8 @@ class Investigator:
                 shown=shown,
                 weighed=weighed,
                 spend=spend,
-                leads=leads
+                leads=leads,
+                rejected=self.rejected
             ),
             converse=speak,
             transcript=transcript,
@@ -546,6 +552,22 @@ class Investigator:
             record=partial(spend.record, not_counting=(WEIGH_TOOL,)),
             still_wanted=still_wanted
         )
+
+
+# Which answer a refusal here is counted as one of, and the checks that refuse one
+# before it is read as an answer at all. Those that read it are `_ANSWER_CHECKS`.
+_THE_ANSWER: Final = "findings"
+_GIVEN_MORE_THAN_ONCE: Final = "given_more_than_once"
+_UNREADABLE: Final = "unreadable"
+_NO_EXPLANATION: Final = "no_explanation"
+
+
+class _NoAnswer(NamedTuple):
+    """A call to the answer tool that gave no answer to read: the check that found
+    so, and what the model is told."""
+
+    check: str
+    told: ToolResult
 
 
 class _Investigating:
@@ -570,7 +592,8 @@ class _Investigating:
                  shown: list[ThreadMessage],
                  weighed: dict[str, Weighing],
                  spend: Budget,
-                 leads: Leads) -> None:
+                 leads: Leads,
+                 rejected: CountsRejections) -> None:
         self._alert = alert
         self._incident_id = incident_id
         self._earlier_candidates = earlier_candidates
@@ -585,6 +608,7 @@ class _Investigating:
         self._weighed = weighed
         self._spend = spend
         self._leads = leads
+        self._rejected = rejected
 
     def goes_on(self) -> bool:
         return True
@@ -667,10 +691,15 @@ class _Investigating:
         # one is sent back while a turn remains - and on the last, the first is
         # taken, as the postmortem's reader takes it for an attempt with no
         # second after it.
-        answered = (None if answering is None
-                    else _given_more_than_once(answerings) if len(answerings) > 1 and not reached
-                    else _the_answer_in(answering, self._incident_id, self._earlier_candidates,
-                                        self._most_candidates))
+        given = (None if answering is None
+                 else _given_more_than_once(answerings) if len(answerings) > 1 and not reached
+                 else _the_answer_in(answering, self._incident_id, self._earlier_candidates,
+                                     self._most_candidates))
+        # Which check has the answer sent back, where one does. On the last turn
+        # nothing is sent back: what could not be read ends the investigation.
+        refused_by = given.check if isinstance(given, _NoAnswer) and not reached else None
+        answered = (_and_weighed_beside_the_next(given.told, shown)
+                    if isinstance(given, _NoAnswer) else given)
         # Every answer after the first is answered too, whatever the first comes
         # to: a call left without a result is a request the API refuses.
         also_answering = [_not_the_one_read(call) for call in answerings[1:]]
@@ -678,9 +707,6 @@ class _Investigating:
 
         if answered is None:
             weighings = [_kept_until_the_answer(weighing) for weighing in weighings]
-
-        if isinstance(answered, ToolResult):
-            answered = _and_weighed_beside_the_next(answered, shown)
 
         # Only an answer the model gave can be sent back, and each refusal is
         # addressed to the call it came in. The first check to refuse it is the
@@ -692,7 +718,12 @@ class _Investigating:
                 if refused is not None:
                     answered = (_and_weighed_beside_the_next(refused, shown)
                                 if check.told_to_weigh_beside_the_next else refused)
+                    refused_by = check.name
                     break
+
+        if refused_by is not None:
+            logger.warning("investigation answer rejected", extra={"check": refused_by})
+            self._rejected(_THE_ANSWER, [refused_by])
 
         if isinstance(answered, list):
             for candidate in answered:
@@ -849,12 +880,12 @@ def _the_placement_recorded(service: str,
 def _the_answer_in(answering: ToolCall,
                    incident_id: str,
                    earlier_candidates: int,
-                   most_candidates: int) -> list[Hypothesis] | ToolResult:
+                   most_candidates: int) -> list[Hypothesis] | _NoAnswer:
     """The investigation's answer, from the call the model made to give it.
 
     Two outcomes, because the answer tool can be called well or called badly;
     a turn that did not call it is the model still working, and never reaches
-    here. A list means it has finished. A `ToolResult` means it called the
+    here. A list means it has finished. A `_NoAnswer` means it called the
     answer tool with something that is not an answer - which is the model's to
     correct, like any other bad call, rather than the end of an investigation
     that may have read plenty. Only what the validator refuses is sent back:
@@ -878,7 +909,7 @@ def _the_answer_in(answering: ToolCall,
     except _UnreadableAnswer as malformed:
         logger.warning("answer could not be read", exc_info=True)
 
-        return ToolResult(
+        return _NoAnswer(_UNREADABLE, ToolResult(
             call_id=answering.id,
             content=(
                 f"that answer could not be read: {'; '.join(malformed.problems)}. "
@@ -889,10 +920,10 @@ def _the_answer_in(answering: ToolCall,
                 f"null or both set."
             ),
             failed=True
-        )
+        ))
 
     if not hypotheses:
-        return ToolResult(
+        return _NoAnswer(_NO_EXPLANATION, ToolResult(
             call_id=answering.id,
             content=(
                 f"that answer named no explanation. Call {ANSWER_TOOL} again with at "
@@ -900,7 +931,7 @@ def _the_answer_in(answering: ToolCall,
                 f"explanation carrying no cause and no confidence."
             ),
             failed=True
-        )
+        ))
 
     return hypotheses
 
@@ -1164,19 +1195,19 @@ def _an_answer_past(_answered: list[Hypothesis],
     )
 
 
-def _given_more_than_once(answerings: Sequence[ToolCall]) -> ToolResult:
+def _given_more_than_once(answerings: Sequence[ToolCall]) -> _NoAnswer:
     """The answer refused, addressed to the first of the calls that gave one,
     because two answers in one turn do not say which is the answer. In the
     turn that showed it in the postmortem the real one came first; a model
     revising its answer puts the real one second, so keeping either is a guess.
     """
-    return ToolResult(
+    return _NoAnswer(_GIVEN_MORE_THAN_ONCE, ToolResult(
         call_id=answerings[0].id,
         content=(f"that answer was not taken: your turn called {ANSWER_TOOL} "
                  f"{len(answerings)} times, and they do not say which is the answer. "
                  f"Call {ANSWER_TOOL} once, with the whole answer."),
         failed=True
-    )
+    ))
 
 
 def _not_the_one_read(answering: ToolCall) -> ToolResult:
@@ -1284,11 +1315,13 @@ def _an_answer_naming_no_dependency(answered: list[Hypothesis],
 
 
 class _AnswerCheck(NamedTuple):
-    """One reason an answer is sent back: what refuses it, given the answer,
+    """One reason an answer is sent back: the name its refusals are counted
+    under, what refuses it, given the answer,
     the call it came in and the leads shown that it was not weighed beside -
     and whether the refusal also tells the model its next answer is taken only
     with its leads weighed beside it."""
 
+    name: str
     refuses: Callable[[list[Hypothesis], ToolCall, Sequence[str]], ToolResult | None]
     told_to_weigh_beside_the_next: bool
 
@@ -1298,9 +1331,11 @@ class _AnswerCheck(NamedTuple):
 # is sent back saying so and nothing more, since what it asks for is that very
 # weighing; the others say the next answer needs its leads weighed beside it.
 _ANSWER_CHECKS: Final = (
-    _AnswerCheck(_an_answer_past, told_to_weigh_beside_the_next=False),
-    _AnswerCheck(_an_answer_naming_loosely, told_to_weigh_beside_the_next=True),
-    _AnswerCheck(_an_answer_naming_no_dependency, told_to_weigh_beside_the_next=True)
+    _AnswerCheck("lead_unweighed", _an_answer_past, told_to_weigh_beside_the_next=False),
+    _AnswerCheck("subject_named_loosely", _an_answer_naming_loosely,
+                 told_to_weigh_beside_the_next=True),
+    _AnswerCheck("dependency_unnamed", _an_answer_naming_no_dependency,
+                 told_to_weigh_beside_the_next=True)
 )
 
 

@@ -164,3 +164,10 @@ ARGUS_INCIDENT_WALKS: Final = "argus.incident.walks"
 ARGUS_INCIDENT_WALK_DURATION: Final = "argus.incident.walk.duration"
 ARGUS_INCIDENT_OUTCOME: Final = "argus.incident.outcome"
 UNIT_WALKS: Final = "{walk}"
+
+# Each time a check refused a model's answer: which of Argus's answers it was, and
+# which check refused it.
+ARGUS_ANSWER_REJECTIONS: Final = "argus.answer.rejections"
+ARGUS_ANSWER: Final = "argus.answer"
+ARGUS_CHECK: Final = "argus.check"
+UNIT_REJECTIONS: Final = "{rejection}"

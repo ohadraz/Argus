@@ -25,6 +25,7 @@ from agent_runtime import (
     Ask,
     Budget,
     Conversations,
+    CountsRejections,
     ModelDidNotAnswer,
     ModelPolicy,
     Notice,
@@ -2685,6 +2686,117 @@ def test_an_answer_failing_more_than_one_check_is_sent_back_for_the_first(
             _the_call_was_sent_back_with(investigation.model, THE_ANSWER_SENT_BACK,
                                          refused_with)
         ))
+
+
+# What refused findings are counted as, and the check each refusal is counted under:
+# names a chart is drawn by, so restated here rather than imported.
+THE_FINDINGS = "findings"
+GIVEN_MORE_THAN_ONCE = "given_more_than_once"
+UNREADABLE = "unreadable"
+NO_EXPLANATION = "no_explanation"
+LEAD_UNWEIGHED = "lead_unweighed"
+SUBJECT_NAMED_LOOSELY = "subject_named_loosely"
+DEPENDENCY_UNNAMED = "dependency_unnamed"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("refused", "leads", "check"),
+    [
+        (lambda: _a_turn_of(a_turn_answering(an_explanation()),
+                            a_turn_answering(an_explanation())), [], GIVEN_MORE_THAN_ONCE),
+        (lambda: a_turn_answering(an_explanation(failure_mode=None, confidence=0.8)), [],
+         UNREADABLE),
+        (lambda: a_turn_answering(), [], NO_EXPLANATION),
+        (lambda: a_turn_answering(an_explanation()), [a_lead()], LEAD_UNWEIGHED),
+        (lambda: a_turn_answering(an_explanation(subject=LOOSELY_WORDED)), [],
+         SUBJECT_NAMED_LOOSELY),
+        (lambda: a_turn_answering(an_explanation(failure_mode=UPSTREAM, subject=None)), [],
+         DEPENDENCY_UNNAMED)
+    ],
+    ids=["given-more-than-once", "unreadable", "no-explanation", "a-lead-unweighed",
+         "a-loose-subject", "no-dependency-named"]
+)
+def test_an_answer_sent_back_is_logged_and_counted_under_the_check_that_sent_it_back(
+    refused: Callable[[], Turn],
+    leads: list[ThreadMessage],
+    check: str,
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # Usually right the next time, so a check that refuses too often reads, in
+    # any one investigation, as a check doing its work: only the count tells.
+    rejected = _a_count_of_rejections()
+    accepted = (_a_turn_of(a_turn_weighing("L1", Standing.SUPPORTED),
+                           a_turn_answering(an_explanation())) if leads
+                else a_turn_answering(an_explanation()))
+    investigation = an_investigation(a_model_that_says(refused(), accepted))
+
+    Scenario() \
+        .given(calling(investigation.metrics_showed(a_window_that_starts_calm()))) \
+        .when(lambda: investigation.investigate(leads=lambda: leads, rejected=rejected)) \
+        .then(all_of(
+            _the_model_was_asked(investigation.model, times=2),
+            _the_rejections_counted_were(rejected, [check]),
+            one_record_was_logged(caplog, THE_INVESTIGATION, logging.WARNING,
+                                  "investigation answer rejected", values={"check": check})
+        ))
+
+
+@pytest.mark.unit
+def test_an_answer_nothing_sends_back_counts_no_rejection() -> None:
+    rejected = _a_count_of_rejections()
+    investigation = an_investigation(a_model_that_says(a_turn_answering(an_explanation())))
+
+    Scenario() \
+        .given(calling(investigation.metrics_showed(a_window_that_starts_calm()))) \
+        .when(lambda: investigation.investigate(rejected=rejected)) \
+        .then(_the_rejections_counted_were(rejected, []))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("last_answer", [
+    lambda: a_turn_answering(),
+    lambda: a_turn_answering(an_explanation(subject=LOOSELY_WORDED))
+], ids=["ends-the-investigation", "taken-as-it-stands"])
+def test_an_answer_on_the_last_turn_is_counted_as_no_rejection(
+        last_answer: Callable[[], Turn]) -> None:
+    # Nothing is sent back there, so no check has cost a turn.
+    two_calls = 2
+    rejected = _a_count_of_rejections()
+    investigation = an_investigation(
+        a_model_that_says(
+            a_turn_calling(LOGS_TOOL, {WINDOW_START_ARG: "2026-08-20T10:30:00Z"}),
+            last_answer()
+        ),
+        budget=a_budget(tool_calls=two_calls)
+    )
+
+    Scenario() \
+        .given(calling(investigation.metrics_showed(a_window_that_starts_calm()))) \
+        .when(lambda: investigation.investigate(rejected=rejected)) \
+        .then(_the_rejections_counted_were(rejected, []))
+
+
+def _a_count_of_rejections() -> Mock:
+    rejected: Mock = create_autospec(CountsRejections, instance=True)
+
+    return rejected
+
+
+def _the_rejections_counted_were(rejected: Mock, checks: list[str]) -> Assertion[Findings]:
+    """That the findings were counted refused once under each of these, in this
+    order, and under nothing else."""
+    def assertion(dont_care_findings: Findings) -> bool:
+        expected = [call(THE_FINDINGS, [check]) for check in checks]
+
+        if rejected.call_args_list != expected:
+            raise AssertionError(
+                f"Expected the rejections counted to be {expected}, "
+                f"got {rejected.call_args_list}.")
+
+        return True
+
+    return assertion
 
 
 @pytest.mark.unit

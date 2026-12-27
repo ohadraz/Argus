@@ -147,7 +147,8 @@ The system SHALL record these metrics:
 - `gen_ai.client.token.usage`: a histogram, by model, agent and `gen_ai.token.type`;
 - `mcp.client.operation.duration`: a histogram in seconds, by tool and outcome;
 - `argus.incident.walk.duration`: a histogram in seconds, by outcome;
-- `argus.incident.walks`: a counter, by outcome.
+- `argus.incident.walks`: a counter, by outcome;
+- `argus.answer.rejections`: a counter, by agent, answer and the check that refused it.
 
 #### Scenario: A model call is measured
 - **WHEN** a model call completes

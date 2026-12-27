@@ -28,11 +28,13 @@ from collections.abc import Mapping
 from datetime import timedelta
 from decimal import Decimal
 from typing import Any
+from unittest.mock import Mock, call, create_autospec
 
 import pytest
 from agent_runtime import (
     AnswerTruncated,
     Ask,
+    CountsRejections,
     FlaggedClaim,
     LLMClient,
     ModelDidNotAnswer,
@@ -149,6 +151,13 @@ SOME_REASON_IT_IS_NOT = "no row says who switched it"
 A_FLAG_ON_THE_CLAIM = FlaggedClaim(quote=SOME_UNGROUNDED_CLAIM, rows=(),
                                    why=SOME_REASON_IT_IS_NOT, fields=(ROOT_CAUSE_FIELD,))
 THE_CONVERSATION_S_LOGGER = "postmortem_writing.conversation"
+
+# What a refused write-up is counted as, and three of the checks it is counted
+# under: names a chart is drawn by, so restated here rather than imported.
+THE_POSTMORTEM = "postmortem"
+MISSING_FIELDS = "missing_fields"
+GIVEN_MORE_THAN_ONCE = "given_more_than_once"
+GROUNDING = "grounding"
 
 DONT_CARE_STEP = "dont care which step"
 DONT_CARE_WORDS = "dont care what the model wrote for it"
@@ -1929,8 +1938,109 @@ def test_an_answer_asked_for_again_is_logged_as_a_warning(
         ) \
         .then(
             one_record_was_logged(caplog, "postmortem_writing.conversation", logging.WARNING,
-                                  "postmortem answer rejected")
+                                  "postmortem answer rejected",
+                                  values={"checks": [MISSING_FIELDS]})
         )
+
+
+@pytest.mark.unit
+def test_an_answer_sent_back_is_counted_under_the_checks_that_sent_it_back() -> None:
+    # Under the name the log line gives it, so going from a chart to the lines
+    # behind it is one search.
+    rejected = _a_count_of_rejections()
+
+    Scenario() \
+        .given(
+            a_model_that_forgot_the_root_cause := a_model_answering_in_turn(
+                an_answer_without(ROOT_CAUSE_FIELD), an_answer())
+        ) \
+        .when(
+            lambda: answer_worth_writing(a_model_that_forgot_the_root_cause,
+                                         an_evidence_bundle(), a_measured_incident(),
+                                         rejected=rejected, **asked_as_usual())
+        ) \
+        .then(
+            _the_rejections_counted_were(rejected, [[MISSING_FIELDS]])
+        )
+
+
+@pytest.mark.unit
+def test_two_answers_submitted_at_once_are_counted_as_given_more_than_once() -> None:
+    # The name every agent's own answer is counted under for it.
+    rejected = _a_count_of_rejections()
+
+    Scenario() \
+        .given(
+            a_model_submitting_twice := a_model_submitting_two_answers_at_once(
+                an_answer(), an_answer())
+        ) \
+        .when(
+            lambda: answer_worth_writing(a_model_submitting_twice, an_evidence_bundle(),
+                                         a_measured_incident(), rejected=rejected,
+                                         **asked_as_usual())
+        ) \
+        .then(
+            _the_rejections_counted_were(rejected, [[GIVEN_MORE_THAN_ONCE]])
+        )
+
+
+@pytest.mark.unit
+def test_an_answer_the_grounding_judge_flags_is_counted_under_the_judge() -> None:
+    rejected = _a_count_of_rejections()
+
+    Scenario() \
+        .given(
+            a_model := a_model_answering_in_turn(an_answer(root_cause=A_ROOT_CAUSE_CLAIMING_IT),
+                                                 an_answer()),
+            a_grounding := a_grounding_flagging([_a_flag_on(SOME_UNGROUNDED_CLAIM)])
+        ) \
+        .when(
+            lambda: answer_worth_writing(a_model, an_evidence_bundle(), a_measured_incident(),
+                                         grounding_for=a_grounding, rejected=rejected,
+                                         **asked_as_usual())
+        ) \
+        .then(
+            _the_rejections_counted_were(rejected, [[GROUNDING]])
+        )
+
+
+@pytest.mark.unit
+def test_an_answer_accepted_first_time_counts_no_rejection() -> None:
+    rejected = _a_count_of_rejections()
+
+    Scenario() \
+        .given(
+            a_model := a_model_answering_in_turn(an_answer())
+        ) \
+        .when(
+            lambda: answer_worth_writing(a_model, an_evidence_bundle(), a_measured_incident(),
+                                         rejected=rejected, **asked_as_usual())
+        ) \
+        .then(
+            _the_rejections_counted_were(rejected, [])
+        )
+
+
+def _a_count_of_rejections() -> Mock:
+    rejected: Mock = create_autospec(CountsRejections, instance=True)
+
+    return rejected
+
+
+def _the_rejections_counted_were(rejected: Mock, checks: list[list[str]]) -> Assertion[Any]:
+    """That the write-up was counted refused once for each of these, in this order:
+    each the checks that refused it."""
+    def assertion(_: Any) -> bool:
+        expected = [call(THE_POSTMORTEM, together) for together in checks]
+
+        if rejected.call_args_list != expected:
+            raise AssertionError(
+                f"Expected the rejections counted to be {expected}, "
+                f"got {rejected.call_args_list}.")
+
+        return True
+
+    return assertion
 
 
 @pytest.mark.unit

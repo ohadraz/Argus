@@ -38,6 +38,7 @@ from agent_runtime import (
     Budget,
     Conversation,
     Conversations,
+    CountsRejections,
     Ended,
     Exchange,
     FlaggedClaim,
@@ -50,6 +51,7 @@ from agent_runtime import (
     ToolResult,
     Turn,
     converse_until,
+    count_rejections,
     has_anything_to_quote,
     the_call,
     told_next,
@@ -379,6 +381,8 @@ class CodeFix:
 
     `now` is the clock the time bound is kept on, a seam so a test of it need
     not wait the bound out.
+
+    `rejected` is told of each submission sent back, by the check that sent it.
     """
 
     settings: FixSettings
@@ -400,6 +404,7 @@ class CodeFix:
     write_branch: BranchWriter
     open_pull_request: PullRequestOpener
     now: Callable[[], float] = time.monotonic
+    rejected: CountsRejections = count_rejections
 
     def propose_fix(self,
                     hypothesis: Hypothesis | None,
@@ -543,7 +548,8 @@ class CodeFix:
             leads=leads,
             done=done,
             now=self.now,
-            judge=self.judge(incident_id, self.recorder)
+            judge=self.judge(incident_id, self.recorder),
+            rejected=self.rejected
         )
 
         # Read once the model has answered, and only read: no request it is sent
@@ -680,7 +686,8 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
                               leads: Leads,
                               done: Sequence[WhatArgusDid],
                               now: Callable[[], float],
-                              judge: ExplanationJudge
+                              judge: ExplanationJudge,
+                              rejected: CountsRejections
                               ) -> _Ending:
     """The conversation, until the model submits and answers for its patch, or
     runs out of budget - with how the code outside that patch uses what it
@@ -745,7 +752,8 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
                      holds_what_ran=holds_what_ran, service=service,
                      list_files=readers.list_files, read_file=readers.read_file
                  ),
-                 leads=leads, opening=opening, judge=judge, still_wanted=still_wanted),
+                 leads=leads, opening=opening, judge=judge, still_wanted=still_wanted,
+                 rejected=rejected),
         converse=converse,
         transcript=transcript,
         record=spend.record,
@@ -804,6 +812,26 @@ class _SentBack:
 type _Phase = _StillWriting | _Asked | _SentBack
 
 
+# Which answer a refusal here is counted as one of, and the check each reason to
+# send a submission back is counted under.
+_THE_ANSWER: Final = "fix"
+_NO_PATCH: Final = "no_patch"
+_NOT_SOURCE: Final = "not_source"
+_PLACEHOLDER: Final = "placeholder"
+_NO_TEST: Final = "no_test"
+_CODE_LEFT_OUT: Final = "code_left_out"
+_SPOKEN_OF_AS_A_GROUP: Final = "spoken_of_as_a_group"
+_EXPLANATION_JUDGE: Final = "explanation_judge"
+
+
+class _Unfit(NamedTuple):
+    """Why a patch, read on its own, is not one to propose: the check that found
+    so, and what the submission is told."""
+
+    check: str
+    why: str
+
+
 class _Writing:
     """The fix's conversation as the turn loop drives it (`converse_until`):
     what each turn means, what the model is told next, and every way it ends.
@@ -824,7 +852,8 @@ class _Writing:
                  leads: Leads,
                  opening: str,
                  judge: ExplanationJudge,
-                 still_wanted: StillWanted) -> None:
+                 still_wanted: StillWanted,
+                 rejected: CountsRejections) -> None:
         self._tools = tools
         self._shown = shown
         self._spend = spend
@@ -839,6 +868,7 @@ class _Writing:
         self._leads = leads
         self._judge = judge
         self._still_wanted = still_wanted
+        self._rejected = rejected
         # What the judge reads an explanation against, kept as it was sent: the
         # opening whole, every read in the order made as the model was sent it,
         # and every lead handed after the opening, in the order handed.
@@ -965,7 +995,7 @@ class _Writing:
         unfit = _why_it_cannot_be_proposed(submitted.files, self._suite_naming)
 
         if unfit is not None:
-            return self._sent_back(turn, unfit)
+            return self._sent_back(turn, unfit.why, by=unfit.check)
 
         outside = _the_code_outside(submitted, self._read_at, self._readers,
                                     service=self._service)
@@ -990,7 +1020,7 @@ class _Writing:
             ):
                 self._room_for_what_is_gone_given = True
 
-            return self._sent_back(turn, _that_leaves_code_out(untold))
+            return self._sent_back(turn, _that_leaves_code_out(untold), by=_CODE_LEFT_OUT)
 
         if outside is not None and not self._explanation_sent_back:
             group = the_group_outside(submitted.explanation or "", submitted.patch(),
@@ -1006,7 +1036,8 @@ class _Writing:
                 self._explanation_sent_back = True
                 self._given_a_call_past_the_bounds()
 
-                return self._sent_back(turn, _spoken_of_together(group, outside.read))
+                return self._sent_back(turn, _spoken_of_together(group, outside.read),
+                                       by=_SPOKEN_OF_AS_A_GROUP)
 
         # Judged only where the checks before it let it through, and before
         # the stretch is reckoned, so the room either is given in counts the
@@ -1023,7 +1054,8 @@ class _Writing:
             self._explanation_sent_back = True
             self._given_a_call_past_the_bounds()
 
-            return self._sent_back(turn, the_explanation_sent_back(flagged))
+            return self._sent_back(turn, the_explanation_sent_back(flagged),
+                                   by=_EXPLANATION_JUDGE)
 
         # Asked about rather than returned. A second submission replaces the
         # first, and is asked about in turn.
@@ -1047,9 +1079,10 @@ class _Writing:
 
         return self._one_call_past_the_bounds
 
-    def _sent_back(self, turn: Turn, why: str) -> list[ToolResult]:
+    def _sent_back(self, turn: Turn, why: str, *, by: str) -> list[ToolResult]:
         """What each call in a turn whose submission was sent back is told, the
-        submission sent again being what is awaited from here.
+        submission sent again being what is awaited from here - and the refusal
+        counted, under the check that sent it back (`by`).
 
         One result for every call, as a turn asked its question has: the API
         refuses a request whose calls are not all answered. The submission gets
@@ -1060,6 +1093,7 @@ class _Writing:
         for.
         """
         self._phase = _SentBack()
+        self._rejected(_THE_ANSWER, [by])
         submitting = the_call(turn, SUBMIT_TOOL_NAME)
 
         return [
@@ -1284,7 +1318,7 @@ def _the_postscript(*, one_call_left: bool, news: str = "") -> str:
 
 
 def _why_it_cannot_be_proposed(files: Sequence[ProposedFile],
-                               suite_naming: SuiteNaming) -> str | None:
+                               suite_naming: SuiteNaming) -> _Unfit | None:
     """What a submission is told where its patch, read on its own, is not one to
     propose - the first of what is wrong with it - or `None` where nothing is."""
     if not files:
@@ -1302,7 +1336,7 @@ def _why_it_cannot_be_proposed(files: Sequence[ProposedFile],
         # is what a reader is told.
         logger.warning("patch was empty")
 
-        return _NO_PATCH_WAS_ATTACHED
+        return _Unfit(_NO_PATCH, _NO_PATCH_WAS_ATTACHED)
 
     not_source = the_paths_whose_content_is_not_source(files)
 
@@ -1313,7 +1347,7 @@ def _why_it_cannot_be_proposed(files: Sequence[ProposedFile],
         # decided what to write and is one turn from writing it properly.
         logger.warning("patch is not source", extra={"paths": not_source})
 
-        return _that_is_not_source(not_source)
+        return _Unfit(_NOT_SOURCE, _that_is_not_source(not_source))
 
     placeholders = the_paths_whose_content_is_a_placeholder(files)
 
@@ -1323,7 +1357,7 @@ def _why_it_cannot_be_proposed(files: Sequence[ProposedFile],
         # it is sent back every time, as one that is not source is.
         logger.warning("patch holds a placeholder", extra={"paths": placeholders})
 
-        return _that_is_a_placeholder(placeholders)
+        return _Unfit(_PLACEHOLDER, _that_is_a_placeholder(placeholders))
 
     if not (brings_a_test(files, suite_naming)
             or changes_only_configuration(proposed.path for proposed in files)):
@@ -1333,7 +1367,7 @@ def _why_it_cannot_be_proposed(files: Sequence[ProposedFile],
         # opened on a fix its postmortem would send a reader to test.
         logger.warning("patch brings no test")
 
-        return _no_test_was_brought(suite_naming)
+        return _Unfit(_NO_TEST, _no_test_was_brought(suite_naming))
 
     return None
 

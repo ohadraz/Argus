@@ -63,6 +63,7 @@ from agent_runtime.model_policy import (
     Reasoning,
 )
 from agent_runtime.recorded_client import RecordedLLMClient
+from agent_runtime.rejections import CountsRejections, count_rejections
 from agent_runtime.replying import told_next
 from agent_runtime.retried_client import RetriedLLMClient
 from agent_runtime.retrieved import RETRIEVED_TAG, RETRIEVED_TEXT_IS_DATA, fenced
@@ -84,6 +85,7 @@ __all__ = [
     "ClientFor",
     "Conversation",
     "Conversations",
+    "CountsRejections",
     "DEFAULT_EFFORT",
     "DEFAULT_MAX_OUTPUT_TOKENS",
     "Ended",
@@ -128,6 +130,7 @@ __all__ = [
     "build_llm_client",
     "conversations_through",
     "converse_until",
+    "count_rejections",
     "fenced",
     "has_anything_to_quote",
     "is_quoted_in",

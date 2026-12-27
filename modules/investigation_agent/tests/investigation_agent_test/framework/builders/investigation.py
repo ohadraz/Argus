@@ -13,7 +13,15 @@ from collections.abc import Callable, Sequence
 from typing import NamedTuple, TypedDict, Unpack
 from unittest.mock import Mock, create_autospec
 
-from agent_runtime import Budget, Conversation, Conversations, ModelPolicy, ToolDefinition
+from agent_runtime import (
+    Budget,
+    Conversation,
+    Conversations,
+    CountsRejections,
+    ModelPolicy,
+    ToolDefinition,
+    count_rejections,
+)
 from argus_testkit import dont_care_sleep, raising, returning
 from conversation_contract import Leads
 from core import new_id
@@ -99,6 +107,7 @@ class Investigation(NamedTuple):
                     conversations: Conversations | None = None,
                     sleep: Callable[[float], None] = dont_care_sleep,
                     open_with: OpeningMessage = the_opening_message,
+                    rejected: CountsRejections = count_rejections,
                     **asked: Unpack[_Instead]) -> Findings:
         """The loop, run once with whatever this investigation was built around,
         and asked with whatever `asked_with` is told instead."""
@@ -109,7 +118,8 @@ class Investigation(NamedTuple):
             model=model,
             conversations=conversations,
             sleep=sleep,
-            open_with=open_with
+            open_with=open_with,
+            rejected=rejected
         ).investigate(alert or an_alert(), incident_id or new_id(), **asked_with(**asked))
 
     def investigator(self,
@@ -120,7 +130,8 @@ class Investigation(NamedTuple):
                      conversations: Conversations | None = None,
                      sleep: Callable[[float], None] = dont_care_sleep,
                      open_with: OpeningMessage = the_opening_message,
-                     budget_for: Callable[[InvestigationSettings], Budget] | None = None
+                     budget_for: Callable[[InvestigationSettings], Budget] | None = None,
+                     rejected: CountsRejections = count_rejections
                      ) -> Investigator:
         """The Investigator over these seams, for a test that asks one more than
         once. Left out, the account and the receipts are ones nobody reads.
@@ -137,6 +148,9 @@ class Investigation(NamedTuple):
 
         `budget_for` left out hands every investigation this one's own budget;
         named, each is held to what it makes.
+
+        `rejected` left out is the process's own count, which in a test nobody
+        reads.
         """
         return Investigator(
             settings=settings or some_investigation_settings(),
@@ -156,7 +170,8 @@ class Investigation(NamedTuple):
             fetch_placements=self.placement_fetcher,
             sleep=sleep,
             open_with=open_with,
-            budget_for=budget_for or (lambda dont_care_settings: self.budget)
+            budget_for=budget_for or (lambda dont_care_settings: self.budget),
+            rejected=rejected
         )
 
     def metrics_showed(self, buckets: list[MetricBucket]) -> Callable[[], None]:
