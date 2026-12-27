@@ -1,0 +1,29 @@
+[project]
+name = "argus-signed_delivery"
+version = "0.1.0"
+requires-python = ">=3.14"
+
+# What every sender whose deliveries are signed is asked of alike: a header, however
+# it was cased, and whether the signature stated is the one expected. The standard
+# library and nothing else. A package of its own rather than a door of the kernel's,
+# since the adapters that hear such a sender are all that take it.
+dependencies = []
+
+
+[dependency-groups]
+dev = [
+    "argus-argus_testkit",
+]
+
+
+[tool.uv.sources]
+argus-argus_testkit = { workspace = true }
+
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/signed_delivery"]

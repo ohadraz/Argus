@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 from core import AdapterSettings, utc_now
 from core.models import ALERT_FIRING, NOTIFICATION_KEY, AlarmClaim, Alert, Reference
 from pydantic import ValidationError
+from signed_delivery import is_the_signature, the_header
 
 from alert_source.failures import AlertUnreadable, AlertUnverified
 from alert_source.port import OnlyResolved
@@ -199,10 +200,10 @@ class SignedGrafanaAlerts:
         A header holding nonsense is a refusal as well, since whoever found the
         address chooses what is in it. A verified notification is read as
         `GrafanaAlerts` reads one."""
-        timestamp = (_the_header(headers, self._timestamp_header)
+        timestamp = (the_header(headers, self._timestamp_header)
                      if self._timestamp_header else None)
 
-        self._verify(body, _the_header(headers, SIGNATURE_HEADER), timestamp)
+        self._verify(body, the_header(headers, SIGNATURE_HEADER), timestamp)
 
         return self._alerts.parse_delivery(body, headers)
 
@@ -211,15 +212,13 @@ class SignedGrafanaAlerts:
         with the secret, not too far from now - or the refusal.
 
         The signature first, so a timestamp is read as a moment only once
-        Grafana is known to have written it. Compared in constant time, and as
-        bytes: compared as text, a signature holding anything but ASCII fails
-        rather than being refused.
+        Grafana is known to have written it.
         """
         signed = (f"{timestamp or ''}{TIMESTAMP_SEPARATOR}".encode() + body
                   if self._timestamp_header else body)
         expected = hmac.new(self._webhook_secret.encode(), signed, hashlib.sha256).hexdigest()
 
-        if signature is None or not hmac.compare_digest(expected.encode(), signature.encode()):
+        if not is_the_signature(signature, expected=expected):
             logger.warning("alert signature rejected", extra={"signed": signature is not None})
             raise AlertUnverified(
                 "the delivery is not signed with this deployment's webhook secret"
@@ -311,17 +310,6 @@ def reports_only_resolutions(raw_payload: dict[str, Any]) -> bool:
         logger.warning("notification carried no alerts")
 
     return all(alert.get(STATUS) == RESOLVED for alert in alerts)
-
-
-def _the_header(headers: Mapping[str, str], name: str) -> str | None:
-    """One header, however the server that received it cased the name.
-
-    HTTP header names are case-insensitive, and a web framework's mapping may
-    hand them over lower-cased.
-    """
-    wanted = name.lower()
-
-    return next((value for key, value in headers.items() if key.lower() == wanted), None)
 
 
 def _the_rule_linked_from(generator_url: str | None) -> str | None:

@@ -9,8 +9,17 @@ dependencies = [
 ]
 
 
+# What the adapter is written in, and no caller of the port installs: a process
+# that builds the adapter names this extra, as this package's own suite does.
+[project.optional-dependencies]
+grafana = [
+    "argus-signed_delivery",
+]
+
+
 [dependency-groups]
 dev = [
+    "argus-alert_source[grafana]",
     "argus-alert_source_double",
     "argus-argus_testkit",
 ]
@@ -18,6 +27,7 @@ dev = [
 
 [tool.uv.sources]
 argus-core = { workspace = true }
+argus-signed_delivery = { workspace = true }
 argus-alert_source_double = { workspace = true }
 argus-argus_testkit = { workspace = true }
 

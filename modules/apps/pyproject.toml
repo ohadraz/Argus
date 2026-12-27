@@ -64,15 +64,15 @@ worker = [
 web = [
     "argus-background_loop",
     "argus-web_app",
-    "argus-alert_source",
+    "argus-alert_source[grafana]",
     "uvicorn[standard]>=0.30",
 ]
 webhooks = [
     "argus-background_loop",
     "argus-web_app",
     "argus-target_repository",
-    "argus-alert_source",
-    "argus-push_source",
+    "argus-alert_source[grafana]",
+    "argus-push_source[github]",
     "argus-oncall_source[pagerduty]",
     "argus-chat_platform[slack]",
     "uvicorn[standard]>=0.30",

@@ -251,6 +251,7 @@ root_packages = [
     "repository_index",
     "revenue_source",
     "service_register",
+    "signed_delivery",
     "target_repository",
     "telemetry",
     "vector_store_qdrant",
@@ -282,6 +283,12 @@ forbidden_modules = ["*"]
 name = "http_applying depends on nothing in this workspace"
 type = "forbidden"
 source_modules = ["http_applying"]
+forbidden_modules = ["*"]
+
+[[tool.importlinter.contracts]]
+name = "signed_delivery depends on nothing in this workspace"
+type = "forbidden"
+source_modules = ["signed_delivery"]
 forbidden_modules = ["*"]
 
 [[tool.importlinter.contracts]]
@@ -491,17 +498,19 @@ ignore_imports = [
 unmatched_ignore_imports_alerting = "warn"
 
 [[tool.importlinter.contracts]]
-name = "chat_platform is the chat platform's port and adapter and knows only the kernel"
+name = "chat_platform is the chat platform's port and adapter and knows only the kernel and signed_delivery"
 type = "forbidden"
 source_modules = ["chat_platform"]
 forbidden_modules = ["*"]
 # `web_app` serves the endpoints the platform delivers to, so whatever this
 # imports both its processes install. A port that reached into the incident
 # record or an agent would be a port that decided something, where its job is
-# to say what the platform said.
+# to say what the platform said. Whether a delivery was signed is asked as every
+# sender's is.
 ignore_imports = [
     "chat_platform.** -> core",
     "chat_platform.** -> core.**",
+    "chat_platform.slack_deliveries -> signed_delivery",
 ]
 unmatched_ignore_imports_alerting = "warn"
 
@@ -728,7 +737,7 @@ source_modules = ["web_app.webhooks"]
 forbidden_modules = ["web_app.pages", "web_app.views", "web_app.reads"]
 
 [[tool.importlinter.contracts]]
-name = "the senders' ports and adapters know only the kernel"
+name = "the senders' ports and adapters know only the kernel and signed_delivery"
 type = "forbidden"
 source_modules = ["alert_source", "push_source"]
 forbidden_modules = ["*"]
@@ -738,11 +747,14 @@ forbidden_modules = ["*"]
 # said. The alert's model, which is what an alert source answers in; a push
 # source answers in values of its own. Each one's adapter declares its settings
 # on the kernel's base for an adapter's, and Grafana's reads the moment a
-# signature's age is counted to.
+# signature's age is counted to; and whether a delivery was signed is asked by both
+# as every sender's is.
 ignore_imports = [
     "alert_source.** -> core.models",
     "alert_source.grafana -> core",
     "push_source.github -> core",
+    "alert_source.grafana -> signed_delivery",
+    "push_source.github -> signed_delivery",
 ]
 unmatched_ignore_imports_alerting = "warn"
 

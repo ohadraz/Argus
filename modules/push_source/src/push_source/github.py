@@ -19,6 +19,7 @@ from typing import Any, Final
 from urllib.parse import parse_qs
 
 from core import AdapterSettings, said_with_its_type
+from signed_delivery import is_the_signature, the_header
 
 from push_source.failures import PushUnreadable, PushUnverified
 from push_source.port import Pushed
@@ -84,14 +85,14 @@ class GitHubPushes:
         still no push - no text, no JSON, no object, a form with no payload,
         a repository that is no object - is `PushUnreadable`, saying what was
         wrong as the error that found it."""
-        _verified(body, _the_header(headers, SIGNATURE_HEADER), self._webhook_secret)
+        _verified(body, the_header(headers, SIGNATURE_HEADER), self._webhook_secret)
 
         # `ValueError` for bytes that are no text or no JSON, `LookupError` for
         # a form with no payload, `AttributeError` for JSON that is no object
         # where one is read.
         try:
             return _the_push_in(json.loads(
-                _the_payload_in(body, _the_header(headers, CONTENT_TYPE_HEADER))
+                _the_payload_in(body, the_header(headers, CONTENT_TYPE_HEADER))
             ))
         except (ValueError, LookupError, AttributeError) as unreadable:
             raise PushUnreadable(said_with_its_type(unreadable)) from unreadable
@@ -127,13 +128,6 @@ def _verified(body: bytes, signature: str | None, secret: str) -> None:
     and a digest under an empty key is one anybody can compute - so without
     this, the deployment that configured nothing would accept every delivery
     signed with nothing.
-
-    `compare_digest` rather than `==`: a comparison that returns early on the
-    first wrong byte tells an attacker how much of a guess was right, and a
-    signature can be guessed a byte at a time by anybody who can time the
-    answer. As bytes, because compared as text a signature holding anything but
-    ASCII fails rather than being refused, and whoever found the address chooses
-    what is in it.
     """
     if not secret:
         logger.warning("push refused: no webhook secret is configured")
@@ -143,22 +137,11 @@ def _verified(body: bytes, signature: str | None, secret: str) -> None:
 
     expected = SIGNATURE_PREFIX + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
 
-    if signature is None or not hmac.compare_digest(expected.encode(), signature.encode()):
+    if not is_the_signature(signature, expected=expected):
         logger.warning("push signature rejected", extra={"signed": signature is not None})
         raise PushUnverified(
             "the delivery is not signed with this deployment's webhook secret"
         )
-
-
-def _the_header(headers: Mapping[str, str], name: str) -> str | None:
-    """One header, however the server that received it cased the name.
-
-    HTTP header names are case-insensitive, and a web framework's mapping may
-    hand them over lower-cased.
-    """
-    wanted = name.lower()
-
-    return next((value for key, value in headers.items() if key.lower() == wanted), None)
 
 
 def _the_repository_of(push: dict[str, Any]) -> str:

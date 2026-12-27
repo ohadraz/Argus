@@ -13,6 +13,7 @@ dependencies = [
 # that builds the adapter names this extra, as this package's own suite does.
 [project.optional-dependencies]
 slack = [
+    "argus-signed_delivery",
     "slack-sdk>=3.27",
 ]
 
@@ -32,6 +33,7 @@ dev = [
 
 [tool.uv.sources]
 argus-core = { workspace = true }
+argus-signed_delivery = { workspace = true }
 argus-argus_testkit = { workspace = true }
 argus-serving_testkit = { workspace = true }
 argus-chat_platform_double = { workspace = true }

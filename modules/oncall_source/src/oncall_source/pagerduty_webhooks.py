@@ -20,6 +20,7 @@ from collections.abc import Mapping
 from typing import Any, Final
 
 from core import said_with_its_type, text_under
+from signed_delivery import is_the_signature, the_header
 
 from oncall_source.port import (
     Delivery,
@@ -148,10 +149,7 @@ def _verify(body: bytes, headers: Mapping[str, str], secret: str) -> None:
     """Refuses a body no signature of `secret` covers.
 
     An empty secret refuses everything: it is a deployment that never set one,
-    and anybody can sign under it. Each signature is compared in constant time,
-    so how long a refusal takes says nothing about how close a guess was - and as
-    bytes, because compared as text one holding anything but ASCII fails rather
-    than being refused.
+    and anybody can sign under it.
     """
     if not secret:
         raise OnCallDeliveryUnverified(
@@ -159,20 +157,9 @@ def _verify(body: bytes, headers: Mapping[str, str], secret: str) -> None:
         )
 
     expected = SIGNATURE_VERSION + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
-    stated = _the_header(headers, SIGNATURE_HEADER)
+    stated = the_header(headers, SIGNATURE_HEADER)
     signatures = stated.split(_SIGNATURES_ARE_SEPARATED_BY) if stated else []
 
-    if not any(hmac.compare_digest(expected.encode(), signature.strip().encode())
+    if not any(is_the_signature(signature.strip(), expected=expected)
                for signature in signatures):
         raise OnCallDeliveryUnverified("the delivery's signature does not match its body")
-
-
-def _the_header(headers: Mapping[str, str], name: str) -> str | None:
-    """One header, however the server that received it cased the name.
-
-    HTTP header names are case-insensitive, and a web framework's mapping may
-    hand them over lower-cased.
-    """
-    wanted = name.lower()
-
-    return next((value for key, value in headers.items() if key.lower() == wanted), None)

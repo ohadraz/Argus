@@ -26,6 +26,7 @@ from urllib.parse import parse_qs
 
 from core import said_with_its_type, text_under
 from core.models import a_chat_message, a_chat_thread
+from signed_delivery import is_the_signature, the_header
 
 from chat_platform.port import (
     ChatDeliveryUnreadable,
@@ -120,7 +121,7 @@ def parse_delivery(body: bytes,
 
 def _what_it_says(body: bytes, headers: Mapping[str, str]) -> Delivery:
     """A verified delivery, read as whichever of Slack's two kinds it is."""
-    if _the_header(headers, CONTENT_TYPE_HEADER) == FORM_CONTENT_TYPE:
+    if _without_parameters(headers, CONTENT_TYPE_HEADER) == FORM_CONTENT_TYPE:
         return _a_press(json.loads(parse_qs(body.decode())[PAYLOAD][0]))
 
     envelope = json.loads(body)
@@ -207,20 +208,18 @@ def _verify(body: bytes, headers: Mapping[str, str], secret: str, now: datetime)
     ago or too far ahead.
 
     An empty secret refuses everything: it is a deployment that never set one,
-    and anybody can sign under it. The signature is compared in constant time,
-    so how long a refusal takes says nothing about how close a guess was.
+    and anybody can sign under it.
 
-    Whoever found the address chooses what both headers hold, so nonsense in
-    either is a refusal too: a timestamp naming no moment, and a signature
-    holding anything but ASCII, which only compares as bytes.
+    Whoever found the address chooses what both headers hold, so a timestamp
+    naming no moment is a refusal too.
     """
     if not secret:
         raise ChatDeliveryUnverified(
             "no signing secret is configured, so no delivery can be trusted"
         )
 
-    timestamp = _the_header(headers, TIMESTAMP_HEADER)
-    stated = _the_header(headers, SIGNATURE_HEADER)
+    timestamp = _without_parameters(headers, TIMESTAMP_HEADER)
+    stated = _without_parameters(headers, SIGNATURE_HEADER)
 
     if not timestamp or not stated:
         raise ChatDeliveryUnverified("the delivery carries no signature")
@@ -239,18 +238,13 @@ def _verify(body: bytes, headers: Mapping[str, str], secret: str, now: datetime)
     expected = f"{SIGNATURE_VERSION}=" + hmac.new(secret.encode(), signed,
                                                   hashlib.sha256).hexdigest()
 
-    if not hmac.compare_digest(expected.encode(), stated.encode()):
+    if not is_the_signature(stated, expected=expected):
         raise ChatDeliveryUnverified("the delivery's signature does not match its body")
 
 
-def _the_header(headers: Mapping[str, str], name: str) -> str | None:
-    """One header, however the server that received it cased the name.
-
-    HTTP header names are case-insensitive, and a web framework's mapping may
-    hand them over lower-cased. A content type is compared without its
-    parameters, which a client may add.
-    """
-    wanted = name.lower()
-    value = next((value for key, value in headers.items() if key.lower() == wanted), None)
+def _without_parameters(headers: Mapping[str, str], name: str) -> str | None:
+    """One header without the parameters a client may add to it, as it may to a
+    content type, or `None` where the delivery carries none of that name."""
+    value = the_header(headers, name)
 
     return value.split(";")[0].strip() if value is not None else None
