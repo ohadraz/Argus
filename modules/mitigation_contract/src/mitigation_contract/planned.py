@@ -85,7 +85,8 @@ class ChangeFound(BaseModel):
     """Whether a change Argus made is still as Argus left it.
 
     `still_argus_s` is `True` where it is, and `found` is then `None`; `False`
-    where somebody's change since overtook it, `found` saying what was found;
+    where it no longer is - somebody's change since overtook it, or Argus has put
+    it back itself - `found` saying what was found;
     `None` where nobody can say - a read that never came back, a call naming no
     claim to compare a mark with - `found` saying why. `None` is never `False`:
     a question nobody could answer is no evidence anybody acted.

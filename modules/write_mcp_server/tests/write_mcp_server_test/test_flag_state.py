@@ -833,9 +833,14 @@ ARGUS_S_FLIP = THE_CLAIM_S_PLAN.descriptor.model_copy(
         [_a_change(SOME_FLAG, by=BY_ARGUS, at=SOME_ARGUS_CHANGE_AT),
          _a_change(SOME_FLAG, by=BY_ARGUS, at=SOME_LATER_ARGUS_CHANGE_AT)],
         [_a_change(SOME_FLAG, by=BY_ARGUS, at=SOME_ARGUS_CHANGE_AT),
-         _a_change(SOME_OTHER_FLAG, by=BY_SOMEBODY_ELSE, at=SOME_OTHER_CHANGE_AT)]
+         _a_change(SOME_OTHER_FLAG, by=BY_SOMEBODY_ELSE, at=SOME_OTHER_CHANGE_AT)],
+        # Put back and made again: where the last of them left it is what counts.
+        [_a_change(SOME_FLAG, by=BY_ARGUS, at=SOME_ARGUS_CHANGE_AT),
+         _a_change(SOME_FLAG, by=BY_ARGUS, at=SOME_LATER_ARGUS_CHANGE_AT, to=SOME_STATE_FOUND),
+         _a_change(SOME_FLAG, by=BY_ARGUS, at=SOME_LATER_ARGUS_CHANGE_AT)]
     ],
-    ids=["argus-s-own-flip", "argus-s-alone", "another-flag-changed-too"]
+    ids=["argus-s-own-flip", "argus-s-alone", "another-flag-changed-too",
+         "put-back-and-made-again"]
 )
 def test_a_flag_only_argus_changed_since_the_plan_is_still_argus_s(
         history: list[FlagChange]) -> None:
@@ -896,6 +901,23 @@ def test_a_flag_somebody_else_changed_since_the_plan_is_a_change_since(
     # longer Argus's change to answer for. What was found names the flag.
     Scenario() \
         .given(flags := _a_provider_whose_history_since_the_plan_is(history)) \
+        .when(lambda: still_argus_s(THE_CLAIM_S_PLAN, ARGUS_S_FLIP, flags)) \
+        .then(all_of(
+            it_was_changed_since(f"[{SOME_FLAG}]"),
+            _nothing_was_written(flags)
+        ))
+
+
+@pytest.mark.unit
+def test_a_flag_argus_has_put_back_since_is_not_still_changed() -> None:
+    # Every change is Argus's own, and the last of them undid the flip. Said to
+    # be still in place, the walk would watch a service whose fix is gone, and
+    # call the right cause refuted.
+    Scenario() \
+        .given(flags := _a_provider_whose_history_since_the_plan_is([
+            _a_change(SOME_FLAG, by=BY_ARGUS, at=SOME_ARGUS_CHANGE_AT),
+            _a_change(SOME_FLAG, by=BY_ARGUS, at=SOME_LATER_ARGUS_CHANGE_AT, to=SOME_STATE_FOUND)
+        ])) \
         .when(lambda: still_argus_s(THE_CLAIM_S_PLAN, ARGUS_S_FLIP, flags)) \
         .then(all_of(
             it_was_changed_since(f"[{SOME_FLAG}]"),

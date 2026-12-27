@@ -196,8 +196,10 @@ def still_argus_s(planned: Planned[FlagUndo],
     Argus's own change can fall before it.
 
     Only the flag's changes after the plan's read count (`_after_the_read`).
-    Only Argus's there, and it is still Argus's. Anybody else's is a decision
-    made since, saying so. No change to the flag at all contradicts the row,
+    Only Argus's there, and it is still Argus's - unless the last of them left
+    the flag as the plan found it, which is Argus's own put-back: the flip no
+    longer stands, saying so. Anybody else's is a decision made since, saying
+    so. No change to the flag at all contradicts the row,
     which says Argus's flip landed - and so is a question nobody can answer, as
     are a change nobody can attribute and a history that could not be read.
     Writes nothing.
@@ -234,6 +236,12 @@ def still_argus_s(planned: Planned[FlagUndo],
             still_argus_s=None,
             found=f"the provider records no change to flag [{flag}] since it was planned, "
                   f"which contradicts the record that Argus's was made"
+        )
+
+    if changes[-1].enabled == planned.descriptor.was_enabled:
+        return ChangeFound(
+            still_argus_s=False,
+            found=f"flag [{flag}] is back where Argus found it, put back by Argus itself"
         )
 
     return ChangeFound(still_argus_s=True)
