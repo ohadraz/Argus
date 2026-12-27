@@ -589,6 +589,25 @@ def test_a_count_under_this_claims_mark_but_not_what_it_asked_for_is_changed_sin
 
 
 @pytest.mark.unit
+def test_a_count_moved_where_sync_was_already_off_is_still_this_claims_to_put_back() -> None:
+    # The sync was off before the plan, so no suspension of this claim's stands
+    # to say the change is its own: the count's mark alone does, and the refusal
+    # carries the plan on the strength of it.
+    platform = a_platform(replicas=A_COUNT_SOMEBODY_SET, reconciling_itself=False,
+                          marked={MarkedObject.DEPLOYMENT: THIS_CLAIM})
+
+    Scenario() \
+        .given(a_plan := _a_plan(was_reconciling_itself=False)) \
+        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK))) \
+        .then(all_of(
+            it_was_refused_as_changed_since(),
+            its_change_is_said_performed(expected=True),
+            it_left_behind(a_plan.descriptor),
+            _nothing_was_changed(platform)
+        ))
+
+
+@pytest.mark.unit
 def test_a_count_somebody_set_since_the_plan_is_refused_before_anything_is_written() -> None:
     # Before the sync switch too: a suspension written ahead of a refused count
     # would be a change the refusal does not account for.
@@ -1949,6 +1968,8 @@ def test_the_count_asked_for_without_this_claims_mark_is_a_change_since(
     [
         pytest.param(True, MARKED_BY_THIS_CLAIM,
                      id="somebody-resumed-what-this-claim-suspended"),
+        pytest.param(True, {MarkedObject.DEPLOYMENT: THIS_CLAIM},
+                     id="somebody-resumed-it-and-the-mark-is-gone"),
         pytest.param(False, {MarkedObject.DEPLOYMENT: THIS_CLAIM},
                      id="somebody-turned-on-a-sync-found-off")
     ]

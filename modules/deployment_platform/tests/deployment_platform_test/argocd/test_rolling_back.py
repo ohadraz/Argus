@@ -1328,6 +1328,34 @@ def test_a_sync_another_account_asked_for_still_being_run_is_a_change_since() ->
 
 
 @pytest.mark.unit
+def test_a_sync_a_person_asked_for_to_the_revision_the_plan_returns_to_is_a_change_since() -> None:
+    # What the rollback would ask, and not by Argus: the account alone says whose
+    # it is. Taken for this rollback, it would be answered for as Argus's change
+    # and withdrawn as one, over the person who made it.
+    platform = a_platform(syncing_itself=True,
+                          operations=SyncOperations(
+                              requested=RequestedSync(
+                                  revision=THE_REVISION_BEFORE_IT, initiated_by=SOME_PERSON,
+                                  made_by_argus=False, applied=_applying(THE_REVISION_BEFORE_IT)
+                              ),
+                              last_run=None
+                          ))
+
+    Scenario() \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
+        .when(attempting(
+            lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
+        )) \
+        .then(all_of(
+            it_was_refused_as_changed_since(),
+            its_change_is_said_performed(expected=False),
+            what_it_left_is_known(expected=True),
+            it_left_behind(None),
+            _no_write_was_asked(platform)
+        ))
+
+
+@pytest.mark.unit
 def test_a_rollback_is_not_asked_while_the_platform_runs_a_sync_of_its_own() -> None:
     # The platform's own sync names nobody, so it is no change of anybody's -
     # but a rollback asked while it runs is refused as another operation in
@@ -1428,6 +1456,33 @@ def test_a_sync_another_account_started_since_the_plan_is_a_change_since(
                               last_run=SyncRun(revision=A_REVISION_SOMEBODY_ELSE_DEPLOYED,
                                                initiated_by=SOME_PERSON,
                                                started_at=AFTER_THE_PLAN, phase=phase)
+                          ))
+
+    Scenario() \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
+        .when(attempting(
+            lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
+        )) \
+        .then(all_of(
+            it_was_refused_as_changed_since(),
+            its_change_is_said_performed(expected=False),
+            it_left_behind(None),
+            _no_write_was_asked(platform)
+        ))
+
+
+@pytest.mark.unit
+def test_a_sync_a_person_finished_to_the_revision_the_plan_returns_to_is_a_change_since() -> None:
+    # The same, once it has finished: what it applied is what the rollback would
+    # have, and only the account says it was not this rollback.
+    platform = a_platform(syncing_itself=True,
+                          operations=SyncOperations(
+                              requested=None,
+                              last_run=SyncRun(revision=THE_REVISION_BEFORE_IT,
+                                               initiated_by=SOME_PERSON, made_by_argus=False,
+                                               started_at=AFTER_THE_PLAN,
+                                               phase=SyncPhase.SUCCEEDED,
+                                               applied=_applying(THE_REVISION_BEFORE_IT))
                           ))
 
     Scenario() \

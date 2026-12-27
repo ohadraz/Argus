@@ -105,6 +105,7 @@ from mitigation_contract import (
     ScaleOut,
     UndoDescriptor,
     a_change_made_since,
+    a_refusal_saying_what_it_left,
     an_exhausted_action,
     with_what_it_left,
 )
@@ -3821,10 +3822,17 @@ def test_a_flag_somebody_changed_while_its_plan_was_being_read_is_left_as_found(
 
 
 @pytest.mark.unit
-def test_a_flag_whose_plan_failed_is_not_put_back_and_says_why() -> None:
+@pytest.mark.parametrize("a_planner", [
+    pytest.param(lambda: _a_flag_plan_that_failed(), id="never-answered"),
+    pytest.param(lambda: _a_flag_plan_the_tier_refused(), id="refused-by-the-tier")
+])
+def test_a_flag_whose_plan_failed_is_not_put_back_and_says_why(
+    a_planner: Callable[[], MagicMock]
+) -> None:
     # The tier writes a flag only from a plan, so with none there is nothing to
     # write - and nobody else having changed the flag, the change left standing
-    # is Argus's, in the words of what stopped the plan.
+    # is Argus's, in the words of what stopped the plan. The tier's own refusal
+    # is no plan either: only one refused as spent says the flag is back.
     set_state = _a_flag_setter()
 
     Scenario() \
@@ -3833,7 +3841,7 @@ def test_a_flag_whose_plan_failed_is_not_put_back_and_says_why() -> None:
         ) \
         .when(
             lambda: RevertFeatureFlagKind().undo(descriptor, the_way_back(
-                plan=_a_flag_plan_that_failed(), make=set_state))
+                plan=a_planner(), make=set_state))
         ) \
         .then(all_of(
             _it_reports(Undone.NOT_ESTABLISHED),
@@ -3925,6 +3933,14 @@ def _a_flag_plan_refused_as_already_as_asked() -> MagicMock:
 def _a_flag_plan_that_failed() -> MagicMock:
     """The write tier answering neither with a plan nor with a refusal."""
     return a_call_raising(FLAG_CHANGES, ConnectionError(WHY_THE_PLAN_FAILED))
+
+
+def _a_flag_plan_the_tier_refused() -> MagicMock:
+    """The write tier refusing to plan for a reason other than the flag already
+    being as asked, with nothing of Argus's left by the asking."""
+    return a_call_raising(FLAG_CHANGES, ChangeRefused(
+        a_refusal_saying_what_it_left(WHY_THE_PLAN_FAILED, left_behind=None)
+    ))
 
 
 class _AFlagChangedWhileItIsPlanned:
