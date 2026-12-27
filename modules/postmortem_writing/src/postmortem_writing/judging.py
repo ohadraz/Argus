@@ -37,7 +37,8 @@ JUDGE_BRIEF: Final = the_judge_brief(WENT_WRONG_FIELD, WENT_WRONG_DESCRIPTION)
 
 def judge_policy(model: str, effort: Reasoning) -> ModelPolicy:
     """The judge's model at the deployment's choice of model and effort, under
-    its standing brief, for one tool call per turn: the record and the answer
-    are in its one message."""
+    its standing brief, for one tool call per turn, in a conversation of one
+    request: the record and the answer are in its one message, and no later
+    request reads them back."""
     return ModelPolicy(model=model, effort=effort, brief=JUDGE_BRIEF,
-                       one_tool_call_per_turn=True)
+                       one_tool_call_per_turn=True, asked_once=True)

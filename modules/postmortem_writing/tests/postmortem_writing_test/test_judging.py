@@ -43,10 +43,11 @@ def test_the_judge_holds_what_went_wrong_to_the_field_s_own_description() -> Non
 
 
 @pytest.mark.unit
-def test_the_judge_is_asked_under_its_own_brief_one_call_a_turn() -> None:
+def test_the_judge_is_asked_once_under_its_own_brief_one_call_a_turn() -> None:
     # What a claim must have to be supported, and what is not judged at all,
     # is the same for every answer, so it is the judge's standing brief; its
-    # one answer is a call.
+    # one answer is a call. Asked once, so the record in its message is not
+    # written to a cache that nothing reads back.
     some_model = "some-model"
     some_effort = Reasoning.MEDIUM
 
@@ -56,7 +57,7 @@ def test_the_judge_is_asked_under_its_own_brief_one_call_a_turn() -> None:
         ) \
         .then(
             the_answer_was(ModelPolicy(model=some_model, effort=some_effort, brief=JUDGE_BRIEF,
-                                       one_tool_call_per_turn=True))
+                                       one_tool_call_per_turn=True, asked_once=True))
         )
 
 
