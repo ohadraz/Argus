@@ -752,6 +752,39 @@ def test_find_onset_does_not_reach_back_to_a_lone_minute_before_a_flap() -> None
 
 
 @pytest.mark.unit
+def test_find_onset_does_not_reach_across_a_lone_minute_to_a_run_before_a_flap() -> None:
+    # A run that lasted stands before the stray this time, so the search has
+    # somewhere to go on to: joined to the flap, the stray would carry the
+    # incident back to that run.
+    some_steady_rate = 0.01
+    some_degradation_rate = some_steady_rate * 30
+    a_run_that_lasted = [some_degradation_rate] * DEFAULT_THRESHOLDS.persistence_minutes
+    a_lone_minute = [some_degradation_rate]
+    before_the_flapping = (
+        [some_steady_rate] * CALM_MINUTES
+        + a_run_that_lasted + [some_steady_rate]
+        + a_lone_minute + [some_steady_rate]
+    )
+    a_flapping_stretch = [
+        some_degradation_rate, some_degradation_rate, some_steady_rate
+    ] * 3
+    a_window = a_window_of(before_the_flapping + a_flapping_stretch)
+
+    where_the_incident_began = a_window[len(before_the_flapping)]
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: find_onset(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _the_onset_is(where_the_incident_began.bucket_id)
+        )
+
+
+@pytest.mark.unit
 def test_an_incident_that_fills_its_window_began_where_the_rule_passed_its_line() -> None:
     # Too little calm for a baseline: both calm stretches are the incident's own
     # minutes, nothing departs from them, and the alarm was called false over a

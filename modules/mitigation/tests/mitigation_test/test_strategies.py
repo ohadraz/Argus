@@ -370,12 +370,16 @@ def test_a_candidate_naming_a_change_nothing_recorded_is_left_to_a_person(
     (None, Circumstances(service=DONT_CARE_SERVICE, flag_changes=NO_FLAGS_CHANGED)),
     (a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE, subject="kuki-flag"),
      Circumstances(service=DONT_CARE_SERVICE, flag_changes=[an_enabling_of("kuki-flag")])),
+    (a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE, subject="kuki-flag"),
+     Circumstances(service=DONT_CARE_SERVICE,
+                   flag_changes=[an_enabling_of("another-flag"), an_enabling_of("kuki-flag")])),
     (a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE,
                           subject=(a_recorded_deployment := a_deployment()).reference),
      Circumstances(service=DONT_CARE_SERVICE, flag_changes=NO_FLAGS_CHANGED,
                    deployments=[a_recorded_deployment]))
 ], ids=["names-nothing", "the-record-was-not-read", "a-mitigation-that-undoes-no-change",
-        "no-candidate", "a-flag-the-record-holds", "a-revision-the-record-holds"])
+        "no-candidate", "a-flag-the-record-holds", "a-flag-the-record-holds-among-others",
+        "a-revision-the-record-holds"])
 def test_a_candidate_whose_evidence_said_nothing_to_act_on_is_said_so(
         candidate: Hypothesis | None, circumstances: Circumstances | None) -> None:
     # Not a change missing from the record. A candidate naming nothing, a

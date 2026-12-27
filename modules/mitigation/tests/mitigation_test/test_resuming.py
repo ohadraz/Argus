@@ -276,7 +276,8 @@ def test_a_resumed_attempt_acting_again_dates_the_action_from_the_earlier_claim(
 ) -> None:
     # The claim is the earlier attempt's, and was written before this write as
     # it was before the one that was lost - so it is what the action is dated
-    # from, and neither its plan's read nor this attempt's own clock is.
+    # from, and neither its plan's read nor this attempt's own clock is. The
+    # clock says when the change was made, which is what the walk is told.
     the_plan_the_claim_carries = Planned(
         descriptor=FlagUndo(flag=DONT_CARE_FLAG, was_enabled=True),
         since=SOME_MOMENT_THE_PLAN_WAS_READ
@@ -299,9 +300,10 @@ def test_a_resumed_attempt_acting_again_dates_the_action_from_the_earlier_claim(
             planned=DONT_CARE_PLAN,
             refused=None
         )) \
-        .then(
-            the_action_was_dated_from(SOME_MOMENT_THE_CLAIM_WAS_WRITTEN, take)
-        )
+        .then(all_of(
+            the_action_was_dated_from(SOME_MOMENT_THE_CLAIM_WAS_WRITTEN, take),
+            _the_walk_carries(SOME_NOW)
+        ))
 
 
 @pytest.mark.unit

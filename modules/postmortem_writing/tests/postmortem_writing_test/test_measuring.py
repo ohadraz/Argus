@@ -921,6 +921,26 @@ def test_a_service_never_back_to_normal_after_its_recorded_recovery_reports_no_e
 
 
 @pytest.mark.unit
+def test_a_confirmed_action_is_no_end_where_the_service_was_never_back_to_normal() -> None:
+    # Mitigation confirms an action by the service leaving the incident's own
+    # level. Never back inside its range, it had no recovery to credit to the
+    # action, and the action's moment is not one.
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                recorded_recovery_at=RECORDED_RECOVERY_AT,
+                actions=[an_action("dont care", verdict=Verdict.CONFIRMED,
+                                   taken_at=RECORDED_RECOVERY_AT)])
+        ) \
+        .when(
+            lambda: measure(evidence, some_sources())
+        ) \
+        .then(
+            _it_never_recovered()
+        )
+
+
+@pytest.mark.unit
 def test_a_persons_resolution_is_where_the_incident_ended_whatever_the_series_reads() -> None:
     # A person saying the incident is over is the fact (spec §16). The series
     # here never gets back to normal, and searching it from the report would be
