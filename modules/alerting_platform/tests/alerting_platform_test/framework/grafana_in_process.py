@@ -20,6 +20,8 @@ How a held rule is said:
   (NoData)` under a definition that calls no data normal, and then `firing` while
   any of them is, as Grafana says a rule of several. Where the evaluation measured
   nothing, the services' stay as they were and one naming none says so.
+- How long it may hold over what it last said of a service gone, as the evaluation
+  that drops the service: the one after the last of those that still list it.
 """
 
 from __future__ import annotations
@@ -129,7 +131,10 @@ def _as_grafana_holds(held: HeldRule) -> Rule:
         active_at=evaluation.evaluated_at if fires else None,
         unit=None if evaluation.series_unit is None else _UNIT_IDS[evaluation.series_unit],
         instances=_the_instances_of(held),
-        no_data_state="OK" if _calls_no_data_normal(held) else "NoData"
+        no_data_state="OK" if _calls_no_data_normal(held) else "NoData",
+        missing_series_evals_to_resolve=(
+            evaluation.held_over_for_seconds // evaluation.interval_seconds + 1
+        )
     )
 
 

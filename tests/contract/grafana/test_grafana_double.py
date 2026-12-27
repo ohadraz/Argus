@@ -68,9 +68,10 @@ STANDING: Final = "/api/prometheus/grafana/api/v1/rules"
 STANDING_SHAPE: Final = "#/components/schemas/RuleResponse"
 
 # Four rules between them answering every way the double says one: firing, over a
-# line and drawn in a unit; normal, with no series and no panel; one whose last
-# evaluation found nothing; and one watching several services, an instance for each
-# and one that names none.
+# line and drawn in a unit, and setting when a missing series is dropped; normal, with
+# no series and no panel, and leaving that to Grafana; one whose last evaluation found
+# nothing; and one watching several services, an instance for each and one that names
+# none.
 A_FIRING_RULE: Final = Rule(uid="a-firing-rule",
                             expr="avg(rate(some_errors_total[1m]))",
                             threshold=Threshold(GT, params=(0.05,)),
@@ -82,9 +83,11 @@ A_FIRING_RULE: Final = Rule(uid="a-firing-rule",
                             health=HEALTHY,
                             last_evaluation=datetime(2026, 12, 1, 10, 0, 15, 417000, tzinfo=UTC),
                             active_at=datetime(2026, 12, 1, 9, 50, tzinfo=UTC),
-                            unit="percentunit")
+                            unit="percentunit",
+                            missing_series_evals_to_resolve=5)
 A_NORMAL_RULE: Final = replace(A_FIRING_RULE, uid="a-normal-rule", expr=None, threshold=None,
-                               state=INACTIVE, active_at=None, unit=None)
+                               state=INACTIVE, active_at=None, unit=None,
+                               missing_series_evals_to_resolve=None)
 A_RULE_THAT_FOUND_NOTHING: Final = replace(A_NORMAL_RULE, uid="a-rule-that-found-nothing",
                                            health=NO_DATA)
 A_RULE_OF_SEVERAL_SERVICES: Final = replace(

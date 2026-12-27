@@ -553,6 +553,7 @@ def test_what_the_rules_series_measures_is_said_of_the_service_it_is_asked_about
         rule=some_rule, service_is=ServiceUnderRule.NORMAL,
         evaluated_at=datetime(2026, 9, 4, 22, 0, tzinfo=UTC),
         range_seconds=60, interval_seconds=60, keep_firing_for_seconds=0, pending_seconds=0,
+        held_over_for_seconds=0,
         series=RuleSeries(query=SeriesQuery("dont_care"), worse_when="above")
     )
     classify: Mock = create_autospec(

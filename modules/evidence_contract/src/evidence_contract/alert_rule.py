@@ -45,21 +45,26 @@ class AlertRuleStanding(BaseModel):
     `service_is` is of the one service the standing was asked for: one rule can
     watch several, and still fires for one of them after another came back.
     `unmeasured_because` is why nothing was measured of it, in words for a person,
-    and empty where something was. `evaluated_at` is when the answer was true,
-    because an evaluation that came before an action says nothing about the
-    action.
+    and empty where something was. `evaluated_at` is when the rule was last
+    evaluated, because an evaluation that came before an action says nothing about
+    the action. What it says of the service may have been measured earlier still, by
+    as much as `held_over_for_seconds`.
 
     Everything else is the rule's definition, and is said whatever the rule says
     of the service.
 
-    The four durations are how the rule reads its service. Three of them say
+    The five durations are how the rule reads its service. Three of them say
     how long a recovery takes to show in it: the rule looks back over
     `range_seconds`, is evaluated every `interval_seconds`, and goes on firing for
     `keep_firing_for_seconds` after its condition stops holding. A rule that is
     a check rather than a query over a range looks back over nothing. The fourth,
     `pending_seconds`, is how long its condition has to hold before it fires -
     part of the time from an onset to its alert, and none at all for a rule that
-    fires as soon as its condition holds.
+    fires as soon as its condition holds. The fifth, `held_over_for_seconds`, is how
+    long the rule may go on saying of a service what it last measured, once the
+    service is gone from what it reads: nothing in the standing tells such an answer
+    from a fresh one. It is none where the service is dropped at the first evaluation
+    without it, and where whoever answers does not say.
 
     `series_query` is the query of the series the rule's condition is evaluated
     over - what the series is, where the alert's words say only when it pages -
@@ -90,6 +95,7 @@ class AlertRuleStanding(BaseModel):
     interval_seconds: int = Field(ge=0)
     keep_firing_for_seconds: int = Field(ge=0)
     pending_seconds: int = Field(ge=0)
+    held_over_for_seconds: int = Field(default=0, ge=0)
     series_query: SeriesQuery | None = None
     series_unit: Unit | None = None
     series_is_the_error_rate: bool = False

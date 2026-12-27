@@ -58,6 +58,7 @@ from alerting_platform.grafana import (
     LT,
     LTE,
     MILLISECONDS_UNIT,
+    MISSING_SERIES_EVALS,
     MODEL,
     NO_DATA_IS_ALERTING,
     NO_DATA_IS_NORMAL,
@@ -678,6 +679,47 @@ def test_a_duration_that_cannot_be_read_whole_refuses_the_rule(field: str,
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("defining", "evaluations"), [
+    pytest.param({}, 1, id="not said"),
+    pytest.param({MISSING_SERIES_EVALS: None}, 1, id="null"),
+    pytest.param({MISSING_SERIES_EVALS: 0}, 1, id="nought"),
+    pytest.param({MISSING_SERIES_EVALS: 1}, 0, id="dropped at the first without it"),
+    pytest.param({MISSING_SERIES_EVALS: 5}, 4, id="dropped at the fifth without it")
+])
+@pytest.mark.parametrize("interval_seconds", [60, 30])
+def test_a_service_gone_from_the_rule_s_query_is_held_over_until_grafana_drops_it(
+    defining: dict[str, object], evaluations: int, interval_seconds: int
+) -> None:
+    # Grafana drops it at the second evaluation without it unless the rule says which,
+    # and until then lists it exactly as it lists one just measured.
+    Scenario() \
+        .when(
+            lambda: the_evaluation_of(
+                SOME_RULE, service=SOME_SERVICE,
+                fetch=a_grafana_holding(defining=defining, interval_seconds=interval_seconds)
+            )
+        ) \
+        .then(_it_holds_over_for_seconds(evaluations * interval_seconds))
+
+
+@pytest.mark.unit
+def test_when_a_missing_service_is_dropped_said_as_no_number_refuses_the_rule() -> None:
+    # Taken for a rule that does not say, a fix that worked could be put back early.
+    no_number = "five"
+
+    Scenario() \
+        .when(attempting(lambda: the_evaluation_of(
+            SOME_RULE, service=SOME_SERVICE,
+            fetch=a_grafana_holding(defining={MISSING_SERIES_EVALS: no_number})
+        ))) \
+        .then(all_of(
+            an_error_was_raised(AlertRuleUnreadable),
+            the_error_mentioned(SOME_RULE),
+            the_error_mentioned(MISSING_SERIES_EVALS)
+        ))
+
+
+@pytest.mark.unit
 def test_the_rule_names_the_query_of_the_series_it_watches() -> None:
     # The postmortem names the series by it: the alert's words are the rule's
     # condition, and a series named by its condition is named by its threshold.
@@ -857,16 +899,23 @@ def test_a_rule_whose_evaluation_measured_nothing_says_that_and_how_it_reads(
     # measured nothing would confirm whatever was just done. The rule was read all
     # the same, and how it reads is asked for once its incident is over.
     some_pending = timedelta(minutes=5)
+    some_interval_seconds = 60
+    some_evaluation_it_is_dropped_at = 5
 
     Scenario() \
         .when(
             lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
                 state=INACTIVE, health=health, pending="5m",
-                steps=_a_series_read_with(SOME_QUERY), condition="C"))
+                interval_seconds=some_interval_seconds,
+                steps=_a_series_read_with(SOME_QUERY), condition="C",
+                defining={MISSING_SERIES_EVALS: some_evaluation_it_is_dropped_at}))
         ) \
         .then(all_of(
             _nothing_was_measured_because(f"its health is [{health}]"),
             _it_waits_before_firing(some_pending),
+            _it_holds_over_for_seconds(
+                (some_evaluation_it_is_dropped_at - 1) * some_interval_seconds
+            ),
             _it_watches(SOME_QUERY)
         ))
 
@@ -1406,7 +1455,8 @@ def a_grafana_holding(state: str | None = INACTIVE,
                       linked_to: tuple[str, str] | None = None,
                       dashboard: dict[str, Any] | None = None,
                       instances: tuple[object, ...] | None = (),
-                      no_data_state: str | None = NO_DATA_IS_NO_DATA) -> FetchFromGrafana:
+                      no_data_state: str | None = NO_DATA_IS_NO_DATA,
+                      defining: dict[str, object] | None = None) -> FetchFromGrafana:
     """A Grafana answering the three reads for `SOME_RULE`, in its own shapes.
 
     Each answer is served at its own path alone, the group's at the folder and
@@ -1426,7 +1476,8 @@ def a_grafana_holding(state: str | None = INACTIVE,
 
     `instances` are listed under the rule, left out where there are none and null
     for `None`; `no_data_state` is what the definition says the rule does where its
-    query finds nothing, or `None` where it does not say.
+    query finds nothing, or `None` where it does not say. `defining` is anything more
+    the definition says, by Grafana's own names.
     """
     definition: dict[str, Any] = {
         FOLDER_UID: SOME_FOLDER,
@@ -1438,7 +1489,8 @@ def a_grafana_holding(state: str | None = INACTIVE,
             ),
             # A step naming no range.
             {"refId": "THRESHOLD"}
-        ]
+        ],
+        **(defining or {})
     }
     if no_data_state is not None:
         definition[NO_DATA_STATE] = no_data_state
@@ -1715,6 +1767,19 @@ def _it_waits_before_firing(expected: timedelta) -> Assertion[RuleEvaluation]:
             raise AssertionError(
                 f"Expected the rule to wait [{expected.total_seconds():.0f}]s before "
                 f"firing, got [{standing.pending_seconds}]s."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_holds_over_for_seconds(expected: int) -> Assertion[RuleEvaluation]:
+    def assertion(standing: RuleEvaluation) -> bool:
+        if standing.held_over_for_seconds != expected:
+            raise AssertionError(
+                f"Expected the rule to say what it last measured of a service gone for "
+                f"[{expected}]s, got [{standing.held_over_for_seconds}]s."
             )
 
         return True

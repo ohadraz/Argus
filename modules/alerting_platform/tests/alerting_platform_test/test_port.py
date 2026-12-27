@@ -60,6 +60,9 @@ SOME_RANGE_SECONDS = 300
 SOME_INTERVAL_SECONDS = 60
 SOME_KEEP_FIRING_FOR_SECONDS = 120
 SOME_PENDING_SECONDS = 90
+# A whole number of evaluations, as a platform counts it, and neither none nor one:
+# those are what an adapter that never read it would answer.
+SOME_HELD_OVER_FOR_SECONDS = 3 * SOME_INTERVAL_SECONDS
 
 SOME_SERIES = RuleSeries(query=SOME_QUERY, worse_when="above",
                          line=RuleLine(at=SOME_LINE_AT, fires_on_it=False))
@@ -83,6 +86,7 @@ def _an_evaluation(rule: str = SOME_RULE,
                           interval_seconds=SOME_INTERVAL_SECONDS,
                           keep_firing_for_seconds=SOME_KEEP_FIRING_FOR_SECONDS,
                           pending_seconds=SOME_PENDING_SECONDS,
+                          held_over_for_seconds=SOME_HELD_OVER_FOR_SECONDS,
                           series=series,
                           series_unit=series_unit)
 

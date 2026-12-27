@@ -456,8 +456,10 @@ def _register_rollouts_and_code(mcp: TracedMCPServer,
         """Returns whether an alert rule has stopped firing for `service`, as of its
         last evaluation, and how the rule reads it - how far back it looks,
         how often it is evaluated, how long it keeps firing once its condition
-        stops holding, and how long that condition must hold before it fires. Whether
-        its series is a figure that service is already read by is said of `service`.
+        stops holding, how long that condition must hold before it fires, and how
+        long it may go on saying what it last measured of a service gone from what
+        it reads. Whether its series is a figure that service is already read by is
+        said of `service`.
 
         Read by Mitigation, which judges an action on a series alert by the rule
         that paged: the rule defines what is acceptable for the service. And by

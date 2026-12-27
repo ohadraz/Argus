@@ -5,7 +5,9 @@ rule still firing is judged at their sum past the change. A negative one brings
 that moment forward, to before the rule could have seen a recovery - and a
 mitigation that worked would be refuted for it. The fourth, how long the rule's
 condition holds before it fires, is part of the time from an onset to its alert,
-and a negative one would make a late alert read as an early one.
+and a negative one would make a late alert read as an early one. The fifth, how
+long the rule may go on saying what it last measured of a service gone from what it
+reads, moves the same moment as the first three.
 
 And what unit the rule's series is in, which is what lets a level be said as a
 level rather than as a bare number - and which is unknown unless something says
@@ -25,7 +27,8 @@ from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting
 from evidence_contract import AlertRuleStanding, ServiceUnderRule, Unit
 from pydantic import ValidationError
 
-DURATIONS = ["range_seconds", "interval_seconds", "keep_firing_for_seconds", "pending_seconds"]
+DURATIONS = ["range_seconds", "interval_seconds", "keep_firing_for_seconds", "pending_seconds",
+             "held_over_for_seconds"]
 
 
 @pytest.mark.unit
@@ -49,6 +52,14 @@ def test_a_duration_of_nothing_is_accepted(duration: str) -> None:
         .given(nothing := {duration: 0}) \
         .when(lambda: AlertRuleStanding.model_validate(a_standing(**nothing))) \
         .then(_it_holds(duration, 0))
+
+
+@pytest.mark.unit
+def test_a_standing_that_says_no_time_it_is_held_over_for_is_held_over_for_none() -> None:
+    # What a read tier that knows of no such time answers.
+    Scenario() \
+        .when(lambda: AlertRuleStanding.model_validate(a_standing())) \
+        .then(_it_holds("held_over_for_seconds", 0))
 
 
 @pytest.mark.unit

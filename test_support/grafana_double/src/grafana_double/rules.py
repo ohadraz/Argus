@@ -29,6 +29,10 @@ Behaviours of Grafana's, where its source says so
   has any (`ruleToQuery`, prometheus/api_prometheus.go).
 - The provisioning API writes a duration as Prometheus does, the largest unit
   first: a minute and a half is `1m30s` (`model.Duration`).
+- It says after how many evaluations without it a missing series is dropped only
+  where the rule sets that (`missingSeriesEvalsToResolve`, `omitempty` on
+  `ProvisionedAlertRule`, tooling/definitions/provisioning_alert_rules.go), and the
+  rules API never does.
 """
 
 from __future__ import annotations
@@ -94,7 +98,9 @@ class Rule:
 
     `expr` is its query's PromQL, and `None` for a query with none written.
     `active_at` is since when it has been firing, and `None` while it is not.
-    `no_data_state` is what it does where its query finds nothing."""
+    `no_data_state` is what it does where its query finds nothing.
+    `missing_series_evals_to_resolve` is at which evaluation without it a series that
+    stopped arriving is dropped, and `None` where the rule does not set it."""
 
     uid: str
     expr: str | None
@@ -110,6 +116,7 @@ class Rule:
     unit: str | None = None
     instances: tuple[Instance, ...] = ()
     no_data_state: str = "NoData"
+    missing_series_evals_to_resolve: int | None = None
 
     @property
     def folder(self) -> str:
@@ -138,7 +145,10 @@ def its_definition(rule: Rule) -> dict[str, Any]:
         "execErrState": "Error",
         "for": _as_prometheus_writes(rule.for_seconds),
         "keep_firing_for": _as_prometheus_writes(rule.keep_firing_for_seconds),
-        **_where_there_is_any(annotations=_the_annotations_of(rule))
+        **_where_there_is_any(
+            annotations=_the_annotations_of(rule),
+            missingSeriesEvalsToResolve=rule.missing_series_evals_to_resolve
+        )
     }
 
 

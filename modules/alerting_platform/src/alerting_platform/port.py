@@ -21,7 +21,7 @@ class RuleEvaluation(BaseModel):
     """What an alert rule says of one service and how it reads it, as the platform
     evaluating the rule keeps them: the platform's part of `AlertRuleStanding`.
 
-    `service_is`, `unmeasured_because`, `evaluated_at` and the four durations mean
+    `service_is`, `unmeasured_because`, `evaluated_at` and the five durations mean
     what they mean on the standing. `series` is the one series the rule's condition
     is evaluated over, and `None` where no one series could be followed to. `series_unit` is
     the unit the platform shows that series in, and `None` where it shows none
@@ -39,6 +39,7 @@ class RuleEvaluation(BaseModel):
     interval_seconds: int = Field(ge=0)
     keep_firing_for_seconds: int = Field(ge=0)
     pending_seconds: int = Field(ge=0)
+    held_over_for_seconds: int = Field(ge=0)
     series: RuleSeries | None = None
     series_unit: Unit | None = None
 
@@ -55,6 +56,9 @@ class AlertingPlatform(Protocol):
         `NOT_MEASURED` with why, and the rest of its evaluation as ever: how the
         rule reads is asked for after the incident too, when nothing may be left
         of the service under it.
+
+        What it says may be left from an evaluation before the service went missing,
+        by as much as `held_over_for_seconds`.
 
         Raises `AlertRuleUnreadable` for a rule that could not be read, rather than
         answering normal: "normal" is the answer that confirms whatever was just

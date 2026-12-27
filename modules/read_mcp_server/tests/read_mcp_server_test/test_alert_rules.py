@@ -52,7 +52,7 @@ def test_the_standing_is_what_the_platform_says_of_the_service(
                                    unmeasured_because=because, evaluated_at=SOME_EVALUATION,
                                    range_seconds=300, interval_seconds=60,
                                    keep_firing_for_seconds=120, pending_seconds=180,
-                                   series=SOME_SERIES)
+                                   held_over_for_seconds=240, series=SOME_SERIES)
 
     Scenario() \
         .when(
@@ -71,6 +71,7 @@ def test_the_standing_is_what_the_platform_says_of_the_service(
                 interval_seconds=the_platforms.interval_seconds,
                 keep_firing_for_seconds=the_platforms.keep_firing_for_seconds,
                 pending_seconds=the_platforms.pending_seconds,
+                held_over_for_seconds=the_platforms.held_over_for_seconds,
                 series_query=SOME_SERIES.query
             ))
         )
@@ -221,7 +222,8 @@ def an_evaluation(series: RuleSeries | None = SOME_SERIES,
     return RuleEvaluation(rule=SOME_RULE, service_is=ServiceUnderRule.NORMAL,
                           evaluated_at=SOME_EVALUATION,
                           range_seconds=60, interval_seconds=60, keep_firing_for_seconds=0,
-                          pending_seconds=0, series=series, series_unit=series_unit)
+                          pending_seconds=0, held_over_for_seconds=0, series=series,
+                          series_unit=series_unit)
 
 
 def a_platform_answering(evaluation: RuleEvaluation) -> AlertingPlatform:

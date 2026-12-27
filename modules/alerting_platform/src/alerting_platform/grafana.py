@@ -1,15 +1,19 @@
 """The alerting platform's one adapter: Grafana, and the only module that knows it.
 
 Three of Grafana's reads meet here and none leaves the adapter: the rule's
-definition (its queries' ranges, `keep_firing_for` and `for`), its group (the
-interval every rule in it is evaluated at), and its current state from the
-Prometheus-compatible rules API. What comes out names no vendor.
+definition (its queries' ranges, `keep_firing_for`, `for` and after how many
+evaluations a missing series is dropped), its group (the interval every rule in it is
+evaluated at), and its current state from the Prometheus-compatible rules API. What
+comes out names no vendor.
 
 A rule whose query answers a series for each service pages for each, and has an
 instance for each: the rules API lists them under the rule, each with a state of
 its own, beside the one state of the rule, which is firing while any of them is.
 What is said of a service is its own instances' (`_the_service_under`), unless the
 evaluation failed or found no data as a whole: that is one instance, naming none.
+An instance whose series stopped arriving is listed as it last was until Grafana
+drops it, and nothing listed says which it is, so for how long one can be is said
+beside the state (`_held_over_for`).
 
 The definition is also read for the series the rule watches - the query its
 condition is evaluated over, and which side of the threshold is worse - so the
@@ -109,6 +113,12 @@ RULE_GROUP: Final = "ruleGroup"
 KEEP_FIRING_FOR: Final = "keep_firing_for"
 # How long the condition has to hold before the rule fires - its pending period.
 FOR: Final = "for"
+# At which evaluation without it an instance whose series stopped arriving is dropped,
+# where the rule says. Camel case in the provisioning API's rule, where the ruler API and
+# the export format spell it `missing_series_evals_to_resolve`.
+MISSING_SERIES_EVALS: Final = "missingSeriesEvalsToResolve"
+# And where it does not say.
+MISSING_SERIES_EVALS_UNSAID: Final = 2
 DATA: Final = "data"
 RELATIVE_TIME_RANGE: Final = "relativeTimeRange"
 FROM: Final = "from"
@@ -330,7 +340,8 @@ class _RangedStep(_GrafanasShape):
 class _RuleDefinition(_GrafanasShape):
     """The definition, for what the rule's standing reads of it: where its
     group is, how long it keeps firing and waits before it fires, how far back
-    its queries look, and what it calls a query that finds nothing."""
+    its queries look, what it calls a query that finds nothing, and at which
+    evaluation without it a missing series is dropped."""
 
     folder_uid: str = Field(alias=FOLDER_UID)
     rule_group: str = Field(alias=RULE_GROUP)
@@ -338,6 +349,7 @@ class _RuleDefinition(_GrafanasShape):
     pending: str | None = Field(default=None, alias=FOR)
     data: list[_RangedStep] = Field(default_factory=list, alias=DATA)
     no_data_state: str | None = Field(default=None, alias=NO_DATA_STATE)
+    missing_series_evals: int | None = Field(default=None, alias=MISSING_SERIES_EVALS)
 
 
 class _Step(_GrafanasShape):
@@ -547,6 +559,7 @@ def the_evaluation_of(rule: str, *, service: str, fetch: FetchFromGrafana) -> Ru
             interval_seconds=group.interval,
             keep_firing_for_seconds=_seconds_in(read.keep_firing_for, rule, KEEP_FIRING_FOR),
             pending_seconds=_seconds_in(read.pending, rule, FOR),
+            held_over_for_seconds=_held_over_for(read.missing_series_evals, group.interval),
             series=series,
             series_unit=(_the_panels_unit(rule, definition, fetch)
                          if series is not None
@@ -913,6 +926,16 @@ def _the_state_of(rule: str, answer: dict[str, Any]) -> _RuleState:
                 return _read_as(_RuleState, entry, rule, "state")
 
     raise AlertRuleUnreadable(f"Grafana reports no state for rule [{rule}].")
+
+
+def _held_over_for(missing_series_evals: int | None, interval_seconds: int) -> int:
+    """How long, in seconds, an instance whose series stopped arriving may be listed as it
+    last was. It is dropped at the `missing_series_evals`th evaluation after the last that
+    saw it, so the last to list it is one interval short of that. `None` or nought is a
+    rule that does not say."""
+    dropped_at = missing_series_evals or MISSING_SERIES_EVALS_UNSAID
+
+    return (dropped_at - 1) * interval_seconds
 
 
 def _seconds_in(duration: str | None, rule: str, field: str) -> int:
