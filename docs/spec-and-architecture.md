@@ -1600,6 +1600,7 @@ Whether a suite runs on its own is decided by what it spends. Everything free ru
 | `test_all` | Every module's suite, unfiltered | Nightly |
 | `contract` | Each double still answers as the party it stands in for | Nightly; the Anthropic API's half (`paid_contract`), which spends tokens, weekly |
 | `grade_fixes` | Whether each recorded fix works: its test files alone fail, and the whole patch leaves the Target Service's own tests passing | Every push |
+| `rehearse_evals` | That every paid `eval` case still comes to a verdict, on a prepared answer from the Anthropic double | Every push |
 | `e2e` | The whole pipeline, real model | Manual |
 | `eval` | Whether the model reaches the right conclusion | Manual |
 

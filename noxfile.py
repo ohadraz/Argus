@@ -1246,6 +1246,24 @@ def grade_fixes(session: nox.Session) -> None:
     )
 
 
+@_a_session()
+def rehearse_evals(session: nox.Session) -> None:
+    """
+    Registers `rehearse_evals` as a nox session, i.e., runnable via
+    `uv run python -m nox -s rehearse_evals`.
+    Runs every case `eval` pays for once against the Anthropic double, each file
+    on one prepared answer, and fails where a case ends in anything but a
+    verdict - an error, a skip, or a file none of whose cases hold. Says that the
+    evals still run, and nothing about the model: whether a case held on a
+    prepared answer means nothing.
+
+    Free and keyless, with no container. It runs from a throwaway copy of the
+    suites, so no prepared answer joins the samples that were paid for
+    (`scripts/rehearse_evals.py`).
+    """
+    session.run("uv", "run", "python", "scripts/rehearse_evals.py", external=True)
+
+
 @_a_session(name="eval")
 def eval_(session: nox.Session) -> None:
     """

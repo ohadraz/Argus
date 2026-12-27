@@ -90,6 +90,27 @@ jobs:
       - name: Grade the recorded fixes
         run: uv run python -m nox -s grade_fixes
 
+  # Whether the evals still run, asked for nothing: every case the paid ones
+  # hold, once, against the Anthropic double. On every push, because nothing
+  # else executes their code between paid runs, and a case that crashes would
+  # otherwise be found after its samples were paid for.
+  #
+  # Report-only until it has been green here once, then it fails the build: a
+  # check nobody has seen pass on a runner may be red for the runner's reasons.
+  rehearse-evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.0.1
+
+      - name: Sync workspace
+        run: uv sync --all-packages
+
+      - name: Rehearse the paid evals
+        run: uv run python -m nox -s rehearse_evals
+
   # Every image both compose demos run - each Argus process's, the free demo's
   # stand-ins, the paid demo's preflight, and the Target Environment's - built
   # as `up --build` builds them, so a Dockerfile or an extra that no longer
