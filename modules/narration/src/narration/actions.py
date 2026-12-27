@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import assert_never
 
 from evidence_contract import flag_state_name
-from mitigation_contract import ActionType
+from mitigation_contract import NOTHING_LEFT_TO_PUT_BACK, ActionType
 
 
 def for_the_candidate(label: str) -> str:
@@ -43,7 +43,7 @@ def whether_it_can_be_put_back(*, has_a_way_back: bool, left_behind_known: bool)
     if has_a_way_back:
         return "can be put back"
 
-    return "nothing to put back" if left_behind_known else (
+    return NOTHING_LEFT_TO_PUT_BACK if left_behind_known else (
         "not known whether anything is left to put back"
     )
 

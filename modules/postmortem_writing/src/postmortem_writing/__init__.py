@@ -56,7 +56,6 @@ from postmortem_writing.evidence import (
     RefusalRecord,
     ResolutionRecord,
 )
-from postmortem_writing.gathering import what_became_of
 from postmortem_writing.history import IncidentHistory
 from postmortem_writing.judging import JUDGE_BRIEF, judge_policy
 from postmortem_writing.ordering import ORDER_CHAIN, ordering_asked, put_in_order
@@ -119,6 +118,5 @@ __all__ = [
     "postmortem_policy",
     "put_in_order",
     "said_off_the_page",
-    "what_became_of",
     "write_postmortem"
 ]

@@ -10,11 +10,12 @@ round established for an action, the kinds of action and the verdict on one,
 what puts a change back and what putting it back did, the plan read before a
 change, the table saying what each kind that leaves something to put back is
 asked for with and through which of the write tier's tools, a platform's refusal
-and the gate's, the row an action leaves and the claim a resumed walk reads back,
-what an attempt found out about its candidate, and the candidate, the attempt and
-the record that name an action by its identity. Which actions Argus may take on
-its own is the Mitigator's policy and no part of this. A caller names this
-package and nothing under it.
+and the gate's, the row an action leaves, whether its change still stands and the
+sentence that says so, the claim a resumed walk reads back, what an attempt found
+out about its candidate, and the candidate, the attempt and the record that name
+an action by its identity. Which actions Argus may take on its own is the
+Mitigator's policy and no part of this. A caller names this package and nothing
+under it.
 
 A walk's saved state holds these models, and is brought up by no step: a field
 or a value added to one it holds raises the orchestrator's `WALK_STATE_SHAPE`,
@@ -120,6 +121,15 @@ from mitigation_contract.refusal import (
 from mitigation_contract.remembered import (
     WhatWasTried,
 )
+from mitigation_contract.standing import (
+    NOTHING_LEFT_TO_PUT_BACK,
+    ChangeMade,
+    ChangeStanding,
+    HowItStands,
+    as_it_was_found,
+    how_it_stands,
+    what_became_of,
+)
 from mitigation_contract.taken_action import (
     ActionProgress,
     AlreadyClaimed,
@@ -155,6 +165,7 @@ __all__ = [
     "DISCARD_CACHE_ENTRIES",
     "FLAG_CHANGES",
     "FLAG_PROVIDER",
+    "NOTHING_LEFT_TO_PUT_BACK",
     "PIN_AUTOSCALER",
     "PIN_TO_ACCELERATOR",
     "RESTART_SERVICE",
@@ -180,9 +191,11 @@ __all__ = [
     "CapacityRestored",
     "ChangeFound",
     "ChangeKind",
+    "ChangeMade",
     "ChangeRefusal",
     "ChangeRefusalKind",
     "ChangeRefused",
+    "ChangeStanding",
     "ChangeTool",
     "Circumstances",
     "ClaimAnswer",
@@ -194,6 +207,7 @@ __all__ = [
     "DiscardCacheEntries",
     "FlagState",
     "FlagUndo",
+    "HowItStands",
     "Leaves",
     "Made",
     "NotMade",
@@ -235,7 +249,9 @@ __all__ = [
     "an_exhausted_action",
     "an_incident_said_short",
     "an_unreachable_platform",
+    "as_it_was_found",
     "changes_something_persistent",
+    "how_it_stands",
     "leaves_something_to_put_back",
     "nobody_can_account_for",
     "parse_undo_descriptor",
@@ -245,6 +261,7 @@ __all__ = [
     "the_identity_recorded",
     "the_kind",
     "the_tools_of",
+    "what_became_of",
     "whose_open_change",
     "whose_sync_is_stopped_for",
     "why_it_was_refused",
