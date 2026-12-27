@@ -43,6 +43,7 @@ SOME_WORDS = "rolled the flag back by hand, we're fine now"
 # Where the words were written, by the name a chat platform's adapter gives it.
 SOME_PLATFORM = "Kukichat"
 SOME_MEANING = Meaning.RESOLVE
+ANOTHER_MEANING = next(meaning for meaning in Meaning if meaning is not SOME_MEANING)
 # How many times one message is asked about.
 TWICE = 2
 # What the asking finds where no answer was usable.
@@ -131,8 +132,9 @@ def test_a_submission_of_one_of_the_five_meanings_is_read_as_it(meaning: Meaning
 @pytest.mark.parametrize("unusable", [
     lambda: a_reply_in_prose(),
     lambda: _a_submission({MEANING_FIELD: A_MEANING_NOBODY_OFFERED}),
-    lambda: _a_submission({})
-], ids=["prose", "unoffered-meaning", "no-meaning"])
+    lambda: _a_submission({}),
+    lambda: _a_submission({MEANING_FIELD: [str(SOME_MEANING)]})
+], ids=["prose", "unoffered-meaning", "no-meaning", "a-list-of-one"])
 def test_an_answer_that_names_none_of_the_five_is_read_as_no_meaning(
         unusable: Callable[[], Turn]) -> None:
     # Read as none, which is what the asking asks again about.
@@ -145,11 +147,44 @@ def test_an_answer_that_names_none_of_the_five_is_read_as_no_meaning(
         .then(reads(asked, unusable(), None))
 
 
-def _a_submission(arguments: dict[str, Any]) -> Turn:
-    dont_care_call_id = "dont-care-call-id"
+@pytest.mark.unit
+@pytest.mark.parametrize("submitted", [
+    [SOME_MEANING, ANOTHER_MEANING],
+    [ANOTHER_MEANING, SOME_MEANING],
+    [SOME_MEANING, A_MEANING_NOBODY_OFFERED]
+], ids=["two-meanings", "the-same-two-the-other-way-round", "one-of-them-unoffered"])
+def test_two_submissions_that_differ_are_read_as_no_meaning(submitted: list[str]) -> None:
+    # A person's words are acted on by what they are read as, and the order two
+    # readings came in is no reason to act on one.
+    asked: Kept[Asked[Meaning]] = Kept()
+
+    Scenario() \
+        .given(an_asker := an_asking(answering=SOME_MEANING, keeping=asked)) \
+        .when(lambda: classify(SOME_WORDS, a_model_never_asked(), platform=SOME_PLATFORM,
+                               ask=an_asker)) \
+        .then(reads(asked, _a_submission(*({MEANING_FIELD: str(meaning)}
+                                           for meaning in submitted)), None))
+
+
+@pytest.mark.unit
+def test_one_meaning_submitted_twice_is_read_as_it() -> None:
+    # Said twice, and in no doubt.
+    asked: Kept[Asked[Meaning]] = Kept()
+
+    Scenario() \
+        .given(an_asker := an_asking(answering=SOME_MEANING, keeping=asked)) \
+        .when(lambda: classify(SOME_WORDS, a_model_never_asked(), platform=SOME_PLATFORM,
+                               ask=an_asker)) \
+        .then(reads(asked, _a_submission({MEANING_FIELD: str(SOME_MEANING)},
+                                         {MEANING_FIELD: str(SOME_MEANING)}), SOME_MEANING))
+
+
+def _a_submission(*arguments: dict[str, Any]) -> Turn:
+    """One turn submitting once for each of `arguments`."""
     dont_care_tokens = 0
 
     return Turn(text="",
-                tool_calls=[ToolCall(id=dont_care_call_id, name=SUBMIT_TOOL_NAME,
-                                     arguments=arguments)],
+                tool_calls=[ToolCall(id=f"dont-care-call-id-{position}", name=SUBMIT_TOOL_NAME,
+                                     arguments=submitted)
+                            for position, submitted in enumerate(arguments)],
                 input_tokens=dont_care_tokens, output_tokens=dont_care_tokens)

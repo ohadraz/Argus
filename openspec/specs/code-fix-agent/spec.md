@@ -136,6 +136,28 @@ say so.
 - **WHEN** the submission is read
 - **THEN** it is not put back for it
 
+### Requirement: A turn that answers more than once is asked for one answer
+A turn that submits more than one patch, or a patch beside the report that nothing
+needs changing, SHALL have none of them taken: every one of those calls SHALL be
+told so, and the agent SHALL be asked to answer once. A turn that answers the
+question asked of a patch both ways SHALL be asked the question again. An answer
+given twice the same way SHALL be taken. Where the budget is already spent, one
+call past it SHALL be given for this, once.
+
+#### Scenario: Two patches in one turn are neither of them opened
+- **WHEN** a turn submits two patches
+- **THEN** nothing is written, both calls are told why, and the patch submitted
+  after is the one asked about
+
+#### Scenario: A patch beside the report that none is needed is not dropped
+- **WHEN** a turn submits a patch and reports that nothing needs changing
+- **THEN** neither is taken, and the agent is asked for one answer
+
+#### Scenario: A yes beside a no is no answer
+- **GIVEN** a patch the agent is asked about
+- **WHEN** a turn answers both yes and no
+- **THEN** the question is asked again, and no pull request is opened by that turn
+
 ### Requirement: An explanation nobody checked says so
 Where the explanation judge read no explanation of a proposed fix, the pull
 request SHALL say, under the explanation, that it was not checked against what

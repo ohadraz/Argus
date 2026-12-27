@@ -2,11 +2,12 @@
 where its answer cannot be used.
 
 An answer that cannot be used - prose instead of a call, or a call naming
-something other than the five meanings - is asked for once more, and after that
-the message is left unclassified. So is one the model declined, or ran out of
-room answering, and that is not asked again: the same question is likely to end
-the same way. Never more than twice: the intent reader takes every message in
-order, and a message that is never classified holds up every message behind it.
+something other than the five meanings, or two calls naming different ones - is
+asked for once more, and after that the message is left unclassified. So is one
+the model declined, or ran out of room answering, and that is not asked again: the
+same question is likely to end the same way. Never more than twice: the intent
+reader takes every message in order, and a message that is never classified holds
+up every message behind it.
 
 What an unclassified message counts as, and who is told, is `understanding`'s
 to say: only it knows which incident and which message it was.
@@ -16,7 +17,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from agent_runtime import AsksUntilAnswered, LLMClient, Turn, ask_until_answered, the_call
+from agent_runtime import AsksUntilAnswered, LLMClient, Turn, ask_until_answered, the_calls
 from conversation_contract import Meaning
 
 from message_intent.prompting import (
@@ -48,11 +49,14 @@ def classify(words: str,
 
 def _the_meaning_in(turn: Turn) -> Meaning | None:
     """The meaning the turn submitted, or `None` where it submitted none of the
-    five."""
-    submitting = the_call(turn, SUBMIT_TOOL_NAME)
-    if submitting is None:
+    five, or two that differ: they do not say which was meant, and the order they
+    came in is no reason to act on one."""
+    submitted = {said if isinstance(said := call.arguments.get(MEANING_FIELD), str) else None
+                 for call in the_calls(turn, SUBMIT_TOOL_NAME)}
+
+    if len(submitted) != 1:
         return None
 
-    submitted = submitting.arguments.get(MEANING_FIELD)
+    meaning = submitted.pop()
 
-    return Meaning(submitted) if submitted in set(Meaning) else None
+    return Meaning(meaning) if meaning in set(Meaning) else None

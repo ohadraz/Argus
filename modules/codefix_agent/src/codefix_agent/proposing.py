@@ -54,6 +54,7 @@ from agent_runtime import (
     count_rejections,
     has_anything_to_quote,
     the_call,
+    the_calls,
     told_next,
     within_room,
 )
@@ -281,6 +282,14 @@ _A_TURN_THAT_ASKED_FOR_NOTHING: Final = (
     f"{REPORT_TOOL_NAME}."
 )
 
+# What a turn that ended the fix more than once is told. Said of the turn rather than
+# of a submission, since no one of them was read: with every file asked for in the
+# one, because two submissions are how a fix is halved.
+_ANSWERED_MORE_THAN_ONCE: Final = (
+    "Not taken: that turn answered more than once, and the calls do not say which "
+    f"answer is meant. Call {SUBMIT_TOOL_NAME} once, with the whole content of every "
+    f"file the fix touches - or {REPORT_TOOL_NAME} alone, if the code needs no change."
+)
 # What a submission that carried no files is told. The other ending is named
 # rather than left to be remembered. Told only that files were missing, a model
 # that had in fact found nothing to change would invent a change to satisfy the
@@ -815,6 +824,7 @@ type _Phase = _StillWriting | _Asked | _SentBack
 # Which answer a refusal here is counted as one of, and the check each reason to
 # send a submission back is counted under.
 _THE_ANSWER: Final = "fix"
+_GIVEN_MORE_THAN_ONCE: Final = "given_more_than_once"
 _NO_PATCH: Final = "no_patch"
 _NOT_SOURCE: Final = "not_source"
 _PLACEHOLDER: Final = "placeholder"
@@ -822,6 +832,10 @@ _NO_TEST: Final = "no_test"
 _CODE_LEFT_OUT: Final = "code_left_out"
 _SPOKEN_OF_AS_A_GROUP: Final = "spoken_of_as_a_group"
 _EXPLANATION_JUDGE: Final = "explanation_judge"
+
+
+# The calls that end the fix, a patch or the report that none is needed.
+_ENDS_THE_FIX: Final = frozenset({SUBMIT_TOOL_NAME, REPORT_TOOL_NAME})
 
 
 class _Unfit(NamedTuple):
@@ -882,6 +896,8 @@ class _Writing:
         # Whether a call past the bounds has been given for a submission sent
         # back for what its files leave out.
         self._room_for_what_is_gone_given = False
+        # Whether one has been given for a turn that answered more than once.
+        self._room_to_answer_once_given = False
         # Whether a submission has been sent back for its explanation, by the
         # group check or the judge - after which the group check reads no other.
         self._explanation_sent_back = False
@@ -961,6 +977,9 @@ class _Writing:
         ) from unusable
 
     def on_turn(self, turn: Turn, /) -> Ended[_Ending] | list[Exchange]:
+        if _answers_more_than_once(turn):
+            return self._told(turn, self._no_one_of_them_taken(turn))
+
         verdict = _the_verdict_in(turn)
 
         if verdict is not None:
@@ -983,6 +1002,22 @@ class _Writing:
             turn, self._reads_answered(turn),
             reads={call.id for call in turn.tool_calls if call.name != ANSWER_TOOL_NAME}
         )
+
+    def _no_one_of_them_taken(self, turn: Turn) -> list[ToolResult]:
+        """What each call is told in a turn that submitted twice, or submitted and
+        reported that there is nothing to change: that none was taken.
+
+        Refused before any is read, because the calls do not say which is the
+        answer, and either reading loses something in silence: the first patch taken
+        opens half the fix, and the report taken drops the patch beside it. Given one
+        call past the bounds, once, so that a turn answered twice on the last call is
+        not the end of a fix already written; a model that keeps doing it runs out."""
+        logger.warning("fix answered more than once in a turn")
+
+        if self._given_a_call_past_the_bounds(given_before=self._room_to_answer_once_given):
+            self._room_to_answer_once_given = True
+
+        return self._sent_back(turn, _ANSWERED_MORE_THAN_ONCE, by=_GIVEN_MORE_THAN_ONCE)
 
     def _a_submission_answered(self, turn: Turn, submitted: SubmittedFix) -> list[ToolResult]:
         """What each call in a turn that submitted a fix is told: why it was sent
@@ -1085,7 +1120,8 @@ class _Writing:
         counted, under the check that sent it back (`by`).
 
         One result for every call, as a turn asked its question has: the API
-        refuses a request whose calls are not all answered. The submission gets
+        refuses a request whose calls are not all answered. The submission - each,
+        in a turn that answered more than once, and a report beside one - gets
         `why` it was sent back - a failure rather than a remark, because `failed`
         is what tells the model this is something to recover from rather than
         evidence about the incident. Anything sent with it waits for the
@@ -1094,11 +1130,10 @@ class _Writing:
         """
         self._phase = _SentBack()
         self._rejected(_THE_ANSWER, [by])
-        submitting = the_call(turn, SUBMIT_TOOL_NAME)
 
         return [
             ToolResult(call_id=call.id, content=why, failed=True)
-            if submitting is not None and call.id == submitting.id
+            if call.name in _ENDS_THE_FIX
             else ToolResult(call_id=call.id, content=NOT_AN_ANSWER, failed=True)
             if call.name == ANSWER_TOOL_NAME
             else ToolResult(call_id=call.id, content=NOT_RUN_WHILE_SENT_BACK)
@@ -1516,6 +1551,14 @@ def _listed(names: list[str]) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
+def _answers_more_than_once(turn: Turn) -> bool:
+    """Whether a turn that submitted a patch also submitted another, or reported
+    that there is nothing to change."""
+    submitted = len(the_calls(turn, SUBMIT_TOOL_NAME))
+
+    return submitted > 1 or (submitted == 1 and the_call(turn, REPORT_TOOL_NAME) is not None)
+
+
 def _the_verdict_in(turn: Turn) -> SubmittedFix | None:
     """The judgement that nothing needs changing, if this turn reached one.
 
@@ -1543,12 +1586,17 @@ def _the_verdict_in(turn: Turn) -> SubmittedFix | None:
 
 def _the_answer_in(turn: Turn) -> AnswerToTheQuestion | None:
     """The answer to the question a submission is asked, if this turn gave one
-    that could be read."""
-    answering = the_call(turn, ANSWER_TOOL_NAME)
+    that could be read - and none where it gave both, a yes and a no: which came
+    first says nothing of which was meant, and one opens a pull request that the
+    other holds back."""
+    readable = [answer for call in the_calls(turn, ANSWER_TOOL_NAME)
+                if (answer := _the_answer_given_by(call)) is not None]
 
-    if answering is None:
-        return None
+    return readable[0] if len({answer.answer for answer in readable}) == 1 else None
 
+
+def _the_answer_given_by(answering: ToolCall) -> AnswerToTheQuestion | None:
+    """What one call answered, or `None` where it could not be read."""
     try:
         return AnswerToTheQuestion.model_validate(answering.arguments)
     except (ValidationError, TypeError):
@@ -1576,7 +1624,7 @@ def _an_answer_that_counts_for_nothing(call: ToolCall,
     """An answer with no question open, or one that could not be read.
 
     With no patch asked about, it is told so. With one, the answer did not
-    parse, so the question is put again.
+    parse, or the turn answered both ways, so the question is put again.
     """
     if asked is None:
         return ToolResult(call_id=call.id, content=NOT_AN_ANSWER, failed=True)
