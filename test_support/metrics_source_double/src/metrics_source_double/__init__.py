@@ -6,10 +6,10 @@ measured, so it lives where nothing that ships can install it. It is held to
 the ports by their own suite, which runs it beside the vendor's adapter over
 one seed and asks both the same questions.
 
-`MetricsState` is the seed - the minutes the source reports, each a
-`MetricBucket`, and every series beyond them it can read as a `HeldSeries` -
-and `InMemoryMetrics` answers both ports from it: called, the window;
-`classify`, every query as measuring something else, in no unit.
+`MetricsState` is the seed - whose metrics they are, the minutes the source
+reports, each a `MetricBucket`, and every series beyond them it can read as a
+`HeldSeries` - and `InMemoryMetrics` answers both ports from it: called, the
+window; `classify`, every query as measuring something else, in no unit.
 """
 
 from __future__ import annotations

@@ -605,6 +605,23 @@ def test_the_minute_the_investigation_dated_the_incident_from_reaches_the_agent(
 
 
 @pytest.mark.unit
+def test_the_service_the_alert_is_about_is_handed_to_the_agent(
+    still_wanted: MagicMock
+) -> None:
+    # An action can be on a dependency, and what it is judged by is whether the
+    # service the incident is on came back - so the alert's service, and never
+    # the one acted on.
+    some_alerts_service = "shuki-service"
+
+    Scenario() \
+        .given(
+            an_attempt_on_another_service := _an_attempt_alerted_about(some_alerts_service)
+        ) \
+        .when(lambda: what_the_wait_is_handed(an_attempt_on_another_service, still_wanted)) \
+        .then(_the_service_handed_over_is(some_alerts_service))
+
+
+@pytest.mark.unit
 def test_the_rule_a_series_alert_names_is_handed_to_the_agent(
     still_wanted: MagicMock
 ) -> None:
@@ -666,6 +683,13 @@ def _an_attempt_begun_at(onset: EstablishedOnset) -> AttemptFor:
                    incident_began=onset)
 
 
+def _an_attempt_alerted_about(service: str) -> AttemptFor:
+    """An attempt whose alert is about `service`, whatever its action is on."""
+    attempt = an_attempt_at(proposing=an_action_with_an_undo_descriptor())
+
+    return replace(attempt, alert=attempt.alert.model_copy(update={"service": service}))
+
+
 def _an_attempt_paged_by(rule: str, claim: AlarmClaim) -> AttemptFor:
     """An attempt for an incident whose alert names the rule that fired."""
     attempt = an_attempt_at(proposing=an_action_with_an_undo_descriptor())
@@ -706,6 +730,20 @@ def _the_beginning_handed_over_is(expected: EstablishedOnset | None) -> Assertio
                 f"Expected the wait to be handed incident_began [{expected}], and "
                 f"it was handed [{handed_over}] - so a recovery can be dated before "
                 f"the incident it ends began."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_service_handed_over_is(expected: str) -> Assertion[IncidentWaitedOn]:
+    """Which service's metrics the wait was handed to judge the action by."""
+    def assertion(waiting_on: IncidentWaitedOn) -> bool:
+        if waiting_on.service != expected:
+            raise AssertionError(
+                f"Expected the wait to be handed service [{expected}], got "
+                f"[{waiting_on.service}]."
             )
 
         return True

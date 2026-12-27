@@ -2696,6 +2696,7 @@ def test_a_change_told_as_made_is_watched_for_its_own_incident_and_owes_its_put_
         handed["put_back_owed"](SOME_FINDING)
         wanted = IncidentWaitedOn(
             incident_id=an_attempt.incident_id,
+            service=an_attempt.alert.service,
             still_wanted=still_wanted,
             onset=an_attempt.alert.stated_onset,
             incident_began=a_measured_onset(SOME_RECENT_ONSET),

@@ -25,17 +25,18 @@ from metrics_source import Measure, SeriesClassifier
 
 def how_the_rule_stands(rule: str,
                         *,
+                        service: str,
                         rules: AlertingPlatform,
                         classify: SeriesClassifier) -> AlertRuleStanding:
-    """Where `rule` stands now, and how it reads its service.
+    """Where `rule` stands now, and how it reads `service`.
 
     Raises `AlertRuleUnreadable` where the platform will not say, rather than
     answering normal: "normal" is the answer that confirms whatever was just
-    done. The series is classified only where the platform could follow the
-    rule to one."""
+    done. The series is classified as `service` is read, and only where the
+    platform could follow the rule to one."""
     evaluation = rules.evaluation_of(rule)
     series = evaluation.series
-    kind = classify(series.query) if series is not None else None
+    kind = classify(service, series.query) if series is not None else None
 
     return AlertRuleStanding(
         rule=evaluation.rule,

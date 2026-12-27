@@ -4,7 +4,7 @@ The ports the evidence is read through, the server that serves it, the client
 that asks for it, the agents that weigh it, the walk that carries it and every
 reader that tells of it have to agree about its shape, and a shape kept inside
 one of them is one the others install it to read. So it lives here, knowing
-only the kernel: a minute of the service's metrics, the rule that paged and the
+only the kernel: a thing the service logged, a minute of its metrics, the rule that paged and the
 series it watches, a level's unit, a change - a deploy or a flag's toggle - and
 what a deployment changed, where the pods ran and how a rollout stands, what
 the service depends on, and the windows all of it is read over
@@ -41,6 +41,9 @@ from evidence_contract.flag_change import (
     FlagChange,
     FlagHistory,
     flag_state_name,
+)
+from evidence_contract.log_entry import (
+    LogEntry,
 )
 from evidence_contract.metrics import (
     RULE_READING_FIELD,
@@ -89,6 +92,7 @@ __all__ = [
     "FileRead",
     "FlagChange",
     "FlagHistory",
+    "LogEntry",
     "MetricBucket",
     "NoDiff",
     "Ownership",

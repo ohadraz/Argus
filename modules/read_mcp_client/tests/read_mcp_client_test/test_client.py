@@ -68,10 +68,19 @@ EVERY_READ_OF_A_REPOSITORY = [
                  id="read-file")
 ]
 
+# Every read of what a service did, asked about one: whose log and whose
+# metrics are whose is each source's to know, so the service has to reach it.
+EVERY_READ_OF_WHAT_A_SERVICE_DID = [
+    pytest.param(lambda read: read.get_log_lines(service=SOME_SERVICE), id="log-lines"),
+    pytest.param(lambda read: read.get_metrics_summary(service=SOME_SERVICE),
+                 id="metrics-summary"),
+    pytest.param(lambda read: read.get_alert_rule(DONT_CARE_RULE, service=SOME_SERVICE),
+                 id="alert-rule")
+]
+
 # Every read the read tier serves, asked as a caller asks it.
 EVERY_READ = [
-    pytest.param(lambda read: read.get_log_lines(), id="log-lines"),
-    pytest.param(lambda read: read.get_metrics_summary(), id="metrics-summary"),
+    *EVERY_READ_OF_WHAT_A_SERVICE_DID,
     pytest.param(lambda read: read.get_change_events(DONT_CARE_SERVICE, DONT_CARE_TEXT,
                                                      DONT_CARE_TEXT),
                  id="change-events"),
@@ -82,7 +91,6 @@ EVERY_READ = [
                  id="rollout-state"),
     pytest.param(lambda read: read.get_rollout_progress(DONT_CARE_SERVICE),
                  id="rollout-progress"),
-    pytest.param(lambda read: read.get_alert_rule(DONT_CARE_RULE), id="alert-rule"),
     pytest.param(lambda read: read.get_placements(DONT_CARE_SERVICE),
                  id="placements"),
     pytest.param(lambda read: read.get_enabled_flags(), id="enabled-flags"),
@@ -146,8 +154,9 @@ def test_every_read_is_asked_as_a_read(asking: Callable[[ReadTier], object]) -> 
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("asking", EVERY_READ_OF_A_REPOSITORY)
-def test_a_read_of_a_repository_says_which_service_it_is_about(
+@pytest.mark.parametrize("asking", [*EVERY_READ_OF_A_REPOSITORY,
+                                    *EVERY_READ_OF_WHAT_A_SERVICE_DID])
+def test_a_read_about_one_service_says_which(
         asking: Callable[[ReadTier], object]) -> None:
     Scenario() \
         .given(

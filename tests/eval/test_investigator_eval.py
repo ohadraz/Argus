@@ -3888,7 +3888,8 @@ def _the_metrics_of(incident: Incident) -> MetricsFetcher:
     carries that column again as the rule's reading; where it is not, the
     buckets the fixture stages carry it already.
     """
-    def fetch(*, alert_time: str | None, rule: str | None) -> list[MetricBucket]:
+    def fetch(*, service: str, alert_time: str | None,
+              rule: str | None) -> list[MetricBucket]:
         return [_as_read_for(rule, bucket) for bucket in incident.buckets]
 
     return fetch
@@ -3921,7 +3922,7 @@ def _the_logs_of(incident: Incident) -> LogFetcher:
     the tool a deployment runs, and a narrowing that hides the cause hides it
     here too.
     """
-    def fetch(*, window_start: str, window_end: str,
+    def fetch(*, service: str, window_start: str, window_end: str,
               containing: str | None) -> list[str]:
         start = parse_iso(window_start)
         end = parse_iso(window_end)

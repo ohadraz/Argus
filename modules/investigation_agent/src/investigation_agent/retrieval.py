@@ -24,7 +24,8 @@ from evidence_contract import (
 
 
 class MetricsFetcher(Protocol):
-    """The metrics, anchored on the alert and read for the rule that paged.
+    """One service's metrics, anchored on the alert and read for the rule that
+    paged.
 
     The rule rather than the series it watches: what that series is called in
     the metrics backend's own language is the read tier's to work out, and
@@ -32,17 +33,18 @@ class MetricsFetcher(Protocol):
     minute carries that rule's own series beside the five fixed ones: it is the
     only signal a fault in what the service answers departs in.
 
-    Anchored on the alert, so no window is named. Keyword-only, both, because
+    Anchored on the alert, so no window is named. Keyword-only, all of it, because
     the read tier's own call takes a window beside them, all the same type: a
     positional seam would type-check against it and send the rule as the
     window's start.
     """
 
-    def __call__(self, *, alert_time: str | None, rule: str | None) -> list[MetricBucket]: ...
+    def __call__(self, *, service: str, alert_time: str | None,
+                 rule: str | None) -> list[MetricBucket]: ...
 
 
 class LogFetcher(Protocol):
-    """One explicit window of log lines, both bounds ISO-8601.
+    """What one service logged over one explicit window, both bounds ISO-8601.
 
     Always a window, never an alert anchor - by the time the loop reads logs it
     has an onset, and the point of two-phase retrieval is to spend the
@@ -57,6 +59,7 @@ class LogFetcher(Protocol):
 
     def __call__(self,
                  *,
+                 service: str,
                  window_start: str,
                  window_end: str,
                  containing: str | None) -> list[str]: ...

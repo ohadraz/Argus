@@ -1582,6 +1582,29 @@ def test_the_metrics_the_loop_reads_are_read_for_the_rule_that_paged() -> None:
 
 
 @pytest.mark.unit
+def test_every_read_of_the_metrics_is_of_the_service_the_alert_is_about() -> None:
+    # The read before the model's first turn and the one made again for the
+    # alarm's minute: another service's minutes in either date this incident from
+    # an outage that is not its own.
+    some_alert = an_alert(stated_onset=None)
+    investigation = an_investigation(a_model_that_says())
+
+    Scenario() \
+        .given(
+            calling(investigation.metrics_showed_in_turn(
+                a_steady_window_that_stops_before_the_alert(),
+                a_steady_window()
+            ))
+        ) \
+        .when(
+            lambda: investigation.investigate(alert=some_alert)
+        ) \
+        .then(
+            _every_read_was_of(investigation.metrics_fetcher, some_alert.service, times=2)
+        )
+
+
+@pytest.mark.unit
 def test_a_flat_window_missing_the_rules_series_disproves_nothing() -> None:
     # The window was never shown what the rule watched, so its flatness says
     # nothing about the alarm. A rule on a quality series is exactly the rule
@@ -3276,19 +3299,29 @@ def _waited(waited: list[float], expected: list[float]) -> Assertion[Findings]:
 def _the_metrics_were_first_read_for(reader: Mock,
                                      alert_time: str,
                                      rule: str) -> Assertion[Findings]:
-    """The loop's own read, before the model's first turn, and what it asked for.
-
-    Compared against `call_args_list` rather than through
-    `assert_called_once_with`, which does not survive a spec built from a
-    `Protocol`: `self` is left on the signature, so every comparison fails while
-    printing identically.
-    """
+    """The loop's own read, before the model's first turn, and what it asked for."""
     def assertion(dont_care_findings: Findings) -> bool:
         first = reader.call_args_list[0] if reader.call_args_list else None
-        if first != call(alert_time=alert_time, rule=rule):
+        if first is None or (first.kwargs["alert_time"], first.kwargs["rule"]) != (alert_time,
+                                                                                   rule):
             raise AssertionError(
                 f"Expected the metrics to be read first anchored on [{alert_time}] "
                 f"for the rule [{rule}], and the first read was {first}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _every_read_was_of(reader: Mock, service: str, times: int) -> Assertion[Findings]:
+    """How many times the metrics were read, and that each read was of `service`."""
+    def assertion(dont_care_findings: Findings) -> bool:
+        asked = [read.kwargs["service"] for read in reader.call_args_list]
+
+        if asked != [service] * times:
+            raise AssertionError(
+                f"Expected [{times}] reads of the metrics of [{service}], got {asked}."
             )
 
         return True

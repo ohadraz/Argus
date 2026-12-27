@@ -70,6 +70,7 @@ def logs_tool() -> ToolDefinition:
 
 
 def read_logs(call: ToolCall,
+              service: str,
               onset: str,
               alert_time: str | None,
               fetch_logs: LogFetcher,
@@ -77,7 +78,7 @@ def read_logs(call: ToolCall,
               narrator: Narrator,
               settings: InvestigationSettings,
               windows: EvidenceWindows) -> Served:
-    """The log lines for the window the model named, or the default one.
+    """What `service` logged over the window the model named, or the default one.
 
     The default starts before the onset because that is where a cause lands -
     a flag flips in a minute that still looks healthy - and ends at the alert,
@@ -131,8 +132,8 @@ def read_logs(call: ToolCall,
         containing=containing
     )
     try:
-        returned = fetch_logs(window_start=to_iso(start), window_end=to_iso(end),
-                              containing=containing)
+        returned = fetch_logs(service=service, window_start=to_iso(start),
+                              window_end=to_iso(end), containing=containing)
     except Exception as error:
         # Reported rather than raised, for the reason an inverted window is:
         # everything already retrieved has been paid for, and the model has

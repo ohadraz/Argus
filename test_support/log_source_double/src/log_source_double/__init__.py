@@ -6,7 +6,7 @@ so it lives where nothing that ships can install it. It is held to the port by
 the port's own suite, which runs it beside the Target Service's adapter over one
 seed and asks both the same questions.
 
-`LogsState` is the seed - the lines the service wrote, in order - and
+`LogsState` is the seed - whose log it is, and what it logged, in order - and
 `InMemoryLogs` answers the port from it.
 """
 

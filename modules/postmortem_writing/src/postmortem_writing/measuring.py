@@ -248,7 +248,8 @@ def measure(evidence: IncidentEvidence, sources: Sources) -> Measurements:
     # Back as far as the error rate's own variation needs, for an incident as
     # long as it can have been - bounded by its close, since how long it was
     # broken is only known once the read is in.
-    metrics = sources.metrics(began - calm_to_read_for(evidence.ended_at - began),
+    metrics = sources.metrics(evidence.service,
+                              began - calm_to_read_for(evidence.ended_at - began),
                               evidence.ended_at,
                               evidence.rule)
     # Up to the action only from an onset: an incident with none is dated from
@@ -296,7 +297,8 @@ def measure(evidence: IncidentEvidence, sources: Sources) -> Measurements:
     # alert, so an incident with none reads no takings at all.
     lost = estimate_loss(evidence.onset_at, measured_until, sources.money)
     engaged = sources.engagement(evidence.incident_id)
-    alert_rule = sources.alert_rule(evidence.rule) if evidence.rule is not None else None
+    alert_rule = (sources.alert_rule(evidence.rule, service=evidence.service)
+                  if evidence.rule is not None else None)
     waits = alert_rule.pending_seconds if alert_rule is not None else None
 
     return Measurements(

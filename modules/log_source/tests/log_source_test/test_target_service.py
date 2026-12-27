@@ -1,13 +1,15 @@
 """The service's logs, as the demo Target Service serves them.
 
-What the adapter decides is where it asks and what it does with an answer that
-is not one. The address is the deployment's and the route the service's, and a
-service answering an error must arrive as a failure - never as a service that
-wrote nothing, which a window over it would read as a quiet incident.
+What the adapter decides is where it asks, how the lines it is served make up what
+the service logged, and what it does with an answer that is not one. The address
+is the deployment's and the route the service's, and a service answering an error
+must arrive as a failure - never as a service that wrote nothing, which a reader
+would take for a quiet incident.
 """
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any
@@ -25,7 +27,8 @@ from argus_testkit import (
     the_answer_was,
     the_error_mentioned,
 )
-from log_source import LogSourceUnavailable
+from evidence_contract import LogEntry
+from log_source import LogSource, LogSourceUnavailable
 from log_source.target_service import LOGS_PATH, TargetServiceLogSettings, target_service_logs
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
@@ -39,14 +42,25 @@ SOME_ADDRESS = "http://target.invalid"
 AN_ADDRESS_THAT_IS_NO_URL = "http://[::1"
 SOME_LINES = ("2026-11-25T09:00:00Z INFO GET /account 200",
               "2026-11-25T09:00:01Z ERROR GET /account 500")
+SOME_SERVICE = "kukibuki-service"
+SOME_OTHER_SERVICE = "shuki-service"
+# A window with every line here inside it.
+SOME_START = datetime(2026, 11, 25, 9, 0, tzinfo=UTC)
+SOME_END = SOME_START + timedelta(minutes=30)
+
+A_STAMPED_LINE = "2026-11-25T09:00:00Z ERROR target-service: request failed"
+A_LATER_STAMPED_LINE = "2026-11-25T09:00:01Z INFO target-service: request succeeded"
+A_LINE_WITH_NO_STAMP = "Traceback (most recent call last):"
+ANOTHER_LINE_WITH_NO_STAMP = "ZeroDivisionError: division by zero"
 
 
 @pytest.mark.unit
 def test_the_logs_are_asked_for_at_the_address_the_deployment_configured() -> None:
     Scenario() \
         .given(get := Mock(wraps=a_service_holding(SOME_LINES))) \
-        .given(fetch := target_service_logs(_some_settings(SOME_ADDRESS), get=get)) \
-        .when(lambda: fetch()) \
+        .given(fetch := target_service_logs(_some_settings(SOME_ADDRESS), get=get,
+                                            written_by=SOME_SERVICE)) \
+        .when(lambda: fetch(SOME_SERVICE, SOME_START, SOME_END)) \
         .then(_the_url_asked_for(get, f"{SOME_ADDRESS}{LOGS_PATH}"))
 
 
@@ -59,14 +73,15 @@ def test_the_logs_are_asked_for_at_the_address_the_deployment_configured() -> No
 def test_a_service_answering_an_error_status_is_unavailable_not_an_empty_log(
     an_error_status: HTTPStatus
 ) -> None:
-    # "Could not ask" must never arrive as "it wrote nothing": a window cut out
-    # of an empty log is a quiet minute, and a quiet minute is evidence. The
+    # "Could not ask" must never arrive as "it wrote nothing": a quiet window is
+    # evidence. The
     # body is the lines, so only the status can be what refuses them.
     Scenario() \
         .given(fetch := target_service_logs(
-            _some_settings(), get=a_service_answering(list(SOME_LINES), an_error_status)
+            _some_settings(), get=a_service_answering(list(SOME_LINES), an_error_status),
+            written_by=SOME_SERVICE
         )) \
-        .when(attempting(lambda: fetch())) \
+        .when(attempting(lambda: fetch(SOME_SERVICE, SOME_START, SOME_END))) \
         .then(an_error_was_raised(LogSourceUnavailable))
 
 
@@ -75,8 +90,9 @@ def test_an_address_that_is_no_url_is_unavailable() -> None:
     # A deployment's typo, refused by the client before anything is asked - and
     # still a failure to get the lines, so still the port's.
     Scenario() \
-        .given(fetch := target_service_logs(_some_settings(AN_ADDRESS_THAT_IS_NO_URL))) \
-        .when(attempting(lambda: fetch())) \
+        .given(fetch := target_service_logs(_some_settings(AN_ADDRESS_THAT_IS_NO_URL),
+                                            written_by=SOME_SERVICE)) \
+        .when(attempting(lambda: fetch(SOME_SERVICE, SOME_START, SOME_END))) \
         .then(an_error_was_raised(LogSourceUnavailable))
 
 
@@ -90,8 +106,9 @@ def test_a_body_that_is_not_a_list_of_lines_is_unavailable_not_lines(some_body: 
     # on, would be taken for the lines the service wrote.
     Scenario() \
         .given(fetch := target_service_logs(_some_settings(),
-                                            get=a_service_answering(some_body))) \
-        .when(attempting(lambda: fetch())) \
+                                            get=a_service_answering(some_body),
+                                            written_by=SOME_SERVICE)) \
+        .when(attempting(lambda: fetch(SOME_SERVICE, SOME_START, SOME_END))) \
         .then(an_error_was_raised(LogSourceUnavailable))
 
 
@@ -104,13 +121,98 @@ def test_a_body_that_is_not_json_is_said_to_be_no_list_of_lines() -> None:
             _some_settings(),
             get=lambda url, **dont_care: httpx2.Response(
                 HTTPStatus.OK, text="<html>login</html>", request=httpx2.Request("GET", url)
-            )
+            ),
+            written_by=SOME_SERVICE
         )) \
-        .when(attempting(lambda: fetch())) \
+        .when(attempting(lambda: fetch(SOME_SERVICE, SOME_START, SOME_END))) \
         .then(all_of(
             an_error_was_raised(LogSourceUnavailable),
             the_error_mentioned("are not a list of lines: JSONDecodeError: ")
         ))
+
+
+@pytest.mark.unit
+def test_a_line_with_no_time_belongs_to_the_entry_above_it() -> None:
+    # The service stamps what it logs once, at the start, and an error's
+    # traceback runs on for as many lines as it needs.
+    some_lines = (A_STAMPED_LINE, A_LINE_WITH_NO_STAMP, ANOTHER_LINE_WITH_NO_STAMP,
+                  A_LATER_STAMPED_LINE)
+
+    Scenario() \
+        .given(fetch := _a_source_over(some_lines)) \
+        .when(lambda: fetch(SOME_SERVICE, SOME_START, SOME_END)) \
+        .then(the_answer_was([
+            LogEntry(at=_the_stamp_of(A_STAMPED_LINE),
+                     text="\n".join((A_STAMPED_LINE, A_LINE_WITH_NO_STAMP,
+                                     ANOTHER_LINE_WITH_NO_STAMP))),
+            LogEntry(at=_the_stamp_of(A_LATER_STAMPED_LINE), text=A_LATER_STAMPED_LINE)
+        ]))
+
+
+@pytest.mark.unit
+def test_each_line_ahead_of_the_first_time_is_an_entry_nothing_dates() -> None:
+    # A log whose oldest lines were rotated away can begin halfway through an
+    # entry, and nothing says how many entries those lines were.
+    some_lines = (A_LINE_WITH_NO_STAMP, ANOTHER_LINE_WITH_NO_STAMP, A_STAMPED_LINE)
+
+    Scenario() \
+        .given(fetch := _a_source_over(some_lines)) \
+        .when(lambda: fetch(SOME_SERVICE, SOME_START, SOME_END)) \
+        .then(the_answer_was([
+            LogEntry(at=None, text=A_LINE_WITH_NO_STAMP),
+            LogEntry(at=None, text=ANOTHER_LINE_WITH_NO_STAMP),
+            LogEntry(at=_the_stamp_of(A_STAMPED_LINE), text=A_STAMPED_LINE)
+        ]))
+
+
+@pytest.mark.unit
+def test_a_traceback_stays_outside_with_the_line_outside_the_window() -> None:
+    # Cut line by line, a window opening just after an error would begin with
+    # the error's traceback, dated by nothing.
+    just_after_the_error = _the_stamp_of(A_STAMPED_LINE) + timedelta(seconds=1)
+    some_lines = (A_STAMPED_LINE, A_LINE_WITH_NO_STAMP, A_LATER_STAMPED_LINE)
+
+    Scenario() \
+        .given(fetch := _a_source_over(some_lines)) \
+        .when(lambda: fetch(SOME_SERVICE, just_after_the_error, SOME_END)) \
+        .then(the_answer_was([
+            LogEntry(at=_the_stamp_of(A_LATER_STAMPED_LINE), text=A_LATER_STAMPED_LINE)
+        ]))
+
+
+@pytest.mark.unit
+def test_another_service_is_refused_with_whose_log_it_is_and_what_does_not_declare_it() -> None:
+    # The address is one service's, and one service is declared. What reads this
+    # is a person working out why an incident has no log lines, so it says which
+    # variable to correct - and nothing is asked of the address.
+    the_variable_a_deployment_declares_services_in = "TARGET_REPOSITORIES"
+    get = Mock(wraps=a_service_holding(SOME_LINES))
+
+    Scenario() \
+        .given(fetch := target_service_logs(_some_settings(), get=get,
+                                            written_by=SOME_SERVICE)) \
+        .when(attempting(lambda: fetch(SOME_OTHER_SERVICE, SOME_START, SOME_END))) \
+        .then(all_of(
+            an_error_was_raised(LogSourceUnavailable),
+            the_error_mentioned(f"are [{SOME_SERVICE}]'s"),
+            the_error_mentioned(f"[{SOME_OTHER_SERVICE}] is not in "
+                                f"{the_variable_a_deployment_declares_services_in}"),
+            lambda dont_care: _nothing_was_asked(get)
+        ))
+
+
+@pytest.mark.unit
+def test_an_address_no_declared_service_is_named_for_is_read_for_whoever_is_asked_about(
+) -> None:
+    # A deployment that declares no service has said nothing about whose log
+    # this is, so nothing can be refused.
+    Scenario() \
+        .given(fetch := target_service_logs(_some_settings(), written_by=None,
+                                            get=a_service_holding((A_STAMPED_LINE,)))) \
+        .when(lambda: fetch(SOME_OTHER_SERVICE, SOME_START, SOME_END)) \
+        .then(the_answer_was([
+            LogEntry(at=_the_stamp_of(A_STAMPED_LINE), text=A_STAMPED_LINE)
+        ]))
 
 
 @pytest.mark.unit
@@ -142,8 +244,47 @@ def test_an_unconfigured_service_is_the_demos() -> None:
         .then(the_answer_was({"target_service_url": the_demos_service}))
 
 
+@pytest.mark.unit
+def test_the_one_log_is_said_to_tell_no_services_apart() -> None:
+    # The route names no service, so whatever the address, a second service would
+    # be read off the first one's log. Named by the variable, which is what whoever
+    # is refused a start looks for.
+    the_variable_that_aims_it = "TARGET_SERVICE_URL"
+
+    Scenario() \
+        .when(lambda: _some_settings().why_it_tells_no_services_apart) \
+        .then(_it_says(the_variable_that_aims_it))
+
+
+def _it_says(expected: str) -> Assertion[str]:
+    def assertion(said: str) -> bool:
+        if expected not in said:
+            raise AssertionError(f"Expected [{expected}] said, got [{said}].")
+
+        return True
+
+    return assertion
+
+
 def _some_settings(address: str = SOME_ADDRESS) -> TargetServiceLogSettings:
     return as_handed(TargetServiceLogSettings)(target_service_url=address)
+
+
+def _a_source_over(lines: tuple[str, ...]) -> LogSource:
+    return target_service_logs(_some_settings(), get=a_service_holding(lines),
+                               written_by=SOME_SERVICE)
+
+
+def _the_stamp_of(line: str) -> datetime:
+    """When a line says it was written, read apart from the code under test."""
+    return datetime.strptime(line.split(" ", 1)[0], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+
+
+def _nothing_was_asked(get: Mock) -> bool:
+    if get.called:
+        raise AssertionError(f"Expected the service not to be asked, got [{get.call_args}].")
+
+    return True
 
 
 def _the_url_asked_for(get: Mock, expected: str) -> Assertion[Any]:

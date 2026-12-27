@@ -129,11 +129,12 @@ def asked_with(**instead: Unpack[_Instead]) -> _AskedWith:
 
 
 def metrics_that_show_an_onset(*,
+                               service: str,
                                alert_time: str | None,
                                rule: str | None) -> list[MetricBucket]:
     """Enough of a departure that the investigation does not stop at retrieval,
-    whatever the alert's time and rule - each named because the channel is
-    asked for it by name.
+    whatever the service and the alert's time and rule - each named because the
+    channel is asked for it by name.
 
     An incident with no metrics escalates before a model is ever called, which
     would make a test about what the walk recorded pass on an empty log.
@@ -167,12 +168,13 @@ def metrics_that_show_an_onset(*,
 
 
 def logs_that_say_little(*,
+                         service: str,
                          window_start: str,
                          window_end: str,
                          containing: str | None) -> list[str]:
     """One failure and no explanation - enough to read, not enough to conclude
     from, which is what keeps these suites off the model's judgement. Whatever
-    the window and whatever the text, each named because the channel is asked
+    the service, the window and the text, each named because the channel is asked
     for it by name."""
     return ["2026-08-29T22:15:00Z ERROR io-shop: request failed"]
 

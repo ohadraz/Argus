@@ -43,6 +43,8 @@ ANOTHER_DIRECTORY = "src/payments"
 THE_INTERVAL_FLOOR = 0.0  # repository_index_interval_seconds: gt
 THE_MAX_LINES_FLOOR = 0  # repository_index_max_lines: gt
 THE_OVERLAP_FLOOR = 0  # repository_index_chunk_overlap: ge
+THE_LOWEST_SIMILARITY = 0.0  # repository_index_similarity_floor: ge
+THE_HIGHEST_SIMILARITY = 1.0  # repository_index_similarity_floor: le
 
 
 @pytest.mark.unit
@@ -107,7 +109,15 @@ def test_each_repository_is_paired_with_what_was_opened_on_its_own_collection() 
                  id="passages-of-no-lines"),
     # An overlap below nothing repeats fewer lines than none.
     pytest.param("repository_index_chunk_overlap", THE_OVERLAP_FLOOR - 1,
-                 id="an-overlap-below-nothing")
+                 id="an-overlap-below-nothing"),
+    # Below the lowest score there is, the floor refuses nothing it says it does.
+    pytest.param("repository_index_similarity_floor",
+                 math.nextafter(THE_LOWEST_SIMILARITY, -math.inf),
+                 id="a-floor-below-every-score"),
+    # Above the highest, no passage is ever near enough.
+    pytest.param("repository_index_similarity_floor",
+                 math.nextafter(THE_HIGHEST_SIMILARITY, math.inf),
+                 id="a-floor-above-every-score")
 ])
 def test_a_setting_beyond_its_bound_is_refused(field: str, beyond_its_bound: float) -> None:
     Scenario() \
@@ -136,7 +146,11 @@ def test_a_setting_beyond_its_bound_is_refused(field: str, beyond_its_bound: flo
                  id="passages-of-one-line"),
     # No overlap: every window starts where the last one ended.
     pytest.param("repository_index_chunk_overlap", THE_OVERLAP_FLOOR,
-                 id="no-overlap")
+                 id="no-overlap"),
+    pytest.param("repository_index_similarity_floor", THE_LOWEST_SIMILARITY,
+                 id="a-floor-that-admits-every-passage"),
+    pytest.param("repository_index_similarity_floor", THE_HIGHEST_SIMILARITY,
+                 id="a-floor-only-the-same-words-reach")
 ])
 def test_a_setting_at_the_edge_of_its_bound_is_kept(field: str, at_its_edge: float) -> None:
     # The boundary each refusal above is drawn at, from the side a deployment

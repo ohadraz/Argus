@@ -8,11 +8,14 @@ rule's query either: what one measures, and the unit it is in, are said here.
 
 from __future__ import annotations
 
+import json
 import logging
 import math
+import re
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
@@ -78,38 +81,104 @@ _WHOLE_NUMBERS: Final = frozenset({
     "memory_used_bytes", "memory_limit_bytes"
 })
 
-# What is asked for each field of a bucket. Idiomatic PromQL over the series a
-# service conventionally exposes; each answers one value per minute, labelled
-# with the end of the minute it describes. Public because a stand-in for
-# Prometheus has to answer exactly these; `ANSWERED_WITHOUT_FAILING` is asked only
+# The variable a deployment declares its services in, named in a refusal because it
+# is what whoever reads one has to correct.
+THE_SERVICES_DECLARED_IN: Final = "TARGET_REPOSITORIES"
+
+
+@dataclass(frozen=True)
+class _Queries:
+    """What Prometheus is asked for one service's window.
+
+    `by_field` is the expression each field of a bucket is read by, in the order
+    they are asked. `answered_without_failing` is the requests the service answered
+    without failing, where it counts them by the `code` the error rate is read by,
+    asked only for a window with a minute that served requests and has no error rate
+    (`_the_minutes_nothing_failed_in`).
+    """
+
+    by_field: Mapping[str, str]
+    answered_without_failing: str
+
+
+def _the_queries_over(whose: str) -> _Queries:
+    """The queries over the series `whose` matches - a label matcher, or nothing for
+    every series there is.
+
+    Idiomatic PromQL over the series a service conventionally exposes; each answers
+    one value per minute, labelled with the end of the minute it describes.
+
+    The requests are asked before the error rate: a minute whose requests were read
+    by then can be read for its error rate too, so one that comes back without it has
+    not failed. The other way round, a minute that ended between the two would be
+    read as one that failed nothing.
+    """
+    requests = _series("http_requests_total", whose)
+    failures = _series("http_requests_total", 'code=~"5.."', whose)
+    answered = _series("http_requests_total", 'code=~"[1-4].."', whose)
+
+    def latency(quantile: str) -> str:
+        taken = _series("http_request_duration_seconds", f'quantile="{quantile}"', whose)
+
+        return f"max({taken}) * 1000"
+
+    return _Queries(
+        by_field={
+            "request_volume": f"sum(increase({requests}[1m]))",
+            "error_rate": f"sum(rate({failures}[1m])) / sum(rate({requests}[1m]))",
+            "p50_ms": latency("0.5"),
+            "p95_ms": latency("0.95"),
+            "p99_ms": latency("0.99"),
+            "memory_used_bytes": (
+                f"max(max_over_time({_series('process_resident_memory_bytes', whose)}[1m]))"
+            ),
+            "memory_limit_bytes": (
+                f"max({_series('container_spec_memory_limit_bytes', whose)})"
+            ),
+            "process_start_time_seconds": (
+                f"max({_series('process_start_time_seconds', whose)})"
+            ),
+            "cpu_used_cores": (
+                f"sum(rate({_series('container_cpu_usage_seconds_total', whose)}[1m]))"
+            ),
+            "cpu_limit_cores": (
+                f"sum({_series('kube_pod_container_resource_limits', 'resource="cpu"', whose)})"
+            ),
+            "cache_hit_ratio": f"avg({_series('cache_hit_ratio', whose)})"
+        },
+        answered_without_failing=f"sum(increase({answered}[1m]))"
+    )
+
+
+def _series(metric: str, *matchers: str) -> str:
+    """A metric's series, narrowed by each matcher that says anything."""
+    narrowing = ",".join(matcher for matcher in matchers if matcher)
+
+    return f"{metric}{{{narrowing}}}" if narrowing else metric
+
+
+def _the_queries_for(service: str, settings: PrometheusSettings) -> _Queries:
+    """What `service` is read by: its own series, where a label tells them from
+    another's, and every series where none does.
+
+    The name is written as a JSON string, whose escapes PromQL's double-quoted
+    strings all read: unescaped, a quote in it would end the matcher early.
+    """
+    label = settings.prometheus_service_label
+
+    if not label:
+        return _EVERY_SERIES
+
+    return _the_queries_over(f"{label}={json.dumps(service, ensure_ascii=False)}")
+
+
+_EVERY_SERIES: Final = _the_queries_over("")
+
+# What is asked where no label tells the services apart. Public because a stand-in
+# for Prometheus has to answer exactly these; `ANSWERED_WITHOUT_FAILING` is asked only
 # where one of them went unanswered.
-#
-# Asked in this order, and the requests before the error rate: a minute whose
-# requests were read by then can be read for its error rate too, so one that
-# comes back without it has not failed. The other way round, a minute that ended
-# between the two would be read as one that failed nothing.
-QUERIES: Final[Mapping[str, str]] = {
-    "request_volume": "sum(increase(http_requests_total[1m]))",
-    "error_rate": (
-        'sum(rate(http_requests_total{code=~"5.."}[1m]))'
-        " / sum(rate(http_requests_total[1m]))"
-    ),
-    "p50_ms": 'max(http_request_duration_seconds{quantile="0.5"}) * 1000',
-    "p95_ms": 'max(http_request_duration_seconds{quantile="0.95"}) * 1000',
-    "p99_ms": 'max(http_request_duration_seconds{quantile="0.99"}) * 1000',
-    "memory_used_bytes": "max(max_over_time(process_resident_memory_bytes[1m]))",
-    "memory_limit_bytes": "max(container_spec_memory_limit_bytes)",
-    "process_start_time_seconds": "max(process_start_time_seconds)",
-    "cpu_used_cores": "sum(rate(container_cpu_usage_seconds_total[1m]))",
-    "cpu_limit_cores": 'sum(kube_pod_container_resource_limits{resource="cpu"})',
-    "cache_hit_ratio": "avg(cache_hit_ratio)"
-}
-
-
-# The requests a service answered without failing, where it counts them by the
-# `code` the error rate is read by. Asked only for a window with a minute that
-# served requests and has no error rate (`_the_minutes_nothing_failed_in`).
-ANSWERED_WITHOUT_FAILING: Final = 'sum(increase(http_requests_total{code=~"[1-4].."}[1m]))'
+QUERIES: Final[Mapping[str, str]] = _EVERY_SERIES.by_field
+ANSWERED_WITHOUT_FAILING: Final = _EVERY_SERIES.answered_without_failing
 
 # The fields a bucket cannot be without. The other three - the two limits and
 # the hit ratio - are absent from a service that sets no limit or keeps no
@@ -119,18 +188,22 @@ _EVERY_BUCKET_NEEDS: Final = frozenset(QUERIES) - {
 }
 
 
-def what_the_series_is(query: SeriesQuery, /) -> SeriesKind:
-    """What a rule's series measures, and the unit its metric's name carries.
+def what_the_series_is(service: str,
+                       query: SeriesQuery,
+                       settings: PrometheusSettings) -> SeriesKind:
+    """What a rule's series measures of `service`, and the unit its metric's name
+    carries.
 
-    The error rate where `query` is the one the error rate is read by, and a
-    latency where it is one a latency is read by, however either is laid out -
-    PromQL reads nothing into whitespace, so neither does this. A paging rule
-    over either watches a figure every reader of the incident is already given,
-    and whoever says what the rule watched would otherwise say it twice.
+    The error rate where `query` is the one that service's error rate is read by,
+    and a latency where it is one its latency is read by, however either is laid out
+    (`_as_promql_reads_it`). A paging rule over either watches a figure every reader
+    of the incident is already given, and whoever says what the rule watched would
+    otherwise say it twice. A rule over every service's errors together is neither:
+    where a label tells the services apart, that is another number.
 
     The unit is the name's, followed only through what keeps it
     (`prometheus_units`)."""
-    return SeriesKind(measures=_what_it_measures(query),
+    return SeriesKind(measures=_what_it_measures(query, _the_queries_for(service, settings)),
                       unit=the_unit_its_name_carries(query))
 
 
@@ -138,8 +211,8 @@ def what_the_series_is(query: SeriesQuery, /) -> SeriesKind:
 _LATENCIES: Final = ("p50_ms", "p95_ms", "p99_ms")
 
 
-def _what_it_measures(query: str) -> Measure:
-    field = _the_field_read_by(query)
+def _what_it_measures(query: str, queries: _Queries) -> Measure:
+    field = _the_field_read_by(query, queries)
 
     if field == "error_rate":
         return Measure.ERROR_RATE
@@ -150,27 +223,50 @@ def _what_it_measures(query: str) -> Measure:
     return Measure.OTHER
 
 
-def _the_field_read_by(query: str) -> str | None:
+def _the_field_read_by(query: str, queries: _Queries) -> str | None:
     """The bucket field `query` is the one to read, however it is laid out, or
     `None` where it reads none of them."""
-    laid_out = _without_whitespace(query)
+    laid_out = _as_promql_reads_it(query)
 
-    return next((field for field, its_query in QUERIES.items()
-                 if _without_whitespace(its_query) == laid_out), None)
-
-
-def _without_whitespace(query: str) -> str:
-    return "".join(query.split())
+    return next((field for field, its_query in queries.by_field.items()
+                 if _as_promql_reads_it(its_query) == laid_out), None)
 
 
-def buckets_between(started_at: datetime,
+# A string in PromQL, in whichever of its three quotes.
+_A_STRING: Final = r""""(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`[^`]*`"""
+_A_STRING_OR_WHITESPACE: Final = re.compile(rf"({_A_STRING})|\s+")
+_A_SELECTORS_MATCHERS: Final = re.compile(rf"\{{((?:{_A_STRING}|[^{{}}\"'`])*)\}}")
+_A_MATCHER: Final = re.compile(rf"(?:{_A_STRING}|[^,\"'`])+")
+
+
+def _as_promql_reads_it(query: str) -> str:
+    """`query` without what PromQL reads nothing into: whitespace outside a string,
+    and the order of the matchers in a selector."""
+    closed_up = _A_STRING_OR_WHITESPACE.sub(lambda found: found[1] or "", query)
+
+    return _A_SELECTORS_MATCHERS.sub(
+        lambda selector: f"{{{','.join(sorted(_A_MATCHER.findall(selector[1])))}}}", closed_up
+    )
+
+
+def buckets_between(service: str,
+                    started_at: datetime,
                     ended_at: datetime,
                     settings: PrometheusSettings,
                     get: Get = httpx2.get,
                     *,
-                    rule_series: RuleSeries | None) -> list[MetricBucket]:
-    """The service's minute buckets between two instants, as Prometheus
+                    rule_series: RuleSeries | None,
+                    reported_by: str | None) -> list[MetricBucket]:
+    """The minute buckets of `service` between two instants, as Prometheus
     reports them.
+
+    Its own series alone, where the settings name the label that tells one
+    service's from another's. Where they name none, every series is read, and
+    `reported_by` is the service they are all said to be of - or `None` where the
+    deployment has not said, and then they are read as those of whichever service is
+    asked about. Asked about any other, this refuses, and Prometheus is asked
+    nothing: the minutes would come back in the shape of a right answer and be
+    another service's.
 
     One query per field, and the answers joined by minute: a sample at `t`
     describes the minute that ended at `t`, so it fills the bucket that began a
@@ -191,6 +287,13 @@ def buckets_between(started_at: datetime,
     a query Argus could not read costs the window its sixth series rather than
     the five every other judgement rests on.
     """
+    if (not settings.prometheus_service_label
+            and reported_by is not None and service != reported_by):
+        raise MetricsSourceUnavailable(
+            f"the metrics at [{settings.prometheus_base_url}] are [{reported_by}]'s, and "
+            f"[{service}] is not in {THE_SERVICES_DECLARED_IN}"
+        )
+
     first = _the_first_minute_in(started_at)
     last = _the_minute_of(ended_at)
 
@@ -203,19 +306,20 @@ def buckets_between(started_at: datetime,
         END: str((last + _A_MINUTE).timestamp()),
         STEP: A_MINUTE_STEP
     }
+    queries = _the_queries_for(service, settings)
     readings: dict[datetime, dict[str, float]] = defaultdict(dict)
 
-    for field, query in QUERIES.items():
+    for field, query in queries.by_field.items():
         for minute, value in _samples_in(_asked(get, url, {QUERY: query, **window})):
             readings[minute][field] = value
 
     # Before the rule's readings, which are these fields' own where the rule's
     # query is one of theirs.
-    for minute in _the_minutes_nothing_failed_in(get, url, window, readings):
+    for minute in _the_minutes_nothing_failed_in(get, url, window, readings, queries):
         readings[minute]["error_rate"] = 0.0
 
     rule_readings = (
-        _the_rules_readings(get, url, window, rule_series, readings)
+        _the_rules_readings(get, url, window, rule_series, readings, queries)
         if rule_series is not None
         else {}
     )
@@ -240,7 +344,8 @@ def buckets_between(started_at: datetime,
 def _the_minutes_nothing_failed_in(get: Get,
                                    url: str,
                                    window: Mapping[str, str],
-                                   fields: Mapping[datetime, Mapping[str, float]]
+                                   fields: Mapping[datetime, Mapping[str, float]],
+                                   queries: _Queries
                                    ) -> list[datetime]:
     """The minutes with no error rate because the service has not failed yet.
 
@@ -263,7 +368,8 @@ def _the_minutes_nothing_failed_in(get: Get,
     if not unread:
         return []
 
-    answered = _samples_in(_asked(get, url, {QUERY: ANSWERED_WITHOUT_FAILING, **window}))
+    answered = _samples_in(_asked(get, url, {QUERY: queries.answered_without_failing,
+                                         **window}))
 
     return [minute for minute, requests in answered if minute in unread and requests > 0]
 
@@ -272,7 +378,8 @@ def _the_rules_readings(get: Get,
                         url: str,
                         window: Mapping[str, str],
                         rule_series: RuleSeries,
-                        fields: Mapping[datetime, Mapping[str, float]]
+                        fields: Mapping[datetime, Mapping[str, float]],
+                        queries: _Queries
                         ) -> dict[datetime, RuleReading]:
     """The rule's series by minute, or nothing where Prometheus would not
     answer it, or answered in a shape this cannot read.
@@ -287,7 +394,7 @@ def _the_rules_readings(get: Get,
     paged is the rule's own reduction to decide - read as one, the series
     would be whichever the answer happened to list last.
     """
-    field = _the_field_read_by(rule_series.query)
+    field = _the_field_read_by(rule_series.query, queries)
 
     if field is not None:
         return {

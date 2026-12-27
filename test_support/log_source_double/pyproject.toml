@@ -3,15 +3,17 @@ name = "argus-log_source_double"
 version = "0.1.0"
 requires-python = ">=3.14"
 
-# The port it stands in for, and the failure it answers in. Nothing else: it is
-# held to that port by the port's own suite, and anything it knew beyond it
-# would be something no suite holds it to.
+# The port it stands in for, and the failure and the entries it answers in.
+# Nothing else: it is held to that port by the port's own suite, and anything it
+# knew beyond it would be something no suite holds it to.
 dependencies = [
+    "argus-evidence_contract",
     "argus-log_source",
 ]
 
 
 [tool.uv.sources]
+argus-evidence_contract = { workspace = true }
 argus-log_source = { workspace = true }
 
 

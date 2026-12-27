@@ -31,7 +31,6 @@ from core.vector_store import (
     VectorStoreUnreachable,
 )
 from read_mcp_server.meaning import (
-    NEAR_ENOUGH_TO_ANSWER,
     HeadOf,
     IndexedSha,
     IndexUnreachable,
@@ -51,6 +50,9 @@ THE_BRANCH_DEPLOYED = "main"
 
 DONT_CARE_DESCRIPTION = "something the service does"
 SOME_VECTOR = [0.1, 0.2, 0.3]
+
+SOME_FLOOR = 0.42
+DONT_CARE_FLOOR = 0.0
 
 # What a failing store says. The search decides by the failure's kind and only
 # carries the words on, so no case here reads them.
@@ -92,6 +94,7 @@ def test_a_description_comes_back_as_the_passages_nearest_it() -> None:
                 repository=a_repository(),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
+                near_enough=DONT_CARE_FLOOR,
                 head_of=a_head_nobody_asks_for(),
                 indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
             )
@@ -128,6 +131,7 @@ def test_a_passage_of_a_definition_is_located_by_its_name_as_well_as_its_lines()
                 repository=a_repository(),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
+                near_enough=DONT_CARE_FLOOR,
                 head_of=a_head_nobody_asks_for(),
                 indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
             )
@@ -160,6 +164,7 @@ def test_the_nearest_passage_is_answered_first() -> None:
                 repository=a_repository(),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
+                near_enough=DONT_CARE_FLOOR,
                 head_of=a_head_nobody_asks_for(),
                 indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
             )
@@ -184,6 +189,7 @@ def test_what_is_searched_for_is_the_description_that_was_asked_about() -> None:
                 repository=a_repository(),
                 embed=embed,
                 find=index,
+                near_enough=DONT_CARE_FLOOR,
                 head_of=a_head_nobody_asks_for(),
                 indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
             )
@@ -214,11 +220,12 @@ def test_nothing_further_off_than_near_enough_is_asked_for() -> None:
                 repository=a_repository(),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
+                near_enough=SOME_FLOOR,
                 head_of=a_head_nobody_asks_for(),
                 indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
             )
         ) \
-        .then(_the_store_was_asked_above(index, NEAR_ENOUGH_TO_ANSWER))
+        .then(_the_store_was_asked_above(index, SOME_FLOOR))
 
 
 @pytest.mark.unit
@@ -235,6 +242,7 @@ def test_nothing_near_enough_is_an_answer_rather_than_a_failure() -> None:
                 repository=a_repository(),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=an_index_holding(),
+                near_enough=DONT_CARE_FLOOR,
                 head_of=a_head_nobody_asks_for(),
                 indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
             )
@@ -267,6 +275,7 @@ def test_a_store_that_could_not_be_asked_is_not_answered_as_nothing_found(
                     repository=a_repository(),
                     embed=an_embedder_answering(SOME_VECTOR),
                     find=index,
+                    near_enough=DONT_CARE_FLOOR,
                     head_of=a_head_nobody_asks_for(),
                     indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
                 )
@@ -292,6 +301,7 @@ def test_a_query_the_store_refused_is_not_said_as_a_store_out_of_reach() -> None
                     repository=a_repository(),
                     embed=an_embedder_answering(SOME_VECTOR),
                     find=index,
+                    near_enough=DONT_CARE_FLOOR,
                     head_of=a_head_nobody_asks_for(),
                     indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
                 )
@@ -322,6 +332,7 @@ def test_only_the_service_s_own_source_is_asked_for() -> None:
                 repository=a_repository(source_paths=the_service_lives_in),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
+                near_enough=DONT_CARE_FLOOR,
                 head_of=a_head_nobody_asks_for(),
                 indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
             )
@@ -348,6 +359,7 @@ def test_an_index_behind_the_commit_asked_about_says_so_before_it_answers() -> N
                 repository=a_repository(),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
+                near_enough=DONT_CARE_FLOOR,
                 head_of=a_head_nobody_asks_for(),
                 indexed_sha=an_index_describing(AN_EARLIER_COMMIT)
             )
@@ -380,6 +392,7 @@ def test_an_index_describing_the_commit_asked_about_adds_nothing_to_its_answer()
                 repository=a_repository(),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
+                near_enough=DONT_CARE_FLOOR,
                 head_of=a_head_nobody_asks_for(),
                 indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
             )
@@ -407,6 +420,7 @@ def test_a_branch_at_the_commit_indexed_adds_nothing_to_its_answer() -> None:
                 repository=a_repository(),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
+                near_enough=DONT_CARE_FLOOR,
                 head_of=a_branch_at(THE_COMMIT_DEPLOYED),
                 indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
             )
@@ -431,6 +445,7 @@ def test_a_branch_ahead_of_the_index_names_the_commit_it_is_at() -> None:
                 repository=a_repository(),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
+                near_enough=DONT_CARE_FLOOR,
                 head_of=a_branch_at(THE_COMMIT_DEPLOYED),
                 indexed_sha=an_index_describing(AN_EARLIER_COMMIT)
             )
@@ -453,6 +468,7 @@ def test_a_commit_asked_about_is_not_looked_up_as_a_branch() -> None:
                 repository=a_repository(),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=an_index_holding(),
+                near_enough=DONT_CARE_FLOOR,
                 head_of=head_of,
                 indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
             )
@@ -479,6 +495,7 @@ def test_a_branch_that_could_not_be_looked_up_still_answers_and_says_so() -> Non
                 repository=a_repository(),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
+                near_enough=DONT_CARE_FLOOR,
                 head_of=a_branch_nobody_can_look_up(),
                 indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
             )
@@ -505,6 +522,7 @@ def test_an_index_that_was_never_built_says_so_rather_than_finding_nothing() -> 
                 repository=a_repository(),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=an_index_holding(),
+                near_enough=DONT_CARE_FLOOR,
                 head_of=a_head_nobody_asks_for(),
                 indexed_sha=an_index_describing(None)
             )
@@ -642,6 +660,7 @@ def test_an_index_behind_the_commit_asked_about_is_logged_as_a_warning(
                 repository=a_repository(),
                 embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
+                near_enough=DONT_CARE_FLOOR,
                 head_of=a_head_nobody_asks_for(),
                 indexed_sha=an_index_describing(AN_EARLIER_COMMIT)
             )

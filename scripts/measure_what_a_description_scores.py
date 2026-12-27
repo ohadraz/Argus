@@ -1,6 +1,6 @@
 """What the retrieval threshold actually separates, measured against the index.
 
-`NEAR_ENOUGH_TO_ANSWER` decides which passages a model is shown, and the figure
+`REPOSITORY_INDEX_SIMILARITY_FLOOR` decides which passages a model is shown, and the figure
 is only as good as the sample it was read off. This asks the live index at scale
 and with no threshold applied: every hit and its score, for questions the
 repository answers and for questions it does not, so what each candidate floor
@@ -34,7 +34,6 @@ from llm_anthropic import CONTENT_KEY, INPUT_KEY, NAME_KEY, TOOL_USE_TYPE, TYPE_
 from qdrant_client import QdrantClient
 from read_mcp_server import (
     MOST_PASSAGES_WORTH_ANSWERING,
-    NEAR_ENOUGH_TO_ANSWER,
     NearestPassages,
     passages_in,
 )
@@ -48,11 +47,6 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 # The file these rows go to, named for the question rather than the run.
 WHAT_THIS_MEASURES = "what_a_description_scores"
-
-# Recorded beside each candidate so a row says whether it is the figure the code
-# was using when the row was written. The sweep is only readable against that:
-# which candidate won is a judgement, and which one was in force is a fact.
-THE_FLOOR_IN_USE = NEAR_ENOUGH_TO_ANSWER
 
 RECORDINGS_DIR = REPO_ROOT / "test_support" / "anthropic_double" / "recordings"
 
@@ -130,6 +124,7 @@ def _scored(kind: str,
             embed: Embedder,
             find: NearestPassages,
             *,
+            floor_in_use: float,
             every_hit: bool) -> None:
     """Scores one group of descriptions and says where its scores landed.
 
@@ -150,7 +145,7 @@ def _scored(kind: str,
             print(f"\n{scenario}: {description[:78]}")
 
             for rank, hit in enumerate(found, start=1):
-                kept = "keep" if hit.score >= NEAR_ENOUGH_TO_ANSWER else "drop"
+                kept = "keep" if hit.score >= floor_in_use else "drop"
                 print(f"  {rank}. {hit.score:.3f} {kept}  {hit.chunk.path}")
         else:
             best = f"{found[0].score:.3f} {found[0].chunk.path}" if found else "nothing"
@@ -161,10 +156,10 @@ def _scored(kind: str,
         if found:
             tops.append(found[0].score)
 
-    admitted = sum(1 for score in every if score >= NEAR_ENOUGH_TO_ANSWER)
+    admitted = sum(1 for score in every if score >= floor_in_use)
     print(
         f"\n{kind}: {len(descriptions)} descriptions, {len(every)} hits, "
-        f"{admitted} above {NEAR_ENOUGH_TO_ANSWER}. Best hits "
+        f"{admitted} above {floor_in_use}. Best hits "
         f"{min(tops):.3f}-{max(tops):.3f}, every hit {min(every):.3f}-{max(every):.3f}"
     )
 
@@ -189,7 +184,11 @@ def _unfloored(find: NearestPassages, vector: list[float]) -> list[Found]:
     return find(vector, MOST_PASSAGES_WORTH_ANSWERING, floor=None, source_paths=())
 
 
-def _swept(answered: list[float], unanswered: list[float], passages: int) -> None:
+def _swept(answered: list[float],
+           unanswered: list[float],
+           passages: int,
+           *,
+           floor_in_use: float) -> None:
     """What each candidate threshold would keep and what it would refuse.
 
     The two columns are the two mistakes a floor can make, and they are not
@@ -197,6 +196,10 @@ def _swept(answered: list[float], unanswered: list[float], passages: int) -> Non
     turn, where a passage refused may have been the fix. So the figure wanted is
     the highest one that still keeps everything real, not the one that refuses
     the most noise.
+
+    Each row says whether it is the floor in use when it was written. The sweep
+    is only readable against that: which candidate won is a judgement, and which
+    one was in force is a fact.
     """
     print("\ncandidate  keeps of real  refuses of noise")
     rows: list[dict[str, object]] = []
@@ -206,7 +209,7 @@ def _swept(answered: list[float], unanswered: list[float], passages: int) -> Non
         refused = sum(1 for score in unanswered if score < candidate)
         rows.append({
             "candidate": f"{candidate:.2f}",
-            "in_use": candidate == THE_FLOOR_IN_USE,
+            "in_use": candidate == floor_in_use,
             "passages": passages,
             "kept_of_real": kept,
             "real_hits": len(answered),
@@ -238,11 +241,14 @@ def main() -> None:
         print(f"no {THE_MEANING_TOOL} calls recorded under {RECORDINGS_DIR}")
         return
 
-    _scored("IN THE REPOSITORY", answered, embed, find, every_hit=True)
+    floor_in_use = settings.repository_index_similarity_floor
+    _scored("IN THE REPOSITORY", answered, embed, find,
+            floor_in_use=floor_in_use, every_hit=True)
     print("\n" + "=" * 78)
     print("Descriptions this repository has no code for at all:\n")
     _scored(
-        "ABSENT FROM IT", THE_DESCRIPTIONS_NOTHING_ANSWERS, embed, find, every_hit=False
+        "ABSENT FROM IT", THE_DESCRIPTIONS_NOTHING_ANSWERS, embed, find,
+        floor_in_use=floor_in_use, every_hit=False
     )
     # How much is indexed, on every row: the whole question of whether a floor
     # separates anything is a question about this corpus, and the figure that
@@ -254,7 +260,8 @@ def main() -> None:
     _swept(
         _every_score(answered, embed, find),
         _every_score(THE_DESCRIPTIONS_NOTHING_ANSWERS, embed, find),
-        passages
+        passages,
+        floor_in_use=floor_in_use
     )
 
 

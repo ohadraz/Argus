@@ -15,20 +15,23 @@ from evidence_contract import MetricBucket, RuleSeries, SeriesQuery, Unit
 
 
 class MetricsSource(Protocol):
-    """What Argus needs from whatever monitors a service: its minute buckets
-    between two instants, chronological, one per minute - and, where a rule's
-    series is named, that series' reading on each minute it answers for. `None`
-    names none.
+    """What Argus needs from whatever monitors a deployment's services: the minute
+    buckets of one of them, `service`, between two instants, chronological, one
+    per minute - and, where a rule's series is named, that series' reading on each
+    minute it answers for. `None` names none.
 
     A `Protocol` so that a test doubling it has something introspectable, and
     so that the read tier names the port rather than any vendor behind it.
-    Raises `MetricsSourceUnavailable` where the source cannot be read - an empty list
-    already means a window nobody heard from. The rule's series is not part of
+    Raises `MetricsSourceUnavailable` where the source cannot be read, or holds
+    another service's metrics with nothing to tell the two apart - an empty list
+    already means a window nobody heard from, and another service's minutes would
+    come back in the shape of a right answer. The rule's series is not part of
     that promise: a source that cannot read it leaves the readings off and
     serves the window.
     """
 
     def __call__(self,
+                 service: str,
                  started_at: datetime,
                  ended_at: datetime,
                  rule_series: RuleSeries | None) -> list[MetricBucket]: ...
@@ -58,16 +61,17 @@ class SeriesKind:
 
 
 class SeriesClassifier(Protocol):
-    """How the read tier learns what a rule's series measures.
+    """How the read tier learns what a rule's series measures of `service`.
 
     The query is in the source's own language, so only the source's adapter
-    can say what it means. A `Protocol` so a test stands it in with
+    can say what it means - and whether it is the figure that service is read by,
+    or the same figure of another, or of several together. A `Protocol` so a test stands it in with
     `create_autospec`; bound where the process starts to the one adapter this
     deployment reads metrics through. Never raises: a query it cannot read
     measures something else, in no unit it can say.
     """
 
-    def __call__(self, query: SeriesQuery, /) -> SeriesKind: ...
+    def __call__(self, service: str, query: SeriesQuery, /) -> SeriesKind: ...
 
 
 class MetricsSourceUnavailable(Exception):

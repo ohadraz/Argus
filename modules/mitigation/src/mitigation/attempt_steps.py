@@ -171,6 +171,7 @@ def what_the_wait_is_handed(attempt: AttemptFor,
     """
     return IncidentWaitedOn(
         incident_id=attempt.incident_id,
+        service=attempt.alert.service,
         still_wanted=still_wanted,
         onset=attempt.alert.stated_onset,
         # The minute the investigation dated the incident from, so the recovery is

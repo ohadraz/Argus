@@ -191,11 +191,12 @@ def _register_telemetry(mcp: TracedMCPServer,
         return rules.series_of(rule)
 
     @mcp.tool()
-    def get_log_lines(alert_time: str | None = None,
+    def get_log_lines(service: str,
+                      alert_time: str | None = None,
                       window_start: str | None = None,
                       window_end: str | None = None,
                       containing: str | None = None) -> list[str]:
-        """Returns the Target Service's log lines for one window of an incident.
+        """Returns what `service` logged over one window of an incident.
 
         Phase two of the Two-phase retrieval:
         1. call `get_metrics_summary` first, to find the minute the incident
@@ -209,14 +210,16 @@ def _register_telemetry(mcp: TracedMCPServer,
         configured maximum span, with a leading notice line when that happens -
         and another where lines were left out for having no time.
         All times are ISO-8601 strings, since an `@mcp.tool()` parameter must be
-        JSON-schema-representable. Passing nothing returns the whole log;
-        `investigation_agent` always names a window.
+        JSON-schema-representable. Naming neither an alert nor a window reads
+        the configured maximum span up to now; `investigation_agent` always
+        names a window.
         One item is one entry, with every line of it inside.
         `containing` keeps only the entries holding that text, matched without
         regard to case. The behavior itself - and the `fetch` injection
         seam a `Callable` default cannot have on a decorated function - lives in
         `retrieval.get_log_lines`; this is registration only."""
         return retrieval.get_log_lines(
+            service,
             alert_time,
             window_start,
             window_end,
@@ -226,11 +229,13 @@ def _register_telemetry(mcp: TracedMCPServer,
         )
 
     @mcp.tool()
-    def get_metrics_summary(alert_time: str | None = None,
+    def get_metrics_summary(service: str,
+                            alert_time: str | None = None,
                             window_start: str | None = None,
                             window_end: str | None = None,
                             rule: str | None = None) -> list[MetricBucket]:
-        """Returns per-minute aggregated metrics for one window of an incident.
+        """Returns one service's per-minute aggregated metrics for one window of an
+        incident.
 
         Phase one of Two-phase retrieval: cheap enough to read whole, it shows
         the incident's shape - which minutes are anomalous, and whether error
@@ -241,6 +246,7 @@ def _register_telemetry(mcp: TracedMCPServer,
         carried on each minute as `rule_reading`, with the direction the rule
         fires in. The behavior lives in `retrieval.get_metrics_summary`."""
         return retrieval.get_metrics_summary(
+            service,
             alert_time,
             window_start,
             window_end,
@@ -446,11 +452,12 @@ def _register_rollouts_and_code(mcp: TracedMCPServer,
         )
 
     @mcp.tool()
-    def get_alert_rule(rule: str) -> AlertRuleStanding:
+    def get_alert_rule(service: str, rule: str) -> AlertRuleStanding:
         """Returns whether an alert rule has stopped firing, as of its last
-        evaluation, and how the rule reads its service - how far back it looks,
+        evaluation, and how the rule reads `service` - how far back it looks,
         how often it is evaluated, how long it keeps firing once its condition
-        stops holding, and how long that condition must hold before it fires.
+        stops holding, and how long that condition must hold before it fires. Whether
+        its series is a figure that service is already read by is said of `service`.
 
         Read by Mitigation, which judges an action on a series alert by the rule
         that paged: the rule defines what is acceptable for the service. And by
@@ -459,7 +466,9 @@ def _register_rollouts_and_code(mcp: TracedMCPServer,
         answering normal, which is the answer that would confirm whatever was
         just done. The behavior lives in `alert_rules.how_the_rule_stands`; this
         is registration only."""
-        return alert_rules.how_the_rule_stands(rule, rules=rules, classify=classify)
+        return alert_rules.how_the_rule_stands(
+            rule, service=service, rules=rules, classify=classify
+        )
 
     @mcp.tool(description=descriptions.ROLLOUT_STATE)
     def get_rollout_state(
@@ -622,6 +631,7 @@ def _register_meaning(mcp: TracedMCPServer,
             repository=target,
             embed=embed,
             find=meaning.passages_in(passages_of(target)),
+            near_enough=index_settings.repository_index_similarity_floor,
             head_of=heads_in(target),
             indexed_sha=indexed_in(target)
         )

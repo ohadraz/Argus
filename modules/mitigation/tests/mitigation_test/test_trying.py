@@ -124,6 +124,7 @@ from mitigation_test.framework.builders import (
 )
 
 _SOME_INCIDENT_ID = new_id()
+_SOME_SERVICE = "kukibuki-service"
 # What the transport says of a call it sent and got no answer to.
 DONT_CARE_WHAT_THE_TRANSPORT_SAID = "the call was sent and its answer never came back"
 # What a write refused for a lost run says.
@@ -295,6 +296,7 @@ class _Incident(TypedDict, total=False):
     """Any of what the wait knows of its incident, named by a case that means it."""
 
     incident_id: str
+    service: str
     still_wanted: StillWanted
     onset: datetime | None
     incident_began: EstablishedOnset | None
@@ -304,8 +306,9 @@ class _Incident(TypedDict, total=False):
 def _an_incident_waited_on(**instead: Unpack[_Incident]) -> IncidentWaitedOn:
     """An incident wanted throughout, whose alert stated no onset and named no
     rule and which nothing dated. A case names what it knows instead."""
-    known = IncidentWaitedOn(incident_id=_SOME_INCIDENT_ID, still_wanted=wanted_all_along(),
-                             onset=None, incident_began=None, rule=None)
+    known = IncidentWaitedOn(incident_id=_SOME_INCIDENT_ID, service=_SOME_SERVICE,
+                             still_wanted=wanted_all_along(), onset=None,
+                             incident_began=None, rule=None)
 
     return replace(known, **instead)
 
@@ -1920,7 +1923,8 @@ def test_a_refuted_discard_puts_nothing_back_and_says_no_undo_was_owed() -> None
         ) \
         .when(
             lambda: _a_mitigator(undo=nothing_was_put_back,
-                                 writes=the_writes(discard_cache_entries=a_discard_removing(dont_care_count)),
+                                 writes=the_writes(
+                                     discard_cache_entries=a_discard_removing(dont_care_count)),
                                  watch_the_service=_a_watch_settling(Verdict.REFUTED)).take(
                 an_admission_of(_a_discard_of(SOME_APPLICATION, (SOME_CACHE_KEY,))),
                 **_asked_with(plan=None)
@@ -2396,13 +2400,15 @@ def _the_write_was_handed(write: MagicMock, *expected: object) -> Assertion[obje
     return assertion
 
 
-def _the_rule_read_was(read_rule: MagicMock, expected: str) -> Assertion[object]:
-    """The rule's standing read once, by the rule's name - `call_args_list`
-    compared directly for the reason `_the_write_was_handed` gives."""
+def _the_rule_read_was(read_rule: MagicMock, expected: str,
+                       service: str) -> Assertion[object]:
+    """The rule's standing read once, by the rule's name and for the service the
+    incident is on - `call_args_list` compared directly for the reason
+    `_the_write_was_handed` gives."""
     def assertion(dont_care_answer: object) -> bool:
-        if read_rule.call_args_list != [call(expected)]:
+        if read_rule.call_args_list != [call(expected, service=service)]:
             raise AssertionError(
-                f"Expected the standing of rule [{expected}] read once, got "
+                f"Expected the standing of rule [{expected}] read once for [{service}], got "
                 f"{read_rule.call_args_list}."
             )
 
@@ -2598,10 +2604,10 @@ def _each_look_kept_in(happened: list[tuple[str, UndoDescriptor | None]],
                        read: MetricsFetcher) -> MetricsFetcher:
     """A read of the service that keeps each look it is asked for beside the
     changes told, so the two can be put in order."""
-    def looked(*, rule: str | None) -> list[MetricBucket]:
+    def looked(*, service: str, rule: str | None) -> list[MetricBucket]:
         happened.append((_LOOKED, None))
 
-        return read(rule=rule)
+        return read(service=service, rule=rule)
 
     return looked
 
@@ -2663,12 +2669,15 @@ def _a_discard_of(service: str, keys: tuple[str, ...]) -> DiscardCacheEntries:
 
 
 @pytest.mark.unit
-def test_the_service_is_re_read_for_the_rule_that_paged() -> None:
+def test_the_incidents_service_is_re_read_for_the_rule_that_paged() -> None:
     # On the rule's path the window dates the recovery, and the minute it should
     # date is the one the rule's own series came back in. Read without the rule,
     # the window carries the five fixed series alone, and on an incident only
     # that series departed in the minute recorded is one nothing was wrong in -
-    # so the read the watch is handed is bound to the rule.
+    # so the read the watch is handed is bound to the rule. And to the service the
+    # alert is about, which is not always the one acted on: a dependency restarted
+    # for this incident is judged by whether this service came back.
+    some_incidents_service = "shuki-service"
     fetch_metrics: MagicMock = create_autospec(
         MetricsFetcher, instance=True, return_value=a_still_failing_window()
     )
@@ -2684,11 +2693,12 @@ def test_the_service_is_re_read_for_the_rule_that_paged() -> None:
                 watch_the_service=_a_watch_reading_what_it_was_handed(Verdict.CONFIRMED)
             ).take(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                **_asked_with(waiting_on=_an_incident_waited_on(rule=SOME_RULE))
+                **_asked_with(waiting_on=_an_incident_waited_on(service=some_incidents_service,
+                                                                rule=SOME_RULE))
             )
         ) \
         .then(
-            _the_service_was_read_for(fetch_metrics, SOME_RULE)
+            _the_service_was_read_for(fetch_metrics, some_incidents_service, SOME_RULE)
         )
 
 
@@ -2697,6 +2707,7 @@ def test_the_watch_reads_the_rule_that_paged_by_its_name() -> None:
     # The walk binds one way to read rules for every incident, and which rule
     # this one is about is the alert's - so the read the watch is handed is
     # bound to it.
+    some_incidents_service = "shuki-service"
     read_rule: MagicMock = create_autospec(RuleReader, instance=True,
                                            return_value=DONT_CARE_STANDING)
 
@@ -2710,11 +2721,12 @@ def test_the_watch_reads_the_rule_that_paged_by_its_name() -> None:
                 watch_the_service=_a_watch_reading_what_it_was_handed(Verdict.CONFIRMED)
             ).take(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                **_asked_with(waiting_on=_an_incident_waited_on(rule=SOME_RULE))
+                **_asked_with(waiting_on=_an_incident_waited_on(service=some_incidents_service,
+                                                                rule=SOME_RULE))
             )
         ) \
         .then(
-            _the_rule_read_was(read_rule, SOME_RULE)
+            _the_rule_read_was(read_rule, SOME_RULE, some_incidents_service)
         )
 
 
@@ -2835,14 +2847,16 @@ def test_the_watch_waits_on_the_arrival_chosen_for_the_action() -> None:
         ))
 
 
-def _the_service_was_read_for(fetch_metrics: MagicMock, rule: str) -> Assertion[Outcome]:
-    """That every read of the service was made for this rule."""
+def _the_service_was_read_for(fetch_metrics: MagicMock,
+                              service: str,
+                              rule: str) -> Assertion[Outcome]:
+    """That every read of the metrics was of this service, for this rule."""
     def assertion(dont_care_outcome: Outcome) -> bool:
+        expected = {"service": service, "rule": rule}
         asked = [read.kwargs for read in fetch_metrics.call_args_list]
-        if not asked or any(keywords != {"rule": rule} for keywords in asked):
+        if not asked or any(keywords != expected for keywords in asked):
             raise AssertionError(
-                f"Expected every read of the service to be made for the rule "
-                f"[{rule}], and they were made as {asked}."
+                f"Expected every read of the metrics to be made as {expected}, got {asked}."
             )
 
         return True

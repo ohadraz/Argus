@@ -52,6 +52,9 @@ THE_REAL_ONE = "http://localhost:9090"
 THE_STAND_IN = PrometheusSettings().prometheus_base_url
 THE_SHOP = TargetServiceLogSettings().target_service_url
 
+# The one service either half watches, as its alerts name it.
+THE_SERVICE = "io-shop"
+
 # A generated scenario, because a generated one goes on writing a minute every
 # minute and fills every field a bucket has - so the counters the rates are
 # worked out from keep moving while Prometheus watches.
@@ -115,12 +118,14 @@ def test_a_window_prometheus_watched_reads_as_the_stand_in_reads_it(
     # Prometheus would leave empty, and that the figures which hold still are
     # the same figures.
     Scenario() \
-        .when(lambda: buckets_between(*_the_last_few_minutes(), _settings_for(THE_REAL_ONE),
-                                      rule_series=None)) \
+        .when(lambda: buckets_between(THE_SERVICE, *_the_last_few_minutes(),
+                                      _settings_for(THE_REAL_ONE), rule_series=None,
+                                      reported_by=THE_SERVICE)) \
         .then(all_of(
             _some_minute_came_back(),
             _it_reads_as(at_the_stand_in := buckets_between(
-                *_the_last_few_minutes(), _settings_for(THE_STAND_IN), rule_series=None
+                THE_SERVICE, *_the_last_few_minutes(), _settings_for(THE_STAND_IN),
+                rule_series=None, reported_by=THE_SERVICE
             )),
             _its_still_figures_are_the_stand_ins(at_the_stand_in)
         ))
@@ -144,14 +149,16 @@ def test_a_rules_series_prometheus_watched_reads_as_the_stand_in_reads_it(
     # and the stand-in answers the minute's own row.
     Scenario() \
         .when(lambda: buckets_between(
-            *_the_last_few_minutes(), _settings_for(THE_REAL_ONE),
-            rule_series=RuleSeries(SeriesQuery(rules_query), DONT_CARE_DIRECTION)
+            THE_SERVICE, *_the_last_few_minutes(), _settings_for(THE_REAL_ONE),
+            rule_series=RuleSeries(SeriesQuery(rules_query), DONT_CARE_DIRECTION),
+            reported_by=THE_SERVICE
         )) \
         .then(all_of(
             _the_rules_series_came_back(),
             _it_reads_as(buckets_between(
-                *_the_last_few_minutes(), _settings_for(THE_STAND_IN),
-                rule_series=RuleSeries(SeriesQuery(rules_query), DONT_CARE_DIRECTION)
+                THE_SERVICE, *_the_last_few_minutes(), _settings_for(THE_STAND_IN),
+                rule_series=RuleSeries(SeriesQuery(rules_query), DONT_CARE_DIRECTION),
+                reported_by=THE_SERVICE
             ))
         ))
 

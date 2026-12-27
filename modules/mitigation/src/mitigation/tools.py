@@ -143,7 +143,7 @@ class DeploymentsBetween(Protocol):
 
 
 class MetricsFetcher(Protocol):
-    """The service's metrics, read for the rule that paged.
+    """One service's metrics, read for the rule that paged.
 
     The rule rather than the series it watches: what that series is called in
     the metrics backend's own language is the read tier's to work out, and
@@ -159,17 +159,18 @@ class MetricsFetcher(Protocol):
     alert's time.
     """
 
-    def __call__(self, *, rule: str | None) -> list[MetricBucket]: ...
+    def __call__(self, *, service: str, rule: str | None) -> list[MetricBucket]: ...
 
 
 class RuleReader(Protocol):
     """Where an alert rule stands, by the reference the alert carried.
 
     What an action on an incident paged by a series alert is judged by: the
-    rule defines what is acceptable for the service.
+    rule defines what is acceptable for the service. `service` is the one the
+    incident is on, since what the rule's series measures is said of a service.
     """
 
-    def __call__(self, rule: str, /) -> AlertRuleStanding: ...
+    def __call__(self, rule: str, /, *, service: str) -> AlertRuleStanding: ...
 
 
 class PlansAndMakes(Protocol):

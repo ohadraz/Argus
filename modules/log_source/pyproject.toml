@@ -3,9 +3,11 @@ name = "argus-log_source"
 version = "0.1.0"
 requires-python = ">=3.14"
 
-# The kernel, for the base the adapter declares its settings on.
+# The kernel, for the base the adapter declares its settings on, and the evidence
+# contract, for the entry the port answers in.
 dependencies = [
     "argus-core",
+    "argus-evidence_contract",
 ]
 
 
@@ -27,6 +29,7 @@ dev = [
 
 [tool.uv.sources]
 argus-core = { workspace = true }
+argus-evidence_contract = { workspace = true }
 argus-argus_testkit = { workspace = true }
 argus-log_source_double = { workspace = true }
 

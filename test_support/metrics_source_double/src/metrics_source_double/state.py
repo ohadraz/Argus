@@ -26,11 +26,11 @@ class HeldSeries:
 
 @dataclass(frozen=True)
 class MetricsState:
-    """Everything the source holds.
+    """Everything the source holds, all of it one service's.
 
-    `minutes` is every minute it reports, in any order, each as a bucket with
-    no rule's reading on it: which rule's series is read is the caller's to
-    say. `series` is every series beyond those it can read.
+    `service` is whose it is. `minutes` is every minute it reports, in any
+    order, each as a bucket with no rule's reading on it: which rule's series is
+    read is the caller's to say. `series` is every series beyond those it can read.
 
     What a query measures is not held. The source's language is read by its
     adapter alone, so nothing a suite could seed here is something both
@@ -38,5 +38,6 @@ class MetricsState:
     classifier in with `create_autospec`.
     """
 
+    service: str
     minutes: tuple[MetricBucket, ...]
     series: tuple[HeldSeries, ...] = ()

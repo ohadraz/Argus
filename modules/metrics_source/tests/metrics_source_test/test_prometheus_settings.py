@@ -1,9 +1,10 @@
 """What the Prometheus adapter is told about where it answers.
 
-One claim: the address a deployment configures, under the variable it always
-had, arrives intact. A composition root reads these settings at the top of a
-process, so a variable they do not declare is a process that reads metrics
-from the default rather than from where it was told.
+The address a deployment configures and the label that tells its services apart
+arrive intact, under the variables it sets them by. A composition root reads these
+settings at the top of a process, so a variable they do not declare is a process
+that reads metrics from the default rather than from where it was told. And a
+label no Prometheus could carry is refused there, rather than by every query.
 """
 
 from __future__ import annotations
@@ -11,8 +12,16 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from argus_testkit import Scenario, the_answer_was
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    an_error_was_raised,
+    as_handed,
+    attempting,
+    the_answer_was,
+)
 from metrics_source.prometheus_settings import PrometheusSettings
+from pydantic import ValidationError
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
 
@@ -33,6 +42,90 @@ def test_the_address_a_deployment_configures_is_the_one_the_source_is_given(
         .then(
             the_answer_was(some_base_url)
         )
+
+
+@pytest.mark.unit
+def test_the_label_a_deployment_configures_is_the_one_the_source_is_given(
+        tmp_path: Path) -> None:
+    some_label = "namespace"
+    an_env_file = tmp_path / ".env"
+    an_env_file.write_text(f"PROMETHEUS_SERVICE_LABEL={some_label}\n", encoding="utf-8")
+
+    Scenario() \
+        .given(
+            an_env_file
+        ) \
+        .when(
+            lambda: _settings_read_from(an_env_file).prometheus_service_label
+        ) \
+        .then(
+            the_answer_was(some_label)
+        )
+
+
+@pytest.mark.unit
+def test_a_deployment_that_names_no_label_tells_no_services_apart() -> None:
+    # Read off the declared default rather than off a `PrometheusSettings()`,
+    # which would read the developer's own environment.
+    Scenario() \
+        .when(
+            lambda: PrometheusSettings.model_construct().prometheus_service_label
+        ) \
+        .then(
+            the_answer_was("")
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("a_name_no_label_has", [
+    pytest.param("name space", id="a-space"),
+    pytest.param("kubernetes.io/name", id="a-kubernetes-label"),
+    pytest.param("1st", id="a-digit-first"),
+    pytest.param('namespace="x",job', id="a-matcher")
+])
+def test_a_name_prometheus_gives_no_label_is_refused(a_name_no_label_has: str) -> None:
+    # Refused as the process starts: taken, every query of the first incident
+    # would be one Prometheus cannot parse.
+    Scenario() \
+        .when(
+            attempting(lambda: as_handed(PrometheusSettings)(
+                prometheus_service_label=a_name_no_label_has
+            ))
+        ) \
+        .then(
+            an_error_was_raised(ValidationError)
+        )
+
+
+@pytest.mark.unit
+def test_metrics_with_no_label_are_said_to_tell_no_services_apart() -> None:
+    # Named by the variable, which is what whoever is refused a start looks for.
+    the_variable_that_tells_them_apart = "PROMETHEUS_SERVICE_LABEL"
+
+    Scenario() \
+        .given(settings := as_handed(PrometheusSettings)(prometheus_service_label="")) \
+        .when(lambda: settings.why_it_tells_no_services_apart) \
+        .then(_it_says(the_variable_that_tells_them_apart))
+
+
+@pytest.mark.unit
+def test_a_label_leaves_nothing_to_say_against_several_services() -> None:
+    Scenario() \
+        .given(
+            settings := as_handed(PrometheusSettings)(prometheus_service_label="namespace")
+        ) \
+        .when(lambda: settings.why_it_tells_no_services_apart) \
+        .then(the_answer_was(None))
+
+
+def _it_says(expected: str) -> Assertion[str | None]:
+    def assertion(said: str | None) -> bool:
+        if said is None or expected not in said:
+            raise AssertionError(f"Expected [{expected}] said, got [{said}].")
+
+        return True
+
+    return assertion
 
 
 def _settings_read_from(env_file: Path) -> PrometheusSettings:

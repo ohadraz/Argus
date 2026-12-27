@@ -793,7 +793,8 @@ def metrics_showing_error_rates(baseline: float, during: float) -> Metrics:
     The window the agent asks for is its own business - what this fixes is what
     it finds there.
     """
-    def metrics_between(dont_care_start: datetime,
+    def metrics_between(dont_care_service: str,
+                        dont_care_start: datetime,
                         dont_care_end: datetime,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [
@@ -820,7 +821,8 @@ def metrics_that_recovered(
     come back negative - so a figure that counts it and a figure that stops at
     `RECOVERED_AT` are visibly different numbers.
     """
-    def metrics_between(dont_care_start: datetime,
+    def metrics_between(dont_care_service: str,
+                        dont_care_start: datetime,
                         dont_care_end: datetime,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [
@@ -851,7 +853,8 @@ def metrics_whose_rule_series_went(baseline: float,
     minute that is no longer the incident - for the cases that need one there to
     prove it is left out.
     """
-    def metrics_between(dont_care_start: datetime,
+    def metrics_between(dont_care_service: str,
+                        dont_care_start: datetime,
                         dont_care_end: datetime,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [
@@ -880,7 +883,8 @@ def metrics_that_stop_at_the_onset() -> Metrics:
     at or after it - not zeros, nothing. Unlike `metrics_that_answer_with_nothing`,
     which is a source that could not be read, this one answered.
     """
-    def metrics_between(dont_care_start: datetime,
+    def metrics_between(dont_care_service: str,
+                        dont_care_start: datetime,
                         dont_care_end: datetime,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [
@@ -893,7 +897,8 @@ def metrics_that_stop_at_the_onset() -> Metrics:
 
 
 def metrics_that_answer_with_nothing() -> Metrics:
-    def metrics_between(dont_care_start: datetime,
+    def metrics_between(dont_care_service: str,
+                        dont_care_start: datetime,
                         dont_care_end: datetime,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return []
@@ -903,7 +908,8 @@ def metrics_that_answer_with_nothing() -> Metrics:
 
 def metrics_recording_the_window_into(
         windows: Kept[tuple[datetime, datetime]]) -> Metrics:
-    def metrics_between(window_start: datetime,
+    def metrics_between(dont_care_service: str,
+                        window_start: datetime,
                         window_end: datetime,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         windows.take((window_start, window_end))
@@ -916,7 +922,8 @@ def metrics_recording_the_window_into(
 def metrics_recording_the_rule_into(rules: Kept[str | None]) -> Metrics:
     """A metrics source noting which rule each read was made for, and answering
     with nothing - what is asked of it is the question rather than the figures."""
-    def metrics_between(dont_care_start: datetime,
+    def metrics_between(dont_care_service: str,
+                        dont_care_start: datetime,
                         dont_care_end: datetime,
                         rule: str | None) -> list[MetricBucket]:
         rules.take(rule)
@@ -938,7 +945,7 @@ def an_alert_rule(waits_seconds: int | None,
     it fires, how far back its condition looks, how often it is evaluated, and
     the query of the series it watches - nothing at all where the rule could not
     be read - and noting each rule it was asked about."""
-    def standing(rule: str) -> AlertRuleStanding | None:
+    def standing(rule: str, /, *, service: str) -> AlertRuleStanding | None:
         if asked is not None:
             asked.take(rule)
 

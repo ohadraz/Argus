@@ -11,16 +11,14 @@ from evidence_contract import EvidenceWindows
 class ResolvedWindow(NamedTuple):
     """The time window a retrieval call actually ran against.
 
-    `start`/`end` are both `None` only when the caller supplied no alert time
-    and no window at all, which means "no window" - the pass-through behavior
-    `investigation_agent` still relies on. `clamped` records that the caller
-    asked for a wider span than configuration allows and got a narrower one,
-    so the tool can say so instead of silently returning less than was asked
-    for.
+    Always both ends, since a source answers for a window and never for all it
+    holds. `clamped` records that the caller asked for a wider span than
+    configuration allows and got a narrower one, so the tool can say so instead
+    of silently returning less than was asked for.
     """
 
-    start: datetime | None
-    end: datetime | None
+    start: datetime
+    end: datetime
     clamped: bool
 
 
@@ -41,7 +39,8 @@ def _resolve_window(alert_time: str | None,
     window is clamped to `max_span_minutes`, anchored at the start - the
     earliest minutes are the ones that explain onset, so a too-wide request
     loses its tail rather than its head. An open-ended explicit window is
-    unbounded, hence also clamped.
+    unbounded, hence also clamped. Neither an alert time nor a window is
+    `max_span_minutes` up to now, and no clamp: nothing longer was asked for.
     """
     max_span = timedelta(minutes=max_span_minutes)
     start = parse_iso(window_start) if window_start is not None else None
@@ -62,7 +61,9 @@ def _resolve_window(alert_time: str | None,
         return ResolvedWindow(start=end - max_span, end=end, clamped=True)
 
     if alert_time is None:
-        return ResolvedWindow(start=None, end=None, clamped=False)
+        until = now()
+
+        return ResolvedWindow(start=until - max_span, end=until, clamped=False)
 
     anchor = parse_iso(alert_time)
 

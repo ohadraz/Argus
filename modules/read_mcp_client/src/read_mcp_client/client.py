@@ -108,12 +108,13 @@ class ReadTier:
 
     def get_log_lines(self,
                       *,
+                      service: str,
                       alert_time: str | None = None,
                       window_start: str | None = None,
                       window_end: str | None = None,
                       containing: str | None = None) -> list[str]:
-        """Reads the Target Service's log lines for one window of an incident,
-        an item for each entry it logged, with every line of it inside.
+        """Reads what `service` logged over one window of an incident, an item for
+        each entry it logged, with every line of it inside.
 
         Phase two of spec §16's two-phase retrieval - see `argus-read-mcp`'s
         `get_log_lines` for how the window is derived and clamped. Times are
@@ -123,14 +124,15 @@ class ReadTier:
         What opens with `READ_TIER_NOTICE` is the tier's word about the read,
         ahead of the service's.
 
-        Keyword-only, all four, because all four are the same type: a seam that
+        Keyword-only, all five, because all five are the same type: a seam that
         passed two of them by position would type-check against this and read
-        the wrong window.
+        the wrong window, or another service's log.
         """
         return self._session.call(
             "get_log_lines",
             _LOG_LINES.validate_python,
             asking=Asking.READ,
+            service=service,
             alert_time=alert_time,
             window_start=window_start,
             window_end=window_end,
@@ -139,11 +141,13 @@ class ReadTier:
 
     def get_metrics_summary(self,
                             *,
+                            service: str,
                             alert_time: str | None = None,
                             window_start: str | None = None,
                             window_end: str | None = None,
                             rule: str | None = None) -> list[MetricBucket]:
-        """Reads per-minute aggregated metrics for one window of an incident.
+        """Reads one service's per-minute aggregated metrics for one window of an
+        incident.
 
         Phase one of spec §16's two-phase retrieval: the buckets it returns show
         which minutes are anomalous, and the earliest anomalous one gives the
@@ -158,6 +162,7 @@ class ReadTier:
             "get_metrics_summary",
             _METRIC_BUCKETS.validate_python,
             asking=Asking.READ,
+            service=service,
             alert_time=alert_time,
             window_start=window_start,
             window_end=window_end,
@@ -284,9 +289,9 @@ class ReadTier:
             service=service
         )
 
-    def get_alert_rule(self, rule: str) -> AlertRuleStanding:
+    def get_alert_rule(self, rule: str, *, service: str) -> AlertRuleStanding:
         """Reads whether an alert rule has stopped firing, as of its last
-        evaluation, and how the rule reads its service.
+        evaluation, and how the rule reads `service`.
 
         What Mitigation judges an action on a series alert by: the rule that paged
         defines what is acceptable for the service. `rule` is the reference the
@@ -294,7 +299,7 @@ class ReadTier:
         normal when the rule cannot be read.
         """
         return self._session.call("get_alert_rule", _ALERT_RULE.validate_python,
-                                  asking=Asking.READ, rule=rule)
+                                  asking=Asking.READ, service=service, rule=rule)
 
     def get_placements(self, service: str) -> list[PodPlacement]:
         """Reads where each of a service's replicas runs - its node, that node's

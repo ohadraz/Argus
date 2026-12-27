@@ -1,16 +1,13 @@
 """What the read tier hands back, once the window has been applied to it.
 
 The window arithmetic is `window.py`'s and is asserted there. What is asserted
-here is the other half: that the lines, buckets and changes actually returned
-are the ones inside the window that was resolved - including the ones
-deliberately left out, since a channel that silently widened its window would
-look exactly like one that found more evidence.
+here is the other half: that each source is asked for the window that was
+resolved, and what of its answer is handed on - including what is deliberately
+left out, and said to be.
 
-The changes channel carries one claim the other two do not: a source that could
-not be reached must not arrive looking like one that was read and found nothing.
-"No change explains this" is a conclusion something acts on. The metrics
-channel carries the same claim now that it too reads from a source that can be
-down.
+Every channel carries one claim: a source that could not be reached must not
+arrive looking like one that was read and found nothing. "No change explains
+this" is a conclusion something acts on, and so is a service gone quiet.
 
 The source is a seam in every test. What these functions do with an answer is
 the subject; where the answer came from is not.
@@ -20,7 +17,7 @@ from __future__ import annotations
 import random
 from datetime import UTC, datetime, timedelta
 from functools import partial
-from typing import Any, NamedTuple, cast
+from typing import Any, cast
 from unittest.mock import create_autospec
 
 import pytest
@@ -40,10 +37,12 @@ from evidence_contract import (
     ChangeEvent,
     ChangeKind,
     EvidenceWindows,
+    LogEntry,
     MetricBucket,
     RuleSeries,
     SeriesQuery,
 )
+from log_source import LogSource, LogSourceUnavailable
 from metrics_source import MetricsSource, MetricsSourceUnavailable
 from read_mcp_server.change_source import ChangeSource, ChangeSourceUnavailable
 from read_mcp_server.retrieval import (
@@ -59,10 +58,9 @@ MINUTES_IN_A_DAY = 24 * 60
 MINUTES_IN_A_MONTH = 30 * MINUTES_IN_A_DAY
 
 # Where the instants a test is given are drawn from: how far back an alert
-# sits, and where each minute falls around it. Named rather than left to the
-# process, so a failure is the same arrangement on every run. The minute
-# itself still moves with the clock, and no outcome here depends on it: a day
-# or more back, no window reaches now.
+# sits. Named rather than left to the process, so a failure is the same
+# distance back on every run. The minute itself still moves with the clock, and
+# no outcome here depends on it: a day or more back, no window reaches now.
 SOME_SEED = 1
 
 SOME_SERVICE = "kukibuki-service"
@@ -90,123 +88,166 @@ CONFIGURED_WINDOWS = as_handed(EvidenceWindows)(
 
 
 @pytest.mark.unit
-def test_get_log_lines_returns_whatever_fetch_returns() -> None:
-    Scenario() \
-        .given(
-            some_logs := ["INFO line one", "ERROR line two"]
-        ) \
-        .when(
-            lambda: get_log_lines(
-                fetch=lambda: some_logs, settings=CONFIGURED_WINDOWS
-            )
-        ) \
-        .then(
-            _the_lines_are(some_logs)
-        )
-
-
-@pytest.mark.unit
-def test_get_log_lines_windows_around_the_alert_time() -> None:
+def test_get_log_lines_asks_the_source_for_the_services_window_around_the_alert() -> None:
+    # The window is the source's to honour, not this function's to filter: a
+    # source holding a day of a service's log would otherwise be read whole for
+    # every question.
     some_alert_time = _an_alert_time(seed=SOME_SEED)
-    some_timeline = _a_log_timeline_around(some_alert_time, seed=SOME_SEED)
-    some_lines = _some_log_lines_at(some_timeline)
+    log_source = _a_mock_log_source()
 
     Scenario() \
         .given(
-            some_alert_time, some_timeline, some_lines
+            calling(returning(log_source, []))
         ) \
         .when(
             lambda: get_log_lines(
+                SOME_SERVICE,
                 alert_time=an_iso_minute(some_alert_time),
-                fetch=lambda: some_lines,
+                fetch=log_source,
                 settings=CONFIGURED_WINDOWS
             )
         ) \
         .then(
-            _the_lines_are([
-                _a_log_line_at(some_timeline.inside_lookback),
-                _a_log_line_at(some_timeline.inside_lookahead)
-            ])
+            _the_log_source_was_asked_for(
+                log_source,
+                SOME_SERVICE,
+                started_at=some_alert_time - timedelta(
+                    minutes=CONFIGURED_WINDOWS.log_initial_lookback_minutes),
+                ended_at=some_alert_time + timedelta(
+                    minutes=CONFIGURED_WINDOWS.log_initial_lookahead_minutes)
+            )
         )
 
 
 @pytest.mark.unit
 def test_get_log_lines_explicit_window_overrides_the_alert_time() -> None:
     some_alert_time = _an_alert_time(seed=SOME_SEED)
-    some_timeline = _a_log_timeline_around(some_alert_time, seed=SOME_SEED)
-    some_lines = _some_log_lines_at(some_timeline)
-    a_window_start_around_the_too_late_minute = some_timeline.too_late - timedelta(minutes=1)
-    a_window_end_around_the_too_late_minute = some_timeline.too_late + timedelta(minutes=1)
+    some_window_start = some_alert_time - timedelta(days=1)
+    some_window_end = some_window_start + timedelta(minutes=2)
+    log_source = _a_mock_log_source()
 
     Scenario() \
         .given(
-            some_alert_time,
-            a_window_start_around_the_too_late_minute,
-            a_window_end_around_the_too_late_minute
+            calling(returning(log_source, []))
         ) \
         .when(
             lambda: get_log_lines(
+                SOME_SERVICE,
                 alert_time=an_iso_minute(some_alert_time),
-                window_start=an_iso_minute(a_window_start_around_the_too_late_minute),
-                window_end=an_iso_minute(a_window_end_around_the_too_late_minute),
-                fetch=lambda: some_lines,
+                window_start=an_iso_minute(some_window_start),
+                window_end=an_iso_minute(some_window_end),
+                fetch=log_source,
                 settings=CONFIGURED_WINDOWS
             )
         ) \
         .then(
-            _the_lines_are([_a_log_line_at(some_timeline.too_late)])
+            _the_log_source_was_asked_for(log_source, SOME_SERVICE,
+                                          started_at=some_window_start,
+                                          ended_at=some_window_end)
+        )
+
+
+@pytest.mark.unit
+def test_get_log_lines_without_a_window_asks_for_the_widest_span_up_to_now() -> None:
+    some_now = datetime.now(UTC).replace(microsecond=0)
+    log_source = _a_mock_log_source()
+
+    Scenario() \
+        .given(
+            calling(returning(log_source, []))
+        ) \
+        .when(
+            lambda: get_log_lines(
+                SOME_SERVICE,
+                fetch=log_source,
+                settings=CONFIGURED_WINDOWS,
+                now=lambda: some_now
+            )
+        ) \
+        .then(
+            _the_log_source_was_asked_for(
+                log_source,
+                SOME_SERVICE,
+                started_at=some_now - timedelta(
+                    minutes=CONFIGURED_WINDOWS.log_max_window_minutes),
+                ended_at=some_now
+            )
+        )
+
+
+@pytest.mark.unit
+def test_get_log_lines_returns_each_entry_the_source_gives_in_its_order() -> None:
+    # An entry of several lines is one item: chosen or split line by line, an
+    # error would come back without its traceback.
+    some_minute = _an_alert_time(seed=SOME_SEED)
+    some_entries = [_an_error_with_a_traceback(some_minute),
+                    _an_entry(some_minute - timedelta(minutes=1))]
+
+    Scenario() \
+        .when(
+            lambda: get_log_lines(
+                SOME_SERVICE,
+                alert_time=an_iso_minute(some_minute),
+                fetch=_a_log_source_holding(some_entries),
+                settings=CONFIGURED_WINDOWS
+            )
+        ) \
+        .then(
+            _the_lines_are([entry.text for entry in some_entries])
         )
 
 
 @pytest.mark.unit
 def test_get_log_lines_clamps_an_over_span_window_and_reports_it() -> None:
-    some_alert_time = _an_alert_time(seed=SOME_SEED)
-    some_timeline = _a_log_timeline_around(some_alert_time, seed=SOME_SEED)
-    some_lines = _some_log_lines_at(some_timeline)
-    an_over_span_window_end = some_timeline.too_early + timedelta(
-        minutes=CONFIGURED_WINDOWS.log_max_window_minutes + 1
-    )
+    some_window_start = _an_alert_time(seed=SOME_SEED)
+    the_widest_a_read_may_be = timedelta(minutes=CONFIGURED_WINDOWS.log_max_window_minutes)
+    an_over_span_window_end = some_window_start + the_widest_a_read_may_be + timedelta(minutes=1)
+    some_entry = _an_entry(some_window_start)
+    log_source = _a_log_source_holding([some_entry])
 
     Scenario() \
         .given(
-            some_timeline, an_over_span_window_end
+            some_window_start, an_over_span_window_end
         ) \
         .when(
             lambda: get_log_lines(
-                window_start=an_iso_minute(some_timeline.too_early),
+                SOME_SERVICE,
+                window_start=an_iso_minute(some_window_start),
                 window_end=an_iso_minute(an_over_span_window_end),
-                fetch=lambda: some_lines,
+                fetch=log_source,
                 settings=CONFIGURED_WINDOWS
             )
         ) \
         .then(all_of(
+            _the_log_source_was_asked_for(
+                log_source,
+                SOME_SERVICE,
+                started_at=some_window_start,
+                ended_at=some_window_start + the_widest_a_read_may_be
+            ),
             _the_clamp_was_reported_first(),
-            # The timeline is built to fit inside the ceiling, so no line is
-            # lost to the clamp itself - what is asserted is that saying so
-            # costs the caller none of the evidence.
-            _the_lines_after_the_warning_are(some_lines)
+            # Saying so costs the caller none of the evidence.
+            _the_lines_after_the_warning_are([some_entry.text])
         ))
 
 
 @pytest.mark.unit
-def test_get_log_lines_leaves_out_lines_nothing_dates_and_says_how_many() -> None:
-    # A log whose oldest lines were rotated away can begin halfway through an
-    # entry. Nothing says when those lines were written, so no window can hold
-    # them - and a reader told nothing of them would take the log for whole.
-    some_alert_time = _an_alert_time(seed=SOME_SEED)
-    some_timeline = _a_log_timeline_around(some_alert_time, seed=SOME_SEED)
-    what_is_left_of_an_older_entry = ["    return total / count",
-                                      "ZeroDivisionError: division by zero"]
-    some_lines = [*what_is_left_of_an_older_entry, *_some_log_lines_at(some_timeline)]
+def test_get_log_lines_leaves_out_entries_nothing_dates_and_says_how_many() -> None:
+    # Nothing says when they were written, so no window can hold them - and a
+    # reader told nothing of them would take the log for whole.
+    some_minute = _an_alert_time(seed=SOME_SEED)
+    some_entry = _an_entry(some_minute)
 
     Scenario() \
-        .given(
-            some_alert_time, some_timeline, what_is_left_of_an_older_entry
-        ) \
         .when(
             lambda: get_log_lines(
-                alert_time=an_iso_minute(some_alert_time),
-                fetch=lambda: some_lines,
+                SOME_SERVICE,
+                alert_time=an_iso_minute(some_minute),
+                fetch=_a_log_source_holding([
+                    _an_undated_entry("    return total / count"),
+                    _an_undated_entry("ZeroDivisionError: division by zero"),
+                    some_entry
+                ]),
                 settings=CONFIGURED_WINDOWS
             )
         ) \
@@ -214,34 +255,29 @@ def test_get_log_lines_leaves_out_lines_nothing_dates_and_says_how_many() -> Non
             _the_lines_are([
                 "WARN argus-read-mcp: 2 log lines have no timestamp and no line above them "
                 "that has one, so nothing says when they were written and they are not shown",
-                _a_log_line_at(some_timeline.inside_lookback),
-                _a_log_line_at(some_timeline.inside_lookahead)
+                some_entry.text
             ])
         )
 
 
 @pytest.mark.unit
-def test_get_log_lines_counts_only_the_undated_lines_the_read_asked_for() -> None:
-    # Narrowed, the read is about the lines holding a text. How many others have
-    # no time is nothing its reader asked.
-    some_alert_time = _an_alert_time(seed=SOME_SEED)
-    some_timeline = _a_log_timeline_around(some_alert_time, seed=SOME_SEED)
+def test_get_log_lines_counts_only_the_undated_entries_the_read_asked_for() -> None:
+    # Narrowed, the read is about the entries holding a text. How many others
+    # have no time is nothing its reader asked.
+    some_minute = _an_alert_time(seed=SOME_SEED)
     some_error = "ZeroDivisionError"
-    some_lines = [
-        "    return total / count",
-        f"{some_error}: division by zero",
-        *_some_log_lines_at(some_timeline)
-    ]
 
     Scenario() \
-        .given(
-            some_alert_time, some_timeline, some_lines
-        ) \
         .when(
             lambda: get_log_lines(
-                alert_time=an_iso_minute(some_alert_time),
+                SOME_SERVICE,
+                alert_time=an_iso_minute(some_minute),
                 containing=some_error,
-                fetch=lambda: some_lines,
+                fetch=_a_log_source_holding([
+                    _an_undated_entry("    return total / count"),
+                    _an_undated_entry(f"{some_error}: division by zero"),
+                    _an_entry(some_minute)
+                ]),
                 settings=CONFIGURED_WINDOWS
             )
         ) \
@@ -255,162 +291,77 @@ def test_get_log_lines_counts_only_the_undated_lines_the_read_asked_for() -> Non
 
 
 @pytest.mark.unit
-def test_get_log_lines_keeps_a_traceback_with_the_line_that_announced_it() -> None:
-    # Only the first line of an entry is stamped. Chosen line by line, an error
-    # came back without its traceback, and nothing said there had been one. The
-    # one before the window goes with its own line too, and leaves none behind.
-    some_alert_time = _an_alert_time(seed=SOME_SEED)
-    some_timeline = _a_log_timeline_around(some_alert_time, seed=SOME_SEED)
-    some_error_before_the_window = _an_error_with_a_traceback(some_timeline.too_early)
-    some_error_inside_it = _an_error_with_a_traceback(some_timeline.inside_lookback)
-    some_lines = [
-        *some_error_before_the_window,
-        *some_error_inside_it,
-        _a_log_line_at(some_timeline.inside_lookahead)
-    ]
-
-    Scenario() \
-        .given(
-            some_alert_time, some_timeline, some_lines
-        ) \
-        .when(
-            lambda: get_log_lines(
-                alert_time=an_iso_minute(some_alert_time),
-                fetch=lambda: some_lines,
-                settings=CONFIGURED_WINDOWS
-            )
-        ) \
-        .then(
-            _the_lines_are([
-                "\n".join(some_error_inside_it),
-                _a_log_line_at(some_timeline.inside_lookahead)
-            ])
-        )
-
-
-@pytest.mark.unit
 def test_get_log_lines_narrowed_to_a_text_in_a_traceback_returns_the_whole_entry() -> None:
     # The name of the file at fault is in the traceback and never in the line
     # that announced it. Returned alone, the line that matched says nothing of
     # when, or of what failed.
-    some_alert_time = _an_alert_time(seed=SOME_SEED)
-    some_timeline = _a_log_timeline_around(some_alert_time, seed=SOME_SEED)
-    some_error = _an_error_with_a_traceback(some_timeline.inside_lookback)
+    some_minute = _an_alert_time(seed=SOME_SEED)
+    some_error = _an_error_with_a_traceback(some_minute)
     a_text_only_the_traceback_holds = SOME_FAULTING_FILE
-    some_lines = [*some_error, _a_log_line_at(some_timeline.inside_lookahead)]
 
     Scenario() \
-        .given(
-            some_alert_time, some_timeline, some_lines
-        ) \
         .when(
             lambda: get_log_lines(
-                alert_time=an_iso_minute(some_alert_time),
+                SOME_SERVICE,
+                alert_time=an_iso_minute(some_minute),
                 containing=a_text_only_the_traceback_holds,
-                fetch=lambda: some_lines,
+                fetch=_a_log_source_holding([some_error, _an_entry(some_minute)]),
                 settings=CONFIGURED_WINDOWS
             )
         ) \
         .then(
-            _the_lines_are(["\n".join(some_error)])
+            _the_lines_are([some_error.text])
         )
 
 
 @pytest.mark.unit
-def test_get_log_lines_keeps_the_lines_in_the_window_containing_the_text_in_any_case() -> None:
-    # The text is asked in a case no line is written in, so a match that minded
-    # case would keep nothing; and one line saying it sits outside the window,
-    # so narrowing is shown to apply inside the window rather than in its place.
-    some_alert_time = _an_alert_time(seed=SOME_SEED)
-    some_timeline = _a_log_timeline_around(some_alert_time, seed=SOME_SEED)
-    some_error = "OutOfStockError"
-    some_lines = [
-        _a_log_line_saying(some_error, at=some_timeline.too_early),
-        _a_log_line_saying(some_error, at=some_timeline.inside_lookback),
-        _a_log_line_at(some_timeline.inside_lookback),
-        _a_log_line_at(some_timeline.inside_lookahead),
-        _a_log_line_saying(some_error.upper(), at=some_timeline.inside_lookahead),
-        _a_log_line_at(some_timeline.too_late)
-    ]
-
-    Scenario() \
-        .given(
-            some_alert_time, some_timeline, some_lines
-        ) \
-        .when(
-            lambda: get_log_lines(
-                alert_time=an_iso_minute(some_alert_time),
-                containing=some_error.swapcase(),
-                fetch=lambda: some_lines,
-                settings=CONFIGURED_WINDOWS
-            )
-        ) \
-        .then(
-            _the_lines_are([
-                _a_log_line_saying(some_error, at=some_timeline.inside_lookback),
-                _a_log_line_saying(some_error.upper(), at=some_timeline.inside_lookahead)
-            ])
-        )
-
-
-@pytest.mark.unit
-def test_get_log_lines_without_a_window_keeps_only_the_lines_containing_the_text() -> None:
-    # With no window, no line is dropped for its timestamp - so the line with
-    # none is kept where it says the text, and narrowing alone decides the rest.
+def test_get_log_lines_keeps_the_entries_containing_the_text_in_any_case() -> None:
+    # The text is asked in a case no entry is written in, so a match that minded
+    # case would keep nothing.
     some_minute = _an_alert_time(seed=SOME_SEED)
     some_error = "OutOfStockError"
-    some_untimestamped_line_saying_it = f"ERROR target-service: legacy {some_error.lower()}"
-    some_untimestamped_line = "INFO target-service: legacy line with no timestamp"
-    some_lines = [
-        some_untimestamped_line_saying_it,
-        some_untimestamped_line,
-        _a_log_line_at(some_minute),
-        _a_log_line_saying(some_error, at=some_minute)
-    ]
+    an_entry_saying_it = _an_entry(some_minute, saying=some_error)
+    an_entry_shouting_it = _an_entry(some_minute, saying=some_error.upper())
 
     Scenario() \
-        .given(
-            some_lines
-        ) \
         .when(
             lambda: get_log_lines(
+                SOME_SERVICE,
+                alert_time=an_iso_minute(some_minute),
                 containing=some_error.swapcase(),
-                fetch=lambda: some_lines,
+                fetch=_a_log_source_holding([an_entry_saying_it, _an_entry(some_minute),
+                                             an_entry_shouting_it]),
                 settings=CONFIGURED_WINDOWS
             )
         ) \
         .then(
-            _the_lines_are([
-                some_untimestamped_line_saying_it,
-                _a_log_line_saying(some_error, at=some_minute)
-            ])
+            _the_lines_are([an_entry_saying_it.text, an_entry_shouting_it.text])
         )
 
 
 @pytest.mark.unit
-def test_get_log_lines_reports_the_clamp_where_no_line_contains_the_text() -> None:
+def test_get_log_lines_reports_the_clamp_where_no_entry_contains_the_text() -> None:
     # The notice is the read tier's own word about the window, not a line of
     # the service's, so narrowing never drops it - least of all where nothing
     # matched, since a narrowed read of a shortened window that came back empty
     # is exactly the absence a caller would otherwise take for evidence.
-    some_alert_time = _an_alert_time(seed=SOME_SEED)
-    some_timeline = _a_log_timeline_around(some_alert_time, seed=SOME_SEED)
-    some_lines = _some_log_lines_at(some_timeline)
-    some_text_no_line_says = "OutOfStockError"
-    an_over_span_window_end = some_timeline.too_early + timedelta(
+    some_window_start = _an_alert_time(seed=SOME_SEED)
+    some_text_no_entry_says = "OutOfStockError"
+    an_over_span_window_end = some_window_start + timedelta(
         minutes=CONFIGURED_WINDOWS.log_max_window_minutes + 1
     )
 
     Scenario() \
         .given(
-            some_timeline, some_text_no_line_says, an_over_span_window_end
+            some_window_start, some_text_no_entry_says, an_over_span_window_end
         ) \
         .when(
             lambda: get_log_lines(
-                window_start=an_iso_minute(some_timeline.too_early),
+                SOME_SERVICE,
+                window_start=an_iso_minute(some_window_start),
                 window_end=an_iso_minute(an_over_span_window_end),
-                containing=some_text_no_line_says,
-                fetch=lambda: some_lines,
+                containing=some_text_no_entry_says,
+                fetch=_a_log_source_holding([_an_entry(some_window_start)]),
                 settings=CONFIGURED_WINDOWS
             )
         ) \
@@ -418,6 +369,30 @@ def test_get_log_lines_reports_the_clamp_where_no_line_contains_the_text() -> No
             _the_clamp_was_reported_first(),
             _the_lines_after_the_warning_are([])
         ))
+
+
+@pytest.mark.unit
+def test_an_unreadable_log_source_surfaces_as_a_failure() -> None:
+    # "Could not ask" must not reach the caller as a service that logged nothing.
+    log_source = _a_mock_log_source()
+
+    Scenario() \
+        .given(
+            calling(raising(log_source, LogSourceUnavailable("could not read the log")))
+        ) \
+        .when(
+            attempting(
+                lambda: get_log_lines(
+                    SOME_SERVICE,
+                    alert_time=an_iso_minute(_an_alert_time(seed=SOME_SEED)),
+                    fetch=log_source,
+                    settings=CONFIGURED_WINDOWS
+                )
+            )
+        ) \
+        .then(
+            an_error_was_raised(LogSourceUnavailable)
+        )
 
 
 @pytest.mark.unit
@@ -432,6 +407,7 @@ def test_get_metrics_summary_returns_what_the_source_reports() -> None:
         ) \
         .when(
             lambda: get_metrics_summary(
+                SOME_SERVICE,
                 alert_time=an_iso_minute(some_alert_time),
                 settings=CONFIGURED_WINDOWS,
                 source=metrics_source,
@@ -458,6 +434,7 @@ def test_get_metrics_summary_asks_the_source_for_the_window_around_the_alert() -
         ) \
         .when(
             lambda: get_metrics_summary(
+                SOME_SERVICE,
                 alert_time=an_iso_minute(some_alert_time),
                 settings=CONFIGURED_WINDOWS,
                 source=metrics_source,
@@ -467,6 +444,7 @@ def test_get_metrics_summary_asks_the_source_for_the_window_around_the_alert() -
         .then(
             _the_metrics_source_was_asked_for(
                 metrics_source,
+                SOME_SERVICE,
                 started_at=some_alert_time - the_metrics_window,
                 ended_at=some_alert_time + the_metrics_window
             )
@@ -486,6 +464,7 @@ def test_get_metrics_summary_for_a_live_incident_asks_for_the_window_up_to_now()
         ) \
         .when(
             lambda: get_metrics_summary(
+                SOME_SERVICE,
                 alert_time=an_iso_minute(some_alert_time),
                 settings=CONFIGURED_WINDOWS,
                 source=metrics_source,
@@ -496,6 +475,7 @@ def test_get_metrics_summary_for_a_live_incident_asks_for_the_window_up_to_now()
         .then(
             _the_metrics_source_was_asked_for(
                 metrics_source,
+                SOME_SERVICE,
                 started_at=some_alert_time - the_metrics_window,
                 ended_at=now_before_the_window_ends
             )
@@ -517,6 +497,7 @@ def test_get_metrics_summary_without_a_window_asks_for_the_span_up_to_now() -> N
         ) \
         .when(
             lambda: get_metrics_summary(
+                SOME_SERVICE,
                 settings=CONFIGURED_WINDOWS,
                 source=metrics_source,
                 series_of=_a_platform_following_nothing(),
@@ -526,6 +507,7 @@ def test_get_metrics_summary_without_a_window_asks_for_the_span_up_to_now() -> N
         .then(
             _the_metrics_source_was_asked_for(
                 metrics_source,
+                SOME_SERVICE,
                 started_at=some_now - the_metrics_window,
                 ended_at=some_now
             )
@@ -546,6 +528,7 @@ def test_an_unreadable_metrics_source_surfaces_as_a_failure() -> None:
         .when(
             attempting(
                 lambda: get_metrics_summary(
+                    SOME_SERVICE,
                     alert_time=an_iso_minute(_an_alert_time(seed=SOME_SEED)),
                     settings=CONFIGURED_WINDOWS,
                     source=metrics_source,
@@ -573,6 +556,7 @@ def test_get_metrics_summary_for_a_rule_asks_the_source_for_the_rules_series() -
         ) \
         .when(
             lambda: get_metrics_summary(
+                SOME_SERVICE,
                 alert_time=an_iso_minute(_an_alert_time(seed=SOME_SEED)),
                 rule=some_rule,
                 settings=CONFIGURED_WINDOWS,
@@ -601,6 +585,7 @@ def test_get_metrics_summary_without_a_window_still_asks_for_the_rules_series() 
         ) \
         .when(
             lambda: get_metrics_summary(
+                SOME_SERVICE,
                 rule=some_rule,
                 settings=CONFIGURED_WINDOWS,
                 source=metrics_source,
@@ -622,6 +607,7 @@ def test_get_metrics_summary_for_no_rule_asks_for_no_rules_series() -> None:
         ) \
         .when(
             lambda: get_metrics_summary(
+                SOME_SERVICE,
                 alert_time=an_iso_minute(_an_alert_time(seed=SOME_SEED)),
                 settings=CONFIGURED_WINDOWS,
                 source=metrics_source,
@@ -646,6 +632,7 @@ def test_a_rule_whose_series_cannot_be_followed_reads_the_window_without_it() ->
         ) \
         .when(
             lambda: get_metrics_summary(
+                SOME_SERVICE,
                 alert_time=an_iso_minute(_an_alert_time(seed=SOME_SEED)),
                 rule=some_rule,
                 settings=CONFIGURED_WINDOWS,
@@ -861,70 +848,23 @@ def _an_alert_time(*, seed: int) -> datetime:
     return old_time.replace(second=0, microsecond=0)
 
 
-def _a_timeline_around(alert_time: datetime,
-                       lookback_minutes: int,
-                       lookahead_minutes: int,
-                       *, seed: int) -> _Timeline:
-    """Four minutes straddling both edges of `[T0 - lookback, T0 + lookahead]`.
-
-    Each offset is drawn from `seed` anywhere within its band rather than picked
-    by hand, so no test is written around one convenient arrangement of minutes,
-    and the one it was given is the same on every run.
-    How far past an edge a minute may sit is derived, not picked: the whole
-    timeline has to fit inside the clamp ceiling, or the clamp test would lose
-    lines to the ceiling rather than to the behavior it checks.
-    """
-    max_minutes_beyond_an_edge = (
-        CONFIGURED_WINDOWS.log_max_window_minutes - lookback_minutes - lookahead_minutes
-    ) // 2
-
-    entropy = random.Random(seed)
-
-    def random_minutes_beyond_an_edge() -> int:
-        return entropy.randint(1, max_minutes_beyond_an_edge)
-
-    return _Timeline(
-        too_early=alert_time - timedelta(
-            minutes=lookback_minutes + random_minutes_beyond_an_edge()),
-        inside_lookback=alert_time - timedelta(
-            minutes=entropy.randint(1, lookback_minutes - 1)),
-        inside_lookahead=alert_time + timedelta(
-            minutes=entropy.randint(1, lookahead_minutes - 1)),
-        too_late=alert_time + timedelta(
-            minutes=lookahead_minutes + random_minutes_beyond_an_edge())
-    )
+def _an_entry(at: datetime, saying: str = "some log line") -> LogEntry:
+    return LogEntry(at=at, text=f"{an_iso_minute(at)} INFO target-service: {saying}")
 
 
-def _a_log_timeline_around(alert_time: datetime, *, seed: int) -> _Timeline:
-    return _a_timeline_around(
-        alert_time,
-        lookback_minutes=CONFIGURED_WINDOWS.log_initial_lookback_minutes,
-        lookahead_minutes=CONFIGURED_WINDOWS.log_initial_lookahead_minutes,
-        seed=seed
-    )
+def _an_undated_entry(text: str) -> LogEntry:
+    return LogEntry(at=None, text=text)
 
 
-def _a_log_line_at(minute: datetime) -> str:
-    return f"{an_iso_minute(minute)} INFO target-service: some log line"
-
-
-def _a_log_line_saying(words: str, at: datetime) -> str:
-    return f"{an_iso_minute(at)} ERROR target-service: raised {words}"
-
-
-def _an_error_with_a_traceback(at: datetime) -> list[str]:
+def _an_error_with_a_traceback(at: datetime) -> LogEntry:
     """One error as a service logs it: a stamped line, and a traceback whose
     lines carry no time of their own."""
-    return [
+    return LogEntry(at=at, text="\n".join((
         f"{an_iso_minute(at)} ERROR target-service: request failed",
         "Traceback (most recent call last):",
         f'  File "{SOME_FAULTING_FILE}", line 41, in average',
         "ZeroDivisionError: division by zero"
-    ]
-
-
-def _some_log_lines_at(timeline: _Timeline) -> list[str]:
-    return [_a_log_line_at(minute) for minute in timeline]
+    )))
 
 
 def _a_bucket(minute: datetime, error_rate: float = 0.01) -> MetricBucket:
@@ -942,20 +882,6 @@ def _a_bucket(minute: datetime, error_rate: float = 0.01) -> MetricBucket:
     )
 
 
-class _Timeline(NamedTuple):
-    """Four minutes, positioned relative to an alert time and the window around it.
-
-    Named rather than indexed: the difference between `inside_lookback` and
-    `too_early` is the behavior under test, and `LINES[1]` said nothing about
-    which side of which edge it sat on.
-    """
-
-    too_early: datetime
-    inside_lookback: datetime
-    inside_lookahead: datetime
-    too_late: datetime
-
-
 def _a_while_before(moment: str) -> str:
     return to_iso(parse_iso(moment) - A_WHILE)
 
@@ -964,25 +890,55 @@ def _a_while_after(moment: str) -> str:
     return to_iso(parse_iso(moment) + A_WHILE)
 
 
+def _a_mock_log_source() -> Any:
+    """A stand-in for the log channel, spec'd against the port rather than
+    against any adapter."""
+    return create_autospec(LogSource, instance=True)
+
+
+def _a_log_source_holding(entries: list[LogEntry]) -> Any:
+    """A log channel answering every window with `entries`: which of them a
+    window holds is the source's own suite's."""
+    log_source = _a_mock_log_source()
+    log_source.return_value = entries
+
+    return log_source
+
+
+def _the_log_source_was_asked_for(log_source: Any,
+                                  service: str,
+                                  started_at: datetime,
+                                  ended_at: datetime) -> Assertion[Any]:
+    def assertion(_result: Any) -> bool:
+        expected = (service, started_at, ended_at)
+        asked = tuple(log_source.call_args.args)
+
+        if asked != expected:
+            raise AssertionError(f"Expected the log source to be asked for [{expected}], "
+                                 f"got [{asked}].")
+
+        return True
+
+    return assertion
+
+
 def _a_mock_metrics_source() -> Any:
     """A stand-in for the metrics channel, spec'd against the port rather than
-    against any adapter: what `get_metrics_summary` is handed takes a window
-    and nothing else."""
+    against any adapter."""
     return create_autospec(MetricsSource, instance=True)
 
 
 def _the_metrics_source_was_asked_for(metrics_source: Any,
+                                      service: str,
                                       started_at: datetime,
                                       ended_at: datetime) -> Assertion[Any]:
     def assertion(_result: Any) -> bool:
+        expected = (service, started_at, ended_at)
         asked = tuple(metrics_source.call_args.args)
 
-        if asked != (started_at, ended_at):
-            raise AssertionError(
-                f"Expected the metrics source to be asked for "
-                f"[{to_iso(started_at)}..{to_iso(ended_at)}], but it was asked for "
-                f"[{'..'.join(to_iso(moment) for moment in asked)}]."
-            )
+        if asked != expected:
+            raise AssertionError(f"Expected the metrics source to be asked for [{expected}], "
+                                 f"got [{asked}].")
 
         return True
 

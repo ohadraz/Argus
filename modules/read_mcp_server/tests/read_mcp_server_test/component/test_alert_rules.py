@@ -64,10 +64,14 @@ from argus_testkit import as_handed
 from argus_testkit.assertions import Assertion
 from argus_testkit.scenario import Scenario
 from evidence_contract import AlertRuleStanding, SeriesQuery, Unit
+from metrics_source import SeriesKind
 from metrics_source.prometheus_adapter import QUERIES, what_the_series_is
+from metrics_source.prometheus_settings import PrometheusSettings
 from read_mcp_server.alert_rules import how_the_rule_stands
 
 SOME_RULE = "some-rule"
+# The Prometheus the queries are read for watches one service, so none is named.
+DONT_CARE_SERVICE = "dont-care-service"
 DONT_CARE_EVALUATION = datetime(2026, 10, 6, 10, 20, tzinfo=UTC)
 
 # Where the faked Grafana answers, and the folder, group, dashboard and panel
@@ -96,9 +100,10 @@ def test_a_latency_rule_reads_as_a_latency_in_the_unit_its_panel_shows() -> None
         .when(
             lambda: how_the_rule_stands(
                 SOME_RULE,
+                service=DONT_CARE_SERVICE,
                 rules=Grafana(a_grafana_settings(), get=a_grafana_over_http(
                     THE_P95_QUERY, panel_unit=MILLISECONDS_UNIT)),
-                classify=what_the_series_is
+                classify=_as_prometheus_says
             )
         ) \
         .then(
@@ -113,15 +118,21 @@ def test_a_rule_whose_panel_shows_no_unit_reads_in_the_unit_its_metric_s_name_ca
         .when(
             lambda: how_the_rule_stands(
                 SOME_RULE,
+                service=DONT_CARE_SERVICE,
                 rules=Grafana(a_grafana_settings(), get=a_grafana_over_http(A_RATIO_QUERY,
                                                                             panel_unit=None)),
-                classify=what_the_series_is
+                classify=_as_prometheus_says
             )
         ) \
         .then(
             _the_series_reads(query=A_RATIO_QUERY, unit=Unit.SHARE_OF_ONE,
                               the_error_rate=False, a_latency=False)
         )
+
+
+def _as_prometheus_says(service: str, query: SeriesQuery, /) -> SeriesKind:
+    """What a series measures, by the adapter a deployment reads metrics through."""
+    return what_the_series_is(service, query, as_handed(PrometheusSettings)())
 
 
 def a_grafana_settings() -> GrafanaSettings:

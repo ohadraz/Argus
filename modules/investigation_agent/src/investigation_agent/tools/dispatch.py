@@ -275,11 +275,11 @@ class Dispatcher:
     def _serve(self, call: ToolCall, narrator: Narrator) -> Served:
         return served_by_name(call, {
             METRICS_TOOL: lambda call: read_metrics(
-                call, self._alert_time, self._rule, self._fetch_metrics, self._readings,
-                narrator
+                call, self._service, self._alert_time, self._rule, self._fetch_metrics,
+                self._readings, narrator
             ),
             LOGS_TOOL: lambda call: read_logs(
-                call, self._onset, self._alert_time, self._fetch_logs,
+                call, self._service, self._onset, self._alert_time, self._fetch_logs,
                 self._readings, narrator, self._settings, self._windows
             ),
             CHANGES_TOOL: lambda call: read_changes(

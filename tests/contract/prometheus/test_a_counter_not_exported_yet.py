@@ -1,10 +1,16 @@
-"""What a real Prometheus answers about a service that has not failed yet.
+"""What a real Prometheus answers of histories the stand-in cannot hold: a service
+that has not failed yet, and two services watched at once.
 
 A client library exports a labelled counter from its first count on, so a
 service that has not answered a 5xx since it started has no `code="500"` series
 at all, and Prometheus answers its error rate with nothing. The stand-in cannot
 show that - the shop exports both of its counters from the start - so it is
 asked here of a real Prometheus given a history written for the case.
+
+Nor can the stand-in hold a second service, since the shop is one. That a label
+narrows every query to one of two is a claim about how Prometheus reads a matcher
+beside those already there, so it is asked of the real one: the two do well and
+badly over the same minutes, and each has to come back as if it were alone.
 
 Written rather than scraped, because the case is hours of a service doing well
 and then failing. Prometheus's own `promtool` builds the blocks from it, inside
@@ -15,7 +21,8 @@ from __future__ import annotations
 
 import subprocess
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -31,6 +38,12 @@ A_MINUTE = timedelta(minutes=1)
 A_SCRAPE = timedelta(seconds=15)
 REQUESTS_PER_SCRAPE = 50
 FAILURES_PER_SCRAPE = 15
+
+SOME_SERVICE = "kukibuki-service"
+A_BUSIER_SERVICE = "shuki-service"
+TIMES_AS_BUSY = 3
+# The label every exporter carries where one Prometheus watches both.
+THE_SERVICES_LABEL = "namespace"
 
 # The history: a service that starts, serves for an hour, and then fails. Hours
 # ago, so that nothing the compose file has Prometheus scrape is in it.
@@ -60,7 +73,22 @@ BUILD_AND_SERVE = (
 
 @pytest.fixture(scope="module")
 def a_prometheus_holding_the_history() -> Iterator[str]:
-    """Where a Prometheus of the compose file's version serves the history."""
+    """Where a Prometheus serves the one service's history."""
+    with _a_prometheus_holding(_the_history()) as base_url:
+        yield base_url
+
+
+@pytest.fixture(scope="module")
+def a_prometheus_watching_two_services() -> Iterator[str]:
+    """Where a Prometheus serves two services' histories: one that never failed,
+    and a busier one that did - every series of each under its own label."""
+    with _a_prometheus_holding(_the_histories_of_two()) as base_url:
+        yield base_url
+
+
+@contextmanager
+def _a_prometheus_holding(history: str) -> Iterator[str]:
+    """Where a Prometheus of the compose file's version serves `history`."""
     name = f"argus-contract-prometheus-{uuid4().hex[:8]}"
     serving = subprocess.Popen(
         ["docker", "compose", "run", "--rm", "-T", "--no-deps", "--name", name,
@@ -71,7 +99,7 @@ def a_prometheus_holding_the_history() -> Iterator[str]:
 
     try:
         assert serving.stdin is not None
-        serving.stdin.write(_the_history().encode())
+        serving.stdin.write(history.encode())
         serving.stdin.close()
 
         yield _where_it_answers(name, serving)
@@ -86,9 +114,9 @@ def test_the_minutes_before_a_services_first_failure_come_back_as_failing_nothin
 ) -> None:
     Scenario() \
         .when(lambda: buckets_between(
-            SOME_CALM_MINUTES[0], THE_FAILING_MINUTES[-1],
+            SOME_SERVICE, SOME_CALM_MINUTES[0], THE_FAILING_MINUTES[-1],
             as_handed(PrometheusSettings)(prometheus_base_url=a_prometheus_holding_the_history),
-            rule_series=None
+            rule_series=None, reported_by=SOME_SERVICE
         )) \
         .then(all_of(
             _the_minutes_read_were([*SOME_CALM_MINUTES, *THE_FAILING_MINUTES]),
@@ -96,9 +124,67 @@ def test_the_minutes_before_a_services_first_failure_come_back_as_failing_nothin
         ))
 
 
+@pytest.mark.contract
+@pytest.mark.parametrize(("service", "requests_per_scrape", "minutes_with_no_failure"), [
+    pytest.param(SOME_SERVICE, REQUESTS_PER_SCRAPE, [*SOME_CALM_MINUTES, *THE_FAILING_MINUTES],
+                 id="the-one-that-never-failed"),
+    pytest.param(A_BUSIER_SERVICE, TIMES_AS_BUSY * REQUESTS_PER_SCRAPE, SOME_CALM_MINUTES,
+                 id="the-busier-one-that-did")
+])
+def test_each_of_two_services_reads_as_if_it_were_the_only_one(
+    a_prometheus_watching_two_services: str,
+    service: str,
+    requests_per_scrape: int,
+    minutes_with_no_failure: list[datetime]
+) -> None:
+    # One matcher left off is enough to fail this: requests added together, or
+    # one service's failures in the other's error rate.
+    Scenario() \
+        .when(lambda: buckets_between(
+            service, SOME_CALM_MINUTES[0], THE_FAILING_MINUTES[-1],
+            as_handed(PrometheusSettings)(
+                prometheus_base_url=a_prometheus_watching_two_services,
+                prometheus_service_label=THE_SERVICES_LABEL
+            ),
+            rule_series=None, reported_by=None
+        )) \
+        .then(all_of(
+            _the_minutes_read_were([*SOME_CALM_MINUTES, *THE_FAILING_MINUTES]),
+            _the_error_rate_was_nought_in_exactly(minutes_with_no_failure),
+            _every_minute_served(requests_per_scrape * (A_MINUTE // A_SCRAPE))
+        ))
+
+
 def _the_history() -> str:
-    """What the service exported at each scrape, in OpenMetrics - its failures'
-    counter from the first failure on, and not before."""
+    """The one service's history, whose series say nothing of whose they are."""
+    return _as_one_file(_what_was_exported(labelled="", requests_per_scrape=REQUESTS_PER_SCRAPE,
+                                           fails=True))
+
+
+def _the_histories_of_two() -> str:
+    return _as_one_file(
+        _what_was_exported(labelled=f'{THE_SERVICES_LABEL}="{SOME_SERVICE}"',
+                           requests_per_scrape=REQUESTS_PER_SCRAPE, fails=False),
+        _what_was_exported(labelled=f'{THE_SERVICES_LABEL}="{A_BUSIER_SERVICE}"',
+                           requests_per_scrape=TIMES_AS_BUSY * REQUESTS_PER_SCRAPE, fails=True)
+    )
+
+
+def _as_one_file(*exported: Mapping[str, list[str]]) -> str:
+    """What each service exported, in OpenMetrics, which has every sample of one
+    metric together, whoever's it is."""
+    return "\n".join([
+        line
+        for metric in exported[0]
+        for line in (f"# TYPE {metric}", *(sample for each in exported for sample in each[metric]))
+    ] + ["# EOF", ""])
+
+
+def _what_was_exported(*, labelled: str, requests_per_scrape: int,
+                       fails: bool) -> dict[str, list[str]]:
+    """What a service exported at each scrape, by metric and its type, every series
+    carrying `labelled` - and where it `fails`, its failures' counter from the
+    first failure on, and not before."""
     scrapes = [THE_SERVICE_STARTED + at * A_SCRAPE
                for at in range(1 + (THE_HISTORY_ENDS - THE_SERVICE_STARTED) // A_SCRAPE)]
     started = THE_SERVICE_STARTED.timestamp()
@@ -108,26 +194,40 @@ def _the_history() -> str:
     failures = 0
 
     for number, at in enumerate(scrapes, start=1):
-        if at > THE_FIRST_FAILURE:
+        if fails and at > THE_FIRST_FAILURE:
             failures += FAILURES_PER_SCRAPE
-            failed.append(f'http_requests_total{{code="500"}} {failures} {at.timestamp()}')
+            failed.append(f"http_requests_total{_labels('code="500"', labelled)} "
+                          f"{failures} {at.timestamp()}")
 
-        answered.append(f'http_requests_total{{code="200"}} '
-                        f'{number * REQUESTS_PER_SCRAPE - failures} {at.timestamp()}')
-        busy.append(f"container_cpu_usage_seconds_total {number} {at.timestamp()}")
+        answered.append(f"http_requests_total{_labels('code="200"', labelled)} "
+                        f"{number * requests_per_scrape - failures} {at.timestamp()}")
+        busy.append(f"container_cpu_usage_seconds_total{_labels(labelled)} {number} "
+                    f"{at.timestamp()}")
 
-    return "\n".join([
-        "# TYPE http_requests counter", *answered, *failed,
-        "# TYPE container_cpu_usage_seconds counter", *busy,
-        "# TYPE http_request_duration_seconds gauge",
-        *(f'http_request_duration_seconds{{quantile="{quantile}"}} 0.1 {at.timestamp()}'
-          for quantile in ("0.5", "0.95", "0.99") for at in scrapes),
-        "# TYPE process_resident_memory_bytes gauge",
-        *(f"process_resident_memory_bytes 400000000 {at.timestamp()}" for at in scrapes),
-        "# TYPE process_start_time_seconds gauge",
-        *(f"process_start_time_seconds {started} {at.timestamp()}" for at in scrapes),
-        "# EOF", ""
-    ])
+    return {
+        "http_requests counter": [*answered, *failed],
+        "container_cpu_usage_seconds counter": busy,
+        "http_request_duration_seconds gauge": [
+            f"http_request_duration_seconds{_labels(f'quantile="{quantile}"', labelled)} 0.1 "
+            f"{at.timestamp()}"
+            for quantile in ("0.5", "0.95", "0.99") for at in scrapes
+        ],
+        "process_resident_memory_bytes gauge": [
+            f"process_resident_memory_bytes{_labels(labelled)} 400000000 {at.timestamp()}"
+            for at in scrapes
+        ],
+        "process_start_time_seconds gauge": [
+            f"process_start_time_seconds{_labels(labelled)} {started} {at.timestamp()}"
+            for at in scrapes
+        ]
+    }
+
+
+def _labels(*labels: str) -> str:
+    """A series' labels as it is exported with them, and nothing where it has none."""
+    said = ",".join(label for label in labels if label)
+
+    return f"{{{said}}}" if said else ""
 
 
 def _where_it_answers(name: str, serving: subprocess.Popen[bytes]) -> str:
@@ -186,6 +286,18 @@ def _the_error_rate_was_nought_in_exactly(
                 f"Expected an error rate of nought in the minutes before the first "
                 f"failure, {expected}, and no other, and it was nought in {nought}."
             )
+
+        return True
+
+    return assertion
+
+
+def _every_minute_served(expected: int) -> Assertion[list[MetricBucket]]:
+    def assertion(buckets: list[MetricBucket]) -> bool:
+        served = {bucket.request_volume for bucket in buckets}
+
+        if served != {expected}:
+            raise AssertionError(f"Expected [{expected}] requests in every minute, got {served}.")
 
         return True
 

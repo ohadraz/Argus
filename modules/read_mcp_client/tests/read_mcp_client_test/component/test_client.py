@@ -36,8 +36,14 @@ from argocd_double import (
     Pod,
     Source,
 )
-from argus_testkit.assertions import Assertion, all_of, the_answer_was
-from argus_testkit.scenario import Scenario, calling
+from argus_testkit.assertions import (
+    Assertion,
+    all_of,
+    an_error_was_raised,
+    the_answer_was,
+    the_error_mentioned,
+)
+from argus_testkit.scenario import Scenario, attempting, calling
 from core import parse_iso
 from evidence_contract import (
     ChangeEvent,
@@ -48,7 +54,7 @@ from evidence_contract import (
     RuleReading,
 )
 from fix_contract import CodeOutsideThePatch, CodeUse
-from mcp_transport import ReadMcpEndpoint
+from mcp_transport import McpToolError, ReadMcpEndpoint
 from read_mcp_client import ReadTier, read_mcp
 
 from read_mcp_client_test.conftest import ARGUS_S_ACCOUNT, FakeTargetServiceHandler
@@ -71,7 +77,8 @@ def test_get_log_lines_reaches_the_real_read_mcp_server(
     running_read_mcp: type[FakeTargetServiceHandler],
     the_server_s_endpoint: ReadMcpEndpoint
 ) -> None:
-    some_logs = ["INFO some line", "ERROR another line"]
+    some_minute = datetime(2026, 8, 20, 11, 45, 0, tzinfo=UTC)
+    some_logs = [a_success_line_at(some_minute), a_failure_line_at(some_minute)]
     the_target_service_has_logs = partial(_the_target_service_has, running_read_mcp)
 
     Scenario() \
@@ -79,11 +86,64 @@ def test_get_log_lines_reaches_the_real_read_mcp_server(
             calling(the_target_service_has_logs(some_logs))
         ) \
         .when(
-            _asking_the_server(the_server_s_endpoint, lambda read: read.get_log_lines())
+            _asking_the_server(the_server_s_endpoint, lambda read: read.get_log_lines(
+                service=SOME_SERVICE, alert_time=an_iso_minute(some_minute)
+            ))
         ) \
         .then(
             _the_returned_lines_are(some_logs)
         )
+
+
+@pytest.mark.component
+def test_a_log_is_never_read_as_the_log_of_a_service_the_deployment_does_not_declare(
+    running_read_mcp: type[FakeTargetServiceHandler],
+    the_server_s_endpoint: ReadMcpEndpoint
+) -> None:
+    # The process declares one service, so the one log it reads is that one's -
+    # which only its root can tell the source. An alert on any other is told
+    # whose log there is, and which declaration has no entry for it.
+    some_minute = datetime(2026, 8, 20, 11, 45, 0, tzinfo=UTC)
+    a_service_nobody_declared = "shuki-service"
+    the_target_service_has_logs = partial(_the_target_service_has, running_read_mcp)
+
+    Scenario() \
+        .given(
+            calling(the_target_service_has_logs([a_failure_line_at(some_minute)]))
+        ) \
+        .when(
+            attempting(_asking_the_server(the_server_s_endpoint, lambda read: read.get_log_lines(
+                service=a_service_nobody_declared, alert_time=an_iso_minute(some_minute)
+            )))
+        ) \
+        .then(all_of(
+            an_error_was_raised(McpToolError),
+            the_error_mentioned(f"are [{SOME_SERVICE}]'s"),
+            the_error_mentioned(f"[{a_service_nobody_declared}] is not in TARGET_REPOSITORIES")
+        ))
+
+
+@pytest.mark.component
+@pytest.mark.usefixtures("running_read_mcp")
+def test_metrics_are_never_read_as_those_of_a_service_the_deployment_does_not_declare(
+    the_server_s_endpoint: ReadMcpEndpoint
+) -> None:
+    # No label tells this Prometheus's services apart and one service is declared,
+    # so every series is that one's - which only the process's root can say.
+    a_service_nobody_declared = "shuki-service"
+
+    Scenario() \
+        .when(
+            attempting(_asking_the_server(
+                the_server_s_endpoint,
+                lambda read: read.get_metrics_summary(service=a_service_nobody_declared)
+            ))
+        ) \
+        .then(all_of(
+            an_error_was_raised(McpToolError),
+            the_error_mentioned(f"are [{SOME_SERVICE}]'s"),
+            the_error_mentioned(f"[{a_service_nobody_declared}] is not in TARGET_REPOSITORIES")
+        ))
 
 
 @pytest.mark.component
@@ -108,6 +168,8 @@ def test_a_log_read_narrowed_to_a_text_reaches_the_real_read_mcp_server_narrowed
         ) \
         .when(
             _asking_the_server(the_server_s_endpoint, lambda read: read.get_log_lines(
+                service=SOME_SERVICE,
+                alert_time=an_iso_minute(some_minute),
                 containing=some_text_only_the_failure_says
             ))
         ) \
@@ -281,6 +343,7 @@ def test_the_paging_rules_series_reaches_the_caller_through_the_client(
         ) \
         .when(
             _asking_the_server(the_server_s_endpoint, lambda read: read.get_metrics_summary(
+                service=SOME_SERVICE,
                 window_start=an_iso_minute(some_minute),
                 window_end=an_iso_minute(some_minute + timedelta(minutes=1)),
                 rule=some_rule
@@ -470,8 +533,8 @@ def _every_channel_in_turn(read: ReadTier) -> _ThreeAnswers:
     some_window = datetime(2026, 8, 20, 11, 45, 0, tzinfo=UTC)
 
     return _ThreeAnswers(
-        lines=read.get_log_lines(),
-        buckets=read.get_metrics_summary(),
+        lines=read.get_log_lines(service=SOME_SERVICE),
+        buckets=read.get_metrics_summary(service=SOME_SERVICE),
         changes=read.get_change_events(
             SOME_SERVICE,
             window_start=an_iso_minute(some_window - timedelta(hours=1)),
@@ -618,7 +681,7 @@ def _drilling_down_from_metrics_to_logs(endpoint: ReadMcpEndpoint,
                                         into: Callable[[MetricBucket], bool]
 ) -> Callable[[], _DrillDown]:
     def both_phases(read: ReadTier) -> _DrillDown:
-        buckets = read.get_metrics_summary(alert_time=alert_time)
+        buckets = read.get_metrics_summary(service=SOME_SERVICE, alert_time=alert_time)
         anomalous = [bucket for bucket in buckets if into(bucket)]
         onset = anomalous[0].bucket_id if anomalous else None
 
@@ -630,6 +693,7 @@ def _drilling_down_from_metrics_to_logs(endpoint: ReadMcpEndpoint,
         return _DrillDown(
             onset=onset,
             lines=read.get_log_lines(
+                service=SOME_SERVICE,
                 window_start=window_start,
                 window_end=window_end
             )

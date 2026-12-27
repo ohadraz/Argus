@@ -21,6 +21,7 @@ from investigation_agent.tools.metrics import metrics_tool
 
 from investigation_agent_test.framework.assertions.tool_results import the_result_failed
 from investigation_agent_test.framework.builders.dispatcher import (
+    A_SERVICE,
     AN_ALERT_TIME,
     a_call_to,
     a_dispatcher,
@@ -210,17 +211,19 @@ def test_a_metrics_tier_that_would_not_answer_costs_one_channel_not_the_walk() -
 def _the_metrics_read_were_anchored_on(reader: Mock,
                                        alert_time: str | None,
                                        rule: str | None = None) -> Assertion[ToolResult]:
-    """What the metrics channel was actually anchored on, and for which rule.
+    """What the investigated service's metrics were anchored on, and for which rule.
 
     Compared against `call_args` rather than through `assert_called_once_with`,
     which does not survive a spec built from a `Protocol`: `self` is left on the
     signature, so every comparison fails while printing identically.
     """
     def assertion(dont_care_result: ToolResult) -> bool:
-        if reader.call_count != 1 or reader.call_args != call(alert_time=alert_time, rule=rule):
+        asked_for = call(service=A_SERVICE, alert_time=alert_time, rule=rule)
+
+        if reader.call_count != 1 or reader.call_args != asked_for:
             raise AssertionError(
-                f"Expected the metrics to be read once anchored on [{alert_time}] "
-                f"for the rule [{rule}], and they were read {reader.call_count} "
+                f"Expected the metrics of [{A_SERVICE}] to be read once anchored on "
+                f"[{alert_time}] for the rule [{rule}], and they were read {reader.call_count} "
                 f"time(s) as {reader.call_args}."
             )
 

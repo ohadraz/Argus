@@ -1504,6 +1504,7 @@ version = "0.1.0"
 source = { editable = "modules/log_source" }
 dependencies = [
     { name = "argus-core" },
+    { name = "argus-evidence-contract" },
 ]
 
 [package.optional-dependencies]
@@ -1521,6 +1522,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
     { name = "httpx2", marker = "extra == 'target-service'" },
 ]
 provides-extras = ["target-service"]
@@ -1537,11 +1539,15 @@ name = "argus-log-source-double"
 version = "0.1.0"
 source = { editable = "test_support/log_source_double" }
 dependencies = [
+    { name = "argus-evidence-contract" },
     { name = "argus-log-source" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "argus-log-source", editable = "modules/log_source" }]
+requires-dist = [
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
+    { name = "argus-log-source", editable = "modules/log_source" },
+]
 
 [[package]]
 name = "argus-mcp-transport"

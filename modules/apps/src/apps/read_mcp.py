@@ -15,18 +15,18 @@ from typing import Final
 from alerting_platform.grafana import Grafana, GrafanaSettings
 from core import TelemetrySettings, the_clock
 from deployment_platform.argocd import ArgoCdReads, ArgoCdReadSettings
-from evidence_contract import EvidenceWindows, MetricBucket, RuleSeries
+from evidence_contract import EvidenceWindows, MetricBucket, RuleSeries, SeriesQuery
 from flag_provider.unleash import UnleashFrontend, UnleashFrontendSettings
 from log_source.target_service import TargetServiceLogSettings, target_service_logs
 from mcp_transport import ReadMcpEndpoint
-from metrics_source import MetricsSource
+from metrics_source import MetricsSource, SeriesClassifier, SeriesKind
 from metrics_source.prometheus_adapter import buckets_between, what_the_series_is
 from metrics_source.prometheus_settings import PrometheusSettings
 from postgres import DatabaseSettings, open_pool
 from read_mcp_server import build_server
 from repository_index import IndexSettings
 from service_register.target_service import TargetServiceRegister, TargetServiceRegisterSettings
-from target_repository import RepositorySettings
+from target_repository import DECLARED_IN, RepositorySettings
 from telemetry import start_telemetry
 
 from apps.adapters.code_host import (
@@ -43,15 +43,63 @@ from apps.starting.database import BETWEEN_ASKS, once_the_database_answers
 _SERVICE: Final = "argus-read-mcp"
 
 
-def the_minutes_at(settings: PrometheusSettings) -> MetricsSource:
+def the_one_service_declared(settings: RepositorySettings) -> str | None:
+    """The service this deployment declares, where it declares exactly one.
+
+    What a source serving one service's data is told it holds, so that asked about
+    another it can refuse. `None` for a declaration of none or of several, which
+    says of no one service that the data is its.
+    """
+    declared = [entry.service for entry in settings.target_repositories]
+
+    return declared[0] if len(declared) == 1 else None
+
+
+def each_service_read_alone(settings: RepositorySettings, *mixed_by: str | None) -> None:
+    """Refuses to start where this deployment declares several services and a source
+    reads them as one.
+
+    `mixed_by` is what each source's own settings say of it: why it tells no services
+    apart, or `None` where it does. Raises `ValueError` naming the services and every
+    reason. Checked where the process starts: past it, an incident on one service
+    would be judged on another's log and on both services' errors added together,
+    each in the shape of a right answer.
+    """
+    declared = [entry.service for entry in settings.target_repositories]
+    reasons = [reason for reason in mixed_by if reason is not None]
+
+    if len(declared) > 1 and reasons:
+        raise ValueError(
+            f"{DECLARED_IN} declares several services "
+            f"({', '.join(f'[{service}]' for service in declared)}), and what is read of one "
+            f"would be read of all of them: {'; '.join(reasons)}. Declare one service, or "
+            "read each through a source that tells them apart."
+        )
+
+
+def the_minutes_at(settings: PrometheusSettings, *, reported_by: str | None) -> MetricsSource:
     """The metrics port, bound to the one vendor this deployment reads metrics
-    from, so that what the tool is handed names a window and nothing else."""
-    def minutes(started_at: datetime,
+    from, so that what the tool is handed names a service and a window and nothing
+    else. `reported_by` is whose metrics are there, where no label says it of each
+    series, and `None` where the deployment has not said."""
+    def minutes(service: str,
+                started_at: datetime,
                 ended_at: datetime,
                 rule_series: RuleSeries | None) -> list[MetricBucket]:
-        return buckets_between(started_at, ended_at, settings, rule_series=rule_series)
+        return buckets_between(service, started_at, ended_at, settings,
+                               rule_series=rule_series, reported_by=reported_by)
 
     return minutes
+
+
+def what_a_series_measures_at(settings: PrometheusSettings) -> SeriesClassifier:
+    """The metrics port's account of a rule's series, bound to the same vendor and
+    settings the minutes are read by: a rule is over a figure Argus reads only where
+    its query is the one that figure is asked for by."""
+    def classify(service: str, query: SeriesQuery, /) -> SeriesKind:
+        return what_the_series_is(service, query, settings)
+
+    return classify
 
 
 def main() -> None:
@@ -70,12 +118,20 @@ def main() -> None:
     capable of writing (§13). A database out of reach is waited for, and nothing is
     served until it answers.
 
+    A deployment declaring several services that a source here would read as one is
+    refused before anything is opened (`each_service_read_alone`).
+
     Its telemetry is started first and closed last, so what it collected in its
     final seconds is on disk.
     """
 
     the_clock()
     repository_settings = RepositorySettings()
+    logs = TargetServiceLogSettings()
+    prometheus = PrometheusSettings()
+    each_service_read_alone(repository_settings, logs.why_it_tells_no_services_apart,
+                            prometheus.why_it_tells_no_services_apart)
+    the_one_service = the_one_service_declared(repository_settings)
     database = DatabaseSettings()
 
     with (
@@ -100,9 +156,10 @@ def main() -> None:
             # The windows a read derives and is bounded by.
             EvidenceWindows(),
             # The service's logs, built here for the same reason and handed on
-            # as their port, so no tool names the address they are read from.
-            target_service_logs(TargetServiceLogSettings()),
-            the_minutes_at(PrometheusSettings()),
+            # as their port, so no tool names the address they are read from. What is
+            # at that address is one service's, and the declaration says whose.
+            target_service_logs(logs, written_by=the_one_service),
+            the_minutes_at(prometheus, reported_by=the_one_service),
             # The flag provider's adapter, built here for the same reason and
             # handed on as its reads port - holding the evaluation credential
             # alone, since its settings have nowhere to put another.
@@ -137,7 +194,7 @@ def main() -> None:
             # rule's series measures beside it - the one adapter that may read a
             # query.
             Grafana(GrafanaSettings()),
-            what_the_series_is,
+            what_a_series_measures_at(prometheus),
             pool.connection
         ).serve()
 

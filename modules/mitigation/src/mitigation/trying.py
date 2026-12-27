@@ -162,6 +162,10 @@ class IncidentWaitedOn:
     Nothing here is defaulted: `None` is an answer about the incident, so it is
     said by whoever knows the incident and never by leaving a field out.
 
+    `service` is the one the incident is on, whose metrics the change is judged by.
+    Never read off the action: a dependency restarted for this incident is judged by
+    whether this service came back.
+
     `still_wanted` is the walk's question already bound to the incident, and is
     how the wait hears that somebody stopped the walk.
 
@@ -185,6 +189,7 @@ class IncidentWaitedOn:
     """
 
     incident_id: str
+    service: str
     still_wanted: StillWanted
     onset: datetime | None
     incident_began: EstablishedOnset | None
@@ -482,13 +487,15 @@ class Mitigator:
 
         settled = self.watch_the_service(
             # Read for the rule that paged, so the recovery is dated on its series.
-            partial(fetch_metrics, rule=rule), self.arrivals(action, replay=replay),
+            partial(fetch_metrics, service=waiting_on.service, rule=rule),
+            self.arrivals(action, replay=replay),
             now=self.now, sleep=self.sleep, still_wanted=waiting_on.still_wanted,
             settings=self.settings, thresholds=self.thresholds,
             action_type=action.action_type, acted_from=acted_from,
             narrator=Narrator(waiting_on.incident_id, self.publisher),
             onset=waiting_on.onset,
-            read_the_rule=partial(read_rule, rule) if rule is not None else None,
+            read_the_rule=(partial(read_rule, rule, service=waiting_on.service)
+                           if rule is not None else None),
             incident_began=waiting_on.incident_began
         )
 

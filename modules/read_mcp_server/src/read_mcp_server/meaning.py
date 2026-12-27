@@ -41,52 +41,6 @@ from target_repository import TargetRepository
 
 logger = logging.getLogger(__name__)
 
-# How near a passage has to be to be worth a model's turn. A store always
-# answers its k nearest however far away they are - ask an index of a shop about
-# kernel scheduling and it offers the checkout - and unfiltered that is a model
-# reading three irrelevant files and concluding the retriever found the cause.
-#
-# Measured rather than picked, and measured on both sides, because a floor that
-# never fires and a floor that cannot fire look identical from the admitted side
-# alone. Sixteen descriptions Code-Fix really searched with, against six this
-# repository has no code for at all, over the whole index as `repository_index`
-# cuts it now - a class into its methods, every passage within the embedder's
-# window and embedded under its path and name: every real hit scored 0.603 to
-# 0.836, every absent one 0.505 to 0.657. Cosine on one small domain is
-# compressed high, so the two overlap - what each candidate would do, out of 128
-# real hits and 48 from questions nothing here answers
-# (`scripts/measure_what_a_description_scores.py`):
-#
-#     0.55    keeps 128   refuses 15
-#     0.57    keeps 128   refuses 16
-#     0.58    keeps 128   refuses 19     <- here
-#     0.59    keeps 128   refuses 22
-#     0.60    keeps 128   refuses 23     0.003 from the lowest real score:
-#                                        no margin at all
-#     0.61    keeps 124   refuses 32     already dropping real passages
-#     0.62    keeps 123   refuses 32
-#     0.66    keeps 115   refuses 48
-#
-# 0.60 is the highest that keeps every real hit and is not the figure to take:
-# the lowest real hit sits three thousandths above it, so a re-index, a model
-# revision or a differently worded description drops a passage that mattered.
-# 0.58 keeps everything with the margin the floor has always kept, and still
-# refuses two fifths of the noise. The real hits below 0.62 are one search's
-# fourth to eighth places - readings of tests and a module's imports - which is
-# where a floor this low costs: a few hundred tokens of passages read and set
-# aside.
-#
-# The two mistakes are not symmetric, which is what settles the trade. A passage
-# admitted too many costs a few hundred tokens and is cut again by the top-k
-# behind this; a passage refused is code the agent never sees and cannot recover,
-# and it may have been the fix. So the figure wanted is the highest one that
-# still keeps every real hit, not the one that refuses the most noise.
-#
-# One embedder's numbers, as the old ones were: this belongs to
-# `bge-small-en-v1.5` over one repository, and a different embedder needs the
-# pair of measurements taken again rather than this figure carried across.
-NEAR_ENOUGH_TO_ANSWER: Final = 0.58
-
 # How many passages one search may answer with. Small on purpose - these are
 # read in full rather than skimmed, and a model handed twenty spends its context
 # on the tail of a ranking it has no way to judge.
@@ -228,6 +182,7 @@ def search_repository_by_meaning(description: str,
                                  repository: TargetRepository,
                                  embed: Embedder,
                                  find: NearestPassages,
+                                 near_enough: float,
                                  head_of: HeadOf,
                                  indexed_sha: IndexedSha) -> list[str]:
     """The passages nearest `description`, nearest first, as `path:start-end`.
@@ -238,6 +193,10 @@ def search_repository_by_meaning(description: str,
     fallen behind still answers and what it answers may simply be old - and a
     reader that knows both commits can judge whether the gap matters, where one
     told only "possibly stale" cannot.
+
+    `near_enough` is the lowest score worth a model's turn. It is one embedding
+    model's figure, so it is handed in from beside the model's own setting
+    (`IndexSettings`).
 
     Scoped by the same configuration the substring channel is, so a file one
     channel will not answer from is a file the other will not either. The scope
@@ -253,6 +212,7 @@ def search_repository_by_meaning(description: str,
     passages = [
         _located(found)
         for found in _the_nearest_to(description, embed, find,
+                                     floor=near_enough,
                                      source_paths=repository.source_paths)
     ]
     notice = the_index_notice(ref=ref, head_of=head_of, indexed_sha=indexed_sha)
@@ -303,6 +263,7 @@ def _the_nearest_to(description: str,
                     embed: Embedder,
                     find: NearestPassages,
                     *,
+                    floor: float,
                     source_paths: tuple[str, ...]) -> list[Found]:
     """What the store offers for this description inside the service's source
     and near enough to answer, ranked as it ranked them.
@@ -318,7 +279,7 @@ def _the_nearest_to(description: str,
 
     try:
         return find(vector, MOST_PASSAGES_WORTH_ANSWERING,
-                    floor=NEAR_ENOUGH_TO_ANSWER, source_paths=source_paths)
+                    floor=floor, source_paths=source_paths)
     except (VectorStoreUnreachable, VectorStoreUnavailable) as error:
         raise IndexUnreachable(
             f"could not search the index for [{description}]: {error}"

@@ -1,40 +1,53 @@
-"""Wherever a service's log lines are read from, as the read tier asks for them.
+"""Wherever a service's log is read from, as the read tier asks for it.
 
 Named for the role, and answered by one adapter named for whose wire it reads.
-What crosses is the lines themselves, as the service wrote them - the window an
-incident is read over is the read tier's to cut, never the source's.
+What is asked is what one service logged over one window, and what crosses is the
+entries themselves, as the service wrote them - so a source holding many services'
+logs, or years of one, is asked for the part an incident is about. What a reader
+narrows them to is the read tier's.
 """
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Protocol
+
+from evidence_contract import LogEntry
 
 
 class LogSourceUnavailable(Exception):
-    """The log source gave no lines, whatever the reason.
+    """The log source did not give what the service logged, whatever the reason.
 
-    A refusal is among its causes - an error status of any kind - beside a source
-    nothing reaches and an answer that is not the lines. So it never says that
-    asking again would fare better, and no loop may wait it out.
+    A refusal is among its causes - an error status of any kind, or a service whose
+    log this source does not hold - beside a source nothing reaches, an answer that
+    is not a log, and one the source says is only part of the window. So it never
+    says that asking again would fare better, and no loop may wait it out.
 
     One failure whatever the source's wire, so nothing above the port knows a
     vendor's client by its errors - and so no failure can be mistaken for a
-    service that wrote nothing.
+    service that logged nothing.
     """
 
 
 class LogSource(Protocol):
-    """A service's logs, for the one question the read tier asks of them.
+    """A service's log, for the one question the read tier asks of it.
 
     A `Protocol` rather than a `Callable` alias, so a test stands it in with
-    `create_autospec` - and a no-argument call, so a lambda stands it in too.
+    `create_autospec`.
     """
 
-    def __call__(self) -> list[str]:
-        """Every line the service has to give.
+    def __call__(self, service: str, started_at: datetime, ended_at: datetime,
+                 /) -> list[LogEntry]:
+        """What `service` logged from `started_at` to `ended_at`, both included,
+        in the order it was logged.
 
-        Raises `LogSourceUnavailable` on any failure to get them - an address nobody
-        answers at, an error status, a body that is not a list of lines. None
-        of them may arrive as a service that wrote nothing.
+        An entry with no time is handed over whatever the window is, since nobody
+        can say it is outside it. Nothing at all means the service logged nothing in
+        the window, and is never how a failure arrives.
+
+        Raises `LogSourceUnavailable` on any failure to get them, and where the
+        source says that what it gave is only part of the window: a part handed on
+        would be read as the whole. The error then says so, and that a narrower
+        window may come back whole.
         """
         ...

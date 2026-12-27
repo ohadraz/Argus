@@ -5,8 +5,8 @@ Everything it says is what the ports promise and their suite pins over both
 adapters: the minutes a window holds, chronological, from the first to begin
 at or after its start to the one its end falls in; a rule's series read on the
 minutes it answers for, and left off - never refused - where it cannot be
-read; and every query measuring something else, in no unit it can say, since
-it reads no query language at all.
+read; another service's window refused; and every query measuring something
+else, in no unit it can say, since it reads no query language at all.
 
 A seed no source could report is refused when the double is built, rather
 than answered: a figure that is no number (a source's NaN is no reading, and
@@ -30,7 +30,7 @@ _A_MINUTE: Final = timedelta(minutes=1)
 
 
 class InMemoryMetrics:
-    """A metrics source held in memory: called, a window's minutes; asked to
+    """One service's metrics held in memory: called, a window's minutes; asked to
     `classify`, what a query measures.
 
     `unreachable` builds a source nothing reaches: every window is refused.
@@ -39,16 +39,23 @@ class InMemoryMetrics:
 
     def __init__(self, state: MetricsState, *, unreachable: bool = False) -> None:
         _refuse_what_no_source_holds(state)
+        self._service = state.service
         self._minutes = sorted(state.minutes, key=lambda bucket: parse_iso(bucket.bucket_id))
         self._series = {held.query: dict(held.readings) for held in state.series}
         self._unreachable = unreachable
 
     def __call__(self,
+                 service: str,
                  started_at: datetime,
                  ended_at: datetime,
                  rule_series: RuleSeries | None) -> list[MetricBucket]:
         if self._unreachable:
             raise MetricsSourceUnavailable("the source is not reachable")
+
+        if service != self._service:
+            raise MetricsSourceUnavailable(
+                f"the metrics held here are [{self._service}]'s, and not [{service}]'s"
+            )
 
         first = _the_first_minute_at_or_after(started_at)
         last = _the_minute_of(ended_at)
@@ -60,7 +67,7 @@ class InMemoryMetrics:
             if first <= parse_iso(bucket.bucket_id) <= last
         ]
 
-    def classify(self, query: SeriesQuery, /) -> SeriesKind:
+    def classify(self, service: str, query: SeriesQuery, /) -> SeriesKind:
         """Something else, in no unit it can say: this source reads no query."""
         return SeriesKind(measures=Measure.OTHER, unit=None)
 

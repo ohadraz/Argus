@@ -23,6 +23,7 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta
 from decimal import Decimal
 from math import isclose
+from unittest.mock import Mock, create_autospec
 
 import pytest
 from argus_testkit import Assertion, Kept, Scenario, all_of, the_answer_was
@@ -415,7 +416,8 @@ def _metrics_that_flapped_before_the_onset() -> Metrics:
         minutes=len(calm_before) + len(earlier_episode) + len(calm_between)
     )
 
-    def metrics_between(dont_care_start: datetime,
+    def metrics_between(dont_care_service: str,
+                        dont_care_start: datetime,
                         dont_care_end: datetime,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [
@@ -478,7 +480,8 @@ def _metrics_reading_from_the_onset(error_rates: list[float]) -> Metrics:
     the_hour = [_A_CALM_RATE] * 60
     first_minute = ONSET - timedelta(minutes=len(the_hour))
 
-    def metrics_between(dont_care_start: datetime,
+    def metrics_between(dont_care_service: str,
+                        dont_care_start: datetime,
                         dont_care_end: datetime,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [
@@ -520,7 +523,8 @@ def _metrics_noisier_hours_before_the_onset() -> Metrics:
     calm_after = [some_calm_rate] * 27
     first_minute = ONSET - timedelta(minutes=len(hours_before) + len(the_hour))
 
-    def metrics_between(dont_care_start: datetime,
+    def metrics_between(dont_care_service: str,
+                        dont_care_start: datetime,
                         dont_care_end: datetime,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [
@@ -556,7 +560,8 @@ def _metrics_that_stopped_hours_before_the_onset() -> Metrics:
     some_calm_rate = 0.01
     collected = [ONSET - timedelta(hours=2, minutes=minute) for minute in range(1, 11)]
 
-    def metrics_between(window_start: datetime,
+    def metrics_between(dont_care_service: str,
+                        window_start: datetime,
                         window_end: datetime,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [a_bucket(at=at, error_rate=some_calm_rate)
@@ -848,7 +853,8 @@ def _metrics_missing_until(resumed_in: datetime, reading_back: float | None = No
     some_calm_rate = 0.01
     back = int((ENDED_AT - resumed_in) / A_MINUTE)
 
-    def metrics_between(dont_care_start: datetime,
+    def metrics_between(dont_care_service: str,
+                        dont_care_start: datetime,
                         dont_care_end: datetime,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [
@@ -1188,6 +1194,26 @@ def test_the_metrics_are_read_for_the_rule_that_paged() -> None:
 
 
 @pytest.mark.unit
+def test_the_metrics_and_the_rule_are_read_for_the_service_the_incident_is_on() -> None:
+    # Another service's minutes would give this incident's page another outage's
+    # duration, rise and recovery, and nothing on it would say so.
+    some_service = "shuki-service"
+    metrics: Mock = create_autospec(Metrics, instance=True, return_value=[])
+    alert_rule: Mock = create_autospec(AlertRule, instance=True, return_value=None)
+
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(rule="dont-care-rule", service=some_service)
+        ) \
+        .when(
+            lambda: measure(evidence, some_sources(metrics=metrics, alert_rule=alert_rule))
+        ) \
+        .then(
+            lambda dont_care: _each_was_asked_once_about(some_service, metrics, alert_rule)
+        )
+
+
+@pytest.mark.unit
 def test_how_long_the_paging_rule_waits_is_read_for_the_rule_that_paged() -> None:
     # The rule as it is defined when the document is written, minutes after it
     # paged - the same rule the metrics are read for.
@@ -1372,7 +1398,8 @@ def test_latency_is_measured_over_the_stretch_the_service_was_broken() -> None:
     some_slow_p95 = 900
     dont_care_error_rate = 0.01
 
-    def metrics_between(dont_care_start: datetime, dont_care_end: datetime,
+    def metrics_between(dont_care_service: str,
+                        dont_care_start: datetime, dont_care_end: datetime,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [a_bucket(at=ONSET - timedelta(minutes=2), error_rate=dont_care_error_rate,
                          p95_ms=some_calm_p95),
@@ -1404,7 +1431,8 @@ def test_the_load_is_measured_over_the_stretch_the_service_was_broken() -> None:
     some_broken_volume = 5400
     dont_care_error_rate = 0.01
 
-    def metrics_between(dont_care_start: datetime, dont_care_end: datetime,
+    def metrics_between(dont_care_service: str,
+                        dont_care_start: datetime, dont_care_end: datetime,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [a_bucket(at=ONSET - timedelta(minutes=2), error_rate=dont_care_error_rate,
                          request_volume=some_calm_volume, cpu_used_cores=0.75),
@@ -1435,7 +1463,8 @@ def test_whether_the_rule_held_before_the_onset_is_read_off_the_minutes_its_wait
     # the condition held before the onset of.
     dont_care_error_rate = 0.01
 
-    def metrics_between(dont_care_start: datetime, dont_care_end: datetime,
+    def metrics_between(dont_care_service: str,
+                        dont_care_start: datetime, dont_care_end: datetime,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [a_bucket(at=ONSET - timedelta(minutes=1), error_rate=dont_care_error_rate,
                          rule_reading=RuleReading(value=0.89, worse_when="below",
@@ -1467,7 +1496,8 @@ def test_where_the_rules_series_passed_its_line_is_read_off_the_minutes_from_the
     # from there. Without an onset there is no stretch to read it in.
     dont_care_error_rate = 0.01
 
-    def metrics_between(dont_care_start: datetime, dont_care_end: datetime,
+    def metrics_between(dont_care_service: str,
+                        dont_care_start: datetime, dont_care_end: datetime,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [a_bucket(at=ONSET + timedelta(minutes=minutes), error_rate=dont_care_error_rate,
                          rule_reading=RuleReading(value=value, worse_when="below",
@@ -1647,6 +1677,17 @@ def _an_alarm_closed_seconds_after_it_fired(alerted_at: datetime,
                               disproven=disproven)
 
 
+def _each_was_asked_once_about(service: str, metrics: Mock, alert_rule: Mock) -> bool:
+    asked = ([read.args[0] for read in metrics.call_args_list],
+             [read.kwargs["service"] for read in alert_rule.call_args_list])
+
+    if asked != ([service], [service]):
+        raise AssertionError(f"Expected the metrics and the rule each read once for [{service}], "
+                             f"got {asked[0]} and {asked[1]}.")
+
+    return True
+
+
 def _a_rule_waiting_and_looking_back() -> AlertRule:
     """The rule that paged, waiting `SOME_WAIT` and looking back `SOME_LOOK_BACK`."""
     return an_alert_rule(int(SOME_WAIT.total_seconds()),
@@ -1658,7 +1699,8 @@ def _the_rules_series_reading(readings: Mapping[datetime, float]) -> Metrics:
     given, against a line the rule pages above at `SOME_LINE`."""
     dont_care_error_rate = 0.01
 
-    def metrics_between(dont_care_start: datetime, dont_care_end: datetime,
+    def metrics_between(dont_care_service: str,
+                        dont_care_start: datetime, dont_care_end: datetime,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [a_bucket(at=at, error_rate=dont_care_error_rate,
                          rule_reading=RuleReading(value=value, worse_when="above",

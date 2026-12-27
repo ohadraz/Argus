@@ -15,21 +15,36 @@ sample that is no number is read, are the wire suites'
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
 import pytest
-from argus_testkit import Scenario, an_error_was_raised, attempting, the_answer_was
+from argus_testkit import (
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    the_answer_was,
+    the_error_mentioned,
+)
 from core import to_iso
 from evidence_contract import MetricBucket, RuleLine, RuleReading, RuleSeries, SeriesQuery
-from metrics_source import Measure, MetricsSource, MetricsSourceUnavailable, SeriesKind
+from metrics_source import (
+    Measure,
+    MetricsSource,
+    MetricsSourceUnavailable,
+    SeriesClassifier,
+    SeriesKind,
+)
 from metrics_source.prometheus_adapter import QUERIES, buckets_between, what_the_series_is
 from metrics_source_double import HeldSeries, InMemoryMetrics, MetricsState
 
 from metrics_source_test.framework import PrometheusWorld, prometheus_settings
 
 _A_MINUTE = timedelta(minutes=1)
+
+SOME_SERVICE = "kukibuki-service"
+SOME_OTHER_SERVICE = "shuki-service"
 
 # Five minutes in a row, each told apart by every figure it carries.
 THE_FIRST_MINUTE = datetime(2026, 11, 28, 9, 30, tzinfo=UTC)
@@ -73,7 +88,7 @@ class _StandsUpAClassifier(Protocol):
     def __call__(self,
                  state: MetricsState,
                  *,
-                 unreachable: bool = ...) -> Callable[[SeriesQuery], SeriesKind]:
+                 unreachable: bool = ...) -> SeriesClassifier:
         ...
 
 
@@ -84,26 +99,30 @@ def _in_memory(state: MetricsState, *, unreachable: bool = False) -> MetricsSour
 def _prometheus(state: MetricsState, *, unreachable: bool = False) -> MetricsSource:
     world = PrometheusWorld(state, unreachable=unreachable)
 
-    def source(started_at: datetime,
+    def source(service: str,
+               started_at: datetime,
                ended_at: datetime,
                rule_series: RuleSeries | None) -> list[MetricBucket]:
-        return buckets_between(started_at, ended_at, prometheus_settings(), world.get,
-                               rule_series=rule_series)
+        return buckets_between(service, started_at, ended_at, prometheus_settings(), world.get,
+                               rule_series=rule_series, reported_by=state.service)
 
     return source
 
 
 def _the_in_memory_classifier(state: MetricsState,
                               *,
-                              unreachable: bool = False) -> Callable[[SeriesQuery], SeriesKind]:
+                              unreachable: bool = False) -> SeriesClassifier:
     return InMemoryMetrics(state, unreachable=unreachable).classify
 
 
 def _the_prometheus_classifier(state: MetricsState,
                                *,
-                               unreachable: bool = False) -> Callable[[SeriesQuery], SeriesKind]:
+                               unreachable: bool = False) -> SeriesClassifier:
     """Reads no source at all, so there is nothing for `unreachable` to stop."""
-    return what_the_series_is
+    def classify(service: str, query: SeriesQuery, /) -> SeriesKind:
+        return what_the_series_is(service, query, prometheus_settings())
+
+    return classify
 
 
 EVERY_ADAPTER = pytest.mark.parametrize("stand_up", [
@@ -126,7 +145,8 @@ def test_the_minutes_of_a_window_are_those_the_source_holds_in_it_in_order(
     # would be caught.
     Scenario() \
         .given(source := stand_up(_a_source_holding(2, 0, 1))) \
-        .when(lambda: source(MINUTES[0], MINUTES[2] + PART_OF_A_MINUTE, rule_series=None)) \
+        .when(lambda: source(SOME_SERVICE, MINUTES[0], MINUTES[2] + PART_OF_A_MINUTE,
+                              rule_series=None)) \
         .then(the_answer_was([_a_minute(0), _a_minute(1), _a_minute(2)]))
 
 
@@ -144,7 +164,7 @@ def test_a_window_runs_from_the_first_minute_begun_in_it_to_the_one_it_ends_in(
     # falls in is, finished or not.
     Scenario() \
         .given(source := stand_up(_a_source_holding(0, 1, 2, 3, 4))) \
-        .when(lambda: source(started_at, ended_at, rule_series=None)) \
+        .when(lambda: source(SOME_SERVICE, started_at, ended_at, rule_series=None)) \
         .then(the_answer_was([_a_minute(at) for at in minutes]))
 
 
@@ -153,7 +173,7 @@ def test_a_window_runs_from_the_first_minute_begun_in_it_to_the_one_it_ends_in(
 def test_a_window_nobody_heard_from_is_empty(stand_up: _StandsUp) -> None:
     Scenario() \
         .given(source := stand_up(_a_source_holding(0, 1))) \
-        .when(lambda: source(MINUTES[3], MINUTES[4], rule_series=None)) \
+        .when(lambda: source(SOME_SERVICE, MINUTES[3], MINUTES[4], rule_series=None)) \
         .then(the_answer_was([]))
 
 
@@ -171,7 +191,7 @@ def test_a_window_with_no_whole_minute_in_it_is_empty(
     # in, so none is in it - an answer, not a source that could not give one.
     Scenario() \
         .given(source := stand_up(_a_source_holding(0, 1, 2))) \
-        .when(lambda: source(started_at, ended_at, rule_series=None)) \
+        .when(lambda: source(SOME_SERVICE, started_at, ended_at, rule_series=None)) \
         .then(the_answer_was([]))
 
 
@@ -180,8 +200,26 @@ def test_a_window_with_no_whole_minute_in_it_is_empty(
 def test_a_source_nothing_reaches_is_unavailable_rather_than_empty(stand_up: _StandsUp) -> None:
     Scenario() \
         .given(source := stand_up(_a_source_holding(0, 1), unreachable=True)) \
-        .when(attempting(lambda: source(MINUTES[0], MINUTES[1], rule_series=None))) \
+        .when(attempting(lambda: source(SOME_SERVICE, MINUTES[0], MINUTES[1], rule_series=None))) \
         .then(an_error_was_raised(MetricsSourceUnavailable))
+
+
+@pytest.mark.unit
+@EVERY_ADAPTER
+def test_a_source_holding_one_services_metrics_refuses_to_read_them_as_anothers(
+    stand_up: _StandsUp
+) -> None:
+    # Read, it would answer an incident on one service with another one's
+    # minutes, in exactly the shape a right answer has.
+    Scenario() \
+        .given(source := stand_up(_a_source_holding(0, 1))) \
+        .when(attempting(lambda: source(SOME_OTHER_SERVICE, MINUTES[0], MINUTES[1],
+                                        rule_series=None))) \
+        .then(all_of(
+            an_error_was_raised(MetricsSourceUnavailable),
+            the_error_mentioned(SOME_SERVICE),
+            the_error_mentioned(SOME_OTHER_SERVICE)
+        ))
 
 
 @pytest.mark.unit
@@ -192,10 +230,11 @@ def test_a_rule_s_series_is_read_on_each_minute_it_answers_for(stand_up: _Stands
 
     Scenario() \
         .given(source := stand_up(MetricsState(
+            SOME_SERVICE,
             minutes=tuple(_a_minute(at) for at in (0, 1, 2)),
             series=(HeldSeries(query=SOME_RULE_QUERY, readings=some_readings),)
         ))) \
-        .when(lambda: source(MINUTES[0], MINUTES[2], SOME_RULE_SERIES)) \
+        .when(lambda: source(SOME_SERVICE, MINUTES[0], MINUTES[2], SOME_RULE_SERIES)) \
         .then(the_answer_was([
             _a_minute(0),
             *(_a_minute(at).model_copy(update={"rule_reading": RuleReading(
@@ -211,7 +250,7 @@ def test_a_rule_s_series_the_source_cannot_read_leaves_the_window_served_without
 ) -> None:
     Scenario() \
         .given(source := stand_up(_a_source_holding(0, 1))) \
-        .when(lambda: source(MINUTES[0], MINUTES[1], A_RULE_SERIES_NOT_HELD)) \
+        .when(lambda: source(SOME_SERVICE, MINUTES[0], MINUTES[1], A_RULE_SERIES_NOT_HELD)) \
         .then(the_answer_was([_a_minute(0), _a_minute(1)]))
 
 
@@ -227,27 +266,29 @@ def test_a_query_the_source_cannot_read_measures_something_else_in_no_unit(
     # Never raised: whatever the source says, a query is classified.
     Scenario() \
         .given(classify := stand_up(_a_source_holding(0), unreachable=unreachable)) \
-        .when(lambda: classify(A_QUERY_THE_SOURCE_CANNOT_READ)) \
+        .when(lambda: classify(SOME_SERVICE, A_QUERY_THE_SOURCE_CANNOT_READ)) \
         .then(the_answer_was(SeriesKind(measures=Measure.OTHER, unit=None)))
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("stand_up", "state"), [
     pytest.param(_in_memory,
-                 MetricsState(minutes=(_a_minute(0).model_copy(update={"error_rate": math.nan}),)),
+                 MetricsState(SOME_SERVICE,
+                              minutes=(_a_minute(0).model_copy(update={"error_rate": math.nan}),)),
                  id="in-memory-a-figure-that-is-no-number"),
     pytest.param(_in_memory,
-                 MetricsState(minutes=(), series=(
+                 MetricsState(SOME_SERVICE, minutes=(), series=(
                      HeldSeries(query=SOME_RULE_QUERY, readings=((MINUTES[0], math.nan),)),
                  )),
                  id="in-memory-a-reading-that-is-no-number"),
     pytest.param(_in_memory,
-                 MetricsState(minutes=(_a_minute(0).model_copy(update={"rule_reading": RuleReading(
+                 MetricsState(SOME_SERVICE,
+                              minutes=(_a_minute(0).model_copy(update={"rule_reading": RuleReading(
                      value=SOME_LINE.at, worse_when=SOME_RULE_SERIES.worse_when
                  )}),)),
                  id="in-memory-a-minute-carrying-a-rule-s-reading"),
     pytest.param(_prometheus,
-                 MetricsState(minutes=(), series=(
+                 MetricsState(SOME_SERVICE, minutes=(), series=(
                      HeldSeries(query=SeriesQuery(QUERIES["error_rate"]), readings=()),
                  )),
                  id="prometheus-a-series-held-under-a-field-s-own-query")
@@ -264,4 +305,4 @@ def test_a_seed_no_source_could_report_is_refused(stand_up: _StandsUp,
 
 def _a_source_holding(*minutes: int) -> MetricsState:
     """A source reporting these minutes, in this order, and no series beyond."""
-    return MetricsState(minutes=tuple(_a_minute(at) for at in minutes))
+    return MetricsState(SOME_SERVICE, minutes=tuple(_a_minute(at) for at in minutes))

@@ -23,6 +23,7 @@ from metrics_source import Measure, SeriesClassifier, SeriesKind
 from read_mcp_server.alert_rules import how_the_rule_stands
 
 SOME_RULE = "some-rule"
+SOME_SERVICE = "kukibuki-service"
 SOME_EVALUATION = datetime(2026, 10, 6, 10, 20, tzinfo=UTC)
 SOME_QUERY = SeriesQuery("avg(some_confident_ratio)")
 SOME_SERIES = RuleSeries(query=SOME_QUERY, worse_when="below",
@@ -40,6 +41,7 @@ def test_the_standing_is_where_the_platform_says_the_rule_stands() -> None:
     Scenario() \
         .when(
             lambda: how_the_rule_stands(SOME_RULE,
+                                        service=SOME_SERVICE,
                                         rules=a_platform_answering(the_platforms),
                                         classify=a_classifier(Measure.OTHER, unit=None))
         ) \
@@ -65,6 +67,7 @@ def test_the_unit_the_platform_shows_the_series_in_is_its_unit() -> None:
         .when(
             lambda: how_the_rule_stands(
                 SOME_RULE,
+                service=SOME_SERVICE,
                 rules=a_platform_answering(an_evaluation(series_unit=Unit.MILLISECONDS)),
                 classify=a_classifier(Measure.OTHER, unit=Unit.SECONDS)
             )
@@ -78,6 +81,7 @@ def test_where_the_platform_shows_no_unit_the_series_is_in_its_metric_s() -> Non
         .when(
             lambda: how_the_rule_stands(
                 SOME_RULE,
+                service=SOME_SERVICE,
                 rules=a_platform_answering(an_evaluation(series_unit=None)),
                 classify=a_classifier(Measure.OTHER, unit=Unit.SECONDS)
             )
@@ -93,6 +97,7 @@ def test_a_series_neither_the_platform_nor_its_name_says_the_unit_of_has_none() 
         .when(
             lambda: how_the_rule_stands(
                 SOME_RULE,
+                service=SOME_SERVICE,
                 rules=a_platform_answering(an_evaluation(series_unit=None)),
                 classify=a_classifier(Measure.OTHER, unit=None)
             )
@@ -113,10 +118,28 @@ def test_the_standing_says_what_the_metrics_source_says_its_series_measures(
     Scenario() \
         .when(
             lambda: how_the_rule_stands(SOME_RULE,
+                                        service=SOME_SERVICE,
                                         rules=a_platform_answering(an_evaluation()),
                                         classify=a_classifier(measures, unit=None))
         ) \
         .then(_it_watches(the_error_rate=the_error_rate, a_latency=a_latency))
+
+
+@pytest.mark.unit
+def test_the_series_is_classified_as_the_service_it_is_asked_about_is_read() -> None:
+    # The same query is one service's error rate and not another's.
+    classify = a_classifier(Measure.ERROR_RATE, unit=None)
+
+    Scenario() \
+        .when(
+            lambda: how_the_rule_stands(
+                SOME_RULE,
+                service=SOME_SERVICE,
+                rules=a_platform_answering(an_evaluation()),
+                classify=classify
+            )
+        ) \
+        .then(_the_one_series_classified_was(classify, SOME_SERVICE, SOME_QUERY))
 
 
 @pytest.mark.unit
@@ -129,6 +152,7 @@ def test_a_rule_followed_to_no_series_is_not_classified() -> None:
         .when(
             lambda: how_the_rule_stands(
                 SOME_RULE,
+                service=SOME_SERVICE,
                 rules=a_platform_answering(an_evaluation(series=None)),
                 classify=classify
             )
@@ -151,6 +175,7 @@ def test_a_rule_the_platform_cannot_read_is_unreadable() -> None:
         .when(
             attempting(lambda: how_the_rule_stands(
                 SOME_RULE,
+                service=SOME_SERVICE,
                 rules=cast(AlertingPlatform, platform),
                 classify=a_classifier(Measure.OTHER, unit=None)
             ))
@@ -214,6 +239,19 @@ def _it_watches(*, the_error_rate: bool, a_latency: bool) -> Assertion[AlertRule
                 f"Expected the rule's series to be the error rate [{the_error_rate}] and a "
                 f"latency [{a_latency}], got [{said[0]}] and [{said[1]}]."
             )
+
+        return True
+
+    return assertion
+
+
+def _the_one_series_classified_was(classify: Any, service: str,
+                                   query: SeriesQuery) -> Assertion[Any]:
+    def assertion(_: Any) -> bool:
+        asked = [each.args for each in classify.call_args_list]
+
+        if asked != [(service, query)]:
+            raise AssertionError(f"Expected [{(service, query)}] classified once, got {asked}.")
 
         return True
 

@@ -50,13 +50,45 @@ CONFIGURED_WINDOWS = as_handed(EvidenceWindows)(
 
 
 @pytest.mark.unit
-def test_no_alert_time_and_no_window_resolves_to_no_window() -> None:
+def test_logs_read_for_no_alert_and_no_window_span_the_ceiling_up_to_now() -> None:
+    # A source answers for a window, so a read naming none is given one - and
+    # nothing longer was asked for, so it is no clamp and there is nothing to
+    # warn the caller about.
+    some_now = _a_minute_ago(0)
+
     Scenario() \
+        .given(
+            some_now
+        ) \
         .when(
-            lambda: resolve_log_window(settings=CONFIGURED_WINDOWS)
+            lambda: resolve_log_window(settings=CONFIGURED_WINDOWS, now=lambda: some_now)
         ) \
         .then(
-            _the_window_resolved_to(ResolvedWindow(start=None, end=None, clamped=False))
+            _the_window_resolved_to(ResolvedWindow(
+                start=some_now - timedelta(minutes=CONFIGURED_WINDOWS.log_max_window_minutes),
+                end=some_now,
+                clamped=False
+            ))
+        )
+
+
+@pytest.mark.unit
+def test_metrics_read_for_no_alert_and_no_window_span_their_own_ceiling_up_to_now() -> None:
+    some_now = _a_minute_ago(0)
+
+    Scenario() \
+        .given(
+            some_now
+        ) \
+        .when(
+            lambda: resolve_metrics_window(settings=CONFIGURED_WINDOWS, now=lambda: some_now)
+        ) \
+        .then(
+            _the_window_resolved_to(ResolvedWindow(
+                start=some_now - timedelta(minutes=CONFIGURED_WINDOWS.metrics_window_minutes),
+                end=some_now,
+                clamped=False
+            ))
         )
 
 

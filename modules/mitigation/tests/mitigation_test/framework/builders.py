@@ -212,11 +212,11 @@ def a_clock_reading_at(start: datetime,
 
 
 def metrics_reading(window: list[MetricBucket]) -> MetricsFetcher:
-    """A read of the service answering with one window, whichever rule it was
-    read for - the rule decides which series the read tier adds, and the window
-    a test hands in already says which it carries. `rule` is named because the
-    seam is asked for it by name."""
-    def read(*, rule: str | None) -> list[MetricBucket]:
+    """A read of the service answering with one window, whichever service and
+    rule it was read for - the rule decides which series the read tier adds, and
+    the window a test hands in already says which it carries. Both are named
+    because the seam is asked for them by name."""
+    def read(*, service: str, rule: str | None) -> list[MetricBucket]:
         return window
 
     return read

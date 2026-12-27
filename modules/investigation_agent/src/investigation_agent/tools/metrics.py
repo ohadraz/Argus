@@ -46,13 +46,14 @@ def metrics_tool() -> ToolDefinition:
 
 
 def read_metrics(call: ToolCall,
+                 service: str,
                  alert_time: str | None,
                  rule: str | None,
                  fetch_metrics: MetricsFetcher,
                  already_read: Sequence[Reading],
                  narrator: Narrator) -> Served:
-    """The buckets, anchored on the alert as they always are, and read for the
-    rule that paged as the loop's own read was - so the model's second look
+    """The buckets of `service`, anchored on the alert as they always are, and read
+    for the rule that paged as the loop's own read was - so the model's second look
     shows the same columns as its first.
 
     Rendered as JSON rather than prose because they are already structured, and
@@ -74,7 +75,7 @@ def read_metrics(call: ToolCall,
                  channel=RetrievalChannel.METRICS, window_start=alert_time)
 
     try:
-        buckets = fetch_metrics(alert_time=alert_time, rule=rule)
+        buckets = fetch_metrics(service=service, alert_time=alert_time, rule=rule)
     except Exception as error:
         # Reported rather than raised, exactly as the other channels report it,
         # and this one was the exception among them. A read that fails here

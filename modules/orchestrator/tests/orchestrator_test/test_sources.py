@@ -53,6 +53,7 @@ from pydantic import ValidationError
 DONT_CARE_START = datetime(2026, 9, 2, 11, 0, tzinfo=UTC)
 DONT_CARE_END = datetime(2026, 9, 2, 12, 30, tzinfo=UTC)
 DONT_CARE_RULE = "dont-care-rule"
+SOME_SERVICE = "kukibuki-service"
 # What a read that failed says, which nothing here reads.
 SOME_FAILURE = "some failure"
 
@@ -94,7 +95,7 @@ def test_the_postmortems_metrics_are_read_for_the_rule_that_paged() -> None:
         ) \
         .when(
             lambda: _the_sources_over(metrics_between=read).metrics(
-                DONT_CARE_START, DONT_CARE_END, some_rule
+                SOME_SERVICE, DONT_CARE_START, DONT_CARE_END, some_rule
             )
         ) \
         .then(
@@ -118,7 +119,9 @@ def test_an_incident_longer_than_one_window_serves_is_read_whole_in_turns() -> N
             read := _metrics_answering_nothing()
         ) \
         .when(
-            lambda: _the_sources_over(metrics_between=read).metrics(some_start, some_end, None)
+            lambda: _the_sources_over(metrics_between=read).metrics(
+                SOME_SERVICE, some_start, some_end, None
+            )
         ) \
         .then(
             _the_windows_asked_for_were(read, [(some_start, some_start + span),
@@ -145,7 +148,7 @@ def test_the_minute_two_windows_share_is_read_once() -> None:
         .when(
             lambda: [bucket.bucket_id
                      for bucket in _the_sources_over(metrics_between=read).metrics(
-                         DONT_CARE_START, the_last_minute, None
+                         SOME_SERVICE, DONT_CARE_START, the_last_minute, None
                      )]
         ) \
         .then(
@@ -166,7 +169,7 @@ def test_metrics_that_cannot_be_read_are_answered_as_none_read(
     Scenario() \
         .given(read := _metrics_answering(_NobodyAnswered())) \
         .when(lambda: _the_sources_over(metrics_between=read).metrics(
-            DONT_CARE_START, DONT_CARE_END, DONT_CARE_RULE
+            SOME_SERVICE, DONT_CARE_START, DONT_CARE_END, DONT_CARE_RULE
         )) \
         .then(
             all_of(
@@ -191,7 +194,9 @@ def test_metrics_one_window_of_which_cannot_be_read_are_none_read() -> None:
             read := _metrics_answering([_a_minute(DONT_CARE_START)], _NobodyAnswered())
         ) \
         .when(
-            lambda: _the_sources_over(metrics_between=read).metrics(DONT_CARE_START, some_end, None)
+            lambda: _the_sources_over(metrics_between=read).metrics(
+                SOME_SERVICE, DONT_CARE_START, some_end, None
+            )
         ) \
         .then(
             the_answer_was([])
@@ -230,7 +235,9 @@ def test_the_paging_rule_is_answered_as_it_is_defined() -> None:
             read := _a_rule_read_as(some_standing)
         ) \
         .when(
-            lambda: _the_sources_over(rule_as_defined=read).alert_rule(some_rule)
+            lambda: _the_sources_over(rule_as_defined=read).alert_rule(
+                some_rule, service=SOME_SERVICE
+            )
         ) \
         .then(
             all_of(
@@ -249,7 +256,9 @@ def test_a_rule_that_cannot_be_read_is_answered_as_unread(
     # postmortem.
     Scenario() \
         .given(read := _a_rule_nobody_can_read()) \
-        .when(lambda: _the_sources_over(rule_as_defined=read).alert_rule(DONT_CARE_RULE)) \
+        .when(lambda: _the_sources_over(rule_as_defined=read).alert_rule(
+            DONT_CARE_RULE, service=SOME_SERVICE
+        )) \
         .then(
             all_of(
                 the_answer_was(None),
@@ -398,11 +407,13 @@ def _the_rules_asked_for_were(read: Mock, rules: list[str]) -> Assertion[Any]:
 
 
 def _the_rule_asked_about_was(read: Mock, rule: str) -> Assertion[Any]:
-    """That one definition was read, and that it was this rule's."""
+    """That one definition was read, for the service asked about, and that it was
+    this rule's."""
     def assertion(dont_care_result: Any) -> bool:
-        if read.call_args_list != [call(rule)]:
+        if read.call_args_list != [call(rule, service=SOME_SERVICE)]:
             raise AssertionError(
-                f"Expected the definition of [{rule}] read once, got {read.call_args_list}."
+                f"Expected the definition of [{rule}] read once for [{SOME_SERVICE}], got "
+                f"{read.call_args_list}."
             )
 
         return True
@@ -412,11 +423,11 @@ def _the_rule_asked_about_was(read: Mock, rule: str) -> Assertion[Any]:
 
 def _the_windows_asked_for_were(read: Mock,
                                 windows: list[tuple[datetime, datetime]]) -> Assertion[Any]:
-    """Which window each read of the metrics named, in the order asked."""
+    """Which window each read of the service's metrics named, in the order asked."""
     def assertion(dont_care_result: Any) -> bool:
-        asked = [(each.kwargs["window_start"], each.kwargs["window_end"])
+        asked = [(each.kwargs["service"], each.kwargs["window_start"], each.kwargs["window_end"])
                  for each in read.call_args_list]
-        expected = [(to_iso(start), to_iso(end)) for start, end in windows]
+        expected = [(SOME_SERVICE, to_iso(start), to_iso(end)) for start, end in windows]
 
         if asked != expected:
             raise AssertionError(

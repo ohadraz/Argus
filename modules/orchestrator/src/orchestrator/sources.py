@@ -40,25 +40,26 @@ logger = logging.getLogger(__name__)
 
 
 class MetricsBetween(Protocol):
-    """The service's metrics, minute by minute, between two moments.
+    """One service's metrics, minute by minute, between two moments.
 
     Both ends included, and no wider than whoever answers serves whole. `rule`
     is the alert rule that paged, whose own series each minute then carries, or
     `None` where the alert names none. Raises where they could not be read.
     """
 
-    def __call__(self, *, window_start: str, window_end: str,
+    def __call__(self, *, service: str, window_start: str, window_end: str,
                  rule: str | None) -> list[MetricBucket]: ...
 
 
 class RuleAsDefined(Protocol):
     """An alert rule as its own definition reads: how long it waits with its
-    condition holding before it fires, and the series it watches.
+    condition holding before it fires, and what the series it watches measures of
+    `service`.
 
     Raises where it could not be read.
     """
 
-    def __call__(self, rule: str, /) -> AlertRuleStanding: ...
+    def __call__(self, rule: str, /, *, service: str) -> AlertRuleStanding: ...
 
 
 class CostSettings(DeclaredSettings):
@@ -158,11 +159,13 @@ def the_real_sources(settings: CostSettings,
         engagement=lambda incident_id: _who_responded(
             incident_id, platform=oncall, connections=connections
         ),
-        metrics=lambda window_start, window_end, rule: _the_metrics_over(
-            window_start, window_end, rule,
+        metrics=lambda service, window_start, window_end, rule: _the_metrics_over(
+            service, window_start, window_end, rule,
             read=metrics_between, served=timedelta(minutes=metrics_window_minutes)
         ),
-        alert_rule=lambda rule: _the_alert_rule(rule, read=rule_as_defined),
+        alert_rule=lambda rule, *, service: _the_alert_rule(
+            rule, service=service, read=rule_as_defined
+        ),
         metrics_reporting_lag_minutes=metrics_reporting_lag_minutes
     )
 
@@ -344,9 +347,12 @@ def _what_a_title_is_worth(*, read: PayBandSource) -> Mapping[str, PayBand] | No
             for title, band in priced.items()}
 
 
-def _the_alert_rule(rule: str, *, read: RuleAsDefined) -> AlertRuleStanding | None:
+def _the_alert_rule(rule: str,
+                    *,
+                    service: str,
+                    read: RuleAsDefined) -> AlertRuleStanding | None:
     """`rule` as its definition reads - how long it waits with its condition
-    holding before it fires, and the series it watches.
+    holding before it fires, and what the series it watches measures of `service`.
 
     `None` where the rule could not be read, however the read failed -
     a refusal, no server, or an answer that never came back in time - never a
@@ -355,20 +361,21 @@ def _the_alert_rule(rule: str, *, read: RuleAsDefined) -> AlertRuleStanding | No
     lost for want of it.
     """
     try:
-        return read(rule)
+        return read(rule, service=service)
     except Exception:
         logger.warning("alert rule could not be read", exc_info=True, extra={"rule": rule})
 
         return None
 
 
-def _the_metrics_over(window_start: datetime,
+def _the_metrics_over(service: str,
+                      window_start: datetime,
                       window_end: datetime,
                       rule: str | None,
                       *,
                       read: MetricsBetween,
                       served: timedelta) -> list[MetricBucket]:
-    """The metrics channel, asked for a window spanning the whole incident and
+    """The metrics channel, asked of `service` for a window spanning the whole incident and
     for the rule that paged, so the document's figures are read off the series
     the walk's were.
 
@@ -396,7 +403,8 @@ def _the_metrics_over(window_start: datetime,
     try:
         while start < window_end:
             end = min(start + served, window_end)
-            for bucket in read(window_start=to_iso(start), window_end=to_iso(end), rule=rule):
+            for bucket in read(service=service, window_start=to_iso(start),
+                               window_end=to_iso(end), rule=rule):
                 kept.setdefault(bucket.bucket_id, bucket)
             start = end
     except Exception:

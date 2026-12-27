@@ -18,7 +18,8 @@ registration and nothing else.
 
 And which repository a tool reads, which is settled here and nowhere below: a
 caller names the service its incident is on, and this tier looks up the
-repository that holds it.
+repository that holds it. Whose log and whose metrics are read is the same
+question, and each source is handed the name as it was asked.
 """
 
 from __future__ import annotations
@@ -26,11 +27,12 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Final
 from unittest.mock import Mock, create_autospec
 
 import pytest
-from alerting_platform import AlertingPlatform, AlertRuleUnreadable
+from alerting_platform import AlertingPlatform, AlertRuleUnreadable, RuleEvaluation
 from argus_testkit import (
     Assertion,
     Scenario,
@@ -48,14 +50,20 @@ from deployment_platform import (
     DeploymentPlatformUnavailable,
     DeploymentRecord,
 )
-from evidence_contract import EvidenceWindows
+from evidence_contract import EvidenceWindows, LogEntry, RuleSeries, SeriesQuery
 from flag_provider import FlagProviderReads, FlagProviderUnavailable
 from log_source import LogSource, LogSourceUnavailable
 from mcp.client import Client
 from mcp.server.mcpserver import MCPServer
 from mcp.types import CallToolResult, TextContent, Tool
 from mcp_transport import ReadMcpEndpoint
-from metrics_source import MetricsSource, MetricsSourceUnavailable, SeriesClassifier
+from metrics_source import (
+    Measure,
+    MetricsSource,
+    MetricsSourceUnavailable,
+    SeriesClassifier,
+    SeriesKind,
+)
 from postgres import Connections
 from read_mcp_server.change_source import ChangeSourceUnavailable
 from read_mcp_server.meaning import IndexUnreachable, PassagesOf
@@ -77,12 +85,16 @@ DONT_CARE_COLLECTION = "dont-care-collection"
 DONT_CARE_EMBEDDING_MODEL = "dont-care-model"
 DONT_CARE_MAX_LINES = 60
 DONT_CARE_OVERLAP = 10
+DONT_CARE_SIMILARITY_FLOOR = 0.0
+SOME_SIMILARITY_FLOOR = 0.42
 
 # How the SDK's client is told to open a session by the `initialize` handshake,
 # as the tier's own client opens one - its default speaks to a server in the
 # same process without one.
 LEGACY_HANDSHAKE: Final = "legacy"
 
+THE_LOGS = "get_log_lines"
+THE_METRICS = "get_metrics_summary"
 THE_REGISTER = "get_service_dependencies"
 # The rollout channel's two answers, named because the test below is about both
 # being offered. One is read by a model and one by a caller, so a deployment that
@@ -165,11 +177,11 @@ DONT_CARE_VECTOR = [0.1, 0.2]
 # through, what that tool is asked with, and a tier whose port fails so that
 # the tool raises it.
 EVERY_FORESEEN_FAILURE = [
-    pytest.param("get_log_lines", {}, LogSourceUnavailable,
+    pytest.param(THE_LOGS, {"service": DONT_CARE_SERVICE}, LogSourceUnavailable,
                  lambda: _a_read_tier(SEARCHING_BOTH_WAYS, logs=_failing(
                      LogSource, LogSourceUnavailable(SOME_PORT_WORDS))),
                  id="logs"),
-    pytest.param("get_metrics_summary", {}, MetricsSourceUnavailable,
+    pytest.param(THE_METRICS, {"service": DONT_CARE_SERVICE}, MetricsSourceUnavailable,
                  lambda: _a_read_tier(SEARCHING_BOTH_WAYS, metrics=_failing(
                      MetricsSource, MetricsSourceUnavailable(SOME_PORT_WORDS))),
                  id="metrics"),
@@ -198,7 +210,8 @@ EVERY_FORESEEN_FAILURE = [
                      DeploymentPlatformReads, DeploymentPlatformUnavailable(SOME_PORT_WORDS),
                      at="rollout_of")),
                  id="rollout"),
-    pytest.param(THE_ALERT_RULE, {"rule": DONT_CARE_RULE}, AlertRuleUnreadable,
+    pytest.param(THE_ALERT_RULE, {"service": DONT_CARE_SERVICE, "rule": DONT_CARE_RULE},
+                 AlertRuleUnreadable,
                  lambda: _a_read_tier(SEARCHING_BOTH_WAYS, rules=_failing(
                      AlertingPlatform, AlertRuleUnreadable(SOME_PORT_WORDS),
                      at="evaluation_of")),
@@ -502,6 +515,52 @@ def test_where_a_branch_points_is_asked_of_the_code_host_for_the_branch_named() 
 
 
 @pytest.mark.unit
+def test_the_log_is_read_of_the_service_it_is_asked_about() -> None:
+    # Registered without it, the tool would answer an incident on one service
+    # from whatever log there is, in exactly the shape a right answer has.
+    some_entry = LogEntry(at=None, text="dont-care")
+    logs: Mock = create_autospec(LogSource, instance=True, return_value=[some_entry])
+
+    Scenario() \
+        .given(read_tier := _a_read_tier(SEARCHING_BY_GREP_ALONE, logs=logs)) \
+        .when(lambda: _asked(read_tier, THE_LOGS, service=SOME_SERVICE)) \
+        .then(lambda _: _the_one_service_read_was(logs, SOME_SERVICE))
+
+
+@pytest.mark.unit
+def test_the_metrics_are_read_of_the_service_they_are_asked_about() -> None:
+    metrics: Mock = create_autospec(MetricsSource, instance=True, return_value=[])
+
+    Scenario() \
+        .given(read_tier := _a_read_tier(SEARCHING_BY_GREP_ALONE, metrics=metrics)) \
+        .when(lambda: _asked(read_tier, THE_METRICS, service=SOME_SERVICE)) \
+        .then(lambda _: _the_one_service_read_was(metrics, SOME_SERVICE))
+
+
+@pytest.mark.unit
+def test_what_the_rules_series_measures_is_said_of_the_service_it_is_asked_about() -> None:
+    # A rule watches one service's series, and whether that is the figure Argus
+    # reads is a question about that service.
+    some_rule = "some-rule"
+    rules: Mock = create_autospec(AlertingPlatform, instance=True)
+    rules.evaluation_of.return_value = RuleEvaluation(
+        rule=some_rule, is_normal=True, evaluated_at=datetime(2026, 9, 4, 22, 0, tzinfo=UTC),
+        range_seconds=60, interval_seconds=60, keep_firing_for_seconds=0, pending_seconds=0,
+        series=RuleSeries(query=SeriesQuery("dont_care"), worse_when="above")
+    )
+    classify: Mock = create_autospec(
+        SeriesClassifier, instance=True,
+        return_value=SeriesKind(measures=Measure.OTHER, unit=None)
+    )
+
+    Scenario() \
+        .given(read_tier := _a_read_tier(SEARCHING_BY_GREP_ALONE, rules=rules,
+                                         classify=classify)) \
+        .when(lambda: _asked(read_tier, THE_ALERT_RULE, service=SOME_SERVICE, rule=some_rule)) \
+        .then(lambda _: _the_one_service_read_was(classify, SOME_SERVICE))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(("tool", "arguments", "read"), EVERY_READ_OF_A_REPOSITORY)
 def test_a_tool_reads_the_repository_that_holds_the_service_it_is_asked_about(
     tool: str, arguments: dict[str, object], read: str
@@ -688,6 +747,16 @@ def _the_one_service_looked_up_was(repository_of: Mock, service: str) -> bool:
     return True
 
 
+def _the_one_service_read_was(source: Mock, service: str) -> bool:
+    """That a source was asked once, and first of all about `service`."""
+    made = [each.args[0] for each in source.call_args_list]
+
+    if made != [service]:
+        raise AssertionError(f"Expected one read, of [{service}], got {made}.")
+
+    return True
+
+
 def _the_code_host_was_asked(asked: Mock, expected: tuple[object, ...]) -> bool:
     made = [each.args for each in asked.call_args_list]
 
@@ -715,6 +784,35 @@ def test_the_search_by_meaning_searches_the_passages_of_the_repository_it_answer
         .when(lambda: _asked(read_tier, RETRIEVAL_BY_MEANING, description=DONT_CARE_DESCRIPTION,
                              ref=SOME_REF, service=SOME_OTHER_SERVICE)) \
         .then(lambda _: _the_passages_asked_for_were_those_of(passages_of, SOME_OTHER_REPOSITORY))
+
+
+@pytest.mark.unit
+def test_the_search_by_meaning_answers_above_the_floor_configured_beside_its_model() -> None:
+    # The floor is one embedding model's figure. Held anywhere but beside the
+    # model's own setting, naming another model leaves its hits judged by the
+    # first one's.
+    some_search = create_autospec(VectorSearch, instance=True)
+    some_search.nearest.return_value = []
+
+    Scenario() \
+        .given(read_tier := _a_read_tier(SEARCHING_BOTH_WAYS, embed=_an_embedder(),
+                                         passages=some_search,
+                                         similarity_floor=SOME_SIMILARITY_FLOOR)) \
+        .when(lambda: _asked(read_tier, RETRIEVAL_BY_MEANING, description=DONT_CARE_DESCRIPTION,
+                             ref=SOME_REF, service=SOME_SERVICE)) \
+        .then(lambda _: _the_passages_were_searched_above(some_search, SOME_SIMILARITY_FLOOR))
+
+
+def _the_passages_were_searched_above(search: Mock, floor: float) -> bool:
+    asked = [each.kwargs.get("floor") for each in search.nearest.call_args_list]
+
+    if asked != [floor]:
+        raise AssertionError(
+            f"Expected the passages to be searched once above [{floor}], and the floors "
+            f"asked for were {asked}."
+        )
+
+    return True
 
 
 def _the_passages_asked_for_were_those_of(passages_of: Mock, repository: str) -> bool:
@@ -851,7 +949,9 @@ def _a_read_tier(mode: CodeSearch,
                  passages_of: Mock | None = None,
                  embed: Mock | None = None,
                  rules: Mock | None = None,
-                 repository_of: Mock | None = None) -> MCPServer:
+                 classify: Mock | None = None,
+                 repository_of: Mock | None = None,
+                 similarity_floor: float = DONT_CARE_SIMILARITY_FLOOR) -> MCPServer:
     """One deployment's read tier, reaching nothing - each port answered by
     the stand-in a case gives for it, and by one told nothing where it gives
     none."""
@@ -877,13 +977,14 @@ def _a_read_tier(mode: CodeSearch,
         as_handed(IndexSettings)(repository_index_collection=DONT_CARE_COLLECTION,
                                  repository_index_embedding_model=DONT_CARE_EMBEDDING_MODEL,
                                  repository_index_max_lines=DONT_CARE_MAX_LINES,
-                                 repository_index_chunk_overlap=DONT_CARE_OVERLAP),
+                                 repository_index_chunk_overlap=DONT_CARE_OVERLAP,
+                                 repository_index_similarity_floor=similarity_floor),
         passages_of if passages_of is not None else _passages_searched_in(
             passages if passages is not None else create_autospec(VectorSearch, instance=True)
         ),
         embed if embed is not None else create_autospec(Embedder, instance=True),
         rules if rules is not None else create_autospec(AlertingPlatform, instance=True),
-        create_autospec(SeriesClassifier, instance=True),
+        classify if classify is not None else create_autospec(SeriesClassifier, instance=True),
         create_autospec(Connections, instance=True)
     )
 

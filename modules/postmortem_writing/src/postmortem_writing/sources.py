@@ -33,7 +33,7 @@ from pydantic import BaseModel
 
 
 class Metrics(Protocol):
-    """Pre-aggregated service metrics over a window.
+    """One service's pre-aggregated metrics over a window.
 
     The same channel the Investigator reads, asked for a wider window than it
     ever had reason to, and for the same rule: the one that paged, whose own
@@ -44,6 +44,7 @@ class Metrics(Protocol):
     """
 
     def __call__(self,
+                 service: str,
                  window_start: datetime,
                  window_end: datetime,
                  rule: str | None,
@@ -56,10 +57,10 @@ class AlertRule(Protocol):
     nobody could say.
 
     The rule as it is defined when the document is written, minutes after it
-    paged - the same rule the metrics are read for.
+    paged - the same rule the metrics are read for, and the same `service`.
     """
 
-    def __call__(self, rule: str, /) -> AlertRuleStanding | None: ...
+    def __call__(self, rule: str, /, *, service: str) -> AlertRuleStanding | None: ...
 
 
 class EngagedResponder(BaseModel):
