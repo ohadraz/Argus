@@ -143,8 +143,10 @@ class RunSettings(DeclaredSettings):
     # the one before. The tries are the run's, whichever of the three each of
     # them met. Nothing else is tried again, since nothing else would be answered
     # differently a minute later. A try that asks the model is paid for, which
-    # is why the count is small: three tries, each of which the model client
-    # retries twice itself, is nine requests at most.
+    # is why the count is small: a try starts the step it stopped in again, and
+    # the Investigator, Code-Fix and the write-up are one step each, so each pays
+    # for its whole conversation again. The model client's own two retries of a
+    # request are inside every try.
     run_attempts: int = Field(default=3, gt=0)
     run_first_retry_wait_seconds: float = Field(default=60.0, gt=0.0)
 

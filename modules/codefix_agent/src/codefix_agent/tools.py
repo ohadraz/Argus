@@ -61,9 +61,10 @@ def _held(*names: str) -> Mapping[str, Collection[str]]:
 # this module can do - so a benchmark run comparing retrievers runs the same
 # code either way.
 #
-# Searching comes first because the opening message tells the model to start
-# there, and a list whose order contradicts its instructions is one more thing
-# to be resolved by whichever the model is most used to.
+# The order is no instruction: what to read first is the brief's to say, and it
+# says to read what the investigation named before searching. It is kept because
+# a replay compares the tools a request offers, in their order, with those it was
+# recorded with.
 READ_TIER_HELD: Final[Mapping[CodeSearch, Mapping[str, Collection[str]]]] = {
     CodeSearch.GREP: _held(SEARCH_TOOL, LIST_FILES_TOOL, READ_FILE_TOOL),
     CodeSearch.MEANING: _held(SEARCH_BY_MEANING_TOOL, LIST_FILES_TOOL, READ_FILE_TOOL),
