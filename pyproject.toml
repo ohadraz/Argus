@@ -30,6 +30,9 @@ dev = [
     # the vendor has no free account to compare it with (`tests/contract/`).
     "jsonschema",
     "types-jsonschema",
+    # Reads that schema where a vendor publishes it as YAML alone.
+    "pyyaml",
+    "types-PyYAML",
     "argus-argus_testkit",
     "argus-postgres_testkit",
     "argus-qdrant_testkit",
@@ -38,6 +41,7 @@ dev = [
     "argus-alerting_platform_double",
     "argus-anthropic_double",
     "argus-argocd_double",
+    "argus-bamboohr_double",
     "argus-cache_store_double",
     "argus-chat_platform_double",
     "argus-code_host_double",
@@ -72,6 +76,7 @@ argus-alert_source_double = { workspace = true }
 argus-alerting_platform_double = { workspace = true }
 argus-anthropic_double = { workspace = true }
 argus-argocd_double = { workspace = true }
+argus-bamboohr_double = { workspace = true }
 argus-cache_store_double = { workspace = true }
 argus-chat_platform_double = { workspace = true }
 argus-code_host_double = { workspace = true }

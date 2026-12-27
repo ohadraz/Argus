@@ -30,27 +30,27 @@ from argus_testkit import (
     the_error_mentioned,
 )
 from argus_testkit.collecting import Kept
+from bamboohr_double import (
+    HOURLY,
+    SALARY,
+    a_document_as_bamboohr_writes,
+    a_level_as_bamboohr_writes,
+)
 from pay_band_source import PayBand
 from pay_band_source.bamboohr_adapter import (
     COMPENSATION_TYPE,
     CURRENCY_CODE,
     GROUPS,
-    HOURLY,
     MAXIMUM,
     MIDPOINT,
     MINIMUM,
-    SALARY,
-    THE_PAY_BANDS,
     AskHrSource,
     pay_bands,
 )
 from pay_band_source.bamboohr_settings import BambooHrSettings
 from pay_band_source.port import PayBandsByTitle, PayBandSourceUnavailable
 
-from pay_band_source_test.framework.bamboohr_world import (
-    a_document_as_bamboohr_writes,
-    a_level_as_bamboohr_writes,
-)
+from pay_band_source_test.framework.bamboohr_in_process import a_level_paying
 
 SOME_TITLE = "Junior Kuki"
 SOME_OTHER_TITLE_ON_THE_SAME_LEVEL = "Senior Kuki"
@@ -462,7 +462,7 @@ def test_the_bands_are_asked_for_at_the_providers_own_path_with_the_key() -> Non
                               asking=a_source)
         ) \
         .then(all_of(
-            _the_url_asked_for_was(f"{DONT_CARE_URL}{THE_PAY_BANDS}", a_request),
+            _the_url_asked_for_was(f"{DONT_CARE_URL}/api/v1/pay-grades-and-bands", a_request),
             _the_key_was_sent_as_the_username(SOME_KEY, a_request)
         ))
 
@@ -481,14 +481,15 @@ def _a_pay_band(minimum: Decimal,
 
 
 def _a_level(band: PayBand, *titles: str, compensation_type: str = SALARY) -> dict[str, Any]:
-    """One level in the provider's own shape, written by the stand-in's own
-    writer, so the two cannot spell one apart."""
-    return a_level_as_bamboohr_writes(band, *titles, compensation_type=compensation_type)
+    """One level in the provider's own shape, written by the double's writer,
+    which spells the provider's words itself."""
+    return a_level_as_bamboohr_writes(
+        a_level_paying(band, *titles, compensation_type=compensation_type))
 
 
 def _a_group(*levels: dict[str, Any]) -> dict[str, Any]:
     """The provider's document holding one group of these levels, written by the
-    stand-in's own writer."""
+    double's own writer."""
     return a_document_as_bamboohr_writes(levels)
 
 

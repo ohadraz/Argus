@@ -22,6 +22,11 @@ dev = [
     "argus-pay_band_source[bamboohr]",
     "argus-argus_testkit",
     "argus-pay_band_source_double",
+    # The BambooHR the port's suite asks the adapter of, served in-process
+    # through Starlette's `TestClient` - which is what `httpx` is here for.
+    "argus-bamboohr_double",
+    "fastapi>=0.115",
+    "httpx",
 ]
 
 
@@ -29,6 +34,7 @@ dev = [
 argus-core = { workspace = true }
 argus-argus_testkit = { workspace = true }
 argus-pay_band_source_double = { workspace = true }
+argus-bamboohr_double = { workspace = true }
 
 
 [build-system]

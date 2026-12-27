@@ -140,6 +140,8 @@ dev = [
     # here rather than relied on from an `--all-packages` venv, since
     # `test_module` resolves this module against its own declarations alone.
     "argus-apps[worker,web,read_mcp,write_mcp,deliverer,indexer,relay,intent_reader,schema]",
+    "argus-bamboohr_double",
+    "argus-serving_testkit",
 ]
 
 
@@ -191,6 +193,8 @@ argus-message_intent = { workspace = true }
 argus-mcp_transport = { workspace = true }
 argus-narration = { workspace = true }
 argus-argus_testkit = { workspace = true }
+argus-bamboohr_double = { workspace = true }
+argus-serving_testkit = { workspace = true }
 
 
 [build-system]

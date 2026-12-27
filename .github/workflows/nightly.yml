@@ -57,7 +57,7 @@ jobs:
 
       # The free half of the contract - Slack, GitHub and a Stripe sandbox,
       # which charge nothing, Frankfurter and the schemas PagerDuty, Argo CD,
-      # Kubernetes and Grafana publish, which are public, and Prometheus, Unleash and
+      # Kubernetes, BambooHR and Grafana publish, which are public, and Prometheus, Unleash and
       # the shop, which run here - so it belongs in the nightly rather than
       # beside the suites that spend tokens. What it guards rots
       # the same way a recording does - a stand-in is believed by every other
@@ -106,7 +106,7 @@ jobs:
       # The GitHub half reads the Target Service's repository, as the entry in
       # TARGET_REPOSITORIES names it. Its token is stored as TARGET_READ_TOKEN,
       # since a secret's name may not begin with GITHUB_.
-      - name: Free contract (Slack workspace, GitHub, Stripe sandbox, Frankfurter, PagerDuty, Argo CD, Grafana, Prometheus, Unleash, the shop)
+      - name: Free contract (Slack workspace, GitHub, Stripe sandbox, Frankfurter, PagerDuty, Argo CD, BambooHR, Grafana, Prometheus, Unleash, the shop)
         env:
           SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
           SLACK_WAR_ROOM_CHANNEL: ${{ vars.SLACK_WAR_ROOM_CHANNEL }}

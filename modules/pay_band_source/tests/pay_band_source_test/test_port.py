@@ -1,10 +1,10 @@
 """The HR source's port, as every adapter of it answers.
 
 What the port promises, asked of each adapter over one seed: the BambooHR
-adapter against `bamboohr_world`, answering through its `asking` seam, and the
-in-memory double (`pay_band_source_double`). A promise one keeps and the other
-does not fails here, so the double cannot drift from the port, and the port
-names nothing only BambooHR's wire could answer.
+adapter against `bamboohr_double`, served in-process and answering through its
+`asking` seam, and the in-memory double (`pay_band_source_double`). A promise
+one keeps and the other does not fails here, so the double cannot drift from
+the port, and the port names nothing only BambooHR's wire could answer.
 
 The promises and nothing beyond them. BambooHR's path, its basic auth, how it
 nests levels in groups, the currency it writes upper case, a level paid by the
@@ -25,7 +25,7 @@ from pay_band_source.bamboohr_adapter import pay_bands
 from pay_band_source.bamboohr_settings import BambooHrSettings
 from pay_band_source_double import HeldLevel, InMemoryPayBands, PayBandsState
 
-from pay_band_source_test.framework.bamboohr_world import (
+from pay_band_source_test.framework.bamboohr_in_process import (
     bamboohr_holding,
     bamboohr_nothing_reaches,
 )
@@ -75,7 +75,7 @@ def _a_source(*levels: HeldLevel) -> PayBandsState:
     return PayBandsState(levels=levels)
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_each_title_is_priced_at_the_band_of_the_level_it_sits_on(stand_up: _StandsUp) -> None:
     Scenario() \
@@ -89,7 +89,7 @@ def test_each_title_is_priced_at_the_band_of_the_level_it_sits_on(stand_up: _Sta
                               SOME_THIRD_TITLE: SOME_OTHER_BAND}))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_title_on_two_levels_is_priced_at_the_first_the_source_lists(
     stand_up: _StandsUp
@@ -106,7 +106,7 @@ def test_a_title_on_two_levels_is_priced_at_the_first_the_source_lists(
         .then(the_answer_was({SOME_TITLE: SOME_BAND}))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_source_pricing_no_level_answers_no_titles(stand_up: _StandsUp) -> None:
     # A fact about the organisation, and not the same answer as a source that
@@ -117,7 +117,7 @@ def test_a_source_pricing_no_level_answers_no_titles(stand_up: _StandsUp) -> Non
         .then(the_answer_was({}))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_source_nothing_reaches_is_unavailable(stand_up: _StandsUp) -> None:
     Scenario() \

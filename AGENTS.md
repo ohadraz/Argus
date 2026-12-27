@@ -10,7 +10,7 @@ test-support module, and the stand-ins for an
 outside party - `anthropic_double` for the Anthropic API, `slack_double` for
 Slack, `github_double` for GitHub, `pagerduty_double` for PagerDuty,
 `unleash_double` for Unleash, `argocd_double` for Argo CD,
-`grafana_double` for Grafana and
+`bamboohr_double` for BambooHR, `grafana_double` for Grafana and
 `target_service_double` for the Target Service a replay reads. A module is
 covered by living there, not by being named here.
 

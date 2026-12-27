@@ -17,15 +17,12 @@ asserted below.
 from __future__ import annotations
 
 import dataclasses
-import json
 import logging
-import threading
 from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import replace
 from decimal import Decimal
 from functools import partial
-from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any, cast
 from unittest.mock import MagicMock, call, create_autospec, sentinel
 
@@ -59,6 +56,13 @@ from argus_testkit import (
     the_error_mentioned,
     these_were_collected,
 )
+from bamboohr_double import (
+    HOURLY,
+    Level,
+    a_document_as_bamboohr_writes,
+    a_level_as_bamboohr_writes,
+    serving,
+)
 from codefix_agent import CodeFix, explanation_judge_policy
 from core import DeclaredSettings, Fence, Holding
 from core.replay import Recorder, Replay
@@ -79,6 +83,7 @@ from postgres import (
 )
 from postmortem_writing import PostmortemWriter, judge_policy, postmortem_policy
 from read_mcp_client import ReadTier
+from serving_testkit import served
 from target_repository import RepositorySettings
 from write_mcp_client import WriteTier
 
@@ -723,35 +728,20 @@ def _vendors_reading_pay_from(where_it_is_served: str) -> Vendors:
     ))
 
 
-@contextmanager
-def _an_hr_source_paying(title: str, *, an_hour: int) -> Generator[str]:
-    """Where an HR source answers, on loopback, with one level paid by the hour
-    and one title on it. Served because the root binds the adapter to its
-    vendor's settings alone, so an address is the only way in."""
-    document = json.dumps({"groups": [{"levels": [{
-        "min": an_hour, "mid": an_hour, "max": an_hour, "currencyCode": "USD",
-        "compensationType": "Hourly", "jobTitles": [{"jobTitle": title}]
-    }]}]}).encode()
-
-    class Answering(BaseHTTPRequestHandler):
-        def do_GET(self) -> None:
-            self.send_response(200)
-            self.send_header("Content-Length", str(len(document)))
-            self.end_headers()
-            self.wfile.write(document)
-
-        def log_message(self, format: str, *args: object) -> None:
-            """Nothing: the base class writes each request to stderr."""
-
-    with HTTPServer(("127.0.0.1", 0), Answering) as server:
-        serving = threading.Thread(target=server.serve_forever, daemon=True)
-        serving.start()
-
-        try:
-            yield f"http://127.0.0.1:{server.server_port}"
-        finally:
-            server.shutdown()
-            serving.join()
+def _an_hr_source_paying(title: str, *, an_hour: int) -> AbstractContextManager[str]:
+    """Where BambooHR answers, on loopback, with one level paid by the hour and
+    one title on it. Served because the root binds the adapter to its vendor's
+    settings alone, so an address is the only way in."""
+    return served(serving(a_document_as_bamboohr_writes([
+        a_level_as_bamboohr_writes(Level(
+            minimum=an_hour,
+            midpoint=an_hour,
+            maximum=an_hour,
+            currency_code="USD",
+            job_titles=(title,),
+            compensation_type=HOURLY
+        ))
+    ])))
 
 
 def _settings_with_the_judges_effort_alone() -> Configuration:

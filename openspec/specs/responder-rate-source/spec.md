@@ -10,7 +10,7 @@ salary, and that the HR system's vocabulary and credential stop at it.
 
 ### Requirement: A job title's worth comes from a pay band, never from a person
 The system SHALL obtain what a responder's time is worth from the HR source's
-pay bands - a range attached to a compensation level that job titles are
+published pay bands, never from a draft of them - a range attached to a compensation level that job titles are
 assigned to - and SHALL NOT read any individual's compensation. The credential
 the deployment uses SHALL NOT require access to employee pay.
 

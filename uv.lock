@@ -19,6 +19,7 @@ members = [
     "argus-argocd-double",
     "argus-argus-testkit",
     "argus-background-loop",
+    "argus-bamboohr-double",
     "argus-cache-store",
     "argus-cache-store-double",
     "argus-chat-platform",
@@ -449,6 +450,8 @@ write-mcp = [
 dev = [
     { name = "argus-apps", extra = ["deliverer", "indexer", "intent-reader", "read-mcp", "relay", "schema", "web", "worker", "write-mcp"] },
     { name = "argus-argus-testkit" },
+    { name = "argus-bamboohr-double" },
+    { name = "argus-serving-testkit" },
 ]
 
 [package.metadata]
@@ -542,6 +545,8 @@ provides-extras = ["worker", "web", "read-mcp", "write-mcp", "deliverer", "index
 dev = [
     { name = "argus-apps", extras = ["worker", "web", "read-mcp", "write-mcp", "deliverer", "indexer", "relay", "intent-reader", "schema"] },
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-bamboohr-double", editable = "test_support/bamboohr_double" },
+    { name = "argus-serving-testkit", editable = "test_support/serving_testkit" },
 ]
 
 [[package]]
@@ -584,6 +589,17 @@ dev = [
 
 [package.metadata.requires-dev]
 dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
+
+[[package]]
+name = "argus-bamboohr-double"
+version = "0.1.0"
+source = { editable = "test_support/bamboohr_double" }
+dependencies = [
+    { name = "fastapi" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "fastapi", specifier = ">=0.115" }]
 
 [[package]]
 name = "argus-cache-store"
@@ -1930,8 +1946,11 @@ bamboohr = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-bamboohr-double" },
     { name = "argus-pay-band-source", extra = ["bamboohr"] },
     { name = "argus-pay-band-source-double" },
+    { name = "fastapi" },
+    { name = "httpx" },
 ]
 
 [package.metadata]
@@ -1945,8 +1964,11 @@ provides-extras = ["bamboohr"]
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-bamboohr-double", editable = "test_support/bamboohr_double" },
     { name = "argus-pay-band-source", extras = ["bamboohr"] },
     { name = "argus-pay-band-source-double", editable = "test_support/pay_band_source_double" },
+    { name = "fastapi", specifier = ">=0.115" },
+    { name = "httpx" },
 ]
 
 [[package]]
@@ -2685,6 +2707,7 @@ dev = [
     { name = "argus-anthropic-double" },
     { name = "argus-argocd-double" },
     { name = "argus-argus-testkit" },
+    { name = "argus-bamboohr-double" },
     { name = "argus-cache-store-double" },
     { name = "argus-chat-platform-double" },
     { name = "argus-code-host-double" },
@@ -2719,9 +2742,11 @@ dev = [
     { name = "pytest-asyncio" },
     { name = "pytest-cov" },
     { name = "pytest-split" },
+    { name = "pyyaml" },
     { name = "ruff" },
     { name = "types-jsonschema" },
     { name = "types-psutil" },
+    { name = "types-pyyaml" },
 ]
 
 [package.metadata]
@@ -2733,6 +2758,7 @@ dev = [
     { name = "argus-anthropic-double", editable = "test_support/anthropic_double" },
     { name = "argus-argocd-double", editable = "test_support/argocd_double" },
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-bamboohr-double", editable = "test_support/bamboohr_double" },
     { name = "argus-cache-store-double", editable = "test_support/cache_store_double" },
     { name = "argus-chat-platform-double", editable = "test_support/chat_platform_double" },
     { name = "argus-code-host-double", editable = "test_support/code_host_double" },
@@ -2767,9 +2793,11 @@ dev = [
     { name = "pytest-asyncio" },
     { name = "pytest-cov" },
     { name = "pytest-split" },
+    { name = "pyyaml" },
     { name = "ruff" },
     { name = "types-jsonschema" },
     { name = "types-psutil" },
+    { name = "types-pyyaml" },
 ]
 
 [[package]]
@@ -5495,6 +5523,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/97/0a/f48b9b0ab5ba8599fd117309e345152bf82c756c72be2ff0f635780c2792/types_psutil-7.2.2.20260906.tar.gz", hash = "sha256:93abf22cf9a62b915f724e433bde702995ac274865425fd4a76d1d9b5828da1a", size = 27396, upload-time = "2026-09-06T06:35:24.499Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/eb/8d/81a86107486e1c23f5ca21bea1e9e5b18a50754242e7a0b82f41f9ae8384/types_psutil-7.2.2.20260906-py3-none-any.whl", hash = "sha256:db00baf7f96c3f63421c4d3d68d373923094a0dfddf13e922c5c5fbc42488159", size = 33383, upload-time = "2026-09-06T06:35:23.575Z" },
+]
+
+[[package]]
+name = "types-pyyaml"
+version = "6.0.12.20261226"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/ce/c7/6e1cda39a53d77b01199ff9d452847e16fe97783fa7ed6ab123803e482ff/types_pyyaml-6.0.12.20261226.tar.gz", hash = "sha256:bc72ae110960900c6538e9c1e734d8a79f322479984ed85a1dbd4e0198da20b1", size = 19596, upload-time = "2026-12-26T07:55:49.888Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e2/8c/26e67abaa05f50c0c69504cbc78450a9d0ac9421959c62bd2c2fcf206f5f/types_pyyaml-6.0.12.20261226-py3-none-any.whl", hash = "sha256:2d7464f60c2ebd63502e8498f3d5dd04c5eb36b22bf2610855ca9a73ed5809c3", size = 21583, upload-time = "2026-12-26T07:55:49.089Z" },
 ]
 
 [[package]]

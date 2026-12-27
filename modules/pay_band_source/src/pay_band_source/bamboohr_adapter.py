@@ -50,7 +50,11 @@ type AskHrSource = Callable[..., httpx2.Response]
 # The resource this reads. A path rather than a URL: the client joins it to
 # whichever base address it was built with, which is the whole point of aiming
 # that address at the demo.
-THE_PAY_BANDS: Final = "/api/v1/pay-grades-and-bands/job-titles"
+#
+# The published bands. The provider answers `/job-titles` under this too, and that
+# is its setup wizard's: the draft, wherever somebody has one open, with each
+# figure wrapped in an object.
+THE_PAY_BANDS: Final = "/api/v1/pay-grades-and-bands"
 
 # BambooHR authenticates an API key as the username of a basic-auth pair, with
 # any password at all. The password is not a secret and is not read - it is
