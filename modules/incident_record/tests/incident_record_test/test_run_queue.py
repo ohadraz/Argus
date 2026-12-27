@@ -56,6 +56,22 @@ def test_a_run_finished_is_no_longer_its_claims_to_renew() -> None:
 
 
 @pytest.mark.integration
+def test_a_failure_is_recorded_for_the_claim_that_holds_the_run_and_for_none_after() -> None:
+    dont_care_reason = "the walk ran out of tool calls"
+
+    with connect_from_env() as conn:
+        _an_incident_waiting_to_be_walked(conn)
+        held = _claimed(conn)
+        queue = run_queue_on(conn)
+
+        Scenario() \
+            .when(lambda: (queue.record_the_failure(held, dont_care_reason),
+                           queue.fail(held, dont_care_reason),
+                           queue.record_the_failure(held, dont_care_reason))) \
+            .then(the_answer_was((True, True, False)))
+
+
+@pytest.mark.integration
 def test_a_walk_that_stopped_escalates_an_incident_still_running() -> None:
     with connect_from_env() as conn:
         incident_id = _an_incident_waiting_to_be_walked(conn)

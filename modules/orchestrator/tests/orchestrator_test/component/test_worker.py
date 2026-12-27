@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable
-from contextlib import nullcontext
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, nullcontext
 from datetime import timedelta
 from typing import Any, TypedDict, Unpack
 
@@ -48,7 +48,6 @@ from postgres import (
     fence,
     translating,
 )
-from psycopg.pq import TransactionStatus
 
 from orchestrator_test.framework.builders import a_determined_hypothesis
 from orchestrator_test.framework.observing import Observed, observing
@@ -114,6 +113,16 @@ A_MOMENT_THE_TEST_TAKES = timedelta(seconds=30)
 # What the walks here fail with, which no case reads.
 DONT_CARE_WHAT_WENT_WRONG = "a bug in a node nobody has written yet"
 
+# What a walk ends with where a later try may get past it.
+THE_MODEL_OUT_OF_REACH = ModelUnavailable("the model could not be reached for now")
+
+# Why whether a person ended an incident cannot be read, for no reason that would
+# go away by itself.
+AN_UNREADABLE_ENDING = RuntimeError("no such ending")
+
+# Why a walk failed, as an earlier claim kept it on the run.
+SOME_REASON = "LookupError: no such rule"
+
 
 @pytest.mark.component
 def test_a_queued_run_is_walked_and_settled_by_the_worker(a_clean_database: None) -> None:
@@ -130,6 +139,7 @@ def test_a_queued_run_is_walked_and_settled_by_the_worker(a_clean_database: None
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -137,7 +147,6 @@ def test_a_queued_run_is_walked_and_settled_by_the_worker(a_clean_database: None
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_recording_what_it_was_given,
@@ -165,21 +174,19 @@ def test_a_worker_with_nothing_to_take_says_so_rather_than_walking(a_clean_datab
             f"[{incident_id}]."
         )
 
-    with connect_from_env() as conn:
-        Scenario() \
-            .when(
-                lambda: worker.take_one_run(
-                    conn,
-                    dont_care_worker,
-                    A_GENEROUS_LEASE,
-                    walk=walk_that_must_not_be_called,
-                    unwind=_an_unwind_recording_what_it_was_given([]),
-                    **_taken_with()
-                )
-            ) \
-            .then(
-                _the_worker_reports_it_found_nothing()
+    Scenario() \
+        .when(
+            lambda: worker.take_one_run(
+                dont_care_worker,
+                A_GENEROUS_LEASE,
+                walk=walk_that_must_not_be_called,
+                unwind=_an_unwind_recording_what_it_was_given([]),
+                **_taken_with()
             )
+        ) \
+        .then(
+            _the_worker_reports_it_found_nothing()
+        )
 
 
 @pytest.mark.component
@@ -257,6 +264,7 @@ def test_a_run_whose_walk_failed_is_recorded_as_failed_with_its_reason(
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -264,7 +272,6 @@ def test_a_run_whose_walk_failed_is_recorded_as_failed_with_its_reason(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_that_fails,
@@ -315,6 +322,7 @@ def test_an_incident_whose_walk_failed_is_escalated_rather_than_left_mid_walk(
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         incidents.transition(conn, incident_id, IncidentStatus.MITIGATING, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -322,7 +330,6 @@ def test_an_incident_whose_walk_failed_is_escalated_rather_than_left_mid_walk(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_that_fails,
@@ -353,6 +360,7 @@ def test_an_incident_a_failed_walk_escalated_ends_when_its_account_says(
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         incidents.transition(conn, incident_id, IncidentStatus.MITIGATING, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -360,7 +368,6 @@ def test_an_incident_a_failed_walk_escalated_ends_when_its_account_says(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_that_fails,
@@ -400,6 +407,7 @@ def test_a_run_that_failed_has_its_changes_put_back(a_clean_database: None) -> N
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -407,7 +415,6 @@ def test_a_run_that_failed_has_its_changes_put_back(a_clean_database: None) -> N
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_that_fails,
@@ -448,6 +455,7 @@ def test_an_unwind_that_fails_after_a_failed_run_still_records_the_failure(
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -455,7 +463,6 @@ def test_an_unwind_that_fails_after_a_failed_run_still_records_the_failure(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_that_fails,
@@ -482,14 +489,14 @@ def test_a_run_whose_incident_was_withdrawn_is_never_walked(a_clean_database: No
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
-                incidents.withdraw(conn, incident_id, at=utc_now())
+                calling(lambda: _withdrawn_by_a_person(incident_id))
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_recording_what_it_was_given,
@@ -516,14 +523,14 @@ def test_a_withdrawn_incident_has_its_changes_put_back(a_clean_database: None) -
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
-                incidents.withdraw(conn, incident_id, at=utc_now())
+                calling(lambda: _withdrawn_by_a_person(incident_id))
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=_a_walk_that_must_not_be_called(),
@@ -553,6 +560,7 @@ def test_an_incident_withdrawn_while_it_was_walked_is_unwound_afterwards(
 
         def walk_that_is_withdrawn_partway(withdrawn_id: str) -> None:
             _withdrawn_by_a_person(withdrawn_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -560,7 +568,6 @@ def test_an_incident_withdrawn_while_it_was_walked_is_unwound_afterwards(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_that_is_withdrawn_partway,
@@ -591,6 +598,7 @@ def test_a_withdrawn_incident_whose_walk_then_failed_is_not_announced_escalated(
         def walk_that_is_withdrawn_and_then_fails(withdrawn_id: str) -> None:
             _withdrawn_by_a_person(withdrawn_id)
             raise RuntimeError(DONT_CARE_WHAT_WENT_WRONG)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -598,7 +606,6 @@ def test_a_withdrawn_incident_whose_walk_then_failed_is_not_announced_escalated(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_that_is_withdrawn_and_then_fails,
@@ -629,14 +636,14 @@ def test_a_run_whose_incident_was_resolved_before_it_was_claimed_is_walked(
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
-                incidents.resolve(conn, incident_id, at=utc_now())
+                calling(lambda: _resolved_by_a_person(incident_id))
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_recording_what_it_was_given,
@@ -668,6 +675,7 @@ def test_an_incident_resolved_while_it_was_walked_is_not_unwound(
 
         def walk_that_is_resolved_partway(resolved_id: str) -> None:
             _resolved_by_a_person(resolved_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -675,7 +683,6 @@ def test_an_incident_resolved_while_it_was_walked_is_not_unwound(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_that_is_resolved_partway,
@@ -709,6 +716,7 @@ def test_a_resolved_incident_whose_walk_then_failed_is_not_unwound(
         def walk_that_is_resolved_and_then_fails(resolved_id: str) -> None:
             _resolved_by_a_person(resolved_id)
             raise RuntimeError(what_went_wrong)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -716,7 +724,6 @@ def test_a_resolved_incident_whose_walk_then_failed_is_not_unwound(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_that_is_resolved_and_then_fails,
@@ -754,6 +761,7 @@ def test_an_incident_its_walk_had_ended_is_left_as_the_walk_left_it_when_the_run
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         incidents.transition(conn, incident_id, ending, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -761,7 +769,6 @@ def test_an_incident_its_walk_had_ended_is_left_as_the_walk_left_it_when_the_run
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_that_fails,
@@ -796,6 +803,7 @@ def test_a_walk_the_model_could_not_answer_for_now_is_requeued_to_try_again(
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         incidents.transition(conn, incident_id, where, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -803,7 +811,6 @@ def test_a_walk_the_model_could_not_answer_for_now_is_requeued_to_try_again(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=_a_walk_that_claims_an_action_and_fails(
@@ -842,6 +849,7 @@ def test_a_walk_is_told_whether_it_is_its_run_s_last_try(
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         runs.enqueue(conn, incident_id)
         _requeued_before(conn, incident_id, retries_before)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -849,7 +857,6 @@ def test_a_walk_is_told_whether_it_is_its_run_s_last_try(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_asking_whether_it_is_the_last,
@@ -879,6 +886,7 @@ def test_a_run_requeued_waits_longer_each_time(
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         runs.enqueue(conn, incident_id)
         _requeued_before(conn, incident_id, retries_before)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -886,7 +894,6 @@ def test_a_run_requeued_waits_longer_each_time(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_the_model_could_not_answer,
@@ -917,6 +924,7 @@ def test_a_walk_the_model_could_not_answer_on_its_last_try_fails(a_clean_databas
         incidents.transition(conn, incident_id, IncidentStatus.MITIGATED, at=utc_now())
         runs.enqueue(conn, incident_id)
         _requeued_before(conn, incident_id, SOME_TRYING_AGAIN.attempts - 1)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -924,7 +932,6 @@ def test_a_walk_the_model_could_not_answer_on_its_last_try_fails(a_clean_databas
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_the_model_could_not_answer,
@@ -959,6 +966,7 @@ def test_a_walk_the_model_could_not_answer_on_its_last_try_mid_walk_is_escalated
         incidents.transition(conn, incident_id, IncidentStatus.MITIGATING, at=utc_now())
         runs.enqueue(conn, incident_id)
         _requeued_before(conn, incident_id, SOME_TRYING_AGAIN.attempts - 1)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -966,7 +974,6 @@ def test_a_walk_the_model_could_not_answer_on_its_last_try_mid_walk_is_escalated
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_the_model_could_not_answer,
@@ -994,6 +1001,7 @@ def test_an_incident_nobody_can_read_fails_its_own_run_and_not_the_worker(
 
     with connect_from_env() as conn:
         incident_id = _an_incident_mid_walk(conn)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -1001,7 +1009,6 @@ def test_an_incident_nobody_can_read_fails_its_own_run_and_not_the_worker(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=_a_walk_reading_its_incident(),
@@ -1029,6 +1036,7 @@ def test_an_incident_a_newer_argus_wrote_is_requeued_for_a_worker_that_knows_it(
 
     with connect_from_env() as conn:
         incident_id = _an_incident_mid_walk(conn)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -1036,7 +1044,6 @@ def test_an_incident_a_newer_argus_wrote_is_requeued_for_a_worker_that_knows_it(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=_a_walk_reading_its_incident(),
@@ -1064,6 +1071,7 @@ def test_an_incident_a_newer_argus_wrote_goes_to_a_person_once_its_tries_are_spe
     with connect_from_env() as conn:
         incident_id = _an_incident_mid_walk(conn)
         _requeued_before(conn, incident_id, SOME_TRYING_AGAIN.attempts - 1)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -1071,7 +1079,6 @@ def test_an_incident_a_newer_argus_wrote_goes_to_a_person_once_its_tries_are_spe
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=_a_walk_reading_its_incident(),
@@ -1097,6 +1104,7 @@ def test_a_withdrawn_incident_whose_alert_cannot_be_read_still_has_its_changes_p
 
     with connect_from_env() as conn:
         incident_id = _an_incident_mid_walk(conn)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -1105,7 +1113,6 @@ def test_a_withdrawn_incident_whose_alert_cannot_be_read_still_has_its_changes_p
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=_a_walk_that_must_not_be_called(),
@@ -1138,6 +1145,7 @@ def test_a_failed_run_whose_ending_cannot_be_read_is_not_unwound(
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -1145,7 +1153,6 @@ def test_a_failed_run_whose_ending_cannot_be_read_is_not_unwound(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_that_fails,
@@ -1181,6 +1188,7 @@ def test_a_failed_run_whose_incident_cannot_be_read_is_escalated_and_not_unwound
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         incidents.transition(conn, incident_id, IncidentStatus.MITIGATING, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -1188,12 +1196,13 @@ def test_a_failed_run_whose_incident_cannot_be_read_is_escalated_and_not_unwound
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_that_fails,
                     unwind=_an_unwind_recording_what_it_was_given(unwound),
-                    **_taken_with(connections=_connections_only_before_the_walk())
+                    **_taken_with(connections=_connections_refused_once_a_failure_is_recorded(
+                        ConnectionError("the database went away")
+                    ))
                 )
             ) \
             .then(all_of(
@@ -1214,6 +1223,7 @@ def test_a_claim_a_failed_walk_left_open_is_settled_as_unknown(a_clean_database:
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -1221,7 +1231,6 @@ def test_a_claim_a_failed_walk_left_open_is_settled_as_unknown(a_clean_database:
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=_a_walk_that_claims_an_action_and_fails(),
@@ -1248,20 +1257,19 @@ def test_an_escalation_whose_line_cannot_be_written_costs_the_failed_run_nothing
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
-                incident_id,
-                calling(lambda: _no_line_can_be_written_on(conn))
+                incident_id
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=_a_walk_that_claims_an_action_and_fails(),
                     unwind=_an_unwind_recording_what_it_was_given([]),
-                    **_taken_with()
+                    **_taken_with(connections=_connections_no_line_can_be_written_on())
                 )
             ) \
             .then(all_of(
@@ -1288,14 +1296,14 @@ def test_a_dead_workers_claim_on_an_incident_withdrawn_meanwhile_is_settled_as_u
         runs.enqueue(conn, incident_id)
         runs.claim(conn, the_worker_that_stopped, A_LEASE_ALREADY_OVER)
         _an_action_claimed_on(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
-                incidents.withdraw(conn, incident_id, at=utc_now())
+                calling(lambda: _withdrawn_by_a_person(incident_id))
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     the_worker_that_came_after,
                     A_GENEROUS_LEASE,
                     walk=_a_walk_that_must_not_be_called(),
@@ -1327,14 +1335,15 @@ def test_a_run_abandoned_mid_walk_is_taken_up_for_the_same_incident(a_clean_data
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
-                runs.claim(conn, the_worker_that_stopped, A_LEASE_ALREADY_OVER)
+                runs.claim(conn, the_worker_that_stopped, A_LEASE_ALREADY_OVER),
+                calling(conn.commit)
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     the_worker_that_came_after,
                     A_GENEROUS_LEASE,
                     walk=walk_recording_what_it_was_given,
@@ -1365,7 +1374,6 @@ def test_a_run_taken_back_says_so_in_the_log(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=lambda dont_care_incident_id: None,
@@ -1392,7 +1400,6 @@ def test_a_run_claimed_for_the_first_time_is_not_logged_as_taken_back(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=lambda dont_care_incident_id: None,
@@ -1424,7 +1431,6 @@ def test_an_incident_whose_run_was_taken_back_twice_is_put_back_and_not_walked_a
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walked.append,
@@ -1463,7 +1469,6 @@ def test_an_incident_whose_run_was_taken_back_three_times_or_more_is_left_as_it_
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walked.append,
@@ -1500,7 +1505,6 @@ def test_a_run_requeued_twice_by_its_own_claims_is_walked(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walked.append,
@@ -1532,7 +1536,6 @@ def test_a_withdrawn_incident_whose_run_was_taken_back_twice_is_put_back_as_any_
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walked.append,
@@ -1568,7 +1571,6 @@ def test_a_withdrawn_incident_whose_run_was_taken_back_three_times_is_left_as_it
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walked.append,
@@ -1610,7 +1612,6 @@ def test_an_incident_that_had_ended_keeps_its_ending_and_its_changes_once_its_ru
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walked.append,
@@ -1660,12 +1661,12 @@ def test_a_run_still_being_walked_keeps_its_claim(a_clean_database: None) -> Non
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(incident_id) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     the_worker_walking_it,
                     A_LEASE_SHORTER_THAN_THE_WALK,
                     walk=walk_outlasting_its_lease,
@@ -1689,6 +1690,7 @@ def test_a_run_is_worked_inside_the_trace_its_incident_kept(a_clean_database: No
         incident_id = incidents.create(conn, dont_care_alert, trace_context=SOME_TRACE_CONTEXT,
                                        at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -1696,7 +1698,6 @@ def test_a_run_is_worked_inside_the_trace_its_incident_kept(a_clean_database: No
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=lambda dont_care_incident_id: None,
@@ -1727,6 +1728,7 @@ def test_a_walk_runs_with_its_incident_and_its_run_in_the_baggage(
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -1734,7 +1736,6 @@ def test_a_walk_runs_with_its_incident_and_its_run_in_the_baggage(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_recording_the_baggage,
@@ -1759,6 +1760,7 @@ def test_a_run_is_logged_as_it_is_claimed_and_as_it_finishes(
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -1767,7 +1769,6 @@ def test_a_run_is_logged_as_it_is_claimed_and_as_it_finishes(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     some_worker,
                     A_GENEROUS_LEASE,
                     walk=lambda dont_care_incident_id: None,
@@ -1796,6 +1797,7 @@ def test_a_run_whose_walk_failed_is_logged_with_what_failed(
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -1803,7 +1805,6 @@ def test_a_run_whose_walk_failed_is_logged_with_what_failed(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_that_fails,
@@ -1835,6 +1836,7 @@ def test_an_unwind_that_failed_after_a_failed_run_is_logged_with_what_failed(
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -1842,7 +1844,6 @@ def test_an_unwind_that_failed_after_a_failed_run_is_logged_with_what_failed(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_that_fails,
@@ -1873,6 +1874,7 @@ def test_a_failed_run_left_alone_because_a_person_resolved_it_is_logged(
         def walk_that_is_resolved_and_then_fails(resolved_id: str) -> None:
             _resolved_by_a_person(resolved_id)
             raise RuntimeError("some failure nobody planned for")
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -1881,7 +1883,6 @@ def test_a_failed_run_left_alone_because_a_person_resolved_it_is_logged(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_that_is_resolved_and_then_fails,
@@ -1911,6 +1912,7 @@ def test_a_run_requeued_to_try_again_is_logged_with_what_failed(
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -1918,7 +1920,6 @@ def test_a_run_requeued_to_try_again_is_logged_with_what_failed(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_the_model_could_not_answer,
@@ -1950,6 +1951,7 @@ def test_a_failed_run_left_alone_because_its_walk_had_ended_it_is_logged(
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         incidents.transition(conn, incident_id, IncidentStatus.MITIGATED, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -1958,7 +1960,6 @@ def test_a_failed_run_left_alone_because_its_walk_had_ended_it_is_logged(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_that_fails,
@@ -1987,6 +1988,7 @@ def test_a_failed_run_whose_incident_cannot_be_read_is_logged_with_what_failed(
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -1994,12 +1996,13 @@ def test_a_failed_run_whose_incident_cannot_be_read_is_logged_with_what_failed(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_that_fails,
                     unwind=_an_unwind_recording_what_it_was_given([]),
-                    **_taken_with(connections=_connections_only_before_the_walk())
+                    **_taken_with(connections=_connections_refused_once_a_failure_is_recorded(
+                        ConnectionError("the database went away")
+                    ))
                 )
             ) \
             .then(
@@ -2025,6 +2028,7 @@ def test_a_failed_run_whose_ending_cannot_be_read_is_logged_with_what_failed(
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -2032,7 +2036,6 @@ def test_a_failed_run_whose_ending_cannot_be_read_is_logged_with_what_failed(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_that_fails,
@@ -2068,6 +2071,7 @@ def test_a_withdrawn_incident_is_logged_as_it_is_unwound(
 
         if not walked:
             incidents.withdraw(conn, incident_id, at=utc_now())
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -2076,7 +2080,6 @@ def test_a_withdrawn_incident_is_logged_as_it_is_unwound(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_that_is_withdrawn_partway,
@@ -2092,24 +2095,19 @@ def test_a_withdrawn_incident_is_logged_as_it_is_unwound(
 
 
 @pytest.mark.component
-def test_a_walk_runs_with_no_transaction_left_open_on_the_workers_connection(
-    a_clean_database: None
-) -> None:
-    # Anything the worker reads and leaves uncommitted before walking is a
-    # transaction open for the whole walk, and DDL waits for every open
-    # transaction to end - the schema job's drop among it, hung behind a walk
-    # that could take half an hour.
-    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+def test_no_connection_is_held_while_a_run_is_walked(a_clean_database: None) -> None:
+    # One held through the walk is dead after an outage the walk itself rode out,
+    # and is the one the run's end would be written on. And a transaction left
+    # open on it would keep DDL waiting for as long as the walk takes.
     dont_care_worker = "a-worker"
-    seen: list[TransactionStatus] = []
+    in_use: list[psycopg.Connection] = []
+    in_use_while_walking: list[int] = []
+
+    def walk_counting_the_connections(dont_care_incident_id: str) -> None:
+        in_use_while_walking.append(len(in_use))
 
     with connect_from_env() as conn:
-        incident_id = incidents.create(conn, dont_care_alert, trace_context=SOME_TRACE_CONTEXT,
-                                       at=utc_now())
-        runs.enqueue(conn, incident_id)
-
-        def walk_recording_the_connection(dont_care_incident_id: str) -> None:
-            seen.append(conn.info.transaction_status)
+        incident_id = _a_queued_incident(conn)
 
         Scenario() \
             .given(
@@ -2117,16 +2115,15 @@ def test_a_walk_runs_with_no_transaction_left_open_on_the_workers_connection(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
-                    walk=walk_recording_the_connection,
+                    walk=walk_counting_the_connections,
                     unwind=_an_unwind_recording_what_it_was_given([]),
-                    **_taken_with()
+                    **_taken_with(connections=_connections_noted_in(in_use))
                 )
             ) \
             .then(
-                _the_walk_found_no_transaction_open(seen)
+                _none_was_in_use(in_use_while_walking)
             )
 
 
@@ -2150,6 +2147,7 @@ def test_a_failed_walk_whose_run_was_taken_back_leaves_both_to_the_new_holder(
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         incidents.transition(conn, incident_id, IncidentStatus.MITIGATING, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -2157,7 +2155,6 @@ def test_a_failed_walk_whose_run_was_taken_back_leaves_both_to_the_new_holder(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_that_loses_its_run_then_fails,
@@ -2190,6 +2187,7 @@ def test_a_finished_walk_whose_run_was_taken_back_leaves_it_to_the_new_holder(
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -2197,7 +2195,6 @@ def test_a_finished_walk_whose_run_was_taken_back_leaves_it_to_the_new_holder(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_that_loses_its_run,
@@ -2231,6 +2228,7 @@ def test_a_walk_the_model_could_not_answer_whose_run_was_taken_back_leaves_it_to
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -2238,7 +2236,6 @@ def test_a_walk_the_model_could_not_answer_whose_run_was_taken_back_leaves_it_to
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_that_loses_its_run_then_cannot_get_an_answer,
@@ -2274,6 +2271,7 @@ def test_a_walk_told_its_run_was_lost_is_neither_put_back_nor_settled(
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         incidents.transition(conn, incident_id, IncidentStatus.MITIGATING, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -2281,7 +2279,6 @@ def test_a_walk_told_its_run_was_lost_is_neither_put_back_nor_settled(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     some_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_told_its_run_was_lost,
@@ -2321,6 +2318,7 @@ def test_an_unwind_told_its_run_was_lost_settles_nothing_and_says_so_once(
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         incidents.transition(conn, incident_id, IncidentStatus.MITIGATING, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -2328,7 +2326,6 @@ def test_an_unwind_told_its_run_was_lost_settles_nothing_and_says_so_once(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     some_worker,
                     A_GENEROUS_LEASE,
                     walk=walk,
@@ -2374,6 +2371,7 @@ def test_a_run_is_held_by_the_process_for_as_long_as_it_is_worked_and_no_longer(
 
         if ended == "withdrawn":
             incidents.withdraw(conn, incident_id, at=utc_now())
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -2381,7 +2379,6 @@ def test_a_run_is_held_by_the_process_for_as_long_as_it_is_worked_and_no_longer(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_seeing_what_is_held,
@@ -2396,47 +2393,43 @@ def test_a_run_is_held_by_the_process_for_as_long_as_it_is_worked_and_no_longer(
 
 
 @pytest.mark.component
-@pytest.mark.parametrize("lost", [False, True], ids=["settled", "lost"])
-def test_the_workers_own_connection_writes_for_no_run_once_its_run_is_over(
-    *, lost: bool, a_clean_database: None
+@pytest.mark.parametrize("ended", ["settled", "lost", "not-requeued"])
+def test_a_connection_a_run_s_end_was_written_on_is_given_back_writing_for_no_run(
+    ended: str, a_clean_database: None
 ) -> None:
-    # The fence came down whether the run was settled under it or lost from
-    # under it: a write on the connection between runs is a worker's write for
-    # nothing, and refused.
-    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+    # Whether the run was settled on it, found lost there, or could not be
+    # requeued: a write on the connection between runs is a worker's write for
+    # nothing, and refused. The last leaves its transaction failed, where the
+    # database refuses even the statement that takes the fence down.
     dont_care_worker = "a-worker"
-
-    def walk(incident_id: str) -> None:
-        if lost:
-            _the_run_taken_from_under_it(incident_id)
 
     with (
         connect_from_env() as setting_up,
+        connect_from_env() as somebody_else,
         _a_connection_named(THE_WORKERS_CONNECTIONS) as conn
     ):
-        incident_id = incidents.create(setting_up, dont_care_alert, at=utc_now())
-        runs.enqueue(setting_up, incident_id)
-        setting_up.commit()  # the worker claims it on a connection of its own
+        incident_id = _a_queued_incident(setting_up)
 
         Scenario() \
             .given(
-                incident_id
+                calling(lambda: _waits_for_no_lock(conn))
             ) \
             .when(
-                lambda: (worker.take_one_run(
-                    conn,
+                lambda: (attempting(lambda: worker.take_one_run(
                     dont_care_worker,
                     A_GENEROUS_LEASE,
-                    walk=walk,
+                    walk={
+                        "settled": _a_walk_with_nothing_to_do,
+                        "lost": _the_run_taken_from_under_it,
+                        "not-requeued": _a_walk_whose_run_is_then_locked_by(somebody_else)
+                    }[ended],
                     unwind=_an_unwind_recording_what_it_was_given([]),
-                    **_taken_with()
-                ), attempting(lambda: _a_write_on(conn, incident_id))())
+                    **_taken_with(connections=lambda: nullcontext(conn))
+                ))(), attempting(lambda: _a_write_on(conn, incident_id))())
             ) \
-            .then(all_of(
-                (_the_run_is_held_by(setting_up, incident_id, THE_WORKER_THAT_TOOK_IT_BACK)
-                 if lost else _the_run_is_done(setting_up, incident_id)),
+            .then(
                 _the_write_after_it_was_refused_as(NO_RUN_HELD)
-            ))
+            )
 
 
 @pytest.mark.component
@@ -2460,6 +2453,7 @@ def test_a_walk_whose_write_was_refused_for_a_lost_run_is_neither_put_back_nor_s
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         incidents.transition(conn, incident_id, IncidentStatus.MITIGATING, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -2467,7 +2461,6 @@ def test_a_walk_whose_write_was_refused_for_a_lost_run_is_neither_put_back_nor_s
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     some_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_that_writes_after_its_run_was_taken,
@@ -2486,55 +2479,16 @@ def test_a_walk_whose_write_was_refused_for_a_lost_run_is_neither_put_back_nor_s
 
 
 @pytest.mark.component
-def test_a_requeue_the_database_failed_raises_that_failure_and_not_the_fences(
+def test_a_requeue_the_database_failed_is_out_of_reach_and_leaves_the_run_claimed(
     a_clean_database: None
 ) -> None:
-    # The requeue is a statement in a transaction its failure leaves failed, and
-    # there the database refuses every statement after it. Taking the fence down
-    # is one: its refusal, raised over the failure, tells a database down for now
-    # as a fault, counted towards stopping the worker.
-    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
-    dont_care_worker = "a-worker"
+    # Whoever repeats this sleeps off a store out of reach and no other failure.
+    # The run is taken back when its lease ends, as undisturbed as a requeue
+    # would have left it.
+    some_worker = "a-worker"
 
     with connect_from_env() as conn, connect_from_env() as somebody_else:
-        incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
-        runs.enqueue(conn, incident_id)
-
-        Scenario() \
-            .given(
-                incident_id,
-                calling(lambda: _waits_for_no_lock(conn))
-            ) \
-            .when(
-                attempting(lambda: worker.take_one_run(
-                    conn,
-                    dont_care_worker,
-                    A_GENEROUS_LEASE,
-                    walk=_a_walk_whose_run_is_then_locked_by(somebody_else),
-                    unwind=_an_unwind_that_must_not_be_called(),
-                    **_taken_with(trying_again=SOME_TRYING_AGAIN)
-                ))
-            ) \
-            .then(
-                an_error_was_raised(psycopg.errors.LockNotAvailable)
-            )
-
-
-@pytest.mark.component
-def test_a_failure_to_release_the_fence_is_logged_and_never_raised_over_what_ended_the_run(
-    a_clean_database: None, caplog: pytest.LogCaptureFixture
-) -> None:
-    # The connection itself is gone, so taking the fence down fails as well. What
-    # ended the run is still what is raised. It is the worker being stopped rather
-    # than a write refused on that connection: a client whose server hangs up is told
-    # so in one of two errors, whichever reaches it first.
-    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
-    dont_care_worker = "a-worker"
-
-    with connect_from_env() as setting_up, _a_connection_named(THE_WORKERS_CONNECTIONS) as conn:
-        incident_id = incidents.create(setting_up, dont_care_alert, at=utc_now())
-        runs.enqueue(setting_up, incident_id)
-        setting_up.commit()  # the worker claims it on a connection of its own
+        incident_id = _a_queued_incident(conn)
 
         Scenario() \
             .given(
@@ -2542,20 +2496,399 @@ def test_a_failure_to_release_the_fence_is_logged_and_never_raised_over_what_end
             ) \
             .when(
                 attempting(lambda: worker.take_one_run(
-                    conn,
-                    dont_care_worker,
+                    some_worker,
                     A_GENEROUS_LEASE,
-                    walk=_a_walk_stopped_with_its_connection_gone(conn),
+                    walk=_a_walk_whose_run_is_then_locked_by(somebody_else),
                     unwind=_an_unwind_that_must_not_be_called(),
-                    **_taken_with(trying_again=SOME_TRYING_AGAIN)
-                ), even=_TheWorkerWasStopped)
+                    **_taken_with(connections=_connections_that_wait_for_no_lock(),
+                                  trying_again=SOME_TRYING_AGAIN)
+                ))
             ) \
             .then(all_of(
-                an_error_was_raised(_TheWorkerWasStopped),
+                an_error_was_raised(StoreUnavailable),
+                _the_run_is_held_by(conn, incident_id, some_worker)
+            ))
+
+
+@pytest.mark.component
+def test_a_fence_that_could_not_be_released_is_logged_and_the_run_s_end_stands(
+    a_clean_database: None, caplog: pytest.LogCaptureFixture
+) -> None:
+    # The run's end is committed, and only then is the connection gone. Raised, the
+    # failure would report as undone what was written, and stop the worker's pass
+    # over it.
+    dont_care_worker = "a-worker"
+
+    with connect_from_env() as conn:
+        incident_id = _a_queued_incident(conn)
+
+        Scenario() \
+            .given(
+                incident_id
+            ) \
+            .when(
+                lambda: worker.take_one_run(
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=_a_walk_with_nothing_to_do,
+                    unwind=_an_unwind_that_must_not_be_called(),
+                    **_taken_with(connections=_connections_gone_once_no_run_is_running)
+                )
+            ) \
+            .then(all_of(
+                _the_worker_reports_it_took_work(),
+                _the_run_is_done(conn, incident_id),
                 one_record_was_logged(caplog, THE_WORKER, logging.WARNING,
-                                      "run's fence could not be released after the run failed",
+                                      "run's fence could not be released",
                                       failure=psycopg.OperationalError)
             ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("fails", [True, False], ids=["stopped-by-it", "rode-it-out"])
+def test_a_walk_the_database_went_away_under_ends_as_the_walk_did(
+    *, fails: bool, a_clean_database: None
+) -> None:
+    # The server hung up on every connection the worker had. What the walk made of
+    # that is what the run comes to: tried again a minute later with nothing put
+    # back, or finished - and either is written on a connection taken since.
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+    dont_care_worker = "a-worker"
+    unwound: list[str] = []
+
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
+        incidents.transition(conn, incident_id, IncidentStatus.MITIGATING, at=utc_now())
+        runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
+
+        Scenario() \
+            .given(
+                incident_id
+            ) \
+            .when(
+                lambda: worker.take_one_run(
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=_a_walk_the_server_hung_up_during(fails=fails),
+                    unwind=_an_unwind_recording_what_it_was_given(unwound),
+                    **_taken_with(
+                        connections=lambda: _a_connection_named(THE_WORKERS_CONNECTIONS),
+                        trying_again=SOME_TRYING_AGAIN
+                    )
+                )
+            ) \
+            .then(all_of(
+                (_the_run_waits_to_be_tried_again(conn, incident_id, retries=1) if fails
+                 else _the_run_is_done(conn, incident_id)),
+                _the_incident_is(conn, incident_id, IncidentStatus.MITIGATING),
+                _nothing_was_put_back(unwound)
+            ))
+
+
+@pytest.mark.component
+def test_a_failure_is_on_its_run_before_anything_is_put_back(a_clean_database: None) -> None:
+    # Undone first, a worker that stopped in between would leave a run that is
+    # walked again, on a change that is no longer there. The run is still running
+    # by then: the write tier puts nothing back for one that is not.
+    dont_care_worker = "a-worker"
+    found: list[tuple[runs.RunState, str | None]] = []
+
+    def unwind_reading_the_run(incident_id: str) -> None:
+        with connect_from_env() as reading:
+            run = runs.get_run_for_incident(reading, incident_id)
+
+        assert run is not None
+        found.append((run.state, run.failure_reason))
+
+    with connect_from_env() as conn:
+        incident_id = _a_queued_incident(conn)
+
+        Scenario() \
+            .given(
+                incident_id
+            ) \
+            .when(
+                lambda: worker.take_one_run(
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=_a_walk_failing_with(RuntimeError("the read server is down")),
+                    unwind=unwind_reading_the_run,
+                    **_taken_with()
+                )
+            ) \
+            .then(
+                _the_run_was_found_as(found, (runs.RunState.RUNNING,
+                                              "RuntimeError: the read server is down"))
+            )
+
+
+@pytest.mark.component
+def test_a_failure_that_could_not_be_recorded_puts_nothing_back(a_clean_database: None) -> None:
+    # Whatever the walk changed is still in place, which is what the walk that
+    # resumes will read. Nothing says the walk is over, so it is walked again.
+    some_worker = "a-worker"
+    unwound: list[str] = []
+
+    with connect_from_env() as conn, connect_from_env() as somebody_else:
+        incident_id = _a_queued_incident(conn)
+
+        Scenario() \
+            .given(
+                incident_id
+            ) \
+            .when(
+                attempting(lambda: worker.take_one_run(
+                    some_worker,
+                    A_GENEROUS_LEASE,
+                    walk=_a_walk_whose_run_is_then_locked_by(
+                        somebody_else, failing_with=RuntimeError("dont care")
+                    ),
+                    unwind=unwound.append,
+                    **_taken_with(connections=_connections_that_wait_for_no_lock())
+                ))
+            ) \
+            .then(all_of(
+                an_error_was_raised(StoreUnavailable),
+                _nothing_was_put_back(unwound),
+                _the_run_holds_no_failure(conn, incident_id),
+                _the_run_is_held_by(conn, incident_id, some_worker)
+            ))
+
+
+@pytest.mark.component
+def test_a_run_whose_settling_failed_is_settled_by_the_next_claim_and_not_walked_again(
+    a_clean_database: None
+) -> None:
+    # The put-back worked, and the database went away before the run was settled.
+    # Walked again, Argus would judge a service whose fix it has just removed, and
+    # call the right cause refuted.
+    dont_care_worker = "a-worker"
+    walked: list[str] = []
+    unwound: list[str] = []
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := _a_queued_incident(conn),
+                calling(attempting(lambda: worker.take_one_run(
+                    "the-worker-that-lost-the-database",
+                    A_GENEROUS_LEASE,
+                    walk=_a_walk_failing_with(RuntimeError(DONT_CARE_WHAT_WENT_WRONG)),
+                    unwind=unwound.append,
+                    **_taken_with(connections=_connections_refused_once_a_failure_is_recorded(
+                        StoreUnavailable("the database went away", sqlstate=None), but=1
+                    ))
+                ))),
+                calling(lambda: _its_lease_ran_out(incident_id))
+            ) \
+            .when(
+                lambda: worker.take_one_run(
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=walked.append,
+                    unwind=unwound.append,
+                    **_taken_with()
+                )
+            ) \
+            .then(all_of(
+                _it_was_not_walked(walked),
+                _it_was_put_back_times(unwound, incident_id, times=2),
+                _the_run_failed_saying(conn, incident_id,
+                                       f"RuntimeError: {DONT_CARE_WHAT_WENT_WRONG}"),
+                _it_was_escalated_saying(conn, incident_id,
+                                         f"RuntimeError: {DONT_CARE_WHAT_WENT_WRONG}")
+            ))
+
+
+@pytest.mark.component
+def test_a_database_that_went_away_during_a_put_back_leaves_the_run_unsettled(
+    a_clean_database: None
+) -> None:
+    # Settled, the changes would stand with nobody coming to put them back. The
+    # failure is on the run, so the claim that takes it back puts back what this
+    # one could not.
+    some_worker = "a-worker"
+
+    with connect_from_env() as conn:
+        incident_id = _a_queued_incident(conn)
+
+        Scenario() \
+            .given(
+                incident_id
+            ) \
+            .when(
+                attempting(lambda: worker.take_one_run(
+                    some_worker,
+                    A_GENEROUS_LEASE,
+                    walk=_a_walk_failing_with(RuntimeError(DONT_CARE_WHAT_WENT_WRONG)),
+                    unwind=_an_unwind_failing_with(
+                        StoreUnavailable("the database went away", sqlstate=None)
+                    ),
+                    **_taken_with()
+                ))
+            ) \
+            .then(all_of(
+                an_error_was_raised(StoreUnavailable),
+                _the_run_is_held_by(conn, incident_id, some_worker),
+                _the_incident_was_not_escalated(conn, incident_id)
+            ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("out_of_reach", ["how-it-stands", "whether-a-person-ended-it"])
+def test_a_database_out_of_reach_when_asked_whether_to_put_back_leaves_the_run_unsettled(
+    out_of_reach: str, a_clean_database: None
+) -> None:
+    # Not "nothing to put back": nobody could say, and a later claim can ask.
+    some_worker = "a-worker"
+    unwound: list[str] = []
+    went_away = StoreUnavailable("the database went away", sqlstate=None)
+
+    with connect_from_env() as conn:
+        incident_id = _a_queued_incident(conn)
+
+        Scenario() \
+            .given(
+                incident_id
+            ) \
+            .when(
+                attempting(lambda: worker.take_one_run(
+                    some_worker,
+                    A_GENEROUS_LEASE,
+                    walk=_a_walk_failing_with(RuntimeError(DONT_CARE_WHAT_WENT_WRONG)),
+                    unwind=unwound.append,
+                    **(_taken_with(
+                        connections=_connections_refused_once_a_failure_is_recorded(went_away))
+                       if out_of_reach == "how-it-stands" else
+                       _taken_with(ended_by_a_person=_readable_only_before_the_walk(went_away)))
+                ))
+            ) \
+            .then(all_of(
+                an_error_was_raised(StoreUnavailable),
+                _nothing_was_put_back(unwound),
+                _the_run_is_held_by(conn, incident_id, some_worker)
+            ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize(
+    ("ended_as", "put_back", "ends_at", "escalated"),
+    [
+        (None, True, IncidentStatus.ESCALATED, True),
+        (IncidentStatus.WITHDRAWN, True, IncidentStatus.WITHDRAWN, False),
+        (IncidentStatus.RESOLVED, False, IncidentStatus.RESOLVED, False),
+        (IncidentStatus.MITIGATED, False, IncidentStatus.MITIGATED, False)
+    ],
+    ids=["mid-walk", "withdrawn", "resolved", "ended-by-its-walk"]
+)
+def test_a_run_claimed_with_a_failure_on_it_is_settled_as_its_incident_stands(
+    ended_as: IncidentStatus | None, *, put_back: bool, ends_at: IncidentStatus,
+    escalated: bool, a_clean_database: None
+) -> None:
+    # The walk is over whatever became of its incident since. What is still owed is
+    # asked of the incident as it stands when the run is claimed.
+    dont_care_worker = "a-worker"
+    walked: list[str] = []
+    unwound: list[str] = []
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := _a_queued_incident(conn),
+                calling(lambda: _failed_and_never_settled(incident_id, SOME_REASON)),
+                calling(lambda: _it_came_to(incident_id, ended_as))
+            ) \
+            .when(
+                lambda: worker.take_one_run(
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=walked.append,
+                    unwind=unwound.append,
+                    **_taken_with()
+                )
+            ) \
+            .then(all_of(
+                _it_was_not_walked(walked),
+                _it_was_put_back_times(unwound, incident_id, times=1 if put_back else 0),
+                _the_run_failed_saying(conn, incident_id, SOME_REASON),
+                _the_incident_is(conn, incident_id, ends_at),
+                (_it_was_escalated_saying(conn, incident_id, SOME_REASON) if escalated
+                 else _the_incident_was_not_escalated(conn, incident_id))
+            ))
+
+
+@pytest.mark.component
+def test_a_failure_whose_changes_are_left_after_three_claims_says_so_beside_its_reason(
+    a_clean_database: None
+) -> None:
+    # Why the walk failed is still the reason, and that its changes were left this
+    # time is added: an earlier claim may have put some of them back.
+    dont_care_worker = "a-worker"
+    unwound: list[str] = []
+    left_this_time = (f"{SOME_REASON} - and this time nothing was put back: the worker stopped, "
+                      f"or could not record how the run ended, 3 times")
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := _a_queued_incident(conn),
+                calling(lambda: _a_flag_was_changed_for(incident_id)),
+                calling(lambda: _taken_back(conn, incident_id, times=2)),
+                calling(lambda: _failed_and_never_settled(incident_id, SOME_REASON))
+            ) \
+            .when(
+                lambda: worker.take_one_run(
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=_a_walk_that_must_not_be_called(),
+                    unwind=unwound.append,
+                    **_taken_with()
+                )
+            ) \
+            .then(all_of(
+                _nothing_was_put_back(unwound),
+                _its_changes_are_said_and_kept_as(conn, incident_id, [Undone.NOT_ESTABLISHED]),
+                _the_run_failed_saying(conn, incident_id, left_this_time),
+                _it_was_escalated_saying(conn, incident_id, left_this_time)
+            ))
+
+
+@pytest.mark.component
+def test_a_claim_is_kept_alive_while_its_changes_are_put_back(a_clean_database: None) -> None:
+    # A put-back can take as long as the change did. A lease that ran out under it
+    # would hand the run to a second worker putting the same changes back.
+    dont_care_worker = "a-worker"
+    taken: list[str] = []
+
+    def unwind_outlasting_the_lease(dont_care_incident_id: str) -> None:
+        time.sleep(A_LEASE_SHORTER_THAN_THE_WALK.total_seconds() * 2)
+
+        with connect_from_env() as another:
+            claimed = runs.claim(another, "a-second-worker", A_GENEROUS_LEASE)
+
+        if claimed is not None:
+            taken.append(claimed.id)
+
+    with connect_from_env() as conn:
+        incident_id = _a_queued_incident(conn)
+
+        Scenario() \
+            .given(
+                incident_id
+            ) \
+            .when(
+                lambda: worker.take_one_run(
+                    dont_care_worker,
+                    A_LEASE_SHORTER_THAN_THE_WALK,
+                    walk=_a_walk_failing_with(RuntimeError(DONT_CARE_WHAT_WENT_WRONG)),
+                    unwind=unwind_outlasting_the_lease,
+                    **_taken_with()
+                )
+            ) \
+            .then(
+                _no_second_worker_took_the_run(taken)
+            )
 
 
 class _TakenWith(TypedDict):
@@ -2600,30 +2933,98 @@ def _waits_for_no_lock(conn: psycopg.Connection) -> None:
     conn.commit()
 
 
-def _a_walk_whose_run_is_then_locked_by(somebody_else: psycopg.Connection) -> Callable[[str], None]:
-    """A walk a later try may finish, that ends with its run's row locked by
-    `somebody_else` for as long as that connection keeps its transaction."""
+def _connections_that_wait_for_no_lock() -> Connections:
+    """Connections as a process's pool hands them out, on each of which a statement
+    fails at once where a row it writes is locked."""
+    def connect() -> psycopg.Connection:
+        conn = connect_from_env()
+        _waits_for_no_lock(conn)
+
+        return conn
+
+    return translating(connect)
+
+
+def _a_walk_whose_run_is_then_locked_by(
+    somebody_else: psycopg.Connection,
+    failing_with: Exception = THE_MODEL_OUT_OF_REACH
+) -> Callable[[str], None]:
+    """A walk that ends `failing_with` its failure - one a later try may get past,
+    unless a case says another - and its run's row locked by `somebody_else` for as
+    long as that connection keeps its transaction."""
     def walk(incident_id: str) -> None:
         somebody_else.execute("SELECT 1 FROM incident_run WHERE incident_id = %s FOR UPDATE",
                               (incident_id,))
-        raise ModelUnavailable("the model could not be reached for now")
+        raise failing_with
 
     return walk
 
 
-class _TheWorkerWasStopped(BaseException):
-    """What stops a worker mid-walk, and is no failure of the run it was on."""
+def _a_walk_with_nothing_to_do(dont_care_incident_id: str) -> None:
+    """A walk that reaches its end at once."""
 
 
-def _a_walk_stopped_with_its_connection_gone(conn: psycopg.Connection) -> Callable[[str], None]:
-    """A walk whose worker is stopped once the server has closed `conn`."""
+def _a_walk_failing_with(failure: Exception) -> Callable[[str], None]:
+    def walk(dont_care_incident_id: str) -> None:
+        raise failure
+
+    return walk
+
+
+def _an_unwind_failing_with(failure: Exception) -> Callable[[str], None]:
+    def unwind(dont_care_incident_id: str) -> None:
+        raise failure
+
+    return unwind
+
+
+def _a_walk_the_server_hung_up_during(*, fails: bool) -> Callable[[str], None]:
+    """A walk during which the server closed every connection the worker had open,
+    ending in the store's word for that where it `fails`."""
     def walk(dont_care_incident_id: str) -> None:
         with connect_from_env() as another:
-            another.execute("SELECT pg_terminate_backend(%s)", (conn.info.backend_pid,))
+            another.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                            "WHERE application_name = %s", (THE_WORKERS_CONNECTIONS,))
 
-        raise _TheWorkerWasStopped
+        if fails:
+            raise StoreUnavailable("the server closed the connection", sqlstate=None)
 
     return walk
+
+
+class _GoneOnceNoRunIsRunning(psycopg.Connection[Any]):
+    """A connection the server closes the moment a commit on it leaves no run
+    running: what was committed stands, and nothing after it is answered."""
+
+    def commit(self) -> None:
+        super().commit()
+
+        with connect_from_env() as another:
+            another.execute(
+                "SELECT pg_terminate_backend(%s) WHERE EXISTS (SELECT 1 FROM incident_run) "
+                "AND NOT EXISTS (SELECT 1 FROM incident_run WHERE state IN (%s, %s))",
+                (self.info.backend_pid, runs.RunState.RUNNING, runs.RunState.QUEUED)
+            )
+
+
+def _connections_gone_once_no_run_is_running() -> psycopg.Connection:
+    return _GoneOnceNoRunIsRunning.connect(DatabaseSettings().database_url)
+
+
+def _connections_noted_in(in_use: list[psycopg.Connection]) -> Connections:
+    """Connections to the database, each in `in_use` from when it is taken to when it
+    is given back."""
+    @contextmanager
+    def connections() -> Iterator[psycopg.Connection]:
+        with connect_from_env() as conn:
+            in_use.append(conn)
+
+            try:
+                yield conn
+            finally:
+                in_use.remove(conn)
+
+    return connections
 
 
 def _a_write_on(conn: psycopg.Connection, incident_id: str) -> None:
@@ -2676,12 +3077,18 @@ def _an_action_claimed_on_its_own_connection(incident_id: str) -> None:
         _an_action_claimed_on(conn, incident_id)
 
 
-def _no_line_can_be_written_on(conn: psycopg.Connection) -> None:
-    """Has the database refuse every line of an account written on `conn`, and on
-    no other connection: a temporary table of the account's name stands before
-    it there, holding none of its columns, and goes with the connection."""
-    conn.execute("CREATE TEMPORARY TABLE incident_event (dont_care INTEGER)")
-    conn.commit()
+def _connections_no_line_can_be_written_on() -> Connections:
+    """Connections on each of which the database refuses every line of an account: a
+    temporary table of the account's name stands before it there, holding none of
+    its columns, and goes with the connection."""
+    def connect() -> psycopg.Connection:
+        conn = connect_from_env()
+        conn.execute("CREATE TEMPORARY TABLE incident_event (dont_care INTEGER)")
+        conn.commit()
+
+        return conn
+
+    return connect
 
 
 def _the_run_taken_from_under_it(incident_id: str) -> None:
@@ -2714,14 +3121,14 @@ def test_a_withdrawn_incident_s_changes_stop_being_open_when_its_run_finishes(
         runs.enqueue(conn, incident_id)
         runs.claim(conn, the_worker_that_stopped, A_LEASE_ALREADY_OVER)
         _a_change_made_on(conn, incident_id, REVERT_FEATURE_FLAG, SOME_FLAG)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
-                incidents.withdraw(conn, incident_id, at=utc_now())
+                calling(lambda: _withdrawn_by_a_person(incident_id))
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     the_worker_that_came_after,
                     A_GENEROUS_LEASE,
                     walk=_a_walk_that_must_not_be_called(),
@@ -2751,6 +3158,7 @@ def test_a_withdrawn_incident_s_changes_stop_being_open_when_its_run_fails(
 
             _withdrawn_by_a_person(withdrawn_id)
             raise RuntimeError(DONT_CARE_WHAT_WENT_WRONG)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -2758,7 +3166,6 @@ def test_a_withdrawn_incident_s_changes_stop_being_open_when_its_run_fails(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=walk_that_changes_a_flag_is_withdrawn_and_then_fails,
@@ -2785,6 +3192,7 @@ def test_a_settle_stops_only_the_changes_with_no_way_back_being_open(
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -2792,7 +3200,6 @@ def test_a_settle_stops_only_the_changes_with_no_way_back_being_open(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=_a_walk_that_changes_a_flag_and_restarts(fails=fails),
@@ -2820,6 +3227,7 @@ def test_a_failed_run_s_settle_reads_its_incident_withdrawn_during_the_unwind(
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -2827,7 +3235,6 @@ def test_a_failed_run_s_settle_reads_its_incident_withdrawn_during_the_unwind(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=_a_walk_that_changes_a_flag_and_restarts(fails=True),
@@ -2855,6 +3262,7 @@ def test_a_restart_a_failed_walk_left_made_holds_its_application_open_no_longer(
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
@@ -2862,7 +3270,6 @@ def test_a_restart_a_failed_walk_left_made_holds_its_application_open_no_longer(
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=_a_walk_that_restarts_and_fails(),
@@ -3028,6 +3435,90 @@ def _it_ended(incident_id: str, ending: IncidentStatus) -> None:
 
     with connect_from_env() as walking:
         incidents.transition(walking, incident_id, ending, at=utc_now())
+
+
+def _failed_and_never_settled(incident_id: str, reason: str) -> None:
+    """The incident's run claimed by a worker that kept why its walk failed, and
+    stopped before it had settled."""
+    with connect_from_env() as stopping:
+        claimed = runs.claim(stopping, "worker-that-was-killed", A_LEASE_ALREADY_OVER)
+        assert claimed is not None and claimed.incident_id == incident_id
+        assert runs.record_the_failure(stopping, claimed, reason)
+
+
+def _its_lease_ran_out(incident_id: str) -> None:
+    """The lease of the worker holding the incident's run, over."""
+    with connect_from_env() as conn:
+        conn.execute("UPDATE incident_run SET leased_until = now() + %s WHERE incident_id = %s",
+                     (A_LEASE_ALREADY_OVER, incident_id))
+
+
+def _it_came_to(incident_id: str, ending: IncidentStatus | None) -> None:
+    """What became of the incident while nobody worked its run: an ending, or
+    nothing."""
+    if ending is IncidentStatus.WITHDRAWN:
+        _withdrawn_by_a_person(incident_id)
+    elif ending is not None:
+        _it_ended(incident_id, ending)
+
+
+def _it_was_put_back_times(unwound: list[str], incident_id: str, times: int) -> Assertion[bool]:
+    def assertion(_took_work: object) -> bool:
+        if unwound != [incident_id] * times:
+            raise AssertionError(
+                f"Expected incident [{incident_id}] put back [{times}] times, got {unwound}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_run_was_found_as(found: list[tuple[runs.RunState, str | None]],
+                          expected: tuple[runs.RunState, str]) -> Assertion[bool]:
+    def assertion(_took_work: object) -> bool:
+        if found != [expected]:
+            raise AssertionError(
+                f"Expected the putting back to find its run as {expected} (state, reason), "
+                f"once, got {found}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_run_holds_no_failure(conn: psycopg.Connection, incident_id: str) -> Assertion[bool]:
+    def assertion(_took_work: object) -> bool:
+        run = runs.get_run_for_incident(conn, incident_id)
+
+        if run is None or run.failure_reason is not None:
+            raise AssertionError(
+                f"Expected a run holding no failure, got "
+                f"[{None if run is None else run.failure_reason}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_run_failed_saying(conn: psycopg.Connection,
+                           incident_id: str,
+                           reason: str) -> Assertion[bool]:
+    """The reason whole, since one passed on is passed on as it stood."""
+    def assertion(_took_work: object) -> bool:
+        run = runs.get_run_for_incident(conn, incident_id)
+        found = None if run is None else (run.state, run.failure_reason)
+
+        if found != (runs.RunState.FAILED, reason):
+            raise AssertionError(
+                f"Expected the run [{runs.RunState.FAILED}] for exactly [{reason}], got [{found}]."
+            )
+
+        return True
+
+    return assertion
 
 
 def _it_was_not_walked(walked: list[str]) -> Assertion[bool]:
@@ -3308,15 +3799,15 @@ def test_a_put_back_that_met_a_newer_change_waits_though_its_incident_is_withdra
 
     with connect_from_env() as conn:
         incident_id = _an_incident_mid_walk(conn)
+        conn.commit()  # the worker claims it on a connection of its own
 
         Scenario() \
             .given(
                 calling(lambda: _withdrawn_by_a_person(incident_id)),
-                calling(lambda: _taken_by_a_worker_whose_unwind_meets_a_newer_change(conn))
+                calling(_taken_by_a_worker_whose_unwind_meets_a_newer_change)
             ) \
             .when(
                 lambda: worker.take_one_run(
-                    conn,
                     dont_care_worker,
                     A_GENEROUS_LEASE,
                     walk=_a_walk_that_must_not_be_called(),
@@ -3330,14 +3821,13 @@ def test_a_put_back_that_met_a_newer_change_waits_though_its_incident_is_withdra
             ))
 
 
-def _taken_by_a_worker_whose_unwind_meets_a_newer_change(conn: psycopg.Connection) -> None:
+def _taken_by_a_worker_whose_unwind_meets_a_newer_change() -> None:
     """The run taken once, by a worker that could not read what there was to
     put back."""
     def unwind(incident_id: str) -> None:
         raise NewerShape("shape 2 of [undo-descriptor], and this reader knows up to 1")
 
     worker.take_one_run(
-        conn,
         "a-worker-of-this-release",
         A_GENEROUS_LEASE,
         walk=_a_walk_that_must_not_be_called(),
@@ -3626,31 +4116,42 @@ def _the_store_was_out_of_reach_and_then_it_answered(expected: list[bool]
     return assertion
 
 
-def _connections_only_before_the_walk() -> Connections:
-    """Connections to the database until the walk starts, and none after -
-    the first one opened is the worker's read of the incident it claimed."""
-    opened: list[bool] = []
+def _connections_refused_once_a_failure_is_recorded(refusal: Exception,
+                                                    *, but: int = 0) -> Connections:
+    """Connections to the database until a failure is on a run and `but` more were
+    taken since, the next one refused as `refusal`, and connections again after:
+    with none more, the refused one is the read of how the incident stood; with
+    one, it is the settling's."""
+    taken_since: list[bool] = []
 
     def connections() -> psycopg.Connection:
-        if opened:
-            raise ConnectionError("the database went away")
+        conn = connect_from_env()
 
-        opened.append(True)
+        if conn.execute("SELECT 1 FROM incident_run WHERE failure_reason IS NOT NULL").fetchone():
+            taken_since.append(True)
 
-        return connect_from_env()
+            if len(taken_since) == but + 1:
+                conn.close()
+                raise refusal
+
+        conn.commit()
+
+        return conn
 
     return connections
 
 
-def _readable_only_before_the_walk() -> EndedByAPerson:
-    """Nobody's ending when the run is claimed, and unreadable after."""
+def _readable_only_before_the_walk(
+    refusal: Exception = AN_UNREADABLE_ENDING
+) -> EndedByAPerson:
+    """Nobody's ending when the run is claimed, and refused as `refusal` after."""
     asked: list[str] = []
 
     def ended_by_a_person(incident_id: str, /) -> IncidentStatus | None:
         asked.append(incident_id)
 
         if len(asked) > 1:
-            raise RuntimeError("the database went away")
+            raise refusal
 
         return None
 
@@ -3752,12 +4253,12 @@ def _the_walk_saw_its_incident_and_run(seen: list[dict[str, object]],
     return assertion
 
 
-def _the_walk_found_no_transaction_open(seen: list[TransactionStatus]) -> Assertion[bool]:
+def _none_was_in_use(in_use_while_walking: list[int]) -> Assertion[bool]:
     def assertion(dont_care_took_work: object) -> bool:
-        if seen != [TransactionStatus.IDLE]:
+        if in_use_while_walking != [0]:
             raise AssertionError(
-                f"Expected the walk to run once with nothing open on the worker's "
-                f"connection, and it found it {[status.name for status in seen]}."
+                f"Expected no connection in use as the run was walked, once, and there were "
+                f"{in_use_while_walking}."
             )
 
         return True

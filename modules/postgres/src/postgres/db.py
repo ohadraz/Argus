@@ -49,8 +49,8 @@ type CheckpointPool = ConnectionPool[psycopg.Connection[DictRow]]
 
 # One connection is the resting state - a worker between runs, a web process
 # nobody is asking anything of - and the ceiling is what a single walk holds at
-# once: the run's own connection, the repository call inside a node, and the
-# event that call publishes, with room left over for a second walker.
+# once: the repository call inside a node, the event that call publishes, and the
+# renewal of the run's claim, with room left over for a second walker.
 _MIN_CONNECTIONS = 1
 _MAX_CONNECTIONS = 10
 

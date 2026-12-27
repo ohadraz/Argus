@@ -203,6 +203,29 @@ def finish(conn: psycopg.Connection, held: Run) -> bool:
     return _settle(conn, held, RunState.DONE, failure_reason=None)
 
 
+def record_the_failure(conn: psycopg.Connection, held: Run, reason: str) -> bool:
+    """Keeps why a run's walk failed, the run still being worked, and answers
+    whether this claim still held it to keep that on.
+
+    Before anything the walk changed is put back, so that a claim taking the run
+    from a worker that stopped in between finds that the walk is over. The run
+    stays `running`, because the write tier changes nothing for one that is not,
+    and the putting back is still to come. So a reason is no sign that a run has
+    settled: its state says that.
+
+    Only by the claim that holds the run, as settling is. Committing is the
+    caller's.
+    """
+    with conn.cursor() as cursor:
+        cursor.execute(
+            "UPDATE incident_run SET failure_reason = %s "
+            "WHERE id = %s AND epoch = %s AND state = %s RETURNING id",
+            (reason, held.id, held.epoch, RunState.RUNNING)
+        )
+
+        return cursor.fetchone() is not None
+
+
 def fail(conn: psycopg.Connection, held: Run, reason: str) -> bool:
     """Records that a run stopped badly, and why, and answers whether this
     claim still held it to record.
@@ -222,14 +245,17 @@ def try_again_later(conn: psycopg.Connection,
     """Requeues a run to be taken again once `wait` is over, counted as one
     more try, and answers whether this claim still held it to requeue.
 
-    For a walk that could not get an answer from the model for now, or met a
-    row a newer Argus wrote. The next claim resumes it from its checkpoint,
-    where it stopped, so nothing the walk
-    did is undone or done again - its claims on actions included, which the
-    resumed walk answers as it would a dead worker's.
+    For a walk that could not get an answer from the model or the database for
+    now, or met a row a newer Argus wrote. The next claim resumes it from its
+    checkpoint, where it stopped, so nothing the walk did is undone or done
+    again - its claims on actions included, which the resumed walk answers as it
+    would a dead worker's.
 
     The wait ends where the incident is withdrawn, unless `though_withdrawn`,
     which is for a run whose putting back is what has to wait.
+
+    No reason is kept: a run tried again has not failed, and one that has is
+    never requeued.
 
     Only by the claim that holds the run, as settling is, and for the same
     reason: one since taken back would take the run from the worker walking it.

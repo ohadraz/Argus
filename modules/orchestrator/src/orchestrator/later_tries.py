@@ -11,8 +11,9 @@ from typing import Final
 
 from agent_runtime import ModelUnavailable
 from core.stored import NewerShape
+from postgres import StoreUnavailable
 
-# Nothing is wrong in the incident: a model out of reach for now, and a row a
-# newer Argus wrote, which during an upgrade a worker of that release may be
-# the next to claim.
-A_LATER_TRY_MAY_PASS: Final = (ModelUnavailable, NewerShape)
+# Nothing is wrong in the incident: a model or a database out of reach for now,
+# and a row a newer Argus wrote, which during an upgrade a worker of that release
+# may be the next to claim.
+A_LATER_TRY_MAY_PASS: Final = (ModelUnavailable, StoreUnavailable, NewerShape)

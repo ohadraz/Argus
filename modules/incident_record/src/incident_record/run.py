@@ -21,6 +21,10 @@ class Run(BaseModel):
     `epoch` is which claim of the run this is: every claim moves it on, so a
     holder whose run was taken back holds an epoch the row no longer has.
 
+    `failure_reason` is why its walk failed, kept before anything the walk
+    changed is put back: on a run still `running`, the walk is over and the
+    putting back is not known to be.
+
     `retries` is how many times the run was requeued to be tried again, and
     `not_before` when it may next be taken - see `RunQueue.try_again_later`.
     """

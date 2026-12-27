@@ -75,6 +75,7 @@ from orchestrator.walk.state import (
     RoundEvidence,
     WhatWasLearnt,
 )
+from postgres import StoreUnavailable
 
 from orchestrator_test.framework.assertions import (
     the_result_is,
@@ -94,8 +95,9 @@ A_LATER_REVISION = "4c810f22894e612ced87f5ee3f3062dfeb785050"
 # What stops Code-Fix and a later try of the run may get past.
 WHAT_A_LATER_TRY_MAY_PASS = pytest.mark.parametrize("stopped_by", [
     NewerShape("shape 2 of [fix-claim], and this reader knows up to 1"),
-    ModelUnavailable("the model could not be reached for now")
-], ids=["a-claim-a-newer-argus-wrote", "a-model-out-of-reach"])
+    ModelUnavailable("the model could not be reached for now"),
+    StoreUnavailable("the server closed the connection", sqlstate=None)
+], ids=["a-claim-a-newer-argus-wrote", "a-model-out-of-reach", "a-database-out-of-reach"])
 
 
 @pytest.mark.unit
@@ -199,8 +201,8 @@ def test_a_proposal_stopped_because_the_run_was_lost_is_not_said_as_a_failed_fix
 @pytest.mark.unit
 @WHAT_A_LATER_TRY_MAY_PASS
 def test_what_a_later_try_may_get_past_is_not_said_as_a_failed_fix(stopped_by: Exception) -> None:
-    # A worker of the newer release can read the fix it claimed, and a model
-    # out of reach now may answer in a minute. Said as a fix that could not be
+    # A worker of the newer release can read the fix it claimed, and a model or a
+    # database out of reach now may answer in a minute. Said as a fix that could not be
     # proposed, the walk would go on and nobody would propose it. The worker is
     # the one that answers it, by trying the run again.
     Scenario() \

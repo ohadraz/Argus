@@ -668,14 +668,18 @@ CREATE TABLE IF NOT EXISTS incident_run (
     -- Why a run stopped, where it stopped badly. Recorded against the run
     -- rather than left in a log: an incident whose walk failed is then
     -- distinguishable from one still being worked by asking the database,
-    -- which is the question every reader of a run actually asks.
+    -- which is the question every reader of a run actually asks. Written before
+    -- what the walk changed is put back, while the state is still running, so a
+    -- worker that takes the run back finds that its walk is over. Whether the run
+    -- has settled is the state's to say.
     failure_reason TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     -- How many times the run was requeued to be tried again, and the moment
     -- before which it is not to be taken: none and null for a run nobody has
     -- requeued. A run is requeued where its walk could not get an answer from
-    -- the model for now, or met a row a newer Argus wrote, and taken again only
-    -- once the wait is over - taken at once, it would meet the same again.
+    -- the model or the database for now, or met a row a newer Argus wrote, and
+    -- taken again only once the wait is over - taken at once, it would meet the
+    -- same again.
     retries INTEGER NOT NULL DEFAULT 0,
     not_before TIMESTAMPTZ,
     -- Whether the wait is kept though the incident is withdrawn. A withdrawal

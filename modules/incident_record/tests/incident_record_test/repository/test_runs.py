@@ -344,6 +344,94 @@ def test_a_run_taken_back_is_not_settled_by_the_claim_it_replaced(settling: str)
 
 
 @pytest.mark.integration
+def test_a_failure_recorded_by_the_claim_holding_the_run_is_on_it_while_it_is_still_held() -> None:
+    # What the walk changed is still to be put back, and the write tier puts nothing
+    # back for a run that is not running.
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+    some_reason = "the walk ran out of tool calls"
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                held := _a_claimed_run_for(conn, dont_care_alert)
+            ) \
+            .when(
+                lambda: runs.record_the_failure(conn, held, some_reason)
+            ) \
+            .then(all_of(
+                _it_says_the_failure_was_recorded(expected=True),
+                _the_run_is_as_its_holder_left_it(
+                    conn, held.model_copy(update={"failure_reason": some_reason}))
+            ))
+
+
+@pytest.mark.integration
+def test_a_failure_is_not_recorded_by_a_claim_the_run_was_taken_back_from() -> None:
+    # A reason on the run ends its walk, and that walk is another worker's now.
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+    dont_care_reason = "the walk ran out of tool calls"
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                _an_enqueued_run_for(conn, dont_care_alert),
+                the_lost_claim := _a_claim_by(conn, "worker-that-was-paused",
+                                              A_LEASE_ALREADY_OVER),
+                the_new_claim := _a_claim_by(conn, "worker-that-came-after",
+                                             A_GENEROUS_LEASE)
+            ) \
+            .when(
+                lambda: runs.record_the_failure(conn, the_lost_claim, dont_care_reason)
+            ) \
+            .then(all_of(
+                _it_says_the_failure_was_recorded(expected=False),
+                _the_run_is_as_its_holder_left_it(conn, the_new_claim)
+            ))
+
+
+@pytest.mark.integration
+def test_recording_a_failure_leaves_committing_it_to_the_caller() -> None:
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+    dont_care_reason = "the walk ran out of tool calls"
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                held := _a_claimed_run_for(conn, dont_care_alert),
+                calling(lambda: runs.record_the_failure(conn, held, dont_care_reason)),
+                calling(conn.rollback)
+            ) \
+            .when(
+                lambda: runs.get(conn, held.id)
+            ) \
+            .then(
+                _the_run_holds(None)
+            )
+
+
+@pytest.mark.integration
+def test_a_run_taken_back_with_a_failure_on_it_is_claimed_holding_it() -> None:
+    # What tells the claim that the walk is over.
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+    some_reason = "the walk ran out of tool calls"
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                _an_enqueued_run_for(conn, dont_care_alert),
+                stopped := _a_claim_by(conn, "worker-that-was-killed", A_LEASE_ALREADY_OVER),
+                calling(lambda: runs.record_the_failure(conn, stopped, some_reason)),
+                calling(conn.commit)
+            ) \
+            .when(
+                lambda: runs.claim(conn, "worker-that-came-after", A_GENEROUS_LEASE)
+            ) \
+            .then(
+                _the_run_holds(some_reason)
+            )
+
+
+@pytest.mark.integration
 @pytest.mark.parametrize("settling", ["finish", "fail"])
 def test_settling_a_run_leaves_committing_it_to_the_caller(settling: str) -> None:
     # A failed run's claims, its escalation and its failure are one moment, and
@@ -1417,6 +1505,33 @@ def _it_says_the_run_was_settled() -> Assertion[Any]:
     return assertion
 
 
+def _it_says_the_failure_was_recorded(*, expected: bool) -> Assertion[Any]:
+    def assertion(recorded: Any) -> bool:
+        if recorded is not expected:
+            raise AssertionError(
+                f"Expected recording the failure to answer [{expected}], and it "
+                f"answered [{recorded}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_run_holds(reason: str | None) -> Assertion[Any]:
+    """The run read or claimed holds `reason`, or no failure where it is `None`."""
+    def assertion(run: Any) -> bool:
+        if run is None or run.failure_reason != reason:
+            raise AssertionError(
+                f"Expected a run holding [{reason}] as its failure, got "
+                f"[{None if run is None else run.failure_reason}]."
+            )
+
+        return True
+
+    return assertion
+
+
 def _it_says_the_run_was_not_settled() -> Assertion[Any]:
     def assertion(settled: Any) -> bool:
         if settled is not False:
@@ -1638,9 +1753,9 @@ def _the_run_is_held_by(worker: str) -> Assertion[Any]:
 
 @pytest.mark.integration
 def test_a_claimed_run_leaves_no_column_of_its_row_empty_but_its_failure() -> None:
-    # The first of two, because this table has no row that carries everything:
-    # a run that was claimed has a holder and a lease and has not failed, and
-    # the update that records a failure is the update that clears both.
+    # The first of two, because no row a run rests in carries everything: one that
+    # was claimed has a holder and a lease and has not failed, and settling one
+    # that failed clears both.
     #
     # `failure_reason` is named here rather than skipped silently, and a column
     # nobody has thought about is in neither list - so it fails both of these

@@ -104,7 +104,8 @@ def codefix_node(state: IncidentState,
     rather than asking the model for another patch.
 
     `last_try` is asked once the agent is stopped by what a later try may get
-    past: a model out of reach for now, or a row a newer Argus wrote. On the
+    past: a model or a database out of reach for now, or a row a newer Argus
+    wrote. On the
     run's last try the step says the fix could not be proposed and the walk
     goes on, since no later try is coming. The incident is then written up,
     except where the row is one of what Argus did: the next step reads the same
@@ -228,12 +229,12 @@ def codefix_node(state: IncidentState,
         # whole value of this branch, and the one outcome somebody can act on
         # before asking again.
         #
-        # Except what a later try may get past: a model out of reach for
-        # now, and a row a newer Argus wrote - the claim of a fix, or what was
-        # done - which a worker of that release can read. Said as a fix that
-        # could not be proposed, it never would be. Not on the run's last try,
-        # which has nothing to wait for: raised there, either would cost the
-        # incident its write-up as well as its fix.
+        # Except what a later try may get past: a model or a database out of
+        # reach for now, and a row a newer Argus wrote - the claim of a fix, or
+        # what was done - which a worker of that release can read. Said as a fix
+        # that could not be proposed, it never would be. Not on the run's last
+        # try, which has nothing to wait for: raised there, any of them would
+        # cost the incident its write-up as well as its fix.
         if isinstance(error, A_LATER_TRY_MAY_PASS) and not last_try():
             raise
 

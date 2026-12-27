@@ -52,8 +52,8 @@ def keep_renewing(held: Run,
     one let a single blip end renewing for good: the lease then ran out under a
     walk still going, and the run was taken back and walked a second time
     beside it - the double walk renewing exists to prevent. The walk is not
-    taken down with it either; a database that stays unreachable fails the
-    run's settling soon enough.
+    taken down with it either; a database that stays unreachable stops the walk
+    itself at the next thing it asks of it, to be tried again later.
 
     A renewal that finds the run taken back, or settled, ends renewing: the run
     is somebody else's or nobody's, and the claim that lost it has nothing left

@@ -42,6 +42,11 @@ class RunQueue(Protocol):
         """Settles the run as walked to its end, where the claim still holds it."""
         ...
 
+    def record_the_failure(self, held: Run, reason: str, /) -> bool:
+        """Keeps why the run's walk failed, the run still being worked, where the
+        claim still holds it - so that no later claim walks it."""
+        ...
+
     def fail(self, held: Run, reason: str, /) -> bool:
         """Settles the run as failed, for `reason`, where the claim still holds it."""
         ...
@@ -87,6 +92,9 @@ class _OnAConnection:
 
     def finish(self, held: Run, /) -> bool:
         return runs.finish(self._conn, held)
+
+    def record_the_failure(self, held: Run, reason: str, /) -> bool:
+        return runs.record_the_failure(self._conn, held, reason)
 
     def fail(self, held: Run, reason: str, /) -> bool:
         return runs.fail(self._conn, held, reason)
