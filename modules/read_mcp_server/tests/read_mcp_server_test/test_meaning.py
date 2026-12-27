@@ -30,6 +30,7 @@ from core.vector_store import (
     VectorStoreUnavailable,
     VectorStoreUnreachable,
 )
+from fix_contract import SourceSearched
 from read_mcp_server.meaning import (
     HeadOf,
     IndexedSha,
@@ -169,7 +170,8 @@ def test_the_nearest_passage_is_answered_first() -> None:
                 indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
             )
         ) \
-        .then(_the_answer_opens_with("src/io_shop/spend_summary.py:14-15"))
+        .then(_the_passages_answered_are(["src/io_shop/spend_summary.py:14-15",
+                                           "src/io_shop/accounts.py:3-4"]))
 
 
 @pytest.mark.unit
@@ -341,7 +343,7 @@ def test_only_the_service_s_own_source_is_asked_for() -> None:
 
 
 @pytest.mark.unit
-def test_an_index_behind_the_commit_asked_about_says_so_before_it_answers() -> None:
+def test_an_index_behind_the_commit_asked_about_says_so_beside_its_answer() -> None:
     # An index that has fallen behind still answers, and what it answers may
     # simply be old. Both commits are named because a reader that knows them can
     # judge whether the gap matters - and because a warning that only says
@@ -366,9 +368,8 @@ def test_an_index_behind_the_commit_asked_about_says_so_before_it_answers() -> N
         ) \
         .then(
             all_of(
-                _the_answer_opens_with_a_notice_naming(
-                    AN_EARLIER_COMMIT, THE_COMMIT_DEPLOYED
-                ),
+                _a_notice_beside_it_names(AN_EARLIER_COMMIT, THE_COMMIT_DEPLOYED),
+                _the_passages_answered_are(["src/io_shop/spend_summary.py:14-15"]),
                 _a_passage_quotes("return total(purchases) / len(purchases)")
             )
         )
@@ -397,7 +398,7 @@ def test_an_index_describing_the_commit_asked_about_adds_nothing_to_its_answer()
                 indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
             )
         ) \
-        .then(_the_answer_opens_with("src/io_shop/spend_summary.py:14-15"))
+        .then(_only_these_passages_were_answered(["src/io_shop/spend_summary.py:14-15"]))
 
 
 @pytest.mark.unit
@@ -425,7 +426,7 @@ def test_a_branch_at_the_commit_indexed_adds_nothing_to_its_answer() -> None:
                 indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
             )
         ) \
-        .then(_the_answer_opens_with("src/io_shop/spend_summary.py:14-15"))
+        .then(_only_these_passages_were_answered(["src/io_shop/spend_summary.py:14-15"]))
 
 
 @pytest.mark.unit
@@ -450,7 +451,7 @@ def test_a_branch_ahead_of_the_index_names_the_commit_it_is_at() -> None:
                 indexed_sha=an_index_describing(AN_EARLIER_COMMIT)
             )
         ) \
-        .then(_the_answer_opens_with_a_notice_naming(AN_EARLIER_COMMIT, THE_COMMIT_DEPLOYED))
+        .then(_a_notice_beside_it_names(AN_EARLIER_COMMIT, THE_COMMIT_DEPLOYED))
 
 
 @pytest.mark.unit
@@ -502,7 +503,7 @@ def test_a_branch_that_could_not_be_looked_up_still_answers_and_says_so() -> Non
         ) \
         .then(
             all_of(
-                _the_answer_opens_with_a_notice_saying("could not be checked"),
+                _a_notice_beside_it_says("could not be checked"),
                 _a_passage_quotes("return total(purchases) / len(purchases)")
             )
         )
@@ -512,8 +513,8 @@ def test_a_branch_that_could_not_be_looked_up_still_answers_and_says_so() -> Non
 def test_an_index_that_was_never_built_says_so_rather_than_finding_nothing() -> None:
     # The dangerous empty. Before the first pass the store holds nothing, so
     # every description finds nothing whatever the repository contains - and an
-    # unadorned empty list is indistinguishable from a service that does not do
-    # the thing described.
+    # empty list, whatever is said beside it, is an index that was searched and a
+    # service that does not do the thing described.
     Scenario() \
         .when(
             lambda: search_repository_by_meaning(
@@ -527,12 +528,42 @@ def test_an_index_that_was_never_built_says_so_rather_than_finding_nothing() -> 
                 indexed_sha=an_index_describing(None)
             )
         ) \
-        .then(_the_only_thing_answered_says("nothing has been indexed"))
+        .then(
+            all_of(
+                _there_was_nothing_to_search(),
+                _a_notice_beside_it_says("nothing has been indexed")
+            )
+        )
+
+
+@pytest.mark.unit
+def test_an_index_behind_that_holds_nothing_near_was_searched_and_says_it_is_behind() -> None:
+    # Both are facts, and one does not stand for the other: nothing it holds reads
+    # like that, and what changed since is not in it.
+    Scenario() \
+        .when(
+            lambda: search_repository_by_meaning(
+                DONT_CARE_DESCRIPTION,
+                ref=THE_COMMIT_DEPLOYED,
+                repository=a_repository(),
+                embed=an_embedder_answering(SOME_VECTOR),
+                find=an_index_holding(),
+                near_enough=DONT_CARE_FLOOR,
+                head_of=a_head_nobody_asks_for(),
+                indexed_sha=an_index_describing(AN_EARLIER_COMMIT)
+            )
+        ) \
+        .then(
+            all_of(
+                _nothing_was_answered(),
+                _a_notice_beside_it_names(AN_EARLIER_COMMIT, THE_COMMIT_DEPLOYED)
+            )
+        )
 
 
 @pytest.mark.unit
 def test_an_index_behind_what_is_deployed_has_something_to_say_on_its_own() -> None:
-    # The same fact the search answer opens with, asked for without searching.
+    # The same fact a search says beside its answer, asked for without searching.
     # Code-Fix states it before its first call, because a model that learns the
     # index is stale only from a result it has already acted on has learned it
     # a turn too late.
@@ -739,12 +770,10 @@ def _no_branch_was_looked_up(head_of: Any) -> Assertion[Any]:
     return assertion
 
 
-def _the_passages_answered_are(located: list[str]) -> Assertion[list[str]]:
-    """Which passages came back and where they are, notices left out."""
-    def assertion(answered: list[str]) -> bool:
-        found = [
-            said.splitlines()[0] for said in answered if not said.startswith("note:")
-        ]
+def _the_passages_answered_are(located: list[str]) -> Assertion[SourceSearched]:
+    """Which passages came back and where they are."""
+    def assertion(answered: SourceSearched) -> bool:
+        found = [passage.splitlines()[0] for passage in answered.found or []]
 
         if found != located:
             raise AssertionError(f"Expected the passages {located}, got {found}.")
@@ -754,74 +783,74 @@ def _the_passages_answered_are(located: list[str]) -> Assertion[list[str]]:
     return assertion
 
 
-def _a_passage_quotes(text: str) -> Assertion[list[str]]:
+def _a_passage_quotes(text: str) -> Assertion[SourceSearched]:
     """The source travels with its location, or the location is a second call."""
-    def assertion(answered: list[str]) -> bool:
-        if not any(text in said for said in answered):
-            raise AssertionError(f"Expected a passage quoting [{text}], got {answered}.")
+    def assertion(answered: SourceSearched) -> bool:
+        if not any(text in passage for passage in answered.found or []):
+            raise AssertionError(f"Expected a passage quoting [{text}], got {answered.found}.")
 
         return True
 
     return assertion
 
 
-def _the_answer_opens_with(expected: str) -> Assertion[list[str]]:
-    def assertion(answered: list[str]) -> bool:
-        opened = answered[0].splitlines()[0] if answered else ""
+def _only_these_passages_were_answered(located: list[str]) -> Assertion[SourceSearched]:
+    """The passages and where they are, with nothing said beside them."""
+    def assertion(answered: SourceSearched) -> bool:
+        found = [passage.splitlines()[0] for passage in answered.found or []]
 
-        if opened != expected:
-            raise AssertionError(f"Expected the answer to open [{expected}], got [{opened}].")
-
-        return True
-
-    return assertion
-
-
-def _the_answer_opens_with_a_notice_naming(indexed: str,
-                                           deployed: str) -> Assertion[list[str]]:
-    """Both commits, before anything a reader might act on."""
-    def assertion(answered: list[str]) -> bool:
-        opened = answered[0] if answered else ""
-
-        if indexed not in opened or deployed not in opened:
-            raise AssertionError(
-                f"Expected an opening notice naming [{indexed}] and [{deployed}], "
-                f"got [{opened}]."
-            )
+        if (found, answered.said) != (located, None):
+            raise AssertionError(f"Expected the passages {located} and nothing beside them, "
+                                 f"got {found} and [{answered.said}].")
 
         return True
 
     return assertion
 
 
-def _the_answer_opens_with_a_notice_saying(text: str) -> Assertion[list[str]]:
-    def assertion(answered: list[str]) -> bool:
-        opened = answered[0] if answered else ""
+def _a_notice_beside_it_names(indexed: str, deployed: str) -> Assertion[SourceSearched]:
+    """Both commits, apart from anything the repository says."""
+    def assertion(answered: SourceSearched) -> bool:
+        said = answered.said or ""
 
-        if not opened.startswith("note:") or text not in opened:
-            raise AssertionError(
-                f"Expected the answer to open with a notice saying [{text}], got [{opened}]."
-            )
-
-        return True
-
-    return assertion
-
-
-def _the_only_thing_answered_says(text: str) -> Assertion[list[str]]:
-    def assertion(answered: list[str]) -> bool:
-        if len(answered) != 1 or text not in answered[0]:
-            raise AssertionError(f"Expected one answer saying [{text}], got {answered}.")
+        if indexed not in said or deployed not in said:
+            raise AssertionError(f"Expected a notice naming [{indexed}] and [{deployed}], "
+                                 f"got [{answered.said}].")
 
         return True
 
     return assertion
 
 
-def _nothing_was_answered() -> Assertion[list[str]]:
-    def assertion(answered: list[str]) -> bool:
-        if answered:
-            raise AssertionError(f"Expected nothing to be answered, got {answered}.")
+def _a_notice_beside_it_says(text: str) -> Assertion[SourceSearched]:
+    def assertion(answered: SourceSearched) -> bool:
+        said = answered.said or ""
+
+        if not said.startswith("note:") or text not in said:
+            raise AssertionError(f"Expected a notice saying [{text}], got [{answered.said}].")
+
+        return True
+
+    return assertion
+
+
+def _there_was_nothing_to_search() -> Assertion[SourceSearched]:
+    """No list, rather than an empty one."""
+    def assertion(answered: SourceSearched) -> bool:
+        if answered.found is not None:
+            raise AssertionError(f"Expected nothing to have been searched, and it answered "
+                                 f"{answered.found}.")
+
+        return True
+
+    return assertion
+
+
+def _nothing_was_answered() -> Assertion[SourceSearched]:
+    """Searched, and nothing near enough."""
+    def assertion(answered: SourceSearched) -> bool:
+        if answered.found != []:
+            raise AssertionError(f"Expected nothing to be answered, got {answered.found}.")
 
         return True
 

@@ -33,7 +33,7 @@ from evidence_contract import (
     RuleSeries,
     ServiceDependency,
 )
-from fix_contract import CodeOutsideThePatch
+from fix_contract import CodeOutsideThePatch, SourceSearched
 from flag_provider import FlagProviderReads, FlagProviderUnavailable
 from log_source import LogSource, LogSourceUnavailable
 from mcp_transport import ReadMcpEndpoint, TracedMCPServer
@@ -317,9 +317,11 @@ def _register_repository(mcp: TracedMCPServer,
         service: Annotated[str, Field(description=descriptions.THE_SERVICE)],
         query: Annotated[str, Field(description=descriptions.SEARCH_REPOSITORY_QUERY)],
         ref: Annotated[str, Field(description=descriptions.THE_REF)]
-    ) -> list[str]:
+    ) -> SourceSearched:
         """Returns every line in the service's repository at `ref` that
-        contains `query` - a substring, not a pattern - as `path:line: text`.
+        contains `query` - a substring, not a pattern - as `path:line: text`, and
+        beside them what has to be said of the search: that there are more, or that
+        they match only once case is ignored.
 
         Raises rather than answering emptily when the source could not be read:
         "no matches" and "could not look" must not arrive looking alike. What a
@@ -593,7 +595,7 @@ def _register_meaning(mcp: TracedMCPServer,
         there is nothing to say.
 
         For whoever is assembling a prompt rather than for a model mid-task:
-        the same fact `search_repository_by_meaning` prefixes onto its answers,
+        the same fact `search_repository_by_meaning` says beside its answers,
         available before the first one is asked for. An index is built off any
         incident's path, so it can describe an older commit than the one being
         fixed - and a model that learns that from a result it has already acted
@@ -613,15 +615,15 @@ def _register_meaning(mcp: TracedMCPServer,
             str, Field(description=descriptions.SEARCH_REPOSITORY_BY_MEANING_DESCRIPTION)
         ],
         ref: Annotated[str, Field(description=descriptions.THE_REF)]
-    ) -> list[str]:
+    ) -> SourceSearched:
         """Returns the passages of the service's source nearest a
         description of what the code does, as `path:start-end` and the source
         itself.
 
-        An answer may open with a `note:` line saying the index describes an
-        older commit than the one asked about, in which case code that changed
+        What is said beside them may be that the index describes an older
+        commit than the one asked about, in which case code that changed
         in between may not be findable here yet. Nothing found is a real answer;
-        an index nobody has built yet says so; and a store that could not be
+        an index nobody has built yet answers no list; and a store that could not be
         reached raises rather than answering emptily. What a model is told of
         it is `descriptions.SEARCH_REPOSITORY_BY_MEANING`. The behavior lives in
         `meaning.search_repository_by_meaning`; this is registration only."""

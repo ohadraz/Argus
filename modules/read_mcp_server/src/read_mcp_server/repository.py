@@ -23,11 +23,12 @@ repository that could not be reached is not one that holds nothing.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from itertools import islice
 from typing import Final
 
 from code_host import CodeHostReads
-from fix_contract import CodeOutsideThePatch
+from fix_contract import CodeOutsideThePatch, SourceSearched
 from target_repository import SuiteNaming, TargetRepository, belongs_to_the_service
 
 from read_mcp_server.outside_the_patch import code_outside_the_patch
@@ -59,8 +60,9 @@ def search_repository(query: str,
                       ref: str,
                       repository: TargetRepository,
                       *,
-                      code: CodeHostReads) -> list[str]:
-    """Every line in the repository at `ref` containing `query`.
+                      code: CodeHostReads) -> SourceSearched:
+    """Every line in the repository at `ref` containing `query` - or, where none
+    does, every line that contains it once case is ignored, said to be that.
 
     The channel that turns a named cause into a place to look. Code-Fix is
     handed what the investigation concluded - a flag name, a function, a
@@ -83,34 +85,49 @@ def search_repository(query: str,
     an answer about the code - where a substring that matches nothing is a fact
     about the repository, and a useful one.
 
+    Case is ignored only where the query matched nothing as written. A name copied
+    out of a log is in the case it is defined in, and matched loosely it would come
+    back among lines of something else; one recalled from memory often is not, and
+    answered with nothing it is taken for one the code does not hold.
+
+    Where more lines match than are worth answering with, the first are listed and
+    the answer says there are more.
+
     Raises `RepositoryUnreadable` when the source could not be fetched. No
     matches and could-not-look are the same empty list to a caller and opposite
     facts about the world, and the silent one teaches a model that the cause is
     not in the code.
     """
-    held = code.source_at(ref, repository=repository.name)
-    hits: list[str] = []
+    searched = {path: source
+                for path, source in code.source_at(ref, repository=repository.name).items()
+                if _is_the_service_s_own(path, repository)}
+    hits = _the_lines_where(searched, lambda line: query in line)
+    said: list[str] = []
 
-    for path, source in held.items():
-        if not _is_the_service_s_own(path, repository):
-            continue
+    if not hits:
+        whatever_its_case = query.casefold()
+        hits = _the_lines_where(searched, lambda line: whatever_its_case in line.casefold())
 
-        for number, line in enumerate(source.splitlines(), start=1):
-            if query not in line:
-                continue
+        if hits:
+            said.append(f"No line contains [{query}] as written. These do when case is "
+                        f"ignored.")
 
-            if len(hits) == MOST_HITS_WORTH_ANSWERING:
-                hits.append(
-                    f"... and more, not listed: [{query}] matches more than "
-                    f"{MOST_HITS_WORTH_ANSWERING} lines. Search for something "
-                    f"narrower."
-                )
+    if len(hits) > MOST_HITS_WORTH_ANSWERING:
+        said.append(f"More than {MOST_HITS_WORTH_ANSWERING} lines match, and only the first "
+                    f"{MOST_HITS_WORTH_ANSWERING} are listed. Search for something narrower.")
 
-                return hits
+    return SourceSearched(found=hits[:MOST_HITS_WORTH_ANSWERING], said=" ".join(said) or None)
 
-            hits.append(f"{path}:{number}: {line.strip()}")
 
-    return hits
+def _the_lines_where(searched: Mapping[str, str], matches: Callable[[str], bool]) -> list[str]:
+    """The lines of these files that match, as `path:line: text` - and no more than
+    one past what is worth answering with, which is enough to know there are more."""
+    matching = (f"{path}:{number}: {line.strip()}"
+                for path, source in searched.items()
+                for number, line in enumerate(source.splitlines(), start=1)
+                if matches(line))
+
+    return list(islice(matching, MOST_HITS_WORTH_ANSWERING + 1))
 
 
 def read_code_outside_the_patch(

@@ -13,7 +13,7 @@ from collections.abc import Collection, Mapping
 from typing import Protocol
 
 from agent_runtime import ToolDefinition
-from fix_contract import CodeOutsideThePatch
+from fix_contract import CodeOutsideThePatch, SourceSearched
 
 # `Protocol` rather than a `Callable` alias throughout, for the reason the
 # investigator's retrieval channels are: a test stands each of these in with
@@ -24,7 +24,7 @@ from fix_contract import CodeOutsideThePatch
 
 
 class SourceSearcher(Protocol):
-    def __call__(self, query: str, ref: str, /, *, service: str) -> list[str]: ...
+    def __call__(self, query: str, ref: str, /, *, service: str) -> SourceSearched: ...
 
 
 class MeaningSearcher(Protocol):
@@ -36,7 +36,7 @@ class MeaningSearcher(Protocol):
     code.
     """
 
-    def __call__(self, description: str, ref: str, /, *, service: str) -> list[str]: ...
+    def __call__(self, description: str, ref: str, /, *, service: str) -> SourceSearched: ...
 
 
 class IndexNotice(Protocol):

@@ -15,7 +15,7 @@ from unittest.mock import create_autospec
 from agent_runtime import ToolDefinition, conversations_through
 from codefix_agent import CodeFix, FixSettings
 from core.replay import Recorder
-from fix_contract import CodeOutsideThePatch
+from fix_contract import CodeOutsideThePatch, SourceSearched
 from llm_anthropic import AnthropicSettings
 from target_repository import RepositorySettings
 from write_mcp_client import WriteTier
@@ -62,8 +62,8 @@ def _nothing_served(_holds: Mapping[str, Collection[str]], /) -> list[ToolDefini
     return []
 
 
-def _nothing_found(_asked: str, _ref: str, /, *, service: str) -> list[str]:
-    return []
+def _nothing_found(_asked: str, _ref: str, /, *, service: str) -> SourceSearched:
+    return SourceSearched(found=[])
 
 
 def _nothing_to_say(_ref: str, /, *, service: str) -> str:

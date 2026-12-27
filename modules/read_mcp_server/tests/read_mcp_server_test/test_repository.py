@@ -16,9 +16,10 @@ import pytest
 from argus_testkit.assertions import Assertion, all_of, an_error_was_raised, the_answer_was
 from argus_testkit.scenario import Scenario, attempting
 from code_host import CodeHostReads, RepositoryUnreadable
-from fix_contract import CodeOutsideThePatch, CodeUse
+from fix_contract import CodeOutsideThePatch, CodeUse, SourceSearched
 from read_mcp_server.outside_the_patch import code_outside_the_patch
 from read_mcp_server.repository import (
+    MOST_HITS_WORTH_ANSWERING,
     list_repository_files,
     read_code_outside_the_patch,
     search_repository,
@@ -131,7 +132,8 @@ def test_the_source_is_searched_for_what_the_investigation_named() -> None:
             all_of(
                 _the_source_was_read_at(code, SOME_REPOSITORY, SOME_REF),
                 _exactly_these_files_matched(["src/io_shop/spend_summary.py"]),
-                _a_hit_quotes(the_flag)
+                _a_hit_quotes(the_flag),
+                _nothing_was_said_of_the_search()
             )
         )
 
@@ -165,7 +167,101 @@ def test_a_search_that_matches_nothing_is_an_answer_and_not_a_failure() -> None:
             lambda: search_repository("a string that is not there", DONT_CARE_REF,
                                       a_repository(), code=code)
         ) \
-        .then(_exactly_these_files_matched([]))
+        .then(all_of(_exactly_these_files_matched([]),
+                     _nothing_was_said_of_the_search()))
+
+
+@pytest.mark.unit
+def test_a_query_no_line_contains_as_written_is_looked_for_again_ignoring_case() -> None:
+    # A name written from memory is often in another case than the code's, and
+    # answered with nothing it is taken for one the code does not hold. Said to be
+    # so, or the model goes on to look for a spelling that is not there.
+    code = a_code_host_whose_source_is({
+        "deploy/values.yaml": "targetCpuPercent: 70\n",
+        "src/io_shop/accounts.py": "nothing\n"
+    })
+
+    Scenario() \
+        .when(
+            lambda: search_repository("cpu", DONT_CARE_REF, a_repository(), code=code)
+        ) \
+        .then(
+            all_of(
+                _the_hits_are(["deploy/values.yaml:1: targetCpuPercent: 70"]),
+                _it_was_said_of_the_search(
+                    "No line contains [cpu] as written. These do when case is ignored.")
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_query_found_as_written_is_not_looked_for_ignoring_case() -> None:
+    # The name in its own case is the answer. A line that has it in another is
+    # another name, and mixed in unsaid it is taken for the same one.
+    code = a_code_host_whose_source_is({
+        "src/io_shop/flags.py": "ENABLED = 1\nenabled = ENABLED\n",
+        "src/io_shop/accounts.py": "enabled = True\n"
+    })
+
+    Scenario() \
+        .when(
+            lambda: search_repository("ENABLED", DONT_CARE_REF, a_repository(), code=code)
+        ) \
+        .then(
+            all_of(
+                _the_hits_are(["src/io_shop/flags.py:1: ENABLED = 1",
+                               "src/io_shop/flags.py:2: enabled = ENABLED"]),
+                _nothing_was_said_of_the_search()
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_query_matching_as_many_lines_as_are_listed_says_nothing_of_more() -> None:
+    code = a_code_host_whose_source_is({
+        "src/io_shop/flags.py": "flag\n" * MOST_HITS_WORTH_ANSWERING
+    })
+
+    Scenario() \
+        .when(
+            lambda: search_repository("flag", DONT_CARE_REF, a_repository(), code=code)
+        ) \
+        .then(
+            all_of(
+                _this_many_were_listed(MOST_HITS_WORTH_ANSWERING),
+                _nothing_was_said_of_the_search()
+            )
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("query", "said_first"), [
+    pytest.param("flag", "", id="as-written"),
+    pytest.param("FLAG", "No line contains [FLAG] as written. These do when case is ignored. ",
+                 id="ignoring-case")
+])
+def test_a_query_matching_more_lines_than_are_listed_says_so_apart_from_them(
+        query: str, said_first: str) -> None:
+    # Listed as a match, the sentence would be one more line of the repository to
+    # whoever reads it - and unsaid, the lines are taken for all there are.
+    code = a_code_host_whose_source_is({
+        "src/io_shop/flags.py": "flag\n" * (MOST_HITS_WORTH_ANSWERING + 1)
+    })
+
+    Scenario() \
+        .when(
+            lambda: search_repository(query, DONT_CARE_REF, a_repository(), code=code)
+        ) \
+        .then(
+            all_of(
+                _this_many_were_listed(MOST_HITS_WORTH_ANSWERING),
+                _exactly_these_files_matched(["src/io_shop/flags.py"]),
+                _it_was_said_of_the_search(
+                    f"{said_first}More than {MOST_HITS_WORTH_ANSWERING} lines match, and only "
+                    f"the first {MOST_HITS_WORTH_ANSWERING} are listed. Search for something "
+                    f"narrower.")
+            )
+        )
 
 
 @pytest.mark.unit
@@ -370,10 +466,10 @@ def _the_analysis_was_given(analyse: Any,
     return assertion
 
 
-def _exactly_these_files_matched(paths: list[str]) -> Assertion[list[str]]:
+def _exactly_these_files_matched(paths: list[str]) -> Assertion[SourceSearched]:
     """Which files the cause appears in, which is what the model acts on."""
-    def assertion(hits: list[str]) -> bool:
-        matched = sorted({hit.split(":", 1)[0] for hit in hits})
+    def assertion(searched: SourceSearched) -> bool:
+        matched = sorted({hit.split(":", 1)[0] for hit in searched.found or []})
 
         if matched != sorted(paths):
             raise AssertionError(f"Expected hits in {sorted(paths)}, got {matched}.")
@@ -383,22 +479,66 @@ def _exactly_these_files_matched(paths: list[str]) -> Assertion[list[str]]:
     return assertion
 
 
-def _a_hit_quotes(text: str) -> Assertion[list[str]]:
+def _a_hit_quotes(text: str) -> Assertion[SourceSearched]:
     """The matching line travels, so a file can be judged without opening it."""
-    def assertion(hits: list[str]) -> bool:
-        if not any(text in hit for hit in hits):
-            raise AssertionError(f"Expected a hit quoting [{text}], got {hits}.")
+    def assertion(searched: SourceSearched) -> bool:
+        if not any(text in hit for hit in searched.found or []):
+            raise AssertionError(f"Expected a hit quoting [{text}], got {searched.found}.")
 
         return True
 
     return assertion
 
 
-def _a_hit_reads(expected: str) -> Assertion[list[str]]:
+def _a_hit_reads(expected: str) -> Assertion[SourceSearched]:
     """Path, line number and line - the shape a developer already reads."""
-    def assertion(hits: list[str]) -> bool:
-        if expected not in hits:
-            raise AssertionError(f"Expected a hit reading [{expected}], got {hits}.")
+    def assertion(searched: SourceSearched) -> bool:
+        if expected not in (searched.found or []):
+            raise AssertionError(f"Expected a hit reading [{expected}], got {searched.found}.")
+
+        return True
+
+    return assertion
+
+
+def _the_hits_are(expected: list[str]) -> Assertion[SourceSearched]:
+    def assertion(searched: SourceSearched) -> bool:
+        if searched.found != expected:
+            raise AssertionError(f"Expected the hits {expected}, got {searched.found}.")
+
+        return True
+
+    return assertion
+
+
+def _this_many_were_listed(expected: int) -> Assertion[SourceSearched]:
+    def assertion(searched: SourceSearched) -> bool:
+        listed = len(searched.found or [])
+
+        if listed != expected:
+            raise AssertionError(f"Expected [{expected}] hits listed, got [{listed}].")
+
+        return True
+
+    return assertion
+
+
+def _it_was_said_of_the_search(expected: str) -> Assertion[SourceSearched]:
+    """What the read tier says, which stands apart from what it found."""
+    def assertion(searched: SourceSearched) -> bool:
+        if searched.said != expected:
+            raise AssertionError(f"Expected it said of the search [{expected}], "
+                                 f"got [{searched.said}].")
+
+        return True
+
+    return assertion
+
+
+def _nothing_was_said_of_the_search() -> Assertion[SourceSearched]:
+    def assertion(searched: SourceSearched) -> bool:
+        if searched.said is not None:
+            raise AssertionError(f"Expected nothing said of the search, got [{searched.said}].")
 
         return True
 

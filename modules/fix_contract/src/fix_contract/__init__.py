@@ -6,7 +6,8 @@ record that keeps its claim and every reader that says where it went have to
 agree about its shape, and a shape kept inside one of them is one the others
 install it to read. So it lives here, naming nothing else in the workspace: how
 Code-Fix's turn ended, the fix as claimed before it is written and as proposed,
-what it touches outside its own patch, and the pull request opened for it. A
+what a search of the source answered it, what it touches outside its own patch,
+and the pull request opened for it. A
 caller names this package and nothing under it.
 """
 
@@ -19,6 +20,7 @@ from fix_contract.fix import (
     FixClaimed,
     FixOutcome,
     ProposedFix,
+    SourceSearched,
 )
 from fix_contract.pull_request import (
     NOTHING_RECORDED_AFTER_IT_WAS_OPENED,
@@ -35,5 +37,6 @@ __all__ = [
     "FixClaimed",
     "FixOutcome",
     "OpenedPullRequest",
-    "ProposedFix"
+    "ProposedFix",
+    "SourceSearched"
 ]

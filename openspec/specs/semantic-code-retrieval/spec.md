@@ -34,7 +34,8 @@ from the path it names.
 ### Requirement: Nothing near enough is an answer, and not reaching the index is not
 The system SHALL distinguish a query that matched nothing near enough from an
 index that could not be consulted. A store that cannot be reached SHALL raise
-rather than answer emptily.
+rather than answer emptily, and an index nobody has built yet SHALL be answered as
+nothing to search, never as a search that found nothing.
 
 #### Scenario: A query with no near passage says so
 - **WHEN** retrieval finds nothing above the nearness it requires
@@ -46,10 +47,18 @@ rather than answer emptily.
 - **THEN** the call fails, and does not report that the source contains nothing
   like the description
 
+#### Scenario: An index never built says so and nothing of the source
+- **GIVEN** a repository no index was ever built of
+- **WHEN** retrieval is asked
+- **THEN** the model is told that nothing is indexed yet, and is not told that no
+  passage reads like its description
+
 ### Requirement: Retrieval states when the index is behind
 The system SHALL tell a caller, with the answer, when the chunks searched
 describe an earlier commit than the repository is at, naming both commits. A
-caller SHALL NOT have to ask a second question to learn this.
+caller SHALL NOT have to ask a second question to learn this. The notice SHALL be
+handed over apart from the passages, and SHALL be shown to the model outside the
+fence that marks what was retrieved.
 
 #### Scenario: A behind index is declared with its answer
 - **GIVEN** an index whose stored chunks describe an earlier commit than the
@@ -74,8 +83,8 @@ commit its fix is cut from, and SHALL NOT offer it to the model.
 #### Scenario: The ref decides only the notice
 - **GIVEN** an index describing one commit
 - **WHEN** retrieval is asked at a ref naming another
-- **THEN** the passages answered are those the index holds, and the answer
-  opens with a notice naming both commits
+- **THEN** the passages answered are those the index holds, and a notice beside
+  them names both commits
 
 #### Scenario: The model has no ref to pass
 - **WHEN** the retrieval tool's parameters are enumerated as Code-Fix offers

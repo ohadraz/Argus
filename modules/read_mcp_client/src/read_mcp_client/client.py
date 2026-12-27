@@ -15,7 +15,7 @@ from evidence_contract import (
     RolloutProgress,
     ServiceDependency,
 )
-from fix_contract import CodeOutsideThePatch
+from fix_contract import CodeOutsideThePatch, SourceSearched
 from mcp_transport import Asking, BuildsClient, McpClient, ReadMcpEndpoint
 from pydantic import TypeAdapter
 
@@ -36,7 +36,7 @@ _ROLLOUT_STATE: Final = TypeAdapter(RolloutAccount)
 _ROLLOUT_PROGRESS: Final = TypeAdapter(RolloutProgress)
 _ALERT_RULE: Final = TypeAdapter(AlertRuleStanding)
 _PLACEMENTS: Final = TypeAdapter(list[PodPlacement])
-_PASSAGES: Final = TypeAdapter(list[str])
+_SEARCHED: Final = TypeAdapter(SourceSearched)
 _NOTICE: Final = TypeAdapter(str)
 _SOURCE: Final = TypeAdapter(str)
 _CONTAINED: Final = TypeAdapter(bool)
@@ -401,9 +401,10 @@ class ReadTier:
             service=service
         )
 
-    def search_repository(self, query: str, ref: str, *, service: str) -> list[str]:
+    def search_repository(self, query: str, ref: str, *, service: str) -> SourceSearched:
         """Reads every line at `ref` holding `query`, in the repository that holds
-        `service`, as `path:line: text`.
+        `service`, as `path:line: text` - and what has to be said of the search: that
+        more lines match than are listed, or that they do only once case is ignored.
 
         What turns a named cause into a place to look (spec §7.4). The
         investigation hands Code-Fix a flag, a function or a message; without this
@@ -417,7 +418,7 @@ class ReadTier:
         """
         return self._session.call(
             "search_repository",
-            _FILE_PATHS.validate_python,
+            _SEARCHED.validate_python,
             asking=Asking.READ,
             service=service,
             query=query,
@@ -446,7 +447,7 @@ class ReadTier:
                                      description: str,
                                      ref: str,
                                      *,
-                                     service: str) -> list[str]:
+                                     service: str) -> SourceSearched:
         """Reads the passages of `service`'s source nearest a description
         of what the code does, as `path:start-end` and the source itself.
 
@@ -456,10 +457,11 @@ class ReadTier:
         nowhere - and this finds the code that behaves that way. The two are worth
         using together: one matches characters, the other meaning.
 
-        An answer may open with a `note:` line saying the index describes an older
-        commit than `ref`, in which case code that changed in between may not be
-        findable here yet - the index is built off any incident's path, so it can
-        lag the branch it describes.
+        What it says beside them may be that the index describes an older commit
+        than `ref`, in which case code that changed in between may not be findable
+        here yet - the index is built off any incident's path, so it can lag the
+        branch it describes. An index never built answers no passages at all, `None`,
+        which is not the empty list of one that was searched.
 
         Raises rather than answering emptily when the index could not be searched.
         Nothing near enough is a fact about the repository; a store that could not
@@ -468,7 +470,7 @@ class ReadTier:
         """
         return self._session.call(
             "search_repository_by_meaning",
-            _PASSAGES.validate_python,
+            _SEARCHED.validate_python,
             asking=Asking.READ,
             service=service,
             description=description,

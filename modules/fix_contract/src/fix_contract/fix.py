@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Protocol
+from typing import Protocol, Self
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 from fix_contract.pull_request import OpenedPullRequest
 
@@ -133,6 +133,32 @@ class CodeOutsideThePatch(BaseModel):
     uses: list[CodeUse]
     defined: dict[str, list[str]]
     gone: dict[str, list[str]]
+
+
+class SourceSearched(BaseModel):
+    """What a search of the service's source found, and what the read tier says of
+    the search itself.
+
+    `found` is the repository's own words, a line or a passage each: empty where it
+    was searched and holds nothing of the kind, which is a fact about the code, and
+    `None` where there was nothing yet to search, which is not. `said` is Argus's: how
+    far what was searched stands behind the branch, that more was found than is
+    listed, that it was found only another way than asked - `None` where nothing has
+    to be said. Apart, because the two are read apart: a line of source can be written
+    to look like anything Argus would say of it.
+    """
+
+    found: list[str] | None
+    said: str | None = None
+
+    @model_validator(mode="after")
+    def _nothing_to_search_is_said(self) -> Self:
+        """Refuses an answer of nothing to search that does not say why: whoever asked
+        would be handed nothing at all, and reads that as a tool that failed."""
+        if self.found is None and self.said is None:
+            raise ValueError("a search with nothing to search says why")
+
+        return self
 
 
 class ProposedFix(BaseModel):

@@ -35,6 +35,7 @@ from core.vector_store import (
     VectorStoreUnavailable,
     VectorStoreUnreachable,
 )
+from fix_contract import SourceSearched
 from postgres import Connections
 from repository_index import Found, Freshness, nearest, records
 from target_repository import TargetRepository
@@ -46,9 +47,8 @@ logger = logging.getLogger(__name__)
 # on the tail of a ranking it has no way to judge.
 MOST_PASSAGES_WORTH_ANSWERING: Final = 8
 
-# What marks a line as being about the answer rather than part of it. The
-# passages that follow are source, and a warning that could be mistaken for one
-# is a warning a model may try to read a file for.
+# How what is said of the index opens, so that it reads as being about the answer
+# and not as part of it.
 NOTICE_PREFIX: Final = "note: "
 
 # Between a passage's lines and the definition they are of, on its location line.
@@ -184,15 +184,18 @@ def search_repository_by_meaning(description: str,
                                  find: NearestPassages,
                                  near_enough: float,
                                  head_of: HeadOf,
-                                 indexed_sha: IndexedSha) -> list[str]:
+                                 indexed_sha: IndexedSha) -> SourceSearched:
     """The passages nearest `description`, nearest first, as `path:start-end`.
 
     `ref` is what the caller is working against - a branch or a commit - and
     the commit it is at is what the index's own commit is compared to. When they
-    differ the answer opens with a notice naming both, because an index that has
-    fallen behind still answers and what it answers may simply be old - and a
-    reader that knows both commits can judge whether the gap matters, where one
+    differ the answer says so beside the passages, naming both, because an index
+    that has fallen behind still answers and what it answers may simply be old - and
+    a reader that knows both commits can judge whether the gap matters, where one
     told only "possibly stale" cannot.
+
+    An index nobody has built has nothing to search, and is answered as that rather
+    than as a search that found nothing.
 
     `near_enough` is the lowest score worth a model's turn. It is one embedding
     model's figure, so it is handed in from beside the model's own setting
@@ -215,21 +218,23 @@ def search_repository_by_meaning(description: str,
                                      floor=near_enough,
                                      source_paths=repository.source_paths)
     ]
-    notice = the_index_notice(ref=ref, head_of=head_of, indexed_sha=indexed_sha)
+    indexed = indexed_sha()
+    notice = _the_notice_of(indexed, ref=ref, head_of=head_of)
 
     if not notice:
-        return passages
+        return SourceSearched(found=passages)
 
     logger.warning("index is not current", extra={"ref": ref})
 
-    return [f"{NOTICE_PREFIX}{notice}", *passages]
+    return SourceSearched(found=passages if passages or indexed is not None else None,
+                          said=f"{NOTICE_PREFIX}{notice}")
 
 
 def the_index_notice(*, ref: str, head_of: HeadOf, indexed_sha: IndexedSha) -> str:
     """What has to be said about the index before anything it answers is acted
     on, or nothing when there is nothing to say.
 
-    The same fact `search_repository_by_meaning` opens with, asked for without
+    The same fact `search_repository_by_meaning` says of its answer, asked for without
     searching. Code-Fix states it before its first call: a model that learns
     the index is behind only from a result it has already acted on has learned
     it a turn too late.
@@ -244,8 +249,12 @@ def the_index_notice(*, ref: str, head_of: HeadOf, indexed_sha: IndexedSha) -> s
     An index never built is said as that whatever the branch is at, so the
     branch is only looked up once there is a commit to compare it with.
     """
-    indexed = indexed_sha()
+    return _the_notice_of(indexed_sha(), ref=ref, head_of=head_of)
 
+
+def _the_notice_of(indexed: str | None, *, ref: str, head_of: HeadOf) -> str:
+    """What has to be said of an index holding the commit `indexed`, `None` where it
+    was never built - empty where it is current."""
     if indexed is None:
         return Freshness(indexed_sha=None, deployed_sha=ref).notice or ""
 

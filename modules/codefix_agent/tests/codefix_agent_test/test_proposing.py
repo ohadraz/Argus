@@ -20,7 +20,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, Final, TypedDict, Unpack
-from unittest.mock import Mock, create_autospec
+from unittest.mock import Mock, call, create_autospec
 
 import pytest
 from agent_runtime import (
@@ -30,6 +30,7 @@ from agent_runtime import (
     Ask,
     Conversation,
     Conversations,
+    CountsRejections,
     FlaggedClaim,
     ModelDidNotAnswer,
     ModelPolicy,
@@ -134,6 +135,7 @@ from fix_contract import (
     FixClaimed,
     OpenedPullRequest,
     ProposedFix,
+    SourceSearched,
 )
 from investigation_contract import Evidence, FailureMode, Hypothesis
 from mitigation_contract import REVERT_FEATURE_FLAG, ActionIdentity, Verdict, WhatArgusDid
@@ -181,6 +183,9 @@ DONT_CARE_HYPOTHESIS = a_hypothesis("the monthly spend figure divides by an empt
 SOME_PATH = "src/io_shop/spend_summary.py"
 SOME_SOURCE = "def average_spend_per_item_this_month(account):\n    ...\n"
 SOME_FIXED_SOURCE = "def average_spend_per_item_this_month(account):\n    return 0\n"
+# Another file a fix might touch, and the same fix written another way.
+ANOTHER_PATH = "src/io_shop/spend_page.py"
+ANOTHER_FIXED_SOURCE = "def average_spend_per_item_this_month(account):\n    return 0.0\n"
 SOME_TEST_PATH = "tests/io_shop/test_spend_summary.py"
 SOME_TEST_SOURCE = (
     "def test_an_empty_month_averages_nothing():\n"
@@ -342,6 +347,24 @@ WHAT_NOT_CHECKED_IS = "was not checked against what Code-Fix read"
 THE_JUDGE_DID_NOT_ANSWER = "did not answer"
 NO_TIME_WAS_LEFT = "no time left"
 PAST_THE_BUDGET = "past the fix's budget"
+SUBMITTED_AGAIN_SINCE = "submitted again after the check"
+
+# What the pull request says where the code outside its patch could not be read, and
+# what each call that ends the fix is told in a turn that ended it more than once.
+WHAT_OUTSIDE_UNREAD_IS = "could not be read, and the patch was not compared"
+WHAT_ANSWERED_MORE_THAN_ONCE_IS = "answered more than once"
+
+# What a refused fix is counted as, and the check each refusal is counted under:
+# names a chart is drawn by, so restated here rather than imported.
+THE_FIX = "fix"
+GIVEN_MORE_THAN_ONCE = "given_more_than_once"
+NO_PATCH = "no_patch"
+NOT_SOURCE = "not_source"
+PLACEHOLDER = "placeholder"
+NO_TEST = "no_test"
+CODE_LEFT_OUT = "code_left_out"
+SPOKEN_OF_AS_A_GROUP = "spoken_of_as_a_group"
+EXPLANATION_JUDGE = "explanation_judge"
 # Explanations no flag could be kept in: nothing is left of them once a quote
 # is matched in them, so a judge asked of one is paid for nothing.
 AN_EMPTY_EXPLANATION = ""
@@ -3863,6 +3886,192 @@ def test_a_read_sent_with_a_submission_sent_back_is_answered_not_run(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("ends_it", [
+    pytest.param(lambda: [submits_a_fix_touching(SOME_PATH),
+                          submits_a_fix_touching(ANOTHER_PATH)], id="two-patches"),
+    pytest.param(lambda: [submits_a_fix_touching(SOME_PATH),
+                          reports_nothing_to_change()], id="a-patch-then-nothing-to-change"),
+    pytest.param(lambda: [reports_nothing_to_change(),
+                          submits_a_fix_touching(SOME_PATH)], id="nothing-to-change-then-a-patch")
+])
+def test_a_turn_that_ends_the_fix_more_than_once_has_none_of_its_answers_taken(
+        ends_it: Callable[[], list[Turn]]) -> None:
+    # The calls do not say which is the answer, and either reading loses
+    # something in silence: the first of two patches opened is half the fix, and
+    # the report believed drops the patch beside it. Every call that ended it is
+    # told why, and what is opened is the one submitted after.
+    repository = a_repository()
+    model = a_model_that(
+        _all_in_one_turn(*ends_it()),
+        submits_a_fix_whose_content_is(ANOTHER_FIXED_SOURCE),
+        answers_it_works_on_its_own()
+    )
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                conversations=model.conversations,
+                **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(
+            all_of(
+                _every_call_was_answered(model),
+                _the_call_was_first_answered(model, _the_call_at(0), failed=True,
+                                             said=WHAT_ANSWERED_MORE_THAN_ONCE_IS),
+                _the_call_was_first_answered(model, _the_call_at(1), failed=True,
+                                             said=WHAT_ANSWERED_MORE_THAN_ONCE_IS),
+                _the_patch_written_was(repository, {SOME_PATH: ANOTHER_FIXED_SOURCE,
+                                                    SOME_TEST_PATH: SOME_TEST_SOURCE})
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_read_sent_with_two_submissions_is_answered_not_run() -> None:
+    # As beside one sent back for any other reason.
+    repository = a_repository()
+    model = a_model_that(
+        _all_in_one_turn(submits_a_fix_touching(SOME_PATH), asks_to_read(SOME_PATH),
+                         submits_a_fix_touching(ANOTHER_PATH)),
+        submits_a_fix_touching(SOME_PATH),
+        answers_it_works_on_its_own()
+    )
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                conversations=model.conversations,
+                **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(
+            all_of(
+                _every_call_was_answered(model),
+                _the_call_was_first_answered(model, _the_call_at(1), failed=False,
+                                             said=NOT_RUN_UNTIL_SUBMITTED_AGAIN),
+                _nothing_was_read(repository)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_fix_submitted_twice_on_the_last_call_is_still_submitted_once_and_asked() -> None:
+    # A fix already written, and lost for having been handed in twice, is the
+    # worse of the two ends.
+    one_call = 1
+    repository = a_repository()
+    model = a_model_that(
+        _all_in_one_turn(submits_a_fix_touching(SOME_PATH), submits_a_fix_touching(ANOTHER_PATH)),
+        submits_a_fix_touching(SOME_PATH),
+        answers_it_works_on_its_own()
+    )
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                **a_configuration(max_tool_calls=one_call),
+                conversations=model.conversations,
+                **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(_a_pull_request_was_opened(repository))
+
+
+@pytest.mark.unit
+def test_a_fix_submitted_twice_again_past_the_last_call_opens_nothing() -> None:
+    # The room is given once, or a model that keeps doing it is never stopped.
+    one_call = 1
+    repository = a_repository()
+    model = a_model_that(*(
+        _all_in_one_turn(submits_a_fix_touching(SOME_PATH), submits_a_fix_touching(ANOTHER_PATH))
+        for _ in range(2)
+    ))
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: _a_code_fix(
+                    **a_configuration(max_tool_calls=one_call),
+                    conversations=model.conversations,
+                    **repository.ports()
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+                )
+            )
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(FixNotAnswered),
+                the_error_mentioned(WHAT_A_WALK_ENDING_ON_A_SENT_BACK_SAYS),
+                _no_branch_was_written(repository)
+            )
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("both_ways", [
+    pytest.param(lambda: [answers_it_works_on_its_own(), answers_it_needs_code_outside()],
+                 id="no-then-yes"),
+    pytest.param(lambda: [answers_it_needs_code_outside(), answers_it_works_on_its_own()],
+                 id="yes-then-no")
+])
+def test_a_question_answered_both_ways_in_one_turn_is_asked_again(
+        both_ways: Callable[[], list[Turn]]) -> None:
+    # One opens a pull request and the other holds it back, so the order they
+    # came in is no reason to act on either.
+    repository = a_repository()
+    model = a_model_that(submits_a_fix_touching(SOME_PATH),
+                         _all_in_one_turn(*both_ways()),
+                         answers_it_works_on_its_own())
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                conversations=model.conversations,
+                **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(
+            all_of(
+                _every_call_was_answered(model),
+                _the_call_was_first_answered(model, _the_call_at(0), failed=True,
+                                             said=THE_QUESTION_A_SUBMISSION_IS_ASKED),
+                _a_pull_request_was_opened(repository)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_question_answered_twice_the_same_way_is_answered() -> None:
+    # Nothing is in doubt, so nothing is asked again: this model has no further
+    # turn to give.
+    repository = a_repository()
+    model = a_model_that(submits_a_fix_touching(SOME_PATH),
+                         _all_in_one_turn(answers_it_works_on_its_own(),
+                                          answers_it_works_on_its_own()))
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                conversations=model.conversations,
+                **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(_a_pull_request_was_opened(repository))
+
+
+@pytest.mark.unit
 def test_a_submission_sent_back_in_the_room_for_its_answer_gets_no_room_for_a_rewrite() -> None:
     # Each stretch is given once. A rewrite past the room for an answer is a
     # call that cannot end in a fix: it is written, and never asked about.
@@ -4085,6 +4294,53 @@ def test_the_pull_request_says_what_the_code_outside_its_patch_does_with_it() ->
         ) \
         .then(
             _the_proposal_explained(repository, _the_line_saying(SOME_USE))
+        )
+
+
+@pytest.mark.unit
+def test_the_pull_request_says_so_where_the_code_outside_its_patch_could_not_be_read() -> None:
+    # Unsaid, it reads word for word as one nothing outside uses - and the check
+    # for code left out was skipped with it.
+    repository = a_repository()
+    repository.code_outside.side_effect = RuntimeError("no route to host")
+    model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                conversations=model.conversations,
+                **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(
+            all_of(
+                _the_proposal_explained(repository, WHAT_OUTSIDE_UNREAD_IS),
+                _the_fix_carries_the_uses([])
+            )
+        )
+
+
+@pytest.mark.unit
+def test_the_pull_request_does_not_call_code_nothing_outside_uses_unread() -> None:
+    # Read, and nothing found: another fact, and nothing for a reader to act on.
+    repository = a_repository(
+        whose_code_outside_is=CodeOutsideThePatch(uses=[], defined={}, gone={})
+    )
+    model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                conversations=model.conversations,
+                **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(
+            _the_proposal_never_said(repository, WHAT_OUTSIDE_UNREAD_IS)
         )
 
 
@@ -5378,6 +5634,20 @@ def _the_proposal_explained(repository: _Repository, explanation: str) -> Assert
     return assertion
 
 
+def _the_proposal_never_said(repository: _Repository, said: str) -> Assertion[Any]:
+    def assertion(_: Any) -> bool:
+        body = repository.open_pull_request.call_args.kwargs["body"]
+
+        if said in body:
+            raise AssertionError(
+                f"Expected the proposal never to say [{said!r}], got [{body!r}]."
+            )
+
+        return True
+
+    return assertion
+
+
 def _the_pull_request_said_it_was_not_checked(repository: _Repository,
                                               why: str) -> Assertion[Any]:
     """That one line of the pull request says its explanation was not checked,
@@ -5837,6 +6107,26 @@ def submits_a_fix_and_answers_at_once() -> Turn:
     )
 
 
+def _all_in_one_turn(*turns: Turn) -> Turn:
+    """What each of these turns called, called in one - each under an id of its own
+    (`_the_call_at`), as the API gives them."""
+    calls = [asked for turn in turns for asked in turn.tool_calls]
+
+    return Turn(
+        text="",
+        tool_calls=[ToolCall(id=_the_call_at(position), name=asked.name,
+                             arguments=asked.arguments)
+                    for position, asked in enumerate(calls)],
+        input_tokens=NO_TOKENS,
+        output_tokens=NO_TOKENS
+    )
+
+
+def _the_call_at(position: int) -> str:
+    """The id of the call at `position` of a turn that made several."""
+    return f"call-{position}"
+
+
 def _a_turn_calling(tool: str,
                     arguments: dict[str, Any],
                     costing: int = NO_TOKENS) -> Turn:
@@ -6062,10 +6352,10 @@ class _Repository:
             FileLister, instance=True, return_value=holding
         )
         self.search: Any = create_autospec(
-            SourceSearcher, instance=True, return_value=found
+            SourceSearcher, instance=True, return_value=SourceSearched(found=found)
         )
         self.search_by_meaning: Any = create_autospec(
-            MeaningSearcher, instance=True, return_value=reading_like
+            MeaningSearcher, instance=True, return_value=SourceSearched(found=reading_like)
         )
         self.index_notice: Any = create_autospec(
             IndexNotice, instance=True, return_value=whose_index_says
@@ -6268,6 +6558,7 @@ class _Ports(TypedDict, total=False):
     write_branch: BranchWriter
     open_pull_request: PullRequestOpener
     now: Callable[[], float]
+    rejected: CountsRejections
 
 
 def _a_code_fix(**instead: Unpack[_Ports]) -> CodeFix:
@@ -6578,6 +6869,27 @@ def test_a_patch_bringing_no_test_is_logged_as_a_warning(
 
 
 @pytest.mark.unit
+def test_a_fix_answered_more_than_once_in_a_turn_is_logged_as_a_warning(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    model = a_model_that(
+        _all_in_one_turn(submits_a_fix_touching(SOME_PATH), submits_a_fix_touching(ANOTHER_PATH)),
+        submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own()
+    )
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(conversations=model.conversations).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(
+            one_record_was_logged(caplog, "codefix_agent.proposing", logging.WARNING,
+                                  "fix answered more than once in a turn")
+        )
+
+
+@pytest.mark.unit
 def test_code_outside_a_patch_that_could_not_be_read_is_logged_and_the_submission_asked(
     caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -6623,6 +6935,128 @@ def test_an_empty_patch_is_logged_as_a_warning(caplog: pytest.LogCaptureFixture)
             one_record_was_logged(caplog, "codefix_agent.proposing", logging.WARNING,
                                   "patch was empty")
         )
+
+
+# ---- what it counts ----
+
+# A fix sent back is usually right the next time, so a check that sends back too
+# many reads, in any one walk, as a check doing its work. Only the count tells.
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("refused", "check"), [
+    pytest.param(lambda: submits_a_fix_touching(), NO_PATCH, id="no-files"),
+    pytest.param(lambda: submits_a_fix_whose_content_is(A_PLACEHOLDER_WHERE_SOURCE_BELONGS),
+                 NOT_SOURCE, id="not-source"),
+    pytest.param(lambda: submits_a_fix_whose_content_is(A_BARE_WORD), PLACEHOLDER,
+                 id="a-placeholder"),
+    pytest.param(lambda: submits_a_fix_bringing_no_test(), NO_TEST, id="no-test"),
+    pytest.param(lambda: submits_a_fix_touching(SOME_PATH, explanation=SOME_GROUP),
+                 SPOKEN_OF_AS_A_GROUP, id="spoken-of-as-a-group"),
+    pytest.param(lambda: _all_in_one_turn(submits_a_fix_touching(SOME_PATH),
+                                          reports_nothing_to_change()),
+                 GIVEN_MORE_THAN_ONCE, id="given-more-than-once")
+])
+def test_a_fix_sent_back_is_counted_once_under_the_check_that_sent_it_back(
+        refused: Callable[[], Turn], check: str) -> None:
+    repository = a_repository(holding=[SOME_PATH, SOME_READER, SOME_CHECKER])
+    model = a_model_that(refused(), submits_a_fix_touching(SOME_PATH),
+                         answers_it_works_on_its_own())
+    rejected = _a_count_of_rejections()
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                conversations=model.conversations,
+                rejected=rejected,
+                **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(_the_rejections_counted_were(rejected, [check]))
+
+
+@pytest.mark.unit
+def test_a_fix_leaving_code_out_is_counted_under_that_check() -> None:
+    repository = a_repository()
+    repository.code_outside.side_effect = [_a_patch_leaving_out(SOME_NAME_LEFT_OUT),
+                                           _a_patch_leaving_out()]
+    model = a_model_that(submits_a_fix_touching(SOME_PATH), submits_a_fix_touching(SOME_PATH),
+                         answers_it_works_on_its_own())
+    rejected = _a_count_of_rejections()
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                conversations=model.conversations,
+                rejected=rejected,
+                **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(_the_rejections_counted_were(rejected, [CODE_LEFT_OUT]))
+
+
+@pytest.mark.unit
+def test_a_fix_whose_explanation_is_flagged_is_counted_once_however_many_the_flags() -> None:
+    # What is counted is an answer refused, not what was found wrong in it.
+    model = a_model_that(submits_a_fix_touching(SOME_PATH, explanation=SOME_FLAGGED_EXPLANATION),
+                         submits_a_fix_touching(SOME_PATH, explanation=SOME_REWRITTEN_EXPLANATION),
+                         answers_it_works_on_its_own())
+    rejected = _a_count_of_rejections()
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                conversations=model.conversations,
+                judge=a_judge_for(a_judge_finding([SOME_FLAGGED_CLAIM, SOME_FLAGGED_CLAIM])),
+                rejected=rejected
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(_the_rejections_counted_were(rejected, [EXPLANATION_JUDGE]))
+
+
+@pytest.mark.unit
+def test_a_fix_no_check_sends_back_counts_no_rejection() -> None:
+    model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
+    rejected = _a_count_of_rejections()
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                conversations=model.conversations,
+                rejected=rejected
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(_the_rejections_counted_were(rejected, []))
+
+
+def _a_count_of_rejections() -> Mock:
+    rejected: Mock = create_autospec(CountsRejections, instance=True)
+
+    return rejected
+
+
+def _the_rejections_counted_were(rejected: Mock, checks: list[str]) -> Assertion[Any]:
+    """That a fix was counted refused once under each of these, in this order, and
+    under nothing else."""
+    def assertion(_: Any) -> bool:
+        expected = [call(THE_FIX, [check]) for check in checks]
+
+        if rejected.call_args_list != expected:
+            raise AssertionError(
+                f"Expected the rejections counted to be {expected}, "
+                f"got {rejected.call_args_list}.")
+
+        return True
+
+    return assertion
 
 
 # ---- the judge of an explanation ----
@@ -7476,17 +7910,59 @@ def test_a_pull_request_submitted_again_after_a_silent_judge_says_nobody_checked
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("submitted_first", "submitted_again", "finding"), [
+    pytest.param(lambda: submits_a_fix_touching(SOME_PATH, explanation=SOME_FLAGGED_EXPLANATION),
+                 lambda: submits_a_fix_touching(SOME_PATH, explanation=SOME_REWRITTEN_EXPLANATION),
+                 [SOME_FLAGGED_CLAIM], id="rewritten-after-its-flags"),
+    pytest.param(lambda: submits_a_fix_touching(SOME_PATH, explanation=SOME_FLAGGED_EXPLANATION),
+                 lambda: submits_a_fix_touching(SOME_PATH, explanation=SOME_FLAGGED_EXPLANATION),
+                 [SOME_FLAGGED_CLAIM], id="sent-again-with-its-flags"),
+    pytest.param(lambda: submits_a_fix_touching(SOME_PATH, explanation=SOME_SOUND_EXPLANATION),
+                 lambda: submits_a_fix_touching(SOME_PATH, explanation=SOME_REWRITTEN_EXPLANATION),
+                 [], id="other-words-than-it-found-sound"),
+    pytest.param(lambda: submits_a_fix_touching(SOME_PATH, explanation=SOME_SOUND_EXPLANATION),
+                 lambda: submits_a_fix_whose_content_is(ANOTHER_FIXED_SOURCE,
+                                                        explanation=SOME_SOUND_EXPLANATION),
+                 [], id="another-patch-under-the-words-it-found-sound")
+])
+def test_a_pull_request_whose_fix_was_submitted_again_after_its_check_says_so(
+        submitted_first: Callable[[], Turn],
+        submitted_again: Callable[[], Turn],
+        finding: list[FlaggedClaim]) -> None:
+    # The judge is asked once a walk, so what is published is not what it found
+    # sound - and most fixes are sent back by it. Whoever approves one is told, and
+    # it is judged no second time.
+    a_repo = a_repository()
+    a_judge = a_judge_finding(finding)
+    a_model = a_model_that(submitted_first(), submitted_again(), answers_it_works_on_its_own())
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                conversations=a_model.conversations,
+                judge=a_judge_for(a_judge),
+                **a_repo.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(
+            _the_pull_request_said_it_was_not_checked(a_repo, SUBMITTED_AGAIN_SINCE)
+        )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(("explanations", "findings"), [
     pytest.param([SOME_SOUND_EXPLANATION], [[]], id="flagged-nothing"),
-    pytest.param([SOME_FLAGGED_EXPLANATION, SOME_REWRITTEN_EXPLANATION], [[SOME_FLAGGED_CLAIM]],
-                 id="rewritten-after-its-flags"),
+    pytest.param([SOME_SOUND_EXPLANATION, SOME_SOUND_EXPLANATION], [[]],
+                 id="submitted-again-unchanged"),
     pytest.param([AN_EMPTY_EXPLANATION], [], id="nothing-to-read"),
     pytest.param([AN_EXPLANATION_OF_QUOTE_MARKS_AND_A_DASH_ALONE], [], id="no-words-to-read")
 ])
-def test_a_pull_request_says_nothing_of_the_check_where_the_judge_answered_or_had_no_words_to_read(
+def test_a_pull_request_says_nothing_of_the_check_where_its_fix_was_found_sound_or_has_no_words(
         explanations: list[str], findings: list[list[FlaggedClaim]]) -> None:
-    # A rewrite is not read again, by design: the judge answered in this walk.
-    # And an explanation with no words has none left unchecked.
+    # What is published is what the judge read, and it flagged nothing in it. And
+    # an explanation with no words has none left unchecked.
     a_repo = a_repository()
     a_model = a_model_that(*(submits_a_fix_touching(SOME_PATH, explanation=explanation)
                              for explanation in explanations),

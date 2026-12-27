@@ -20,6 +20,7 @@ from collections.abc import Collection, Mapping, Sequence
 from typing import Final
 
 from agent_runtime import ToolCall, ToolDefinition, ToolResult, fenced, served_by_name
+from fix_contract import SourceSearched
 from target_repository import CodeSearch
 
 from codefix_agent.prompting import ANSWER_QUESTION, REPORT_NOTHING_TO_CHANGE, SUBMIT_FIX
@@ -165,20 +166,20 @@ def _searched_by_meaning(call: ToolCall,
                          search_by_meaning: MeaningSearcher,
                          *,
                          service: str) -> str:
-    near = search_by_meaning(
+    searched = search_by_meaning(
         str(call.arguments.get(DESCRIPTION_ARGUMENT, "")),
         read_at,
         service=service
     )
 
     # Answered in words for the reason the substring channel is, and with
-    # more at stake: an empty answer here is ambiguous between an index
-    # that holds nothing like this and an index that holds nothing at all,
-    # and a model left to guess picks the reading that ends the work.
-    return fenced("\n\n".join(near)) if near else (
+    # more at stake: an index that holds nothing like this and one that was
+    # never built are not the same answer, and a model left to guess picks
+    # the reading that ends the work.
+    return _what_was_searched(searched, between="\n\n", where_nothing_is=(
         "no passage in the repository reads like that - try describing the "
         "behaviour differently, or search for an exact string instead"
-    )
+    ))
 
 
 def _searched(call: ToolCall,
@@ -186,7 +187,7 @@ def _searched(call: ToolCall,
               search: SourceSearcher,
               *,
               service: str) -> str:
-    found = search(
+    searched = search(
         str(call.arguments.get(QUERY_ARGUMENT, "")), read_at, service=service
     )
 
@@ -194,4 +195,25 @@ def _searched(call: ToolCall,
     # reads it as a tool that failed and tries again with the same query;
     # told the repository does not contain the string, it searches for
     # something else, which is the move that finds the file.
-    return fenced("\n".join(found)) if found else "no line in the repository matches that"
+    return _what_was_searched(searched, between="\n",
+                              where_nothing_is="no line in the repository matches that")
+
+
+def _what_was_searched(searched: SourceSearched, *, between: str, where_nothing_is: str) -> str:
+    """A search's answer as the model reads it: what the read tier says of it first and
+    plain, and what it found fenced, as the repository's own words are - or, where it
+    found nothing, `where_nothing_is`.
+
+    What is said is never fenced with what was found: inside the fence it is one more
+    line of retrieved text, which the model is told to take no instruction from. Where
+    there was nothing to search it stands alone, since nothing was looked for in the
+    repository and nothing can be said of what it holds.
+    """
+    said = [searched.said] if searched.said is not None else []
+
+    if searched.found is None:
+        return "\n\n".join(said)
+
+    answer = fenced(between.join(searched.found)) if searched.found else where_nothing_is
+
+    return "\n\n".join([*said, answer])
