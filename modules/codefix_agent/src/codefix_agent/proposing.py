@@ -517,7 +517,7 @@ class CodeFix:
         # The one commit every read is made at, and the fix is cut from.
         read_at = branch_head(repository.deployed_branch, service=service)
         holds_what_ran = whether_it_holds_what_ran(read_at, deployed, contains, service=service)
-        submitted, uses_outside, unread = _what_the_model_submitted(
+        submitted, read_outside, unread = _what_the_model_submitted(
             hypothesis,
             service=service,
             settings=self.settings,
@@ -554,7 +554,7 @@ class CodeFix:
                                           service=service,
                                           list_files=readers.list_files,
                                           read_file=readers.read_file)
-        uses_outside = the_uses_as_they_ran(uses_outside,
+        uses_outside = the_uses_as_they_ran(read_outside or [],
                                             read_at=read_at,
                                             deployed=deployed,
                                             service=service,
@@ -600,7 +600,9 @@ class CodeFix:
                 base_branch=repository.deployed_branch,
                 base_commit=read_at,
                 title=submitted.summary or f"fix for incident {incident_id}",
-                body=_the_case_for(submitted, hypothesis, incident_id, uses_outside, unread),
+                body=_the_case_for(submitted, hypothesis, incident_id,
+                                   uses_outside if read_outside is not None else None,
+                                   unread),
                 brings_a_test=brings_a_test(submitted.files, repository.suite_naming),
                 reading=reading
             ))
@@ -763,12 +765,13 @@ class _Unread(StrEnum):
 
 class _Ending(NamedTuple):
     """What the conversation came to: the fix, or the answer that holds it
-    back; how the code outside the patch uses what it changes; and why its judge
-    read no explanation of it - `None` where it read one, where there were no
-    words to read, and where nothing was submitted."""
+    back; how the code outside the patch uses what it changes, `None` where that
+    could not be read; and why its judge read no explanation of it - `None` where
+    it read one, where there were no words to read, and where nothing was
+    submitted."""
 
     submitted: SubmittedFix | AnswerToTheQuestion
-    outside: list[CodeUse]
+    outside: list[CodeUse] | None
     unread: _Unread | None = None
 
 
@@ -780,12 +783,12 @@ class _StillWriting:
 @dataclass(frozen=True)
 class _Asked:
     """A submission the question is open about, how the code outside its
-    patch uses what it changes, and why the judge read no explanation of it,
-    where it read none. A second submission replaces it, and is asked about in
-    turn."""
+    patch uses what it changes, `None` where that could not be read, and why the
+    judge read no explanation of it, where it read none. A second submission
+    replaces it, and is asked about in turn."""
 
     fix: SubmittedFix
-    outside: list[CodeUse]
+    outside: list[CodeUse] | None
     unread: _Unread | None
 
 
@@ -1025,7 +1028,7 @@ class _Writing:
         # Asked about rather than returned. A second submission replaces the
         # first, and is asked about in turn.
         self._phase = _Asked(submitted,
-                             outside.read.uses if outside is not None else [],
+                             outside.read.uses if outside is not None else None,
                              self._why_unread(submitted))
 
         if self._given_a_call_past_the_bounds():
@@ -1421,8 +1424,8 @@ def _the_code_outside(submitted: SubmittedFix,
     not say.
 
     Checked rather than blocked on: a source that could not be fetched is no
-    reason to hold back a fix, and the warning is the one place a skipped check
-    is said to have been skipped."""
+    reason to hold back a fix. The warning says that the check was skipped, and
+    the pull request says it to whoever approves the fix."""
     try:
         return _OutsideRead(
             read=readers.code_outside(submitted.patch(), read_at, service=service),
@@ -1581,7 +1584,7 @@ def _a_branch_for(incident_id: str) -> str:
 def _the_case_for(submitted: SubmittedFix,
                   hypothesis: Hypothesis | None,
                   incident_id: str,
-                  uses_outside: list[CodeUse],
+                  uses_outside: list[CodeUse] | None,
                   unread: _Unread | None) -> str:
     """What a person reads before deciding whether to merge.
 
@@ -1596,13 +1599,19 @@ def _the_case_for(submitted: SubmittedFix,
 
     Beside the explanation, how the code the patch does not touch uses what it
     changes, said by the code itself - what a model got wrong when it said it,
-    and what Code-Fix is told is published here.
+    and what Code-Fix is told is published here. Where that code could not be
+    read (`None`), that is said in its place: unsaid, a reader takes it for code
+    nothing else uses, and for a patch that was held to the files it replaces.
     """
     unchecked = [
         "",
         f"This explanation was not checked against what Code-Fix read: {unread}."
     ] if unread is not None else []
     outside = [
+        "",
+        "How the code outside this patch uses what it changes could not be read, and "
+        "the patch was not compared with the files it replaces."
+    ] if uses_outside is None else [
         "",
         "How the code outside this patch uses what it changes, read by Argus off "
         "the code itself:",

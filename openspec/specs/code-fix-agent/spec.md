@@ -72,7 +72,8 @@ submission missing nothing else SHALL go on. A test file SHALL be held to the
 number of its tests instead of their names, since a renamed test is not a lost
 one, but a test whose body is gone SHALL be told whatever the number. A replaced
 file SHALL be compared wherever it is in the repository. Where the source being
-replaced cannot be read, nothing SHALL be compared.
+replaced cannot be read, nothing SHALL be compared, and the pull request SHALL
+say so.
 
 #### Scenario: A file with no readable content is dropped
 - **GIVEN** a submission naming a path whose content is not text
