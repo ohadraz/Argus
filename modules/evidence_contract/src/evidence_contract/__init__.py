@@ -59,6 +59,7 @@ from evidence_contract.placement import (
 from evidence_contract.rollout import (
     RolloutAccount,
     RolloutProgress,
+    RolloutStanding,
 )
 from evidence_contract.service_dependency import (
     Ownership,
@@ -97,6 +98,7 @@ __all__ = [
     "RevisionSource",
     "RolloutAccount",
     "RolloutProgress",
+    "RolloutStanding",
     "RuleLine",
     "RuleReading",
     "RuleSeries",

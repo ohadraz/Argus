@@ -1,9 +1,33 @@
 """How far a deployment's rollout has got (spec §16)."""
 from __future__ import annotations
 
+from enum import StrEnum
+
 from pydantic import BaseModel, Field
 
 from evidence_contract.change_event import ChangeEvent
+
+
+class RolloutStanding(StrEnum):
+    """How far a rollout has got, as the one answer its readers say in words of
+    their own.
+
+    `NOT_LOOKED_AT` is a change the platform has yet to look at, so that every
+    count is of the deployment before it. `NOTHING_RUNNING` is no replica at all,
+    whether the deployment was asked to run none or has yet to start any. The
+    other three have replicas: every one on the revision being rolled out and
+    available (`CONVERGED`), every one on it and some not available
+    (`NOT_ALL_AVAILABLE`), or some still on the revision before it (`CONVERGING`).
+
+    Whether the platform has stopped is not among them: a rollout can be paused
+    at any of the five.
+    """
+
+    NOT_LOOKED_AT = "not-looked-at"
+    NOTHING_RUNNING = "nothing-running"
+    CONVERGED = "converged"
+    NOT_ALL_AVAILABLE = "not-all-available"
+    CONVERGING = "converging"
 
 
 class RolloutProgress(BaseModel):
@@ -103,6 +127,31 @@ class RolloutProgress(BaseModel):
     # while it is false, so that an answer or a row kept before this field and one
     # kept since are the same.
     is_awaiting_the_platform: bool = Field(default=False, exclude_if=lambda awaiting: not awaiting)
+
+    @property
+    def standing(self) -> RolloutStanding:
+        """How far the rollout has got, for a reader to say.
+
+        In this order because two can hold at once: before the platform has looked
+        at a change every count is of something else, and a deployment asked to run
+        nothing has both converged and nothing running.
+
+        A property and not a field, so that a rollout is written as its counts
+        alone, and a row kept before this was asked answers it too.
+        """
+        if self.is_awaiting_the_platform:
+            return RolloutStanding.NOT_LOOKED_AT
+
+        if self.replicas_serving == 0:
+            return RolloutStanding.NOTHING_RUNNING
+
+        if self.has_converged:
+            return RolloutStanding.CONVERGED
+
+        if self.has_every_replica_updated:
+            return RolloutStanding.NOT_ALL_AVAILABLE
+
+        return RolloutStanding.CONVERGING
 
     @property
     def has_every_replica_updated(self) -> bool:

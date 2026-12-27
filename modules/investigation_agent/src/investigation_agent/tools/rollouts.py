@@ -24,10 +24,10 @@ could not draw.
 
 from __future__ import annotations
 
-from typing import Final
+from typing import Final, assert_never
 
 from agent_runtime import ToolCall
-from evidence_contract import ChangeEvent, RolloutAccount
+from evidence_contract import ChangeEvent, RolloutAccount, RolloutStanding
 from incident_events import Narrator, RolloutRead
 
 from investigation_agent.retrieval import RolloutFetcher
@@ -79,19 +79,19 @@ def _as_the_model_reads_it(service: str, account: RolloutAccount) -> list[str]:
     """The rollout said for a model, a line to each fact."""
     progress = account.progress
 
-    if progress.is_awaiting_the_platform:
-        return _not_looked_at_yet(service, account)
-
-    if progress.replicas_serving == 0:
-        return _nothing_running(service, account)
-
-    if progress.has_converged:
-        return _converged(service, progress.replicas_serving, account.going_out)
-
-    if progress.has_every_replica_updated:
-        return _not_all_available(service, progress.replicas_unavailable, account.going_out)
-
-    return _still_converging(service, account)
+    match progress.standing:
+        case RolloutStanding.NOT_LOOKED_AT:
+            return _not_looked_at_yet(service, account)
+        case RolloutStanding.NOTHING_RUNNING:
+            return _nothing_running(service, account)
+        case RolloutStanding.CONVERGED:
+            return _converged(service, progress.replicas_serving, account.going_out)
+        case RolloutStanding.NOT_ALL_AVAILABLE:
+            return _not_all_available(service, progress.replicas_unavailable, account.going_out)
+        case RolloutStanding.CONVERGING:
+            return _still_converging(service, account)
+        case _:
+            assert_never(progress.standing)
 
 
 def _not_looked_at_yet(service: str, account: RolloutAccount) -> list[str]:

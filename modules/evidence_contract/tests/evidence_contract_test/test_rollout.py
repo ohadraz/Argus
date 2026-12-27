@@ -27,7 +27,7 @@ from argus_testkit import (
     attempting,
     the_answer_was,
 )
-from evidence_contract import RolloutProgress
+from evidence_contract import RolloutProgress, RolloutStanding
 from pydantic import ValidationError
 
 SOME_FLEET_SIZE = 6
@@ -188,6 +188,42 @@ def test_a_fleet_not_all_on_the_new_revision_does_not_have_every_replica_updated
             )
         ) \
         .then(_it_has_every_replica_updated(expected=False))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("progress", "standing"), [
+    pytest.param(RolloutProgress(replicas_wanted=SOME_FLEET_SIZE, replicas_serving=SOME_FLEET_SIZE,
+                                 replicas_updated=SOME_FLEET_SIZE, is_awaiting_the_platform=True),
+                 RolloutStanding.NOT_LOOKED_AT, id="not-looked-at"),
+    pytest.param(RolloutProgress(replicas_wanted=SOME_FLEET_SIZE, replicas_serving=0,
+                                 replicas_updated=0),
+                 RolloutStanding.NOTHING_RUNNING, id="nothing-running"),
+    pytest.param(RolloutProgress(replicas_wanted=0, replicas_serving=0, replicas_updated=0),
+                 RolloutStanding.NOTHING_RUNNING, id="asked-to-run-nothing"),
+    pytest.param(RolloutProgress(replicas_wanted=SOME_FLEET_SIZE, replicas_serving=SOME_FLEET_SIZE,
+                                 replicas_updated=SOME_FLEET_SIZE),
+                 RolloutStanding.CONVERGED, id="converged"),
+    pytest.param(RolloutProgress(replicas_wanted=SOME_FLEET_SIZE, replicas_serving=SOME_FLEET_SIZE,
+                                 replicas_updated=SOME_FLEET_SIZE, replicas_unavailable=1),
+                 RolloutStanding.NOT_ALL_AVAILABLE, id="not-all-available"),
+    pytest.param(RolloutProgress(replicas_wanted=SOME_FLEET_SIZE, replicas_serving=SOME_FLEET_SIZE,
+                                 replicas_updated=HALF_OF_IT),
+                 RolloutStanding.CONVERGING, id="converging"),
+    pytest.param(RolloutProgress(replicas_wanted=SOME_FLEET_SIZE, replicas_serving=SOME_FLEET_SIZE,
+                                 replicas_updated=HALF_OF_IT, replicas_unavailable=1),
+                 RolloutStanding.CONVERGING, id="converging-with-one-unavailable")
+])
+def test_how_far_a_rollout_has_got_is_one_of_five_answers(progress: RolloutProgress,
+                                                          standing: RolloutStanding) -> None:
+    # The model that weighs a rollout and the people who read of it are told in
+    # different words, and have to be told the same thing. A change the platform
+    # has yet to look at comes before every count, since each count is of before
+    # it; and nothing running comes before converged, since a deployment asked to
+    # run nothing is both.
+    Scenario() \
+        .given(progress) \
+        .when(lambda: progress.standing) \
+        .then(the_answer_was(standing))
 
 
 @pytest.mark.unit

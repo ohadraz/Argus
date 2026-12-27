@@ -8,7 +8,12 @@ from collections.abc import Sequence
 from typing import Final, assert_never
 
 from core import to_iso
-from evidence_contract import RULE_READING_FIELD, DeploymentComparison, RolloutAccount
+from evidence_contract import (
+    RULE_READING_FIELD,
+    DeploymentComparison,
+    RolloutAccount,
+    RolloutStanding,
+)
 from incident_events import (
     AlarmDisproven,
     AnchoredOnTheAlarm,
@@ -360,54 +365,60 @@ def _how_far_it_rolled_out(account: RolloutAccount, beside: str) -> str:
     Replicas that are not available are said by how many, and never beside "all"."""
     progress = account.progress
     serving = progress.replicas_serving
-    paused = "; its rolling update is paused" if progress.is_paused else ""
-
-    if progress.is_awaiting_the_platform:
-        return (f"the platform had not looked at the latest change to it, so how far that "
-                f"change has got is not known yet{paused}")
-
     unavailable = progress.replicas_unavailable
+    paused = "; its rolling update is paused" if progress.is_paused else ""
     not_available = (f"{unavailable} replica{' is' if unavailable == 1 else 's are'} "
                      f"not available" if unavailable else "")
 
-    if serving == 0:
-        return (f"no replica is running, of a deployment sized for {progress.replicas_wanted}"
-                f"{f'; {not_available}' if not_available else ''}{paused}")
+    match progress.standing:
+        case RolloutStanding.NOT_LOOKED_AT:
+            return (f"the platform had not looked at the latest change to it, so how far that "
+                    f"change has got is not known yet{paused}")
+        case RolloutStanding.NOTHING_RUNNING:
+            return (f"no replica is running, of a deployment sized for {progress.replicas_wanted}"
+                    f"{f'; {not_available}' if not_available else ''}{paused}")
+        case RolloutStanding.CONVERGED:
+            every = "its 1 replica runs" if serving == 1 else f"all {serving} replicas run"
+            if account.going_out is None:
+                return f"{every} one revision, which the history does not name"
 
-    if progress.has_converged:
-        every = "its 1 replica runs" if serving == 1 else f"all {serving} replicas run"
-        if account.going_out is None:
-            return f"{every} one revision, which the history does not name"
+            return (f"{every} revision {account.going_out.reference}, "
+                    f"deployed at {a_moment(account.going_out.occurred_at, beside=beside)}")
+        case RolloutStanding.NOT_ALL_AVAILABLE:
+            if account.going_out is None:
+                return (f"no replica runs an earlier revision, the history does not name the one "
+                        f"they run, and {not_available}")
 
-        return (f"{every} revision {account.going_out.reference}, "
-                f"deployed at {a_moment(account.going_out.occurred_at, beside=beside)}")
+            return (f"no replica runs a revision before {account.going_out.reference}, deployed "
+                    f"at {a_moment(account.going_out.occurred_at, beside=beside)}, and "
+                    f"{not_available}")
+        case RolloutStanding.CONVERGING:
+            return (f"{_the_split(account, beside)}"
+                    f"{f'; {not_available}' if not_available else ''}{paused}")
+        case _:
+            assert_never(progress.standing)
 
-    if progress.has_every_replica_updated:
-        if account.going_out is None:
-            return (f"no replica runs an earlier revision, the history does not name the one "
-                    f"they run, and {not_available}")
 
-        return (f"no replica runs a revision before {account.going_out.reference}, deployed at "
-                f"{a_moment(account.going_out.occurred_at, beside=beside)}, and {not_available}")
-
+def _the_split(account: RolloutAccount, beside: str) -> str:
+    """How many replicas run the revision going out and how many the one before
+    it, both named, with the size where the update runs more or fewer than it:
+    the count serving alone reads as the fleet the rollout finishes with."""
+    progress = account.progress
+    serving = progress.replicas_serving
     updated = progress.replicas_updated
+    behind = serving - updated
     going_out = (f"revision {account.going_out.reference}, deployed at "
                  f"{a_moment(account.going_out.occurred_at, beside=beside)},"
                  if account.going_out is not None
                  else "a revision the history does not name")
     before_it = (f"revision {account.before_it.reference}" if account.before_it is not None
                  else "an earlier revision the history does not name")
-    # The size where the update runs more or fewer than it: the count serving
-    # alone reads as the fleet the rollout finishes with.
     sized = (f", of a deployment sized for {progress.replicas_wanted}"
              if serving != progress.replicas_wanted else "")
 
-    behind = serving - updated
-
     return (f"{updated} of {serving} replica{'' if serving == 1 else 's'} "
             f"run{'s' if updated == 1 else ''} {going_out} and {behind} "
-            f"still run{'s' if behind == 1 else ''} {before_it}{sized}"
-            f"{f'; {not_available}' if not_available else ''}{paused}")
+            f"still run{'s' if behind == 1 else ''} {before_it}{sized}")
 
 
 def _any_of(signals: Sequence[str]) -> str:
