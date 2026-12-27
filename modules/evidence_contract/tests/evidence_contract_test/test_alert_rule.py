@@ -10,6 +10,10 @@ and a negative one would make a late alert read as an early one.
 And what unit the rule's series is in, which is what lets a level be said as a
 level rather than as a bare number - and which is unknown unless something says
 it, rather than guessed.
+
+And that a service nothing was measured of is said with why, and one that was
+measured without: the reason is what a person is told, and beside a measurement
+it would say nobody took it.
 """
 from __future__ import annotations
 
@@ -18,7 +22,7 @@ from typing import Any
 
 import pytest
 from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting
-from evidence_contract import AlertRuleStanding, Unit
+from evidence_contract import AlertRuleStanding, ServiceUnderRule, Unit
 from pydantic import ValidationError
 
 DURATIONS = ["range_seconds", "interval_seconds", "keep_firing_for_seconds", "pending_seconds"]
@@ -79,10 +83,38 @@ def test_a_unit_argus_does_not_name_is_refused() -> None:
         .then(an_error_was_raised(ValidationError))
 
 
+@pytest.mark.unit
+def test_a_service_nothing_was_measured_of_is_said_with_why() -> None:
+    some_reason = "the rule has no instance for it"
+
+    Scenario() \
+        .given(unmeasured := {"service_is": ServiceUnderRule.NOT_MEASURED.value,
+                              "unmeasured_because": some_reason}) \
+        .when(lambda: AlertRuleStanding.model_validate(a_standing(**unmeasured))) \
+        .then(_nothing_was_measured_because(some_reason))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("service_is", "because"), [
+    pytest.param(ServiceUnderRule.NOT_MEASURED, "", id="not measured and no reason"),
+    pytest.param(ServiceUnderRule.NORMAL, "some reason", id="normal and a reason"),
+    pytest.param(ServiceUnderRule.NORMAL_FOR_WANT_OF_DATA, "some reason",
+                 id="normal for want of data and a reason"),
+    pytest.param(ServiceUnderRule.NOT_NORMAL, "some reason", id="not normal and a reason")
+])
+def test_a_reason_goes_with_a_service_nothing_was_measured_of_and_with_no_other(
+    service_is: ServiceUnderRule, because: str
+) -> None:
+    Scenario() \
+        .given(said := {"service_is": service_is.value, "unmeasured_because": because}) \
+        .when(attempting(lambda: AlertRuleStanding.model_validate(a_standing(**said)))) \
+        .then(an_error_was_raised(ValidationError))
+
+
 def a_standing(**overrides: Any) -> dict[str, Any]:
     return {
         "rule": "some-rule",
-        "is_normal": True,
+        "service_is": ServiceUnderRule.NORMAL.value,
         "evaluated_at": datetime(2026, 10, 6, 10, 20, tzinfo=UTC),
         "range_seconds": 300,
         "interval_seconds": 60,
@@ -90,6 +122,21 @@ def a_standing(**overrides: Any) -> dict[str, Any]:
         "pending_seconds": 300,
         **overrides
     }
+
+
+def _nothing_was_measured_because(expected: str) -> Assertion[AlertRuleStanding]:
+    def assertion(standing: AlertRuleStanding) -> bool:
+        said = (standing.service_is, standing.unmeasured_because)
+
+        if said != (ServiceUnderRule.NOT_MEASURED, expected):
+            raise AssertionError(
+                f"Expected nothing to have been measured of the service because "
+                f"[{expected}], got [{said[0]}] because [{said[1]}]."
+            )
+
+        return True
+
+    return assertion
 
 
 def _its_unit_is(expected: Unit | None) -> Assertion[AlertRuleStanding]:

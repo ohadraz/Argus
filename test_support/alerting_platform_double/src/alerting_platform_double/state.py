@@ -11,12 +11,27 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from alerting_platform import RuleEvaluation
+from evidence_contract import ServiceUnderRule
+
+
+@dataclass(frozen=True)
+class HeldService:
+    """What a rule's last evaluation found of one of the services it watches."""
+
+    service: str
+    service_is: ServiceUnderRule
 
 
 @dataclass(frozen=True)
 class HeldRule:
     """One rule the platform evaluates: its last evaluation as the platform
-    keeps it, and whether that evaluation measured anything.
+    keeps it, whether that evaluation measured anything, and what it found of
+    each service.
+
+    `services` is every service the evaluation found something of. A rule that
+    holds none does not tell its services apart, and says `evaluation.service_is`
+    of whichever is asked about. One that found any normal for want of data calls no
+    data normal, and says that of a service it found nothing of.
 
     `measured` is False for an evaluation whose query failed or found no data -
     one the platform still reports a state for, and which says nothing about
@@ -31,6 +46,7 @@ class HeldRule:
 
     evaluation: RuleEvaluation
     measured: bool = True
+    services: tuple[HeldService, ...] = ()
 
 
 @dataclass(frozen=True)

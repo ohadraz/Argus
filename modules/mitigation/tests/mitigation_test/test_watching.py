@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import NamedTuple, Protocol, TypedDict, Unpack, cast
 from unittest.mock import MagicMock, create_autospec
 
@@ -21,7 +21,7 @@ from argus_testkit import (
 )
 from core import new_id, to_iso_minute
 from core.still_wanted import StillWanted
-from evidence_contract import AlertRuleStanding, MetricBucket
+from evidence_contract import AlertRuleStanding, MetricBucket, ServiceUnderRule
 from incident_events import (
     AwaitingRecovery,
     IncidentEvent,
@@ -141,8 +141,12 @@ _THE_RULES_DEADLINE_IN_SECONDS = (_THE_EVALUATION_AFTER_THAT - ACTION_TIME).tota
 # The rule that paged, for an alert about a series. What an action on one is
 # judged by: the rule defines what "acceptable" is for the service, as it would
 # for a responder - so whether the rule stopped firing is the verdict, and the
-# metrics are read only to date the recovery.
+# metrics are read only to date the recovery and, where the rule stopped for want of
+# data, to see that the service still reports.
 SOME_RULE = "some-rule"
+
+# Why a rule that was read measured nothing of the service, in the platform's words.
+SOME_REASON_NOTHING_WAS_MEASURED = "the rule has no instance for the service"
 
 
 class _AReadThatFailed(Exception):
@@ -361,7 +365,8 @@ def test_a_wait_withdrawn_while_the_rule_is_being_read_says_nothing_about_the_wa
                 **_watched_with(still_wanted=the_stop.still_wanted,
                                 narrator=Narrator(_SOME_INCIDENT_ID, published.append),
                                 read_the_rule=the_stop.while_reading_the_rule(_a_rule_standing(
-                                    is_normal=False, evaluated_at=ACTION_TIME + _A_MINUTE
+                                    service_is=ServiceUnderRule.NOT_NORMAL,
+                                    evaluated_at=ACTION_TIME + _A_MINUTE
                                 ))),
                 now=a_clock_frozen_at(ACTION_TIME)
             )
@@ -577,7 +582,7 @@ def _refuted_for_never_departing(publish: _Publish) -> Settled:
 
 
 def _the_rule_stopped_firing() -> _ReadTheRule:
-    return _a_rule_reading(_a_rule_standing(is_normal=True,
+    return _a_rule_reading(_a_rule_standing(service_is=ServiceUnderRule.NORMAL,
                                             evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE))
 
 
@@ -594,7 +599,8 @@ def _read_again_after_its_metrics_went_unanswered(publish: _Publish) -> Settled:
 
 def _judged_by_the_rule_after_it_went_unanswered(publish: _Publish) -> Settled:
     """The rule's read failing once, and answering stopped on the next."""
-    stopped = _a_rule_standing(is_normal=True, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE)
+    stopped = _a_rule_standing(service_is=ServiceUnderRule.NORMAL,
+                               evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE)
 
     return _a_flag_reverted(publish, _metrics_reading(a_recovered_window()),
                             read_the_rule=_a_rule_reading_in_turn(
@@ -1107,7 +1113,8 @@ def test_a_recovery_the_rule_confirmed_is_recorded_after_the_minute_the_incident
                 **_watched_with(
                     narrator=Narrator(_SOME_INCIDENT_ID, published.append),
                     read_the_rule=_a_rule_reading(
-                        _a_rule_standing(is_normal=True, evaluated_at=the_rule_was_normal_at)
+                        _a_rule_standing(service_is=ServiceUnderRule.NORMAL,
+                                         evaluated_at=the_rule_was_normal_at)
                     ),
                     incident_began=the_incident_began
                 ),
@@ -2434,9 +2441,11 @@ class _AServiceAsItRuns:
         evaluated_at = self._now.replace(second=0)
         over = (evaluated_at - self.first_whole_minute) // _A_MINUTE
 
+        resolved = all(minute >= 0 and self._reads_in(minute).p95_ms == CALM_P95_MS
+                       for minute in range(over - range_minutes, over))
+
         return _a_rule_standing(
-            is_normal=all(minute >= 0 and self._reads_in(minute).p95_ms == CALM_P95_MS
-                          for minute in range(over - range_minutes, over)),
+            service_is=ServiceUnderRule.NORMAL if resolved else ServiceUnderRule.NOT_NORMAL,
             evaluated_at=evaluated_at,
             range_seconds=range_minutes * _A_MINUTE_IN_SECONDS
         )
@@ -3459,6 +3468,33 @@ def _the_verdict_is_not(forbidden: Verdict) -> Assertion[Settled]:
     return assertion
 
 
+def _a_rule_that_measured_nothing(
+    evaluated_at: datetime = _AN_EVALUATION_SINCE_THE_CHANGE
+) -> AlertRuleStanding:
+    """The rule read, over minutes since the change, with nothing of the service in
+    it - here rather than among the builders below, since the cases' parameters are
+    built from it."""
+    return AlertRuleStanding(
+        rule=SOME_RULE,
+        service_is=ServiceUnderRule.NOT_MEASURED,
+        unmeasured_because=SOME_REASON_NOTHING_WAS_MEASURED,
+        evaluated_at=evaluated_at,
+        range_seconds=_A_MINUTE_IN_SECONDS,
+        interval_seconds=_A_MINUTE_IN_SECONDS,
+        keep_firing_for_seconds=0,
+        pending_seconds=0
+    )
+
+
+# The two ways the rule can say nothing of the service: its read fails, or it was
+# read and measured nothing of it. A wait can tell a person which, and judges both
+# alike.
+_THE_RULE_SAYS_NOTHING = pytest.mark.parametrize("nothing", [
+    pytest.param(_AReadThatFailed(DONT_CARE_RULE_FAILURE), id="unreadable"),
+    pytest.param(_a_rule_that_measured_nothing(), id="not-measured")
+])
+
+
 @pytest.mark.unit
 def test_a_rule_that_stopped_firing_after_the_action_confirms_it() -> None:
     # Confirmed on the rule even where the metrics window still reads the
@@ -3466,7 +3502,7 @@ def test_a_rule_that_stopped_firing_after_the_action_confirms_it() -> None:
     Scenario() \
         .given(
             the_rule_resolved := _a_rule_reading(_a_rule_standing(
-                is_normal=True, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE
+                service_is=ServiceUnderRule.NORMAL, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE
             ))
         ) \
         .when(
@@ -3494,7 +3530,7 @@ def test_a_rule_still_firing_when_the_time_runs_out_refutes_the_action() -> None
     Scenario() \
         .given(
             the_rule_still_fires := _a_rule_reading(_a_rule_standing(
-                is_normal=False, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE
+                service_is=ServiceUnderRule.NOT_NORMAL, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE
             ))
         ) \
         .when(
@@ -3514,9 +3550,10 @@ def test_a_rule_still_firing_when_the_time_runs_out_refutes_the_action() -> None
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("is_normal", [False, True], ids=["firing", "quiet"])
+@pytest.mark.parametrize("service_is", [ServiceUnderRule.NOT_NORMAL, ServiceUnderRule.NORMAL],
+                         ids=["firing", "quiet"])
 def test_a_rule_evaluated_only_over_minutes_before_the_action_reaches_no_verdict(
-        *, is_normal: bool) -> None:
+        service_is: ServiceUnderRule) -> None:
     # An evaluation whose range began before the action says nothing about the
     # action. A quiet one may have gone quiet in a lull the action had no part
     # in, and a firing one may be firing on minutes the action never touched. A
@@ -3525,7 +3562,7 @@ def test_a_rule_evaluated_only_over_minutes_before_the_action_reaches_no_verdict
     Scenario() \
         .given(
             the_rule_judged_nothing_since := _a_rule_reading(_a_rule_standing(
-                is_normal=is_normal, evaluated_at=_AN_EVALUATION_OVER_THE_ACTIONS_MINUTE
+                service_is=service_is, evaluated_at=_AN_EVALUATION_OVER_THE_ACTIONS_MINUTE
             ))
         ) \
         .when(
@@ -3565,7 +3602,7 @@ def test_the_wait_is_read_off_the_rule() -> None:
         .given(
             published := _a_page_listening(),
             the_rule_still_fires := _a_rule_reading(_a_rule_standing(
-                is_normal=False,
+                service_is=ServiceUnderRule.NOT_NORMAL,
                 evaluated_at=_THE_EVALUATION_AFTER_THAT,
                 range_seconds=some_range_seconds,
                 interval_seconds=_A_MINUTE_IN_SECONDS,
@@ -3606,7 +3643,7 @@ def test_the_wait_ends_at_the_rules_next_evaluation_after_it() -> None:
         .given(
             published := _a_page_listening(),
             the_rule_still_fires := _a_rule_reading(_a_rule_standing(
-                is_normal=False,
+                service_is=ServiceUnderRule.NOT_NORMAL,
                 evaluated_at=_THE_EVALUATION_AFTER_THAT,
                 range_seconds=some_range_seconds
             ))
@@ -3637,7 +3674,7 @@ def test_a_rule_with_no_interval_is_waited_on_without_being_carried_to_an_evalua
         .given(
             published := _a_page_listening(),
             the_rule_still_fires := _a_rule_reading(_a_rule_standing(
-                is_normal=False,
+                service_is=ServiceUnderRule.NOT_NORMAL,
                 evaluated_at=_THE_EVALUATION_AFTER_THAT,
                 range_seconds=some_range_seconds,
                 interval_seconds=no_interval
@@ -3671,7 +3708,7 @@ def test_a_rule_confirming_the_action_still_records_the_minute_the_metrics_date(
         .given(
             published := _a_page_listening(),
             the_rule_resolved := _a_rule_reading(_a_rule_standing(
-                is_normal=True, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE
+                service_is=ServiceUnderRule.NORMAL, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE
             ))
         ) \
         .when(
@@ -3721,7 +3758,7 @@ def test_a_window_that_never_departed_does_not_refute_an_action_the_rule_judges(
     Scenario() \
         .given(
             the_rule_resolved := _a_rule_reading(_a_rule_standing(
-                is_normal=True, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE
+                service_is=ServiceUnderRule.NORMAL, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE
             ))
         ) \
         .when(
@@ -3745,7 +3782,7 @@ def test_metrics_that_cannot_be_read_do_not_keep_the_rule_from_judging() -> None
     Scenario() \
         .given(
             the_rule_resolved := _a_rule_reading(_a_rule_standing(
-                is_normal=True, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE
+                service_is=ServiceUnderRule.NORMAL, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE
             ))
         ) \
         .when(
@@ -3762,6 +3799,187 @@ def test_metrics_that_cannot_be_read_do_not_keep_the_rule_from_judging() -> None
 
 
 @pytest.mark.unit
+def test_a_rule_that_measured_the_service_normal_confirms_with_no_minute_reported() -> None:
+    # The rule measured the service, which is all its minutes could have said.
+    Scenario() \
+        .given(
+            published := _a_page_listening(),
+            the_rule_resolved := _a_rule_reading(_a_rule_standing(
+                service_is=ServiceUnderRule.NORMAL, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE
+            ))
+        ) \
+        .when(
+            lambda: what_watching_the_service_settled(
+                _metrics_reading(_a_window_ending_before_the_change()),
+                an_action_in_force_at_once,
+                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append),
+                                read_the_rule=the_rule_resolved),
+                now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
+            )
+        ) \
+        .then(all_of(
+            _the_verdict_is(Verdict.CONFIRMED),
+            _the_looks_saw_no_minute(published, expected=(False,))
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("the_service_unread", [
+    pytest.param(lambda: _metrics_reading(_a_window_ending_before_the_change()),
+                 id="no-minute-since-the-change"),
+    pytest.param(lambda: _a_read_that_never_answers(), id="metrics-unreadable")
+])
+def test_a_rule_gone_quiet_over_a_service_that_reports_nothing_reaches_no_verdict(
+    the_service_unread: Callable[[], _ReadTheService]
+) -> None:
+    # A rule quiet for want of data is as quiet over a service that stopped
+    # reporting as over one that came back. Confirmed, the change that stopped it
+    # reporting would stand as what fixed it; refuted, one that worked is put back.
+    Scenario() \
+        .given(
+            published := _a_page_listening(),
+            the_rule_resolved := _a_rule_reading(_a_rule_standing(
+                service_is=ServiceUnderRule.NORMAL_FOR_WANT_OF_DATA,
+                evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE
+            ))
+        ) \
+        .when(
+            lambda: what_watching_the_service_settled(
+                the_service_unread(),
+                an_action_in_force_at_once,
+                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append),
+                                read_the_rule=the_rule_resolved),
+                now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
+            )
+        ) \
+        .then(all_of(
+            _the_verdict_is(Verdict.ESCALATED),
+            _the_reason_mentions("no minute of the service could be read since the change"),
+            _each_look_reported(published, recoveries=(False,)),
+            _the_looks_saw_no_minute(published, expected=(True,))
+        ))
+
+
+@pytest.mark.unit
+def test_a_rule_gone_quiet_confirms_at_the_look_that_finds_the_service_reporting() -> None:
+    # A rule with no data for the service says nothing of when the next minute of it
+    # is published, so a look with none is one more to wait for.
+    Scenario() \
+        .given(
+            published := _a_page_listening(),
+            its_minute_comes_late := _the_service_read_in_turn(
+                _a_window_ending_before_the_change(), a_recovered_window()
+            ),
+            the_rule_resolved := _a_rule_reading(_a_rule_standing(
+                service_is=ServiceUnderRule.NORMAL_FOR_WANT_OF_DATA,
+                evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE
+            ))
+        ) \
+        .when(
+            lambda: what_watching_the_service_settled(
+                its_minute_comes_late,
+                an_action_in_force_at_once,
+                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append),
+                                read_the_rule=the_rule_resolved),
+                now=a_clock_frozen_at(ACTION_TIME)
+            )
+        ) \
+        .then(all_of(
+            _the_verdict_is(Verdict.CONFIRMED),
+            _each_look_reported(published, recoveries=(False, True)),
+            _the_looks_saw_no_minute(published, expected=(True, False))
+        ))
+
+
+@pytest.mark.unit
+def test_a_service_first_seen_reporting_just_past_the_rules_deadline_still_confirms() -> None:
+    # The look owed at the deadline is owed until it lands, as a failed read's is.
+    some_seconds_in = 10
+    the_deadline = _THE_RULES_DEADLINE_IN_SECONDS
+
+    Scenario() \
+        .given(
+            its_minute_comes_late := _the_service_read_in_turn(
+                _a_window_ending_before_the_change(), _a_window_ending_before_the_change(),
+                a_recovered_window()
+            ),
+            the_rule_resolved := _a_rule_reading(_a_rule_standing(
+                service_is=ServiceUnderRule.NORMAL_FOR_WANT_OF_DATA,
+                evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE
+            ))
+        ) \
+        .when(
+            lambda: what_watching_the_service_settled(
+                its_minute_comes_late,
+                an_action_in_force_at_once,
+                **_watched_with(settings=_some_mitigation_settings(),
+                                read_the_rule=the_rule_resolved),
+                now=a_clock_reading_at(ACTION_TIME, some_seconds_in, the_deadline,
+                                       the_deadline + some_seconds_in)
+            )
+        ) \
+        .then(
+            _the_verdict_is(Verdict.CONFIRMED)
+        )
+
+
+@pytest.mark.unit
+def test_a_minute_read_at_an_earlier_look_is_the_service_reporting_all_the_same() -> None:
+    # It was reported since the change, whichever look read it - so metrics that
+    # cannot be read once the rule stops cost the recovery its date and no more.
+    some_seconds_between_looks = 10
+
+    Scenario() \
+        .given(
+            its_metrics_go_quiet := _the_service_read_in_turn(
+                a_still_failing_window(), _AReadThatFailed(DONT_CARE_READ_FAILURE)
+            ),
+            the_rule_stops_firing := _a_rule_reading_in_turn(
+                _a_rule_standing(
+                    service_is=ServiceUnderRule.NOT_NORMAL,
+                    evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE
+                ),
+                _a_rule_standing(service_is=ServiceUnderRule.NORMAL_FOR_WANT_OF_DATA,
+                                 evaluated_at=_THE_EVALUATION_AFTER_THAT)
+            )
+        ) \
+        .when(
+            lambda: what_watching_the_service_settled(
+                its_metrics_go_quiet,
+                an_action_in_force_at_once,
+                **_watched_with(read_the_rule=the_rule_stops_firing),
+                now=a_clock_reading_at(ACTION_TIME, some_seconds_between_looks,
+                                       2 * some_seconds_between_looks, _AN_HOUR_IN_SECONDS)
+            )
+        ) \
+        .then(
+            _the_verdict_is(Verdict.CONFIRMED)
+        )
+
+
+@pytest.mark.unit
+def test_a_rule_still_firing_refutes_though_the_service_reported_no_minute() -> None:
+    # Firing is a measurement of the service whatever its metrics say.
+    Scenario() \
+        .given(
+            the_rule_still_fires := _a_rule_reading(_a_rule_standing(
+                service_is=ServiceUnderRule.NOT_NORMAL, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE
+            ))
+        ) \
+        .when(
+            lambda: what_watching_the_service_settled(
+                _metrics_reading(_a_window_ending_before_the_change()),
+                an_action_in_force_at_once,
+                **_watched_with(read_the_rule=the_rule_still_fires),
+                now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
+            )
+        ) \
+        .then(
+            _the_verdict_is(Verdict.REFUTED)
+        )
+
+
+@pytest.mark.unit
 def test_a_rule_still_firing_is_read_again_until_it_stops() -> None:
     # Polled, not read once: a rule firing inside its deadline is asked again,
     # and the evaluation that reads it normal confirms.
@@ -3770,9 +3988,11 @@ def test_a_rule_still_firing_is_read_again_until_it_stops() -> None:
             published := _a_page_listening(),
             the_rule_stops_firing := _a_rule_reading_in_turn(
                 _a_rule_standing(
-                    is_normal=False, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE
+                    service_is=ServiceUnderRule.NOT_NORMAL,
+                    evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE
                 ),
-                _a_rule_standing(is_normal=True, evaluated_at=_THE_EVALUATION_AFTER_THAT)
+                _a_rule_standing(service_is=ServiceUnderRule.NORMAL,
+                                 evaluated_at=_THE_EVALUATION_AFTER_THAT)
             )
         ) \
         .when(
@@ -3792,9 +4012,10 @@ def test_a_rule_still_firing_is_read_again_until_it_stops() -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("is_normal", [False, True], ids=["firing", "quiet"])
+@pytest.mark.parametrize("service_is", [ServiceUnderRule.NOT_NORMAL, ServiceUnderRule.NORMAL],
+                         ids=["firing", "quiet"])
 def test_a_rule_evaluated_over_minutes_before_the_change_is_said_to_have_read_none_since(
-        *, is_normal: bool) -> None:
+        service_is: ServiceUnderRule) -> None:
     # A look a second after a revert said the service was "still at the
     # incident's level", and write-ups read it as a verdict reached too soon.
     # The rule's evaluation still spanned minutes from before the change, so it
@@ -3804,10 +4025,10 @@ def test_a_rule_evaluated_over_minutes_before_the_change_is_said_to_have_read_no
             published := _a_page_listening(),
             the_rule_stops_firing := _a_rule_reading_in_turn(
                 _a_rule_standing(
-                    is_normal=is_normal, evaluated_at=_AN_EVALUATION_OVER_THE_ACTIONS_MINUTE
+                    service_is=service_is, evaluated_at=_AN_EVALUATION_OVER_THE_ACTIONS_MINUTE
                 ),
                 _a_rule_standing(
-                    is_normal=True, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE
+                    service_is=ServiceUnderRule.NORMAL, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE
                 )
             )
         ) \
@@ -3835,7 +4056,7 @@ def test_an_evaluation_whose_range_begins_as_the_change_arrived_confirms_it() ->
     Scenario() \
         .given(
             the_rule_resolved := _a_rule_reading(_a_rule_standing(
-                is_normal=True,
+                service_is=ServiceUnderRule.NORMAL,
                 evaluated_at=ACTION_TIME + timedelta(seconds=some_range_seconds),
                 range_seconds=some_range_seconds
             ))
@@ -3879,12 +4100,12 @@ def test_a_change_arriving_as_a_minute_turns_is_watched_past_the_first_evaluatio
         .given(
             the_rule_judges_it_late := _a_rule_reading_in_turn(
                 _a_rule_standing(
-                    is_normal=False,
+                    service_is=ServiceUnderRule.NOT_NORMAL,
                     evaluated_at=the_evaluation_that_just_misses_it,
                     range_seconds=some_range_seconds
                 ),
                 _a_rule_standing(
-                    is_normal=True,
+                    service_is=ServiceUnderRule.NORMAL,
                     evaluated_at=the_first_evaluation_of_it,
                     range_seconds=some_range_seconds
                 )
@@ -3906,15 +4127,19 @@ def test_a_change_arriving_as_a_minute_turns_is_watched_past_the_first_evaluatio
 
 
 @pytest.mark.unit
-def test_a_rule_unreadable_at_first_is_judged_once_it_can_be_read() -> None:
+@_THE_RULE_SAYS_NOTHING
+def test_a_rule_unreadable_at_first_is_judged_once_it_can_be_read(
+    nothing: AlertRuleStanding | Exception
+) -> None:
     # Two looks well inside the wait, the second reading the rule again.
     some_seconds_between_looks = 10
 
     Scenario() \
         .given(
             the_rule_answers_late := _a_rule_reading_in_turn(
-                _AReadThatFailed(DONT_CARE_RULE_FAILURE),
-                _a_rule_standing(is_normal=True, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE)
+                nothing,
+                _a_rule_standing(service_is=ServiceUnderRule.NORMAL,
+                                 evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE)
             )
         ) \
         .when(
@@ -3933,7 +4158,10 @@ def test_a_rule_unreadable_at_first_is_judged_once_it_can_be_read() -> None:
 
 
 @pytest.mark.unit
-def test_a_rule_read_firing_and_unreadable_at_its_deadline_is_read_again() -> None:
+@_THE_RULE_SAYS_NOTHING
+def test_a_rule_read_firing_and_unreadable_at_its_deadline_is_read_again(
+    nothing: AlertRuleStanding | Exception
+) -> None:
     # The levels' defect on the rule's path. The deadline is the evaluation from
     # which a rule still firing rules its stopping out, so an evaluation read
     # before it firing was too early to rule that out - and refuted on it, a
@@ -3944,9 +4172,11 @@ def test_a_rule_read_firing_and_unreadable_at_its_deadline_is_read_again() -> No
     Scenario() \
         .given(
             the_rule_stops_after_a_failed_read := _a_rule_reading_in_turn(
-                _a_rule_standing(is_normal=False, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE),
-                _AReadThatFailed(DONT_CARE_RULE_FAILURE),
-                _a_rule_standing(is_normal=True, evaluated_at=_THE_EVALUATION_AFTER_THAT)
+                _a_rule_standing(service_is=ServiceUnderRule.NOT_NORMAL,
+                                 evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE),
+                nothing,
+                _a_rule_standing(service_is=ServiceUnderRule.NORMAL,
+                                 evaluated_at=_THE_EVALUATION_AFTER_THAT)
             )
         ) \
         .when(
@@ -3976,7 +4206,8 @@ def test_a_rule_read_firing_and_unreadable_past_its_deadline_reaches_no_verdict(
     Scenario() \
         .given(
             the_rule_goes_quiet_firing := _a_rule_reading_in_turn(
-                _a_rule_standing(is_normal=False, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE),
+                _a_rule_standing(service_is=ServiceUnderRule.NOT_NORMAL,
+                                 evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE),
                 _AReadThatFailed(DONT_CARE_RULE_FAILURE)
             )
         ) \
@@ -4004,7 +4235,8 @@ def test_a_rule_unreadable_at_its_deadline_and_never_read_since_the_change_escal
         .given(
             the_rule_goes_quiet_unjudged := _a_rule_reading_in_turn(
                 _a_rule_standing(
-                    is_normal=False, evaluated_at=_AN_EVALUATION_OVER_THE_ACTIONS_MINUTE
+                    service_is=ServiceUnderRule.NOT_NORMAL,
+                    evaluated_at=_AN_EVALUATION_OVER_THE_ACTIONS_MINUTE
                 ),
                 _AReadThatFailed(DONT_CARE_RULE_FAILURE)
             )
@@ -4033,9 +4265,11 @@ def test_a_rule_read_answering_after_the_deadline_it_was_asked_before_is_read_ag
             the_reads := _ReadsThatTakeAnHour(ACTION_TIME),
             the_rule_answers_slowly := the_reads.reading_the_rule(
                 _a_rule_standing(
-                    is_normal=False, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE
+                    service_is=ServiceUnderRule.NOT_NORMAL,
+                    evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE
                 ),
-                _a_rule_standing(is_normal=True, evaluated_at=_THE_EVALUATION_AFTER_THAT)
+                _a_rule_standing(service_is=ServiceUnderRule.NORMAL,
+                                 evaluated_at=_THE_EVALUATION_AFTER_THAT)
             )
         ) \
         .when(
@@ -4058,7 +4292,8 @@ def test_a_rule_read_failing_after_the_deadline_it_was_asked_before_is_not_the_l
             the_reads := _ReadsThatTakeAnHour(ACTION_TIME),
             the_rule_fails_slowly := the_reads.reading_the_rule(
                 _AReadThatFailed(DONT_CARE_RULE_FAILURE),
-                _a_rule_standing(is_normal=True, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE)
+                _a_rule_standing(service_is=ServiceUnderRule.NORMAL,
+                                 evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE)
             )
         ) \
         .when(
@@ -4096,11 +4331,172 @@ def test_a_rule_that_cannot_be_read_is_said_to_have_gone_unanswered() -> None:
 
 
 @pytest.mark.unit
+def test_a_rule_that_measured_nothing_is_said_to_have_gone_unanswered_and_why() -> None:
+    # The reason is the platform's, and the half a person acts on: a rule whose
+    # query fails and one with nothing of the service are looked at in two places.
+    Scenario() \
+        .given(
+            published := _a_page_listening(),
+            the_rule_measured_nothing := _a_rule_reading(_a_rule_that_measured_nothing())
+        ) \
+        .when(
+            lambda: what_watching_the_service_settled(
+                _metrics_reading(a_recovered_window()),
+                an_action_in_force_at_once,
+                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append),
+                                read_the_rule=the_rule_measured_nothing),
+                now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
+            )
+        ) \
+        .then(all_of(
+            _the_rule_read_was_said_unanswered(
+                published, what_was_asked="what the alert rule that fired says of the service",
+                because=SOME_REASON_NOTHING_WAS_MEASURED
+            ),
+            _each_look_reported(published, recoveries=())
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("answers", [
+    pytest.param((_a_rule_that_measured_nothing(),), id="at-every-look"),
+    pytest.param((_a_rule_that_measured_nothing(), _AReadThatFailed(DONT_CARE_RULE_FAILURE)),
+                 id="and-could-not-be-read-again")
+])
+def test_a_rule_that_only_ever_measured_nothing_reaches_no_verdict_and_is_said_to_have(
+    answers: tuple[AlertRuleStanding | Exception, ...]
+) -> None:
+    # Not confirmed: that is not the rule having stopped. And not said to be unreadable:
+    # that and a rule with nothing of the service are looked at in two places.
+    some_seconds_in = 10
+
+    Scenario() \
+        .given(
+            the_rule_tells_nothing := _a_rule_reading_in_turn(*answers)
+        ) \
+        .when(
+            lambda: what_watching_the_service_settled(
+                _metrics_reading(a_recovered_window()),
+                an_action_in_force_at_once,
+                **_watched_with(read_the_rule=the_rule_tells_nothing),
+                now=a_clock_reading_at(ACTION_TIME, some_seconds_in, _AN_HOUR_IN_SECONDS)
+            )
+        ) \
+        .then(all_of(
+            _the_verdict_is(Verdict.ESCALATED),
+            _the_reason_mentions("measured nothing of the service since the change")
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("then", [
+    pytest.param((_a_rule_that_measured_nothing(),), id="until-the-end"),
+    pytest.param((_a_rule_that_measured_nothing(), _AReadThatFailed(DONT_CARE_RULE_FAILURE)),
+                 id="and-could-not-be-read-again")
+])
+def test_a_rule_that_measured_the_service_only_before_the_change_is_said_to_have_nothing_since(
+    then: tuple[AlertRuleStanding | Exception, ...]
+) -> None:
+    # The commonest way to find no data: a look straight after the change reads the
+    # incident still firing, and then there is nothing. Said to have had no evaluation
+    # over the time since, it had one, which found nothing.
+    some_seconds_in = 10
+
+    Scenario() \
+        .given(
+            the_rule_fired_and_then_found_nothing := _a_rule_reading_in_turn(
+                _a_rule_standing(
+                    service_is=ServiceUnderRule.NOT_NORMAL,
+                    evaluated_at=_AN_EVALUATION_OVER_THE_ACTIONS_MINUTE
+                ),
+                *then
+            )
+        ) \
+        .when(
+            lambda: what_watching_the_service_settled(
+                _metrics_reading(a_still_failing_window()),
+                an_action_in_force_at_once,
+                **_watched_with(read_the_rule=the_rule_fired_and_then_found_nothing),
+                now=a_clock_reading_at(ACTION_TIME, some_seconds_in, *(
+                    2 * some_seconds_in for _ in then[1:]
+                ), _AN_HOUR_IN_SECONDS)
+            )
+        ) \
+        .then(all_of(
+            _the_verdict_is(Verdict.ESCALATED),
+            _the_reason_mentions("measured nothing of the service since the change")
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("since", "said"), [
+    pytest.param((_a_rule_that_measured_nothing(),),
+                 "measured nothing of the service once the time it allows had run out",
+                 id="not-measured"),
+    pytest.param((_a_rule_that_measured_nothing(), _AReadThatFailed(DONT_CARE_RULE_FAILURE)),
+                 "could not be read once the time it allows had run out",
+                 id="not-measured-before-it-and-not-read-since")
+])
+def test_a_rule_that_told_nothing_since_its_deadline_says_whether_it_was_read_then(
+    since: tuple[AlertRuleStanding | Exception, ...], said: str
+) -> None:
+    some_seconds_in = 10
+
+    Scenario() \
+        .given(
+            the_rule_goes_quiet_firing := _a_rule_reading_in_turn(
+                _a_rule_standing(service_is=ServiceUnderRule.NOT_NORMAL,
+                                 evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE),
+                *since
+            )
+        ) \
+        .when(
+            lambda: what_watching_the_service_settled(
+                _metrics_reading(a_still_failing_window()),
+                an_action_in_force_at_once,
+                **_watched_with(read_the_rule=the_rule_goes_quiet_firing),
+                now=a_clock_reading_at(ACTION_TIME, some_seconds_in, *(
+                    2 * some_seconds_in for _ in since[1:]
+                ), _AN_HOUR_IN_SECONDS)
+            )
+        ) \
+        .then(all_of(
+            _the_verdict_is(Verdict.ESCALATED),
+            _the_reason_mentions(said)
+        ))
+
+
+@pytest.mark.unit
+def test_a_rule_not_evaluated_since_it_was_changed_reaches_no_verdict() -> None:
+    # Its platform dates it at the first instant there is, before which no range can
+    # be looked back over.
+    the_first_instant_there_is = datetime.min.replace(tzinfo=UTC)
+
+    Scenario() \
+        .given(
+            the_rule_was_never_evaluated := _a_rule_reading(
+                _a_rule_that_measured_nothing(evaluated_at=the_first_instant_there_is)
+            )
+        ) \
+        .when(
+            lambda: what_watching_the_service_settled(
+                _metrics_reading(a_recovered_window()),
+                an_action_in_force_at_once,
+                **_watched_with(read_the_rule=the_rule_was_never_evaluated),
+                now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
+            )
+        ) \
+        .then(
+            _the_verdict_is(Verdict.ESCALATED)
+        )
+
+
+@pytest.mark.unit
 def test_an_incident_withdrawn_while_its_rule_is_watched_is_withdrawn() -> None:
     Scenario() \
         .given(
             the_rule_still_fires := _a_rule_reading(_a_rule_standing(
-                is_normal=False, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE
+                service_is=ServiceUnderRule.NOT_NORMAL, evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE
             ))
         ) \
         .when(
@@ -4132,12 +4528,12 @@ def test_the_rules_deadline_is_read_off_its_first_reading() -> None:
             published := _a_page_listening(),
             the_rule_widens := _a_rule_reading_in_turn(
                 _a_rule_standing(
-                    is_normal=False,
+                    service_is=ServiceUnderRule.NOT_NORMAL,
                     evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE,
                     range_seconds=_A_MINUTE_IN_SECONDS
                 ),
                 _a_rule_standing(
-                    is_normal=False,
+                    service_is=ServiceUnderRule.NOT_NORMAL,
                     evaluated_at=_THE_EVALUATION_AFTER_THAT,
                     range_seconds=_AN_HOUR_IN_SECONDS
                 )
@@ -4161,14 +4557,14 @@ def test_the_rules_deadline_is_read_off_its_first_reading() -> None:
         ))
 
 
-def _a_rule_standing(*, is_normal: bool,
+def _a_rule_standing(*, service_is: ServiceUnderRule,
                      evaluated_at: datetime,
                      range_seconds: int = _A_MINUTE_IN_SECONDS,
                      interval_seconds: int = _A_MINUTE_IN_SECONDS,
                      keep_firing_for_seconds: int = 0) -> AlertRuleStanding:
     return AlertRuleStanding(
         rule=SOME_RULE,
-        is_normal=is_normal,
+        service_is=service_is,
         evaluated_at=evaluated_at,
         range_seconds=range_seconds,
         interval_seconds=interval_seconds,
@@ -4182,6 +4578,11 @@ def _a_rule_reading(standing: AlertRuleStanding) -> _ReadTheRule:
     read.return_value = standing
 
     return cast(_ReadTheRule, read)
+
+
+def _a_window_ending_before_the_change() -> list[MetricBucket]:
+    """The incident's minutes and none since: the last is the action's own."""
+    return a_window_of([CALM_RATE] * CALM_MINUTES + [FAILING_RATE] * FAILING_MINUTES)
 
 
 def _a_rule_nobody_can_read() -> _ReadTheRule:
@@ -4209,18 +4610,27 @@ def _a_rule_reading_in_turn(*answers: AlertRuleStanding | Exception) -> _ReadThe
 
 
 def _the_rule_read_was_said_unanswered(
-    published: list[IncidentEvent]
+    published: list[IncidentEvent],
+    what_was_asked: str = "the alert rule that fired",
+    because: str | None = None
 ) -> Assertion[Settled]:
+    """Said in these words, and for this reason where one is given."""
     def assertion(_settled: Settled) -> bool:
-        asked = [
-            event.what_was_asked for event in published
+        why = {
+            event.what_was_asked: event.because for event in published
             if isinstance(event, RetrievalUnanswered)
-        ]
+        }
 
-        if "the alert rule that fired" not in asked:
+        if what_was_asked not in why:
             raise AssertionError(
-                f"Expected a read of the alert rule that fired to be said to have "
-                f"gone unanswered, and the unanswered reads were {asked}."
+                f"Expected a read of [{what_was_asked}] to be said to have gone "
+                f"unanswered, and the unanswered reads were {list(why)}."
+            )
+
+        if because is not None and why[what_was_asked] != because:
+            raise AssertionError(
+                f"Expected [{what_was_asked}] to be said to have gone unanswered "
+                f"because [{because}], got [{why[what_was_asked]}]."
             )
 
         return True
@@ -4330,6 +4740,29 @@ def test_a_rule_that_could_not_be_read_is_logged_as_a_warning(
         .then(
             one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
                                   "alert rule could not be read", failure=_AReadThatFailed)
+        )
+
+
+@pytest.mark.unit
+def test_a_rule_that_measured_nothing_of_the_service_is_logged_as_a_warning(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    Scenario() \
+        .given(
+            the_rule_measured_nothing := _a_rule_reading(_a_rule_that_measured_nothing())
+        ) \
+        .when(
+            lambda: what_watching_the_service_settled(
+                _metrics_reading(a_recovered_window()),
+                an_action_in_force_at_once,
+                **_watched_with(read_the_rule=the_rule_measured_nothing),
+                now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
+            )
+        ) \
+        .then(
+            one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
+                                  "alert rule measured nothing of the service",
+                                  values={"rule": SOME_RULE})
         )
 
 

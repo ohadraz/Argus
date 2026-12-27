@@ -7,17 +7,19 @@ is held to the port by the port's own suite, which runs it beside the vendor's
 adapter over one seed and asks both the same questions.
 
 `AlertingState` is the seed - each rule the platform evaluates, as a
-`HeldRule`: its evaluation, and whether that evaluation measured anything - and
-`InMemoryAlertingPlatform` answers the port from it.
+`HeldRule`: its evaluation, whether that evaluation measured anything, and what
+it says of each service it watches - and `InMemoryAlertingPlatform` answers the
+port from it.
 """
 
 from __future__ import annotations
 
 from alerting_platform_double.in_memory import InMemoryAlertingPlatform
-from alerting_platform_double.state import AlertingState, HeldRule
+from alerting_platform_double.state import AlertingState, HeldRule, HeldService
 
 __all__ = [
     "AlertingState",
     "HeldRule",
+    "HeldService",
     "InMemoryAlertingPlatform"
 ]

@@ -2,16 +2,37 @@
 from __future__ import annotations
 
 from datetime import datetime
+from enum import StrEnum
+from typing import Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from evidence_contract.metrics import SeriesQuery
 from evidence_contract.unit import Unit
 
 
+class ServiceUnderRule(StrEnum):
+    """What a rule says of one service it watches.
+
+    `NORMAL` is the service measured, and found normal. `NORMAL_FOR_WANT_OF_DATA`
+    is the rule finding no data for it, under a rule that calls no data normal:
+    the same for a service that came back and for one that stopped reporting.
+    `NOT_NORMAL` is anything short of the rule having stopped firing for that
+    service: a rule whose condition holds but has not yet held long enough to
+    fire says it too. `NOT_MEASURED` is a rule that says nothing of the service,
+    which is none of the others: read as normal it would confirm whatever was
+    just done, and read as not normal it would undo it.
+    """
+
+    NORMAL = "normal"
+    NORMAL_FOR_WANT_OF_DATA = "normal-for-want-of-data"
+    NOT_NORMAL = "not-normal"
+    NOT_MEASURED = "not-measured"
+
+
 class AlertRuleStanding(BaseModel):
-    """Whether an alert rule has stopped firing, as of an evaluation that can be
-    dated, and how the rule reads its service.
+    """What an alert rule says of one service, as of an evaluation that can be
+    dated, and how the rule reads that service.
 
     A contract rather than one module's value, because the parties naming it
     span modules: the read tier reads it off whatever evaluates the rules, the
@@ -21,10 +42,15 @@ class AlertRuleStanding(BaseModel):
     the alert carried, and which monitoring stack answers for it is the read
     tier's to know.
 
-    `is_normal` is the rule having stopped firing, and nothing short of that: a
-    rule whose condition holds but has not yet held long enough to fire is not
-    normal. `evaluated_at` is when the answer was true, because an evaluation
-    that came before an action says nothing about the action.
+    `service_is` is of the one service the standing was asked for: one rule can
+    watch several, and still fires for one of them after another came back.
+    `unmeasured_because` is why nothing was measured of it, in words for a person,
+    and empty where something was. `evaluated_at` is when the answer was true,
+    because an evaluation that came before an action says nothing about the
+    action.
+
+    Everything else is the rule's definition, and is said whatever the rule says
+    of the service.
 
     The four durations are how the rule reads its service. Three of them say
     how long a recovery takes to show in it: the rule looks back over
@@ -57,7 +83,8 @@ class AlertRuleStanding(BaseModel):
     """
 
     rule: str
-    is_normal: bool
+    service_is: ServiceUnderRule
+    unmeasured_because: str = ""
     evaluated_at: datetime
     range_seconds: int = Field(ge=0)
     interval_seconds: int = Field(ge=0)
@@ -67,3 +94,13 @@ class AlertRuleStanding(BaseModel):
     series_unit: Unit | None = None
     series_is_the_error_rate: bool = False
     series_is_a_latency: bool = False
+
+    @model_validator(mode="after")
+    def _only_what_was_not_measured_says_why(self) -> Self:
+        if (self.service_is is ServiceUnderRule.NOT_MEASURED) != bool(self.unmeasured_because):
+            raise ValueError(
+                f"a service that is [{self.service_is}] under a rule cannot be unmeasured "
+                f"because [{self.unmeasured_because}]"
+            )
+
+        return self

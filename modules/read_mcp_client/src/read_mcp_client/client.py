@@ -290,13 +290,14 @@ class ReadTier:
         )
 
     def get_alert_rule(self, rule: str, *, service: str) -> AlertRuleStanding:
-        """Reads whether an alert rule has stopped firing, as of its last
-        evaluation, and how the rule reads `service`.
+        """Reads whether an alert rule has stopped firing for `service`, as of its
+        last evaluation, and how the rule reads it.
 
         What Mitigation judges an action on a series alert by: the rule that paged
         defines what is acceptable for the service. `rule` is the reference the
         alert carried, whichever vendor's rule it is. Raises rather than answering
-        normal when the rule cannot be read.
+        normal when the rule cannot be read; one that measured nothing of the
+        service says so.
         """
         return self._session.call("get_alert_rule", _ALERT_RULE.validate_python,
                                   asking=Asking.READ, service=service, rule=rule)

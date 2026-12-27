@@ -25,7 +25,7 @@ from argus_testkit import (
 from core import RunLost, new_id, to_iso_minute
 from core.replay import CallType, Replay, ReplayEntry
 from core.still_wanted import StillWanted
-from evidence_contract import AlertRuleStanding, MetricBucket
+from evidence_contract import AlertRuleStanding, MetricBucket, ServiceUnderRule
 from incident_events import IncidentEvent, Narrator, Publisher, RecoveryChecked
 from investigation_contract import EstablishedOnset
 from mitigation import (
@@ -2864,14 +2864,14 @@ def _the_service_was_read_for(fetch_metrics: MagicMock,
     return assertion
 
 
-def _a_rule_standing(*, is_normal: bool,
+def _a_rule_standing(*, service_is: ServiceUnderRule,
                      evaluated_at: datetime,
                      range_seconds: int = _A_MINUTE_IN_SECONDS,
                      interval_seconds: int = _A_MINUTE_IN_SECONDS,
                      keep_firing_for_seconds: int = 0) -> AlertRuleStanding:
     return AlertRuleStanding(
         rule=SOME_RULE,
-        is_normal=is_normal,
+        service_is=service_is,
         evaluated_at=evaluated_at,
         range_seconds=range_seconds,
         interval_seconds=interval_seconds,
@@ -2882,7 +2882,8 @@ def _a_rule_standing(*, is_normal: bool,
 
 # What the rule that paged answers where the watch is stood in: nothing reads
 # it, beyond its receipt.
-DONT_CARE_STANDING = _a_rule_standing(is_normal=True, evaluated_at=ACTION_TIME)
+DONT_CARE_STANDING = _a_rule_standing(service_is=ServiceUnderRule.NORMAL,
+                                      evaluated_at=ACTION_TIME)
 
 
 def _the_rule_was_never_read(read_rule: RuleReader) -> Assertion[Outcome]:

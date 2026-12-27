@@ -228,7 +228,8 @@ class Mitigator:
     that names one is judged by it: the rule defines what is acceptable for the
     service, so the action holds when the rule stops firing and fails when it is
     still firing at the deadline the rule itself sets. The metrics are then read
-    only to date the recovery. Without a rule the levels decide.
+    only to date the recovery, and to see that the service still reports. Without a
+    rule the levels decide.
 
     `arrivals` is the choosing of which arrival to wait for, per action.
 

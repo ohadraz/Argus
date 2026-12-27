@@ -17,6 +17,7 @@ or a value added to one it holds raises the orchestrator's `WALK_STATE_SHAPE`.
 
 from evidence_contract.alert_rule import (
     AlertRuleStanding,
+    ServiceUnderRule,
 )
 from evidence_contract.change_event import (
     ChangeEvent,
@@ -108,6 +109,7 @@ __all__ = [
     "RuleSeries",
     "SeriesQuery",
     "ServiceDependency",
+    "ServiceUnderRule",
     "Side",
     "Unit",
     "WorseWhen",

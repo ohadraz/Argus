@@ -1,8 +1,9 @@
-"""Where an alert rule stands, as Grafana answers it.
+"""What an alert rule says of a service, as Grafana answers it.
 
 What Mitigation judges an action on a series alert by: whether the rule that
-paged has stopped firing, as of an evaluation it can date, and how long the rule
-looks back - which is what says how long a recovery takes to show in it.
+paged has stopped firing for the service, as of an evaluation it can date, and
+how long the rule looks back - which is what says how long a recovery takes to
+show in it.
 
 Read from Grafana and answered in a shape that names no vendor. Nothing here
 judges either: a rule that is normal is reported normal, and whether that
@@ -23,6 +24,7 @@ import httpx2
 import pytest
 from alerting_platform import AlertRuleUnreadable, RuleEvaluation
 from alerting_platform.grafana import (
+    ALERTS,
     ANNOTATIONS,
     BYTES_UNIT,
     CLASSIC_CONDITIONS,
@@ -51,11 +53,15 @@ from alerting_platform.grafana import (
     INACTIVE,
     INTERVAL,
     KEEP_FIRING_FOR,
+    LABELS,
     LAST_EVALUATION,
     LT,
     LTE,
     MILLISECONDS_UNIT,
     MODEL,
+    NO_DATA_IS_ALERTING,
+    NO_DATA_IS_NORMAL,
+    NO_DATA_STATE,
     PANEL_ID_ANNOTATION,
     PANELS,
     PARAMS,
@@ -71,6 +77,7 @@ from alerting_platform.grafana import (
     RULE_STATE_PATH,
     RULES,
     SECONDS_UNIT,
+    SERVICE_LABEL,
     STATE,
     THRESHOLD,
     TYPE,
@@ -93,12 +100,21 @@ from argus_testkit.assertions import (
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting
 from core import AUTHORIZATION_HEADER, BEARER_SCHEME
-from evidence_contract import RuleLine, RuleSeries, SeriesQuery, Unit, WorseWhen
+from evidence_contract import (
+    RuleLine,
+    RuleSeries,
+    SeriesQuery,
+    ServiceUnderRule,
+    Unit,
+    WorseWhen,
+)
 
 from alerting_platform_test.framework import FIRING, NO_DATA
 
 SOME_RULE = "some-rule"
 SOME_OTHER_RULE = "some-other-rule"
+SOME_SERVICE = "some-service"
+SOME_OTHER_SERVICE = "some-other-service"
 SOME_FOLDER = "some-folder"
 SOME_GROUP = "some-group"
 SOME_EVALUATION = datetime(2026, 10, 6, 10, 20, tzinfo=UTC)
@@ -127,6 +143,42 @@ PENDING = "pending"
 # them, likewise the framework's.
 ERRORED = "error"
 
+# When Grafana says a rule was evaluated where it was not since it was changed or
+# paused, and the health it gives it.
+NEVER = "0001-01-01T00:00:00Z"
+NOT_KNOWN = "unknown"
+
+# Grafana's words for an instance's state, spelled here and not taken from the
+# adapter: the schema says only that it is a string, so what the adapter spells is
+# held by nothing else. Those with a reason in brackets were put there by something
+# other than a measurement, and a state kept from before one carries two.
+NORMAL_INSTANCE = "Normal"
+ALERTING_INSTANCE = "Alerting"
+NORMAL_FOR_WANT_OF_DATA = "Normal (NoData)"
+ALERTING_FOR_WANT_OF_DATA = "Alerting (NoData)"
+PENDING_FOR_WANT_OF_DATA = "Pending (NoData)"
+RECOVERING_FOR_WANT_OF_DATA = "Recovering (NoData)"
+NOT_NORMAL_INSTANCES = ("Alerting", "Pending", "Recovering")
+INSTANCES_THAT_MEASURED_NOTHING = ("Normal (Error)", "Normal (MissingSeries)", "Normal (Paused)",
+                                   "Normal (NoData, KeepLast)", "Normal (Error, KeepLast)",
+                                   "Alerting (Error)", "Alerting (NoData, KeepLast)",
+                                   "Alerting (Error, KeepLast)", "Pending (Error)",
+                                   "Pending (NoData, KeepLast)", "Pending (Error, KeepLast)",
+                                   "Recovering (Error)", "Recovering (Error, KeepLast)",
+                                   "NoData", "Error", "a word Grafana may add")
+
+# And for what a rule does where its query finds nothing: the two choices that say
+# nothing of the service then, where the adapter names the two that do.
+NO_DATA_IS_NO_DATA = "NoData"
+NO_DATA_KEEPS_THE_LAST = "KeepLast"
+
+HOWEVER_NO_DATA_IS_READ = pytest.mark.parametrize("no_data_state", [
+    pytest.param(NO_DATA_IS_NO_DATA, id="no data is no data"),
+    pytest.param(NO_DATA_KEEPS_THE_LAST, id="no data keeps the last"),
+    pytest.param(NO_DATA_IS_NORMAL, id="no data is normal"),
+    pytest.param(NO_DATA_IS_ALERTING, id="no data is alerting")
+])
+
 # Grafana's words for an expression step and a threshold's evaluator that Argus
 # does not follow, and so never names.
 A_MATH_STEP = "math"
@@ -137,10 +189,12 @@ A_RANGE_EVALUATOR = "outside_range"
 def test_a_firing_rule_is_not_normal_as_of_its_last_evaluation() -> None:
     Scenario() \
         .when(
-            lambda: the_evaluation_of(SOME_RULE, fetch=a_grafana_holding(state=FIRING))
+            lambda: the_evaluation_of(
+                SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(state=FIRING)
+            )
         ) \
         .then(all_of(
-            _it_reads_normal(expected=False),
+            _the_service_is(ServiceUnderRule.NOT_NORMAL),
             _it_was_evaluated_at(SOME_EVALUATION)
         ))
 
@@ -153,7 +207,9 @@ def test_an_evaluation_said_with_no_zone_is_read_as_utc() -> None:
 
     Scenario() \
         .when(
-            lambda: the_evaluation_of(SOME_RULE, fetch=a_grafana_holding(evaluated=with_no_zone))
+            lambda: the_evaluation_of(
+                SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(evaluated=with_no_zone)
+            )
         ) \
         .then(_it_was_evaluated_at(SOME_EVALUATION))
 
@@ -162,9 +218,11 @@ def test_an_evaluation_said_with_no_zone_is_read_as_utc() -> None:
 def test_an_inactive_rule_is_normal() -> None:
     Scenario() \
         .when(
-            lambda: the_evaluation_of(SOME_RULE, fetch=a_grafana_holding(state=INACTIVE))
+            lambda: the_evaluation_of(
+                SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(state=INACTIVE)
+            )
         ) \
-        .then(_it_reads_normal(expected=True))
+        .then(_the_service_is(ServiceUnderRule.NORMAL))
 
 
 @pytest.mark.unit
@@ -173,9 +231,309 @@ def test_a_pending_rule_is_not_normal() -> None:
     # rule that has stopped firing, which is the only thing "normal" may mean.
     Scenario() \
         .when(
-            lambda: the_evaluation_of(SOME_RULE, fetch=a_grafana_holding(state=PENDING))
+            lambda: the_evaluation_of(
+                SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(state=PENDING)
+            )
         ) \
-        .then(_it_reads_normal(expected=False))
+        .then(_the_service_is(ServiceUnderRule.NOT_NORMAL))
+
+
+@pytest.mark.unit
+@HOWEVER_NO_DATA_IS_READ
+@pytest.mark.parametrize(("other_state", "state"), [
+    pytest.param(ALERTING_INSTANCE, FIRING, id="another-firing"),
+    pytest.param(NORMAL_INSTANCE, INACTIVE, id="another-normal")
+])
+def test_a_service_whose_own_instance_is_normal_is_normal_whatever_another_s_is(
+    other_state: str, state: str, no_data_state: str
+) -> None:
+    # One rule can watch several services, and is firing while any of them is. Read
+    # as the rule's state, a change that brought this one back would be put back.
+    Scenario() \
+        .when(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
+                state=state, no_data_state=no_data_state,
+                instances=(an_instance(SOME_OTHER_SERVICE, other_state),
+                           an_instance(SOME_SERVICE, NORMAL_INSTANCE))))
+        ) \
+        .then(_the_service_is(ServiceUnderRule.NORMAL))
+
+
+@pytest.mark.unit
+@HOWEVER_NO_DATA_IS_READ
+@pytest.mark.parametrize("instance_state", NOT_NORMAL_INSTANCES)
+def test_a_service_whose_instance_still_fires_or_waits_to_is_not_normal(
+    instance_state: str, no_data_state: str
+) -> None:
+    # As it was measured: what the rule calls no data is not asked.
+    Scenario() \
+        .when(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
+                state=FIRING, no_data_state=no_data_state,
+                instances=(an_instance(SOME_OTHER_SERVICE, NORMAL_INSTANCE),
+                           an_instance(SOME_SERVICE, instance_state))))
+        ) \
+        .then(_the_service_is(ServiceUnderRule.NOT_NORMAL))
+
+
+@pytest.mark.unit
+@HOWEVER_NO_DATA_IS_READ
+@pytest.mark.parametrize("instance_state", INSTANCES_THAT_MEASURED_NOTHING)
+def test_a_service_whose_instance_was_not_measured_is_neither_normal_nor_not(
+    instance_state: str, no_data_state: str
+) -> None:
+    # A state with a reason of its own is Grafana's word for what it did, not for
+    # what it found. Read as normal it would confirm whatever was just done, and one
+    # kept firing through an evaluation that failed would put back what worked.
+    Scenario() \
+        .when(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
+                no_data_state=no_data_state,
+                instances=(an_instance(SOME_SERVICE, instance_state),)))
+        ) \
+        .then(all_of(
+            _nothing_was_measured_because(f"[{SOME_SERVICE}] is [{instance_state}]"),
+            _it_was_evaluated_at(SOME_EVALUATION)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("no_data_state", "instance_state", "service_is"), [
+    pytest.param(NO_DATA_IS_NORMAL, NORMAL_FOR_WANT_OF_DATA,
+                 ServiceUnderRule.NORMAL_FOR_WANT_OF_DATA, id="normal"),
+    pytest.param(NO_DATA_IS_NORMAL, RECOVERING_FOR_WANT_OF_DATA, ServiceUnderRule.NOT_NORMAL,
+                 id="normal-and-still-held-firing"),
+    pytest.param(NO_DATA_IS_NORMAL, ALERTING_FOR_WANT_OF_DATA, ServiceUnderRule.NOT_NORMAL,
+                 id="normal-and-firing-all-the-same"),
+    pytest.param(NO_DATA_IS_ALERTING, ALERTING_FOR_WANT_OF_DATA, ServiceUnderRule.NOT_NORMAL,
+                 id="alerting"),
+    pytest.param(NO_DATA_IS_ALERTING, PENDING_FOR_WANT_OF_DATA, ServiceUnderRule.NOT_NORMAL,
+                 id="alerting-and-not-yet-firing"),
+    pytest.param(NO_DATA_IS_NO_DATA, PENDING_FOR_WANT_OF_DATA, ServiceUnderRule.NOT_MEASURED,
+                 id="no-data"),
+    pytest.param(NO_DATA_IS_NO_DATA, NORMAL_FOR_WANT_OF_DATA, ServiceUnderRule.NOT_MEASURED,
+                 id="no-data-in-a-normal-state"),
+    pytest.param(NO_DATA_KEEPS_THE_LAST, ALERTING_FOR_WANT_OF_DATA,
+                 ServiceUnderRule.NOT_MEASURED, id="the-last-state"),
+    pytest.param(None, NORMAL_FOR_WANT_OF_DATA, ServiceUnderRule.NOT_MEASURED,
+                 id="nothing-the-definition-says")
+])
+def test_an_instance_that_found_no_data_says_what_the_rule_calls_no_data(
+    no_data_state: str | None, instance_state: str, service_is: ServiceUnderRule
+) -> None:
+    # Whoever wrote the rule said what finding nothing means: one that counts errors
+    # finds none once they stop, and one that watches a heartbeat fires for want of it.
+    Scenario() \
+        .when(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
+                no_data_state=no_data_state,
+                instances=(an_instance(SOME_SERVICE, instance_state),)))
+        ) \
+        .then(_the_service_is(service_is))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("no_data_state", "service_is"), [
+    pytest.param(NO_DATA_IS_NORMAL, ServiceUnderRule.NORMAL_FOR_WANT_OF_DATA,
+                 id="no data is normal"),
+    pytest.param(NO_DATA_IS_ALERTING, ServiceUnderRule.NOT_MEASURED, id="no data is alerting"),
+    pytest.param(NO_DATA_IS_NO_DATA, ServiceUnderRule.NOT_MEASURED, id="no data is no data"),
+    pytest.param(NO_DATA_KEEPS_THE_LAST, ServiceUnderRule.NOT_MEASURED,
+                 id="no data keeps the last"),
+    pytest.param(None, ServiceUnderRule.NOT_MEASURED, id="the definition does not say")
+])
+@pytest.mark.parametrize("instances", [
+    pytest.param(((SOME_OTHER_SERVICE, NORMAL_INSTANCE),), id="only-another-normal"),
+    pytest.param(((SOME_OTHER_SERVICE, ALERTING_INSTANCE),), id="only-another-firing"),
+    pytest.param(((SOME_OTHER_SERVICE, NORMAL_INSTANCE), (None, NORMAL_INSTANCE)),
+                 id="another-and-one-naming-none"),
+    pytest.param(((None, NORMAL_INSTANCE),), id="only-one-naming-none-normal"),
+    pytest.param(((None, ALERTING_INSTANCE),), id="only-one-naming-none-firing")
+])
+def test_a_service_with_no_instance_among_others_is_normal_only_where_the_rule_calls_that_normal(
+    instances: tuple[tuple[str | None, str], ...], no_data_state: str | None,
+    service_is: ServiceUnderRule
+) -> None:
+    # Grafana drops the instance of a series that stopped arriving, so its absence is
+    # that rule finding no data for it. A rule told to fire then has not: it would have
+    # an instance firing.
+    Scenario() \
+        .when(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
+                no_data_state=no_data_state,
+                instances=tuple(an_instance(service, state) for service, state in instances)))
+        ) \
+        .then(_the_service_is(service_is))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("its_own", [
+    pytest.param(NORMAL_INSTANCE, id="ours-left-normal"),
+    pytest.param(ALERTING_INSTANCE, id="ours-left-firing"),
+    pytest.param(None, id="ours-gone")
+])
+@pytest.mark.parametrize(("no_data_state", "of_the_whole", "service_is"), [
+    pytest.param(NO_DATA_IS_NO_DATA, PENDING_FOR_WANT_OF_DATA, ServiceUnderRule.NOT_MEASURED,
+                 id="no-data-waiting-to-be-said"),
+    pytest.param(NO_DATA_IS_NO_DATA, "NoData", ServiceUnderRule.NOT_MEASURED, id="no-data"),
+    pytest.param(NO_DATA_IS_NORMAL, NORMAL_FOR_WANT_OF_DATA,
+                 ServiceUnderRule.NORMAL_FOR_WANT_OF_DATA, id="no-data-called-normal"),
+    pytest.param(NO_DATA_IS_ALERTING, ALERTING_FOR_WANT_OF_DATA, ServiceUnderRule.NOT_NORMAL,
+                 id="no-data-called-alerting"),
+    pytest.param(NO_DATA_KEEPS_THE_LAST, "Normal (NoData, KeepLast)",
+                 ServiceUnderRule.NOT_MEASURED, id="no-data-keeping-the-last"),
+    pytest.param(NO_DATA_IS_NORMAL, "Error", ServiceUnderRule.NOT_MEASURED, id="failed"),
+    pytest.param(NO_DATA_IS_NORMAL, "Alerting (Error)", ServiceUnderRule.NOT_MEASURED,
+                 id="failed-and-told-to-fire"),
+    pytest.param(NO_DATA_IS_NORMAL, "Normal (Error, KeepLast)", ServiceUnderRule.NOT_MEASURED,
+                 id="failed-keeping-the-last")
+])
+def test_an_evaluation_that_failed_or_found_no_data_as_a_whole_answers_for_every_service(
+    its_own: str | None, no_data_state: str, of_the_whole: str, service_is: ServiceUnderRule
+) -> None:
+    # Grafana says it as one instance that names no service, and leaves the services'
+    # own as they were: read first, they would answer from before.
+    its_own_still_listed = () if its_own is None else (an_instance(SOME_SERVICE, its_own),)
+
+    Scenario() \
+        .when(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
+                no_data_state=no_data_state,
+                instances=(*its_own_still_listed, an_instance(None, of_the_whole))))
+        ) \
+        .then(_the_service_is(service_is))
+
+
+@pytest.mark.unit
+def test_an_evaluation_that_failed_as_a_whole_is_said_to_be_why() -> None:
+    Scenario() \
+        .when(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
+                health=ERRORED,
+                instances=(an_instance(SOME_SERVICE, ALERTING_INSTANCE),
+                           an_instance(None, "Error"))))
+        ) \
+        .then(_nothing_was_measured_because("last evaluation as a whole is [Error]"))
+
+
+@pytest.mark.unit
+@HOWEVER_NO_DATA_IS_READ
+@pytest.mark.parametrize(("its_own", "service_is"), [
+    pytest.param(NORMAL_INSTANCE, ServiceUnderRule.NORMAL, id="normal"),
+    pytest.param(ALERTING_INSTANCE, ServiceUnderRule.NOT_NORMAL, id="firing")
+])
+@pytest.mark.parametrize(("others", "health"), [
+    pytest.param(((SOME_OTHER_SERVICE, "NoData"),), NO_DATA, id="another-with-no-data"),
+    pytest.param(((SOME_OTHER_SERVICE, "Error"),), ERRORED, id="another-that-failed"),
+    pytest.param(((None, ALERTING_INSTANCE),), HEALTHY, id="one-naming-none-firing"),
+    pytest.param(((SOME_OTHER_SERVICE, ALERTING_INSTANCE), (None, NORMAL_INSTANCE)), HEALTHY,
+                 id="another-firing-and-one-naming-none")
+])
+def test_a_service_s_own_instance_answers_beside_what_is_not_the_whole_evaluation_s(
+    others: tuple[tuple[str | None, str], ...], health: str, its_own: str,
+    service_is: ServiceUnderRule, no_data_state: str
+) -> None:
+    # The rule's health is worked out from every instance: another service's missing
+    # data would make this one's measurement no measurement.
+    Scenario() \
+        .when(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
+                state=FIRING, health=health, no_data_state=no_data_state,
+                instances=(*(an_instance(service, its_state) for service, its_state in others),
+                           an_instance(SOME_SERVICE, its_own))))
+        ) \
+        .then(_the_service_is(service_is))
+
+
+@pytest.mark.unit
+@HOWEVER_NO_DATA_IS_READ
+@pytest.mark.parametrize("health", [HEALTHY, NOT_KNOWN])
+def test_a_rule_not_evaluated_since_it_was_changed_was_not_measured(
+    health: str, no_data_state: str
+) -> None:
+    # Grafana lists it inactive, with no instance and its language's zero time. Read by
+    # its own state it would be a rule that stopped firing.
+    Scenario() \
+        .when(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
+                state=INACTIVE, health=health, evaluated=NEVER, no_data_state=no_data_state))
+        ) \
+        .then(_nothing_was_measured_because("not evaluated since it was last changed or paused"))
+
+
+@pytest.mark.unit
+def test_a_service_with_no_instance_among_others_is_said_to_have_none() -> None:
+    Scenario() \
+        .when(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
+                instances=(an_instance(SOME_OTHER_SERVICE, NORMAL_INSTANCE),)))
+        ) \
+        .then(_nothing_was_measured_because(f"no instance for service [{SOME_SERVICE}]"))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("another_state", "service_is"), [
+    pytest.param(NORMAL_INSTANCE, ServiceUnderRule.NORMAL, id="normal"),
+    pytest.param(NORMAL_FOR_WANT_OF_DATA, ServiceUnderRule.NORMAL_FOR_WANT_OF_DATA,
+                 id="normal-for-want-of-data"),
+    pytest.param("NoData", ServiceUnderRule.NOT_MEASURED, id="not-measured"),
+    pytest.param(ALERTING_INSTANCE, ServiceUnderRule.NOT_NORMAL, id="firing")
+])
+def test_a_service_of_several_instances_is_normal_only_where_every_one_is(
+    another_state: str, service_is: ServiceUnderRule
+) -> None:
+    # A rule grouped by route has an instance for each route of the service. One
+    # firing says so whatever another could not be measured as.
+    Scenario() \
+        .when(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
+                no_data_state=NO_DATA_IS_NORMAL,
+                instances=(an_instance(SOME_SERVICE, NORMAL_INSTANCE),
+                           an_instance(SOME_SERVICE, another_state))))
+        ) \
+        .then(_the_service_is(service_is))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("another_state", "service_is"), [
+    pytest.param(ALERTING_INSTANCE, ServiceUnderRule.NOT_NORMAL, id="a-firing-one"),
+    pytest.param(NORMAL_FOR_WANT_OF_DATA, ServiceUnderRule.NOT_MEASURED,
+                 id="not-one-with-no-data")
+])
+def test_what_outweighs_an_instance_that_was_not_measured(
+    another_state: str, service_is: ServiceUnderRule
+) -> None:
+    Scenario() \
+        .when(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
+                state=FIRING, no_data_state=NO_DATA_IS_NORMAL,
+                instances=(an_instance(SOME_SERVICE, "Error"),
+                           an_instance(SOME_SERVICE, another_state))))
+        ) \
+        .then(_the_service_is(service_is))
+
+
+@pytest.mark.unit
+@HOWEVER_NO_DATA_IS_READ
+@pytest.mark.parametrize(("state", "service_is"), [
+    pytest.param(INACTIVE, ServiceUnderRule.NORMAL, id="inactive"),
+    pytest.param(FIRING, ServiceUnderRule.NOT_NORMAL, id="firing")
+])
+@pytest.mark.parametrize("instances", [
+    pytest.param(None, id="alerts-null"),
+    pytest.param((), id="no-instances")
+])
+def test_a_rule_that_lists_no_instance_is_read_by_its_own_state(
+    instances: tuple[object, ...] | None, state: str, service_is: ServiceUnderRule,
+    no_data_state: str
+) -> None:
+    # What answers for one rule and one service lists none, and says the rule's alone.
+    Scenario() \
+        .when(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
+                state=state, no_data_state=no_data_state, instances=instances))
+        ) \
+        .then(_the_service_is(service_is))
 
 
 @pytest.mark.unit
@@ -185,11 +543,11 @@ def test_the_state_read_is_the_rules_own_among_the_others_grafana_lists() -> Non
     Scenario() \
         .when(
             lambda: the_evaluation_of(
-                SOME_RULE,
+                SOME_RULE, service=SOME_SERVICE,
                 fetch=a_grafana_holding(state=INACTIVE, others_firing=(SOME_OTHER_RULE,))
             )
         ) \
-        .then(_it_reads_normal(expected=True))
+        .then(_the_service_is(ServiceUnderRule.NORMAL))
 
 
 @pytest.mark.unit
@@ -201,7 +559,8 @@ def test_how_far_back_the_rule_looks_is_its_widest_query_range() -> None:
     Scenario() \
         .when(
             lambda: the_evaluation_of(
-                SOME_RULE, fetch=a_grafana_holding(ranges_seconds=(narrow, wide))
+                SOME_RULE, service=SOME_SERVICE,
+                fetch=a_grafana_holding(ranges_seconds=(narrow, wide))
             )
         ) \
         .then(_it_looks_back_seconds(wide))
@@ -212,7 +571,9 @@ def test_a_rule_with_no_ranged_query_looks_back_nothing() -> None:
     # A step that names no range adds nothing to how far back the rule looks.
     Scenario() \
         .when(
-            lambda: the_evaluation_of(SOME_RULE, fetch=a_grafana_holding(ranges_seconds=()))
+            lambda: the_evaluation_of(
+                SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(ranges_seconds=())
+            )
         ) \
         .then(_it_looks_back_seconds(0))
 
@@ -226,7 +587,8 @@ def test_the_interval_is_the_groups() -> None:
     Scenario() \
         .when(
             lambda: the_evaluation_of(
-                SOME_RULE, fetch=a_grafana_holding(interval_seconds=some_interval_seconds)
+                SOME_RULE, service=SOME_SERVICE,
+                fetch=a_grafana_holding(interval_seconds=some_interval_seconds)
             )
         ) \
         .then(_it_is_evaluated_every(some_interval_seconds))
@@ -257,7 +619,8 @@ def test_keep_firing_for_is_read_from_the_rules_duration(keep_firing_for: str | 
     Scenario() \
         .when(
             lambda: the_evaluation_of(
-                SOME_RULE, fetch=a_grafana_holding(keep_firing_for=keep_firing_for)
+                SOME_RULE, service=SOME_SERVICE,
+                fetch=a_grafana_holding(keep_firing_for=keep_firing_for)
             )
         ) \
         .then(_it_keeps_firing_for(expected))
@@ -277,7 +640,9 @@ def test_how_long_the_rule_waits_before_firing_is_read_from_its_for(pending: str
     # detection slow has to know it.
     Scenario() \
         .when(
-            lambda: the_evaluation_of(SOME_RULE, fetch=a_grafana_holding(pending=pending))
+            lambda: the_evaluation_of(
+                SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(pending=pending)
+            )
         ) \
         .then(_it_waits_before_firing(expected))
 
@@ -302,7 +667,9 @@ def test_a_duration_that_cannot_be_read_whole_refuses_the_rule(field: str,
               else a_grafana_holding(pending=duration))
 
     Scenario() \
-        .when(attempting(lambda: the_evaluation_of(SOME_RULE, fetch=a_rule))) \
+        .when(attempting(lambda: the_evaluation_of(
+            SOME_RULE, service=SOME_SERVICE, fetch=a_rule
+        ))) \
         .then(all_of(
             an_error_was_raised(AlertRuleUnreadable),
             the_error_mentioned(SOME_RULE),
@@ -318,7 +685,7 @@ def test_the_rule_names_the_query_of_the_series_it_watches() -> None:
     # the readings were read with.
     Scenario() \
         .when(
-            lambda: the_evaluation_of(SOME_RULE, fetch=a_grafana_holding(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
                 steps=(a_query("A", SOME_QUERY),
                        a_reduce("B", of="A"),
                        a_threshold("C", of="B", evaluator=LT)),
@@ -332,7 +699,7 @@ def test_a_rule_whose_series_argus_cannot_follow_names_no_query() -> None:
     # Two queries, so no one series is what paged - and none is named.
     Scenario() \
         .when(
-            lambda: the_evaluation_of(SOME_RULE, fetch=a_grafana_holding(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
                 steps=(a_query("A", SOME_QUERY),
                        a_query("B", SOME_OTHER_QUERY),
                        a_reduce("C", of="A"),
@@ -357,7 +724,7 @@ def test_the_series_unit_is_the_one_the_rule_s_linked_panel_shows(grafanas_unit:
     # Argus's words.
     Scenario() \
         .when(
-            lambda: the_evaluation_of(SOME_RULE, fetch=a_grafana_holding(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
                 steps=_a_series_read_with(SOME_QUERY), condition="C",
                 linked_to=(SOME_DASHBOARD, str(SOME_PANEL)),
                 dashboard=a_dashboard(a_panel(SOME_PANEL, unit=grafanas_unit))))
@@ -370,7 +737,7 @@ def test_a_linked_panel_inside_a_collapsed_row_is_found() -> None:
     # A collapsed row keeps its panels inside it rather than beside it.
     Scenario() \
         .when(
-            lambda: the_evaluation_of(SOME_RULE, fetch=a_grafana_holding(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
                 steps=_a_series_read_with(SOME_QUERY), condition="C",
                 linked_to=(SOME_DASHBOARD, str(SOME_PANEL)),
                 dashboard=a_dashboard(a_row(a_panel(SOME_PANEL, unit=MILLISECONDS_UNIT)))))
@@ -384,7 +751,7 @@ def test_a_rule_linked_to_no_panel_shows_its_series_in_no_unit() -> None:
     # for the unit its metric's name carries.
     Scenario() \
         .when(
-            lambda: the_evaluation_of(SOME_RULE, fetch=a_grafana_holding(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
                 steps=_a_series_read_with(SOME_QUERY), condition="C"))
         ) \
         .then(_its_series_is_in(None))
@@ -394,7 +761,7 @@ def test_a_rule_linked_to_no_panel_shows_its_series_in_no_unit() -> None:
 def test_a_linked_panel_that_names_no_unit_shows_its_series_in_none() -> None:
     Scenario() \
         .when(
-            lambda: the_evaluation_of(SOME_RULE, fetch=a_grafana_holding(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
                 steps=_a_series_read_with(SOME_QUERY), condition="C",
                 linked_to=(SOME_DASHBOARD, str(SOME_PANEL)),
                 dashboard=a_dashboard(a_panel(SOME_PANEL, unit=None))))
@@ -408,12 +775,12 @@ def test_a_dashboard_grafana_will_not_serve_costs_the_unit_and_not_the_standing(
     # a dashboard out of reach is no reason to judge a mitigation by nothing.
     Scenario() \
         .when(
-            lambda: the_evaluation_of(SOME_RULE, fetch=a_grafana_holding(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
                 steps=_a_series_read_with(SOME_QUERY), condition="C",
                 linked_to=(SOME_DASHBOARD, str(SOME_PANEL)),
                 dashboard=None))
         ) \
-        .then(all_of(_it_reads_normal(expected=True), _its_series_is_in(None)))
+        .then(all_of(_the_service_is(ServiceUnderRule.NORMAL), _its_series_is_in(None)))
 
 
 @pytest.mark.unit
@@ -425,7 +792,7 @@ def test_a_panel_showing_no_unit_argus_can_say_shows_its_series_in_none(unit: st
     # say a level in. Either way the metrics source is asked next.
     Scenario() \
         .when(
-            lambda: the_evaluation_of(SOME_RULE, fetch=a_grafana_holding(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
                 steps=_a_series_read_with(SOME_QUERY), condition="C",
                 linked_to=(SOME_DASHBOARD, str(SOME_PANEL)),
                 dashboard=a_dashboard(a_panel(SOME_PANEL, unit=unit))))
@@ -443,12 +810,12 @@ def test_a_dashboard_answered_in_a_shape_not_read_costs_the_unit_and_not_the_sta
         dashboard: dict[str, Any]) -> None:
     Scenario() \
         .when(
-            lambda: the_evaluation_of(SOME_RULE, fetch=a_grafana_holding(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
                 steps=_a_series_read_with(SOME_QUERY), condition="C",
                 linked_to=(SOME_DASHBOARD, str(SOME_PANEL)),
                 dashboard=dashboard))
         ) \
-        .then(all_of(_it_reads_normal(expected=True), _its_series_is_in(None)))
+        .then(all_of(_the_service_is(ServiceUnderRule.NORMAL), _its_series_is_in(None)))
 
 
 @pytest.mark.unit
@@ -456,7 +823,7 @@ def test_a_rule_whose_series_argus_cannot_follow_shows_no_unit() -> None:
     # No one series, so no unit of one - whatever the panel it names shows.
     Scenario() \
         .when(
-            lambda: the_evaluation_of(SOME_RULE, fetch=a_grafana_holding(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
                 steps=(a_query("A", SOME_QUERY),
                        a_query("B", SOME_OTHER_QUERY),
                        a_reduce("C", of="A"),
@@ -474,7 +841,7 @@ def test_a_rule_grafana_reports_no_state_for_is_unreadable() -> None:
     Scenario() \
         .when(
             attempting(lambda: the_evaluation_of(
-                SOME_RULE, fetch=a_grafana_holding(state=None)
+                SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(state=None)
             ))
         ) \
         .then(an_error_was_raised(AlertRuleUnreadable))
@@ -482,14 +849,40 @@ def test_a_rule_grafana_reports_no_state_for_is_unreadable() -> None:
 
 @pytest.mark.unit
 @pytest.mark.parametrize("health", [ERRORED, NO_DATA])
-def test_a_rule_whose_evaluation_measured_nothing_is_unreadable(health: str) -> None:
+def test_a_rule_whose_evaluation_measured_nothing_says_that_and_how_it_reads(
+    health: str
+) -> None:
     # Grafana reports a rule whose query failed, or found no data, as inactive,
     # and says why only in its health. Read as normal, an evaluation that
-    # measured nothing would confirm whatever was just done.
+    # measured nothing would confirm whatever was just done. The rule was read all
+    # the same, and how it reads is asked for once its incident is over.
+    some_pending = timedelta(minutes=5)
+
+    Scenario() \
+        .when(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
+                state=INACTIVE, health=health, pending="5m",
+                steps=_a_series_read_with(SOME_QUERY), condition="C"))
+        ) \
+        .then(all_of(
+            _nothing_was_measured_because(f"its health is [{health}]"),
+            _it_waits_before_firing(some_pending),
+            _it_watches(SOME_QUERY)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("instance", [
+    pytest.param({LABELS: {SERVICE_LABEL: SOME_SERVICE}}, id="no state"),
+    pytest.param("not an instance", id="not an object")
+])
+def test_an_instance_in_a_shape_not_read_is_unreadable(instance: object) -> None:
+    # As any other part of the rule's state is: passed over, it might be the one
+    # still firing.
     Scenario() \
         .when(
             attempting(lambda: the_evaluation_of(
-                SOME_RULE, fetch=a_grafana_holding(state=INACTIVE, health=health)
+                SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(instances=(instance,))
             ))
         ) \
         .then(an_error_was_raised(AlertRuleUnreadable))
@@ -505,7 +898,8 @@ def test_an_answer_missing_a_field_it_is_read_by_is_unreadable(missing: str) -> 
     Scenario() \
         .when(
             attempting(lambda: the_evaluation_of(
-                SOME_RULE, fetch=a_grafana_holding(state=INACTIVE, missing=missing)
+                SOME_RULE, service=SOME_SERVICE,
+                fetch=a_grafana_holding(state=INACTIVE, missing=missing)
             ))
         ) \
         .then(an_error_was_raised(AlertRuleUnreadable))
@@ -581,9 +975,9 @@ def test_the_platform_says_where_a_rule_stands_as_the_grafana_it_was_given_answe
             a_get := _a_get_answering_as(a_grafana_holding(state=FIRING))
         ) \
         .when(
-            lambda: Grafana(a_settings(), get=a_get).evaluation_of(SOME_RULE)
+            lambda: Grafana(a_settings(), get=a_get).evaluation_of(SOME_RULE, service=SOME_SERVICE)
         ) \
-        .then(_it_reads_normal(expected=False))
+        .then(_the_service_is(ServiceUnderRule.NOT_NORMAL))
 
 
 @pytest.mark.unit
@@ -730,14 +1124,14 @@ def test_a_rule_with_a_step_with_no_model_still_says_where_it_stands() -> None:
     # the standing, which the rule's state answers whatever its steps say.
     Scenario() \
         .when(
-            lambda: the_evaluation_of(SOME_RULE, fetch=a_grafana_holding(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
                 state=FIRING,
                 steps=(a_query("A", SOME_QUERY),
                        a_reduce("B", of="A"),
                        {**a_threshold("C", of="B", evaluator=GT), MODEL: None}),
                 condition="C"))
         ) \
-        .then(_it_reads_normal(expected=False))
+        .then(_the_service_is(ServiceUnderRule.NOT_NORMAL))
 
 
 @pytest.mark.unit
@@ -763,7 +1157,7 @@ def test_a_threshold_no_float_holds_watches_no_series_argus_can_follow() -> None
 def test_a_rule_with_a_threshold_no_float_holds_still_says_where_it_stands() -> None:
     Scenario() \
         .when(
-            lambda: the_evaluation_of(SOME_RULE, fetch=a_grafana_holding(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(
                 state=FIRING,
                 steps=(a_query("A", SOME_QUERY),
                        a_reduce("B", of="A"),
@@ -771,7 +1165,7 @@ def test_a_rule_with_a_threshold_no_float_holds_still_says_where_it_stands() -> 
                                    at=A_WHOLE_NUMBER_PAST_ANY_FLOAT)),
                 condition="C"))
         ) \
-        .then(_it_reads_normal(expected=False))
+        .then(_the_service_is(ServiceUnderRule.NOT_NORMAL))
 
 
 @pytest.mark.unit
@@ -819,7 +1213,8 @@ def test_a_rule_whose_query_is_not_text_is_unreadable() -> None:
 
     Scenario() \
         .when(
-            attempting(lambda: the_evaluation_of(SOME_RULE, fetch=a_grafana_holding(
+            attempting(lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE,
+                                                     fetch=a_grafana_holding(
                 steps=_a_series_read_with_an_expression(some_query_that_is_no_text),
                 condition="C")))
         ) \
@@ -869,9 +1264,10 @@ def test_a_rule_whose_evaluation_measured_nothing_is_logged_as_a_warning(
     # incident's - and this is the one place that sees its health.
     Scenario() \
         .when(
-            attempting(lambda: the_evaluation_of(
-                SOME_RULE, fetch=a_grafana_holding(state=INACTIVE, health=ERRORED)
-            ))
+            lambda: the_evaluation_of(
+                SOME_RULE, service=SOME_SERVICE,
+                fetch=a_grafana_holding(state=INACTIVE, health=ERRORED)
+            )
         ) \
         .then(
             one_record_was_logged(caplog, "alerting_platform.grafana", logging.WARNING,
@@ -928,7 +1324,8 @@ def test_an_evaluation_at_no_moment_is_said_with_the_type_of_what_failed() -> No
     Scenario() \
         .when(
             attempting(lambda: the_evaluation_of(
-                SOME_RULE, fetch=a_grafana_holding(evaluated="the day before yesterday")
+                SOME_RULE, service=SOME_SERVICE,
+                fetch=a_grafana_holding(evaluated="the day before yesterday")
             ))
         ) \
         .then(all_of(
@@ -946,7 +1343,7 @@ def test_an_answer_out_of_shape_is_logged_without_what_it_held() -> None:
     Scenario() \
         .when(
             attempting(lambda: the_evaluation_of(
-                SOME_RULE, fetch=a_grafana_holding(missing=FOLDER_UID)
+                SOME_RULE, service=SOME_SERVICE, fetch=a_grafana_holding(missing=FOLDER_UID)
             ))
         ) \
         .then(all_of(
@@ -1007,7 +1404,9 @@ def a_grafana_holding(state: str | None = INACTIVE,
                       steps: tuple[dict[str, Any], ...] | None = None,
                       condition: str | None = None,
                       linked_to: tuple[str, str] | None = None,
-                      dashboard: dict[str, Any] | None = None) -> FetchFromGrafana:
+                      dashboard: dict[str, Any] | None = None,
+                      instances: tuple[object, ...] | None = (),
+                      no_data_state: str | None = NO_DATA_IS_NO_DATA) -> FetchFromGrafana:
     """A Grafana answering the three reads for `SOME_RULE`, in its own shapes.
 
     Each answer is served at its own path alone, the group's at the folder and
@@ -1024,6 +1423,10 @@ def a_grafana_holding(state: str | None = INACTIVE,
     `linked_to` is the dashboard and panel the rule's annotations name, and
     `dashboard` what Grafana answers for that dashboard - none, and asking for
     it is answered as Grafana out of reach answers.
+
+    `instances` are listed under the rule, left out where there are none and null
+    for `None`; `no_data_state` is what the definition says the rule does where its
+    query finds nothing, or `None` where it does not say.
     """
     definition: dict[str, Any] = {
         FOLDER_UID: SOME_FOLDER,
@@ -1037,6 +1440,8 @@ def a_grafana_holding(state: str | None = INACTIVE,
             {"refId": "THRESHOLD"}
         ]
     }
+    if no_data_state is not None:
+        definition[NO_DATA_STATE] = no_data_state
     if condition is not None:
         definition[CONDITION] = condition
     if keep_firing_for is not None:
@@ -1054,7 +1459,8 @@ def a_grafana_holding(state: str | None = INACTIVE,
             UID: SOME_RULE,
             STATE: state,
             HEALTH: health,
-            LAST_EVALUATION: evaluated
+            LAST_EVALUATION: evaluated,
+            **({} if instances == () else {ALERTS: instances and list(instances)})
         }]
     )
     others = [{
@@ -1092,6 +1498,14 @@ def a_grafana_holding(state: str | None = INACTIVE,
     fetch.side_effect = answer
 
     return cast(FetchFromGrafana, fetch)
+
+
+def an_instance(service: str | None, state: str) -> dict[str, Any]:
+    """One of the rule's instances as the rules API lists it, naming the service
+    it is about where there is one."""
+    names_its_service = {} if service is None else {SERVICE_LABEL: service}
+
+    return {LABELS: {"alertname": SOME_RULE, **names_its_service}, STATE: state}
 
 
 def a_dashboard(*panels: dict[str, Any]) -> dict[str, Any]:
@@ -1216,12 +1630,26 @@ def _no_series_is_followed() -> Assertion[RuleSeries | None]:
     return assertion
 
 
-def _it_reads_normal(*, expected: bool) -> Assertion[RuleEvaluation]:
+def _the_service_is(expected: ServiceUnderRule) -> Assertion[RuleEvaluation]:
     def assertion(standing: RuleEvaluation) -> bool:
-        if standing.is_normal is not expected:
+        if standing.service_is is not expected:
             raise AssertionError(
-                f"Expected the rule to read normal [{expected}], got "
-                f"[{standing.is_normal}]."
+                f"Expected the service to be [{expected}] under the rule, got "
+                f"[{standing.service_is}] because [{standing.unmeasured_because}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _nothing_was_measured_because(why: str) -> Assertion[RuleEvaluation]:
+    def assertion(standing: RuleEvaluation) -> bool:
+        if (standing.service_is is not ServiceUnderRule.NOT_MEASURED
+                or why not in standing.unmeasured_because):
+            raise AssertionError(
+                f"Expected nothing to have been measured of the service because [{why}], got "
+                f"[{standing.service_is}] because [{standing.unmeasured_because}]."
             )
 
         return True

@@ -40,6 +40,7 @@ from evidence_contract import (
     MetricBucket,
     RuleReading,
     SeriesQuery,
+    ServiceUnderRule,
     Unit,
     WorseWhen,
 )
@@ -952,7 +953,8 @@ def an_alert_rule(waits_seconds: int | None,
         if waits_seconds is None:
             return None
 
-        return AlertRuleStanding(rule=rule, is_normal=False, evaluated_at=ONSET,
+        return AlertRuleStanding(rule=rule, service_is=ServiceUnderRule.NOT_NORMAL,
+                                 evaluated_at=ONSET,
                                  range_seconds=looks_back_seconds,
                                  interval_seconds=evaluated_every_seconds,
                                  keep_firing_for_seconds=0, pending_seconds=waits_seconds,

@@ -16,6 +16,7 @@ from grafana_double.rules import (
     LT,
     LTE,
     NO_DATA,
+    Instance,
     Rule,
     Threshold,
 )
@@ -27,6 +28,7 @@ __all__ = [
     "GTE",
     "HEALTHY",
     "INACTIVE",
+    "Instance",
     "LT",
     "LTE",
     "NO_DATA",

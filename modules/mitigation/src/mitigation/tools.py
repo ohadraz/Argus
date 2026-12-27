@@ -167,7 +167,8 @@ class RuleReader(Protocol):
 
     What an action on an incident paged by a series alert is judged by: the
     rule defines what is acceptable for the service. `service` is the one the
-    incident is on, since what the rule's series measures is said of a service.
+    incident is on: a rule may watch several, and what its series measures is said
+    of a service.
     """
 
     def __call__(self, rule: str, /, *, service: str) -> AlertRuleStanding: ...

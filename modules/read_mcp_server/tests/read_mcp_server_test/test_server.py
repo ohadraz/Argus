@@ -50,7 +50,13 @@ from deployment_platform import (
     DeploymentPlatformUnavailable,
     DeploymentRecord,
 )
-from evidence_contract import EvidenceWindows, LogEntry, RuleSeries, SeriesQuery
+from evidence_contract import (
+    EvidenceWindows,
+    LogEntry,
+    RuleSeries,
+    SeriesQuery,
+    ServiceUnderRule,
+)
 from flag_provider import FlagProviderReads, FlagProviderUnavailable
 from log_source import LogSource, LogSourceUnavailable
 from mcp.client import Client
@@ -544,7 +550,8 @@ def test_what_the_rules_series_measures_is_said_of_the_service_it_is_asked_about
     some_rule = "some-rule"
     rules: Mock = create_autospec(AlertingPlatform, instance=True)
     rules.evaluation_of.return_value = RuleEvaluation(
-        rule=some_rule, is_normal=True, evaluated_at=datetime(2026, 9, 4, 22, 0, tzinfo=UTC),
+        rule=some_rule, service_is=ServiceUnderRule.NORMAL,
+        evaluated_at=datetime(2026, 9, 4, 22, 0, tzinfo=UTC),
         range_seconds=60, interval_seconds=60, keep_firing_for_seconds=0, pending_seconds=0,
         series=RuleSeries(query=SeriesQuery("dont_care"), worse_when="above")
     )

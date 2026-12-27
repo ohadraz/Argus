@@ -15,7 +15,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import partial
-from typing import Final, Literal, NamedTuple
+from typing import Final, Literal, NamedTuple, assert_never
 
 from anomaly import (
     AnomalyThresholds,
@@ -36,7 +36,7 @@ from anomaly import (
 )
 from core import parse_iso, said_in_its_words, to_iso_minute
 from core.still_wanted import StillWanted
-from evidence_contract import AlertRuleStanding, MetricBucket
+from evidence_contract import AlertRuleStanding, MetricBucket, ServiceUnderRule
 from incident_events import (
     AwaitingRecovery,
     Narrator,
@@ -118,6 +118,31 @@ _RULE_NOT_READ_SINCE_THE_DEADLINE = Settled(
     "the rule that fired could not be read once the time it allows had run out, "
     "and every evaluation before then was too early to rule its stopping out - "
     "so nothing was measured either way"
+)
+
+# Where the rule was read and measured nothing of the service, which to say it could not
+# be read would deny. The first is of the whole time since the change, whatever the rule
+# measured from before it; the second, of a rule that measured the service since.
+_NOTHING_MEASURED_BY_THE_RULE = Settled(
+    Verdict.ESCALATED,
+    "the rule that fired measured nothing of the service since the change before the "
+    "time allowed ran out - so nothing was measured either way"
+)
+_NOTHING_MEASURED_BY_THE_RULE_SINCE_THE_DEADLINE = Settled(
+    Verdict.ESCALATED,
+    "the rule that fired measured nothing of the service once the time it allows had "
+    "run out, and every evaluation before then was too early to rule its stopping out "
+    "- so nothing was measured either way"
+)
+
+# The rule stopped firing for want of data, and no minute of the service was read
+# either: it says the same of a service that came back and of one that stopped
+# reporting.
+_NO_MINUTE_SINCE_THE_CHANGE = Settled(
+    Verdict.ESCALATED,
+    "the rule that fired stopped firing, but no minute of the service could be read "
+    "since the change - so whether it recovered or only stopped reporting could not "
+    "be told"
 )
 
 # What a wait settles as where the metrics cannot say what the change did, though
@@ -219,7 +244,7 @@ def what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBuc
     at a baseline, because a window nobody could read has no baseline to return to.
     Everywhere else the levels decide - except where `read_the_rule` is given,
     and then the rule that paged decides before either question is asked, and
-    the window only dates the recovery.
+    the window dates the recovery and says that the service still reports.
 
     The distinction is drawn over the span between the onset and the action, which
     is historical and settled by the time this runs. Asked of the minutes *after*
@@ -293,7 +318,9 @@ def what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBuc
     where none does it is `ESCALATED`, since nothing measured what the change
     did. The rule's path owes the same look: its deadline is the evaluation from
     which a rule still firing rules its stopping out, and an evaluation before
-    it can confirm the change but not refute it.
+    it can confirm the change but not refute it. An evaluation that measured nothing
+    of the service is a look that failed, and so is one normal while no minute of the
+    service has been reported since the change: it may only have stopped reporting.
 
     Nor does a read of whether the change has arrived end the walk where it
     fails: it costs its pass, as a read of the service does, and the wait for the
@@ -360,7 +387,7 @@ def what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBuc
     # minutes cannot: a flap with no rhythm hands the levels a clear minute, and a
     # rule looking back far enough goes on firing. So an action the rule judges
     # gets no verdict from the levels, and the window is read on that path only to
-    # date the recovery.
+    # date the recovery, and to see that the service still reports.
     look: Callable[[datetime, list[MetricBucket] | None], Settled | None] = (
         partial(watching.a_look_by_the_rule, read_the_rule)
         if read_the_rule is not None else
@@ -468,6 +495,12 @@ class _Watching:
     # the change did, so a wait that read only those measured nothing.
     the_rule_was_read: bool = False
     an_evaluation_since_the_change_was_read: bool = False
+    # Whether any look read a minute that wholly followed the change, without which a
+    # rule gone quiet for want of data confirms nothing.
+    a_minute_since_the_change_was_read: bool = False
+    # When a look last read the rule and found it measured nothing of the service, which
+    # a wait that settles nothing says in place of a rule that could not be read.
+    the_rule_measured_nothing_at: datetime | None = None
 
     @property
     def began(self) -> str | None:
@@ -516,9 +549,10 @@ class _Watching:
         """What one look settles where the rule that paged judges: a verdict,
         or `None` while the rule is still to be read again.
 
-        The window only dates the recovery on this path, so a window that could
-        not be read costs that date and nothing more: the rule is still asked,
-        and its deadline still decides."""
+        The window dates the recovery on this path, and says that the service still
+        reports where the rule stopped firing for want of data. One that could not be
+        read costs what it would have said: the rule is still asked, and its deadline
+        still decides."""
         return self.judged_by_the_rule(read_the_rule, asked_at,
                                        buckets if buckets is not None else [])
 
@@ -671,54 +705,45 @@ class _Watching:
         More requests failing since the change outranks the rule, read or not: it
         may watch another series, and says nothing of that."""
         failing_more_for = self.minutes_failing_more(buckets)
+        self.a_minute_since_the_change_was_read = (
+            self.a_minute_since_the_change_was_read
+            or has_a_reading_since(buckets, self.first_whole_minute)
+        )
 
         try:
             standing = read_the_rule()
         except Exception as rule_unanswered:
             logger.warning("alert rule could not be read", exc_info=True)
 
-            # Asked after the rule's read for the reason it is asked after
-            # the window's.
-            if not self.still_wanted():
-                return _ENDED_DURING_THE_WAIT
-
-            self.narrator.say(
-                RetrievalUnanswered,
-                incident_id=self.narrator.incident_id,
+            return self.after_the_rule_went_unread(
+                asked_at, buckets, failing_more_for,
                 what_was_asked="the alert rule that fired",
-                because=said_in_its_words(rule_unanswered),
-                minute=self.first_whole_minute
+                because=said_in_its_words(rule_unanswered)
             )
 
-            if failing_more_for:
-                return self.judged_by_what_fails_since(asked_at, buckets, failing_more_for)
+        # Matched rather than compared: another answer taken for a rule still firing
+        # would put back a change that may have worked.
+        match standing.service_is:
+            case ServiceUnderRule.NORMAL:
+                stopped_firing, a_minute_is_owed = True, False
+            case ServiceUnderRule.NORMAL_FOR_WANT_OF_DATA:
+                # Quiet with no minute to show for it is not yet a recovery.
+                stopped_firing = True
+                a_minute_is_owed = not self.a_minute_since_the_change_was_read
+            case ServiceUnderRule.NOT_NORMAL:
+                stopped_firing, a_minute_is_owed = False, False
+            case ServiceUnderRule.NOT_MEASURED:
+                logger.warning("alert rule measured nothing of the service",
+                               extra={"rule": standing.rule})
+                self.the_rule_measured_nothing_at = asked_at
 
-            # Never refuted on a failed read. An evaluation read before the
-            # deadline could have confirmed the change, but one still firing
-            # was too early to rule its stopping out - and refuting on it
-            # puts the change back on a measurement nobody took.
-            # The look owed is one from the deadline on, asked again as the
-            # levels' is.
-            if asked_at >= self.deadline and not self.the_rule_was_read:
-                logger.warning("nothing was measured before the deadline")
-
-                return Settled(
-                    Verdict.ESCALATED,
-                    "the rule that fired could not be read once before "
-                    "the time allowed ran out - so nothing was measured "
-                    "either way"
+                return self.after_the_rule_went_unread(
+                    asked_at, buckets, failing_more_for,
+                    what_was_asked="what the alert rule that fired says of the service",
+                    because=standing.unmeasured_because
                 )
-
-            if asked_at >= self.deadline + self.a_read_may_go_unanswered_for:
-                logger.warning("nothing was measured after the deadline")
-
-                return (
-                    _RULE_NOT_READ_SINCE_THE_DEADLINE
-                    if self.an_evaluation_since_the_change_was_read else
-                    _NO_EVALUATION_SINCE_THE_CHANGE
-                )
-
-            return None
+            case _:
+                assert_never(standing.service_is)
 
         if not self.still_wanted():
             return _ENDED_DURING_THE_WAIT
@@ -744,7 +769,7 @@ class _Watching:
             standing.evaluated_at - timedelta(seconds=standing.range_seconds)
             >= self.arrived_at
         )
-        resolved = standing.is_normal and followed_the_change
+        resolved = stopped_firing and followed_the_change and not a_minute_is_owed
         self.an_evaluation_since_the_change_was_read = (
             self.an_evaluation_since_the_change_was_read or followed_the_change
         )
@@ -763,7 +788,7 @@ class _Watching:
             minute=self.first_whole_minute,
             recovered=resolved,
             recovered_minute=came_back_at,
-            saw_no_minute=not followed_the_change
+            saw_no_minute=not followed_the_change or a_minute_is_owed
         )
 
         if not self.still_wanted():
@@ -779,10 +804,85 @@ class _Watching:
                 logger.warning("nothing was measured before the deadline")
                 return _NO_EVALUATION_SINCE_THE_CHANGE
 
+            # The look owed at the deadline, still owed: the minute may be late.
+            if stopped_firing and followed_the_change:
+                if asked_at < self.deadline + self.a_read_may_go_unanswered_for:
+                    return None
+
+                logger.warning("nothing was measured after the deadline")
+
+                return _NO_MINUTE_SINCE_THE_CHANGE
+
             return Settled(
                 Verdict.REFUTED,
                 "the rule that fired was still firing when the time it "
                 "allows ran out"
+            )
+
+        return None
+
+    def after_the_rule_went_unread(self,
+                                   asked_at: datetime,
+                                   buckets: list[MetricBucket],
+                                   failing_more_for: int,
+                                   *,
+                                   what_was_asked: str,
+                                   because: str) -> Settled | None:
+        """What one look settles that learned nothing from the rule of the service -
+        the read failed, or the rule measured nothing of it, `what_was_asked` and
+        `because` saying which: a verdict, or `None` while a look is still owed."""
+        # Asked after the rule's read for the reason it is asked after
+        # the window's.
+        if not self.still_wanted():
+            return _ENDED_DURING_THE_WAIT
+
+        self.narrator.say(
+            RetrievalUnanswered,
+            incident_id=self.narrator.incident_id,
+            what_was_asked=what_was_asked,
+            because=because,
+            minute=self.first_whole_minute
+        )
+
+        if failing_more_for:
+            return self.judged_by_what_fails_since(asked_at, buckets, failing_more_for)
+
+        # Never refuted on a failed read. An evaluation read before the
+        # deadline could have confirmed the change, but one still firing
+        # was too early to rule its stopping out - and refuting on it
+        # puts the change back on a measurement nobody took.
+        # The look owed is one from the deadline on, asked again as the
+        # levels' is.
+        if asked_at >= self.deadline and not self.the_rule_was_read:
+            logger.warning("nothing was measured before the deadline")
+
+            if self.the_rule_measured_nothing_at is not None:
+                return _NOTHING_MEASURED_BY_THE_RULE
+
+            return Settled(
+                Verdict.ESCALATED,
+                "the rule that fired could not be read once before "
+                "the time allowed ran out - so nothing was measured "
+                "either way"
+            )
+
+        if asked_at >= self.deadline + self.a_read_may_go_unanswered_for:
+            logger.warning("nothing was measured after the deadline")
+
+            if not self.an_evaluation_since_the_change_was_read:
+                # Asked first: an evaluation that measured nothing may well have
+                # covered only the time since the change.
+                return (
+                    _NOTHING_MEASURED_BY_THE_RULE
+                    if self.the_rule_measured_nothing_at is not None else
+                    _NO_EVALUATION_SINCE_THE_CHANGE
+                )
+
+            return (
+                _NOTHING_MEASURED_BY_THE_RULE_SINCE_THE_DEADLINE
+                if (self.the_rule_measured_nothing_at is not None
+                    and self.the_rule_measured_nothing_at >= self.deadline) else
+                _RULE_NOT_READ_SINCE_THE_DEADLINE
             )
 
         return None

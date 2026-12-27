@@ -5,6 +5,12 @@ definition (its queries' ranges, `keep_firing_for` and `for`), its group (the
 interval every rule in it is evaluated at), and its current state from the
 Prometheus-compatible rules API. What comes out names no vendor.
 
+A rule whose query answers a series for each service pages for each, and has an
+instance for each: the rules API lists them under the rule, each with a state of
+its own, beside the one state of the rule, which is firing while any of them is.
+What is said of a service is its own instances' (`_the_service_under`), unless the
+evaluation failed or found no data as a whole: that is one instance, naming none.
+
 The definition is also read for the series the rule watches - the query its
 condition is evaluated over, and which side of the threshold is worse - so the
 metrics read for an alert can carry the series that paged. That is followed only
@@ -31,6 +37,7 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
 from typing import Any, Final, Protocol
 
 import httpx2
@@ -43,7 +50,14 @@ from core import (
     said_with_its_type,
     where_out_of_shape,
 )
-from evidence_contract import RuleLine, RuleSeries, SeriesQuery, Unit, WorseWhen
+from evidence_contract import (
+    RuleLine,
+    RuleSeries,
+    SeriesQuery,
+    ServiceUnderRule,
+    Unit,
+    WorseWhen,
+)
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from alerting_platform.failures import AlertRuleUnreadable
@@ -105,6 +119,16 @@ UID: Final = "uid"
 STATE: Final = "state"
 HEALTH: Final = "health"
 LAST_EVALUATION: Final = "lastEvaluation"
+ALERTS: Final = "alerts"
+LABELS: Final = "labels"
+# The label an instance names its service in: the one a notification of it names
+# the incident's service in.
+SERVICE_LABEL: Final = "service"
+# What the rule does where its query finds nothing, and the two choices that say
+# something of the service then: that it is normal, and that it is not.
+NO_DATA_STATE: Final = "noDataState"
+NO_DATA_IS_NORMAL: Final = "OK"
+NO_DATA_IS_ALERTING: Final = "Alerting"
 
 # The parts of a rule's definition that say what it evaluates: the step its
 # condition names, each step's `refId`, model and datasource, and the fields of
@@ -153,6 +177,27 @@ INACTIVE: Final = "inactive"
 # The health it gives a rule whose last evaluation measured something. A query
 # that failed or found no data leaves the rule `inactive` and says so only here.
 HEALTHY: Final = "ok"
+
+# An instance's state, which is not in the rule's words: one of these, and after it,
+# in brackets, why it is in that state where something other than a measurement put it
+# there - more than one reason where a state is kept from before: `Alerting (Error,
+# KeepLast)`. Grafana's schema says only that it is a string, so these are its source's
+# (`FormatStateAndReason` and `ConcatReasons`, pkg/services/ngalert).
+_NORMAL: Final = "Normal"
+# `Recovering` is an instance whose condition cleared and which `keep_firing_for` still
+# holds firing.
+_NOT_NORMAL: Final = frozenset({"Alerting", "Pending", "Recovering"})
+# Each a word where the rule has a state for it, and a reason where it is told to be in
+# another state for it, or waits out its pending period.
+_NO_DATA: Final = "NoData"
+_ERROR: Final = "Error"
+_BEFORE_A_REASON: Final = " ("
+_BETWEEN_REASONS: Final = ", "
+_AFTER_A_REASON: Final = ")"
+
+# When Grafana says a rule was last evaluated where it was not since it was changed or
+# paused: its language's zero time.
+_NEVER_EVALUATED: Final = datetime.min.replace(tzinfo=UTC)
 
 # A rule's duration as Grafana writes it, which is as Prometheus's own type does:
 # whole numbers of these units, the largest first and each at most once - `90s`,
@@ -215,8 +260,8 @@ class Grafana:
         self._settings = settings
         self._get = get
 
-    def evaluation_of(self, rule: str, /) -> RuleEvaluation:
-        return the_evaluation_of(rule, fetch=self._fetch)
+    def evaluation_of(self, rule: str, /, *, service: str) -> RuleEvaluation:
+        return the_evaluation_of(rule, service=service, fetch=self._fetch)
 
     def series_of(self, rule: str, /) -> RuleSeries | None:
         return the_series_the_rule_watches(rule, fetch=self._fetch)
@@ -284,14 +329,15 @@ class _RangedStep(_GrafanasShape):
 
 class _RuleDefinition(_GrafanasShape):
     """The definition, for what the rule's standing reads of it: where its
-    group is, how long it keeps firing and waits before it fires, and how far
-    back its queries look."""
+    group is, how long it keeps firing and waits before it fires, how far back
+    its queries look, and what it calls a query that finds nothing."""
 
     folder_uid: str = Field(alias=FOLDER_UID)
     rule_group: str = Field(alias=RULE_GROUP)
     keep_firing_for: str | None = Field(default=None, alias=KEEP_FIRING_FOR)
     pending: str | None = Field(default=None, alias=FOR)
     data: list[_RangedStep] = Field(default_factory=list, alias=DATA)
+    no_data_state: str | None = Field(default=None, alias=NO_DATA_STATE)
 
 
 class _Step(_GrafanasShape):
@@ -417,14 +463,27 @@ class _RulesListing(_GrafanasShape):
     data: _ListedData = Field(default_factory=_ListedData, alias=DATA)
 
 
+class _Instance(_GrafanasShape):
+    """One of the rule's instances: what it is about, and the state it is in."""
+
+    labels: dict[str, str] = Field(default_factory=dict, alias=LABELS)
+    state: str = Field(alias=STATE)
+
+    @property
+    def service(self) -> str | None:
+        """The service it is about, or `None` where it names none."""
+        return self.labels.get(SERVICE_LABEL)
+
+
 class _RuleState(_GrafanasShape):
     """The rule's own entry in the rules API's answer: whether its last
-    evaluation measured anything, what it found, and when. The time stays
-    text, parsed where it is read."""
+    evaluation measured anything, what it found, of the rule and of each of its
+    instances, and when. The time stays text, parsed where it is read."""
 
     health: str | None = Field(default=None, alias=HEALTH)
     state: str = Field(alias=STATE)
     last_evaluation: str = Field(alias=LAST_EVALUATION)
+    alerts: list[_Instance] | None = Field(default=None, alias=ALERTS)
 
 
 def _read_as[S: _GrafanasShape](shape: type[S], answer: object, rule: str, what: str) -> S:
@@ -440,10 +499,14 @@ def _read_as[S: _GrafanasShape](shape: type[S], answer: object, rule: str, what:
         ) from error
 
 
-def the_evaluation_of(rule: str, *, fetch: FetchFromGrafana) -> RuleEvaluation:
-    """Where `rule` stands now, and how it reads its service - the series it
+def the_evaluation_of(rule: str, *, service: str, fetch: FetchFromGrafana) -> RuleEvaluation:
+    """What `rule` says of `service` now, and how it reads it - the series it
     watches among it, followed as the metrics read follows it, and the unit its
-    panel shows that series in."""
+    panel shows that series in.
+
+    Where it measured nothing of the service the rest is said all the same: Grafana
+    drops an instance just when its incident is over, and how the rule reads is
+    asked for then."""
     definition = fetch(RULE_DEFINITION_PATH.format(rule=rule))
     read = _read_as(_RuleDefinition, definition, rule, "definition")
 
@@ -456,24 +519,23 @@ def the_evaluation_of(rule: str, *, fetch: FetchFromGrafana) -> RuleEvaluation:
         )
         state = _the_state_of(rule, fetch(RULE_STATE_PATH.format(rule=rule)))
 
-        if state.health != HEALTHY:
-            # An evaluation that measured nothing says nothing about the
-            # service, and Grafana reports it as `inactive` - which, taken for a
-            # rule that stopped firing, would confirm whatever was just done.
-            logger.warning("alert rule unhealthy",
-                           extra={"rule": rule, "health": state.health})
+        evaluated_at = parse_iso(state.last_evaluation)
+        service_is, unmeasured_because = _the_service_under(
+            rule, state, service,
+            evaluated_at=evaluated_at,
+            no_data_state=read.no_data_state
+        )
 
-            raise AlertRuleUnreadable(
-                f"rule [{rule}]'s last evaluation measured nothing: its health is "
-                f"[{state.health}]"
-            )
+        if service_is is ServiceUnderRule.NOT_MEASURED and state.health != HEALTHY:
+            logger.warning("alert rule unhealthy", extra={"rule": rule, "health": state.health})
 
         series = _the_series_followed_in(definition)
 
         return RuleEvaluation(
             rule=rule,
-            is_normal=state.state == INACTIVE,
-            evaluated_at=parse_iso(state.last_evaluation),
+            service_is=service_is,
+            unmeasured_because=unmeasured_because,
+            evaluated_at=evaluated_at,
             range_seconds=max(
                 (
                     step.relative_time_range.from_
@@ -501,6 +563,142 @@ def the_evaluation_of(rule: str, *, fetch: FetchFromGrafana) -> RuleEvaluation:
             f"Grafana's answers for rule [{rule}] could not be read: "
             f"{said_with_its_type(error)}"
         ) from error
+
+
+def _the_service_under(rule: str,
+                       state: _RuleState,
+                       service: str,
+                       *,
+                       evaluated_at: datetime,
+                       no_data_state: str | None) -> tuple[ServiceUnderRule, str]:
+    """What the rule says of `service` by its last evaluation, and why nothing where
+    it says nothing.
+
+    An instance that names no service and that failed or found no data is the answer
+    of the whole evaluation, so it is read first: Grafana leaves the services'
+    instances as they last were. Then the service's own instances say it. Where only
+    others are listed, naming another service or none, a rule that calls no data normal
+    says this one is, since Grafana drops the instance of a series that stopped arriving.
+
+    The rule's own state and its health say it only where no instance is listed. Both
+    are worked out from every instance, so another service would be answering.
+    """
+    if evaluated_at == _NEVER_EVALUATED:
+        return ServiceUnderRule.NOT_MEASURED, (
+            f"rule [{rule}] was not evaluated since it was last changed or paused"
+        )
+
+    instances = state.alerts or []
+
+    if not instances:
+        if state.health != HEALTHY:
+            # An evaluation that measured nothing says nothing about the
+            # service, and Grafana reports it as `inactive` - which, taken for a
+            # rule that stopped firing, would confirm whatever was just done.
+            return ServiceUnderRule.NOT_MEASURED, (
+                f"rule [{rule}]'s last evaluation measured nothing: its health is "
+                f"[{state.health}]"
+            )
+
+        return (ServiceUnderRule.NORMAL if state.state == INACTIVE
+                else ServiceUnderRule.NOT_NORMAL), ""
+
+    of_the_whole_evaluation = [
+        instance.state for instance in instances
+        if instance.service is None and _failed_or_found_no_data(instance.state)
+    ]
+
+    if of_the_whole_evaluation:
+        return _what_they_say(
+            of_the_whole_evaluation, no_data_state,
+            said_of=f"rule [{rule}]'s last evaluation as a whole"
+        )
+
+    its_own = [instance.state for instance in instances if instance.service == service]
+
+    if its_own:
+        return _what_they_say(
+            its_own, no_data_state,
+            said_of=f"rule [{rule}]'s instance for service [{service}]"
+        )
+
+    if no_data_state == NO_DATA_IS_NORMAL:
+        return ServiceUnderRule.NORMAL_FOR_WANT_OF_DATA, ""
+
+    return ServiceUnderRule.NOT_MEASURED, (
+        f"rule [{rule}] has no instance for service [{service}] among those it lists"
+    )
+
+
+def _what_they_say(states: Sequence[str],
+                   no_data_state: str | None,
+                   *,
+                   said_of: str) -> tuple[ServiceUnderRule, str]:
+    """What instances in `states` say together, and why nothing where they say
+    nothing, in words that open with `said_of`: not normal where any of them is not,
+    and otherwise no more than the least measured of them says."""
+    said = {state: _what_a_state_says(state, no_data_state) for state in states}
+
+    if ServiceUnderRule.NOT_NORMAL in said.values():
+        return ServiceUnderRule.NOT_NORMAL, ""
+
+    for state, says in said.items():
+        if says is ServiceUnderRule.NOT_MEASURED:
+            return says, (
+                f"{said_of} is [{state}], which is not a state it is in by being measured"
+            )
+
+    if ServiceUnderRule.NORMAL_FOR_WANT_OF_DATA in said.values():
+        return ServiceUnderRule.NORMAL_FOR_WANT_OF_DATA, ""
+
+    return ServiceUnderRule.NORMAL, ""
+
+
+def _what_a_state_says(state: str, no_data_state: str | None) -> ServiceUnderRule:
+    """What an instance in `state` says of what it is about.
+
+    With no reason in brackets it was measured, and the word says it. With one it was
+    not: finding no data means what the rule's `no_data_state` calls it, and any other
+    reason - an evaluation that failed, or a state kept from before one - means
+    nothing. Where no data is called normal the word has to be too: `Recovering` is still
+    held firing.
+    """
+    word, reason = _word_and_reason_in(state)
+
+    if not reason:
+        if word == _NORMAL:
+            return ServiceUnderRule.NORMAL
+
+        return (ServiceUnderRule.NOT_NORMAL if word in _NOT_NORMAL
+                else ServiceUnderRule.NOT_MEASURED)
+
+    if reason != _NO_DATA:
+        return ServiceUnderRule.NOT_MEASURED
+
+    if no_data_state == NO_DATA_IS_ALERTING:
+        return ServiceUnderRule.NOT_NORMAL
+
+    if no_data_state == NO_DATA_IS_NORMAL:
+        return (ServiceUnderRule.NORMAL_FOR_WANT_OF_DATA if word == _NORMAL
+                else ServiceUnderRule.NOT_NORMAL)
+
+    return ServiceUnderRule.NOT_MEASURED
+
+
+def _failed_or_found_no_data(state: str) -> bool:
+    """Whether an instance is in `state` for an evaluation that failed or found no
+    data, by its word or by any of its reasons."""
+    word, reason = _word_and_reason_in(state)
+
+    return not {word, *reason.split(_BETWEEN_REASONS)}.isdisjoint({_NO_DATA, _ERROR})
+
+
+def _word_and_reason_in(state: str) -> tuple[str, str]:
+    """An instance's state apart from the reason it carries in brackets, which is
+    empty where it carries none."""
+    word, _, reason = state.partition(_BEFORE_A_REASON)
+
+    return word, reason.removesuffix(_AFTER_A_REASON)
 
 
 def the_series_the_rule_watches(rule: str, *,

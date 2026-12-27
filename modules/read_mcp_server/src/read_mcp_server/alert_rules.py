@@ -3,12 +3,12 @@
 Where the rule stands is offered to no model as a tool: Mitigation reads it,
 and the postmortem reads how long the rule waits and the series it watches.
 Mitigation judges an action on a series alert by whether the rule that paged
-has stopped firing - the rule is what defines "acceptable" for the service, as
+has stopped firing for the service - the rule is what defines "acceptable", as
 it would for a responder - so this says what the rule says, as of an
 evaluation that can be dated, and how long the rule looks back.
 
 Two ports answer it, and this is where their answers meet. The alerting
-platform says where the rule stands, which series it watches, and the unit its
+platform says what the rule says of the service, which series it watches, and the unit its
 dashboard shows that series in. The metrics source says what that series
 measures, and the unit its metric's name carries - the query is in its
 language, and nothing else reads one. The platform's unit wins where it says
@@ -28,19 +28,21 @@ def how_the_rule_stands(rule: str,
                         service: str,
                         rules: AlertingPlatform,
                         classify: SeriesClassifier) -> AlertRuleStanding:
-    """Where `rule` stands now, and how it reads `service`.
+    """What `rule` says of `service` now, and how it reads it.
 
-    Raises `AlertRuleUnreadable` where the platform will not say, rather than
-    answering normal: "normal" is the answer that confirms whatever was just
-    done. The series is classified as `service` is read, and only where the
+    Raises `AlertRuleUnreadable` where the platform could not read the rule, rather
+    than answering normal: "normal" is the answer that confirms whatever was just
+    done. A rule that was read and measured nothing of the service is a standing that
+    says so. The series is classified as `service` is read, and only where the
     platform could follow the rule to one."""
-    evaluation = rules.evaluation_of(rule)
+    evaluation = rules.evaluation_of(rule, service=service)
     series = evaluation.series
     kind = classify(service, series.query) if series is not None else None
 
     return AlertRuleStanding(
         rule=evaluation.rule,
-        is_normal=evaluation.is_normal,
+        service_is=evaluation.service_is,
+        unmeasured_because=evaluation.unmeasured_because,
         evaluated_at=evaluation.evaluated_at,
         range_seconds=evaluation.range_seconds,
         interval_seconds=evaluation.interval_seconds,

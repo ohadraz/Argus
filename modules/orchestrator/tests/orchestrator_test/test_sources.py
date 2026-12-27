@@ -38,7 +38,7 @@ from argus_testkit import (
     the_error_mentioned,
 )
 from core import to_iso
-from evidence_contract import AlertRuleStanding, MetricBucket, SeriesQuery
+from evidence_contract import AlertRuleStanding, MetricBucket, SeriesQuery, ServiceUnderRule
 from orchestrator.sources import (
     CostSettings,
     MetricsBetween,
@@ -222,7 +222,7 @@ def test_the_paging_rule_is_answered_as_it_is_defined() -> None:
     # Its standing whole, which says how long it waits and what series it watches.
     some_rule = "kuki-rule"
     some_standing = AlertRuleStanding(rule=some_rule,
-                                      is_normal=True,
+                                      service_is=ServiceUnderRule.NORMAL,
                                       evaluated_at=DONT_CARE_END,
                                       range_seconds=60,
                                       interval_seconds=60,

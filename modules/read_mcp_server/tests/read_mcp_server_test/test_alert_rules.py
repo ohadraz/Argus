@@ -1,8 +1,8 @@
-"""Where an alert rule stands, as the read tier answers it: two ports' answers,
-met.
+"""What an alert rule says of a service, as the read tier answers it: two ports'
+answers, met.
 
-The alerting platform says where the rule stands, which series it watches and
-the unit its dashboard shows that series in. The metrics source says what the
+The alerting platform says what the rule says of the service, which series it
+watches and the unit its dashboard shows that series in. The metrics source says what the
 series measures and the unit its metric's name carries. What is decided here is
 only how the two meet: the dashboard's unit before the name's, and the series
 classified only where there is one.
@@ -18,7 +18,14 @@ import pytest
 from alerting_platform import AlertingPlatform, AlertRuleUnreadable, RuleEvaluation
 from argus_testkit.assertions import Assertion, all_of, an_error_was_raised, the_answer_was
 from argus_testkit.scenario import Scenario, attempting
-from evidence_contract import AlertRuleStanding, RuleLine, RuleSeries, SeriesQuery, Unit
+from evidence_contract import (
+    AlertRuleStanding,
+    RuleLine,
+    RuleSeries,
+    SeriesQuery,
+    ServiceUnderRule,
+    Unit,
+)
 from metrics_source import Measure, SeriesClassifier, SeriesKind
 from read_mcp_server.alert_rules import how_the_rule_stands
 
@@ -31,9 +38,18 @@ SOME_SERIES = RuleSeries(query=SOME_QUERY, worse_when="below",
 
 
 @pytest.mark.unit
-def test_the_standing_is_where_the_platform_says_the_rule_stands() -> None:
+@pytest.mark.parametrize(("service_is", "because"), [
+    pytest.param(ServiceUnderRule.NORMAL, "", id="normal"),
+    pytest.param(ServiceUnderRule.NORMAL_FOR_WANT_OF_DATA, "", id="normal-for-want-of-data"),
+    pytest.param(ServiceUnderRule.NOT_NORMAL, "", id="firing"),
+    pytest.param(ServiceUnderRule.NOT_MEASURED, "nothing was found of it", id="not-measured")
+])
+def test_the_standing_is_what_the_platform_says_of_the_service(
+    service_is: ServiceUnderRule, because: str
+) -> None:
     # Every duration as the platform read it, and the series by its query.
-    the_platforms = RuleEvaluation(rule=SOME_RULE, is_normal=False, evaluated_at=SOME_EVALUATION,
+    the_platforms = RuleEvaluation(rule=SOME_RULE, service_is=service_is,
+                                   unmeasured_because=because, evaluated_at=SOME_EVALUATION,
                                    range_seconds=300, interval_seconds=60,
                                    keep_firing_for_seconds=120, pending_seconds=180,
                                    series=SOME_SERIES)
@@ -48,7 +64,8 @@ def test_the_standing_is_where_the_platform_says_the_rule_stands() -> None:
         .then(
             the_answer_was(AlertRuleStanding(
                 rule=the_platforms.rule,
-                is_normal=the_platforms.is_normal,
+                service_is=the_platforms.service_is,
+                unmeasured_because=the_platforms.unmeasured_because,
                 evaluated_at=the_platforms.evaluated_at,
                 range_seconds=the_platforms.range_seconds,
                 interval_seconds=the_platforms.interval_seconds,
@@ -57,6 +74,22 @@ def test_the_standing_is_where_the_platform_says_the_rule_stands() -> None:
                 series_query=SOME_SERIES.query
             ))
         )
+
+
+@pytest.mark.unit
+def test_the_platform_is_asked_about_the_service_the_standing_is_of() -> None:
+    # One rule can watch several services, and answers for each.
+    platform = create_autospec(AlertingPlatform, instance=True)
+    platform.evaluation_of.return_value = an_evaluation()
+
+    Scenario() \
+        .when(
+            lambda: how_the_rule_stands(SOME_RULE,
+                                        service=SOME_SERVICE,
+                                        rules=cast(AlertingPlatform, platform),
+                                        classify=a_classifier(Measure.OTHER, unit=None))
+        ) \
+        .then(_the_one_evaluation_asked_for_was(platform, SOME_RULE, SOME_SERVICE))
 
 
 @pytest.mark.unit
@@ -185,7 +218,8 @@ def test_a_rule_the_platform_cannot_read_is_unreadable() -> None:
 
 def an_evaluation(series: RuleSeries | None = SOME_SERIES,
                   series_unit: Unit | None = None) -> RuleEvaluation:
-    return RuleEvaluation(rule=SOME_RULE, is_normal=True, evaluated_at=SOME_EVALUATION,
+    return RuleEvaluation(rule=SOME_RULE, service_is=ServiceUnderRule.NORMAL,
+                          evaluated_at=SOME_EVALUATION,
                           range_seconds=60, interval_seconds=60, keep_firing_for_seconds=0,
                           pending_seconds=0, series=series, series_unit=series_unit)
 
@@ -202,6 +236,20 @@ def a_classifier(measures: Measure, unit: Unit | None) -> SeriesClassifier:
     classify.return_value = SeriesKind(measures=measures, unit=unit)
 
     return cast(SeriesClassifier, classify)
+
+
+def _the_one_evaluation_asked_for_was(platform: Any, rule: str, service: str) -> Assertion[Any]:
+    def assertion(_: Any) -> bool:
+        asked = [(each.args, each.kwargs) for each in platform.evaluation_of.call_args_list]
+
+        if asked != [((rule,), {"service": service})]:
+            raise AssertionError(
+                f"Expected [{rule}] asked once what it says of [{service}], got {asked}."
+            )
+
+        return True
+
+    return assertion
 
 
 def _its_series_query_is(expected: SeriesQuery | None) -> Assertion[AlertRuleStanding]:

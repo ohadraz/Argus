@@ -16,6 +16,10 @@ How a held rule is said:
   adapter's "no unit without a series" is what is held.
 - `inactive` for a normal rule and `firing` for one that is not, healthy for an
   evaluation that measured something and with no data for one that did not.
+- With an instance for each service it holds, `Normal`, `Alerting`, or `Normal
+  (NoData)` under a definition that calls no data normal, and then `firing` while
+  any of them is, as Grafana says a rule of several. Where the evaluation measured
+  nothing, the services' stay as they were and one naming none says so.
 """
 
 from __future__ import annotations
@@ -24,9 +28,9 @@ from typing import Any, Final
 
 import httpx2
 from alerting_platform.grafana import GrafanaSettings, HttpGet
-from alerting_platform_double import AlertingState, HeldRule
+from alerting_platform_double import AlertingState, HeldRule, HeldService
 from argus_testkit import as_handed
-from evidence_contract import RuleSeries, Unit
+from evidence_contract import RuleSeries, ServiceUnderRule, Unit
 from fastapi.testclient import TestClient
 from grafana_double import (
     FIRING,
@@ -37,6 +41,7 @@ from grafana_double import (
     LT,
     LTE,
     NO_DATA,
+    Instance,
     Rule,
     Threshold,
     serving,
@@ -62,6 +67,18 @@ _EVALUATORS: Final = {
     ("below", False): LT,
     ("below", True): LTE
 }
+
+# What each service's instance is in, for what the rule found of it. A service it
+# measured nothing of has none.
+_INSTANCE_STATES: Final = {
+    ServiceUnderRule.NORMAL: "Normal",
+    ServiceUnderRule.NORMAL_FOR_WANT_OF_DATA: "Normal (NoData)",
+    ServiceUnderRule.NOT_NORMAL: "Alerting"
+}
+
+# The instance an evaluation that found no data at all leaves, beside those the rule's
+# services had: it is of the whole evaluation, and names none.
+_FOUND_NOTHING_AT_ALL: Final = Instance(None, "NoData")
 
 
 def grafana_settings() -> GrafanaSettings:
@@ -94,6 +111,9 @@ def grafana_holding(state: AlertingState, *, unreachable: bool = False) -> HttpG
 def _as_grafana_holds(held: HeldRule) -> Rule:
     evaluation = held.evaluation
     series = evaluation.series
+    fires = ServiceUnderRule.NOT_NORMAL in (
+        [each.service_is for each in held.services] or [evaluation.service_is]
+    )
 
     return Rule(
         uid=evaluation.rule,
@@ -103,12 +123,31 @@ def _as_grafana_holds(held: HeldRule) -> Rule:
         interval_seconds=evaluation.interval_seconds,
         for_seconds=evaluation.pending_seconds,
         keep_firing_for_seconds=evaluation.keep_firing_for_seconds,
-        state=INACTIVE if evaluation.is_normal else FIRING,
+        state=FIRING if fires else INACTIVE,
         health=HEALTHY if held.measured else NO_DATA,
         last_evaluation=evaluation.evaluated_at,
-        active_at=None if evaluation.is_normal else evaluation.evaluated_at,
-        unit=None if evaluation.series_unit is None else _UNIT_IDS[evaluation.series_unit]
+        active_at=evaluation.evaluated_at if fires else None,
+        unit=None if evaluation.series_unit is None else _UNIT_IDS[evaluation.series_unit],
+        instances=_the_instances_of(held),
+        no_data_state="OK" if _calls_no_data_normal(held) else "NoData"
     )
+
+
+def _calls_no_data_normal(held: HeldRule) -> bool:
+    return any(each.service_is is ServiceUnderRule.NORMAL_FOR_WANT_OF_DATA
+               for each in held.services)
+
+
+def _the_instances_of(held: HeldRule) -> tuple[Instance, ...]:
+    of_its_services = tuple(_its_instance(each) for each in held.services)
+
+    return of_its_services if held.measured or not of_its_services else (
+        *of_its_services, _FOUND_NOTHING_AT_ALL
+    )
+
+
+def _its_instance(held: HeldService) -> Instance:
+    return Instance(held.service, _INSTANCE_STATES[held.service_is])
 
 
 def _the_threshold_of(series: RuleSeries) -> Threshold:

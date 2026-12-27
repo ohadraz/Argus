@@ -18,6 +18,13 @@ Behaviours of Grafana's, where its source says so
   while it is not firing, its annotations where it has none, and a duration of
   nothing (`omitempty` and `omitzero` on `AlertingRule`,
   tooling/definitions/prom.go) - the first two though its schema requires them.
+- It lists a rule's instances under the rule, one for each set of labels its query
+  answered, and none for a rule that has none. Each is in a state of its own, in
+  words the rule's state is not in (`Alerting`, not `firing`), with why in brackets
+  where something other than a measurement put it there (`FormatStateAndReason`,
+  pkg/services/ngalert/state). Its value is said only while it is alerting, pending
+  or recovering, and is empty otherwise (`computeAlertStates`,
+  prometheus/api_prometheus.go).
 - `query` there is the queries' own text, or every step as JSON where no step
   has any (`ruleToQuery`, prometheus/api_prometheus.go).
 - The provisioning API writes a duration as Prometheus does, the largest unit
@@ -73,11 +80,21 @@ class Threshold:
 
 
 @dataclass(frozen=True)
+class Instance:
+    """One of a rule's instances: the service its labels name, or `None` where
+    they name none, and the state it is in, in Grafana's words."""
+
+    service: str | None
+    state: str
+
+
+@dataclass(frozen=True)
 class Rule:
     """One rule, its durations in seconds and its unit one of Grafana's unit ids.
 
     `expr` is its query's PromQL, and `None` for a query with none written.
-    `active_at` is since when it has been firing, and `None` while it is not."""
+    `active_at` is since when it has been firing, and `None` while it is not.
+    `no_data_state` is what it does where its query finds nothing."""
 
     uid: str
     expr: str | None
@@ -91,6 +108,8 @@ class Rule:
     last_evaluation: datetime
     active_at: datetime | None = None
     unit: str | None = None
+    instances: tuple[Instance, ...] = ()
+    no_data_state: str = "NoData"
 
     @property
     def folder(self) -> str:
@@ -115,7 +134,7 @@ def its_definition(rule: Rule) -> dict[str, Any]:
         "title": rule.uid,
         "condition": _QUERY_STEP if rule.threshold is None else _THRESHOLD_STEP,
         "data": _the_steps_of(rule),
-        "noDataState": "NoData",
+        "noDataState": rule.no_data_state,
         "execErrState": "Error",
         "for": _as_prometheus_writes(rule.for_seconds),
         "keep_firing_for": _as_prometheus_writes(rule.keep_firing_for_seconds),
@@ -156,7 +175,8 @@ def its_standing(rule: Rule) -> dict[str, Any]:
                 activeAt=None if rule.active_at is None else rule.active_at.isoformat(),
                 duration=rule.for_seconds,
                 keepFiringFor=rule.keep_firing_for_seconds,
-                annotations=_the_annotations_of(rule)
+                annotations=_the_annotations_of(rule),
+                alerts=[_as_listed(instance, rule) for instance in rule.instances]
             )
         }]
     }
@@ -175,6 +195,19 @@ def its_dashboard(rule: Rule) -> dict[str, Any]:
                 "fieldConfig": {"defaults": {"unit": rule.unit}}
             }]
         }
+    }
+
+
+def _as_listed(instance: Instance, rule: Rule) -> dict[str, Any]:
+    """An instance as the rules API lists it: its labels name the rule too."""
+    names_its_service = {} if instance.service is None else {"service": instance.service}
+
+    return {
+        "labels": {"alertname": rule.uid, **names_its_service},
+        "annotations": _the_annotations_of(rule),
+        "state": instance.state,
+        "activeAt": rule.last_evaluation.isoformat(),
+        "value": ""
     }
 
 

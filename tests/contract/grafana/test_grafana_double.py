@@ -30,6 +30,7 @@ from grafana_double import (
     HEALTHY,
     INACTIVE,
     NO_DATA,
+    Instance,
     Rule,
     Threshold,
     serving,
@@ -66,9 +67,10 @@ DASHBOARD: Final = "/dashboards/uid/{uid}"
 STANDING: Final = "/api/prometheus/grafana/api/v1/rules"
 STANDING_SHAPE: Final = "#/components/schemas/RuleResponse"
 
-# Three rules between them answering every way the double says one: firing, over a
-# line and drawn in a unit; normal, with no series and no panel; and one whose
-# last evaluation found nothing.
+# Four rules between them answering every way the double says one: firing, over a
+# line and drawn in a unit; normal, with no series and no panel; one whose last
+# evaluation found nothing; and one watching several services, an instance for each
+# and one that names none.
 A_FIRING_RULE: Final = Rule(uid="a-firing-rule",
                             expr="avg(rate(some_errors_total[1m]))",
                             threshold=Threshold(GT, params=(0.05,)),
@@ -85,20 +87,27 @@ A_NORMAL_RULE: Final = replace(A_FIRING_RULE, uid="a-normal-rule", expr=None, th
                                state=INACTIVE, active_at=None, unit=None)
 A_RULE_THAT_FOUND_NOTHING: Final = replace(A_NORMAL_RULE, uid="a-rule-that-found-nothing",
                                            health=NO_DATA)
+A_RULE_OF_SEVERAL_SERVICES: Final = replace(
+    A_FIRING_RULE, uid="a-rule-of-several-services",
+    instances=(Instance("some-service", "Alerting"), Instance("some-other-service", "Normal"),
+               Instance(None, "Normal (NoData)"))
+)
 
 WHAT_GRAFANA_MAY_LEAVE_OUT: Final = frozenset(field for _, field in WHERE_GRAFANA_LEAVES_OUT)
 
 EVERY_RULE: Final = pytest.mark.parametrize("rule", [
     pytest.param(A_FIRING_RULE, id="firing"),
     pytest.param(A_NORMAL_RULE, id="normal"),
-    pytest.param(A_RULE_THAT_FOUND_NOTHING, id="found nothing")
+    pytest.param(A_RULE_THAT_FOUND_NOTHING, id="found nothing"),
+    pytest.param(A_RULE_OF_SEVERAL_SERVICES, id="of several services")
 ])
 
 
 @pytest.fixture
 def double() -> Iterator[TestClient]:
-    """The double, asked in-process, holding the three rules."""
-    with TestClient(serving([A_FIRING_RULE, A_NORMAL_RULE, A_RULE_THAT_FOUND_NOTHING])) as client:
+    """The double, asked in-process, holding the four rules."""
+    with TestClient(serving([A_FIRING_RULE, A_NORMAL_RULE, A_RULE_THAT_FOUND_NOTHING,
+                             A_RULE_OF_SEVERAL_SERVICES])) as client:
         yield client
 
 

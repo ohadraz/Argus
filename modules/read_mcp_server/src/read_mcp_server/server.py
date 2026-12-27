@@ -453,8 +453,8 @@ def _register_rollouts_and_code(mcp: TracedMCPServer,
 
     @mcp.tool()
     def get_alert_rule(service: str, rule: str) -> AlertRuleStanding:
-        """Returns whether an alert rule has stopped firing, as of its last
-        evaluation, and how the rule reads `service` - how far back it looks,
+        """Returns whether an alert rule has stopped firing for `service`, as of its
+        last evaluation, and how the rule reads it - how far back it looks,
         how often it is evaluated, how long it keeps firing once its condition
         stops holding, and how long that condition must hold before it fires. Whether
         its series is a figure that service is already read by is said of `service`.
@@ -462,10 +462,10 @@ def _register_rollouts_and_code(mcp: TracedMCPServer,
         Read by Mitigation, which judges an action on a series alert by the rule
         that paged: the rule defines what is acceptable for the service. And by
         the postmortem, for how long the rule waits before it fires. Not offered
-        to a model. A rule that cannot be read raises rather than
-        answering normal, which is the answer that would confirm whatever was
-        just done. The behavior lives in `alert_rules.how_the_rule_stands`; this
-        is registration only."""
+        to a model. A rule that cannot be read raises, and one that measured nothing
+        of the service says so, rather than answering normal, which is the answer
+        that would confirm whatever was just done. The behavior lives in
+        `alert_rules.how_the_rule_stands`; this is registration only."""
         return alert_rules.how_the_rule_stands(
             rule, service=service, rules=rules, classify=classify
         )

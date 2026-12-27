@@ -13,17 +13,17 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Protocol
 
-from evidence_contract import RuleSeries, Unit
+from evidence_contract import RuleSeries, ServiceUnderRule, Unit
 from pydantic import BaseModel, ConfigDict, Field
 
 
 class RuleEvaluation(BaseModel):
-    """Where an alert rule stands and how it reads its service, as the platform
-    evaluating it keeps them: the platform's part of `AlertRuleStanding`.
+    """What an alert rule says of one service and how it reads it, as the platform
+    evaluating the rule keeps them: the platform's part of `AlertRuleStanding`.
 
-    `is_normal`, `evaluated_at` and the four durations mean what they mean on
-    the standing. `series` is the one series the rule's condition is evaluated
-    over, and `None` where no one series could be followed to. `series_unit` is
+    `service_is`, `unmeasured_because`, `evaluated_at` and the four durations mean
+    what they mean on the standing. `series` is the one series the rule's condition
+    is evaluated over, and `None` where no one series could be followed to. `series_unit` is
     the unit the platform shows that series in, and `None` where it shows none
     Argus can say - not that the series has no unit, which is the metrics
     source's to say next.
@@ -32,7 +32,8 @@ class RuleEvaluation(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     rule: str
-    is_normal: bool
+    service_is: ServiceUnderRule
+    unmeasured_because: str = ""
     evaluated_at: datetime
     range_seconds: int = Field(ge=0)
     interval_seconds: int = Field(ge=0)
@@ -46,11 +47,18 @@ class AlertingPlatform(Protocol):
     """The platform that evaluates the rules that page, for the two questions
     the read tier asks it."""
 
-    def evaluation_of(self, rule: str, /) -> RuleEvaluation:
-        """Where `rule` stands now, and how it reads its service.
+    def evaluation_of(self, rule: str, /, *, service: str) -> RuleEvaluation:
+        """What `rule` says of `service` now, and how it reads it.
 
-        Raises `AlertRuleUnreadable` rather than answering normal, because
-        "normal" is the answer that confirms whatever was just done.
+        A rule that watches several services answers for this one alone. One whose
+        last evaluation measured nothing, or nothing of this service, answers
+        `NOT_MEASURED` with why, and the rest of its evaluation as ever: how the
+        rule reads is asked for after the incident too, when nothing may be left
+        of the service under it.
+
+        Raises `AlertRuleUnreadable` for a rule that could not be read, rather than
+        answering normal: "normal" is the answer that confirms whatever was just
+        done.
         """
         ...
 
