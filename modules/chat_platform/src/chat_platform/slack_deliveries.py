@@ -11,7 +11,8 @@ secret and the moment as given; the adapter that does reach it composes this.
 
 Which message counts is decided here, because only this module can tell a
 person's new reply from everything else Slack delivers. Each rule below says
-why it answers as it does.
+why it answers as it does. What the message says is read out of Slack's spelling
+(`slack_text`), so nothing past here holds any of it.
 """
 
 from __future__ import annotations
@@ -37,6 +38,7 @@ from chat_platform.port import (
     Pressed,
     Written,
 )
+from chat_platform.slack_text import as_plain_text
 
 # The platform's name, as people know it. What a reader is told a report came
 # from and where Argus posted, and the source every reference to a place in
@@ -171,7 +173,7 @@ def _a_message(event: Mapping[str, Any]) -> Delivery:
         thread=a_chat_thread(SLACK, channel, str(thread)),
         message=a_chat_message(SLACK, channel, ts),
         person_id=str(event[USER]),
-        text=str(event.get(TEXT) or "")
+        text=as_plain_text(str(event.get(TEXT) or ""))
     )
 
 

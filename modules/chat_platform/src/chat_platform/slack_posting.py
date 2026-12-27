@@ -24,12 +24,13 @@ from slack_sdk.errors import SlackApiError
 
 from chat_platform.port import Line, Posted
 from chat_platform.slack_deliveries import ACTION_ID, VALUE
+from chat_platform.slack_text import escaped
 
 logger = logging.getLogger(__name__)
 
 # How Slack's `mrkdwn` marks a word, and draws a link: a word between two
 # asterisks is bold, and `<url|label>` is a link that reads as its label
-# (docs.slack.dev, "Formatting text for app surfaces").
+# (docs.slack.dev, "Formatting message text").
 _BOLD: Final = "*"
 _ITALIC: Final = "_"
 _LINK: Final = "<{url}|{label}>"
@@ -41,12 +42,6 @@ _MARKDOWN_ITALIC: Final = re.compile(r"(?<!\*)\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?!\
 
 # A span of code, between backticks, which `mrkdwn` reads as Markdown does.
 _A_CODE_SPAN: Final = re.compile(r"(`[^`]*`)")
-
-# The three characters Slack reads as its own markup, and what each is written
-# as where it is only text (docs.slack.dev, "Formatting text for app
-# surfaces"). The ampersand first, or the others' entities would be escaped
-# again.
-_ESCAPED: Final = (("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"))
 
 # The field Slack answers a delivered message with - its id, and the name of
 # the thread any reply to it belongs to. The arguments going the other way are
@@ -116,7 +111,7 @@ def as_slack_says_it(line: Line) -> str:
     emphasis around all of it is unreadable.
     """
     def as_said(part: str) -> str:
-        return _linked(_escaped(part), line.links)
+        return _linked(escaped(part), line.links)
 
     marked = (_in_slack_markup(as_said(line.emphasis)) if line.emphasis_is_markdown
               else f"{_BOLD}{as_said(line.emphasis)}{_BOLD}")
@@ -136,14 +131,6 @@ def _in_slack_markup(markdown: str) -> str:
     italic = _MARKDOWN_ITALIC.sub(rf"{_ITALIC}\1{_ITALIC}", markdown)
 
     return _MARKDOWN_BOLD.sub(rf"{_BOLD}\1{_BOLD}", italic)
-
-
-def _escaped(text: str) -> str:
-    """`text` with each character Slack reads as markup written as text."""
-    for character, entity in _ESCAPED:
-        text = text.replace(character, entity)
-
-    return text
 
 
 def _linked(text: str, links: Mapping[str, str]) -> str:

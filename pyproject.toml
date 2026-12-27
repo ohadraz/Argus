@@ -800,6 +800,7 @@ protected_modules = [
     "chat_platform.slack",
     "chat_platform.slack_deliveries",
     "chat_platform.slack_posting",
+    "chat_platform.slack_text",
     "code_host.github",
     "deployment_platform.argocd",
     "embedding_fastembed",
@@ -830,7 +831,9 @@ allowed_importers = ["apps"]
 ignore_imports = [
     "chat_platform.slack -> chat_platform.slack_deliveries",
     "chat_platform.slack -> chat_platform.slack_posting",
+    "chat_platform.slack_deliveries -> chat_platform.slack_text",
     "chat_platform.slack_posting -> chat_platform.slack_deliveries",
+    "chat_platform.slack_posting -> chat_platform.slack_text",
     "metrics_source.prometheus_adapter -> metrics_source.prometheus_settings",
     "metrics_source.prometheus_adapter -> metrics_source.prometheus_units",
     "oncall_source.pagerduty_adapter -> oncall_source.pagerduty_settings",

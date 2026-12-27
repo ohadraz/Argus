@@ -68,7 +68,10 @@ class Written(BaseModel):
     thread finds its incident through the lookup every other tool's word goes
     through, and the message is claimed once however often it is delivered.
     `person_id` is the platform's id for whoever wrote it: what a later press
-    is checked against, and what their name is looked up by.
+    is checked against, and what their name is looked up by. `text` is plain text, as
+    somebody reading the message reads it, but that a person, a channel or a group the
+    platform gives no name for is said by its id. How the platform spells a mention, a
+    link or a character it keeps for itself is the adapter's, going in as going out.
     """
 
     thread: Reference
