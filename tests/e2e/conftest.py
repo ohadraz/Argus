@@ -215,31 +215,41 @@ def a_world_each_case_leaves_as_it_found_it(
     leaves a reason and lets the walk end like any other, so it too is said
     nowhere a passing case looks.
 
+    Where a step itself fails the world is not put back, and the session stops
+    there, naming this case: the steps after it never ran, so the next case would
+    start on this one's rows, flags and queued answers.
+
     Teardown rather than setup, so a failing case leaves nothing behind for a
     human to clear before rerunning.
     """
     yield
 
-    the_worker_resumes()
-    _every_live_incident_was_withdrawn()
-    _every_run_came_to_a_stop()
-    failed = _the_runs_that_failed()
-    given_up = _the_synopses_given_up()
-    every_reader_caught_up()
-    every_record_was_delivered()
-    # Held here, where `--hold` asks: after every run has stopped and every
-    # reader has caught up, so what is held is the case finished, and before
-    # the tables are emptied, which is what destroys it.
-    if os.environ.get(_HOLD_VARIABLE):
-        subprocess.run([sys.executable, str(_THE_HOLDER)], check=False)
-    every_table_was_emptied()
-    long_term_memory_was_forgotten()
-    the_target_environment_was_put_back()
-    _what_was_asked_was_reported(the_divergence_report, request.node.nodeid)
-    _every_double_was_emptied()
-    # Before either raise, so a case whose walk failed still hands the next one
-    # an index that is current.
-    the_index_describes_what_is_deployed()
+    try:
+        the_worker_resumes()
+        _every_live_incident_was_withdrawn()
+        _every_run_came_to_a_stop()
+        failed = _the_runs_that_failed()
+        given_up = _the_synopses_given_up()
+        every_reader_caught_up()
+        every_record_was_delivered()
+        # Held here, where `--hold` asks: after every run has stopped and every
+        # reader has caught up, so what is held is the case finished, and before
+        # the tables are emptied, which is what destroys it.
+        if os.environ.get(_HOLD_VARIABLE):
+            subprocess.run([sys.executable, str(_THE_HOLDER)], check=False)
+        every_table_was_emptied()
+        long_term_memory_was_forgotten()
+        the_target_environment_was_put_back()
+        _what_was_asked_was_reported(the_divergence_report, request.node.nodeid)
+        _every_double_was_emptied()
+        # Before either raise, so a case whose walk failed still hands the next one
+        # an index that is current.
+        the_index_describes_what_is_deployed()
+    except Exception as error:
+        request.session.shouldstop = (
+            f"the world could not be put back after [{request.node.nodeid}]: {error!r}"
+        )
+        raise
 
     if failed:
         raise AssertionError(
