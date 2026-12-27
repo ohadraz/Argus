@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import Any, Final
 
 import psycopg
-from core.stored import EXECUTIVE_SYNOPSIS, SHIPPED, Shapes, up_to_date
+from core.stored import Shapes, up_to_date
 from postmortem_contract import ExecutiveSynopsis, ExecutiveSynopsisDocument
 from psycopg import sql
 from psycopg.rows import dict_row
@@ -18,6 +18,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
 from incident_record.repository.rows import reading_what_was_stored
+from incident_record.repository.shapes import EXECUTIVE_SYNOPSIS, RECORD_SHAPES
 
 # Said here rather than read off the model, and held to it by this module's
 # suite, for the reasons `postmortems` gives.
@@ -63,14 +64,14 @@ def record(conn: psycopg.Connection,
                        (incident_id,))
         cursor.execute(
             _INSERT,
-            (incident_id, at, SHIPPED.current(EXECUTIVE_SYNOPSIS),
+            (incident_id, at, RECORD_SHAPES.current(EXECUTIVE_SYNOPSIS),
              *(_written(synopsis, column) for column in DOCUMENT_COLUMNS))
         )
 
 
 def get_by_incident(conn: psycopg.Connection,
                     incident_id: str,
-                    shapes: Shapes = SHIPPED) -> ExecutiveSynopsis | None:
+                    shapes: Shapes = RECORD_SHAPES) -> ExecutiveSynopsis | None:
     """Reads back the incident's synopsis, or `None` where none was written -
     brought up to the shape it is at now, and raising `RowUnreadable` where it
     cannot be read."""

@@ -26,7 +26,7 @@ from argus_testkit import (
     calling,
 )
 from core import Fence, Holding, RunLost
-from core.stored import ALERT, SHIPPED
+from core.stored import FIRST_SHAPE
 from langgraph.checkpoint.base import empty_checkpoint
 from langgraph.checkpoint.postgres import PostgresSaver
 from postgres import (
@@ -48,6 +48,9 @@ THE_WORKER = "argus-worker"
 
 # The service the incident a run is held for is about: any will do.
 DONT_CARE_SERVICE = "some-service"
+
+# The shape its alert is written in, which nothing here reads.
+DONT_CARE_SHAPE = FIRST_SHAPE
 
 # Refused because the run the write was made for is somebody else's now.
 RUN_LOST = "AR001"
@@ -249,7 +252,7 @@ def _a_run_held_at(epoch: int) -> Fence:
     with connect_from_env() as conn, conn.cursor() as cursor:
         cursor.execute("INSERT INTO incident (alert_payload, shape, alert_service, status, "
                        "created_at) VALUES ('{}', %s, %s, 'investigating', now()) "
-                       "RETURNING id", (SHIPPED.current(ALERT), DONT_CARE_SERVICE))
+                       "RETURNING id", (DONT_CARE_SHAPE, DONT_CARE_SERVICE))
         incident = cursor.fetchone()
         assert incident is not None
         cursor.execute("INSERT INTO incident_run (incident_id, state, claimed_by, leased_until, "

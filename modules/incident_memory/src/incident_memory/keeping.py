@@ -25,11 +25,10 @@ from typing import Final
 from uuid import UUID, uuid5
 
 from core.embedding import Embedder
-from core.stored import REMEMBERED_INCIDENT, SHIPPED
 from core.vector_store import StoredVector, VectorIndex
 
 from incident_memory.recalling import RECORD_FIELD, SERVICE_FIELD, SHAPE_FIELD
-from incident_memory.records import RememberedIncident
+from incident_memory.records import MEMORY_SHAPES, REMEMBERED_INCIDENT, RememberedIncident
 
 # The namespace an incident's id is hashed into to make a point id. A store may
 # take a UUID and nothing freer, and an incident id is not one by guarantee, so the id is
@@ -61,7 +60,7 @@ def remember(index: VectorIndex,
             payload={
                 SERVICE_FIELD: record.service,
                 RECORD_FIELD: record.model_dump(mode="json"),
-                SHAPE_FIELD: SHIPPED.current(REMEMBERED_INCIDENT)
+                SHAPE_FIELD: MEMORY_SHAPES.current(REMEMBERED_INCIDENT)
             }
         )
     ])

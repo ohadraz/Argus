@@ -22,11 +22,12 @@ from argus_testkit import (
 )
 from core import Fence, Holding, RunLost, utc_now
 from core.models import Alert, IncidentStatus
-from core.stored import ALERT, SHIPPED, NewerShape
+from core.stored import NewerShape
 from core.telemetry import ARGUS_INCIDENT_ID, ARGUS_RUN_ID
 from incident_events import ChangeUndone, StatusChanged
 from incident_record import EndedByAPerson, ended_by_a_person_via
 from incident_record.repository import events, hypotheses, incidents, runs, taken_actions
+from incident_record.repository.shapes import ALERT, RECORD_SHAPES
 from mitigation_contract import (
     RESTART_SERVICE,
     REVERT_FEATURE_FLAG,
@@ -3858,7 +3859,7 @@ def _its_alert_cannot_be_read(conn: psycopg.Connection, incident_id: str) -> Non
 def _its_alert_was_written_by_a_newer_argus(conn: psycopg.Connection, incident_id: str) -> None:
     """Its stored alert is at a shape one on from any this release knows."""
     conn.execute("UPDATE incident SET shape = %s WHERE id = %s",
-                 (SHIPPED.current(ALERT) + 1, incident_id))
+                 (RECORD_SHAPES.current(ALERT) + 1, incident_id))
     conn.commit()
 
 

@@ -1,0 +1,59 @@
+"""The kinds of dump the record's tables hold, beside the events, and the steps
+each has taken from its first shape (`core.stored`).
+
+The account's rows are the events', and are written and read with
+`incident_events.EVENT_SHAPES`.
+"""
+
+from __future__ import annotations
+
+from typing import Final
+
+from core.stored import Shapes, Stored
+
+# The alert an incident was opened for.
+ALERT: Final = "alert"
+# The evidence a candidate cause was formed on.
+EVIDENCE: Final = "evidence"
+# A change an action made or planned, as a put-back reads it - a plan and a
+# change made are the one shape.
+UNDO_DESCRIPTOR: Final = "undo-descriptor"
+# The postmortem, every one of its columns together.
+POSTMORTEM: Final = "postmortem"
+# The executive synopsis, every one of its columns together.
+EXECUTIVE_SYNOPSIS: Final = "executive-synopsis"
+# The fix Code-Fix claimed before writing any of it.
+FIX_CLAIM: Final = "fix-claim"
+
+
+def narrowed_to_nothing(raw: Stored) -> Stored:
+    """A postmortem stored before log reads could be narrowed: where it says
+    what the logs show of a stretch the metrics missed, none of the reads
+    behind it was narrowed. Anything it cannot read so is passed on as it
+    stands, for the model it is read as to refuse."""
+    if not isinstance(raw, dict):
+        return raw
+
+    impact = raw.get("impact")
+    if not isinstance(impact, dict):
+        return raw
+
+    logs_in_the_gap = impact.get("logs_in_the_gap")
+    if not isinstance(logs_in_the_gap, dict):
+        return raw
+
+    gap: Stored = {**logs_in_the_gap, "narrowed_to": []}
+
+    return {**raw, "impact": {**impact, "logs_in_the_gap": gap}}
+
+
+# Every kind above, the ones that have taken no step among them. A table's
+# writer and its readers take the shape from here alike.
+RECORD_SHAPES: Final = Shapes(upcasters={
+    ALERT: (),
+    EVIDENCE: (),
+    UNDO_DESCRIPTOR: (),
+    POSTMORTEM: (narrowed_to_nothing,),
+    EXECUTIVE_SYNOPSIS: (),
+    FIX_CLAIM: ()
+})

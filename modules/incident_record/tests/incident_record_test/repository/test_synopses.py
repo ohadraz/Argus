@@ -16,8 +16,9 @@ from argus_testkit import (
     the_error_mentioned,
 )
 from core import utc_now
-from core.stored import EXECUTIVE_SYNOPSIS, RowUnreadable, Shapes, Stored
+from core.stored import RowUnreadable, Shapes, Stored
 from incident_record.repository import synopses
+from incident_record.repository.shapes import EXECUTIVE_SYNOPSIS
 from postgres import connect_from_env
 from postmortem_contract import ExecutiveSynopsis, ExecutiveSynopsisDocument, TitleCost
 

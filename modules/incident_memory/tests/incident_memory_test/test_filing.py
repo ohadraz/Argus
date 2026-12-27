@@ -26,7 +26,7 @@ from argus_testkit import (
     calling,
 )
 from core import Fence, RunLost
-from core.stored import REMEMBERED_INCIDENT, Shapes, Stored
+from core.stored import Shapes, Stored
 from incident_memory.filing import (
     Filed,
     UnreadableRecord,
@@ -37,7 +37,7 @@ from incident_memory.filing import (
     park,
     record_delivered,
 )
-from incident_memory.records import RememberedIncident
+from incident_memory.records import REMEMBERED_INCIDENT, RememberedIncident
 from mitigation_contract import Verdict
 from postgres import connect_from_env, fence, translating
 

@@ -7,7 +7,7 @@ from typing import Any, Final
 
 import psycopg
 from core.models import Alert, IncidentStatus
-from core.stored import ALERT, SHIPPED, Shapes, Unreadable, up_to_date
+from core.stored import Shapes, Unreadable, up_to_date
 from core.telemetry import ARGUS_INCIDENT_ID
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
@@ -24,6 +24,7 @@ from incident_record.repository.rows import (
     the_status_held,
     where_it_stands,
 )
+from incident_record.repository.shapes import ALERT, RECORD_SHAPES
 from incident_record.tracing import NO_TRACE_CONTEXT
 
 logger = logging.getLogger(__name__)
@@ -96,7 +97,7 @@ def create(conn: psycopg.Connection,
             "INSERT INTO incident (alert_payload, shape, alert_rule, alert_service, "
             "                      status, trace_context, created_at) "
             "VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id",
-            (Jsonb(alert.model_dump(mode="json")), SHIPPED.current(ALERT),
+            (Jsonb(alert.model_dump(mode="json")), RECORD_SHAPES.current(ALERT),
              alert.rule, alert.service, IncidentStatus.ACKNOWLEDGED,
              Jsonb(dict(trace_context)), at)
         )
@@ -293,7 +294,7 @@ def resolve(conn: psycopg.Connection, incident_id: str, *, at: datetime) -> bool
     return resolved
 
 
-def get_recent(conn: psycopg.Connection, shapes: Shapes = SHIPPED) -> list[Incident]:
+def get_recent(conn: psycopg.Connection, shapes: Shapes = RECORD_SHAPES) -> list[Incident]:
     """Every incident that can be read, newest first.
 
     A history view opens on what just happened, so the ordering is the whole
@@ -327,7 +328,7 @@ def get_recent(conn: psycopg.Connection, shapes: Shapes = SHIPPED) -> list[Incid
     return recent
 
 
-def get_current(conn: psycopg.Connection, shapes: Shapes = SHIPPED) -> Incident | None:
+def get_current(conn: psycopg.Connection, shapes: Shapes = RECORD_SHAPES) -> Incident | None:
     """The incident a live view opens on: the newest one that has not finished,
     and where none is running, the newest there has ever been.
 
@@ -439,7 +440,7 @@ def get_newest_by_names_and_service(conn: psycopg.Connection,
 
 def get(conn: psycopg.Connection,
         incident_id: str,
-        shapes: Shapes = SHIPPED) -> Incident | None:
+        shapes: Shapes = RECORD_SHAPES) -> Incident | None:
     """The incident, brought up to the shapes `shapes` are at.
 
     Raises `RowUnreadable` where its row cannot be read - `NewerShape` where a

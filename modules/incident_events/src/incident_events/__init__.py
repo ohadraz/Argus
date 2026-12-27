@@ -13,8 +13,10 @@ of Argus did the thing a line accounts for is `Actor`.
 
 The events are kept per context - lifecycle, investigation, mitigation, fix,
 write-up, memory, conversation - none knowing another, and assembled into one
-union in `stream`. When an action was taken, as every reader of them says it, is
-`dating`. A caller names this package and nothing under it.
+union in `stream`. The shape each kind is stored in, and the steps an older row
+is brought up through, are `EVENT_SHAPES`, which the log is written and read
+with. When an action was taken, as every reader of them says it, is `dating`. A
+caller names this package and nothing under it.
 """
 
 from incident_events.actor import Actor
@@ -80,6 +82,7 @@ from incident_events.mitigation import (
 )
 from incident_events.publishing import Narrator, Publisher, publish
 from incident_events.stream import (
+    EVENT_SHAPES,
     IncidentEvent,
     RecordedEvent,
     UnreadableEvent,
@@ -95,6 +98,7 @@ from incident_events.write_up import (
 
 __all__ = [
     "ASKING_THE_FLAG_PROVIDER",
+    "EVENT_SHAPES",
     "KINDS_A_STEP_RUN_AGAIN_KEEPS",
     "KIND_KEPT_WHERE_IT_NAMES_A_MINUTE",
     "THE_CLAIM_WAS_NOT_IN_THE_WINDOW",

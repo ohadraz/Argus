@@ -7,7 +7,7 @@ from typing import Any, Final, assert_never
 
 import psycopg
 from core.models import IncidentStatus
-from core.stored import SHIPPED, UNDO_DESCRIPTOR, Shapes, Unreadable, the_word, up_to_date
+from core.stored import Shapes, Unreadable, the_word, up_to_date
 from mitigation_contract import (
     ActionProgress,
     ActionType,
@@ -30,6 +30,7 @@ from psycopg.types.json import Jsonb
 
 from incident_record.no_longer_open import NoLongerOpen
 from incident_record.repository.rows import reading_what_was_stored
+from incident_record.repository.shapes import RECORD_SHAPES, UNDO_DESCRIPTOR
 
 # The index that holds one open change per subject (`rev_001_the_schema`), by
 # the name a refusal of it carries.
@@ -495,7 +496,7 @@ def record(
 def get_action_for_hypothesis(conn: psycopg.Connection,
                               incident_id: str,
                               hypothesis_id: str,
-                              shapes: Shapes = SHIPPED) -> TakenAction | None:
+                              shapes: Shapes = RECORD_SHAPES) -> TakenAction | None:
     """The action claimed for one candidate, whether or not it finished.
 
     What a resumed walk asks. An `outcome` of `None` on the row it finds is the
@@ -521,7 +522,7 @@ def get_action_for_hypothesis(conn: psycopg.Connection,
 
 def get_by_incident(conn: psycopg.Connection,
                     incident_id: str,
-                    shapes: Shapes = SHIPPED) -> list[TakenAction]:
+                    shapes: Shapes = RECORD_SHAPES) -> list[TakenAction]:
     """Everything the walk did during an incident, in the order it did it.
 
     A walk's actions are a sequence - tried, undone, tried again - and read back
@@ -542,7 +543,7 @@ def get_by_incident(conn: psycopg.Connection,
 
 def get_each_by_incident(conn: psycopg.Connection,
                          incident_id: str,
-                         shapes: Shapes = SHIPPED) -> list[TakenAction | UnreadableAction]:
+                         shapes: Shapes = RECORD_SHAPES) -> list[TakenAction | UnreadableAction]:
     """Everything the walk did during an incident, in the order it did it, each
     action that cannot be read in its place as what stopped it.
 
@@ -576,7 +577,7 @@ def _as_column(undo_descriptor: UndoDescriptor | None) -> Jsonb | None:
 
 def _the_shape_of(undo_descriptor: UndoDescriptor | None) -> int | None:
     """The shape a descriptor is written in, beside it - NULL where it is."""
-    return SHIPPED.current(UNDO_DESCRIPTOR) if undo_descriptor is not None else None
+    return RECORD_SHAPES.current(UNDO_DESCRIPTOR) if undo_descriptor is not None else None
 
 
 def _an_action(row: dict[str, Any], shapes: Shapes) -> TakenAction:

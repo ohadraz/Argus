@@ -25,10 +25,10 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Final
 
 from core.embedding import Embedder
-from core.stored import FIRST_SHAPE, REMEMBERED_INCIDENT, SHIPPED, Shapes, Unreadable, up_to_date
+from core.stored import FIRST_SHAPE, Shapes, Unreadable, up_to_date
 from core.vector_store import Equals, VectorSearch, VectorStoreUnavailable
 
-from incident_memory.records import RememberedIncident
+from incident_memory.records import MEMORY_SHAPES, REMEMBERED_INCIDENT, RememberedIncident
 
 # What a record carries beside its vector. `service` is its own field because
 # every search narrows by it and a filter needs something to match on; the
@@ -56,7 +56,7 @@ def recalled(store: VectorSearch,
              attempts: int = 1,
              retry_seconds: float = 0.0,
              sleep: Callable[[float], None] = time.sleep,
-             shapes: Shapes = SHIPPED) -> list[RememberedIncident]:
+             shapes: Shapes = MEMORY_SHAPES) -> list[RememberedIncident]:
     """The incidents most like this one, nearest first, at most `limit` of them.
 
     Narrowed to one service inside the search, before anything is compared.

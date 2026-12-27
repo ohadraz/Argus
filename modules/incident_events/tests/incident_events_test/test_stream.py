@@ -23,7 +23,7 @@ from argus_testkit import (
 from conversation_contract import Meaning, Report, ReportChannel, Standing
 from core import new_id
 from core.models import IncidentStatus, Reference
-from core.stored import FIRST_SHAPE, SHIPPED, NewerShape, Shapes, Stored, Upcaster
+from core.stored import FIRST_SHAPE, NewerShape, Shapes, Stored, Upcaster
 from evidence_contract import (
     DeploymentChanges,
     FileRead,
@@ -35,6 +35,7 @@ from evidence_contract import (
 )
 from fix_contract import FixOutcome
 from incident_events import (
+    EVENT_SHAPES,
     ActionRefused,
     CandidateSelected,
     ChangeUndone,
@@ -131,7 +132,7 @@ def test_a_stored_event_is_read_back_as_the_event_that_was_published() -> None:
         .given(
             published := _some_logs_retrieved()
         ) \
-        .when(lambda: parse_stored_event(published.kind, SHIPPED.current(published.kind),
+        .when(lambda: parse_stored_event(published.kind, EVENT_SHAPES.current(published.kind),
                                          published.model_dump(mode="json"))) \
         .then(_it_is(published))
 
@@ -145,7 +146,7 @@ def test_a_stored_event_in_an_older_shape_is_brought_up_before_it_is_read() -> N
             published := _some_logs_retrieved(),
             one_step_on := _a_release_one_step_on(published.kind, _a_step_adding_a_line)
         ) \
-        .when(lambda: parse_stored_event(published.kind, SHIPPED.current(published.kind),
+        .when(lambda: parse_stored_event(published.kind, EVENT_SHAPES.current(published.kind),
                                          published.model_dump(mode="json"), one_step_on)) \
         .then(it_carries([SOME_LOG_LINE, A_LINE_A_STEP_WROTE]))
 
@@ -157,16 +158,24 @@ def test_a_stored_event_in_an_older_shape_is_brought_up_before_it_is_read() -> N
 def test_a_log_read_is_written_past_the_first_shape_of_its_kind(
         a_kind_a_narrowed_read_added_a_field_to: type[RetrievalRequested | LogsRetrieved]
 ) -> None:
-    # The kernel ships the step that brings these rows up under the kind it
-    # names them by, and the event names its own: spelled apart, the step would
-    # be shipped for a kind nothing writes, and a narrowed read would be read by
-    # an older release as though it asked for every line.
+    # Written in the first, a narrowed read would be read by an older release as
+    # though it asked for every line, rather than waited for. Past it, not one on
+    # from it: a field added later takes a step of its own.
     Scenario() \
         .given(
             kind := a_kind_a_narrowed_read_added_a_field_to.model_fields["kind"].default
         ) \
-        .when(lambda: SHIPPED.current(kind)) \
+        .when(lambda: EVENT_SHAPES.current(kind)) \
         .then(_it_is_past_the_first_shape())
+
+
+@pytest.mark.unit
+def test_an_event_whose_kind_has_taken_no_step_is_written_in_the_first_shape() -> None:
+    # Named all the same: a kind the shapes did not name could not be written.
+    Scenario() \
+        .given(a_kind_as_it_was_first_stored := PersonWrote.model_fields["kind"].default) \
+        .when(lambda: EVENT_SHAPES.current(a_kind_as_it_was_first_stored)) \
+        .then(the_answer_was(FIRST_SHAPE))
 
 
 @pytest.mark.unit
@@ -190,7 +199,7 @@ def test_a_narrowed_log_read_is_read_back_narrowed_to_the_text_it_asked_for(
     # The text kept, so the account says the read left lines out, and which.
     Scenario() \
         .given(published) \
-        .when(lambda: parse_stored_event(published.kind, SHIPPED.current(published.kind),
+        .when(lambda: parse_stored_event(published.kind, EVENT_SHAPES.current(published.kind),
                                          published.model_dump(mode="json"))) \
         .then(all_of(_it_was_narrowed_to(SOME_TEXT_TO_NARROW_TO),
                      _it_is(published)))
@@ -204,7 +213,7 @@ def test_a_log_read_stored_in_a_shape_after_the_one_this_release_writes_is_newer
     # Written by a newer release, which knows something about a log read this
     # one does not: waited for, rather than read without it.
     Scenario() \
-        .given(the_shape_after_this_release_s := SHIPPED.current(published.kind) + 1) \
+        .given(the_shape_after_this_release_s := EVENT_SHAPES.current(published.kind) + 1) \
         .when(attempting(lambda: parse_stored_event(published.kind,
                                                     the_shape_after_this_release_s,
                                                     published.model_dump(mode="json")))) \
@@ -220,7 +229,7 @@ def test_a_rollout_read_is_written_a_shape_on_for_each_thing_it_came_to_say() ->
 
     Scenario() \
         .given(kind := RolloutRead.model_fields["kind"].default) \
-        .when(lambda: SHIPPED.current(kind)) \
+        .when(lambda: EVENT_SHAPES.current(kind)) \
         .then(the_answer_was(FIRST_SHAPE + len(what_it_came_to_say)))
 
 
@@ -260,7 +269,7 @@ def test_a_rollout_that_is_no_ordinary_one_is_read_back_as_it_was(
     Scenario() \
         .given(published := _a_rollout_read(awaiting_the_platform=awaiting_the_platform,
                                             unavailable=unavailable)) \
-        .when(lambda: parse_stored_event(published.kind, SHIPPED.current(published.kind),
+        .when(lambda: parse_stored_event(published.kind, EVENT_SHAPES.current(published.kind),
                                          published.model_dump(mode="json"))) \
         .then(_it_is(published))
 
@@ -760,8 +769,8 @@ def _a_step_adding_a_line(raw: Stored) -> Stored:
 def _a_release_one_step_on(kind: str, step: Upcaster) -> Shapes:
     """The shapes a release shipping `step` after every step this one ships
     would read with - so a row this release writes is one step behind there."""
-    return Shapes(upcasters={**SHIPPED.upcasters,
-                             kind: [*SHIPPED.upcasters.get(kind, ()), step]})
+    return Shapes(upcasters={**EVENT_SHAPES.upcasters,
+                             kind: [*EVENT_SHAPES.steps_of(kind), step]})
 
 
 def _it_is_past_the_first_shape() -> Assertion[int]:

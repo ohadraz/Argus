@@ -3,8 +3,9 @@ from __future__ import annotations
 from typing import Any
 
 import psycopg
-from core.stored import SHIPPED, Shapes, Unreadable
+from core.stored import Shapes, Unreadable
 from incident_events import (
+    EVENT_SHAPES,
     KIND_KEPT_WHERE_IT_NAMES_A_MINUTE,
     KINDS_A_STEP_RUN_AGAIN_KEEPS,
     IncidentEvent,
@@ -62,7 +63,7 @@ def record(conn: psycopg.Connection, event: IncidentEvent) -> None:
                 event.incident_id,
                 event.kind,
                 event.at,
-                SHIPPED.current(event.kind),
+                EVENT_SHAPES.current(event.kind),
                 Jsonb(event.model_dump(mode="json")),
                 the_current_step()
             )
@@ -120,7 +121,7 @@ def delete_by_step(conn: psycopg.Connection, incident_id: str, step: int) -> int
 def get_since(conn: psycopg.Connection,
               seq: int,
               limit: int,
-              shapes: Shapes = SHIPPED) -> list[RecordedEvent | UnreadableEvent]:
+              shapes: Shapes = EVENT_SHAPES) -> list[RecordedEvent | UnreadableEvent]:
     """What has been published since a reader last looked, oldest first.
 
     Across every incident rather than within one, because what reads this is
@@ -177,7 +178,7 @@ def get_since(conn: psycopg.Connection,
 
 def get_by_incident(conn: psycopg.Connection,
                     incident_id: str,
-                    shapes: Shapes = SHIPPED) -> list[IncidentEvent]:
+                    shapes: Shapes = EVENT_SHAPES) -> list[IncidentEvent]:
     """One incident's account, in the order it was published.
 
     Ordered by `seq` rather than by `at`: two events can share a moment to the
@@ -210,7 +211,7 @@ def get_by_incident(conn: psycopg.Connection,
 
 def get_readable_by_incident(conn: psycopg.Connection,
                              incident_id: str,
-                             shapes: Shapes = SHIPPED) -> list[IncidentEvent]:
+                             shapes: Shapes = EVENT_SHAPES) -> list[IncidentEvent]:
     """What of one incident's account can be read, in the order it was
     published: a row nobody can read, or a newer release wrote, is left out.
 

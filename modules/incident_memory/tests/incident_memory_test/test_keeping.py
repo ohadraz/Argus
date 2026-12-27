@@ -19,11 +19,10 @@ from __future__ import annotations
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from core.embedding import Embedder
-from core.stored import REMEMBERED_INCIDENT, SHIPPED
 from core.vector_store import Equals, Held, VectorIndex, VectorSearch
 from incident_memory.keeping import kept_in
 from incident_memory.recalling import SERVICE_FIELD, SHAPE_FIELD, Recaller, recalling_from
-from incident_memory.records import RememberedIncident
+from incident_memory.records import MEMORY_SHAPES, REMEMBERED_INCIDENT, RememberedIncident
 from mitigation_contract import REVERT_FEATURE_FLAG, ActionIdentity, Verdict, WhatWasTried
 from qdrant_client import QdrantClient
 from qdrant_client.models import CollectionInfo, PayloadSchemaType
@@ -137,7 +136,7 @@ def test_a_record_is_kept_in_the_shape_this_release_writes(store: QdrantIndex) -
             ))
         ) \
         .when(lambda: _every_point_of(store)) \
-        .then(_each_was_kept_in_shape(SHIPPED.current(REMEMBERED_INCIDENT)))
+        .then(_each_was_kept_in_shape(MEMORY_SHAPES.current(REMEMBERED_INCIDENT)))
 
 
 @pytest.mark.integration

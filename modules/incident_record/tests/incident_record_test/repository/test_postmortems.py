@@ -18,8 +18,9 @@ from argus_testkit import (
 )
 from conversation_contract import Standing
 from core import utc_now
-from core.stored import FIRST_SHAPE, POSTMORTEM, SHIPPED, RowUnreadable, Shapes, Stored
+from core.stored import FIRST_SHAPE, RowUnreadable, Shapes, Stored
 from incident_record.repository import postmortems
+from incident_record.repository.shapes import POSTMORTEM, RECORD_SHAPES
 from investigation_contract import ChannelReading
 from postgres import connect_from_env
 from postmortem_contract import (
@@ -300,8 +301,8 @@ def test_a_document_written_in_an_older_shape_is_brought_up_before_it_is_read() 
     # in. Read with the shapes of a release one step on, which reads this
     # release's as one step behind.
     one_step_on = Shapes(upcasters={
-        **SHIPPED.upcasters,
-        POSTMORTEM: [*SHIPPED.upcasters.get(POSTMORTEM, ()), _a_step_writing_the_cause]
+        **RECORD_SHAPES.upcasters,
+        POSTMORTEM: [*RECORD_SHAPES.steps_of(POSTMORTEM), _a_step_writing_the_cause]
     })
 
     with connect_from_env() as conn:
@@ -325,11 +326,11 @@ def test_a_document_a_step_brought_up_as_no_mapping_is_refused_in_the_repository
     # The model's fields are spread from the columns by name, and a value
     # holding none is refused before it is spread - said as what it was
     # brought up as, not as whatever spreading it happened to raise. Naming
-    # its kind, as `core.stored` names one, which Python's own words for a
+    # its kind, as the record's shapes name it, which Python's own words for a
     # spread of no mapping never do.
     one_step_on = Shapes(upcasters={
-        **SHIPPED.upcasters,
-        POSTMORTEM: [*SHIPPED.upcasters.get(POSTMORTEM, ()), _a_step_answering_no_mapping]
+        **RECORD_SHAPES.upcasters,
+        POSTMORTEM: [*RECORD_SHAPES.steps_of(POSTMORTEM), _a_step_answering_no_mapping]
     })
 
     with connect_from_env() as conn:

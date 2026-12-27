@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any, Final
 
 import psycopg
-from core.stored import POSTMORTEM, SHIPPED, Shapes, up_to_date
+from core.stored import Shapes, up_to_date
 from postmortem_contract import Postmortem, PostmortemDocument
 from psycopg import sql
 from psycopg.rows import dict_row
@@ -12,6 +12,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
 from incident_record.repository.rows import reading_what_was_stored
+from incident_record.repository.shapes import POSTMORTEM, RECORD_SHAPES
 
 # The document's columns, each named for the field it holds, said here rather
 # than read off the model: a list read off the model would follow a field
@@ -90,14 +91,14 @@ def record(conn: psycopg.Connection,
         cursor.execute("DELETE FROM postmortem WHERE incident_id = %s", (incident_id,))
         cursor.execute(
             _INSERT,
-            (incident_id, at, SHIPPED.current(POSTMORTEM),
+            (incident_id, at, RECORD_SHAPES.current(POSTMORTEM),
              *(_written(document, column) for column in DOCUMENT_COLUMNS))
         )
 
 
 def get_by_incident(conn: psycopg.Connection,
                     incident_id: str,
-                    shapes: Shapes = SHIPPED) -> Postmortem | None:
+                    shapes: Shapes = RECORD_SHAPES) -> Postmortem | None:
     """Reads back the row, its document brought up to the shape it is at now.
 
     Every column of the document together, rather than one at a time: a step

@@ -28,13 +28,14 @@ from argus_testkit import (
 )
 from core import utc_now
 from core.models import Alert
-from core.stored import ALERT, SHIPPED, NewerShape, RowUnreadable
+from core.stored import NewerShape, RowUnreadable
 from core.telemetry import ARGUS_INCIDENT_ID
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from incident_events import OnsetDetected
 from incident_record import CurrentIncidentUnreadable
 from incident_record.repository import events, incidents, runs
+from incident_record.repository.shapes import ALERT, RECORD_SHAPES
 from postgres import StoreUnavailable, UnitOfWork, connect_from_env, translating
 from psycopg import sql
 from web_app.serving import connections_of
@@ -94,7 +95,7 @@ def _with_no_readable_alert(conn: psycopg.Connection, incident_id: str) -> None:
 
 def _with_an_alert_a_newer_argus_wrote(conn: psycopg.Connection, incident_id: str) -> None:
     conn.execute("UPDATE incident SET shape = %s WHERE id = %s",
-                 (SHIPPED.current(ALERT) + 1, incident_id))
+                 (RECORD_SHAPES.current(ALERT) + 1, incident_id))
 
 
 def _with_a_line_nobody_can_read(conn: psycopg.Connection, incident_id: str) -> None:

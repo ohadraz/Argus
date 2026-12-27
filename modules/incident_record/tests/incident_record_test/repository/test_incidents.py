@@ -21,9 +21,7 @@ from argus_testkit import (
 from core import utc_now
 from core.models import ALERT_FIRING, Alert, IncidentStatus, Reference
 from core.stored import (
-    ALERT,
     FIRST_SHAPE,
-    SHIPPED,
     NewerShape,
     RowUnreadable,
     Shapes,
@@ -32,6 +30,7 @@ from core.stored import (
 from core.telemetry import ARGUS_INCIDENT_ID
 from incident_record import Incident, IncidentStanding
 from incident_record.repository import incidents, references
+from incident_record.repository.shapes import ALERT, RECORD_SHAPES
 from postgres import connect_from_env
 
 from incident_record_test.framework import no_column_is_empty, written_and_rolled_back
@@ -1376,7 +1375,7 @@ def _an_incident_written_by_a_newer_argus(conn: psycopg.Connection, alert: Alert
     knows, as a newer release would have written it."""
     incident_id = an_incident_created_for(conn, alert)
     conn.execute("UPDATE incident SET shape = %s WHERE id = %s",
-                 (SHIPPED.current(ALERT) + 1, incident_id))
+                 (RECORD_SHAPES.current(ALERT) + 1, incident_id))
 
     return incident_id
 

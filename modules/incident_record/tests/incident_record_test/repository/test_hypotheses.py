@@ -16,9 +16,10 @@ from argus_testkit import (
     the_answer_was,
 )
 from core.models import Alert
-from core.stored import EVIDENCE, NewerShape, RowUnreadable, Shapes, Stored
+from core.stored import NewerShape, RowUnreadable, Shapes, Stored
 from incident_record import within_step
 from incident_record.repository import hypotheses
+from incident_record.repository.shapes import EVIDENCE
 from investigation_contract import Evidence, FailureMode, Hypothesis
 from postgres import connect_from_env
 

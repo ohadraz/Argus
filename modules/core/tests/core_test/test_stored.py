@@ -26,11 +26,7 @@ from argus_testkit import (
 )
 from core.stored import (
     FIRST_SHAPE,
-    LOGS_RETRIEVED,
-    POSTMORTEM,
-    RETRIEVAL_REQUESTED,
-    ROLLOUT_READ,
-    SHIPPED,
+    KindNotDeclared,
     NewerShape,
     Shapes,
     Stored,
@@ -42,26 +38,12 @@ from core.stored import (
 SOME_KIND = "some-kind"
 ANOTHER_KIND = "another-kind"
 SOME_ROW: Stored = {"said": "something"}
-# A row holding no fields by name - nothing a shipped step can write a field to.
-SOME_ROW_THAT_IS_NO_MAPPING: Stored = ["said", "something"]
-# The kinds a field was added to, each by the name the kernel ships its steps
-# under. A log read narrowed to the lines containing a text added one to three:
-# the request for the logs, the read that answered it, and the postmortem, whose
-# gap in the logs says what the reads were narrowed to. A change the platform has
-# yet to look at added one to the rollout read. That the events spell their own
-# `kind` the same way is `incident_events`'s to hold.
-THE_KINDS_A_FIELD_WAS_ADDED_TO = [
-    pytest.param(RETRIEVAL_REQUESTED, id="the-request"),
-    pytest.param(LOGS_RETRIEVED, id="the-read"),
-    pytest.param(POSTMORTEM, id="the-postmortem"),
-    pytest.param(ROLLOUT_READ, id="the-rollout")
-]
 
 
 @pytest.mark.unit
-def test_a_kind_with_no_upcasters_is_at_its_first_shape() -> None:
+def test_a_kind_named_with_no_upcasters_is_at_its_first_shape() -> None:
     Scenario() \
-        .given(shapes := Shapes()) \
+        .given(shapes := Shapes(upcasters={SOME_KIND: []})) \
         .when(lambda: shapes.current(SOME_KIND)) \
         .then(the_answer_was(FIRST_SHAPE))
 
@@ -109,7 +91,7 @@ def test_a_row_part_of_the_way_up_is_brought_up_only_through_the_steps_after_it(
 @pytest.mark.unit
 def test_one_kind_s_upcasters_are_not_run_on_another_kind() -> None:
     Scenario() \
-        .given(shapes := Shapes(upcasters={SOME_KIND: [_marking("first")]})) \
+        .given(shapes := Shapes(upcasters={SOME_KIND: [_marking("first")], ANOTHER_KIND: []})) \
         .when(lambda: up_to_date(ANOTHER_KIND, FIRST_SHAPE, SOME_ROW, shapes)) \
         .then(the_answer_was(SOME_ROW))
 
@@ -129,41 +111,36 @@ def test_a_row_at_a_shape_the_reader_does_not_know_is_newer() -> None:
 @pytest.mark.parametrize("shape", [FIRST_SHAPE - 1, FIRST_SHAPE - 2])
 def test_a_shape_below_the_first_is_no_shape(shape: int) -> None:
     Scenario() \
-        .when(attempting(lambda: up_to_date(SOME_KIND, shape, SOME_ROW, Shapes()))) \
+        .given(shapes := Shapes(upcasters={SOME_KIND: []})) \
+        .when(attempting(lambda: up_to_date(SOME_KIND, shape, SOME_ROW, shapes))) \
         .then(an_error_was_raised(ValueError))
 
 
 @pytest.mark.unit
-def test_the_shapes_a_reader_is_given_by_default_are_the_shipped_ones() -> None:
-    # A kind no shipped step names is at its first shape, and read as written.
+def test_a_kind_the_shapes_do_not_name_has_no_shape_to_be_written_in() -> None:
+    # Not the first shape. Whoever asks holds another package's shapes, or
+    # stores a kind it never named, and a row written as the first shape would
+    # be brought up through steps it had already taken.
     Scenario() \
-        .when(lambda: up_to_date(SOME_KIND, FIRST_SHAPE, SOME_ROW)) \
-        .then(the_answer_was(SOME_ROW))
+        .given(shapes := Shapes(upcasters={SOME_KIND: [_marking("first")]})) \
+        .when(attempting(lambda: shapes.current(ANOTHER_KIND))) \
+        .then(all_of(
+            an_error_was_raised(KindNotDeclared),
+            the_error_mentioned(ANOTHER_KIND)
+        ))
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("kind", THE_KINDS_A_FIELD_WAS_ADDED_TO)
-def test_a_kind_a_field_was_added_to_is_written_past_its_first_shape(kind: str) -> None:
-    # A field added to a stored kind takes a step, defaulted or not: a row
-    # written with it, read by a release that does not know it, is waited for
-    # rather than read as though the field were not there. Past its first,
-    # not one on from it: a field added later takes a step of its own.
+def test_a_row_of_a_kind_the_shapes_do_not_name_is_not_read_as_it_was_written() -> None:
+    # Nor said to be newer, which a reader would wait for: no release will ever
+    # come that reads it with these shapes.
     Scenario() \
-        .given(kind) \
-        .when(lambda: SHIPPED.current(kind)) \
-        .then(_past_its_first_shape(kind))
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("kind", THE_KINDS_A_FIELD_WAS_ADDED_TO)
-def test_a_row_that_is_no_mapping_is_passed_through_a_shipped_step_as_it_stands(kind: str) -> None:
-    # Not refused by the step: a step that raised over it would say so in its
-    # own words, where the model the row is read as refuses it in the
-    # validator's, as it refuses any row it cannot read.
-    Scenario() \
-        .given(kind) \
-        .when(lambda: up_to_date(kind, FIRST_SHAPE, SOME_ROW_THAT_IS_NO_MAPPING)) \
-        .then(the_answer_was(SOME_ROW_THAT_IS_NO_MAPPING))
+        .given(shapes := Shapes(upcasters={SOME_KIND: [_marking("first")]})) \
+        .when(attempting(lambda: up_to_date(ANOTHER_KIND, FIRST_SHAPE, SOME_ROW, shapes))) \
+        .then(all_of(
+            an_error_was_raised(KindNotDeclared),
+            the_error_mentioned(ANOTHER_KIND)
+        ))
 
 
 @pytest.mark.unit
@@ -220,17 +197,6 @@ def _marking(step: str) -> Any:
         return {**raw, "steps": [*raw.get("steps", []), step]}
 
     return upcast
-
-
-def _past_its_first_shape(kind: str) -> Assertion[int]:
-    def assertion(shape: int) -> bool:
-        if shape <= FIRST_SHAPE:
-            raise AssertionError(f"Expected [{kind}] written past its first shape "
-                                 f"[{FIRST_SHAPE}], and it is written in shape [{shape}].")
-
-        return True
-
-    return assertion
 
 
 def _it_was_brought_up_through(expected: list[str]) -> Assertion[Any]:

@@ -11,13 +11,16 @@ from __future__ import annotations
 
 import psycopg
 from core import Fence, new_id
-from core.stored import ALERT, REMEMBERED_INCIDENT, SHIPPED
+from core.stored import FIRST_SHAPE
+from incident_memory.records import MEMORY_SHAPES, REMEMBERED_INCIDENT
 from psycopg.types.json import Jsonb
 
 from incident_memory_test.framework.builders import DONT_CARE_MOMENT, DONT_CARE_SERVICE
 
 # The state a run is in while somebody walks it, as the fence reads it.
 RUNNING = "running"
+# The shape an incident's alert is written in, which nothing here reads.
+DONT_CARE_SHAPE = FIRST_SHAPE
 
 
 def an_incident_on_record(conn: psycopg.Connection, incident_id: str) -> str:
@@ -25,7 +28,7 @@ def an_incident_on_record(conn: psycopg.Connection, incident_id: str) -> str:
     conn.execute(
         "INSERT INTO incident (id, alert_payload, shape, alert_service, status, created_at) "
         "VALUES (%s, %s, %s, %s, %s, %s)",
-        (incident_id, Jsonb({}), SHIPPED.current(ALERT), DONT_CARE_SERVICE, "investigating",
+        (incident_id, Jsonb({}), DONT_CARE_SHAPE, DONT_CARE_SERVICE, "investigating",
          DONT_CARE_MOMENT)
     )
     conn.commit()
@@ -54,7 +57,7 @@ def filed_by_a_newer_release(conn: psycopg.Connection, incident_id: str) -> None
     """The incident's filed record marked as written in a shape one on from
     any this release knows, as a newer release would have filed it."""
     conn.execute("UPDATE incident_memory SET shape = %s WHERE incident_id = %s",
-                 (SHIPPED.current(REMEMBERED_INCIDENT) + 1, incident_id))
+                 (MEMORY_SHAPES.current(REMEMBERED_INCIDENT) + 1, incident_id))
     conn.commit()
 
 

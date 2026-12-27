@@ -32,7 +32,7 @@ from argus_testkit import (
     one_record_was_logged,
     the_answer_was,
 )
-from core.stored import REMEMBERED_INCIDENT, SHIPPED, Shapes, Stored
+from core.stored import Shapes, Stored
 from core.vector_store import (
     Equals,
     Hit,
@@ -43,7 +43,7 @@ from core.vector_store import (
 )
 from incident_memory.keeping import remember
 from incident_memory.recalling import RECORD_FIELD, SERVICE_FIELD, SHAPE_FIELD, recalled
-from incident_memory.records import RememberedIncident
+from incident_memory.records import MEMORY_SHAPES, REMEMBERED_INCIDENT, RememberedIncident
 from mitigation_contract import REVERT_FEATURE_FLAG, ActionIdentity, Verdict, WhatWasTried
 from vector_store_qdrant.indexing import QdrantIndex
 
@@ -548,7 +548,7 @@ def _a_hit_holding_nothing_readable() -> Hit:
 
 def _kept_by_a_newer_release(hit: Hit) -> Hit:
     return Hit(id=hit.id, score=hit.score,
-               payload={**hit.payload, SHAPE_FIELD: SHIPPED.current(REMEMBERED_INCIDENT) + 1})
+               payload={**hit.payload, SHAPE_FIELD: MEMORY_SHAPES.current(REMEMBERED_INCIDENT) + 1})
 
 
 def _a_step_writing_the_description(raw: Stored) -> Stored:

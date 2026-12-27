@@ -11,8 +11,16 @@ worse off believing an earlier one's answer about a different incident.
 
 from __future__ import annotations
 
+from typing import Final
+
+from core.stored import Shapes
 from mitigation_contract import WhatWasTried
 from pydantic import BaseModel
+
+# The record as it is stored, in the row it is filed in and in the store alike,
+# and the steps it has taken from its first shape (`core.stored`): none.
+REMEMBERED_INCIDENT: Final = "remembered-incident"
+MEMORY_SHAPES: Final = Shapes(upcasters={REMEMBERED_INCIDENT: ()})
 
 
 class RememberedIncident(BaseModel):

@@ -4,11 +4,12 @@ import json
 from typing import Any, Final
 
 import psycopg
-from core.stored import EVIDENCE, SHIPPED, Shapes, the_word, up_to_date
+from core.stored import Shapes, the_word, up_to_date
 from investigation_contract import FailureMode, Hypothesis
 from psycopg.rows import dict_row
 
 from incident_record.repository.rows import reading_what_was_stored
+from incident_record.repository.shapes import EVIDENCE, RECORD_SHAPES
 from incident_record.walk_step import the_current_step
 
 # What a candidate is read from: every field of it, and the shape its evidence
@@ -55,7 +56,7 @@ def record(conn: psycopg.Connection, hypothesis: Hypothesis) -> None:
                     cited.model_dump(mode="json")
                     for cited in hypothesis.supporting_evidence
                 ]),
-                SHIPPED.current(EVIDENCE),
+                RECORD_SHAPES.current(EVIDENCE),
                 hypothesis.subject,
                 hypothesis.from_state,
                 hypothesis.to_state,
@@ -116,7 +117,7 @@ def record_outcome(
 
 def get_all_by_incident(conn: psycopg.Connection,
                         incident_id: str,
-                        shapes: Shapes = SHIPPED) -> list[Hypothesis]:
+                        shapes: Shapes = RECORD_SHAPES) -> list[Hypothesis]:
     """Every candidate an incident formed, in the order it formed them.
 
     `get_latest_by_incident` answers with one row, which is the shape that hides
@@ -152,7 +153,7 @@ def get_all_by_incident(conn: psycopg.Connection,
 
 def get_latest_by_incident(conn: psycopg.Connection,
                            incident_id: str,
-                           shapes: Shapes = SHIPPED) -> Hypothesis | None:
+                           shapes: Shapes = RECORD_SHAPES) -> Hypothesis | None:
     """The best answer of the most recent investigation of an incident.
 
     Rank first, then recency - not recency alone. A round's candidates are

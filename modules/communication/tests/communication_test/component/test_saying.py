@@ -61,7 +61,6 @@ from core.models import (
     a_chat_withdrawal_offer,
     the_place_of,
 )
-from core.stored import EXECUTIVE_SYNOPSIS, SHIPPED
 from evidence_contract import ChangeEvent, ChangeKind, RevisionSource
 from fix_contract import FixOutcome, OpenedPullRequest
 from incident_events import (
@@ -81,6 +80,7 @@ from incident_events import (
     WithdrawalOffered,
 )
 from incident_record.repository import events, incidents, references
+from incident_record.repository.shapes import EXECUTIVE_SYNOPSIS, RECORD_SHAPES
 from mitigation_contract import REVERT_FEATURE_FLAG
 from narration import NarrationLine, a_narration_line
 from postgres import connect_from_env
@@ -1375,7 +1375,7 @@ def test_a_synopsis_a_newer_release_wrote_is_waited_for(
                                                         argus_at=DONT_CARE_ARGUS_AT),
                 calling(lambda: _its_synopsis_rewritten(
                     conn, an_incident_id,
-                    f"shape = {SHIPPED.current(EXECUTIVE_SYNOPSIS) + 1}"))
+                    f"shape = {RECORD_SHAPES.current(EXECUTIVE_SYNOPSIS) + 1}"))
             ) \
             .when(lambda: [a_destination(an_incident_id, a_line, its_offers,
                                          Register.BRIEFED, NO_LINK)]) \

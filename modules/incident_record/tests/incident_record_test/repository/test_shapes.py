@@ -1,0 +1,49 @@
+"""The shapes the record's rows are written in, and the steps an older one is
+brought up through.
+
+That a row of each kind is written and read with them is asked where the rows
+are, beside each repository. What the postmortem's step writes is asked of the
+document read back (`test_postmortems`).
+"""
+
+from __future__ import annotations
+
+import pytest
+from argus_testkit import Assertion, Scenario, the_answer_was
+from core.stored import FIRST_SHAPE, Stored, up_to_date
+from incident_record.repository.shapes import POSTMORTEM, RECORD_SHAPES
+
+# A row holding no fields by name - nothing a step can write a field to.
+SOME_ROW_THAT_IS_NO_MAPPING: Stored = ["said", "something"]
+
+
+@pytest.mark.unit
+def test_a_postmortem_is_written_past_its_first_shape() -> None:
+    # Its gap in the logs came to say what the reads were narrowed to. Read by a
+    # release that does not know that, it is waited for rather than read as
+    # though the reads were whole. Past its first, not one on from it: a field
+    # added later takes a step of its own.
+    Scenario() \
+        .when(lambda: RECORD_SHAPES.current(POSTMORTEM)) \
+        .then(_it_is_past_the_first_shape())
+
+
+@pytest.mark.unit
+def test_a_postmortem_that_is_no_mapping_is_passed_through_its_steps_as_it_stands() -> None:
+    # Not refused by the step: a step that raised over it would say so in its
+    # own words, where the repository refuses it in its.
+    Scenario() \
+        .when(lambda: up_to_date(POSTMORTEM, FIRST_SHAPE, SOME_ROW_THAT_IS_NO_MAPPING,
+                                 RECORD_SHAPES)) \
+        .then(the_answer_was(SOME_ROW_THAT_IS_NO_MAPPING))
+
+
+def _it_is_past_the_first_shape() -> Assertion[int]:
+    def assertion(shape: int) -> bool:
+        if shape <= FIRST_SHAPE:
+            raise AssertionError(f"Expected the postmortem written past its first shape "
+                                 f"[{FIRST_SHAPE}], and it is written in shape [{shape}].")
+
+        return True
+
+    return assertion

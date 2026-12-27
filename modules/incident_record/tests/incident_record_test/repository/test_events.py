@@ -30,8 +30,9 @@ from argus_testkit import (
 )
 from core import Fence, new_id, utc_now
 from core.models import Alert
-from core.stored import SHIPPED, NewerShape, RowUnreadable, Shapes, Stored
+from core.stored import NewerShape, RowUnreadable, Shapes, Stored
 from incident_events import (
+    EVENT_SHAPES,
     ActionRefused,
     ActionTaken,
     Actor,
@@ -817,7 +818,7 @@ def test_an_event_a_newer_release_wrote_comes_back_in_its_place_as_newer() -> No
             .given(
                 calling(lambda: _record(conn, first, middle, last)),
                 calling(lambda: _rewritten(
-                    conn, middle, f"shape = {SHIPPED.current(middle.kind) + 1}"
+                    conn, middle, f"shape = {EVENT_SHAPES.current(middle.kind) + 1}"
                 ))
             ) \
             .when(lambda: events.get_since(conn, the_start, A_GENEROUS_BATCH)) \
@@ -857,7 +858,7 @@ def test_an_account_written_in_an_older_shape_is_brought_up_before_it_is_read() 
                                   window_end="2026-08-30T10:12:00Z",
                                   lines=[SOME_LOG_LINE])
         one_step_on = Shapes(upcasters={
-            some_logs.kind: [*SHIPPED.upcasters.get(some_logs.kind, ()), _a_step_adding_a_line]
+            some_logs.kind: [*EVENT_SHAPES.steps_of(some_logs.kind), _a_step_adding_a_line]
         })
 
         Scenario() \

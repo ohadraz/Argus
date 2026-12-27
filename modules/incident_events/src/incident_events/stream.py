@@ -1,5 +1,6 @@
-"""The events as one stream: their union, assembled here and nowhere else,
-and how a stored row is read back as the event it was published as.
+"""The events as one stream: their union, assembled here and nowhere else, the
+shape each kind is stored in, and how a stored row is read back as the event it
+was published as.
 
 Internal to `incident_events`, which re-exports what a caller outside the
 package names. The contexts' modules know nothing of one another; this is the
@@ -10,10 +11,10 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Annotated, get_args
+from typing import Annotated, Final, get_args
 
 from core.models import IncidentStatus
-from core.stored import SHIPPED, NewerShape, Shapes, Stored, Unreadable, up_to_date
+from core.stored import NewerShape, Shapes, Stored, Unreadable, up_to_date
 from pydantic import BaseModel, Field, TypeAdapter
 
 from incident_events.conversation import (
@@ -64,6 +65,7 @@ from incident_events.mitigation import (
     RecoveryChecked,
     VerdictReached,
 )
+from incident_events.shapes import STEPS_TAKEN
 from incident_events.write_up import (
     ExecutiveSynopsisWithheld,
     ExecutiveSynopsisWritten,
@@ -126,12 +128,13 @@ type IncidentEvent = Annotated[
 _events = TypeAdapter[IncidentEvent](IncidentEvent)
 
 
-# Every kind of event this release publishes, read off the union itself so
-# the two cannot disagree.
-_KINDS: frozenset[str] = frozenset(
-    member.model_fields["kind"].default
+# Every kind of event this release publishes and the steps it has taken, which
+# the log is written and read with. The kinds are read off the union itself, so
+# the two cannot disagree and a kind added to it is named here with no steps.
+EVENT_SHAPES: Final = Shapes(upcasters={
+    member.model_fields["kind"].default: STEPS_TAKEN.get(member, ())
     for member in get_args(get_args(IncidentEvent.__value__)[0])
-)
+})
 
 
 def parse_event(row: Stored) -> IncidentEvent:
@@ -147,7 +150,7 @@ def parse_event(row: Stored) -> IncidentEvent:
 def parse_stored_event(kind: str,
                        shape: int,
                        row: Stored,
-                       shapes: Shapes = SHIPPED) -> IncidentEvent:
+                       shapes: Shapes = EVENT_SHAPES) -> IncidentEvent:
     """Reads an event as the log stored it - its `kind` and the `shape` it was
     written in beside it - brought up to the shape its kind is at now.
 
@@ -157,7 +160,7 @@ def parse_stored_event(kind: str,
     and the release that knows the kind reads it. Told from the `kind` beside
     the row, before anything is parsed.
     """
-    if kind not in _KINDS:
+    if kind not in EVENT_SHAPES.upcasters:
         raise NewerShape(f"event kind [{kind}], which this reader does not know")
 
     return parse_event(up_to_date(kind, shape, row, shapes))

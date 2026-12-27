@@ -43,8 +43,8 @@ from core.models import (
     a_chat_withdrawal_offer,
     the_place_of,
 )
-from core.stored import SHIPPED
 from incident_events import (
+    EVENT_SHAPES,
     AlertAcknowledged,
     ExecutiveSynopsisWritten,
     IncidentEvent,
@@ -169,7 +169,7 @@ def test_a_line_before_one_a_newer_release_wrote_is_said_and_the_relay_waits_aft
                 a_relay := _a_relay_to_the_war_room(slack),
                 calling(lambda: _publish(conn, opened, escalated)),
                 calling(lambda: _rewritten(conn, escalated,
-                                           f"shape = {SHIPPED.current(escalated.kind) + 1}"))
+                                           f"shape = {EVENT_SHAPES.current(escalated.kind) + 1}"))
             ) \
             .when(lambda: a_relay.say_what_is_new()) \
             .then(all_of(

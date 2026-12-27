@@ -14,9 +14,10 @@ from argus_testkit import (
     calling,
 )
 from core import utc_now
-from core.stored import FIX_CLAIM, NewerShape, Shapes, Stored
+from core.stored import NewerShape, Shapes, Stored
 from fix_contract import ClaimedFix, ProposedFix
 from incident_record.repository import fix_claims
+from incident_record.repository.shapes import FIX_CLAIM
 from postgres import connect_from_env
 
 from incident_record_test.framework import written_and_rolled_back

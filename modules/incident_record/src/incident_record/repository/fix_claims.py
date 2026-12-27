@@ -10,11 +10,12 @@ from __future__ import annotations
 from datetime import datetime
 
 import psycopg
-from core.stored import FIX_CLAIM, SHIPPED, Shapes, up_to_date
+from core.stored import Shapes, up_to_date
 from fix_contract import ClaimedFix
 from psycopg.types.json import Jsonb
 
 from incident_record.repository.rows import the_row_returned
+from incident_record.repository.shapes import FIX_CLAIM, RECORD_SHAPES
 
 
 def claim(conn: psycopg.Connection,
@@ -22,7 +23,7 @@ def claim(conn: psycopg.Connection,
           fix: ClaimedFix,
           *,
           at: datetime,
-          shapes: Shapes = SHIPPED) -> ClaimedFix:
+          shapes: Shapes = RECORD_SHAPES) -> ClaimedFix:
     """Writes `fix` as the incident's fix, where none is claimed yet, and
     answers the claim that stands: this one, or the one written first.
 
@@ -44,7 +45,7 @@ def claim(conn: psycopg.Connection,
 
 def get(conn: psycopg.Connection,
         incident_id: str,
-        shapes: Shapes = SHIPPED) -> ClaimedFix | None:
+        shapes: Shapes = RECORD_SHAPES) -> ClaimedFix | None:
     """The incident's claimed fix, or `None` where none was claimed - brought
     up to the shape it is at now, and raising where it cannot be: a claim
     this release cannot read is the incident's own account, and pushing

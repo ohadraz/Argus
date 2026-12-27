@@ -34,13 +34,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Final
 
-from core.stored import REMEMBERED_INCIDENT, SHIPPED, Shapes, Unreadable, up_to_date
+from core.stored import Shapes, Unreadable, up_to_date
 from postgres import UnitOfWork
 from postgres.driver import driver_of
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
-from incident_memory.records import RememberedIncident
+from incident_memory.records import MEMORY_SHAPES, REMEMBERED_INCIDENT, RememberedIncident
 
 # The lock a delivery pass is made holding, as Postgres names an advisory lock:
 # a number of the application's choosing. Arbitrary, and fixed - every
@@ -99,7 +99,7 @@ def file_a_memory(work: UnitOfWork, record: RememberedIncident) -> None:
                   IS DISTINCT FROM (EXCLUDED.record, EXCLUDED.shape)
             """,
             (record.incident_id, Jsonb(record.model_dump(mode="json")),
-             SHIPPED.current(REMEMBERED_INCIDENT))
+             MEMORY_SHAPES.current(REMEMBERED_INCIDENT))
         )
 
     conn.commit()
@@ -110,7 +110,7 @@ def get_undelivered(work: UnitOfWork,
                     *,
                     deliverer: str,
                     embedded_with: str,
-                    shapes: Shapes = SHIPPED) -> list[Filed | UnreadableRecord]:
+                    shapes: Shapes = MEMORY_SHAPES) -> list[Filed | UnreadableRecord]:
     """The records the collection `embedded_with` builds does not hold yet,
     oldest first, at most `limit`.
 

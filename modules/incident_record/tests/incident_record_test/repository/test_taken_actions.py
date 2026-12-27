@@ -18,16 +18,10 @@ from argus_testkit import (
     the_answer_was,
 )
 from core.models import Alert
-from core.stored import (
-    SHIPPED,
-    UNDO_DESCRIPTOR,
-    NewerShape,
-    RowUnreadable,
-    Shapes,
-    Stored,
-)
+from core.stored import NewerShape, RowUnreadable, Shapes, Stored
 from incident_record import NoLongerOpen
 from incident_record.repository import hypotheses, incidents, taken_actions
+from incident_record.repository.shapes import RECORD_SHAPES, UNDO_DESCRIPTOR
 from investigation_contract import FailureMode, Hypothesis
 from mitigation_contract import (
     RESTART_SERVICE,
@@ -1608,7 +1602,8 @@ def test_a_change_written_in_an_older_shape_is_brought_up_before_it_is_read() ->
 @pytest.mark.integration
 @pytest.mark.parametrize(("what_stops_it", "progress", "undone", "newer"), [
     ("undo_descriptor = '{}'", ActionProgress.PERFORMED, None, False),
-    (f"undo_shape = {SHIPPED.current(UNDO_DESCRIPTOR) + 1}", ActionProgress.PERFORMED, None, True),
+    (f"undo_shape = {RECORD_SHAPES.current(UNDO_DESCRIPTOR) + 1}",
+     ActionProgress.PERFORMED, None, True),
     ("undo_descriptor = '{}', undone = 'not-established'",
      ActionProgress.PERFORMED, Undone.NOT_ESTABLISHED, False),
     ("progress = 'a-word-yet-to-come'", None, None, True),

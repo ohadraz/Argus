@@ -23,9 +23,16 @@ such a vocabulary while a row still holds it. An action's type and its outcome
 are not read so: a word either no longer knows is history, and comes back out of
 the table as that (`mitigation_contract.action`).
 
-The shapes a kind has been through are a value handed to `up_to_date`, not a
-registry anybody writes into: the shipped ones by default (`SHIPPED`), and a
-test's own where a test needs steps no release has shipped.
+How a row is brought up is here, and what a row holds is not. The kinds there
+are, and the steps each has taken, belong to the package that reads the rows back
+as models, which keeps them as one `Shapes`: the events in `incident_events`, the
+record's other rows in `incident_record`, long-term memory's in
+`incident_memory`. A row is written in the shape that value gives and read with
+the same value. `up_to_date` has no shapes of its own to use where it is handed
+none, and a `Shapes` names every kind its package stores, the ones that have
+taken no step too: asked about any other, it raises (`KindNotDeclared`) rather
+than answer the first shape. It is a value, not a registry anybody writes into,
+so a test hands over its own where it needs steps no release has shipped.
 
 A field added to a stored kind takes a step, default or not, and so does a value
 one of its fields could not hold before, so an older reader waits rather than
@@ -42,7 +49,7 @@ to another module.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
@@ -75,107 +82,47 @@ class NewerShape(RowUnreadable):
     """A row written in a shape the reader does not know - by a newer Argus."""
 
 
+class KindNotDeclared(LookupError):
+    """A kind asked of shapes that do not name it: a mistake in the code that
+    asked, never anything a row holds."""
+
+
 @dataclass(frozen=True)
 class Shapes:
-    """Every step each stored kind has taken from its first shape, in order.
+    """The kinds one package stores, and every step each has taken from its
+    first shape, in order.
 
     A kind is at its first shape and one shape on for each step it has taken,
     so the shape a kind is at now cannot disagree with the steps that reach it.
-    A kind with no steps is at its first shape - every kind is, until a shape
-    changes.
+    A kind that has taken none is named with none.
     """
 
-    upcasters: Mapping[str, Sequence[Upcaster]] = field(default_factory=dict)
+    upcasters: Mapping[str, Sequence[Upcaster]]
+
+    def steps_of(self, kind: str) -> Sequence[Upcaster]:
+        """The steps `kind` has taken, in order, none where it has taken none.
+
+        Raises `KindNotDeclared` where these shapes do not name `kind`: read or
+        written as one with no steps, a row would be wrong and say nothing.
+        """
+        if kind not in self.upcasters:
+            raise KindNotDeclared(f"[{kind}] is none of the kinds these shapes name: "
+                                  f"{sorted(self.upcasters)}")
+
+        return self.upcasters[kind]
 
     def current(self, kind: str) -> int:
-        """The shape `kind` is written in now."""
-        return FIRST_SHAPE + len(self.upcasters.get(kind, ()))
+        """The shape `kind` is written in now. Raises as `steps_of` does."""
+        return FIRST_SHAPE + len(self.steps_of(kind))
 
 
-# The kinds of stored dump, by the name `Shapes` knows each one under.
-# The alert an incident was opened for.
-ALERT: Final = "alert"
-# What an earlier incident tried, as long-term memory keeps it.
-REMEMBERED_INCIDENT: Final = "remembered-incident"
-# The evidence a candidate cause was formed on.
-EVIDENCE: Final = "evidence"
-# A change an action made or planned, as a put-back reads it - a plan and a
-# change made are the one shape.
-UNDO_DESCRIPTOR: Final = "undo-descriptor"
-# The postmortem, every one of its columns together.
-POSTMORTEM: Final = "postmortem"
-# The executive synopsis, every one of its columns together.
-EXECUTIVE_SYNOPSIS: Final = "executive-synopsis"
-# The fix Code-Fix claimed before writing any of it.
-FIX_CLAIM: Final = "fix-claim"
-# A channel asked about a span of time, as the event log stores it.
-RETRIEVAL_REQUESTED: Final = "retrieval-requested"
-# The lines a log read returned, as the event log stores them.
-LOGS_RETRIEVED: Final = "logs-retrieved"
-# How far a deployment had rolled out, as the event log stores the read.
-ROLLOUT_READ: Final = "rollout-read"
-
-
-def read_whole(raw: Stored) -> Stored:
-    """A log request or read stored before reads could be narrowed: every one
-    of them was a read of the whole window. Anything but a mapping is passed
-    on as it stands, for the model it is read as to refuse."""
-    if not isinstance(raw, dict):
-        return raw
-
-    return {**raw, "containing": None}
-
-
-def narrowed_to_nothing(raw: Stored) -> Stored:
-    """A postmortem stored before log reads could be narrowed: where it says
-    what the logs show of a stretch the metrics missed, none of the reads
-    behind it was narrowed. Anything it cannot read so is passed on as it
-    stands, for the model it is read as to refuse."""
-    if not isinstance(raw, dict):
-        return raw
-
-    impact = raw.get("impact")
-    if not isinstance(impact, dict):
-        return raw
-
-    logs_in_the_gap = impact.get("logs_in_the_gap")
-    if not isinstance(logs_in_the_gap, dict):
-        return raw
-
-    gap: Stored = {**logs_in_the_gap, "narrowed_to": []}
-
-    return {**raw, "impact": {**impact, "logs_in_the_gap": gap}}
-
-
-def looked_at(raw: Stored) -> Stored:
-    """A rollout read stored before one could say the platform had yet to look at
-    the latest change. It stands as it was written: saying nothing of that is how
-    a rollout the platform has looked at is written still."""
-    return raw
-
-
-def with_none_unavailable(raw: Stored) -> Stored:
-    """A rollout read stored before one could say how many replicas were not
-    available. It stands as it was written: saying nothing of that is how a rollout
-    with none unavailable is written still."""
-    return raw
-
-
-# The shapes this release reads and writes.
-SHIPPED: Final = Shapes(upcasters={
-    RETRIEVAL_REQUESTED: (read_whole,),
-    LOGS_RETRIEVED: (read_whole,),
-    ROLLOUT_READ: (looked_at, with_none_unavailable),
-    POSTMORTEM: (narrowed_to_nothing,)
-})
-
-
-def up_to_date(kind: str, shape: int, raw: Stored, shapes: Shapes = SHIPPED) -> Stored:
+def up_to_date(kind: str, shape: int, raw: Stored, shapes: Shapes) -> Stored:
     """`raw`, a row of `kind` written in `shape`, brought up to the shape
-    `kind` is at now, through every step after `shape` in order.
+    `shapes` has `kind` at now, through every step after `shape` in order.
 
-    Raises `NewerShape` where `shape` is newer than `shapes` knows, and
-    `ValueError` where it is no shape at all.
+    Raises `NewerShape` where `shape` is newer than `shapes` knows,
+    `ValueError` where it is no shape at all, and `KindNotDeclared` where
+    `shapes` does not name `kind`.
     """
     current = shapes.current(kind)
 
@@ -185,7 +132,7 @@ def up_to_date(kind: str, shape: int, raw: Stored, shapes: Shapes = SHIPPED) -> 
     if shape > current:
         raise NewerShape(f"shape {shape} of [{kind}], and this reader knows up to {current}")
 
-    for upcast in shapes.upcasters.get(kind, ())[shape - FIRST_SHAPE:]:
+    for upcast in shapes.steps_of(kind)[shape - FIRST_SHAPE:]:
         raw = upcast(raw)
 
     return raw
