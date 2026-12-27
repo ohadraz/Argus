@@ -771,21 +771,21 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
 
 
 class _Unread(StrEnum):
-    """Why the judge read no explanation of the fix in hand, each as the pull
-    request says it to whoever approves the fix."""
+    """Why the judge did not read the fix in hand, each as the pull request says it
+    of the explanation to whoever approves the fix."""
 
     DID_NOT_ANSWER = "the model that checks it did not answer"
     OUT_OF_TIME = "there was no time left to check it"
     PAST_THE_BUDGET = ("it was submitted in a call past the fix's budget, where a claim found "
                        "wrong could not have been sent back")
+    SUBMITTED_AGAIN = "the fix was submitted again after the check, and not read since"
 
 
 class _Ending(NamedTuple):
     """What the conversation came to: the fix, or the answer that holds it
     back; how the code outside the patch uses what it changes, `None` where that
-    could not be read; and why its judge read no explanation of it - `None` where
-    it read one, where there were no words to read, and where nothing was
-    submitted."""
+    could not be read; and why its judge did not read it - `None` where it did,
+    where there were no words to read, and where nothing was submitted."""
 
     submitted: SubmittedFix | AnswerToTheQuestion
     outside: list[CodeUse] | None
@@ -801,8 +801,8 @@ class _StillWriting:
 class _Asked:
     """A submission the question is open about, how the code outside its
     patch uses what it changes, `None` where that could not be read, and why the
-    judge read no explanation of it, where it read none. A second submission
-    replaces it, and is asked about in turn."""
+    judge did not read it, where it did not. A second submission replaces it, and is
+    asked about in turn."""
 
     fix: SubmittedFix
     outside: list[CodeUse] | None
@@ -903,6 +903,9 @@ class _Writing:
         self._explanation_sent_back = False
         # Whether the judge has been asked: once a walk, whatever came back.
         self._judge_asked = False
+        # The submission it read and flagged nothing in, where there was one: any
+        # other that is published is one nobody checked.
+        self._found_sound: SubmittedFix | None = None
         # Why it read nothing, where it was asked and did not: a later submission
         # is not judged, so what was true of the first is true of the last.
         self._judge_read_nothing: _Unread | None = None
@@ -1265,15 +1268,20 @@ class _Writing:
 
         if flagged is None:
             self._judge_read_nothing = _Unread.DID_NOT_ANSWER
+        elif not flagged:
+            self._found_sound = submitted
 
         return flagged or []
 
     def _why_unread(self, submitted: SubmittedFix) -> _Unread | None:
-        """Why the judge has read no explanation of this fix, or `None`.
+        """Why this fix is not one the judge read and found sound, or `None` where it
+        is.
 
         `None` too where the explanation has no words, which is nothing left
-        unchecked, and where the judge answered earlier in the walk: it read
-        this fix's explanation once, and a rewrite is not read again by design.
+        unchecked. What the judge is handed is an explanation and a patch, so a fix
+        that differs in either from the one it found sound is one it did not read. A
+        fix sent back for its flags is read by nobody when it comes back, by design,
+        and is said to be so even where it came back unchanged.
         A judge never asked by the time a submission with words is asked its
         question was kept from it by the budget alone - a submission inside it
         is judged first - or by the incident no longer wanted, which ends the
@@ -1284,7 +1292,10 @@ class _Writing:
         if not self._judge_asked:
             return _Unread.PAST_THE_BUDGET
 
-        return self._judge_read_nothing
+        if self._judge_read_nothing is not None:
+            return self._judge_read_nothing
+
+        return None if _reads_as(submitted, self._found_sound) else _Unread.SUBMITTED_AGAIN
 
     def ran_out(self) -> NoReturn:
         raise self._not_answered(self._spend.bounds_reached())
@@ -1549,6 +1560,14 @@ def _a_row(use: CodeUse) -> str:
 def _listed(names: list[str]) -> str:
     """Names as a sentence lists them."""
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def _reads_as(submitted: SubmittedFix, judged: SubmittedFix | None) -> bool:
+    """Whether a fix is, in all its judge is handed of one, the fix `judged`: the
+    same explanation over the same files."""
+    return judged is not None and (
+        (submitted.explanation, submitted.patch()) == (judged.explanation, judged.patch())
+    )
 
 
 def _answers_more_than_once(turn: Turn) -> bool:

@@ -159,12 +159,13 @@ call past it SHALL be given for this, once.
 - **THEN** the question is asked again, and no pull request is opened by that turn
 
 ### Requirement: An explanation nobody checked says so
-Where the explanation judge read no explanation of a proposed fix, the pull
-request SHALL say, under the explanation, that it was not checked against what
-the agent read, and why: the judge did not answer, no time was left, or the
-explanation was submitted in a call granted past the budget. The fix SHALL be
-proposed all the same. An explanation with no words in it, and a rewrite of one
-the judge did read, SHALL carry no such line.
+Where the fix that is proposed is not one the explanation judge read and found
+sound, the pull request SHALL say, under the explanation, that it was not checked
+against what the agent read, and why: the judge did not answer, no time was left,
+the explanation was submitted in a call granted past the budget, or the fix was
+submitted again after the check. The fix SHALL be proposed all the same, and what
+was submitted again SHALL NOT be judged again. An explanation with no words in it
+SHALL carry no such line.
 
 #### Scenario: A judge that did not answer is said in the pull request
 - **GIVEN** a submission every check lets through
@@ -177,6 +178,12 @@ the judge did read, SHALL carry no such line.
 - **WHEN** it is submitted again in the call granted for that
 - **THEN** its explanation is not judged, and the pull request says it was not
   checked
+
+#### Scenario: A fix submitted again after the check says so
+- **GIVEN** a submission sent back for a claim its judge flagged
+- **WHEN** it is submitted again with that claim corrected
+- **THEN** it is not judged again, and the pull request says it was submitted
+  again after the check and not read since
 
 #### Scenario: An explanation its judge found sound carries no line
 - **WHEN** the explanation judge answers and flags nothing
