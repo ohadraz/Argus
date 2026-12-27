@@ -1,5 +1,5 @@
-"""How a server serves a call: inside its caller's trace, one at a time, and with
-its failures and its logging where a reader finds them.
+"""How a server serves a call: inside its caller's trace, beside any other, and
+with its failures and its logging where a reader finds them.
 
 What a client is answered with, over a held session, is
 `component/test_transport.py`'s.
@@ -113,12 +113,10 @@ def test_a_call_arriving_with_baggage_is_served_with_it() -> None:
 
 
 @pytest.mark.unit
-def test_a_server_answers_one_call_at_a_time() -> None:
-    # As every Argus server always has: no tool here was written to share its
-    # state with another running beside it, and the SDK runs each one on a
-    # worker thread of its own. A second call, sent while the first is still
-    # being answered, begins once the first has ended. The tool held open runs
-    # on the server's loop, so with no turn to wait for, the second call's
+def test_a_server_answers_calls_side_by_side() -> None:
+    # One caller's slow question is nobody else's wait. A second call, sent
+    # while the first is still being answered, begins before the first has
+    # ended. The tool held open runs on the server's loop, so the second call's
     # begins before the first's is woken - every time, not by a race.
     answered: list[str] = []
 
@@ -130,7 +128,7 @@ def test_a_server_answers_one_call_at_a_time() -> None:
             lambda: _two_calls_at_once(server, A_TOOL_HELD_OPEN)
         ) \
         .then(
-            _happened_in_order(answered, ["began", "ended"] * 2)
+            _happened_in_order(answered, ["began", "began", "ended", "ended"])
         )
 
 
@@ -198,7 +196,7 @@ def test_a_tool_that_raised_is_logged_as_a_warning_by_the_server(
 
 
 class _CountingArrivals(TracedMCPServer):
-    """A server that counts each call as it arrives - before it waits its turn
+    """A server that counts each call as it arrives - before any of it begins
     - and says when a second has."""
 
     def __init__(self) -> None:
@@ -225,7 +223,7 @@ def _a_server_held_open_until_a_second_call(answered: list[str]) -> TracedMCPSer
 
     Awaited on the server's loop rather than run on a worker thread: the
     second call's arrival wakes the first only once the second has gone as far
-    as it can without waiting, which with no turn is into its own tool."""
+    as it can without waiting, which is into its own tool."""
     server = _CountingArrivals()
 
     @server.tool(name=A_TOOL_HELD_OPEN)

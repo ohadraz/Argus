@@ -1,5 +1,5 @@
-"""How Argus answers as an MCP server: inside its caller's trace, one call at a
-time, and a refusal with the refusal whole.
+"""How Argus answers as an MCP server: inside its caller's trace, in the order the
+server keeps where it keeps one, and a refusal with the refusal whole.
 
 The server's half of the convention `client` keeps the other half of: the client
 sends its span's context in the request's `_meta`, and `TracedMCPServer` is the
@@ -8,10 +8,9 @@ server that reads it back and answers inside the caller's trace.
 
 from __future__ import annotations
 
-import asyncio
 import logging
-from collections.abc import AsyncGenerator, Callable, Generator, Mapping
-from contextlib import asynccontextmanager, contextmanager
+from collections.abc import Callable, Generator, Mapping
+from contextlib import AbstractAsyncContextManager, contextmanager, nullcontext
 from typing import Any, Final
 
 import uvicorn
@@ -109,8 +108,7 @@ def _what_the_tool_raised(error: Exception) -> Exception:
 
 
 class TracedMCPServer(MCPServer):
-    """An MCP server that answers every tool call inside its caller's trace,
-    one call at a time.
+    """An MCP server that answers every tool call inside its caller's trace.
 
     One override, of the SDK server's own public `call_tool` - the method its
     low-level server dispatches every tool call to - so a server built from
@@ -120,11 +118,10 @@ class TracedMCPServer(MCPServer):
     `logs.jsonl` the trace id of the walk that asked. The SDK's own server span
     stands beside it, as the SDK traces every request it serves.
 
-    One call at a time, as every Argus server has always served them: the SDK
-    runs a plain-function tool on a worker thread, where it used to run on the
-    server's loop and hold it, and no tool here was written to share its state
-    with another running beside it. Each call waits for the one before it to
-    end - its span, its fence and its tool - before any of its own begins.
+    Calls are answered side by side: the SDK runs a plain-function tool on a
+    worker thread, so whatever two of a server's tools share has to stand being
+    used from two threads at once. A server whose calls have an order to keep
+    says which waits for which (`turn_for`).
 
     Served where `host` and `port` say (`serve`), and `host` is what the app is
     built for: the SDK guards a server built for a loopback host against DNS
@@ -148,18 +145,12 @@ class TracedMCPServer(MCPServer):
         self._host = host
         self._port = port
         self._anticipated = anticipated
-        # A lock per loop rather than one: an asyncio lock waited on is bound to
-        # the loop that waited, and a server is served on one loop in a process
-        # but may be asked from several, one after another, in a suite. Kept
-        # for the server's life: a served server has one loop, and a suite's
-        # server holds one lock per loop it was asked from.
-        self._one_call_at_a_time: dict[asyncio.AbstractEventLoop, asyncio.Lock] = {}
 
     async def call_tool(self,
                         name: str,
                         arguments: dict[str, Any],
                         context: Context | None = None) -> CallToolResult | InputRequiredResult:
-        """Calls the tool, once every call before it has ended, inside a span
+        """Calls the tool, once its turn has come (`turn_for`), inside a span
         continuing whatever trace the request carried.
 
         A refusal - this server's own, raised bare, or a tool's, which the SDK
@@ -178,7 +169,7 @@ class TracedMCPServer(MCPServer):
         """
         meta = _the_meta_of(context)
 
-        async with self._a_turn():
+        async with self.turn_for(meta):
             try:
                 with serving_a_tool_call(name, meta):
                     return await self.answer(name, arguments, meta, context)
@@ -200,6 +191,13 @@ class TracedMCPServer(MCPServer):
                     )],
                     is_error=True
                 )
+
+    def turn_for(self, meta: Mapping[str, Any] | None) -> AbstractAsyncContextManager[None]:
+        """What a call waits for before any of it begins - its span, its fence and
+        its tool - and holds until it ends. Nothing, here: `meta` is the request's
+        `_meta`, for a server that tells by it which calls wait for each other.
+        """
+        return nullcontext()
 
     async def answer(self,
                      name: str,
@@ -239,19 +237,6 @@ class TracedMCPServer(MCPServer):
             host=self._host,
             port=self._port,
             log_config=None)
-
-    @asynccontextmanager
-    async def _a_turn(self) -> AsyncGenerator[None]:
-        """This call's turn: held until the call ends, once every call before
-        it on this loop has ended."""
-        loop = asyncio.get_running_loop()
-        lock = self._one_call_at_a_time.get(loop)
-
-        if lock is None:
-            lock = self._one_call_at_a_time[loop] = asyncio.Lock()
-
-        async with lock:
-            yield
 
 
 def _the_meta_of(context: Context | None) -> Mapping[str, Any] | None:

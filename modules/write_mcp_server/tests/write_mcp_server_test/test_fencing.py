@@ -53,6 +53,8 @@ from write_mcp_server.fencing import FencedMCPServer, HoldForAChange, holds_in_t
 from write_mcp_server_test.framework.marks import marked_are
 
 SOME_FENCE = Fence(run_id="6f1c1d2e-0000-4000-8000-000000000001", epoch=3)
+A_LATER_CLAIM_OF_THE_RUN = Fence(run_id=SOME_FENCE.run_id, epoch=SOME_FENCE.epoch + 1)
+ANOTHER_RUN_S_FENCE = Fence(run_id="6f1c1d2e-0000-4000-8000-000000000002", epoch=1)
 SOME_DATABASE = as_handed(DatabaseSettings)(database_host="some-database.invalid")
 SOME_ACTION_ID = "6f1c1d2e-0000-4000-8000-0000000000a1"
 WHAT_THE_CHANGE_ANSWERS = ["changed"]
@@ -64,6 +66,9 @@ DONT_CARE_PORT = 8199
 # goes on without it: a guard against a hang, never waited out by a case that
 # passes - the second call arrives in milliseconds.
 LONG_PAST_ANY_ARRIVAL_SECONDS = 30.0
+# How long a call that waits for nothing is given to be answered in, before the
+# change held open for it goes on.
+A_MOMENT_SECONDS = 0.05
 
 # How the SDK's client is told to open a session by the `initialize` handshake,
 # as the tier's own client opens one - its default speaks to a server in the
@@ -227,6 +232,51 @@ def test_a_change_asked_while_another_is_being_made_waits_for_the_run_to_be_let_
             _every_call_answered_with(WHAT_THE_CHANGE_ANSWERS, times=2),
             _happened_in_order(made, ["held", "changed", "let go"] * 2)
         ))
+
+
+@pytest.mark.unit
+def test_a_question_about_a_run_waits_for_the_change_being_made_for_it() -> None:
+    # A walk taken back after a crash asks what its last change left before it
+    # does anything. Answered while that change is still being made, it is told
+    # of an estate that is about to be another.
+    made: list[str] = []
+
+    Scenario() \
+        .given(
+            server := _a_tier_answering_once_both_are_asked(
+                made, _a_hold_kept_for_one_change_at_a_time(made)
+            )
+        ) \
+        .when(
+            lambda: _asked_together(server,
+                                    ("make_a_change_once_both_are_asked", _sent(SOME_FENCE)),
+                                    ("read_what_was_made", _sent(A_LATER_CLAIM_OF_THE_RUN)))
+        ) \
+        .then(
+            _happened_in_order(made, ["held", "changed", "let go", "read"])
+        )
+
+
+@pytest.mark.unit
+def test_a_change_for_one_run_does_not_wait_for_another_run_s() -> None:
+    # A restart can take ten minutes and more. Another incident's walk, waiting
+    # behind it, would spend its whole investigation doing nothing.
+    made: list[str] = []
+
+    Scenario() \
+        .given(
+            server := _a_tier_answering_once_both_are_asked(
+                made, _a_hold_recording_into(made)
+            )
+        ) \
+        .when(
+            lambda: _asked_together(server,
+                                    ("make_a_change_once_both_are_asked", _sent(SOME_FENCE)),
+                                    ("read_what_was_made", _sent(ANOTHER_RUN_S_FENCE)))
+        ) \
+        .then(
+            _happened_before(made, "read", "changed")
+        )
 
 
 @pytest.mark.unit
@@ -635,16 +685,26 @@ class _CountingArrivals(FencedMCPServer):
         self._arrived += 1
 
         if self._arrived == 2:
-            self.a_second_arrived.set()
+            # Once this call has gone as far as it can without waiting for a turn.
+            asyncio.get_running_loop().call_later(A_MOMENT_SECONDS, self.a_second_arrived.set)
 
         return await super().call_tool(name, arguments, context)
 
 
 def _a_tier_answering_once_both_are_asked(made: list[str],
                                           hold: HoldForAChange) -> FencedMCPServer:
-    """A tier with a change that, once made, is held open until a second call
-    has arrived - and says it was made into `made`."""
+    """A tier with a change that, before it is made, is held open until a second
+    call has gone as far as it can - and a read, each said into `made`.
+
+    The read answers on the server's loop, and what lets the change go on is set
+    from there after it: with no turn to wait for, the read is answered first."""
     server = _CountingArrivals(hold)
+
+    @server.tool()
+    async def read_what_was_made() -> list[str]:
+        made.append("read")
+
+        return ["read"]
 
     @server.change(marked=False)
     def make_a_change_once_both_are_asked() -> list[str]:
@@ -820,6 +880,19 @@ def _both_asked(server: FencedMCPServer,
     return asyncio.run(over_a_session())
 
 
+def _asked_together(server: FencedMCPServer,
+                    first: tuple[str, dict[str, Any]],
+                    second: tuple[str, dict[str, Any]]) -> list[CallToolResult]:
+    """Two calls over one session, each a tool and its `_meta` - the second sent
+    while the first is still being answered."""
+    async def over_a_session() -> list[CallToolResult]:
+        async with Client(server, mode=LEGACY_HANDSHAKE) as session:
+            return list(await asyncio.gather(_sent_over(session, *first),
+                                             _sent_over(session, *second)))
+
+    return asyncio.run(over_a_session())
+
+
 async def _sent_over(session: Client,
                      tool: str,
                      meta: dict[str, Any] | None) -> CallToolResult:
@@ -960,6 +1033,16 @@ def _the_change_was_made(made: list[str], times: int) -> Assertion[Any]:
                 f"Expected the change made {times} time(s), and it was made "
                 f"{made.count("changed")}."
             )
+
+        return True
+
+    return assertion
+
+
+def _happened_before(made: list[str], sooner: str, later: str) -> Assertion[Any]:
+    def assertion(_: Any) -> bool:
+        if sooner not in made or later not in made or made.index(sooner) > made.index(later):
+            raise AssertionError(f"Expected [{sooner}] before [{later}], got {made}.")
 
         return True
 

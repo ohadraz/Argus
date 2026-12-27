@@ -16,12 +16,12 @@ process that embeds, and handed on as the port.
 from __future__ import annotations
 
 from collections.abc import Callable
-from functools import lru_cache
 from typing import TYPE_CHECKING, Final
 
 from core.embedding import Embedder, Fits
 
 from embedding_fastembed.failures import ModelNotFetched
+from embedding_fastembed.loading import LoadedOnce
 
 if TYPE_CHECKING:
     from fastembed import TextEmbedding
@@ -32,21 +32,20 @@ _TOKENIZER_ATTRIBUTE: Final = "tokenizer"
 _MAX_LENGTH_KEY: Final = "max_length"
 
 
-@lru_cache(maxsize=1)
-def _the_model(model_name: str) -> TextEmbedding:
-    """The one model this process loads, built on first use.
+def _loaded(model_name: str) -> TextEmbedding:
+    """The model, its weights read into this process.
 
-    Cached because loading it is the expensive part and the weights are the same
-    for every text; deferred because a process that only ever injects an embedder
-    - which is most of them, and every unit test - should not pay to import an
-    ONNX runtime it will not reach.
-
-    Cached on the name, so naming a different model loads that one rather than
-    handing back the first model this process happened to load.
+    Imported here because a process that only ever injects an embedder - which
+    is most of them, and every unit test - should not pay to import an ONNX
+    runtime it will not reach.
     """
     from fastembed import TextEmbedding
 
     return TextEmbedding(model_name=model_name)
+
+
+# The one model this process loads, on first use.
+_the_model: Final = LoadedOnce(_loaded)
 
 
 def _fetch(model_name: str) -> None:

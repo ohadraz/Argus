@@ -24,14 +24,18 @@ which the server answers itself with the refusal whole (`TracedMCPServer`):
 nothing reaches the SDK to be logged as a crash. The call's span says it
 failed with `ChangeRefused`, which of the refusals it was being in the refusal.
 
-Within one server no change meets another's hold. The server answers one call
-at a time (`TracedMCPServer`), so a change asked again of it waits for the first
-to end and let its run go, and is then made for a run that is free - which is
-safe only because the client asks again only a change that finds its own mark
-and answers as made (`Asking.CHANGE`), and never a restart or a discard.
+Within one server no change meets another's hold. The server answers the calls
+made for one run one at a time (`TurnsByRun`), so a change asked again of it waits
+for the first to end and let its run go, and is then made for a run that is free -
+which is safe only because the client asks again only a change that finds its own
+mark and answers as made (`Asking.CHANGE`), and never a restart or a discard.
+Different runs' calls are answered side by side. Two runs never change one
+application or one flag at once: the database keeps one open change for each, and
+an action is claimed there before the tier is asked for it.
 
-Reads are answered as they always were. Nothing a read does can be got wrong by
-a second walk.
+A read asks for no hold, since nothing it does can be got wrong by a second walk.
+It takes its run's turn all the same: a question about a run's own change is asked
+after a crash, and has to be answered with what that change left once it ended.
 
 The hold is a database's, and asking for it - a connection opened, a lock that
 may be waited for - and letting it go block until the database answers. Both
@@ -45,7 +49,13 @@ from __future__ import annotations
 
 import logging
 from collections.abc import AsyncGenerator, Callable, Generator, Mapping
-from contextlib import AbstractContextManager, ExitStack, asynccontextmanager, contextmanager
+from contextlib import (
+    AbstractAsyncContextManager,
+    AbstractContextManager,
+    ExitStack,
+    asynccontextmanager,
+    contextmanager,
+)
 from typing import Any, Final
 
 from anyio import CancelScope, to_thread
@@ -63,6 +73,7 @@ from mitigation_contract import (
 from postgres import DatabaseSettings, connect, require_schema_at
 
 from write_mcp_server.marking import the_action_in
+from write_mcp_server.turns import TurnsByRun
 
 logger = logging.getLogger(__name__)
 
@@ -84,9 +95,9 @@ type OpensHolds = Callable[[DatabaseSettings], AbstractContextManager[HoldForACh
 LONGER_THAN_ANY_CHANGE: Final = "15min"
 
 # How long a change waits for its run to be free before it is refused as one
-# already being made. Only a hold on another connection is ever waited for:
-# this server answers one call at a time, so its own last change has let its
-# run go before the next call begins. Above the moment a claim holds the run
+# already being made. Only a hold of another process's is ever waited for:
+# this server answers one run's calls one at a time, so its own last change has
+# let the run go before the next call for it begins. Above the moment a claim holds the run
 # for while it commits, which is what an honest wait is for; below a restart,
 # the one change that can outlast the client's wait for its answer - so a
 # restart asked of another server process while this one's is still being
@@ -99,8 +110,8 @@ LONGER_THAN_ANY_CLAIM: Final = "5s"
 # at each address its host resolves to, each tried in turn, before it is
 # refused as one whose run could not be asked after. The database is beside
 # the tier and answers in milliseconds; this bounds one that does not, which
-# would otherwise hold the change - and every call queued behind it - for as
-# long as the network takes to give up.
+# would otherwise hold the change - and every call for its run queued behind
+# it - for as long as the network takes to give up.
 LONGER_THAN_ANY_CONNECT: Final = 5
 
 
@@ -127,6 +138,7 @@ class FencedMCPServer(TracedMCPServer):
                  **settings: Any) -> None:
         super().__init__(name, host=host, port=port, anticipated=anticipated, **settings)
         self._hold_for_a_change = hold_for_a_change
+        self._turns = TurnsByRun()
         self._changes: set[str] = set()
         self._marked: set[str] = set()
 
@@ -157,6 +169,13 @@ class FencedMCPServer(TracedMCPServer):
             return register(tool)
 
         return registered
+
+    def turn_for(self, meta: Mapping[str, Any] | None) -> AbstractAsyncContextManager[None]:
+        """The turn of the run the call names, held from before that run is
+        asked after until the call ends."""
+        named = _the_claim_in(meta)
+
+        return self._turns.of(named.run_id if named is not None else None)
 
     async def answer(self,
                      name: str,

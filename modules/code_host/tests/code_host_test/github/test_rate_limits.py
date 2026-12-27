@@ -18,8 +18,10 @@ from __future__ import annotations
 import gzip
 import json
 import logging
+from concurrent.futures import Future, ThreadPoolExecutor
 from email.utils import formatdate
 from functools import partial
+from queue import Queue
 from typing import Any
 from unittest.mock import create_autospec
 
@@ -69,6 +71,10 @@ SOME_MOMENT_AT_GITHUB = 1_798_000_000
 # longest this waits however often it is met again.
 A_MINUTE = 60
 AN_HOUR = 3600
+
+# How long a request in flight, or its answer, is waited for: a guard against a
+# hang, never waited out by a case that passes.
+LONG_PAST_ANY_ANSWER_SECONDS = 30.0
 
 
 def _written_at(moment: int) -> dict[str, str]:
@@ -409,6 +415,143 @@ def test_a_limit_is_said_once_with_how_long_it_is_waited_out(
                calling(lambda: get(SOME_ADDRESS))) \
         .when(lambda: get(SOME_ADDRESS)) \
         .then(_the_waits_warned_of_were(caplog, [SOME_SECONDS]))
+
+
+@pytest.mark.unit
+def test_an_answer_to_a_request_sent_before_the_limit_was_reached_does_not_end_it() -> None:
+    # The later of two requests in flight is told of the limit, and the earlier one
+    # is then answered as it would have been. Read as "the limit is over", that
+    # answer sends GitHub everything it asked not to be sent.
+    a_clock = ASteadyClock()
+    a_github = _GitHubAnsweringWhenTold(RateLimit(a_clock))
+    sent_first, sent_second = a_github.sent(), a_github.sent()
+
+    Scenario() \
+        .given(calling(lambda: sent_second.answered(_a_limit_of(SOME_SECONDS))),
+               calling(lambda: sent_first.answered(_github_answered(200))),
+               calling(lambda: a_clock.pass_by(SOME_SECONDS - 1))) \
+        .when(a_github.asked_once_more) \
+        .then(_the_status_was(429))
+
+
+@pytest.mark.unit
+def test_one_limit_that_refused_two_requests_in_flight_is_counted_once() -> None:
+    # Each limit in a row that names no time doubles the wait. Two refusals of one
+    # limit are no row: counted as two, the first limit is waited out for longer
+    # than the minute GitHub asks for.
+    a_limit_naming_no_time = _github_answered(403, A_LIMIT_IN_WORDS)
+    a_clock = ASteadyClock()
+    a_github = _GitHubAnsweringWhenTold(RateLimit(a_clock))
+    sent_first, sent_second = a_github.sent(), a_github.sent()
+
+    Scenario() \
+        .given(calling(lambda: sent_first.answered(a_limit_naming_no_time)),
+               calling(lambda: sent_second.answered(a_limit_naming_no_time)),
+               calling(lambda: a_clock.pass_by(A_MINUTE))) \
+        .when(a_github.asked_once_more) \
+        .then(_the_status_was(200))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("heard_first", "heard_second"), [
+    pytest.param(SOME_SECONDS, MORE_SECONDS, id="the-later-end-heard-second"),
+    pytest.param(MORE_SECONDS, SOME_SECONDS, id="the-later-end-heard-first")
+])
+def test_of_two_ends_named_to_requests_in_flight_the_later_is_waited_for(
+    heard_first: int, heard_second: int
+) -> None:
+    a_clock = ASteadyClock()
+    a_github = _GitHubAnsweringWhenTold(RateLimit(a_clock))
+    sent_first, sent_second = a_github.sent(), a_github.sent()
+
+    Scenario() \
+        .given(calling(lambda: sent_first.answered(_a_limit_of(heard_first))),
+               calling(lambda: sent_second.answered(_a_limit_of(heard_second))),
+               calling(lambda: a_clock.pass_by(MORE_SECONDS - 1))) \
+        .when(a_github.asked_once_more) \
+        .then(_the_status_was(429))
+
+
+@pytest.mark.unit
+def test_a_later_end_is_not_ended_by_an_answer_to_a_request_sent_before_it_was_heard() -> None:
+    # The first limit is over, so a request goes out - and only then is one that
+    # was in flight all along refused for longer. The answer to the request that
+    # went out is older than that refusal, and says nothing of it.
+    a_clock = ASteadyClock()
+    a_github = _GitHubAnsweringWhenTold(RateLimit(a_clock))
+    in_flight_all_along, told_of_the_first = a_github.sent(), a_github.sent()
+    told_of_the_first.answered(_a_limit_of(SOME_SECONDS))
+    a_clock.pass_by(SOME_SECONDS)
+    sent_in_between = a_github.sent()
+
+    Scenario() \
+        .given(calling(lambda: in_flight_all_along.answered(_a_limit_of(MORE_SECONDS))),
+               calling(lambda: sent_in_between.answered(_github_answered(200)))) \
+        .when(a_github.asked_once_more) \
+        .then(_the_status_was(429))
+
+
+@pytest.mark.unit
+def test_a_limit_waited_out_for_longer_than_first_said_is_said_again(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    a_github = _GitHubAnsweringWhenTold(RateLimit(ASteadyClock()))
+    sent_first, sent_second = a_github.sent(), a_github.sent()
+
+    Scenario() \
+        .given(calling(lambda: sent_first.answered(_a_limit_of(SOME_SECONDS)))) \
+        .when(lambda: sent_second.answered(_a_limit_of(MORE_SECONDS))) \
+        .then(_the_waits_warned_of_were(caplog, [SOME_SECONDS, MORE_SECONDS]))
+
+
+class _InFlight:
+    """One request GitHub has been sent and has not answered yet."""
+
+    def __init__(self, asked: Future[httpx2.Response], waiting: Queue[httpx2.Response]) -> None:
+        self._asked = asked
+        self._waiting = waiting
+
+    def answered(self, answer: httpx2.Response) -> httpx2.Response:
+        """GitHub's answer to it, once whoever asked has read it."""
+        self._waiting.put(answer)
+
+        return self._asked.result(LONG_PAST_ANY_ANSWER_SECONDS)
+
+
+class _GitHubAnsweringWhenTold:
+    """GitHub asked through one limit, each request sent on a thread of its own
+    and left waiting until the case answers it - and, asked once more after
+    those, answering that all is well."""
+
+    def __init__(self, limit: RateLimit) -> None:
+        self._get = limit.kept_by("GET", self._asked)
+        self._threads = ThreadPoolExecutor()
+        self._waiting: Queue[Queue[httpx2.Response]] = Queue()
+        self._answers_at_once = False
+
+    def sent(self) -> _InFlight:
+        """One more request, handed over once GitHub has it."""
+        asked = self._threads.submit(self._get, SOME_ADDRESS)
+
+        return _InFlight(asked, self._waiting.get(timeout=LONG_PAST_ANY_ANSWER_SECONDS))
+
+    def asked_once_more(self) -> httpx2.Response:
+        self._answers_at_once = True
+
+        return self._get(SOME_ADDRESS)
+
+    def _asked(self, dont_care_url: str, **dont_care_options: object) -> httpx2.Response:
+        if self._answers_at_once:
+            return _github_answered(200)
+
+        answer: Queue[httpx2.Response] = Queue()
+        self._waiting.put(answer)
+
+        return answer.get(timeout=LONG_PAST_ANY_ANSWER_SECONDS)
+
+
+def _a_limit_of(seconds: int) -> httpx2.Response:
+    return _github_answered(429, headers=_wait_for(seconds))
 
 
 def _a_github_answering(*answers: httpx2.Response | Exception) -> Any:

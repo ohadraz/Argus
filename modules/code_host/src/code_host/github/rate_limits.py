@@ -15,6 +15,7 @@ minute", longer each time, where it names neither.
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from collections.abc import Callable
 from email.utils import parsedate_to_datetime
@@ -62,7 +63,17 @@ _AT_MOST: Final = 3600
 
 class RateLimit:
     """Whether GitHub may be asked now, for every request made under one
-    credential: what one of them is told of a limit holds all of them.
+    credential: what one of them is told of a limit holds all of them, those made
+    side by side on threads of their own included.
+
+    Requests in flight together are not answered in the order they were sent in, so
+    each end heard is numbered and a request is known by the last one heard when it
+    was sent. An answer to one sent before a limit was heard says nothing of whether
+    that limit is over, and a second refusal of it is the same limit, not another.
+
+    GitHub asks for requests one after another rather than at once, and allows a
+    hundred at once. Nothing here puts them in turn: a walk asks one thing at a
+    time, so as many are ever in flight together as there are workers.
 
     `now` is this machine's steady clock, in seconds, and not the clock Argus reads
     the time from: GitHub counts real seconds, whatever time a stack is kept at.
@@ -73,6 +84,10 @@ class RateLimit:
         self._answered: httpx2.Response | None = None
         self._over_at = 0.0
         self._naming_no_time = 0
+        self._limits_heard = 0
+        # Held while what is known of a limit is read or changed, and never while
+        # GitHub is asked: one slow answer would hold every other request.
+        self._knowing = threading.Lock()
 
     def kept_by(self, method: str, ask: Asks) -> Asks:
         """`ask`, which makes requests by `method`, sending nothing until a limit is
@@ -82,30 +97,61 @@ class RateLimit:
         the address asked for now, so whoever asked fails as it would have failed
         of GitHub's own refusal."""
         def asked(url: str, **options: Any) -> httpx2.Response:
-            if self._answered is not None and self._now() < self._over_at:
-                return _said_again(self._answered,
+            with self._knowing:
+                kept = (self._answered if self._answered is not None
+                        and self._now() < self._over_at else None)
+                sent_after = self._limits_heard
+
+            if kept is not None:
+                return _said_again(kept,
                                    httpx2.Request(method, url, params=options.get(_PARAMS_OPTION)))
 
             answered = ask(url, **options)
-            self._hear(answered)
+
+            with self._knowing:
+                self._hear(answered, sent_after)
 
             return answered
 
         return asked
 
-    def _hear(self, answered: httpx2.Response) -> None:
+    def _hear(self, answered: httpx2.Response, sent_after: int) -> None:
+        """What `answered` says of a limit, to a request sent once `sent_after`
+        limits had been heard."""
+        none_heard_since = sent_after == self._limits_heard
+
         if not is_a_rate_limit(answered):
-            self._answered = None
-            self._naming_no_time = 0
+            if none_heard_since:
+                self._answered = None
+                self._naming_no_time = 0
 
             return
 
         wait = _the_seconds_named_in(answered)
 
+        if not none_heard_since:
+            self._hear_again(answered, wait)
+
+            return
+
         if wait is None:
             wait = min(_AT_FIRST * 2 ** self._naming_no_time, _AT_MOST)
             self._naming_no_time += 1
 
+        self._keep(answered, wait)
+
+    def _hear_again(self, answered: httpx2.Response, wait: int | None) -> None:
+        """The limit already heard, refusing one more request sent before it was:
+        waited out for longer where this answer names a later end, and otherwise
+        as it was."""
+        if wait is not None and self._now() + wait > self._over_at:
+            self._keep(answered, wait)
+
+    def _keep(self, answered: httpx2.Response, wait: int) -> None:
+        """Holds every request for `wait` seconds from now, and numbers the end: a
+        later end is one more, since a request sent before it was heard says as
+        little of it as of the first."""
+        self._limits_heard += 1
         self._answered = answered
         self._over_at = self._now() + wait
 
