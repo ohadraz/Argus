@@ -118,7 +118,7 @@ A reply in Slack, a press of a button there and a resolution in PagerDuty reach 
 Other useful sessions - `uv run python -m nox --list` shows the full set:
 
 ```bash
-uv run python -m nox -s unit                # every unit test, one process, no containers
+uv run python -m nox -s unit                # every unit test, suites side by side, no containers
 uv run python -m nox -s "test_module(module='<name>')"  # one module's unit, component and integration tests
 uv run python -m nox -s test_all            # every module's full suite
 uv run python -m nox -s lint                # ruff, whole repo

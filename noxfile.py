@@ -23,7 +23,7 @@ from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import FrameType
-from typing import IO, Any, Final
+from typing import IO, Any, Final, Protocol
 
 import nox
 from packaging.requirements import Requirement
@@ -315,17 +315,18 @@ def test_module(session: nox.Session, module: str) -> None:
 def unit(session: nox.Session) -> None:
     """
     Registers `unit` as a nox session, i.e., runnable via `uv run python -m nox -s unit`.
-    Runs every `unit` test under `modules/` and `tests/scripts/` in one pytest
-    process: the fast answer while working, with no container brought up. Every
-    workspace member's dependencies are installed, so a module that imports what
-    it never declared passes here. CI's `test_module` is what refuses it, with
-    nothing else installed.
+    Runs every `unit` test under `modules/` and `tests/scripts/`, each suite in
+    a pytest process of its own and `_UNIT_SUITES_AT_ONCE` of them at a time:
+    the fast answer while working, with no container brought up. A suite's
+    output is printed whole as it ends, and a failure stops none of the others,
+    so one run says everything that broke. Every workspace member's dependencies
+    are installed, so a module that imports what it never declared passes here.
+    CI's `test_module` is what refuses it, with nothing else installed.
     """
-    session.run(
-        "uv", "run", "--all-packages", "python", "-m", "pytest",
-        "modules", "tests/scripts", "-m", "unit", "-q",
-        external=True
-    )
+    # Before any suite starts, because none of them installs anything: each is
+    # started on the venv's own interpreter.
+    session.run("uv", "sync", "--all-packages", external=True, silent=True)
+    _every_suite_passed(session, _UNIT, _UNIT_SUITES_AT_ONCE, stop_at_first_failure=False)
 
 
 @_a_session()
@@ -356,13 +357,8 @@ def test_all(session: nox.Session) -> None:
     and the first to finish stops the other's containers.
     """
     options = _test_all_options(session.posargs)
-    started = time.monotonic()
-    verdicts = _run_every_suite(options.workers, stop_at_first_failure=not options.keep_going)
-    print(_the_summary(verdicts, time.monotonic() - started), flush=True)
-    failed = [module for module, verdict in verdicts.items() if verdict is _Verdict.FAILED]
-
-    if failed:
-        session.error(f"Failed modules: {', '.join(failed)}")
+    _every_suite_passed(session, _TEST_ALL, options.workers,
+                        stop_at_first_failure=not options.keep_going)
 
 
 # The flags `test_all` reads after `--`. Named because the docstring, the
@@ -398,14 +394,32 @@ class _TestAllOptions:
 
 @dataclass(frozen=True)
 class _RunningSuite:
-    """One module's suite in flight: its process, where its output is going,
-    when it started, and the ports its database and stores were handed."""
+    """One suite in flight: its process, where its output is going, when it
+    started, and the ports its database and stores were handed - none, for a
+    suite that starts no container."""
 
-    module: str
+    suite: str
     process: subprocess.Popen[bytes]
     output: IO[bytes]
     started: float
     ports: frozenset[str]
+
+
+class _StartsASuite(Protocol):
+    """Starts one suite by name, its output captured to `output` and its ports
+    none of `besides`."""
+
+    def __call__(self, suite: str, output: IO[bytes], besides: Collection[str], /
+                 ) -> _RunningSuite: ...
+
+
+@dataclass(frozen=True)
+class _Suites:
+    """The suites one session runs side by side, and how it starts one."""
+
+    session: str
+    names: list[str]
+    start: _StartsASuite
 
 
 def _a_positive_count(text: str) -> int:
@@ -452,15 +466,25 @@ def _start_suite(module: str, output: IO[bytes], besides: Collection[str]) -> _R
         env=places,
         output=output
     )
-    # Said as it starts, so a suite that never ends is one a reader can name
-    # while the rest are still finishing.
-    print(f"----- {module}: started -----", flush=True)
-
     return _RunningSuite(
         module, process, output, time.monotonic(),
         frozenset({places["ARGUS_POSTGRES_PORT"], places["ARGUS_QDRANT_PORT"],
                    places["ARGUS_REDIS_PORT"]})
     )
+
+
+def _start_unit_suite(suite: str,
+                      output: IO[bytes],
+                      dont_care_besides: Collection[str]) -> _RunningSuite:
+    """Starts the `unit` tests of one module, or of `tests/scripts`, their output
+    captured to `output`. They bring no container up, so they are handed no
+    port."""
+    process = _start_process(
+        [_venv_python_binary(), "-m", "pytest", _SUITES.get(suite, suite), "-m", "unit", "-q"],
+        output=output
+    )
+
+    return _RunningSuite(suite, process, output, time.monotonic(), frozenset())
 
 
 def _report(suite: _RunningSuite, verdict: _Verdict) -> None:
@@ -470,7 +494,7 @@ def _report(suite: _RunningSuite, verdict: _Verdict) -> None:
     UTF-8 already, and decoding them only to encode them again is one more
     place a character can fail to survive.
     """
-    print(f"===== {suite.module}: {verdict.value} in "
+    print(f"===== {suite.suite}: {verdict.value} in "
           f"{time.monotonic() - suite.started:.1f}s =====", flush=True)
 
     if verdict is not _Verdict.STOPPED:
@@ -489,8 +513,25 @@ def _the_finished(running: list[_RunningSuite]) -> list[_RunningSuite]:
     return finished
 
 
-def _run_every_suite(workers: int, *, stop_at_first_failure: bool) -> dict[str, _Verdict]:
-    """Runs every module's suite, at most `workers` at once, and says what
+def _every_suite_passed(session: nox.Session,
+                        suites: _Suites,
+                        workers: int,
+                        *, stop_at_first_failure: bool) -> None:
+    """Runs `suites`, prints the line that closes the run, and fails the session
+    naming each one that failed."""
+    started = time.monotonic()
+    verdicts = _run_every_suite(suites, workers, stop_at_first_failure=stop_at_first_failure)
+    print(_the_summary(suites, verdicts, time.monotonic() - started), flush=True)
+    failed = [suite for suite, verdict in verdicts.items() if verdict is _Verdict.FAILED]
+
+    if failed:
+        session.error(f"Failed modules: {', '.join(failed)}")
+
+
+def _run_every_suite(suites: _Suites,
+                     workers: int,
+                     *, stop_at_first_failure: bool) -> dict[str, _Verdict]:
+    """Runs every one of `suites`, at most `workers` at once, and says what
     became of each one that started.
 
     Stopping on a failure starts nothing further and stops what is running. A
@@ -499,7 +540,7 @@ def _run_every_suite(workers: int, *, stop_at_first_failure: bool) -> dict[str, 
     `finally`, so an interrupted run does the same. Each suite's output file
     lives until the run ends, closed with the rest whichever way it ends.
     """
-    waiting = list(MODULES)
+    waiting = list(suites.names)
     running: list[_RunningSuite] = []
     verdicts: dict[str, _Verdict] = {}
 
@@ -508,13 +549,17 @@ def _run_every_suite(workers: int, *, stop_at_first_failure: bool) -> dict[str, 
             while waiting or running:
                 while waiting and len(running) < workers:
                     output = outputs.enter_context(tempfile.TemporaryFile())
-                    handed_out = {port for suite in running for port in suite.ports}
-                    running.append(_start_suite(waiting.pop(0), output, handed_out))
+                    handed_out = {port for each in running for port in each.ports}
+                    suite = suites.start(waiting.pop(0), output, handed_out)
+                    running.append(suite)
+                    # Said as it starts, so a suite that never ends is one a
+                    # reader can name while the rest are still finishing.
+                    print(f"----- {suite.suite}: started -----", flush=True)
 
                 for suite in _the_finished(running):
                     passed = suite.process.returncode == 0
                     verdict = _Verdict.PASSED if passed else _Verdict.FAILED
-                    verdicts[suite.module] = verdict
+                    verdicts[suite.suite] = verdict
                     _report(suite, verdict)
 
                 if stop_at_first_failure and _Verdict.FAILED in verdicts.values():
@@ -526,12 +571,13 @@ def _run_every_suite(workers: int, *, stop_at_first_failure: bool) -> dict[str, 
         finally:
             for suite in running:
                 _stop_service(suite.process)
-                _remove_the_containers_of(_the_project_of(suite.module))
-                verdicts[suite.module] = _Verdict.STOPPED
+                if suite.ports:
+                    _remove_the_containers_of(_the_project_of(suite.suite))
+                verdicts[suite.suite] = _Verdict.STOPPED
                 _report(suite, _Verdict.STOPPED)
 
 
-def _the_summary(verdicts: dict[str, _Verdict], seconds: float) -> str:
+def _the_summary(suites: _Suites, verdicts: dict[str, _Verdict], seconds: float) -> str:
     """One line: how many suites came to each verdict, which failed, how many
     never started, and how long the run took."""
     parts = []
@@ -543,12 +589,26 @@ def _the_summary(verdicts: dict[str, _Verdict], seconds: float) -> str:
             named = f" ({', '.join(modules)})" if verdict is _Verdict.FAILED else ""
             parts.append(f"{len(modules)} {verdict.value}{named}")
 
-    never_started = len(MODULES) - len(verdicts)
+    never_started = len(suites.names) - len(verdicts)
 
     if never_started:
         parts.append(f"{never_started} not started")
 
-    return f"===== test_all: {', '.join(parts)} in {seconds:.1f}s ====="
+    return f"===== {suites.session}: {', '.join(parts)} in {seconds:.1f}s ====="
+
+
+# The repository's own scripts' tests, the one suite outside `modules/` that is
+# all `unit`.
+_THE_SCRIPTS_SUITE: Final = "tests/scripts"
+
+_TEST_ALL: Final = _Suites("test_all", MODULES, _start_suite)
+_UNIT: Final = _Suites("unit", [*MODULES, _THE_SCRIPTS_SUITE], _start_unit_suite)
+
+# How many suites `unit` runs at once. Not the machine's CPU count, as
+# `test_all` takes: at six the longest suite is already most of the run, which
+# no width makes shorter, and each further suite is another interpreter with the
+# workspace imported.
+_UNIT_SUITES_AT_ONCE: Final = 6
 
 
 @_a_session()
