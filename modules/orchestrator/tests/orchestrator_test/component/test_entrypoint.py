@@ -25,6 +25,7 @@ from core.telemetry import (
 )
 from incident_events import StatusChanged
 from incident_record.repository import events, incidents
+from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
@@ -34,7 +35,7 @@ from opentelemetry.semconv.attributes.error_attributes import ERROR_TYPE
 from opentelemetry.trace import StatusCode
 from orchestrator import entrypoint
 from orchestrator.walk.state import WALK_STATE_SHAPE, IncidentState
-from postgres import connect_from_env
+from postgres import StoreUnavailable, connect_from_env
 
 from orchestrator_test.framework.observing import Observed, attributes_of, observing
 
@@ -217,6 +218,39 @@ def test_a_walk_that_stopped_part_way_through_a_real_graph_goes_on_from_where_it
             .then(
                 _the_steps_that_ran_were(ran, ["first", "second", "second"])
             )
+
+
+@pytest.mark.component
+def test_a_step_that_could_not_be_saved_is_followed_by_no_other(a_clean_database: None) -> None:
+    # A step may change production, and what a later claim resumes from is the
+    # last step saved. Against LangGraph itself, whose own default starts the
+    # next step while the last is still being saved: the change would then be
+    # made with nothing behind it to say the walk had come that far.
+    dont_care_alert = Alert(service="buki-service", alert_name="HighErrorRate")
+    ran: list[str] = []
+    a_graph = _a_two_step_graph_stopping_in_its_second(
+        ran, times=0, over=_ACheckpointerGoneOnceAStepRan(ran)
+    )
+
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
+        conn.commit()  # the walk reads it back on a connection of its own
+
+        Scenario() \
+            .given(
+                incident_id
+            ) \
+            .when(attempting(
+                lambda: entrypoint.run_incident(
+                    incident_id, connect_from_env, graph_of=lambda: a_graph,
+                    max_rounds=DONT_CARE_ROUNDS,
+                    max_candidates=DONT_CARE_CANDIDATES
+                )
+            )) \
+            .then(all_of(
+                an_error_was_raised(StoreUnavailable),
+                _the_steps_that_ran_were(ran, ["first"])
+            ))
 
 
 @pytest.mark.component
@@ -718,14 +752,30 @@ def _it_went_on_from_where_it_stopped(a_graph: Any) -> Assertion[Any]:
     return assertion
 
 
+class _ACheckpointerGoneOnceAStepRan(InMemorySaver):
+    """LangGraph's own checkpointer in memory, out of reach from the moment a
+    step is noted in `ran`: the walk's start is saved, and no step of it."""
+
+    def __init__(self, ran: list[str]) -> None:
+        super().__init__()
+        self._ran = ran
+
+    def put(self, *saved: Any) -> RunnableConfig:
+        if self._ran:
+            raise StoreUnavailable("the database went away", sqlstate=None)
+
+        return super().put(*saved)
+
+
 def _a_two_step_graph_stopping_in_its_second(
     ran: list[str],
     *,
-    times: int = 1
+    times: int = 1,
+    over: InMemorySaver | None = None
 ) -> CompiledStateGraph[IncidentState]:
     """A real graph of two steps over the walk's own state, checkpointed in
-    memory, whose second step raises the first `times` times it runs - each
-    step noting in `ran` that it did."""
+    memory - in `over`, where a case says what in - whose second step raises the
+    first `times` times it runs, each step noting in `ran` that it did."""
 
     # `state` for LangGraph's node protocol, which calls a node's parameter so.
     def first(state: IncidentState) -> dict[str, Any]:
@@ -748,7 +798,7 @@ def _a_two_step_graph_stopping_in_its_second(
     graph.add_edge("first", "second")
     graph.add_edge("second", END)
 
-    return graph.compile(checkpointer=InMemorySaver())
+    return graph.compile(checkpointer=InMemorySaver() if over is None else over)
 
 
 def _the_steps_that_ran_were(ran: list[str], expected: list[str]) -> Assertion[None]:

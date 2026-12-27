@@ -70,6 +70,10 @@ WALK_SPAN: Final = "walk"
 # it, and what the measurement is about is the walk.
 WALK_FAILED_OUTCOME: Final = "failed"
 
+# LangGraph's word for a step saved before the next one starts, which is what a
+# resumed walk rests on: it goes on from the last step saved.
+_EACH_STEP_SAVED_FIRST: Final = "sync"
+
 # The instrumentation scope a walk's span and measurements are reported under.
 _SCOPE = __name__
 
@@ -137,6 +141,10 @@ def run_incident(incident_id: str,
     LangGraph resumes a thread only when it is given nothing, and starts any
     input over from the first node, investigating anew and free to act on the
     world again.
+
+    Each step is saved before the next one starts, so a step that cannot be saved
+    ends the walk there. No step changes anything with an unsaved one behind it,
+    and a later claim goes on from the last one saved.
 
     `graph_of` is a parameter so that which thread a walk resumes on can be
     asserted without a model, an MCP server or a real checkpointer behind it -
@@ -231,7 +239,10 @@ def run_incident(incident_id: str,
                     # exhaust. Derived from the settings that bound the walk,
                     # never guessed.
                     "recursion_limit": recursion_limit(max_rounds, max_candidates)
-                }
+                },
+                # LangGraph's default saves a step while the next one runs, so
+                # a change could be made with no saved step behind it.
+                durability=_EACH_STEP_SAVED_FIRST
             )
             outcome = _how_it_ended(ended)
         except BaseException as stopped:
