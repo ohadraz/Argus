@@ -15,7 +15,6 @@ this file's own: the session's is pointed at neither.
 from __future__ import annotations
 
 import os
-import socket
 import subprocess
 import sys
 import time
@@ -24,12 +23,10 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from tempfile import TemporaryDirectory
-from threading import Thread
 from typing import Any, Final
 
 import httpx2
 import pytest
-import uvicorn
 from argocd_double import (
     APPLICATION,
     MANIFESTS,
@@ -82,6 +79,7 @@ from orchestrator import (
     unwind_incident,
 )
 from postgres import DatabaseSettings, connect_from_env, open_pool
+from serving_testkit import LOOPBACK, served
 from unleash_double import HeldByUnleash
 from unleash_double import serving as serving_a_provider
 from write_mcp_client import WriteTier, write_mcp
@@ -109,8 +107,6 @@ SWITCHED_OFF: Final = {"spec": {"syncPolicy": {"automated": {"enabled": False}}}
 A_LEASE_ALREADY_OVER: Final = timedelta(seconds=-1)
 A_GENEROUS_LEASE_SECONDS: Final = 300.0
 
-LOOPBACK: Final = "127.0.0.1"
-ANY_FREE_PORT: Final = 0
 # A guard against a server that hangs and nothing tighter: one that fails to
 # start is seen exiting, and said at once.
 LONG_PAST_ANY_START_SECONDS: Final = 180.0
@@ -469,8 +465,8 @@ def _a_running_write_tier() -> Generator[_AWriteTierOfItsOwn]:
     platform = InTurn(serving_a_platform(_a_platform()))
 
     with (
-        _served(provider) as provider_url,
-        _served(platform) as platform_url,
+        served(provider) as provider_url,
+        served(platform) as platform_url,
         TemporaryDirectory(prefix="argus-telemetry-", ignore_cleanup_errors=True) as telemetry
     ):
         port = a_free_port()
@@ -507,24 +503,6 @@ def _a_running_write_tier() -> Generator[_AWriteTierOfItsOwn]:
         finally:
             tier.terminate()
             tier.wait(timeout=LONG_ENOUGH_TO_STOP_SECONDS)
-
-
-@contextmanager
-def _served(app: InTurn) -> Generator[str]:
-    """`app` served from a thread of this process, and where. Bound here, so it
-    listens before the server is up, and without uvicorn's own `Date`: each
-    double dates its answers by its own clock."""
-    listening = socket.create_server((LOOPBACK, ANY_FREE_PORT))
-    server = uvicorn.Server(uvicorn.Config(app, log_level="warning", date_header=False))
-    serving_it = Thread(target=server.run, kwargs={"sockets": [listening]}, daemon=True)
-    serving_it.start()
-
-    try:
-        yield f"http://{LOOPBACK}:{listening.getsockname()[1]}"
-    finally:
-        server.should_exit = True
-        serving_it.join(timeout=LONG_ENOUGH_TO_STOP_SECONDS)
-        listening.close()
 
 
 def _wait_until_it_answers(tier: subprocess.Popen[bytes], url: str) -> None:

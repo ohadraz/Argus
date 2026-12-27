@@ -19,8 +19,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "argus-argus_testkit",
-    # What the integration suite polls the store's readiness with.
-    "httpx2",
+    "argus-qdrant_testkit",
     # The transport the vendor's client sends through, which the suites refuse
     # beneath it and name its headers from.
     "httpx",
@@ -31,6 +30,7 @@ dev = [
 [tool.uv.sources]
 argus-core = { workspace = true }
 argus-argus_testkit = { workspace = true }
+argus-qdrant_testkit = { workspace = true }
 argus-vector_store_double = { workspace = true }
 
 

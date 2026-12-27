@@ -3,15 +3,13 @@ from __future__ import annotations
 import io
 import json
 import os
-import socket
 import subprocess
 import sys
 import tarfile
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Generator, Iterator
-from contextlib import contextmanager
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -21,7 +19,6 @@ from typing import Final
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-import uvicorn
 from alerting_platform.grafana import RULE_DEFINITION_PATH
 from argocd_double import (
     APPLICATION,
@@ -45,13 +42,10 @@ from mcp.types import (
 from mcp_transport import ReadMcpEndpoint
 from mcp_types.version import LATEST_HANDSHAKE_VERSION
 from metrics_source.prometheus_adapter import QUERIES
+from serving_testkit import LOOPBACK, served
 
-# Where the fakes listen: loopback, on whatever port the operating system hands
-# out. A port written here is shared by every copy of this suite running at
-# once - a second checkout's, or a WSL run's, whose listeners `wslrelay.exe`
-# forwards to this machine's loopback - and one copy's client then talks to the
-# other's server.
-LOOPBACK = "127.0.0.1"
+# Where the fake Target Service listens: whatever port the operating system hands
+# out, for the reason `serving_testkit` takes one.
 ANY_FREE_PORT = 0
 # How long a started server has to answer before it is taken to hang. A guard
 # against a hang and nothing tighter: a server that fails to start is seen
@@ -61,9 +55,6 @@ LONG_PAST_ANY_START_SECONDS = 180.0
 A_MOMENT_BETWEEN_KNOCKS_SECONDS = 0.2
 # How long one knock on a starting server waits for its answer.
 A_KNOCK_SECONDS = 1.0
-# How long the deployment platform has to let go of its port before it is left
-# to its daemon thread.
-LONG_ENOUGH_TO_STOP_SECONDS = 10.0
 
 # Who the read tier says it is when a session is opened over MCP: the name its
 # server is built with. What a knock is answered with before the server counts
@@ -247,25 +238,6 @@ def _a_platform_as_it_starts() -> HeldByArgoCd:
     return HeldByArgoCd(signed_in_as=None, now=DONT_CARE_TIME)
 
 
-@contextmanager
-def _served(app: InTurn) -> Generator[str]:
-    """`app` served over HTTP from a thread of this process, and where - on a
-    socket bound here and handed to the server whole, which listens from the
-    moment it is bound. Without uvicorn's own `Date`, which it reads off the wall:
-    the platform dates its answers by its own clock."""
-    listening = socket.create_server((LOOPBACK, ANY_FREE_PORT))
-    server = uvicorn.Server(uvicorn.Config(app, log_level="warning", date_header=False))
-    serving_it = Thread(target=server.run, kwargs={"sockets": [listening]}, daemon=True)
-    serving_it.start()
-
-    try:
-        yield f"http://{LOOPBACK}:{listening.getsockname()[1]}"
-    finally:
-        server.should_exit = True
-        serving_it.join(timeout=LONG_ENOUGH_TO_STOP_SECONDS)
-        listening.close()
-
-
 @dataclass(frozen=True)
 class RunningReadServer:
     """A read server running in front of the fake Target Service and a
@@ -307,7 +279,7 @@ def a_read_server_for_every_test(postgres: None) -> Iterator[RunningReadServer]:
     telemetry = TemporaryDirectory(prefix="argus-telemetry-", ignore_cleanup_errors=True)
 
     try:
-        with _served(platform) as argo_cd_url:
+        with served(platform) as argo_cd_url:
             env["TELEMETRY_DIRECTORY"] = telemetry.name
             env["TARGET_SERVICE_URL"] = fake_target_service_url
             env["ARGOCD_BASE_URL"] = argo_cd_url

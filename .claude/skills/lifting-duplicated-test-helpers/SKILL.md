@@ -57,7 +57,8 @@ Four copies of `_an_alert()` is the cheaper thing to own.
 The exception is infrastructure every suite stands up the same way, which gets
 a kit of its own beside the testkit, depending on what it must: the database
 is `postgres_testkit`'s, a pytest plugin whose fixtures a suite asks for and
-none of which is autouse.
+none of which is autouse; the vector store is `qdrant_testkit`'s, shaped the
+same; an app on a free port is `serving_testkit`'s.
 
 A helper whose *name* carries Argus's vocabulary is domain-bound even when its
 imports are empty. `_the_read_tier_was_asked_for` reaches for nothing, but "read

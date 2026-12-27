@@ -41,8 +41,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import threading
-import time
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
@@ -50,8 +48,8 @@ from typing import Any, Final, NamedTuple
 from xml.etree import ElementTree
 
 import httpx2
-import uvicorn
 from anthropic_double.server import app
+from serving_testkit import served
 
 THE_REPOSITORY: Final = Path(__file__).resolve().parents[1]
 
@@ -76,8 +74,6 @@ SKIPPED: Final = "skipped"
 # and every miss is reported.
 A_MISSED_BAR: Final = "Expected at least 1 of 1 to pass"
 
-STARTING_TIMEOUT_SECONDS: Final = 60.0
-SECONDS_BETWEEN_LOOKS: Final = 0.05
 A_REQUEST_TIMEOUT_SECONDS: Final = 10.0
 
 
@@ -155,7 +151,7 @@ def main() -> int:
 
     failures = []
 
-    with _a_copy_of_the_suites() as copy, _the_double() as model:
+    with _a_copy_of_the_suites() as copy, served(app) as model:
         for file, prepared in THE_PREPARED.items():
             rehearsed = _rehearsed(file, prepared.answer, copy=copy, model=model)
             print(f"{file}: {len(rehearsed.held)} held, {rehearsed.missed} missed, "
@@ -232,33 +228,6 @@ def _a_copy_of_the_suites() -> Generator[Path]:
         shutil.copy2(THE_REPOSITORY / THE_CONFIGURATION, copy / THE_CONFIGURATION)
 
         yield copy
-
-
-@contextmanager
-def _the_double() -> Generator[str]:
-    """The Anthropic double on a port the operating system picks, for as long as
-    the block runs, as its base URL.
-
-    Raises where it does not start: a rehearsal of no model would find every
-    case broken, for a reason that is not the case's.
-    """
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + STARTING_TIMEOUT_SECONDS
-
-    while not server.started:
-        if not thread.is_alive() or time.monotonic() >= deadline:
-            raise RuntimeError("The Anthropic double did not start, so no eval was rehearsed.")
-        time.sleep(SECONDS_BETWEEN_LOOKS)
-
-    port = server.servers[0].sockets[0].getsockname()[1]
-
-    try:
-        yield f"http://127.0.0.1:{port}"
-    finally:
-        server.should_exit = True
-        thread.join()
 
 
 if __name__ == "__main__":

@@ -72,6 +72,7 @@ members = [
     "argus-postmortem-writing",
     "argus-push-source",
     "argus-push-source-double",
+    "argus-qdrant-testkit",
     "argus-read-mcp-client",
     "argus-read-mcp-server",
     "argus-repository-index",
@@ -79,6 +80,7 @@ members = [
     "argus-revenue-source-double",
     "argus-service-register",
     "argus-service-register-double",
+    "argus-serving-testkit",
     "argus-slack-double",
     "argus-target-repository",
     "argus-target-service-double",
@@ -640,9 +642,9 @@ dev = [
     { name = "argus-argus-testkit" },
     { name = "argus-chat-platform", extra = ["slack"] },
     { name = "argus-chat-platform-double" },
+    { name = "argus-serving-testkit" },
     { name = "argus-slack-double" },
     { name = "httpx2" },
-    { name = "uvicorn", extra = ["standard"] },
 ]
 
 [package.metadata]
@@ -658,9 +660,9 @@ dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
     { name = "argus-chat-platform", extras = ["slack"] },
     { name = "argus-chat-platform-double", editable = "test_support/chat_platform_double" },
+    { name = "argus-serving-testkit", editable = "test_support/serving_testkit" },
     { name = "argus-slack-double", editable = "test_support/slack_double" },
     { name = "httpx2" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
 ]
 
 [[package]]
@@ -798,9 +800,9 @@ dev = [
     { name = "argus-mitigation-contract" },
     { name = "argus-postgres-testkit" },
     { name = "argus-postmortem-contract" },
+    { name = "argus-serving-testkit" },
     { name = "argus-slack-double" },
     { name = "httpx2" },
-    { name = "uvicorn", extra = ["standard"] },
 ]
 
 [package.metadata]
@@ -824,9 +826,9 @@ dev = [
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
     { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
     { name = "argus-postmortem-contract", editable = "modules/postmortem_contract" },
+    { name = "argus-serving-testkit", editable = "test_support/serving_testkit" },
     { name = "argus-slack-double", editable = "test_support/slack_double" },
     { name = "httpx2" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
 ]
 
 [[package]]
@@ -1291,8 +1293,8 @@ dependencies = [
 dev = [
     { name = "argus-argus-testkit" },
     { name = "argus-postgres-testkit" },
+    { name = "argus-qdrant-testkit" },
     { name = "argus-vector-store-qdrant" },
-    { name = "httpx2" },
 ]
 
 [package.metadata]
@@ -1308,8 +1310,8 @@ requires-dist = [
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
     { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
+    { name = "argus-qdrant-testkit", editable = "test_support/qdrant_testkit" },
     { name = "argus-vector-store-qdrant", editable = "modules/vector_store_qdrant" },
-    { name = "httpx2" },
 ]
 
 [[package]]
@@ -1443,7 +1445,7 @@ dev = [
     { name = "argus-anthropic-double" },
     { name = "argus-argus-testkit" },
     { name = "argus-model-provider-double" },
-    { name = "uvicorn" },
+    { name = "argus-serving-testkit" },
 ]
 
 [package.metadata]
@@ -1459,7 +1461,7 @@ dev = [
     { name = "argus-anthropic-double", editable = "test_support/anthropic_double" },
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
     { name = "argus-model-provider-double", editable = "test_support/model_provider_double" },
-    { name = "uvicorn" },
+    { name = "argus-serving-testkit", editable = "test_support/serving_testkit" },
 ]
 
 [[package]]
@@ -1758,8 +1760,8 @@ dev = [
     { name = "argus-oncall-source", extra = ["pagerduty"] },
     { name = "argus-oncall-source-double" },
     { name = "argus-pagerduty-double" },
+    { name = "argus-serving-testkit" },
     { name = "httpx2" },
-    { name = "uvicorn", extra = ["standard"] },
 ]
 
 [package.metadata]
@@ -1776,8 +1778,8 @@ dev = [
     { name = "argus-oncall-source", extras = ["pagerduty"] },
     { name = "argus-oncall-source-double", editable = "test_support/oncall_source_double" },
     { name = "argus-pagerduty-double", editable = "test_support/pagerduty_double" },
+    { name = "argus-serving-testkit", editable = "test_support/serving_testkit" },
     { name = "httpx2" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
 ]
 
 [[package]]
@@ -2157,6 +2159,27 @@ dependencies = [
 requires-dist = [{ name = "argus-push-source", editable = "modules/push_source" }]
 
 [[package]]
+name = "argus-qdrant-testkit"
+version = "0.1.0"
+source = { editable = "test_support/qdrant_testkit" }
+dependencies = [
+    { name = "argus-argus-testkit" },
+    { name = "argus-vector-store-qdrant" },
+    { name = "httpx2" },
+    { name = "pytest" },
+    { name = "qdrant-client" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-vector-store-qdrant", editable = "modules/vector_store_qdrant" },
+    { name = "httpx2" },
+    { name = "pytest", specifier = ">=8.0" },
+    { name = "qdrant-client" },
+]
+
+[[package]]
 name = "argus-read-mcp-client"
 version = "0.1.0"
 source = { editable = "modules/read_mcp_client" }
@@ -2174,8 +2197,8 @@ dev = [
     { name = "argus-argus-testkit" },
     { name = "argus-core" },
     { name = "argus-postgres-testkit" },
+    { name = "argus-serving-testkit" },
     { name = "mcp-types" },
-    { name = "uvicorn", extra = ["standard"] },
 ]
 
 [package.metadata]
@@ -2193,8 +2216,8 @@ dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
+    { name = "argus-serving-testkit", editable = "test_support/serving_testkit" },
     { name = "mcp-types", specifier = ">=2.3.0" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
 ]
 
 [[package]]
@@ -2269,8 +2292,8 @@ dependencies = [
 dev = [
     { name = "argus-argus-testkit" },
     { name = "argus-postgres-testkit" },
+    { name = "argus-qdrant-testkit" },
     { name = "argus-vector-store-qdrant" },
-    { name = "httpx2" },
 ]
 
 [package.metadata]
@@ -2285,8 +2308,8 @@ requires-dist = [
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
     { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
+    { name = "argus-qdrant-testkit", editable = "test_support/qdrant_testkit" },
     { name = "argus-vector-store-qdrant", editable = "modules/vector_store_qdrant" },
-    { name = "httpx2" },
 ]
 
 [[package]]
@@ -2386,6 +2409,17 @@ requires-dist = [
     { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
     { name = "argus-service-register", editable = "modules/service_register" },
 ]
+
+[[package]]
+name = "argus-serving-testkit"
+version = "0.1.0"
+source = { editable = "test_support/serving_testkit" }
+dependencies = [
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.metadata]
+requires-dist = [{ name = "uvicorn", extras = ["standard"], specifier = ">=0.30" }]
 
 [[package]]
 name = "argus-slack-double"
@@ -2515,9 +2549,9 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-qdrant-testkit" },
     { name = "argus-vector-store-double" },
     { name = "httpx" },
-    { name = "httpx2" },
 ]
 
 [package.metadata]
@@ -2529,9 +2563,9 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-qdrant-testkit", editable = "test_support/qdrant_testkit" },
     { name = "argus-vector-store-double", editable = "test_support/vector_store_double" },
     { name = "httpx" },
-    { name = "httpx2" },
 ]
 
 [[package]]
@@ -2642,8 +2676,10 @@ dev = [
     { name = "argus-pay-band-source-double" },
     { name = "argus-postgres-testkit" },
     { name = "argus-push-source-double" },
+    { name = "argus-qdrant-testkit" },
     { name = "argus-revenue-source-double" },
     { name = "argus-service-register-double" },
+    { name = "argus-serving-testkit" },
     { name = "argus-unleash-double" },
     { name = "argus-vector-store-double" },
     { name = "grimp" },
@@ -2687,8 +2723,10 @@ dev = [
     { name = "argus-pay-band-source-double", editable = "test_support/pay_band_source_double" },
     { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
     { name = "argus-push-source-double", editable = "test_support/push_source_double" },
+    { name = "argus-qdrant-testkit", editable = "test_support/qdrant_testkit" },
     { name = "argus-revenue-source-double", editable = "test_support/revenue_source_double" },
     { name = "argus-service-register-double", editable = "test_support/service_register_double" },
+    { name = "argus-serving-testkit", editable = "test_support/serving_testkit" },
     { name = "argus-unleash-double", editable = "test_support/unleash_double" },
     { name = "argus-vector-store-double", editable = "test_support/vector_store_double" },
     { name = "grimp" },
@@ -2727,9 +2765,9 @@ dev = [
     { name = "argus-apps", extra = ["write-mcp"] },
     { name = "argus-argocd-double" },
     { name = "argus-argus-testkit" },
+    { name = "argus-serving-testkit" },
     { name = "argus-unleash-double" },
     { name = "mcp-types" },
-    { name = "uvicorn", extra = ["standard"] },
 ]
 
 [package.metadata]
@@ -2746,9 +2784,9 @@ dev = [
     { name = "argus-apps", extras = ["write-mcp"], editable = "modules/apps" },
     { name = "argus-argocd-double", editable = "test_support/argocd_double" },
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-serving-testkit", editable = "test_support/serving_testkit" },
     { name = "argus-unleash-double", editable = "test_support/unleash_double" },
     { name = "mcp-types", specifier = ">=2.3.0" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
 ]
 
 [[package]]

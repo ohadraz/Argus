@@ -27,18 +27,17 @@ dependencies = [
 [dependency-groups]
 dev = [
     "argus-postgres_testkit",
+    "argus-qdrant_testkit",
     "argus-argus_testkit",
     # The store's adapter the integration tests write through, which no module
     # here imports: the deliverer's root builds it and hands `keeping` the port.
     "argus-vector_store_qdrant",
-    # What the conftest polls the store's readiness with - which arrived with
-    # `telemetry` while the deliverer's `main` lived here.
-    "httpx2",
 ]
 
 
 [tool.uv.sources]
 argus-postgres_testkit = { workspace = true }
+argus-qdrant_testkit = { workspace = true }
 argus-core = { workspace = true }
 argus-investigation_contract = { workspace = true }
 argus-mitigation_contract = { workspace = true }

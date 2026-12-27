@@ -30,7 +30,7 @@ dev = [
     # serves each on a port.
     "argus-argocd_double",
     "argus-unleash_double",
-    "uvicorn[standard]>=0.30",
+    "argus-serving_testkit",
 ]
 
 [tool.uv.sources]
@@ -41,6 +41,7 @@ argus-mitigation_contract = { workspace = true }
 argus-mcp_transport = { workspace = true }
 argus-argocd_double = { workspace = true }
 argus-argus_testkit = { workspace = true }
+argus-serving_testkit = { workspace = true }
 argus-apps = { workspace = true }
 argus-unleash_double = { workspace = true }
 

@@ -1,0 +1,38 @@
+[project]
+name = "argus-qdrant_testkit"
+version = "0.1.0"
+requires-python = ">=3.14"
+
+# `vector_store_qdrant` for the client a suite reaches the store through, built
+# as the adapter builds its own, and `qdrant-client` for that client's type -
+# unpinned, since which minor it is is the adapter's to say. Apart from
+# `argus_testkit`, which depends on nothing of this workspace, so that a suite
+# with no vector store does not install one to be written.
+dependencies = [
+    "pytest>=8.0",
+    # What the store is asked whether it is ready with.
+    "httpx2",
+    "qdrant-client",
+    "argus-vector_store_qdrant",
+    "argus-argus_testkit",
+]
+
+
+# Loaded by pytest wherever this kit is installed, and offering fixtures there
+# without imposing one: none of them is autouse.
+[project.entry-points.pytest11]
+qdrant_testkit = "qdrant_testkit.fixtures"
+
+
+[tool.uv.sources]
+argus-vector_store_qdrant = { workspace = true }
+argus-argus_testkit = { workspace = true }
+
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/qdrant_testkit"]

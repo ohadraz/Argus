@@ -23,16 +23,17 @@ slack = [
 dev = [
     "argus-chat_platform[slack]",
     "argus-argus_testkit",
+    "argus-serving_testkit",
     "argus-chat_platform_double",
     "argus-slack_double",
     "httpx2",
-    "uvicorn[standard]>=0.30",
 ]
 
 
 [tool.uv.sources]
 argus-core = { workspace = true }
 argus-argus_testkit = { workspace = true }
+argus-serving_testkit = { workspace = true }
 argus-chat_platform_double = { workspace = true }
 argus-slack_double = { workspace = true }
 

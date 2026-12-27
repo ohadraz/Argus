@@ -42,6 +42,7 @@ from mcp.types import (
 )
 from mcp_transport import WriteMcpEndpoint
 from mcp_types.version import LATEST_HANDSHAKE_VERSION
+from serving_testkit import LOOPBACK, served
 from unleash_double import HeldByUnleash
 from unleash_double import serving as serving_a_provider
 
@@ -49,7 +50,6 @@ from write_mcp_client_test.a_running_deployment_platform import (
     a_platform_as_it_starts,
     the_platform_settings,
 )
-from write_mcp_client_test.served_on_a_port import LOOPBACK, served
 
 # How long a started server has to answer before it is taken to hang. A guard
 # against a hang and nothing tighter: a server that fails to start is seen

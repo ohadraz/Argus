@@ -32,6 +32,8 @@ dev = [
     "types-jsonschema",
     "argus-argus_testkit",
     "argus-postgres_testkit",
+    "argus-qdrant_testkit",
+    "argus-serving_testkit",
     "argus-alert_source_double",
     "argus-alerting_platform_double",
     "argus-anthropic_double",
@@ -63,6 +65,8 @@ dev = [
 [tool.uv.sources]
 argus-argus_testkit = { workspace = true }
 argus-postgres_testkit = { workspace = true }
+argus-qdrant_testkit = { workspace = true }
+argus-serving_testkit = { workspace = true }
 argus-alert_source_double = { workspace = true }
 argus-alerting_platform_double = { workspace = true }
 argus-anthropic_double = { workspace = true }
