@@ -154,7 +154,10 @@ class PlatformChange[Asked, Record: PlatformUndo, Answer: PutBack](Protocol):
         as the plan found it - answered as made, writing nothing, where this
         claim's change already landed - and reports what it cost. Whatever it
         leaves changed carries `mark` where the platform has an object to put
-        one on."""
+        one on.
+
+        A plan the kind's own rule would not give is refused, writing nothing:
+        the plan is the caller's data, and how far Argus may go is not."""
         ...
 
     def was_made(self,
@@ -169,7 +172,9 @@ class PlatformChange[Asked, Record: PlatformUndo, Answer: PutBack](Protocol):
     def put_back(self, record: Record, mark: Mark, /) -> Answer:
         """Puts back what the change `record` tells of changed, where it is still
         Argus's, and says which of it was put back - nothing written over a
-        change of somebody's since."""
+        change of somebody's since. Somebody who set the very value Argus asked
+        for changed it as much as one who set another: a value alone never says
+        whose it is."""
         ...
 
 
@@ -216,11 +221,17 @@ class DeploymentPlatformWrites(DeploymentPlatformReads, Protocol):
     # The revision it returns to was reviewed and ran before, so a rollback
     # replays somebody's change rather than authoring one, and writes nothing to
     # the repository it came from. Which revision is worked out from the
-    # platform's own history and never asked for: the last of the stretch of one
-    # revision before the one running. Dated by when the platform made it, and
-    # recorded by the platform as whose it was.
+    # platform's own history and never asked for: the last of the stretch of
+    # deployments applying one source at one revision, before the stretch running.
+    # Dated by when the platform made it, and recorded by the platform as whose it
+    # was.
     #
-    # Exhausted where there is nothing earlier to return to.
+    # Never from a deployment that is itself a return - one whose revision, or
+    # whose source, went back to what an earlier deployment held. What ran before
+    # it is what somebody took away, and a rollback from it would bring that back.
+    #
+    # Exhausted where there is nothing earlier to return to, and where the one
+    # running is a return.
     rollbacks: ToldByTheAccount[OnAnApplication, DeploymentRollbackUndo, DeploymentRestored]
 
     # A deployment given more replicas than it is running, and put back.

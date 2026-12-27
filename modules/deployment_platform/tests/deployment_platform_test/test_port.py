@@ -4,21 +4,23 @@ What the ports promise, asked of `ArgoCd` against `argocd_double` served
 in-process (`framework.argocd_in_process`) - and what the read tier asks, of
 the read tier's `ArgoCdReads` too, over the same seed.
 
-The promises and nothing beyond them: the reads, a restart and the newest
-start, and each intent whole - planned, made, found made and still Argus's, and
-put back. Which asks an intent takes is its choreography's, pinned in
-`argocd/`; how each ask travels is `argocd/test_client.py`'s. What lands later
-than the answer - a rollback's history entry, a restart's new processes - is
-read only once the server has been told to finish what it was asked, so "at
-once" is never part of the port. Where a round trip says what the server now
-holds that no port read can say - an autoscaler's floor, the card pods are held
-to, whether it syncs itself - it asks the server through the client.
+The promises and nothing beyond them: the reads, a restart and the newest start,
+and each intent whole - planned, made, found made and still Argus's, and put
+back - and Argus's own rules for each: how much it may ask for, what it never
+returns to, and what of somebody else's it leaves alone. Which asks an intent
+takes is its choreography's, pinned in `argocd/`; how each ask travels is
+`argocd/test_client.py`'s. What lands later than the answer - a rollback's
+history entry, a restart's new processes - is read only once the server has been
+told to finish what it was asked, so "at once" is never part of the port. Where
+a round trip says what the server now holds that no port read can say - an
+autoscaler's floor, the card pods are held to, whether it syncs itself - it asks
+the server through the client.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
@@ -40,6 +42,7 @@ from deployment_platform import (
     DeploymentPlatformWrites,
     DeploymentRecord,
     Mark,
+    ToldByItsMark,
 )
 from deployment_platform.argocd import ArgoCd, ArgoCdReads
 from deployment_platform.argocd.client import ArgoCdClient
@@ -53,11 +56,17 @@ from evidence_contract import PodPlacement, RolloutProgress
 from mitigation_contract import (
     THE_CHANGE_KINDS,
     AcceleratorPinRestored,
+    AcceleratorPinUndo,
     ActionKind,
+    AutoscalerUndo,
     AutoscalingRestored,
     CapacityRestored,
     ChangeFound,
+    ChangeRefusalKind,
+    ChangeRefused,
+    DeploymentRef,
     DeploymentRestored,
+    DeploymentRollbackUndo,
     Made,
     NotMade,
     OnAnApplication,
@@ -66,6 +75,9 @@ from mitigation_contract import (
     PinToAccelerator,
     Planned,
     PlatformChangeKind,
+    PlatformUndo,
+    PutBack,
+    ReplicaUndo,
     RollBackDeployment,
     ScaleOut,
     UndoDescriptor,
@@ -100,11 +112,13 @@ SOMEBODY_ELSE = "buki"
 SOME_MOMENT = datetime(2026, 11, 25, 9, 30, 15, 417000, tzinfo=UTC)
 THE_MOMENT_TO_THE_SECOND = SOME_MOMENT.replace(microsecond=0)
 
-# Two revisions, the earlier one deployed first, and what each renders.
+# Three revisions, the earliest deployed first, and what each renders.
+SOME_EARLIEST_REVISION = "2b7c1f09d3e84a56c0de9b1187f4a3e25c6d9081"
 SOME_EARLIER_REVISION = "544cef36a8eaf45c5b030c3d5c21473d8176cef3"
 SOME_REVISION = "0d8e826225f0de73958a8a8dd3d867b2ae249e72"
 SOME_REPOSITORY = "https://github.com/ohadraz/io-shop"
 SOME_PATH = "deploy/io-shop"
+SOME_OTHER_PATH = "deploy/io-shop-canary"
 THE_EARLIER_ENTRY = HistoryEntry(history_id=8, revision=SOME_EARLIER_REVISION,
                                  deployed_at="2026-11-25T08:05:00Z",
                                  repo_url=SOME_REPOSITORY, path=SOME_PATH,
@@ -113,7 +127,28 @@ THE_ENTRY_RUNNING = HistoryEntry(history_id=9, revision=SOME_REVISION,
                                  deployed_at="2026-11-25T09:05:00Z",
                                  repo_url=SOME_REPOSITORY, path=SOME_PATH,
                                  initiated_by=SOMEBODY_ELSE)
+AN_ENTRY_BEFORE_BOTH = HistoryEntry(history_id=7, revision=SOME_EARLIEST_REVISION,
+                                    deployed_at="2026-11-25T07:05:00Z",
+                                    repo_url=SOME_REPOSITORY, path=SOME_PATH,
+                                    initiated_by=SOMEBODY_ELSE)
+# The earlier entry synced a second time with nothing changed, and the running one
+# recorded after it.
+THE_EARLIER_ENTRY_SYNCED_AGAIN = replace(THE_EARLIER_ENTRY,
+                                         history_id=THE_EARLIER_ENTRY.history_id + 1,
+                                         deployed_at="2026-11-25T08:35:00Z")
+THE_ENTRY_RUNNING_AFTER_THAT = replace(
+    THE_ENTRY_RUNNING, history_id=THE_EARLIER_ENTRY_SYNCED_AGAIN.history_id + 1
+)
+# The running revision, as it was applied before its source was edited.
+THE_RUNNING_REVISION_FROM_ANOTHER_SOURCE = replace(THE_ENTRY_RUNNING,
+                                                   history_id=THE_EARLIER_ENTRY.history_id,
+                                                   deployed_at=THE_EARLIER_ENTRY.deployed_at,
+                                                   path=SOME_OTHER_PATH)
 SOME_RENDERINGS = (
+    Rendering(revision=SOME_EARLIEST_REVISION, containers=(
+        Container(name=SOME_APPLICATION, image="io-shop:2b7c1f0"),
+        Container(name="migrate", image="io-shop-migrations:2b7c1f0", init=True)
+    )),
     Rendering(revision=SOME_EARLIER_REVISION, containers=(
         Container(name=SOME_APPLICATION, image="io-shop:544cef3"),
         Container(name="migrate", image="io-shop-migrations:544cef3", init=True)
@@ -128,6 +163,7 @@ SOME_RENDERINGS = (
 SOME_NODE = "gpu-node-1"
 SOME_OTHER_NODE = "cpu-node-1"
 SOME_CARD = "Tesla-V100-SXM2-16GB"
+SOME_OTHER_CARD = "Tesla-T4"
 SOME_NODES = (Node(name=SOME_NODE, card=SOME_CARD), Node(name=SOME_OTHER_NODE))
 AN_EARLIER_START = datetime(2026, 11, 25, 9, 6, 2, tzinfo=UTC)
 A_LATER_START = datetime(2026, 11, 25, 9, 7, 41, tzinfo=UTC)
@@ -242,6 +278,111 @@ EVERY_PLAN = [
                  id="accelerator-pin")
 ]
 
+# What Argus recorded of a change of each kind that it made, and the entry the
+# platform recorded its rollback as.
+A_SCALE_OUT_MADE = ReplicaUndo(application=SOME_APPLICATION, was_replicas=THE_COUNT_RUNNING,
+                               replicas_asked_for=2 * THE_COUNT_RUNNING,
+                               was_reconciling_itself=True)
+A_PIN_MADE = AutoscalerUndo(application=SOME_APPLICATION,
+                            was_min_replicas=BOUNDS_WITH_ROOM_UNDER_THE_CAP.floor,
+                            min_replicas_asked_for=BOUNDS_WITH_ROOM_UNDER_THE_CAP.ceiling,
+                            was_reconciling_itself=True)
+A_PIN_TO_A_CARD_MADE = AcceleratorPinUndo(application=SOME_APPLICATION, was_pinned_to=None,
+                                          pinned_to=SOME_CARD, was_reconciling_itself=True)
+A_ROLLBACK_MADE = DeploymentRollbackUndo(
+    application=SOME_APPLICATION,
+    was_on=DeploymentRef(id=str(THE_ENTRY_RUNNING.history_id), revision=SOME_REVISION),
+    rolled_back_to=DeploymentRef(id=str(THE_EARLIER_ENTRY.history_id),
+                                 revision=SOME_EARLIER_REVISION),
+    was_reconciling_itself=True
+)
+ARGUS_S_ROLLBACK = replace(THE_EARLIER_ENTRY, history_id=THE_ENTRY_RUNNING.history_id + 1,
+                           initiated_by=THE_ACCOUNT_ARGUS_SIGNS_IN_AS)
+
+# For each kind, a plan its own rule would not give: more than twice the count, a
+# floor past the ceiling, the card the pods are held to already, and a return
+# past the deployment before the one running.
+EVERY_PLAN_THE_RULE_WOULD_NOT_GIVE = [
+    pytest.param(
+        lambda platform, since: platform.scale_outs.make(
+            Planned(since=since, descriptor=ReplicaUndo(
+                application=SOME_APPLICATION, was_replicas=THE_COUNT_RUNNING,
+                replicas_asked_for=2 * THE_COUNT_RUNNING + 1, was_reconciling_itself=True
+            )), SOME_MARK
+        ),
+        id="scale-out"
+    ),
+    pytest.param(
+        lambda platform, since: platform.autoscaler_pins.make(
+            Planned(since=since, descriptor=AutoscalerUndo(
+                application=SOME_APPLICATION,
+                was_min_replicas=BOUNDS_WITH_ROOM_UNDER_THE_CAP.floor,
+                min_replicas_asked_for=BOUNDS_WITH_ROOM_UNDER_THE_CAP.ceiling + 1,
+                was_reconciling_itself=True
+            )), SOME_MARK
+        ),
+        id="autoscaler-pin"
+    ),
+    pytest.param(
+        lambda platform, since: platform.accelerator_pins.make(
+            Planned(since=since, descriptor=AcceleratorPinUndo(
+                application=SOME_APPLICATION, was_pinned_to=SOME_CARD, pinned_to=SOME_CARD,
+                was_reconciling_itself=True
+            )), SOME_MARK
+        ),
+        id="accelerator-pin"
+    ),
+    pytest.param(
+        lambda platform, since: platform.rollbacks.make(
+            Planned(since=since, descriptor=A_ROLLBACK_MADE.model_copy(update={
+                "rolled_back_to": DeploymentRef(id=str(AN_ENTRY_BEFORE_BOTH.history_id),
+                                                revision=AN_ENTRY_BEFORE_BOTH.revision)
+            })), SOME_MARK
+        ),
+        id="rollback"
+    )
+]
+
+# Each kind's change asked after and put back, and what the platform holds once
+# somebody has acted on the same thing since: another value, or the very one Argus
+# asked for - which carries no mark of Argus's action, and says by itself nothing
+# of whose it is.
+EVERY_CHANGE_SOMEBODY_MADE_SINCE = [
+    pytest.param(lambda platform: _by_its_mark(platform.scale_outs, A_SCALE_OUT_MADE),
+                 {"replicas": 2 * THE_COUNT_RUNNING + 1}, id="another count"),
+    pytest.param(lambda platform: _by_its_mark(platform.scale_outs, A_SCALE_OUT_MADE),
+                 {"replicas": 2 * THE_COUNT_RUNNING}, id="the count argus asked for"),
+    pytest.param(lambda platform: _by_its_mark(platform.autoscaler_pins, A_PIN_MADE),
+                 {"autoscaler": AutoscalerState(
+                     autoscaler=SOME_AUTOSCALER,
+                     bounds=replace(BOUNDS_WITH_ROOM_UNDER_THE_CAP,
+                                    floor=BOUNDS_WITH_ROOM_UNDER_THE_CAP.floor + 1)
+                 )}, id="another floor"),
+    pytest.param(lambda platform: _by_its_mark(platform.autoscaler_pins, A_PIN_MADE),
+                 {"autoscaler": AutoscalerState(
+                     autoscaler=SOME_AUTOSCALER,
+                     bounds=replace(BOUNDS_WITH_ROOM_UNDER_THE_CAP,
+                                    floor=BOUNDS_WITH_ROOM_UNDER_THE_CAP.ceiling)
+                 )}, id="the floor argus asked for"),
+    pytest.param(lambda platform: _by_its_mark(platform.autoscaler_pins, A_PIN_MADE),
+                 {"autoscaler": None}, id="the autoscaler taken away"),
+    pytest.param(lambda platform: _by_its_mark(platform.accelerator_pins, A_PIN_TO_A_CARD_MADE),
+                 {"accelerator_pin": SOME_OTHER_CARD}, id="another card"),
+    pytest.param(lambda platform: _by_its_mark(platform.accelerator_pins, A_PIN_TO_A_CARD_MADE),
+                 {"accelerator_pin": SOME_CARD}, id="the card argus asked for"),
+    pytest.param(lambda platform: (platform.rollbacks.still_argus_s(A_ROLLBACK_MADE),
+                                   platform.rollbacks.put_back(A_ROLLBACK_MADE, SOME_MARK)),
+                 {"history": (THE_EARLIER_ENTRY, THE_ENTRY_RUNNING, ARGUS_S_ROLLBACK,
+                              replace(AN_ENTRY_BEFORE_BOTH,
+                                      history_id=ARGUS_S_ROLLBACK.history_id + 1))},
+                 id="another revision"),
+    pytest.param(lambda platform: (platform.rollbacks.still_argus_s(A_ROLLBACK_MADE),
+                                   platform.rollbacks.put_back(A_ROLLBACK_MADE, SOME_MARK)),
+                 {"history": (THE_EARLIER_ENTRY, THE_ENTRY_RUNNING,
+                              replace(ARGUS_S_ROLLBACK, initiated_by=SOMEBODY_ELSE))},
+                 id="the revision argus returned to")
+]
+
 
 @dataclass(frozen=True)
 class _Made:
@@ -263,6 +404,28 @@ class _PutBack:
     answered: object
     holds: object
     syncing_itself: bool
+
+
+@dataclass(frozen=True)
+class _Refused:
+    """An intent's change asked for and refused: what was raised, and what the
+    server held before it was asked for and holds after."""
+
+    refusal: Exception | None
+    before: dict[str, object]
+    after: dict[str, object]
+
+
+@dataclass(frozen=True)
+class _Left:
+    """An intent's change asked after and put back once somebody had acted on it:
+    whether it was said still Argus's, what the put-back answered, and what the
+    server held before and holds after."""
+
+    still: ChangeFound
+    answered: PutBack
+    before: dict[str, object]
+    after: dict[str, object]
 
 
 @pytest.mark.integration
@@ -680,6 +843,195 @@ def test_a_pin_to_a_card_put_back_holds_the_pods_to_none_and_syncs_itself_again(
         )))
 
 
+@pytest.mark.integration
+def test_a_scale_out_asks_for_no_more_than_the_most_argus_may_ask_for() -> None:
+    # Twice this count is past the most, so the most is what is asked for.
+    a_count_twice_which_is_too_many = THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR * 2 // 3
+
+    def scaled_out() -> int:
+        a_standing.platform.scale_outs.make(
+            a_standing.platform.scale_outs.plan(FOR_THE_APPLICATION), SOME_MARK
+        )
+
+        return a_standing.platform.rollout_of(SOME_APPLICATION).replicas_wanted
+
+    Scenario() \
+        .given(a_standing := _argo_cd(_a_platform_holding(_an_application(
+            replicas=a_count_twice_which_is_too_many
+        )))) \
+        .when(scaled_out) \
+        .then(the_answer_was(THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("running", [
+    pytest.param(THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR, id="at the most"),
+    pytest.param(THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR + 1, id="past the most")
+])
+def test_a_deployment_as_large_as_argus_may_make_it_is_not_scaled_out(running: int) -> None:
+    Scenario() \
+        .given(a_standing := _argo_cd(_a_platform_holding(_an_application(replicas=running)))) \
+        .when(attempting(lambda: a_standing.platform.scale_outs.plan(FOR_THE_APPLICATION))) \
+        .then(_refused_as(ChangeRefusalKind.EXHAUSTED))
+
+
+@pytest.mark.integration
+def test_an_autoscaler_pin_raises_the_floor_no_higher_than_the_most_argus_may_ask_for() -> None:
+    # The ceiling is past the most, so the most is where the floor stops - and
+    # the ceiling, which a person declared, is left where it is.
+    a_ceiling_past_the_most = THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR * 2
+
+    def pinned() -> AutoscalerBounds:
+        a_standing.platform.autoscaler_pins.make(
+            a_standing.platform.autoscaler_pins.plan(FOR_THE_APPLICATION), SOME_MARK
+        )
+
+        return a_standing.server.autoscaler_bounds(SOME_APPLICATION, SOME_AUTOSCALER)
+
+    Scenario() \
+        .given(a_standing := _argo_cd(_a_platform_holding(_an_application(
+            autoscaler=_an_autoscaler_between(THE_COUNT_RUNNING, a_ceiling_past_the_most)
+        )))) \
+        .when(pinned) \
+        .then(the_answer_was(AutoscalerBounds(floor=THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR,
+                                              ceiling=a_ceiling_past_the_most)))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("floor", "ceiling"), [
+    pytest.param(THE_COUNT_RUNNING, THE_COUNT_RUNNING, id="a floor at its ceiling"),
+    pytest.param(THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR, THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR * 2,
+                 id="a floor at the most argus may ask for")
+])
+def test_an_autoscaler_with_no_room_for_a_pin_is_not_pinned(floor: int, ceiling: int) -> None:
+    Scenario() \
+        .given(a_standing := _argo_cd(_a_platform_holding(_an_application(
+            autoscaler=_an_autoscaler_between(floor, ceiling)
+        )))) \
+        .when(attempting(lambda: a_standing.platform.autoscaler_pins.plan(FOR_THE_APPLICATION))) \
+        .then(_refused_as(ChangeRefusalKind.EXHAUSTED))
+
+
+@pytest.mark.integration
+def test_pods_already_held_to_the_card_asked_for_are_not_pinned() -> None:
+    Scenario() \
+        .given(a_standing := _argo_cd(_a_platform_holding(_an_application(
+            accelerator_pin=SOME_CARD
+        )))) \
+        .when(attempting(lambda: a_standing.platform.accelerator_pins.plan(
+            FOR_THE_APPLICATION_S_CARD
+        ))) \
+        .then(_refused_as(ChangeRefusalKind.EXHAUSTED))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("history", [
+    pytest.param((THE_ENTRY_RUNNING,), id="nothing earlier"),
+    pytest.param((THE_EARLIER_ENTRY,
+                  THE_ENTRY_RUNNING,
+                  replace(ARGUS_S_ROLLBACK, initiated_by=SOMEBODY_ELSE)),
+                 id="a person's return"),
+    pytest.param((THE_EARLIER_ENTRY,
+                  THE_ENTRY_RUNNING,
+                  ARGUS_S_ROLLBACK),
+                 id="argus's own return"),
+    pytest.param((THE_EARLIER_ENTRY,
+                  replace(THE_ENTRY_RUNNING, path=SOME_OTHER_PATH),
+                  replace(THE_ENTRY_RUNNING, history_id=THE_ENTRY_RUNNING.history_id + 1)),
+                 id="a return of the source alone")
+])
+def test_a_deployment_with_nothing_to_return_to_is_not_rolled_back(
+    history: tuple[HistoryEntry, ...]
+) -> None:
+    # After a good revision, a bad one and the good one again, what ran before is
+    # the bad one, and bringing it back would undo whoever took it away.
+    Scenario() \
+        .given(a_standing := _argo_cd(_a_platform_holding(_an_application(history=history)))) \
+        .when(attempting(lambda: a_standing.platform.rollbacks.plan(FOR_THE_APPLICATION))) \
+        .then(_refused_as(ChangeRefusalKind.EXHAUSTED))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("history", "returned_to"), [
+    pytest.param((AN_ENTRY_BEFORE_BOTH, THE_EARLIER_ENTRY, THE_EARLIER_ENTRY_SYNCED_AGAIN,
+                  THE_ENTRY_RUNNING_AFTER_THAT),
+                 THE_EARLIER_ENTRY_SYNCED_AGAIN, id="the one before synced more than once"),
+    pytest.param((replace(AN_ENTRY_BEFORE_BOTH, path=SOME_OTHER_PATH),
+                  THE_RUNNING_REVISION_FROM_ANOTHER_SOURCE,
+                  THE_ENTRY_RUNNING),
+                 THE_RUNNING_REVISION_FROM_ANOTHER_SOURCE,
+                 id="the source edited at an unchanged revision")
+])
+def test_a_rollback_returns_to_what_ran_until_the_deployment_running(
+    history: tuple[HistoryEntry, ...], returned_to: HistoryEntry
+) -> None:
+    # Syncs applying the same source at one revision are one deployment, and its
+    # last is what ran until the next. A source edited is a deployment of its own,
+    # though its revision never moved.
+    def rolled_back() -> tuple[DeploymentRef, str, str | None]:
+        planned = a_standing.platform.rollbacks.plan(FOR_THE_APPLICATION)
+        a_standing.platform.rollbacks.make(planned, SOME_MARK)
+        a_standing.finished()
+        newest = a_standing.platform.deployments_of(SOME_APPLICATION)[-1]
+
+        return planned.descriptor.rolled_back_to, newest.revision, newest.path
+
+    Scenario() \
+        .given(a_standing := _argo_cd(_a_platform_holding(_an_application(history=history)))) \
+        .when(rolled_back) \
+        .then(the_answer_was((
+            DeploymentRef(id=str(returned_to.history_id), revision=returned_to.revision),
+            returned_to.revision,
+            returned_to.path
+        )))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("make", EVERY_PLAN_THE_RULE_WOULD_NOT_GIVE)
+def test_a_plan_the_rule_would_not_give_is_refused_and_writes_nothing(
+    make: Callable[[DeploymentPlatformWrites, datetime], UndoDescriptor]
+) -> None:
+    def refused() -> _Refused:
+        before = _what_it_holds(a_standing)
+        refusal = attempting(lambda: make(a_standing.platform, SOME_MOMENT))()
+        a_standing.finished()
+
+        return _Refused(refusal=refusal, before=before, after=_what_it_holds(a_standing))
+
+    Scenario() \
+        .given(a_standing := _argo_cd(_a_platform_holding(_an_application(
+            history=(AN_ENTRY_BEFORE_BOTH, THE_EARLIER_ENTRY, THE_ENTRY_RUNNING),
+            autoscaler=AutoscalerState(autoscaler=SOME_AUTOSCALER,
+                                       bounds=BOUNDS_WITH_ROOM_UNDER_THE_CAP),
+            accelerator_pin=SOME_CARD
+        )))) \
+        .when(refused) \
+        .then(all_of(_it_was_refused_plainly(), _nothing_was_written()))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("put_back", "held"), EVERY_CHANGE_SOMEBODY_MADE_SINCE)
+def test_what_somebody_set_since_is_left_as_they_set_it(
+    put_back: Callable[[DeploymentPlatformWrites], tuple[ChangeFound, PutBack]],
+    held: dict[str, Any]
+) -> None:
+    def left() -> _Left:
+        before = _what_it_holds(a_standing)
+        still, answered = put_back(a_standing.platform)
+        a_standing.finished()
+
+        return _Left(still=still, answered=answered, before=before,
+                     after=_what_it_holds(a_standing))
+
+    # Argus's suspension of the sync stands, as a change of Argus's leaves it.
+    Scenario() \
+        .given(a_standing := _argo_cd(_a_platform_holding(
+            _an_application(syncs_itself=False, **held)
+        ))) \
+        .when(left) \
+        .then(all_of(_it_is_somebody_s_since(), _nothing_was_written()))
+
+
 # The two cases above that each kind of change to the platform is held to, by the
 # action that makes it: one that makes it, and one that puts it back. Written out,
 # so that a kind the table gains is missing here until it has cases of its own.
@@ -723,6 +1075,36 @@ def _an_application(**changed: Any) -> ApplicationState:
         "pods": (Pod(name="io-shop-1", node=SOME_NODE, started_at=AN_EARLIER_START),),
         **changed
     })
+
+
+def _an_autoscaler_between(floor: int, ceiling: int) -> AutoscalerState:
+    return AutoscalerState(autoscaler=SOME_AUTOSCALER,
+                           bounds=AutoscalerBounds(floor=floor, ceiling=ceiling))
+
+
+def _by_its_mark[Record: PlatformUndo](
+    change: ToldByItsMark[Any, Record, Any], record: Record
+) -> tuple[ChangeFound, PutBack]:
+    """Whether `record`'s change is said still Argus's, and what putting it back
+    answered - both under the claim it was made for."""
+    return change.still_argus_s(record, SOME_MARK.action_id), change.put_back(record, SOME_MARK)
+
+
+def _what_it_holds(standing: _Standing) -> dict[str, object]:
+    """Everything of `SOME_APPLICATION` that a change of Argus's could write, as
+    the server holds it now."""
+    server = standing.server
+
+    return {
+        "count": server.rollout_of(SOME_APPLICATION).replicas_wanted,
+        "bounds": (None if server.autoscaler_of(SOME_APPLICATION) is None
+                   else server.autoscaler_bounds(SOME_APPLICATION, SOME_AUTOSCALER)),
+        "card": server.accelerator_pin_of(SOME_APPLICATION),
+        "deployments": standing.platform.deployments_of(SOME_APPLICATION),
+        "syncing itself": server.is_syncing_itself(SOME_APPLICATION),
+        "syncs asked for": server.sync_operations_of(SOME_APPLICATION),
+        "marks": [server.mark_on(SOME_APPLICATION, kind) for kind in MarkedObject]
+    }
 
 
 def _as_recorded(entry: HistoryEntry, *, made_by_argus: bool | None) -> DeploymentRecord:
@@ -804,6 +1186,84 @@ def _still_argus_s() -> Assertion[_Made]:
             raise AssertionError(
                 f"Expected the change found still Argus's with nothing else found, got "
                 f"[{made.still.still_argus_s}] finding [{made.still.found}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _refused_as(kind: ChangeRefusalKind) -> Assertion[Exception | None]:
+    def assertion(raised: Exception | None) -> bool:
+        if not isinstance(raised, ChangeRefused) or raised.kind is not kind:
+            raise AssertionError(
+                f"Expected the change refused as [{kind}], got "
+                f"[{raised.kind if isinstance(raised, ChangeRefused) else raised!r}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_was_refused_plainly() -> Assertion[_Refused]:
+    """Refused as a plan nobody may ask for: neither spent nor somebody's change
+    since, and leaving nothing behind."""
+    def assertion(refused: _Refused) -> bool:
+        _refused_as(ChangeRefusalKind.LEFT_BEHIND_KNOWN)(refused.refusal)
+        left_behind = (refused.refusal.undo_descriptor
+                       if isinstance(refused.refusal, ChangeRefused) else None)
+
+        if left_behind is not None:
+            raise AssertionError(
+                f"Expected the refusal to say it left nothing behind, got [{left_behind!r}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_is_somebody_s_since() -> Assertion[_Left]:
+    """Said to be Argus's no longer, and put back in neither half, with what was
+    found said and Argus's suspension said to stand."""
+    def assertion(left: _Left) -> bool:
+        answered = left.answered
+        said = {
+            "still Argus's": left.still.still_argus_s,
+            "its own half put back": answered.its_own_half_put_back,
+            "the sync put back": answered.reconciliation_put_back,
+            "the reason said": answered.left_because is not None,
+            "the sync still suspended": answered.reconciliation_still_suspended
+        }
+        expected = {
+            "still Argus's": False,
+            "its own half put back": False,
+            "the sync put back": False,
+            "the reason said": True,
+            "the sync still suspended": True
+        }
+
+        if said != expected:
+            raise AssertionError(
+                f"Expected a change somebody made since to be left, as {expected}, got {said}"
+            )
+
+        return True
+
+    return assertion
+
+
+def _nothing_was_written() -> Assertion[_Refused | _Left]:
+    """The server holds what it held before the change was asked for."""
+    def assertion(asked: _Refused | _Left) -> bool:
+        written = {name: (held, asked.after[name]) for name, held in asked.before.items()
+                   if asked.after[name] != held}
+
+        if written:
+            raise AssertionError(
+                f"Expected nothing written to the platform, and it changed (before, after): "
+                f"{written}"
             )
 
         return True
