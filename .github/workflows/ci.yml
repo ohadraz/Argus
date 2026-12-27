@@ -205,14 +205,12 @@ jobs:
     # slowest share rather than the whole suite - and on a public repo a runner
     # is free.
     #
-    # Two shares, not more, and the reason is one test: the refuted-mitigation
-    # case waits out two verification windows and takes thirteen of the suite's
-    # twenty minutes. It cannot be divided, so it is the floor however many
-    # runners there are - and a third share would only take from the eleven
-    # short cases beside it. Worse, it takes nothing: the shares are contiguous
-    # chunks of the ordered suite balanced by recorded duration, so the long
-    # case exhausts the first chunk's budget, the second takes everything after
-    # it, and a third collects no test at all and fails on an empty run.
+    # Four shares. The suite's cases take about 21 minutes and the longest of
+    # them 80 seconds, so four come to about five and a half minutes each. Every
+    # share also spends some three minutes bringing its own stack up, and a fifth
+    # leaves the longest as long as it is: the shares are contiguous chunks of
+    # the ordered suite, balanced by the durations the nightly records in
+    # `.test_durations`.
     #
     # `fail-fast: false` because a share that breaks says nothing about the
     # others, and cancelling them would hide a second, different failure behind
@@ -220,7 +218,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
 
     # Every step runs from the Argus checkout, not the workspace root - see the
     # two-repo layout below. Same arrangement as `paid-suites.yml`, which needs
@@ -276,7 +274,7 @@ jobs:
         # recordings of its own; the other two are the benchmark's arrangement
         # (§21) and run in the nightly, where three stacks in sequence cost an
         # hour nobody is waiting on a push for.
-        run: uv run python -m nox -s "e2e_replay(mode='both')" -- --splits 2 --group ${{ matrix.shard }}
+        run: uv run python -m nox -s "e2e_replay(mode='both')" -- --splits 4 --group ${{ matrix.shard }}
         env:
           FASTEMBED_CACHE_PATH: ${{ github.workspace }}/.fastembed
           # The credential that reads flag history and toggles a flag. Not a

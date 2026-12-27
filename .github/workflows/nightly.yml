@@ -11,7 +11,7 @@ name: Nightly Sweep
 # broke rather than just the first.
 #
 # It is also the only place the e2e suite runs whole. `ci.yml` shards it across
-# two runners for wall-clock, and a share knows only its own half - so the
+# four runners for wall-clock, and a share knows only its own cases - so the
 # figures that tell those shares how to divide can be measured nowhere else.
 
 on:
@@ -121,7 +121,8 @@ jobs:
     # Writes `.test_durations` back to the branch, which is the whole point of
     # measuring it: `ci.yml` reads that file to decide which cases go to which
     # runner, and a measurement nobody committed would leave the shares split
-    # by test count - which puts the one long walk beside eleven short ones.
+    # by test count - which gives one runner the long walks and another the
+    # short ones.
     permissions:
       contents: write
 
