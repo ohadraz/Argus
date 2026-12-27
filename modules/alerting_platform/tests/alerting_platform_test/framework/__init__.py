@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-from alerting_platform_test.framework.grafana_world import (
-    FIRING,
-    NO_DATA,
-    GrafanaWorld,
-    grafana_settings,
-)
+from grafana_double import FIRING, NO_DATA
+
+from alerting_platform_test.framework.grafana_in_process import grafana_holding, grafana_settings
 
 __all__ = [
     "FIRING",
     "NO_DATA",
-    "GrafanaWorld",
+    "grafana_holding",
     "grafana_settings"
 ]

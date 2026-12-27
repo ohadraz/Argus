@@ -40,6 +40,7 @@ members = [
     "argus-flag-provider",
     "argus-flag-provider-double",
     "argus-github-double",
+    "argus-grafana-double",
     "argus-grounded-writing",
     "argus-http-applying",
     "argus-incident-cost",
@@ -256,6 +257,9 @@ dev = [
     { name = "argus-alerting-platform", extra = ["grafana"] },
     { name = "argus-alerting-platform-double" },
     { name = "argus-argus-testkit" },
+    { name = "argus-grafana-double" },
+    { name = "fastapi" },
+    { name = "httpx" },
 ]
 
 [package.metadata]
@@ -272,6 +276,9 @@ dev = [
     { name = "argus-alerting-platform", extras = ["grafana"] },
     { name = "argus-alerting-platform-double", editable = "test_support/alerting_platform_double" },
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-grafana-double", editable = "test_support/grafana_double" },
+    { name = "fastapi", specifier = ">=0.115" },
+    { name = "httpx" },
 ]
 
 [[package]]
@@ -1176,6 +1183,17 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
 ]
+
+[[package]]
+name = "argus-grafana-double"
+version = "0.1.0"
+source = { editable = "test_support/grafana_double" }
+dependencies = [
+    { name = "fastapi" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "fastapi", specifier = ">=0.115" }]
 
 [[package]]
 name = "argus-grounded-writing"
@@ -2673,6 +2691,7 @@ dev = [
     { name = "argus-embedder-double" },
     { name = "argus-exchange-rate-source-double" },
     { name = "argus-flag-provider-double" },
+    { name = "argus-grafana-double" },
     { name = "argus-log-source-double" },
     { name = "argus-metrics-source-double" },
     { name = "argus-model-provider-double" },
@@ -2720,6 +2739,7 @@ dev = [
     { name = "argus-embedder-double", editable = "test_support/embedder_double" },
     { name = "argus-exchange-rate-source-double", editable = "test_support/exchange_rate_source_double" },
     { name = "argus-flag-provider-double", editable = "test_support/flag_provider_double" },
+    { name = "argus-grafana-double", editable = "test_support/grafana_double" },
     { name = "argus-log-source-double", editable = "test_support/log_source_double" },
     { name = "argus-metrics-source-double", editable = "test_support/metrics_source_double" },
     { name = "argus-model-provider-double", editable = "test_support/model_provider_double" },

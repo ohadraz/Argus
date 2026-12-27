@@ -16,7 +16,7 @@ schema, which is the caller's to read.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Final
@@ -42,9 +42,12 @@ class PublishedSchema:
     """One vendor's published schema, and what its own words say beyond it.
 
     `null_where` names the fields whose description says they may be null where
-    their type says nothing of it. `declared_twice` names the fields the schema
-    declares twice, in two ways no answer could meet at once, with the one the
-    vendor answers with. `free_form_said_outright` is for a schema that says an
+    their type says nothing of it. `left_out_where` names the fields the schema
+    requires and the vendor leaves out all the same, as a schema generated from
+    code does where the code writes a field only when it is set. `declared_twice`
+    names the fields the schema declares twice, in two ways no answer could meet
+    at once, with the one the vendor answers with.
+    `free_form_said_outright` is for a schema that says an
     object takes any field only by saying so, in `additionalProperties` - as one
     generated from protobuf does - so that an object declaring no field there
     takes none: it is a message with no fields.
@@ -52,6 +55,7 @@ class PublishedSchema:
 
     document: Mapping[str, Any]
     null_where: frozenset[Field] = frozenset()
+    left_out_where: frozenset[Field] = frozenset()
     declared_twice: Mapping[Field, Mapping[str, Any]] = field(default_factory=dict)
     free_form_said_outright: bool = False
 
@@ -119,6 +123,8 @@ class PublishedSchema:
                 }
             elif word in ("items", "additionalProperties", "not") and isinstance(said, Mapping):
                 closed[word] = self._closed(said, through=through)
+            elif word == "required":
+                closed[word] = self._still_required(said, of=named)
             elif word in ("oneOf", "anyOf"):
                 closed[word] = [self._closed(branch, through=through) for branch in said]
             elif word not in NOT_A_RULE:
@@ -154,7 +160,7 @@ class PublishedSchema:
             for name, schema in whole.get("properties", {}).items():
                 properties[name] = self._as_declared(part_s_name, name, schema, also_of=named)
 
-            required += whole.get("required", [])
+            required += self._still_required(whole.get("required", []), of=part_s_name)
 
             if whole.get("nullable"):
                 folded["nullable"] = True
@@ -168,6 +174,10 @@ class PublishedSchema:
 
         return {**folded, "type": "object", "properties": properties,
                 "required": sorted(set(required))}
+
+    def _still_required(self, required: Sequence[str], *, of: str | None) -> list[str]:
+        """The fields `of` requires, but for those the vendor leaves out."""
+        return [name for name in required if (of, name) not in self.left_out_where]
 
     def _as_declared(self, part: str | None, name: str, schema: Mapping[str, Any], *,
                      also_of: str | None = None) -> Mapping[str, Any]:

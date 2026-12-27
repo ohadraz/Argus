@@ -1039,8 +1039,9 @@ def contract(session: nox.Session) -> None:
     Runs the free contract tests: that the Slack double still answers as a real
     workspace does, that the GitHub double still compares two commits and answers
     Argus's other reads as GitHub does, that the Unleash double still answers as
-    the shop's own Unleash does, that the PagerDuty and Argo CD doubles still
-    answer in the shapes each publishes for its API, and that the Target Service's
+    the shop's own Unleash does, that the PagerDuty, Argo CD and
+    Grafana doubles still answer in the shapes each publishes for its API, and that the
+    Target Service's
     stand-ins at `/prometheus`, `/stripe` and `/frankfurter` still answer the
     adapters as a real Prometheus, a Stripe sandbox and Frankfurter itself do, and
     that `target_service_double` still draws the world the shop itself draws.
@@ -1053,8 +1054,8 @@ def contract(session: nox.Session) -> None:
     Free, which is the line between this and `paid_contract`. The Slack half
     posts messages somebody can see and skips itself without `SLACK_BOT_TOKEN`
     and a channel; the GitHub half only reads, and skips itself without
-    `GITHUB_READ_TOKEN` and `TARGET_REPOSITORIES`; the PagerDuty and Argo CD
-    halves need no account, only each vendor's published schema - and the Argo
+    `GITHUB_READ_TOKEN` and `TARGET_REPOSITORIES`; the PagerDuty, Argo CD
+    and Grafana halves need no account, only each vendor's published schema - and the Argo
     CD half Kubernetes' too, for the manifests it answers with; the Stripe
     half takes a charge in a sandbox and skips itself without `STRIPE_API_KEY`;
     the Unleash half needs nothing but Docker; the Prometheus half needs nothing
@@ -1064,7 +1065,7 @@ def contract(session: nox.Session) -> None:
     _contract_against(
         session, [_SLACK_DOUBLE, _GITHUB_DOUBLE],
         ["tests/contract/slack", "tests/contract/github", "tests/contract/unleash",
-         "tests/contract/pagerduty", "tests/contract/argocd",
+         "tests/contract/pagerduty", "tests/contract/argocd", "tests/contract/grafana",
          "tests/contract/prometheus", "tests/contract/stripe", "tests/contract/frankfurter",
          "tests/contract/target_service"],
         compose_services=("target-service", "prometheus", "unleash")

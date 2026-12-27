@@ -1,0 +1,121 @@
+"""Grafana as the port's suite reaches it: `grafana_double`, served in-process.
+
+A seed of the port's (`AlertingState`) said as the rules Grafana would hold, and
+the app that answers for them asked through Starlette's `TestClient`, each answer
+handed to the adapter as the `httpx2.Response` it reads, through its `get` seam.
+The double spells Grafana's routes and fields itself, so an adapter that spelled
+one another way finds nothing here.
+
+How a held rule is said:
+- With a series, a threshold over its query: the evaluator says the direction and
+  whether a reading on the line fires, and its parameters the line - none where
+  the series has no line, and then `gt` for above and `lt` for below, since
+  either of each pair says the direction alone. With none, no threshold and no
+  query, which the adapter follows to no series.
+- With a unit, that unit's panel - whether or not the rule has a series, so the
+  adapter's "no unit without a series" is what is held.
+- `inactive` for a normal rule and `firing` for one that is not, healthy for an
+  evaluation that measured something and with no data for one that did not.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Final
+
+import httpx2
+from alerting_platform.grafana import GrafanaSettings, HttpGet
+from alerting_platform_double import AlertingState, HeldRule
+from argus_testkit import as_handed
+from evidence_contract import RuleSeries, Unit
+from fastapi.testclient import TestClient
+from grafana_double import (
+    FIRING,
+    GT,
+    GTE,
+    HEALTHY,
+    INACTIVE,
+    LT,
+    LTE,
+    NO_DATA,
+    Rule,
+    Threshold,
+    serving,
+)
+
+# Where the stand-in is addressed. Nothing listens there: `get` answers.
+_BASE_URL: Final = "http://grafana.invalid"
+
+# Each unit Argus can say, as the id Grafana shows it by.
+_UNIT_IDS: Final = {
+    Unit.SHARE_OF_ONE: "percentunit",
+    Unit.PERCENT: "percent",
+    Unit.MILLISECONDS: "ms",
+    Unit.SECONDS: "s",
+    Unit.BYTES: "bytes"
+}
+
+# The evaluator that says which side is worse and whether a reading on the line
+# fires.
+_EVALUATORS: Final = {
+    ("above", False): GT,
+    ("above", True): GTE,
+    ("below", False): LT,
+    ("below", True): LTE
+}
+
+
+def grafana_settings() -> GrafanaSettings:
+    """The adapter's settings, addressed at the stand-in."""
+    return as_handed(GrafanaSettings)(grafana_base_url=_BASE_URL)
+
+
+def grafana_holding(state: AlertingState, *, unreachable: bool = False) -> HttpGet:
+    """A `get` answered by a Grafana of its own holding the seed.
+
+    `unreachable` is one nothing reaches: every request fails as a refused
+    connection, before a byte of it was sent.
+    """
+    app = TestClient(serving([_as_grafana_holds(held) for held in state.rules]),
+                     base_url=_BASE_URL)
+
+    def get(url: str, **dont_care_options: Any) -> httpx2.Response:
+        request = httpx2.Request("GET", url)
+
+        if unreachable:
+            raise httpx2.ConnectError("connection refused", request=request)
+
+        answer = app.get(url)
+
+        return httpx2.Response(answer.status_code, content=answer.content, request=request)
+
+    return get
+
+
+def _as_grafana_holds(held: HeldRule) -> Rule:
+    evaluation = held.evaluation
+    series = evaluation.series
+
+    return Rule(
+        uid=evaluation.rule,
+        expr=None if series is None else series.query,
+        threshold=None if series is None else _the_threshold_of(series),
+        range_seconds=evaluation.range_seconds,
+        interval_seconds=evaluation.interval_seconds,
+        for_seconds=evaluation.pending_seconds,
+        keep_firing_for_seconds=evaluation.keep_firing_for_seconds,
+        state=INACTIVE if evaluation.is_normal else FIRING,
+        health=HEALTHY if held.measured else NO_DATA,
+        last_evaluation=evaluation.evaluated_at,
+        active_at=None if evaluation.is_normal else evaluation.evaluated_at,
+        unit=None if evaluation.series_unit is None else _UNIT_IDS[evaluation.series_unit]
+    )
+
+
+def _the_threshold_of(series: RuleSeries) -> Threshold:
+    """With no line, the evaluator a reading on a line would not fire under:
+    either of each pair says the direction alone."""
+    if series.line is None:
+        return Threshold(_EVALUATORS[(series.worse_when, False)], params=())
+
+    return Threshold(_EVALUATORS[(series.worse_when, series.line.fires_on_it)],
+                     params=(series.line.at,))

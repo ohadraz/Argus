@@ -1,10 +1,10 @@
 """The alerting platform's port, as every adapter of it answers.
 
 What the port promises, asked of each adapter over one seed: the Grafana adapter
-against a Grafana served in-process (`framework.grafana_world`), and the
-in-memory double (`alerting_platform_double`). A promise one of them keeps and
-the other does not fails here, so the double cannot drift from the port, and the
-port names nothing only Grafana's wire could answer.
+against `grafana_double`, served in-process, and the in-memory double
+(`alerting_platform_double`). A promise one of them keeps and the other does not
+fails here, so the double cannot drift from the port, and the port names nothing
+only Grafana's wire could answer.
 
 The promises and nothing beyond them. Which rule shapes a series is followed
 through, and how each of Grafana's answers is read, is `test_grafana.py`'s.
@@ -22,7 +22,7 @@ from alerting_platform_double import AlertingState, HeldRule, InMemoryAlertingPl
 from argus_testkit import Scenario, an_error_was_raised, attempting, the_answer_was
 from evidence_contract import RuleLine, RuleSeries, SeriesQuery, Unit, WorseWhen
 
-from alerting_platform_test.framework import GrafanaWorld, grafana_settings
+from alerting_platform_test.framework import grafana_holding, grafana_settings
 
 SOME_RULE = "some-rule"
 SOME_OTHER_RULE = "some-other-rule"
@@ -75,7 +75,7 @@ def _in_memory(state: AlertingState, *, unreachable: bool = False) -> AlertingPl
 
 
 def _grafana(state: AlertingState, *, unreachable: bool = False) -> AlertingPlatform:
-    return Grafana(grafana_settings(), get=GrafanaWorld(state, unreachable=unreachable).get)
+    return Grafana(grafana_settings(), get=grafana_holding(state, unreachable=unreachable))
 
 
 EVERY_ADAPTER = pytest.mark.parametrize("stand_up", [
@@ -84,7 +84,7 @@ EVERY_ADAPTER = pytest.mark.parametrize("stand_up", [
 ])
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize("is_normal", [
     pytest.param(True, id="normal"),
@@ -115,7 +115,7 @@ def test_an_evaluation_is_the_rule_as_the_platform_keeps_it(
         .then(the_answer_was(evaluation))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize("unit", list(Unit))
 def test_the_unit_a_rule_s_series_is_shown_in_is_answered_beside_it(
@@ -127,7 +127,7 @@ def test_the_unit_a_rule_s_series_is_shown_in_is_answered_beside_it(
         .then(the_answer_was(unit))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_rule_with_no_series_has_no_unit_whatever_its_panel_shows(
     stand_up: _StandsUp
@@ -142,7 +142,7 @@ def test_a_rule_with_no_series_has_no_unit_whatever_its_panel_shows(
         .then(the_answer_was(_an_evaluation(series=None, series_unit=None)))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize(("rule", "measured", "unreachable"), [
     pytest.param(NO_SUCH_RULE, True, False, id="a rule the platform does not evaluate"),
@@ -162,7 +162,7 @@ def test_an_evaluation_the_platform_cannot_vouch_for_is_refused_rather_than_norm
         .then(an_error_was_raised(AlertRuleUnreadable))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize("measured", [
     pytest.param(True, id="measured"),
@@ -181,7 +181,7 @@ def test_the_series_a_rule_watches_is_its_own_whatever_its_last_evaluation_measu
         .then(the_answer_was(SOME_SERIES))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize(("rule", "unreachable"), [
     pytest.param(SOME_OTHER_RULE, False, id="a rule with no series"),

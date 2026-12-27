@@ -44,6 +44,7 @@ dev = [
     "argus-embedder_double",
     "argus-exchange_rate_source_double",
     "argus-flag_provider_double",
+    "argus-grafana_double",
     "argus-log_source_double",
     "argus-metrics_source_double",
     "argus-model_provider_double",
@@ -77,6 +78,7 @@ argus-code_host_double = { workspace = true }
 argus-embedder_double = { workspace = true }
 argus-exchange_rate_source_double = { workspace = true }
 argus-flag_provider_double = { workspace = true }
+argus-grafana_double = { workspace = true }
 argus-log_source_double = { workspace = true }
 argus-metrics_source_double = { workspace = true }
 argus-model_provider_double = { workspace = true }

@@ -23,6 +23,11 @@ dev = [
     "argus-alerting_platform[grafana]",
     "argus-alerting_platform_double",
     "argus-argus_testkit",
+    # The Grafana the port's suite asks the adapter of, served in-process
+    # through Starlette's `TestClient` - which is what `httpx` is here for.
+    "argus-grafana_double",
+    "fastapi>=0.115",
+    "httpx",
 ]
 
 
@@ -31,6 +36,7 @@ argus-core = { workspace = true }
 argus-evidence_contract = { workspace = true }
 argus-alerting_platform_double = { workspace = true }
 argus-argus_testkit = { workspace = true }
+argus-grafana_double = { workspace = true }
 
 
 [build-system]
