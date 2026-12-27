@@ -235,11 +235,22 @@ def test_the_interval_is_the_groups() -> None:
 @pytest.mark.unit
 @pytest.mark.parametrize(("keep_firing_for", "expected"), [
     (None, timedelta()),
+    ("", timedelta()),
+    ("0", timedelta()),
     ("0s", timedelta()),
     ("45s", timedelta(seconds=45)),
     ("1m30s", timedelta(minutes=1, seconds=30)),
     ("1h", timedelta(hours=1)),
-    ("1h30m", timedelta(hours=1, minutes=30))
+    ("1h30m", timedelta(hours=1, minutes=30)),
+    ("1d", timedelta(days=1)),
+    ("1d12h", timedelta(days=1, hours=12)),
+    ("1w", timedelta(weeks=1)),
+    # Prometheus counts a year as 365 days, whichever year it is.
+    ("1y", timedelta(days=365)),
+    # Whole seconds are all the standing holds, and a part of one is rounded up:
+    # a wait said short is a rule judged before it could have stopped firing.
+    ("500ms", timedelta(seconds=1)),
+    ("1s500ms", timedelta(seconds=2))
 ])
 def test_keep_firing_for_is_read_from_the_rules_duration(keep_firing_for: str | None,
                                                          expected: timedelta) -> None:
@@ -269,6 +280,34 @@ def test_how_long_the_rule_waits_before_firing_is_read_from_its_for(pending: str
             lambda: the_evaluation_of(SOME_RULE, fetch=a_grafana_holding(pending=pending))
         ) \
         .then(_it_waits_before_firing(expected))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("duration", [
+    pytest.param("5", id="no unit"),
+    pytest.param("1.5h", id="a fraction"),
+    pytest.param("30m1h", id="units out of order"),
+    pytest.param("1h1h", id="a unit twice"),
+    pytest.param("1d 12h", id="a space inside"),
+    pytest.param("-5m", id="a negative"),
+    pytest.param("a day", id="words")
+])
+@pytest.mark.parametrize("field", [KEEP_FIRING_FOR, FOR])
+def test_a_duration_that_cannot_be_read_whole_refuses_the_rule(field: str,
+                                                               duration: str) -> None:
+    # Read as the part of it that could be, a rule that keeps firing for a day
+    # would be judged a day early, and a fix that worked put back.
+    a_rule = (a_grafana_holding(keep_firing_for=duration)
+              if field == KEEP_FIRING_FOR
+              else a_grafana_holding(pending=duration))
+
+    Scenario() \
+        .when(attempting(lambda: the_evaluation_of(SOME_RULE, fetch=a_rule))) \
+        .then(all_of(
+            an_error_was_raised(AlertRuleUnreadable),
+            the_error_mentioned(SOME_RULE),
+            the_error_mentioned(f"[{field}] is [{duration}]")
+        ))
 
 
 @pytest.mark.unit

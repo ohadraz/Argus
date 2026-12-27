@@ -154,9 +154,22 @@ INACTIVE: Final = "inactive"
 # that failed or found no data leaves the rule `inactive` and says so only here.
 HEALTHY: Final = "ok"
 
-# A Grafana duration: `90s`, `5m`, `1h30m`.
-_A_DURATION_PART: Final = re.compile(r"(\d+)([hms])")
-_SECONDS_IN: Final = {"h": 3600, "m": 60, "s": 1}
+# A rule's duration as Grafana writes it, which is as Prometheus's own type does:
+# whole numbers of these units, the largest first and each at most once - `90s`,
+# `1h30m`, `1d` - or a bare zero. A year is 365 days, whichever year it is.
+_NO_TIME: Final = "0"
+_MILLISECONDS_IN: Final = {
+    "y": 365 * 24 * 3_600_000,
+    "w": 7 * 24 * 3_600_000,
+    "d": 24 * 3_600_000,
+    "h": 3_600_000,
+    "m": 60_000,
+    "s": 1_000,
+    "ms": 1
+}
+_A_DURATION: Final = re.compile(
+    "".join(f"(?:(?P<{unit}>[0-9]+){unit})?" for unit in _MILLISECONDS_IN)
+)
 
 REQUEST_TIMEOUT_SECONDS: Final = 10.0
 
@@ -470,8 +483,8 @@ def the_evaluation_of(rule: str, *, fetch: FetchFromGrafana) -> RuleEvaluation:
                 default=0
             ),
             interval_seconds=group.interval,
-            keep_firing_for_seconds=_seconds_in(read.keep_firing_for),
-            pending_seconds=_seconds_in(read.pending),
+            keep_firing_for_seconds=_seconds_in(read.keep_firing_for, rule, KEEP_FIRING_FOR),
+            pending_seconds=_seconds_in(read.pending, rule, FOR),
             series=series,
             series_unit=(_the_panels_unit(rule, definition, fetch)
                          if series is not None
@@ -704,9 +717,31 @@ def _the_state_of(rule: str, answer: dict[str, Any]) -> _RuleState:
     raise AlertRuleUnreadable(f"Grafana reports no state for rule [{rule}].")
 
 
-def _seconds_in(duration: str | None) -> int:
-    """A Grafana duration in seconds; absent or empty is none at all."""
-    return sum(
-        int(amount) * _SECONDS_IN[unit]
-        for amount, unit in _A_DURATION_PART.findall(duration or "")
+def _seconds_in(duration: str | None, rule: str, field: str) -> int:
+    """`rule`'s `field`, a Grafana duration, in whole seconds: a part of a second
+    rounded up, and absent or empty no time at all.
+
+    Raises `AlertRuleUnreadable` for one it cannot read the whole of. Read as the
+    part it can, a rule that keeps firing for a day would be judged a day early,
+    and a fix that worked put back.
+    """
+    if not duration or duration == _NO_TIME:
+        return 0
+
+    read = _A_DURATION.fullmatch(duration)
+
+    if read is None:
+        raise AlertRuleUnreadable(
+            f"rule [{rule}]'s [{field}] is [{duration}], which is not a duration as "
+            f"Grafana writes one"
+        )
+
+    seconds, part_of_one = divmod(
+        sum(
+            int(amount) * _MILLISECONDS_IN[unit]
+            for unit, amount in read.groupdict(default="0").items()
+        ),
+        _MILLISECONDS_IN["s"]
     )
+
+    return seconds + 1 if part_of_one else seconds
