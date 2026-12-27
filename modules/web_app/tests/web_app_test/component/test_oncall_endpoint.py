@@ -50,7 +50,7 @@ from postgres import connect_from_env
 from web_app.app import oncall_platform_of
 
 from web_app_test.framework.application import app
-from web_app_test.framework.assertions import the_response_was
+from web_app_test.framework.assertions import the_incident_is, the_response_was
 from web_app_test.framework.event_loop import handed_off_the_event_loop, on_an_event_loop
 from web_app_test.framework.observing import observing_the_app, the_span_named
 
@@ -82,7 +82,7 @@ def test_a_persons_resolution_in_the_platform_resolves_the_incident() -> None:
             .when(lambda: client.post(ONCALL_WEBHOOK, content=DONT_CARE_BODY)) \
             .then(all_of(
                 the_response_was(HttpStatus.ACCEPTED),
-                _the_incident_is(incident_id, IncidentStatus.RESOLVED),
+                the_incident_is(incident_id, IncidentStatus.RESOLVED),
                 _the_account_says_it_was_reported_as(
                     incident_id,
                     Report(by=some_person, channel=ReportChannel.ON_CALL_PLATFORM,
@@ -294,25 +294,6 @@ def _the_platform_being(platform: Any) -> Generator[None]:
         yield
     finally:
         app.dependency_overrides.pop(oncall_platform_of, None)
-
-
-def _the_incident_is(incident_id: str,
-                     status: IncidentStatus) -> Assertion[httpx2.Response]:
-    def assertion(_response: httpx2.Response) -> bool:
-        with connect_from_env() as conn:
-            incident = incidents.get(conn, incident_id)
-
-        if incident is None:
-            raise AssertionError(f"No incident found with id [{incident_id}].")
-
-        if incident.status != status:
-            raise AssertionError(
-                f"Expected status [{status!r}], got [{incident.status!r}]."
-            )
-
-        return True
-
-    return assertion
 
 
 def _the_account_says_it_was_reported_as(incident_id: str,

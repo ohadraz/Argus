@@ -30,6 +30,7 @@ from agent_runtime import (
 from argus_testkit import (
     Assertion,
     Scenario,
+    a_clock_reading,
     all_of,
     attempting,
     the_answer_was,
@@ -128,7 +129,7 @@ def test_the_second_attempt_is_given_what_the_first_left() -> None:
             a_client := _a_client_answering(_malformed(), _a_turn_costing())
         ) \
         .when(
-            lambda: (RetriedLLMClient(a_client, now=_a_clock_reading(0.0, some_seconds_taken))
+            lambda: (RetriedLLMClient(a_client, now=a_clock_reading(0.0, some_seconds_taken))
                      .converse(SOME_TRANSCRIPT, SOME_TOOLS, within=some_seconds_given))
         ) \
         .then(
@@ -151,7 +152,7 @@ def test_an_attempt_that_left_no_time_is_not_followed_by_another() -> None:
         ) \
         .when(
             attempting(
-                lambda: (RetriedLLMClient(a_client, now=_a_clock_reading(0.0, some_seconds_given))
+                lambda: (RetriedLLMClient(a_client, now=a_clock_reading(0.0, some_seconds_given))
                          .converse(SOME_TRANSCRIPT, SOME_TOOLS, within=some_seconds_given))
             )
         ) \
@@ -250,11 +251,6 @@ def _a_turn_costing(*,
     return Turn(text=dont_care_text, tool_calls=[],
                 input_tokens=input_tokens, output_tokens=output_tokens,
                 cache_read_tokens=cache_read_tokens, cache_write_tokens=cache_write_tokens)
-
-
-def _a_clock_reading(*seconds: float) -> Mock:
-    """A clock that reads each of these in turn, so what is left is exact."""
-    return Mock(side_effect=list(seconds))
 
 
 def _it_was_asked(client: Mock, *requests: object) -> Assertion[object]:

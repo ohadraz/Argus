@@ -16,7 +16,6 @@ from argus_testkit import (
     the_error_mentioned,
 )
 from core import utc_now
-from core.models import Alert
 from core.stored import EXECUTIVE_SYNOPSIS, RowUnreadable, Shapes, Stored
 from incident_record.repository import synopses
 from postgres import connect_from_env
@@ -24,7 +23,7 @@ from postmortem_contract import ExecutiveSynopsis, ExecutiveSynopsisDocument, Ti
 
 from incident_record_test.framework import no_column_is_empty, written_and_rolled_back
 from incident_record_test.framework.assertions import each_field_of
-from incident_record_test.framework.builders import an_incident_created_for
+from incident_record_test.framework.builders import DONT_CARE_ALERT, an_incident_created_for
 
 # What a step from one shape to the next writes, where no release has shipped a
 # step: a value nothing here is written with, so a row carrying it was brought
@@ -59,7 +58,7 @@ def test_a_complete_synopsis_leaves_no_column_of_its_row_empty() -> None:
     )
 
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
 
         Scenario() \
             .when(
@@ -77,7 +76,7 @@ def test_a_synopsis_is_dated_by_the_moment_given() -> None:
     some_moment = datetime(2026, 11, 9, 19, 14, 9, 456789, tzinfo=UTC)
 
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
 
         Scenario() \
             .when(
@@ -100,7 +99,7 @@ def test_a_synopsis_written_again_replaces_the_one_before_it() -> None:
     one_synopsis = 1
 
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
 
         Scenario() \
             .given(
@@ -132,7 +131,7 @@ def test_a_withheld_synopsis_comes_back_withheld_and_saying_why() -> None:
     )
 
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
 
         Scenario() \
             .when(
@@ -157,7 +156,7 @@ def test_the_cost_by_title_comes_back_whole() -> None:
     ]
 
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
         a_synopsis_with_rows = _a_synopsis().model_copy(update={"cost_by_title": some_rows})
 
         Scenario() \
@@ -185,7 +184,7 @@ def test_the_response_s_totals_and_basis_come_back_whole() -> None:
         "response_cost_basis": some_basis})
 
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
 
         Scenario() \
             .when(
@@ -199,7 +198,7 @@ def test_the_response_s_totals_and_basis_come_back_whole() -> None:
 @pytest.mark.integration
 def test_an_incident_with_no_synopsis_has_none() -> None:
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
 
         Scenario() \
             .when(
@@ -216,7 +215,7 @@ def test_a_synopsis_rolled_back_by_its_caller_leaves_none_recorded() -> None:
     # stand after its caller rolled back, and the incident would hold an
     # overview no account says was written.
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
 
         Scenario() \
             .given(
@@ -239,7 +238,7 @@ def test_a_synopsis_written_in_an_older_shape_is_brought_up_before_it_is_read() 
     one_step_on = Shapes(upcasters={EXECUTIVE_SYNOPSIS: [_a_step_writing_the_overview]})
 
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
 
         Scenario() \
             .given(
@@ -262,7 +261,7 @@ def test_a_synopsis_a_step_brought_up_as_no_mapping_is_refused_in_the_repository
     one_step_on = Shapes(upcasters={EXECUTIVE_SYNOPSIS: [_a_step_answering_no_mapping]})
 
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
 
         Scenario() \
             .given(
@@ -413,12 +412,6 @@ def _nothing() -> Assertion[Any]:
         return True
 
     return assertion
-
-
-def _an_alert() -> Alert:
-    """The alert the incident a synopsis belongs to was opened by - the row is
-    keyed by the incident, and nothing here reads the alert."""
-    return Alert(service="dont-care", alert_name="dont-care")
 
 
 def _a_priced_row(title: str | None) -> TitleCost:

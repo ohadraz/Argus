@@ -15,15 +15,14 @@ from typing import Final
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import utc_now
-from core.models import Alert, IncidentStatus
+from core.models import IncidentStatus
 from incident_events import LogsRetrieved, OnsetDetected
 from incident_record.repository import events, incidents
 from postgres import connect_from_env
 
-from web_app_test.framework.incidents import an_incident_with_every_table
+from web_app_test.framework.incidents import a_running_incident, an_incident_with_every_table
 from web_app_test.framework.reading import as_a_browser_builds, attribute_inside, page_at
 
-DONT_CARE_ALERT = Alert(service="dont-care-service", alert_name="DontCareAlert")
 DONT_CARE_ONSET = "2026-08-30T10:14Z"
 
 DONT_CARE_WINDOW: Final = "2026-08-30T10:14Z"
@@ -50,7 +49,7 @@ THE_BODY: Final = ".//body"
 def test_an_incident_nothing_happened_on_polls_back_the_version_its_page_opened_at() -> None:
     # The poll against the page rather than against another poll: it is the
     # page's version the first reply is compared with.
-    incident_id = _a_running_incident()
+    incident_id = a_running_incident()
 
     Scenario() \
         .given(
@@ -66,7 +65,7 @@ def test_an_incident_nothing_happened_on_polls_back_the_version_its_page_opened_
 
 @pytest.mark.component
 def test_an_incident_with_a_new_step_polls_back_a_new_version() -> None:
-    incident_id = _a_running_incident()
+    incident_id = a_running_incident()
     the_page_opened = page_at(f"/incidents/{incident_id}")
 
     Scenario() \
@@ -85,7 +84,7 @@ def test_an_incident_with_a_new_step_polls_back_a_new_version() -> None:
 def test_an_incident_whose_status_moved_polls_back_a_new_version() -> None:
     # The status alone, with no step recorded beside it: the two controls in
     # the header come and go by it.
-    incident_id = _a_running_incident()
+    incident_id = a_running_incident()
     the_page_opened = page_at(f"/incidents/{incident_id}")
 
     Scenario() \
@@ -102,7 +101,7 @@ def test_an_incident_whose_status_moved_polls_back_a_new_version() -> None:
 
 @pytest.mark.component
 def test_a_history_nothing_was_added_to_polls_back_the_version_it_opened_at() -> None:
-    _a_running_incident()
+    a_running_incident()
 
     Scenario() \
         .given(
@@ -118,12 +117,12 @@ def test_a_history_nothing_was_added_to_polls_back_the_version_it_opened_at() ->
 
 @pytest.mark.component
 def test_a_history_with_a_new_incident_polls_back_a_new_version() -> None:
-    _a_running_incident()
+    a_running_incident()
     the_page_opened = page_at(THE_HISTORY)
 
     Scenario() \
         .given(
-            _a_running_incident()
+            a_running_incident()
         ) \
         .when(
             lambda: page_at(WHAT_THE_HISTORY_POLLS)
@@ -135,7 +134,7 @@ def test_a_history_with_a_new_incident_polls_back_a_new_version() -> None:
 
 @pytest.mark.component
 def test_a_history_whose_incident_changed_status_polls_back_a_new_version() -> None:
-    incident_id = _a_running_incident()
+    incident_id = a_running_incident()
     the_page_opened = page_at(THE_HISTORY)
 
     Scenario() \
@@ -159,7 +158,7 @@ def test_a_redraw_keeps_both_controls_as_they_are_for_the_same_incident(asked_fo
     # first press is being answered. Each is kept by its id, which names the
     # incident, so a newer incident's controls are new ones. Asked of the poll
     # too, because it is the arriving control that says the old one is kept.
-    incident_id = _a_running_incident()
+    incident_id = a_running_incident()
 
     Scenario() \
         .given(
@@ -209,11 +208,6 @@ def test_a_redraw_replaces_the_table_that_has_a_new_row() -> None:
         .then(
             _the_tables_with_new_rows_since(the_page_opened, are={THE_LOGS})
         )
-
-
-def _a_running_incident() -> str:
-    with connect_from_env() as conn:
-        return incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
 
 
 def _a_step_recorded_on(incident_id: str) -> OnsetDetected:

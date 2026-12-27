@@ -7,6 +7,7 @@ from unittest.mock import create_autospec
 import psycopg
 import pytest
 from argus_testkit import (
+    a_clock_reading,
     an_error_was_raised,
     one_record_was_logged,
     the_same_error_reached_the_caller,
@@ -493,7 +494,7 @@ def test_a_walk_is_counted_and_timed_by_how_the_incident_ended(
                 lambda: entrypoint.run_incident(
                     incident_id, connect_from_env, graph_of=lambda: a_graph,
                     tracer=observed.tracer, meter=observed.meter,
-                    clock=_a_clock_reading(0.0, some_seconds_walked),
+                    clock=a_clock_reading(0.0, some_seconds_walked),
                     max_rounds=DONT_CARE_ROUNDS,
                     max_candidates=DONT_CARE_CANDIDATES
                 )
@@ -566,7 +567,7 @@ def test_a_walk_is_logged_as_it_starts_and_as_it_ends(
             .when(
                 lambda: entrypoint.run_incident(
                     incident_id, connect_from_env, graph_of=lambda: a_graph,
-                    clock=_a_clock_reading(0.0, some_seconds_walked),
+                    clock=a_clock_reading(0.0, some_seconds_walked),
                     max_rounds=DONT_CARE_ROUNDS,
                     max_candidates=DONT_CARE_CANDIDATES
                 )
@@ -842,16 +843,6 @@ class _AWalkEndingAt:
 
 def _a_walk_ending_at(status: IncidentStatus) -> _AWalkEndingAt:
     return _AWalkEndingAt(status)
-
-
-def _a_clock_reading(*seconds: float) -> Any:
-    """A clock that reads each of these in turn, so a duration is exact."""
-    readings = iter(seconds)
-
-    def clock() -> float:
-        return next(readings)
-
-    return clock
 
 
 def _the_walk_span_names(observed: Observed, incident_id: str) -> Assertion[Any]:

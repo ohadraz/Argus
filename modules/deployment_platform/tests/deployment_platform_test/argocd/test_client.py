@@ -40,6 +40,7 @@ from argus_testkit import (
     calling,
     one_record_was_logged,
     the_answer_was,
+    the_error_left_out,
     the_error_mentioned,
 )
 from core import AUTHORIZATION_HEADER, BEARER_SCHEME
@@ -2213,7 +2214,7 @@ def test_an_answer_that_is_not_utf_8_is_refused_without_what_it_held() -> None:
         .then(all_of(
             an_error_was_raised(DeploymentPlatformRefused),
             the_error_mentioned("does not say what was asked: UnicodeDecodeError:"),
-            _it_left_out(some_held_secret)
+            the_error_left_out(some_held_secret)
         ))
 
 
@@ -2705,16 +2706,6 @@ def _whose_each_sync_is(*, expected: bool | None) -> Assertion[SyncOperations]:
                 f"Expected the sync asked and the sync run both said made_by_argus="
                 f"{expected}, and they were said {said[0]} and {said[1]}."
             )
-
-        return True
-
-    return assertion
-
-
-def _it_left_out(held: str) -> Assertion[Exception | None]:
-    def assertion(error: Exception | None) -> bool:
-        if held in str(error):
-            raise AssertionError(f"Expected the failure to leave out [{held}], got [{error}].")
 
         return True
 

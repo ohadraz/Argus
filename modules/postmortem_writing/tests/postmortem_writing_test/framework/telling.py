@@ -113,3 +113,8 @@ def does_not_say(unwanted: str) -> Assertion[Told]:
         return True
 
     return assertion
+
+
+def lowered(line: str) -> str:
+    """A line as it goes on mid-sentence: its opening lowered, the rest as written."""
+    return line[:1].lower() + line[1:]

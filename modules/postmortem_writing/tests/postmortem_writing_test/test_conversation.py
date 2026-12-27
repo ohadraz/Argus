@@ -120,7 +120,7 @@ from postmortem_writing_test.framework.builders import (
     an_evidence_bundle,
     asked_as_usual,
 )
-from postmortem_writing_test.framework.telling import what_was_said
+from postmortem_writing_test.framework.telling import lowered, what_was_said
 
 # The figure this file's incident was measured at. The prose may not restate
 # it in digits, which is what the cases below hold it to.
@@ -1374,7 +1374,7 @@ def test_an_item_of_what_went_well_timed_by_a_row_is_read_after_its_span_from_th
             all_of(
                 _found_no_fault(),
                 _what_went_well_read([f"{AFTER_SOME_WAIT}, the {INVESTIGATOR} "
-                                      f"{_lowered(FORMED_C1)}."])
+                                      f"{lowered(FORMED_C1)}."])
             )
         )
 
@@ -1517,7 +1517,7 @@ def test_an_item_timed_by_a_row_that_is_not_the_timeline_s_is_asked_for_once_mor
                                                  "timeline"),
                 _found_no_fault(),
                 _what_went_well_read([f"{AFTER_SOME_WAIT}, the {INVESTIGATOR} "
-                                      f"{_lowered(FORMED_C1)}."])
+                                      f"{lowered(FORMED_C1)}."])
             )
         )
 
@@ -3103,11 +3103,6 @@ def _its_rule_out_said_by_the_record() -> Assertion[Reading]:
         return True
 
     return assertion
-
-
-def _lowered(line: str) -> str:
-    """A line as it goes on mid-sentence: its opening lowered, the rest as written."""
-    return line[:1].lower() + line[1:]
 
 
 def _a_model_answering_then(*answers: dict[str, Any],

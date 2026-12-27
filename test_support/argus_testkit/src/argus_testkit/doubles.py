@@ -72,3 +72,16 @@ def raising(double: Mock, error: Exception) -> Callable[[], None]:
         double.side_effect = error
 
     return step
+
+
+def a_clock_reading(*seconds: float) -> Callable[[], float]:
+    """A clock that reads each of these in turn, so a duration is exact.
+
+    Read once more than it was given readings for, it raises.
+    """
+    readings = iter(seconds)
+
+    def clock() -> float:
+        return next(readings)
+
+    return clock

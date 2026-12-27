@@ -88,11 +88,16 @@ from evidence_contract import RolloutProgress
 from mitigation_contract import (
     CapacityRestored,
     ChangeRefusalKind,
-    ChangeRefused,
     Planned,
     ReplicaUndo,
 )
 
+from deployment_platform_test.framework.assertions import (
+    it_was_asked_in_order,
+    the_plan_is_dated,
+    the_sync_policy_was_not_touched,
+    the_time_was_read_first,
+)
 from deployment_platform_test.framework.marks import (
     ANOTHER_CLAIM,
     THE_MOMENT_A_MARK_SAYS,
@@ -112,6 +117,7 @@ from deployment_platform_test.framework.refusals import (
     it_was_refused_as,
     it_was_refused_as_changed_since,
     its_change_is_said_performed,
+    its_kind_is,
     what_it_left_is_known,
 )
 from deployment_platform_test.framework.resuming import (
@@ -287,7 +293,7 @@ def test_a_plan_is_dated_by_the_platforms_own_clock() -> None:
     Scenario() \
         .given(platform) \
         .when(lambda: plan_scale_out(SOME_APPLICATION, platform)) \
-        .then(_the_plan_is_dated(SOME_TIME_ON_THE_PLATFORM))
+        .then(the_plan_is_dated(SOME_TIME_ON_THE_PLATFORM))
 
 
 @pytest.mark.unit
@@ -300,7 +306,7 @@ def test_a_plan_reads_the_platforms_clock_before_the_state_it_dates() -> None:
     Scenario() \
         .given(platform) \
         .when(lambda: plan_scale_out(SOME_APPLICATION, platform)) \
-        .then(_the_time_was_read_first(platform))
+        .then(the_time_was_read_first(platform))
 
 
 @pytest.mark.unit
@@ -343,7 +349,7 @@ def test_a_deployment_at_the_ceiling_refuses_in_a_way_a_caller_can_recognise() -
     Scenario() \
         .given(platform) \
         .when(attempting(lambda: plan_scale_out(SOME_APPLICATION, platform))) \
-        .then(_the_refusal_says_the_action_is_exhausted())
+        .then(its_kind_is(ChangeRefusalKind.EXHAUSTED))
 
 
 @pytest.mark.unit
@@ -474,7 +480,7 @@ def test_reconciliation_is_suspended_before_the_count_is_changed() -> None:
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: scale_out(a_plan, platform, SOME_MARK)) \
-        .then(_it_was_asked_in_order(platform, "suspend_sync", "scale"))
+        .then(it_was_asked_in_order(platform, "suspend_sync", "scale"))
 
 
 @pytest.mark.unit
@@ -499,7 +505,7 @@ def test_an_application_nobody_was_reconciling_is_left_alone() -> None:
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=False)) \
         .when(lambda: scale_out(a_plan, platform, SOME_MARK)) \
-        .then(_the_sync_policy_was_not_touched(platform))
+        .then(the_sync_policy_was_not_touched(platform))
 
 
 @pytest.mark.unit
@@ -804,7 +810,7 @@ def test_a_sync_this_claim_suspended_is_not_suspended_again() -> None:
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: scale_out(a_plan, platform, SOME_MARK)) \
         .then(all_of(
-            _the_sync_policy_was_not_touched(platform),
+            the_sync_policy_was_not_touched(platform),
             _it_asked_for(platform, replicas=TWICE_THAT)
         ))
 
@@ -899,7 +905,7 @@ def test_a_count_an_autoscaler_moved_to_the_ceiling_is_refused_as_exhausted() ->
         .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             an_error_was_raised(AlreadyAtItsLargest),
-            _the_refusal_says_the_action_is_exhausted(),
+            its_kind_is(ChangeRefusalKind.EXHAUSTED),
             _nothing_was_changed(platform)
         ))
 
@@ -1006,7 +1012,7 @@ def test_restoring_turns_reconciliation_back_on_after_the_count() -> None:
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_replica_count(a_descriptor, platform, SOME_MARK)) \
-        .then(_it_was_asked_in_order(platform, "scale", "resume_sync"))
+        .then(it_was_asked_in_order(platform, "scale", "resume_sync"))
 
 
 @pytest.mark.unit
@@ -1017,7 +1023,7 @@ def test_restoring_leaves_reconciliation_off_where_argus_found_it_off() -> None:
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=False)) \
         .when(lambda: restore_replica_count(a_descriptor, platform, SOME_MARK)) \
         .then(all_of(
-            _the_sync_policy_was_not_touched(platform),
+            the_sync_policy_was_not_touched(platform),
             _it_reports_restored(count=True, automated_sync=True)
         ))
 
@@ -1231,7 +1237,7 @@ def test_a_count_an_autoscaler_owns_leaves_reconciliation_off_where_argus_found_
         .when(lambda: restore_replica_count(a_descriptor, platform, SOME_MARK)) \
         .then(all_of(
             _the_count_was_not_written(platform),
-            _the_sync_policy_was_not_touched(platform),
+            the_sync_policy_was_not_touched(platform),
             _the_count_is_said_left_to_its_autoscaler()
         ))
 
@@ -1341,7 +1347,7 @@ def test_a_scale_out_that_left_sync_suspended_says_so_and_still_reports_the_plat
         .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             _it_is_reported_as_an_unreachable_platform(),
-            _it_says_what_it_left_behind(THE_SUSPENSION)
+            it_left_behind(THE_SUSPENSION)
         ))
 
 
@@ -1552,30 +1558,6 @@ def _it_is_not_reported_as_an_unreachable_platform() -> Assertion[Exception | No
     return assertion
 
 
-def _the_refusal_says_the_action_is_exhausted() -> Assertion[Exception | None]:
-    """The refusal is of the kind the Mitigator passes over as spent.
-
-    Asserted against the kind itself rather than against the sentence, because
-    the sentence is allowed to change and the kind is not - and asserted here
-    rather than only in the client's own suite, because this is the end that has
-    to remember to say so. The client proves a refusal arrives whole on the
-    other side of the call; this proves this refusal is an exhausted one.
-    """
-    def assertion(refusal: Exception | None) -> bool:
-        kind = refusal.refusal.kind if isinstance(refusal, ChangeRefused) else None
-
-        if kind is not ChangeRefusalKind.EXHAUSTED:
-            raise AssertionError(
-                f"Expected the refusal to be [{ChangeRefusalKind.EXHAUSTED}], so "
-                f"that a caller can tell an exhausted action from a broken "
-                f"platform, and it was [{kind}]: [{refusal}]."
-            )
-
-        return True
-
-    return assertion
-
-
 def _where_somebody_sets_a_count_while_the_marks_are_read(platform: Any, replicas: int) -> Any:
     """`platform`, holding what it held until the first mark is read and `replicas`
     from then on: somebody's change, made between two of a caller's reads."""
@@ -1671,33 +1653,6 @@ def _the_plan_records_sync_was(*, syncing: bool) -> Assertion[Planned[ReplicaUnd
     return assertion
 
 
-def _the_plan_is_dated(since: datetime) -> Assertion[Planned[ReplicaUndo]]:
-    def assertion(plan: Planned[ReplicaUndo]) -> bool:
-        if plan.since != since:
-            raise AssertionError(
-                f"Expected the plan dated [{since}], and it is dated [{plan.since}]."
-            )
-
-        return True
-
-    return assertion
-
-
-def _the_time_was_read_first(platform: Any) -> Assertion[object]:
-    def assertion(dont_care_result: object) -> bool:
-        asked = [name for name, _args, _kwargs in platform.method_calls]
-
-        if not asked or asked[0] != "now":
-            raise AssertionError(
-                f"Expected the platform's time read before anything else, and the "
-                f"platform was asked {asked}."
-            )
-
-        return True
-
-    return assertion
-
-
 def _it_answered_with(expected: ReplicaUndo) -> Assertion[ReplicaUndo]:
     def assertion(descriptor: ReplicaUndo) -> bool:
         if descriptor != expected:
@@ -1774,36 +1729,6 @@ def _it_asked_for(platform: Any, replicas: int) -> Assertion[object]:
     return assertion
 
 
-def _it_was_asked_in_order(platform: Any, *expected: str) -> Assertion[object]:
-    """The named operations happened, and in this order relative to each other."""
-    def assertion(dont_care_result: object) -> bool:
-        asked = [name for name, _args, _kwargs in platform.method_calls]
-        relevant = [name for name in asked if name in expected]
-
-        if relevant != list(expected):
-            raise AssertionError(
-                f"Expected {list(expected)} in that order, and the platform was "
-                f"asked {asked}."
-            )
-
-        return True
-
-    return assertion
-
-
-def _the_sync_policy_was_not_touched(platform: Any) -> Assertion[object]:
-    def assertion(dont_care_result: object) -> bool:
-        if platform.suspend_sync.called or platform.resume_sync.called:
-            raise AssertionError(
-                f"Expected the sync policy to be left as it was found, and the "
-                f"platform was asked {platform.method_calls}."
-            )
-
-        return True
-
-    return assertion
-
-
 def _nothing_was_changed(platform: Any) -> Assertion[Exception | None]:
     def assertion(dont_care_error: Exception | None) -> bool:
         changed = [
@@ -1832,34 +1757,6 @@ def _it_reports_restored(*, count: bool,
             raise AssertionError(
                 f"Expected the count put back to be [{count}] and automated "
                 f"sync to be [{automated_sync}], and it reported {reported}."
-            )
-
-        return True
-
-    return assertion
-
-
-def _it_says_what_it_left_behind(expected: ReplicaUndo) -> Assertion[Exception | None]:
-    """The refusal carries the descriptor, and carries the right one.
-
-    `test_rolling_back.py`'s helper for the second of the three actions that
-    suspend reconciliation before acting. Not lifted anywhere shared: the three
-    compare different descriptor types, and one version would take the union and
-    stop telling a scale-out's descriptor from a rollback's.
-    """
-    def assertion(raised: Exception | None) -> bool:
-        carried = raised.refusal.left_behind if isinstance(raised, ChangeRefused) else None
-
-        if carried is None:
-            raise AssertionError(
-                f"Expected the refusal to say what it left behind, and it said "
-                f"[{raised}]."
-            )
-
-        if carried != expected:
-            raise AssertionError(
-                f"Expected the refusal to leave {expected!r} to be put back, it "
-                f"left {carried!r}."
             )
 
         return True

@@ -28,6 +28,7 @@ from argus_testkit import (
     all_of,
     as_handed,
     attempting,
+    the_error_left_out,
     the_error_mentioned,
 )
 from argus_testkit.collecting import Kept
@@ -219,7 +220,7 @@ def test_an_answer_that_is_not_utf_8_is_no_rates_and_what_it_held_is_not_said() 
         .then(all_of(
             _it_was_reported_as_no_rates_at_all(),
             the_error_mentioned("UnicodeDecodeError:"),
-            _it_left_out(some_held_words)
+            the_error_left_out(some_held_words)
         ))
 
 
@@ -365,16 +366,6 @@ def _it_was_reported_as_no_rates_at_all() -> Assertion[Exception | None]:
             raise AssertionError(
                 f"Expected the provider's failure to be reported as "
                 f"ExchangeRateSourceUnavailable, but what came back was [{raised!r}].")
-
-        return True
-
-    return assertion
-
-
-def _it_left_out(held: str) -> Assertion[Exception | None]:
-    def assertion(error: Exception | None) -> bool:
-        if held in str(error):
-            raise AssertionError(f"Expected the failure to leave out [{held}], got [{error}].")
 
         return True
 

@@ -26,6 +26,7 @@ from argus_testkit import (
     all_of,
     an_error_was_raised,
     attempting,
+    the_error_left_out,
     the_error_mentioned,
 )
 from oncall_source.pagerduty_webhooks import (
@@ -286,7 +287,7 @@ def test_a_delivery_pagerduty_signed_that_is_not_utf_8_is_unreadable_without_wha
         .then(all_of(
             an_error_was_raised(OnCallDeliveryUnreadable),
             the_error_mentioned("UnicodeDecodeError:"),
-            _it_left_out(some_held_words)
+            the_error_left_out(some_held_words)
         ))
 
 
@@ -315,7 +316,7 @@ def test_a_field_pagerduty_always_fills_and_did_not_is_unreadable_by_its_name_al
         .then(all_of(
             an_error_was_raised(OnCallDeliveryUnreadable),
             the_error_mentioned(f"[{field}] is {type(held).__name__}, not text"),
-            _it_left_out("some-held-value")
+            the_error_left_out("some-held-value")
         ))
 
 
@@ -334,16 +335,6 @@ def test_a_person_pagerduty_gives_no_name_is_credited_by_their_id(called: dict[s
         .when(lambda: parse_delivery(some_delivery, _signed(some_delivery), SOME_SECRET)) \
         .then(_it_reads_as(ResolvedByAPerson(platform_incident=SOME_INCIDENT,
                                              by=some_persons_id)))
-
-
-def _it_left_out(held: str) -> Assertion[Exception | None]:
-    def assertion(error: Exception | None) -> bool:
-        if held in str(error):
-            raise AssertionError(f"Expected the failure to leave out [{held}], got [{error}].")
-
-        return True
-
-    return assertion
 
 
 def _a_resolution(agent: dict[str, Any] | None,

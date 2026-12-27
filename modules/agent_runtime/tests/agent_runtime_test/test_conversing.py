@@ -29,13 +29,17 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from agent_runtime import Ask, ModelPolicy, Reasoning, ToolDefinition, Transcript, Turn
+from agent_runtime import Ask, ModelPolicy, Reasoning, ToolDefinition, Transcript
 from agent_runtime.client import LLMClient, ModelProvider
 from agent_runtime.conversing import a_conversation_recorded_for, conversations_through
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core.replay import CallType, Replay
 
-from agent_runtime_test.framework.llm import a_turn_that_said
+from agent_runtime_test.framework.llm import (
+    AClientThatAnswers,
+    a_client_that_answers,
+    a_turn_that_said,
+)
 from agent_runtime_test.framework.replay import (
     KeptEntries,
     a_recorder_that_keeps_what_it_is_given,
@@ -60,7 +64,7 @@ def test_a_recorded_conversation_answers_from_the_client_it_was_built_with() -> 
 
     Scenario() \
         .given(
-            asked_for := _a_client_asked_for(_a_client_that_answers(a_turn))
+            asked_for := _a_client_asked_for(a_client_that_answers(a_turn))
         ) \
         .when(
             lambda: _a_recorded_conversation(asked_for)(
@@ -82,7 +86,7 @@ def test_the_conversation_and_the_tools_reach_the_client_unchanged() -> None:
     Scenario() \
         .given(
             asked_for := _a_client_asked_for(
-                answering := _a_client_that_answers(a_turn_that_said(DONT_CARE_TURN))
+                answering := a_client_that_answers(a_turn_that_said(DONT_CARE_TURN))
             )
         ) \
         .when(
@@ -105,7 +109,7 @@ def test_the_time_a_turn_is_given_reaches_the_client() -> None:
     Scenario() \
         .given(
             asked_for := _a_client_asked_for(
-                answering := _a_client_that_answers(a_turn_that_said(DONT_CARE_TURN))
+                answering := a_client_that_answers(a_turn_that_said(DONT_CARE_TURN))
             )
         ) \
         .when(
@@ -132,7 +136,7 @@ def test_the_client_is_asked_for_one_recording_this_incident_to_this_recorder() 
     #
     # An incident id that is not this file's usual one, so that a factory
     # ignoring what it was given and reaching for a default cannot pass.
-    asked_for = _a_client_asked_for(_a_client_that_answers(a_turn_that_said(DONT_CARE_TURN)))
+    asked_for = _a_client_asked_for(a_client_that_answers(a_turn_that_said(DONT_CARE_TURN)))
 
     Scenario() \
         .given(
@@ -157,7 +161,7 @@ def test_conversations_through_a_provider_build_its_clients_under_the_agents_pol
     # same shape, and billed differently.
     some_policy = ModelPolicy(model="claude-haiku-4-5", effort=Reasoning.LOW)
     some_provider = _SomeProvider()
-    building = _ABuilderOf(_a_client_that_answers(a_turn_that_said(DONT_CARE_TURN)))
+    building = _ABuilderOf(a_client_that_answers(a_turn_that_said(DONT_CARE_TURN)))
     kept_by_nobody: KeptEntries = a_recorder_that_keeps_what_it_is_given()
 
     Scenario() \
@@ -176,7 +180,7 @@ def test_conversations_through_a_provider_are_recorded_for_their_incident() -> N
     # The receipt is the incident's, whoever answered: a conversation built
     # over a provider asks for its client under a `Replay` of the incident it
     # was built for, writing to the recorder it was given.
-    building = _ABuilderOf(_a_client_that_answers(a_turn_that_said(DONT_CARE_TURN)))
+    building = _ABuilderOf(a_client_that_answers(a_turn_that_said(DONT_CARE_TURN)))
 
     Scenario() \
         .given(
@@ -256,32 +260,6 @@ def _a_client_was_built_by(building: _ABuilderOf,
     return assertion
 
 
-class _AClientThatAnswers:
-    """An `LLMClient` returning a prepared turn, remembering what it was asked.
-
-    Hand-written rather than autospecced: `LLMClient` is a Protocol, and
-    `create_autospec` does not strip `self` from a Protocol's signature, which
-    makes every argument assertion fail while printing identically.
-    """
-
-    def __init__(self, turn: Turn) -> None:
-        self._turn = turn
-        self.asked_about: Transcript | None = None
-        self.offered: list[ToolDefinition] | None = None
-        self.given: float | None = None
-
-    def converse(self,
-                 transcript: Transcript,
-                 tools: list[ToolDefinition],
-                 max_tokens: int | None = None, *,
-                 within: float | None = None) -> Turn:
-        self.asked_about = transcript
-        self.offered = tools
-        self.given = within
-
-        return self._turn
-
-
 class _AClientAskedFor:
     """A stand-in for `build_llm_client`, remembering what it was handed.
 
@@ -318,11 +296,7 @@ class _AClientAskedFor:
         return self.asked[-1][0]
 
 
-def _a_client_that_answers(turn: Turn) -> _AClientThatAnswers:
-    return _AClientThatAnswers(turn)
-
-
-def _a_client_asked_for(client: _AClientThatAnswers) -> _AClientAskedFor:
+def _a_client_asked_for(client: AClientThatAnswers) -> _AClientAskedFor:
     return _AClientAskedFor(client)
 
 
@@ -379,7 +353,7 @@ def _a_tool(name: str = "get_logs") -> ToolDefinition:
     )
 
 
-def _the_client_was_asked_about(client: _AClientThatAnswers,
+def _the_client_was_asked_about(client: AClientThatAnswers,
                                 transcript: Transcript) -> Assertion[Any]:
     def assertion(_result: Any) -> bool:
         if client.asked_about != list(transcript):
@@ -393,7 +367,7 @@ def _the_client_was_asked_about(client: _AClientThatAnswers,
     return assertion
 
 
-def _the_client_was_offered(client: _AClientThatAnswers,
+def _the_client_was_offered(client: AClientThatAnswers,
                             tools: list[ToolDefinition]) -> Assertion[Any]:
     def assertion(_result: Any) -> bool:
         if client.offered != tools:
@@ -406,7 +380,7 @@ def _the_client_was_offered(client: _AClientThatAnswers,
     return assertion
 
 
-def _the_client_was_given(client: _AClientThatAnswers, seconds: float) -> Assertion[Any]:
+def _the_client_was_given(client: AClientThatAnswers, seconds: float) -> Assertion[Any]:
     def assertion(_result: Any) -> bool:
         if client.given != seconds:
             raise AssertionError(f"Expected the client given [{seconds}] seconds, it was "

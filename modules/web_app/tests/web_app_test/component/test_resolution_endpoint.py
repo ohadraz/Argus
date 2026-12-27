@@ -25,7 +25,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from postgres import connect_from_env
 
 from web_app_test.framework.application import app
-from web_app_test.framework.assertions import the_response_was
+from web_app_test.framework.assertions import the_incident_is, the_response_was
 from web_app_test.framework.observing import observing_the_app, the_span_named
 
 # The context an incident kept from the span its alert was received in, as the
@@ -52,7 +52,7 @@ def test_resolving_a_running_incident_resolves_it() -> None:
             ) \
             .then(all_of(
                 the_response_was(HttpStatus.OK),
-                _the_incident_is(incident_id, IncidentStatus.RESOLVED)
+                the_incident_is(incident_id, IncidentStatus.RESOLVED)
             ))
 
 
@@ -155,7 +155,7 @@ def test_resolving_an_incident_that_cannot_be_resolved_is_refused() -> None:
             ) \
             .then(all_of(
                 the_response_was(HttpStatus.CONFLICT),
-                _the_incident_is(incident_id, IncidentStatus.WITHDRAWN)
+                the_incident_is(incident_id, IncidentStatus.WITHDRAWN)
             ))
 
 
@@ -218,25 +218,6 @@ def test_a_resolution_refused_is_logged(caplog: pytest.LogCaptureFixture) -> Non
                 one_record_was_logged(caplog, "incident_record.a_persons_word", logging.INFO,
                                       "resolution refused")
             )
-
-
-def _the_incident_is(incident_id: str,
-                     status: IncidentStatus) -> Assertion[httpx2.Response]:
-    def assertion(_response: httpx2.Response) -> bool:
-        with connect_from_env() as conn:
-            incident = incidents.get(conn, incident_id)
-
-        if incident is None:
-            raise AssertionError(f"No incident found with id [{incident_id}].")
-
-        if incident.status != status:
-            raise AssertionError(
-                f"Expected status [{status!r}], got [{incident.status!r}]."
-            )
-
-        return True
-
-    return assertion
 
 
 def _the_account_says_it_was_reported_as(incident_id: str,

@@ -14,6 +14,8 @@ from postmortem_writing.answer import SubmittedPostmortem
 from postmortem_writing.figures import ALERT_RAISED_FIGURE
 from postmortem_writing.timing import with_each_moment_timed
 
+from postmortem_writing_test.framework.telling import lowered
+
 # The labels of a row of the walk after the alert, one Argus said, and a
 # person's line before the alert - and of rows that are not the timeline's.
 SOME_RESTART, SOME_READ, SOME_MESSAGE = "T13", "T14", "XW1"
@@ -85,10 +87,6 @@ def _the_moments_of(answer: SubmittedPostmortem) -> tuple[Lessons | None, list[s
     return answer.lessons, answer.went_well_timed_by
 
 
-def _lowered(line: str) -> str:
-    return line[:1].lower() + line[1:]
-
-
 @pytest.mark.unit
 def test_a_timed_item_is_said_as_its_row_says_it() -> None:
     # Timed by the restart, the item went on to the confirmation three minutes
@@ -104,7 +102,7 @@ def test_a_timed_item_is_said_as_its_row_says_it() -> None:
         ) \
         .then(
             the_answer_was(Lessons(went_well=[
-                f"{_after_the_alert(SOME_RESTART)}, the {MITIGATION} {_lowered(RESTARTED)}."]))
+                f"{_after_the_alert(SOME_RESTART)}, the {MITIGATION} {lowered(RESTARTED)}."]))
         )
 
 
@@ -125,9 +123,9 @@ def test_moments_said_as_their_rows_come_in_the_order_they_happened() -> None:
         .then(
             the_answer_was((
                 Lessons(went_well=[
-                    f"{_after_the_alert(SOME_RESTART)}, the {MITIGATION} {_lowered(RESTARTED)}.",
+                    f"{_after_the_alert(SOME_RESTART)}, the {MITIGATION} {lowered(RESTARTED)}.",
                     SOME_ITEM_LEFT_AS_WRITTEN,
-                    f"{_after_the_alert(SOME_READ)}, {ARGUS} {_lowered(READ_THE_FLAGS)}."]),
+                    f"{_after_the_alert(SOME_READ)}, {ARGUS} {lowered(READ_THE_FLAGS)}."]),
                 [SOME_RESTART, None, SOME_READ]))
         )
 
@@ -168,7 +166,7 @@ def test_a_row_argus_said_takes_no_article() -> None:
         ) \
         .then(
             the_answer_was(Lessons(went_well=[
-                f"{_after_the_alert(SOME_READ)}, {ARGUS} {_lowered(READ_THE_FLAGS)}."]))
+                f"{_after_the_alert(SOME_READ)}, {ARGUS} {lowered(READ_THE_FLAGS)}."]))
         )
 
 
@@ -187,7 +185,7 @@ def test_a_thread_message_before_the_alert_is_said_as_a_person_s() -> None:
         .then(
             the_answer_was(Lessons(went_well=[
                 f"{{{ALERT_RAISED_FIGURE} - {_the_instant_of(SOME_MESSAGE)}}} before the alert "
-                f"was raised, {_lowered(A_PERSON)} {_lowered(WROTE_IN_THE_THREAD)}."]))
+                f"was raised, {lowered(A_PERSON)} {lowered(WROTE_IN_THE_THREAD)}."]))
         )
 
 

@@ -28,6 +28,8 @@ from postmortem_writing.answer import (
 )
 from postmortem_writing.ruling import is_said_by_code, with_what_the_record_rules_out
 
+from postmortem_writing_test.framework.telling import lowered
+
 # The kinds of line the timeline carries, mirroring the events' own `kind`s.
 RETRIEVAL_REQUESTED = "retrieval-requested"
 CHANGES_RETRIEVED = "changes-retrieved"
@@ -181,10 +183,6 @@ CFOUS_ROWS = _in_order({
 })
 
 
-def _lowered(line: str) -> str:
-    return line[:1].lower() + line[1:]
-
-
 def _the(who: str) -> str:
     return f"the {who}"
 
@@ -204,8 +202,8 @@ def test_a_rule_out_resting_on_the_changes_read_is_said_as_its_rows_say_it() -> 
         .then(
             _ruled_out_as([SubmittedRuledOut(
                 what=f"{NO_CHANGE_OF_ANY_KIND}: {_the(INVESTIGATOR)} "
-                     f"{_lowered(ASKED_FOR_CHANGES)}; {_the(INVESTIGATOR)} "
-                     f"{_lowered(READ_NO_CHANGES)}.",
+                     f"{lowered(ASKED_FOR_CHANGES)}; {_the(INVESTIGATOR)} "
+                     f"{lowered(READ_NO_CHANGES)}.",
                 cites=[AN_EARLIER_REQUEST, AN_EARLIER_READ], by_the_record=True)])
         )
 
@@ -226,7 +224,7 @@ def test_a_rule_out_resting_on_the_flag_provider_s_read_is_said_as_its_row_says_
         ) \
         .then(
             _ruled_out_as([SubmittedRuledOut(
-                what=f"{NO_FLAG_CHANGE_BY_ANYONE_ELSE}: {ARGUS} {_lowered(READ_NO_FLAG_CHANGES)}.",
+                what=f"{NO_FLAG_CHANGE_BY_ANYONE_ELSE}: {ARGUS} {lowered(READ_NO_FLAG_CHANGES)}.",
                 cites=[THE_FLAGS_READ], by_the_record=True)])
         )
 
@@ -243,7 +241,7 @@ def test_a_rule_out_resting_on_where_the_replicas_ran_is_said_as_its_row_says_it
         ) \
         .then(
             _ruled_out_as([SubmittedRuledOut(
-                what=f"{NO_RESTART}: {_the(INVESTIGATOR)} {_lowered(RECORDED_THE_REPLICAS)}.",
+                what=f"{NO_RESTART}: {_the(INVESTIGATOR)} {lowered(RECORDED_THE_REPLICAS)}.",
                 cites=[THE_PLACEMENT], by_the_record=True)])
         )
 
@@ -267,10 +265,10 @@ def test_a_read_that_found_only_flag_changes_rules_out_a_deploy_beside_its_own_r
         ) \
         .then(
             _ruled_out_as([SubmittedRuledOut(
-                what=f"{NO_DEPLOY}: {_the(INVESTIGATOR)} {_lowered(ASKED_FOR_CHANGES)}; "
-                     f"{_the(INVESTIGATOR)} {_lowered(READ_ONLY_FLAG_CHANGES)}. "
+                what=f"{NO_DEPLOY}: {_the(INVESTIGATOR)} {lowered(ASKED_FOR_CHANGES)}; "
+                     f"{_the(INVESTIGATOR)} {lowered(READ_ONLY_FLAG_CHANGES)}. "
                      f"{NO_ROLLOUT_UNDER_WAY}: {_the(INVESTIGATOR)} "
-                     f"{_lowered(READ_THE_ROLLOUT)}.",
+                     f"{lowered(READ_THE_ROLLOUT)}.",
                 cites=[A_LATER_REQUEST, A_READ_OF_ONLY_FLAGS, THE_ROLLOUT_READ],
                 by_the_record=True)])
         )
@@ -309,7 +307,7 @@ def test_a_changes_read_no_request_came_before_is_said_alone() -> None:
         ) \
         .then(
             _ruled_out_as([SubmittedRuledOut(
-                what=f"{NO_CHANGE_OF_ANY_KIND}: {_the(INVESTIGATOR)} {_lowered(READ_NO_CHANGES)}.",
+                what=f"{NO_CHANGE_OF_ANY_KIND}: {_the(INVESTIGATOR)} {lowered(READ_NO_CHANGES)}.",
                 cites=[A_READ_NOTHING_ASKED_FOR], by_the_record=True)])
         )
 
@@ -328,9 +326,9 @@ def test_a_rule_out_resting_on_two_reads_says_each_with_what_it_rules_out() -> N
         .then(
             _ruled_out_as([SubmittedRuledOut(
                 what=f"{NO_CHANGE_OF_ANY_KIND}: {_the(INVESTIGATOR)} "
-                     f"{_lowered(ASKED_FOR_CHANGES)}; {_the(INVESTIGATOR)} "
-                     f"{_lowered(READ_NO_CHANGES)}. {NO_FLAG_CHANGE_BY_ANYONE_ELSE}: {ARGUS} "
-                     f"{_lowered(READ_NO_FLAG_CHANGES)}.",
+                     f"{lowered(ASKED_FOR_CHANGES)}; {_the(INVESTIGATOR)} "
+                     f"{lowered(READ_NO_CHANGES)}. {NO_FLAG_CHANGE_BY_ANYONE_ELSE}: {ARGUS} "
+                     f"{lowered(READ_NO_FLAG_CHANGES)}.",
                 cites=[AN_EARLIER_REQUEST, AN_EARLIER_READ, THE_FLAGS_READ], by_the_record=True)])
         )
 
@@ -353,10 +351,10 @@ def test_a_rule_out_resting_on_two_reads_of_one_class_says_the_class_once() -> N
         .then(
             _ruled_out_as([SubmittedRuledOut(
                 what=f"{NO_CHANGE_OF_ANY_KIND}: {_the(INVESTIGATOR)} "
-                     f"{_lowered(CFOUS_FIRST_ASKED)}; "
-                     f"{_the(INVESTIGATOR)} {_lowered(READ_NO_CHANGES)}; "
-                     f"{_the(INVESTIGATOR)} {_lowered(CFOUS_SECOND_ASKED)}; "
-                     f"{_the(INVESTIGATOR)} {_lowered(READ_NO_CHANGES)}.",
+                     f"{lowered(CFOUS_FIRST_ASKED)}; "
+                     f"{_the(INVESTIGATOR)} {lowered(READ_NO_CHANGES)}; "
+                     f"{_the(INVESTIGATOR)} {lowered(CFOUS_SECOND_ASKED)}; "
+                     f"{_the(INVESTIGATOR)} {lowered(READ_NO_CHANGES)}.",
                 cites=list(CFOUS_ROWS), by_the_record=True)])
         )
 
@@ -399,12 +397,12 @@ def test_a_read_another_of_one_class_words_alike_is_said_once() -> None:
         ) \
         .then(
             _ruled_out_as([SubmittedRuledOut(
-                what=f"{NO_DEPLOY}: {_the(INVESTIGATOR)} {_lowered(first_ask)}; "
-                     f"{_the(INVESTIGATOR)} {_lowered(first_read)}; "
-                     f"{_the(INVESTIGATOR)} {_lowered(second_ask)}; "
-                     f"{_the(INVESTIGATOR)} {_lowered(second_read)}. "
+                what=f"{NO_DEPLOY}: {_the(INVESTIGATOR)} {lowered(first_ask)}; "
+                     f"{_the(INVESTIGATOR)} {lowered(first_read)}; "
+                     f"{_the(INVESTIGATOR)} {lowered(second_ask)}; "
+                     f"{_the(INVESTIGATOR)} {lowered(second_read)}. "
                      f"{NO_ROLLOUT_UNDER_WAY}: {_the(INVESTIGATOR)} "
-                     f"{_lowered(the_rollout_read)}.",
+                     f"{lowered(the_rollout_read)}.",
                 cites=list(fralfs_rows), by_the_record=True)])
         )
 
@@ -441,10 +439,10 @@ def test_two_rule_outs_code_says_that_share_a_read_are_said_as_one() -> None:
                 a_rule_out_in_the_model_s_words,
                 SubmittedRuledOut(
                     what=f"{NO_CHANGE_OF_ANY_KIND}: {_the(INVESTIGATOR)} "
-                         f"{_lowered(ASKED_FOR_CHANGES)}; {_the(INVESTIGATOR)} "
-                         f"{_lowered(READ_NO_CHANGES)}. {NO_FLAG_CHANGE_BY_ANYONE_ELSE}: {ARGUS} "
-                         f"{_lowered(READ_NO_FLAG_CHANGES)}. {NO_RESTART}: {_the(INVESTIGATOR)} "
-                         f"{_lowered(RECORDED_THE_REPLICAS)}.",
+                         f"{lowered(ASKED_FOR_CHANGES)}; {_the(INVESTIGATOR)} "
+                         f"{lowered(READ_NO_CHANGES)}. {NO_FLAG_CHANGE_BY_ANYONE_ELSE}: {ARGUS} "
+                         f"{lowered(READ_NO_FLAG_CHANGES)}. {NO_RESTART}: {_the(INVESTIGATOR)} "
+                         f"{lowered(RECORDED_THE_REPLICAS)}.",
                     cites=[AN_EARLIER_REQUEST, AN_EARLIER_READ, THE_FLAGS_READ, THE_PLACEMENT],
                     by_the_record=True),
                 another_rule_out_in_the_model_s_words])
@@ -472,9 +470,9 @@ def test_rule_outs_code_says_are_merged_through_one_that_shares_with_each() -> N
         .then(
             _ruled_out_as([SubmittedRuledOut(
                 what=f"{NO_CHANGE_OF_ANY_KIND}: {_the(INVESTIGATOR)} "
-                     f"{_lowered(ASKED_FOR_CHANGES)}; {_the(INVESTIGATOR)} "
-                     f"{_lowered(READ_NO_CHANGES)}. {NO_RESTART}: {_the(INVESTIGATOR)} "
-                     f"{_lowered(RECORDED_THE_REPLICAS)}.",
+                     f"{lowered(ASKED_FOR_CHANGES)}; {_the(INVESTIGATOR)} "
+                     f"{lowered(READ_NO_CHANGES)}. {NO_RESTART}: {_the(INVESTIGATOR)} "
+                     f"{lowered(RECORDED_THE_REPLICAS)}.",
                 cites=[AN_EARLIER_REQUEST, AN_EARLIER_READ, THE_PLACEMENT],
                 by_the_record=True)])
         )
@@ -497,10 +495,10 @@ def test_two_rule_outs_code_says_of_one_class_over_different_reads_are_said_as_o
         .then(
             _ruled_out_as([SubmittedRuledOut(
                 what=f"{NO_CHANGE_OF_ANY_KIND}: {_the(INVESTIGATOR)} "
-                     f"{_lowered(CFOUS_FIRST_ASKED)}; "
-                     f"{_the(INVESTIGATOR)} {_lowered(READ_NO_CHANGES)}; "
-                     f"{_the(INVESTIGATOR)} {_lowered(CFOUS_SECOND_ASKED)}; "
-                     f"{_the(INVESTIGATOR)} {_lowered(READ_NO_CHANGES)}.",
+                     f"{lowered(CFOUS_FIRST_ASKED)}; "
+                     f"{_the(INVESTIGATOR)} {lowered(READ_NO_CHANGES)}; "
+                     f"{_the(INVESTIGATOR)} {lowered(CFOUS_SECOND_ASKED)}; "
+                     f"{_the(INVESTIGATOR)} {lowered(READ_NO_CHANGES)}.",
                 cites=list(CFOUS_ROWS), by_the_record=True)])
         )
 
@@ -522,11 +520,11 @@ def test_two_rule_outs_code_says_that_share_nothing_stay_two() -> None:
             _ruled_out_as([
                 SubmittedRuledOut(
                     what=f"{NO_CHANGE_OF_ANY_KIND}: {_the(INVESTIGATOR)} "
-                         f"{_lowered(ASKED_FOR_CHANGES)}; {_the(INVESTIGATOR)} "
-                         f"{_lowered(READ_NO_CHANGES)}.",
+                         f"{lowered(ASKED_FOR_CHANGES)}; {_the(INVESTIGATOR)} "
+                         f"{lowered(READ_NO_CHANGES)}.",
                     cites=[AN_EARLIER_REQUEST, AN_EARLIER_READ], by_the_record=True),
                 SubmittedRuledOut(
-                    what=f"{NO_RESTART}: {_the(INVESTIGATOR)} {_lowered(RECORDED_THE_REPLICAS)}.",
+                    what=f"{NO_RESTART}: {_the(INVESTIGATOR)} {lowered(RECORDED_THE_REPLICAS)}.",
                     cites=[THE_PLACEMENT], by_the_record=True)])
         )
 

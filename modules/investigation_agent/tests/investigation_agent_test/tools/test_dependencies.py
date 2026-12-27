@@ -28,6 +28,11 @@ from incident_events import IncidentEvent, Narrator, Publisher, ServiceRegisterR
 from investigation_agent.retrieval import DependencyFetcher
 from investigation_agent.tools.dependencies import DEPENDENCIES_TOOL, read_dependencies
 
+from investigation_agent_test.framework.assertions.answers import (
+    it_was_served,
+    nothing_was_recorded_as_read,
+    the_answer_mentions,
+)
 from investigation_agent_test.framework.failures import ChannelFailed
 
 SOME_SERVICE = "io-shop"
@@ -55,11 +60,11 @@ def test_the_answer_names_each_dependency_and_whose_it_is() -> None:
         .given(registry) \
         .when(lambda: read_dependencies(SOME_CALL, SOME_SERVICE, registry, DONT_CARE_NARRATOR)) \
         .then(all_of(
-            _the_answer_mentions("io-pricing"),
-            _the_answer_mentions("io-pay"),
-            _the_answer_mentions(Ownership.INTERNAL),
-            _the_answer_mentions(Ownership.THIRD_PARTY),
-            _it_was_served()
+            the_answer_mentions("io-pricing"),
+            the_answer_mentions("io-pay"),
+            the_answer_mentions(Ownership.INTERNAL),
+            the_answer_mentions(Ownership.THIRD_PARTY),
+            it_was_served()
         ))
 
 
@@ -76,7 +81,7 @@ def test_the_answer_says_what_each_dependency_is_for() -> None:
     Scenario() \
         .given(registry) \
         .when(lambda: read_dependencies(SOME_CALL, SOME_SERVICE, registry, DONT_CARE_NARRATOR)) \
-        .then(_the_answer_mentions(some_purpose))
+        .then(the_answer_mentions(some_purpose))
 
 
 @pytest.mark.unit
@@ -89,7 +94,7 @@ def test_a_service_with_nothing_registered_is_told_so_in_words() -> None:
         .given(registry) \
         .when(lambda: read_dependencies(SOME_CALL, SOME_SERVICE, registry, DONT_CARE_NARRATOR)) \
         .then(all_of(
-            _it_was_served(),
+            it_was_served(),
             _the_answer_is_not_empty()
         ))
 
@@ -138,7 +143,7 @@ def test_a_register_nobody_can_reach_is_reported_rather_than_ending_the_walk() -
         .when(lambda: read_dependencies(SOME_CALL, SOME_SERVICE, registry, DONT_CARE_NARRATOR)) \
         .then(all_of(
             _it_was_not_served(),
-            _the_answer_mentions("register")
+            the_answer_mentions("register")
         ))
 
 
@@ -154,7 +159,7 @@ def test_the_channel_records_no_reading() -> None:
     Scenario() \
         .given(registry) \
         .when(lambda: read_dependencies(SOME_CALL, SOME_SERVICE, registry, DONT_CARE_NARRATOR)) \
-        .then(_nothing_was_recorded_as_read())
+        .then(nothing_was_recorded_as_read())
 
 
 @pytest.mark.unit
@@ -216,19 +221,6 @@ def _a_dependency(name: str,
     )
 
 
-def _the_answer_mentions(expected: str) -> Assertion[Any]:
-    def assertion(answer: Any) -> bool:
-        if expected not in answer.result.content:
-            raise AssertionError(
-                f"Expected the answer to mention [{expected}], and what the "
-                f"model is shown is: {answer.result.content}"
-            )
-
-        return True
-
-    return assertion
-
-
 def _argus_header_then_fenced(*, holding: str) -> Assertion[Any]:
     """Argus's header on the first line, then a fence closing the answer,
     holding `holding` - and the header outside it."""
@@ -270,19 +262,6 @@ def _the_answer_is_not_empty() -> Assertion[Any]:
     return assertion
 
 
-def _it_was_served() -> Assertion[Any]:
-    def assertion(answer: Any) -> bool:
-        if answer.result.failed:
-            raise AssertionError(
-                f"Expected the call to be served as evidence, and it came back "
-                f"marked failed: {answer.result.content}"
-            )
-
-        return True
-
-    return assertion
-
-
 def _it_was_not_served() -> Assertion[Any]:
     def assertion(answer: Any) -> bool:
         if not answer.result.failed:
@@ -290,19 +269,6 @@ def _it_was_not_served() -> Assertion[Any]:
                 "A register that could not be read was served as evidence "
                 "about the incident, so the model cannot tell an unknown "
                 "estate from one it has been told about."
-            )
-
-        return True
-
-    return assertion
-
-
-def _nothing_was_recorded_as_read() -> Assertion[Any]:
-    def assertion(answer: Any) -> bool:
-        if answer.reading is not None:
-            raise AssertionError(
-                f"Expected no reading for a channel with no window, and one was "
-                f"recorded: {answer.reading}."
             )
 
         return True

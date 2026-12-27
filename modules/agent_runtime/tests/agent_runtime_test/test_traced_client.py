@@ -38,6 +38,7 @@ from agent_runtime.traced_client import TracedLLMClient
 from argus_testkit import (
     Assertion,
     Scenario,
+    a_clock_reading,
     all_of,
     attempting,
     the_answer_was,
@@ -70,7 +71,11 @@ from core.telemetry import (
 from opentelemetry import baggage, context
 from opentelemetry.trace import SpanKind, StatusCode
 
-from agent_runtime_test.framework.llm import a_turn_that_said
+from agent_runtime_test.framework.llm import (
+    AClientThatAnswers,
+    a_client_that_answers,
+    a_turn_that_said,
+)
 from agent_runtime_test.framework.observing import Observed, attributes_of, observing
 
 SOME_MODEL = "claude-opus-5"
@@ -98,7 +103,7 @@ def test_a_call_is_a_client_span_named_for_the_operation_and_the_model() -> None
             observed := observing()
         ) \
         .when(
-            lambda: _a_traced_client(_a_client_that_answers(a_turn_that_said("dont care")),
+            lambda: _a_traced_client(a_client_that_answers(a_turn_that_said("dont care")),
                                      observed).converse(DONT_CARE_TRANSCRIPT, [])
         ) \
         .then(
@@ -126,7 +131,7 @@ def test_a_call_says_on_its_span_how_hard_it_was_asked_and_under_which_brief() -
             observed := observing()
         ) \
         .when(
-            lambda: _a_traced_client(_a_client_that_answers(a_turn_that_said("dont care")),
+            lambda: _a_traced_client(a_client_that_answers(a_turn_that_said("dont care")),
                                      observed, policy=some_policy)
             .converse(DONT_CARE_TRANSCRIPT, [])
         ) \
@@ -150,7 +155,7 @@ def test_a_call_with_no_brief_names_none_on_its_span() -> None:
             observed := observing()
         ) \
         .when(
-            lambda: _a_traced_client(_a_client_that_answers(a_turn_that_said("dont care")),
+            lambda: _a_traced_client(a_client_that_answers(a_turn_that_said("dont care")),
                                      observed, policy=a_policy_with_no_brief)
             .converse(DONT_CARE_TRANSCRIPT, [])
         ) \
@@ -186,7 +191,7 @@ def test_every_input_token_is_counted_as_input_once() -> None:
             observed := observing()
         ) \
         .when(
-            lambda: (_a_traced_client(_a_client_that_answers(a_turn), observed)
+            lambda: (_a_traced_client(a_client_that_answers(a_turn), observed)
                      .converse(DONT_CARE_TRANSCRIPT, []))
         ) \
         .then(
@@ -227,7 +232,7 @@ def test_what_the_cache_served_and_was_written_is_counted_apart_from_the_input()
             observed := observing()
         ) \
         .when(
-            lambda: (_a_traced_client(_a_client_that_answers(a_turn), observed)
+            lambda: (_a_traced_client(a_client_that_answers(a_turn), observed)
                      .converse(DONT_CARE_TRANSCRIPT, []))
         ) \
         .then(
@@ -256,7 +261,7 @@ def test_a_call_that_used_no_cache_adds_nothing_to_either_count() -> None:
             observed := observing()
         ) \
         .when(
-            lambda: (_a_traced_client(_a_client_that_answers(a_turn), observed)
+            lambda: (_a_traced_client(a_client_that_answers(a_turn), observed)
                      .converse(DONT_CARE_TRANSCRIPT, []))
         ) \
         .then(
@@ -283,7 +288,7 @@ def test_a_turn_that_asked_for_a_tool_finished_to_call_it() -> None:
             observed := observing()
         ) \
         .when(
-            lambda: (_a_traced_client(_a_client_that_answers(a_turn_calling_a_tool), observed)
+            lambda: (_a_traced_client(a_client_that_answers(a_turn_calling_a_tool), observed)
                      .converse(DONT_CARE_TRANSCRIPT, []))
         ) \
         .then(
@@ -299,7 +304,7 @@ def test_a_turn_that_only_spoke_finished_by_stopping() -> None:
         ) \
         .when(
             lambda: _a_traced_client(
-                _a_client_that_answers(a_turn_that_said("the flag was switched at 22:14")),
+                a_client_that_answers(a_turn_that_said("the flag was switched at 22:14")),
                 observed
             ).converse(DONT_CARE_TRANSCRIPT, [])
         ) \
@@ -331,7 +336,7 @@ def test_the_conversation_is_on_the_span_in_the_conventions_message_shape() -> N
             observed := observing()
         ) \
         .when(
-            lambda: (_a_traced_client(_a_client_that_answers(the_answer), observed)
+            lambda: (_a_traced_client(a_client_that_answers(the_answer), observed)
                      .converse(a_transcript, []))
         ) \
         .then(
@@ -377,7 +382,7 @@ def test_a_notice_is_on_the_span_as_the_system_s_whichever_way_the_model_was_sen
             observed := observing()
         ) \
         .when(
-            lambda: _a_traced_client(_a_client_that_answers(a_turn_that_said("dont care")),
+            lambda: _a_traced_client(a_client_that_answers(a_turn_that_said("dont care")),
                                      observed).converse(a_transcript, [])
         ) \
         .then(
@@ -460,8 +465,8 @@ def test_a_call_is_measured_for_how_long_it_took_and_what_it_cost() -> None:
             observed := observing()
         ) \
         .when(
-            lambda: (_a_traced_client(_a_client_that_answers(a_turn), observed,
-                                      clock=_a_clock_reading(0.0, some_seconds_taken))
+            lambda: (_a_traced_client(a_client_that_answers(a_turn), observed,
+                                      clock=a_clock_reading(0.0, some_seconds_taken))
                      .converse(DONT_CARE_TRANSCRIPT, []))
         ) \
         .then(
@@ -489,7 +494,7 @@ def test_a_call_made_inside_an_agent_says_which_agent_made_it() -> None:
         ) \
         .when(
             lambda: _inside_the_agent("investigator", lambda: _a_traced_client(
-                _a_client_that_answers(a_turn_that_said("dont care")), observed
+                a_client_that_answers(a_turn_that_said("dont care")), observed
             ).converse(DONT_CARE_TRANSCRIPT, []))
         ) \
         .then(
@@ -510,7 +515,7 @@ def test_the_answer_reaches_the_caller_untouched() -> None:
             dont_care_observed := observing()
         ) \
         .when(
-            lambda: (_a_traced_client(_a_client_that_answers(a_turn), dont_care_observed)
+            lambda: (_a_traced_client(a_client_that_answers(a_turn), dont_care_observed)
                      .converse(DONT_CARE_TRANSCRIPT, []))
         ) \
         .then(
@@ -523,7 +528,7 @@ def test_the_time_the_caller_gave_reaches_the_client() -> None:
     # Dropped here, the call below would run as long as the transport lets it,
     # whatever the agent has left.
     some_seconds = 120.0
-    a_client = _AClientThatAnswers(a_turn_that_said("dont care what it said"))
+    a_client = AClientThatAnswers(a_turn_that_said("dont care what it said"))
 
     Scenario() \
         .given(
@@ -538,26 +543,7 @@ def test_the_time_the_caller_gave_reaches_the_client() -> None:
         )
 
 
-class _AClientThatAnswers:
-    """An `LLMClient` returning a prepared turn, keeping how long it was given -
-    hand-written, as `test_recorded_client.py`'s are, because `create_autospec`
-    does not strip `self` from a Protocol's signature."""
-
-    def __init__(self, turn: Turn) -> None:
-        self._turn = turn
-        self.given: float | None = None
-
-    def converse(self,
-                 transcript: Transcript,
-                 tools: list[ToolDefinition],
-                 max_tokens: int | None = None, *,
-                 within: float | None = None) -> Turn:
-        self.given = within
-
-        return self._turn
-
-
-def _the_client_was_given(client: _AClientThatAnswers, seconds: float) -> Assertion[Any]:
+def _the_client_was_given(client: AClientThatAnswers, seconds: float) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
         if client.given != seconds:
             raise AssertionError(f"Expected the client given [{seconds}] seconds, it was "
@@ -580,22 +566,8 @@ class _AClientThatFails:
         raise self._failure
 
 
-def _a_client_that_answers(turn: Turn) -> LLMClient:
-    return _AClientThatAnswers(turn)
-
-
 def _a_client_that_fails(failure: Exception) -> LLMClient:
     return _AClientThatFails(failure)
-
-
-def _a_clock_reading(*seconds: float) -> Any:
-    """A clock that reads each of these in turn, so a duration is exact."""
-    readings = iter(seconds)
-
-    def clock() -> float:
-        return next(readings)
-
-    return clock
 
 
 def _a_traced_client(client: LLMClient,

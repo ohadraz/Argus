@@ -14,8 +14,8 @@ import logging
 from urllib.parse import urlencode
 
 import pytest
+from argus_testkit import the_error_left_out
 from argus_testkit.assertions import (
-    Assertion,
     all_of,
     an_error_was_raised,
     the_answer_was,
@@ -190,7 +190,7 @@ def test_a_signed_push_that_is_not_utf_8_is_unreadable_without_what_it_held() ->
         .then(all_of(
             an_error_was_raised(PushUnreadable),
             the_error_mentioned("UnicodeDecodeError:"),
-            _it_left_out(some_held_words)
+            the_error_left_out(some_held_words)
         ))
 
 
@@ -209,13 +209,3 @@ def test_a_signed_push_whose_repository_is_no_object_is_unreadable() -> None:
             a_repository_named_bare, as_github_signs(a_repository_named_bare, SOME_SECRET)
         ))) \
         .then(an_error_was_raised(PushUnreadable))
-
-
-def _it_left_out(held: str) -> Assertion[Exception | None]:
-    def assertion(error: Exception | None) -> bool:
-        if held in str(error):
-            raise AssertionError(f"Expected the failure to leave out [{held}], got [{error}].")
-
-        return True
-
-    return assertion

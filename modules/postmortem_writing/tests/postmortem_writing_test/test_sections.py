@@ -96,6 +96,7 @@ from postmortem_writing_test.framework.builders import (
     an_action,
     an_evidence_bundle,
 )
+from postmortem_writing_test.framework.telling import lowered
 
 # The chat platform's name, as its adapter gives it - what a reader is
 # told a report came from, and what its references are filed under.
@@ -122,10 +123,6 @@ ARGUS = "Argus"
 SOME_PERSON_NAMED = "Some Person"
 SOME_LINE = "Read back 0 production changes"
 SOME_LINE_OPENING_WITH_AN_ACRONYM = "CPU rose past its line"
-
-
-def _lowered(line: str) -> str:
-    return line[:1].lower() + line[1:]
 
 
 @pytest.mark.unit
@@ -3727,7 +3724,7 @@ def _a_record_of(revision: str, files: list[FileRead], sentence: str | None = No
     (SOME_PART_OF_ARGUS, f"the {SOME_PART_OF_ARGUS}"),
     (ARGUS, ARGUS),
     (SOME_PERSON_NAMED, SOME_PERSON_NAMED),
-    (A_PERSON, _lowered(A_PERSON))
+    (A_PERSON, lowered(A_PERSON))
 ], ids=["a-part-of-argus", "argus", "a-person-named", "a-person-unnamed"])
 def test_a_line_said_as_a_clause_opens_with_whoever_said_it_as_a_sentence_goes_on(
         who: str, said_as: str) -> None:
@@ -3742,7 +3739,7 @@ def test_a_line_said_as_a_clause_opens_with_whoever_said_it_as_a_sentence_goes_o
             lambda: said_as_a_clause(a_line)
         ) \
         .then(
-            the_answer_was(f"{said_as} {_lowered(SOME_LINE)}")
+            the_answer_was(f"{said_as} {lowered(SOME_LINE)}")
         )
 
 
@@ -3770,7 +3767,7 @@ def test_a_line_said_as_a_clause_leaves_its_full_stop_to_the_sentence() -> None:
             lambda: said_as_a_clause(a_line)
         ) \
         .then(
-            the_answer_was(f"{ARGUS} {_lowered(SOME_LINE)}")
+            the_answer_was(f"{ARGUS} {lowered(SOME_LINE)}")
         )
 
 

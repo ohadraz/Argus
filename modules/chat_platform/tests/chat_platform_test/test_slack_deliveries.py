@@ -29,6 +29,7 @@ from argus_testkit import (
     all_of,
     an_error_was_raised,
     attempting,
+    the_error_left_out,
     the_error_mentioned,
 )
 from chat_platform.port import (
@@ -383,7 +384,7 @@ def test_a_delivery_slack_signed_that_is_not_utf_8_is_unreadable_without_what_it
         .then(all_of(
             an_error_was_raised(ChatDeliveryUnreadable),
             the_error_mentioned("UnicodeDecodeError:"),
-            _it_left_out(some_held_words)
+            the_error_left_out(some_held_words)
         ))
 
 
@@ -459,7 +460,7 @@ def test_a_field_slack_always_fills_and_did_not_is_unreadable_by_its_name_alone(
         .then(all_of(
             an_error_was_raised(ChatDeliveryUnreadable),
             the_error_mentioned(f"[{field}] is {type(held).__name__}, not text"),
-            _it_left_out("some-held-value")
+            the_error_left_out("some-held-value")
         ))
 
 
@@ -481,16 +482,6 @@ def test_a_reply_with_no_text_says_nothing(some_delivery: bytes) -> None:
             person_id=SOME_PERSON,
             text=""
         )))
-
-
-def _it_left_out(held: str) -> Assertion[Exception | None]:
-    def assertion(error: Exception | None) -> bool:
-        if held in str(error):
-            raise AssertionError(f"Expected the failure to leave out [{held}], got [{error}].")
-
-        return True
-
-    return assertion
 
 
 def _a_reply() -> bytes:

@@ -14,14 +14,13 @@ from argus_testkit import (
     calling,
 )
 from core import utc_now
-from core.models import Alert
 from core.stored import FIX_CLAIM, NewerShape, Shapes, Stored
 from fix_contract import ClaimedFix, ProposedFix
 from incident_record.repository import fix_claims
 from postgres import connect_from_env
 
 from incident_record_test.framework import written_and_rolled_back
-from incident_record_test.framework.builders import an_incident_created_for
+from incident_record_test.framework.builders import DONT_CARE_ALERT, an_incident_created_for
 
 # What a step from one shape to the next writes, where no release has shipped a
 # step: a value nothing here is written with, so a claim carrying it was brought
@@ -36,7 +35,7 @@ def test_a_claim_comes_back_whole() -> None:
     some_claim = _a_claim("the first attempt's title")
 
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
 
         Scenario() \
             .given(
@@ -55,7 +54,7 @@ def test_a_claim_is_answered_with_itself_where_none_stood() -> None:
     some_claim = _a_claim("the only claim")
 
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
 
         Scenario() \
             .when(
@@ -76,7 +75,7 @@ def test_a_second_claim_is_answered_with_the_first_and_changes_nothing() -> None
     the_first_moment = datetime(2026, 11, 24, 21, 30, 1, 123456, tzinfo=UTC)
 
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
 
         Scenario() \
             .given(
@@ -95,7 +94,7 @@ def test_a_second_claim_is_answered_with_the_first_and_changes_nothing() -> None
 @pytest.mark.integration
 def test_an_incident_nothing_was_claimed_for_has_no_claim() -> None:
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
 
         Scenario() \
             .when(
@@ -110,7 +109,7 @@ def test_an_incident_nothing_was_claimed_for_has_no_claim() -> None:
 def test_a_claim_rolled_back_by_its_caller_leaves_none() -> None:
     # Committing is the caller's, as with every write the walk makes.
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
 
         Scenario() \
             .given(
@@ -134,7 +133,7 @@ def test_a_claim_written_in_an_older_shape_is_brought_up_before_it_is_read() -> 
     one_step_on = Shapes(upcasters={FIX_CLAIM: [_a_step_writing_the_title]})
 
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
 
         Scenario() \
             .given(
@@ -159,7 +158,7 @@ def test_a_claim_written_in_a_newer_shape_is_refused_rather_than_guessed_at() ->
     one_step_on = Shapes(upcasters={FIX_CLAIM: [_a_step_writing_the_title]})
 
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
 
         Scenario() \
             .given(
@@ -218,12 +217,6 @@ def _its_title_is(expected: str) -> Assertion[ClaimedFix | None]:
         return True
 
     return assertion
-
-
-def _an_alert() -> Alert:
-    """The alert the incident a claim belongs to was opened by - the row is
-    keyed by the incident, and nothing here reads the alert."""
-    return Alert(service="dont-care", alert_name="dont-care")
 
 
 def _a_claim(title: str) -> ClaimedFix:

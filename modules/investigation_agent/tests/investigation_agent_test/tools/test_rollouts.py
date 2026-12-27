@@ -37,6 +37,11 @@ from incident_events import IncidentEvent, Narrator, Publisher, RolloutRead
 from investigation_agent.retrieval import RolloutFetcher
 from investigation_agent.tools.rollouts import ROLLOUT_TOOL, read_the_rollout
 
+from investigation_agent_test.framework.assertions.answers import (
+    it_was_served,
+    nothing_was_recorded_as_read,
+    the_answer_mentions,
+)
 from investigation_agent_test.framework.failures import ChannelFailed
 
 SOME_SERVICE = "io-shop"
@@ -70,11 +75,11 @@ def test_a_rollout_that_has_not_finished_names_both_revisions_and_the_split() ->
         .given(platform := a_platform_reporting(a_split_fleet())) \
         .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
         .then(all_of(
-            _the_answer_mentions("not converged"),
-            _the_answer_mentions(THE_REVISION_BEING_ROLLED_OUT),
-            _the_answer_mentions(THE_REVISION_STILL_SERVING),
-            _the_answer_mentions(f"{HALF_OF_IT} of {SOME_FLEET_SIZE}"),
-            _it_was_served()
+            the_answer_mentions("not converged"),
+            the_answer_mentions(THE_REVISION_BEING_ROLLED_OUT),
+            the_answer_mentions(THE_REVISION_STILL_SERVING),
+            the_answer_mentions(f"{HALF_OF_IT} of {SOME_FLEET_SIZE}"),
+            it_was_served()
         ))
 
 
@@ -93,8 +98,8 @@ def test_a_split_fleet_larger_than_its_deployment_says_the_deployment_s_size() -
             going_out=a_deploy_being_rolled_out(), before_it=a_deploy_still_serving()))) \
         .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
         .then(all_of(
-            _the_answer_mentions(f"{HALF_OF_IT} of {SOME_FLEET_SIZE}"),
-            _the_answer_mentions(f"The deployment is sized for {some_size} replicas")
+            the_answer_mentions(f"{HALF_OF_IT} of {SOME_FLEET_SIZE}"),
+            the_answer_mentions(f"The deployment is sized for {some_size} replicas")
         ))
 
 
@@ -116,7 +121,7 @@ def test_a_converged_deployment_of_one_replica_is_said_in_the_singular(*, on_rec
             progress=RolloutProgress(replicas_wanted=1, replicas_serving=1, replicas_updated=1),
             going_out=a_deploy_being_rolled_out() if on_record else None, before_it=None))) \
         .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
-        .then(_the_answer_mentions("has converged: its 1 replica is running"))
+        .then(the_answer_mentions("has converged: its 1 replica is running"))
 
 
 @pytest.mark.unit
@@ -129,9 +134,9 @@ def test_a_split_fleet_with_one_replica_on_each_side_is_said_in_the_singular() -
             going_out=a_deploy_being_rolled_out(), before_it=a_deploy_still_serving()))) \
         .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
         .then(all_of(
-            _the_answer_mentions("1 of 2 replicas is running"),
-            _the_answer_mentions("and 1 is still running"),
-            _the_answer_mentions("The deployment is sized for 1 replica.")
+            the_answer_mentions("1 of 2 replicas is running"),
+            the_answer_mentions("and 1 is still running"),
+            the_answer_mentions("The deployment is sized for 1 replica.")
         ))
 
 
@@ -151,7 +156,7 @@ def test_a_converged_deployment_is_said_as_the_model_has_always_read_it() -> Non
                 f"Deployment of {SOME_SERVICE} has converged: all {SOME_FLEET_SIZE} "
                 f"replicas are running revision [{THE_REVISION_BEING_ROLLED_OUT}], "
                 f"deployed at {WHEN_IT_LANDED}."),
-            _it_was_served()
+            it_was_served()
         ))
 
 
@@ -164,8 +169,8 @@ def test_a_converged_deployment_with_no_deploy_on_record_names_no_revision() -> 
             progress=a_converged_progress(), going_out=None, before_it=None))) \
         .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
         .then(all_of(
-            _the_answer_mentions("has converged"),
-            _the_answer_mentions("nothing here names which")
+            the_answer_mentions("has converged"),
+            the_answer_mentions("nothing here names which")
         ))
 
 
@@ -177,7 +182,7 @@ def test_a_paused_rolling_update_is_reported_as_paused() -> None:
     Scenario() \
         .given(platform := a_platform_reporting(a_split_fleet(paused=True))) \
         .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
-        .then(_the_answer_mentions("paused"))
+        .then(the_answer_mentions("paused"))
 
 
 @pytest.mark.unit
@@ -189,7 +194,7 @@ def test_the_answer_says_when_the_deployment_landed() -> None:
     Scenario() \
         .given(platform := a_platform_reporting(a_split_fleet())) \
         .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
-        .then(_the_answer_mentions(WHEN_IT_LANDED))
+        .then(the_answer_mentions(WHEN_IT_LANDED))
 
 
 @pytest.mark.unit
@@ -203,8 +208,8 @@ def test_a_split_fleet_with_nothing_deployed_before_it_says_the_older_revision_i
             before_it=None))) \
         .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
         .then(all_of(
-            _the_answer_mentions("not converged"),
-            _the_answer_mentions("no earlier deployment")
+            the_answer_mentions("not converged"),
+            the_answer_mentions("no earlier deployment")
         ))
 
 
@@ -223,16 +228,16 @@ def test_a_change_the_platform_has_not_looked_at_is_said_to_be_not_known_yet() -
             going_out=a_deploy_being_rolled_out(), before_it=a_deploy_still_serving()))) \
         .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
         .then(all_of(
-            _the_answer_mentions(
+            the_answer_mentions(
                 f"How far the latest change to the deployment of {SOME_SERVICE} has got "
                 f"is not known yet"),
-            _the_answer_mentions("paused"),
-            _the_answer_mentions(THE_REVISION_BEING_ROLLED_OUT),
-            _the_answer_mentions(WHEN_IT_LANDED),
+            the_answer_mentions("paused"),
+            the_answer_mentions(THE_REVISION_BEING_ROLLED_OUT),
+            the_answer_mentions(WHEN_IT_LANDED),
             _the_answer_does_not_mention("converged:"),
             _the_answer_does_not_mention(f"{SOME_FLEET_SIZE} replicas"),
             _the_answer_reaches_no_verdict(),
-            _it_was_served()
+            it_was_served()
         ))
 
 
@@ -247,7 +252,7 @@ def test_a_change_not_looked_at_with_no_deploy_on_record_names_no_revision() -> 
             going_out=None, before_it=None))) \
         .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
         .then(all_of(
-            _the_answer_mentions("is not known yet"),
+            the_answer_mentions("is not known yet"),
             _the_answer_does_not_mention("revision [")
         ))
 
@@ -273,15 +278,15 @@ def test_a_fleet_on_one_revision_with_replicas_not_available_is_not_said_to_have
             going_out=a_deploy_being_rolled_out() if on_record else None, before_it=None))) \
         .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
         .then(all_of(
-            _the_answer_mentions(f"No replica of the deployment of {SOME_SERVICE} is still "
-                                 f"running an earlier revision"),
-            _the_answer_mentions(said_as),
-            _the_answer_mentions(THE_REVISION_BEING_ROLLED_OUT if on_record
-                                 else "holds no deployment at all"),
+            the_answer_mentions(f"No replica of the deployment of {SOME_SERVICE} is still "
+                                f"running an earlier revision"),
+            the_answer_mentions(said_as),
+            the_answer_mentions(THE_REVISION_BEING_ROLLED_OUT if on_record
+                                else "holds no deployment at all"),
             _the_answer_does_not_mention("converged"),
             _the_answer_does_not_mention(f"all {SOME_FLEET_SIZE}"),
             _the_answer_reaches_no_verdict(),
-            _it_was_served()
+            it_was_served()
         ))
 
 
@@ -297,17 +302,17 @@ def test_a_deployment_with_nothing_running_is_said_as_that_and_not_as_a_split() 
             going_out=a_deploy_being_rolled_out(), before_it=a_deploy_still_serving()))) \
         .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
         .then(all_of(
-            _the_answer_mentions(f"No replica of the deployment of {SOME_SERVICE} is running."),
-            _the_answer_mentions(f"The deployment is sized for {SOME_FLEET_SIZE} replicas."),
-            _the_answer_mentions(f"{SOME_FLEET_SIZE} replicas are not available"),
-            _the_answer_mentions("paused"),
-            _the_answer_mentions(THE_REVISION_BEING_ROLLED_OUT),
-            _the_answer_mentions(WHEN_IT_LANDED),
+            the_answer_mentions(f"No replica of the deployment of {SOME_SERVICE} is running."),
+            the_answer_mentions(f"The deployment is sized for {SOME_FLEET_SIZE} replicas."),
+            the_answer_mentions(f"{SOME_FLEET_SIZE} replicas are not available"),
+            the_answer_mentions("paused"),
+            the_answer_mentions(THE_REVISION_BEING_ROLLED_OUT),
+            the_answer_mentions(WHEN_IT_LANDED),
             _the_answer_does_not_mention("0 of 0"),
             _the_answer_does_not_mention("differed"),
             _the_answer_does_not_mention(THE_REVISION_STILL_SERVING),
             _the_answer_reaches_no_verdict(),
-            _it_was_served()
+            it_was_served()
         ))
 
 
@@ -319,8 +324,8 @@ def test_a_deployment_sized_for_nothing_is_not_said_to_run_all_of_none() -> None
             going_out=None, before_it=None))) \
         .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
         .then(all_of(
-            _the_answer_mentions(f"No replica of the deployment of {SOME_SERVICE} is running."),
-            _the_answer_mentions("The deployment is sized for 0 replicas."),
+            the_answer_mentions(f"No replica of the deployment of {SOME_SERVICE} is running."),
+            the_answer_mentions("The deployment is sized for 0 replicas."),
             _the_answer_does_not_mention("all 0"),
             _the_answer_does_not_mention("available"),
             _the_answer_does_not_mention("paused")
@@ -340,8 +345,8 @@ def test_a_split_fleet_with_replicas_not_available_says_how_many() -> None:
             going_out=a_deploy_being_rolled_out(), before_it=a_deploy_still_serving()))) \
         .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
         .then(all_of(
-            _the_answer_mentions(f"{HALF_OF_IT} of {SOME_FLEET_SIZE}"),
-            _the_answer_mentions(f"{some_unavailable} replicas are not available"),
+            the_answer_mentions(f"{HALF_OF_IT} of {SOME_FLEET_SIZE}"),
+            the_answer_mentions(f"{some_unavailable} replicas are not available"),
             _the_answer_reaches_no_verdict()
         ))
 
@@ -382,7 +387,7 @@ def test_a_platform_nobody_can_reach_is_reported_rather_than_ending_the_walk() -
         .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
         .then(all_of(
             _it_was_not_served(),
-            _the_answer_mentions("rollout")
+            the_answer_mentions("rollout")
         ))
 
 
@@ -395,7 +400,7 @@ def test_the_channel_records_no_reading() -> None:
     Scenario() \
         .given(platform := a_platform_reporting(a_converged_fleet())) \
         .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
-        .then(_nothing_was_recorded_as_read())
+        .then(nothing_was_recorded_as_read())
 
 
 @pytest.mark.unit
@@ -492,19 +497,6 @@ def _the_answer_is(expected: str) -> Assertion[Any]:
     return assertion
 
 
-def _the_answer_mentions(expected: str) -> Assertion[Any]:
-    def assertion(answer: Any) -> bool:
-        if expected not in answer.result.content:
-            raise AssertionError(
-                f"Expected the answer to mention [{expected}], and what the "
-                f"model is shown is: {answer.result.content}"
-            )
-
-        return True
-
-    return assertion
-
-
 def _the_answer_does_not_mention(unexpected: str) -> Assertion[Any]:
     def assertion(answer: Any) -> bool:
         if unexpected in answer.result.content:
@@ -537,19 +529,6 @@ def _the_answer_reaches_no_verdict() -> Assertion[Any]:
     return assertion
 
 
-def _it_was_served() -> Assertion[Any]:
-    def assertion(answer: Any) -> bool:
-        if answer.result.failed:
-            raise AssertionError(
-                f"Expected the call to be served as evidence, and it came back "
-                f"marked failed: {answer.result.content}"
-            )
-
-        return True
-
-    return assertion
-
-
 def _it_was_not_served() -> Assertion[Any]:
     def assertion(answer: Any) -> bool:
         if not answer.result.failed:
@@ -557,19 +536,6 @@ def _it_was_not_served() -> Assertion[Any]:
                 "A rollout that could not be read was served as evidence about "
                 "the incident, so the model cannot tell a deployment it has been "
                 "told about from one nobody could ask about."
-            )
-
-        return True
-
-    return assertion
-
-
-def _nothing_was_recorded_as_read() -> Assertion[Any]:
-    def assertion(answer: Any) -> bool:
-        if answer.reading is not None:
-            raise AssertionError(
-                f"Expected no reading for a channel with no window, and one was "
-                f"recorded: {answer.reading}."
             )
 
         return True

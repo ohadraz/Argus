@@ -22,6 +22,8 @@ from investigation_agent.tools.results import (
 )
 from investigation_contract import Reading, RetrievalChannel
 
+from investigation_agent_test.framework.assertions.answers import it_was_served
+
 DONT_CARE_CALL = ToolCall(id="toolu_dont_care", name="dont_care_tool", arguments={})
 DONT_CARE_READING = Reading(channel=RetrievalChannel.LOGS)
 
@@ -40,7 +42,7 @@ def test_what_a_channel_read_reaches_the_model_fenced() -> None:
     Scenario() \
         .when(lambda: served(DONT_CARE_CALL, SOME_TEXT_READ, DONT_CARE_READING)) \
         .then(all_of(_the_model_is_shown(fenced(SOME_TEXT_READ)),
-                     _it_was_served()))
+                     it_was_served()))
 
 
 @pytest.mark.unit
@@ -61,7 +63,7 @@ def test_a_read_that_returned_nothing_is_argus_words_alone_unfenced() -> None:
                              said_first=[SOME_HEADER, SOME_SENTENCE_OF_NOTHING])) \
         .then(all_of(_the_model_is_shown(f"{SOME_HEADER}\n{SOME_SENTENCE_OF_NOTHING}"),
                      _nothing_was_fenced(),
-                     _it_was_served()))
+                     it_was_served()))
 
 
 @pytest.mark.unit
@@ -70,7 +72,7 @@ def test_what_a_channel_answered_with_no_window_reaches_the_model_fenced() -> No
     Scenario() \
         .when(lambda: answered(DONT_CARE_CALL, SOME_TEXT_READ)) \
         .then(all_of(_the_model_is_shown(fenced(SOME_TEXT_READ)),
-                     _it_was_served()))
+                     it_was_served()))
 
 
 @pytest.mark.unit
@@ -87,7 +89,7 @@ def test_an_answer_with_no_window_that_returned_nothing_is_argus_words_alone_unf
                                said_first=[SOME_SENTENCE_OF_NOTHING])) \
         .then(all_of(_the_model_is_shown(SOME_SENTENCE_OF_NOTHING),
                      _nothing_was_fenced(),
-                     _it_was_served()))
+                     it_was_served()))
 
 
 @pytest.mark.unit
@@ -123,17 +125,6 @@ def _nothing_was_fenced() -> Assertion[Served]:
         if f"<{RETRIEVED_TAG}>" in answer.result.content:
             raise AssertionError(f"Expected Argus's words alone, with no fence, and the model "
                                  f"was shown [{answer.result.content}].")
-
-        return True
-
-    return assertion
-
-
-def _it_was_served() -> Assertion[Served]:
-    def assertion(answer: Served) -> bool:
-        if answer.result.failed:
-            raise AssertionError(f"Expected the call served, and it was marked failed: "
-                                 f"[{answer.result.content}].")
 
         return True
 

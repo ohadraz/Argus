@@ -12,6 +12,9 @@ from typing import Any, Final
 
 import httpx2
 from argus_testkit import Assertion
+from core.models import IncidentStatus
+from incident_record.repository import incidents
+from postgres import connect_from_env
 
 from web_app_test.framework.reading import as_a_browser_builds, attribute
 
@@ -136,6 +139,26 @@ def it_was_handed_nothing(sender: Any) -> Assertion[httpx2.Response]:
         if handed:
             raise AssertionError(
                 f"Expected the sender's adapter to be handed no delivery, got {handed}."
+            )
+
+        return True
+
+    return assertion
+
+
+def the_incident_is(incident_id: str, status: IncidentStatus) -> Assertion[object]:
+    """The incident stands at `status` in the record, whatever the endpoint that
+    was asked to move it answered."""
+    def assertion(_response: object) -> bool:
+        with connect_from_env() as conn:
+            incident = incidents.get(conn, incident_id)
+
+        if incident is None:
+            raise AssertionError(f"No incident found with id [{incident_id}].")
+
+        if incident.status != status:
+            raise AssertionError(
+                f"Expected status [{status!r}], got [{incident.status!r}]."
             )
 
         return True

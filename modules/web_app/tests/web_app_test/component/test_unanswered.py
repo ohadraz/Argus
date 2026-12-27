@@ -15,15 +15,10 @@ from xml.etree.ElementTree import Element
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
-from core import utc_now
-from core.models import Alert
-from incident_record.repository import incidents
-from postgres import connect_from_env
 
 from web_app_test.framework.assertions import WHAT_POLLS, no_redraw_takes_away
+from web_app_test.framework.incidents import a_running_incident
 from web_app_test.framework.reading import as_a_browser_builds, page_at
-
-DONT_CARE_ALERT = Alert(service="dont-care-service", alert_name="DontCareAlert")
 
 # Each element that asks when pressed, by the attribute htmx reads the address
 # from.
@@ -38,7 +33,7 @@ THE_REFUSAL_LINE: Final = "p[@id='refusal'][@role='alert']"
 
 @pytest.mark.component
 def test_the_front_page_can_say_that_argus_is_not_answering() -> None:
-    _a_running_incident()
+    a_running_incident()
 
     Scenario() \
         .given() \
@@ -54,7 +49,7 @@ def test_the_front_page_can_say_that_argus_is_not_answering() -> None:
 
 @pytest.mark.component
 def test_an_incidents_page_can_say_that_argus_is_not_answering() -> None:
-    incident_id = _a_running_incident()
+    incident_id = a_running_incident()
 
     Scenario() \
         .given(
@@ -87,7 +82,7 @@ def test_the_history_can_say_that_argus_is_not_answering() -> None:
 def test_a_control_cannot_be_pressed_again_while_it_is_being_answered() -> None:
     # Off only while it waits, so the waiting has to end: a control with no
     # timeout is one a lost connection switches off for good.
-    incident_id = _a_running_incident()
+    incident_id = a_running_incident()
 
     Scenario() \
         .given(
@@ -102,11 +97,6 @@ def test_a_control_cannot_be_pressed_again_while_it_is_being_answered() -> None:
             _pressing_switches_off(THE_WITHDRAW_CONTROL, "this"),
             _it_stops_waiting_for(THE_WITHDRAW_CONTROL)
         ))
-
-
-def _a_running_incident() -> str:
-    with connect_from_env() as conn:
-        return incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
 
 
 def _it_stops_waiting_for(asking: str) -> Assertion[str]:

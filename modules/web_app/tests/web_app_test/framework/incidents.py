@@ -154,3 +154,9 @@ def _a_change(label: str) -> CitedChange:
                                           occurred_at=to_iso(SOME_MINUTE),
                                           reference=DONT_CARE_WORDS, summary=DONT_CARE_WORDS),
                        short_reference=DONT_CARE_WORDS)
+
+
+def a_running_incident() -> str:
+    """An incident just opened and nothing done about it yet, as its id."""
+    with connect_from_env() as conn:
+        return incidents.create(conn, DONT_CARE_ALERT, at=utc_now())

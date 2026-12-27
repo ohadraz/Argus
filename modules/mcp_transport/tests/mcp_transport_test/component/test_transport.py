@@ -30,6 +30,7 @@ from typing import Any, NamedTuple
 
 import httpx2
 import pytest
+from argus_testkit import a_clock_reading
 from argus_testkit.assertions import Assertion, all_of, an_error_was_raised, the_answer_was
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting, calling
@@ -1610,7 +1611,7 @@ def test_a_tool_call_refused_as_a_lost_run_is_an_error_span_and_is_measured(
         .when(
             attempting(
                 lambda: _asking_while_observed(running_double, observed, "refuse_as_lost_run",
-                                               clock=_a_clock_reading(0.0, some_seconds_taken)),
+                                               clock=a_clock_reading(0.0, some_seconds_taken)),
                 even=RunLost
             )
         ) \
@@ -1637,7 +1638,7 @@ def test_a_tool_call_is_measured_for_how_long_it_took(
         ) \
         .when(
             lambda: _asking_while_observed(running_double, observed, DONT_CARE_TOOL,
-                                           clock=_a_clock_reading(0.0, some_seconds_taken))
+                                           clock=a_clock_reading(0.0, some_seconds_taken))
         ) \
         .then(
             _one_duration_of(observed, some_seconds_taken, for_tool=DONT_CARE_TOOL)
@@ -2922,16 +2923,6 @@ def _a_client_reporting_to(double: RunningDouble,
 
     return McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
                      tracer=observed.tracer, meter=observed.meter, clock=clock)
-
-
-def _a_clock_reading(*seconds: float) -> Any:
-    """A clock that reads each of these in turn, so a duration is exact."""
-    readings = iter(seconds)
-
-    def clock() -> float:
-        return next(readings)
-
-    return clock
 
 
 def _the_tool_call_span(observed: Observed) -> ReadableSpan:

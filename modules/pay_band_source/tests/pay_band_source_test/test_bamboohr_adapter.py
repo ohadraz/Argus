@@ -26,6 +26,7 @@ from argus_testkit import (
     as_handed,
     attempting,
     nothing_was_collected,
+    the_error_left_out,
     the_error_mentioned,
 )
 from argus_testkit.collecting import Kept
@@ -440,7 +441,7 @@ def test_an_answer_that_is_not_utf_8_is_unreadable_without_the_bands_it_held() -
         .then(all_of(
             _the_source_said_it_could_not_be_read(),
             the_error_mentioned("UnicodeDecodeError:"),
-            _it_left_out(some_held_band)
+            the_error_left_out(some_held_band)
         ))
 
 
@@ -648,13 +649,3 @@ def _the_key_was_sent_as_the_username(expected: str,
 class _AskedFor(NamedTuple):
     url: str
     auth: tuple[str, str] | None
-
-
-def _it_left_out(held: str) -> Assertion[Exception | None]:
-    def assertion(error: Exception | None) -> bool:
-        if held in str(error):
-            raise AssertionError(f"Expected the failure to leave out [{held}], got [{error}].")
-
-        return True
-
-    return assertion

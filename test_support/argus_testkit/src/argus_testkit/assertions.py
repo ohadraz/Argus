@@ -156,6 +156,26 @@ def the_answer_was[T](expected: T) -> Assertion[T]:
     return assertion
 
 
+def the_error_left_out(held: str) -> Assertion[BaseException | None]:
+    """Asserts that the error raised does not carry `held` in its message.
+
+    For a failure that reports what it could not read: the message is logged and
+    shown, and what was being read may be somebody's own words, or a secret.
+    """
+    def assertion(error: BaseException | None) -> bool:
+        if error is None:
+            raise AssertionError(
+                f"Expected an error leaving out [{held}], and no error was raised at all."
+            )
+
+        if held in str(error):
+            raise AssertionError(f"Expected the failure to leave out [{held}], got [{error}].")
+
+        return True
+
+    return assertion
+
+
 def the_same_error_reached_the_caller(failure: BaseException) -> Assertion[BaseException | None]:
     """Asserts that the very exception raised below arrived above untouched.
 

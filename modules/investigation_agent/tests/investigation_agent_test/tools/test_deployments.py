@@ -43,6 +43,11 @@ from investigation_agent.tools.deployments import (
 )
 from investigation_agent.tools.results import DeploymentRead
 
+from investigation_agent_test.framework.assertions.answers import (
+    it_was_served,
+    nothing_was_recorded_as_read,
+    the_answer_mentions,
+)
 from investigation_agent_test.framework.failures import ChannelFailed
 
 SOME_SERVICE = "io-shop"
@@ -81,9 +86,9 @@ def test_the_answer_carries_what_the_deployment_changed() -> None:
             )
         ) \
         .then(all_of(
-            _the_answer_mentions(THE_CONFIGURATION_FILE),
-            _the_answer_mentions("port: 6380"),
-            _it_was_served()
+            the_answer_mentions(THE_CONFIGURATION_FILE),
+            the_answer_mentions("port: 6380"),
+            it_was_served()
         ))
 
 
@@ -184,7 +189,7 @@ def test_a_call_naming_no_revision_is_refused_with_the_reason() -> None:
         ) \
         .then(all_of(
             _it_was_not_served(),
-            _the_answer_mentions(REVISION_ARG),
+            the_answer_mentions(REVISION_ARG),
             _nothing_was_asked_of(the_read_tier)
         ))
 
@@ -210,7 +215,7 @@ def test_a_repository_that_could_not_be_read_is_reported_rather_than_ending_the_
         ) \
         .then(all_of(
             _it_was_not_served(),
-            _the_answer_mentions(THE_REVISION_DEPLOYED)
+            the_answer_mentions(THE_REVISION_DEPLOYED)
         ))
 
 
@@ -267,7 +272,7 @@ def test_the_channel_records_no_reading() -> None:
                 DONT_CARE_NARRATOR
             )
         ) \
-        .then(_nothing_was_recorded_as_read())
+        .then(nothing_was_recorded_as_read())
 
 
 @pytest.mark.unit
@@ -403,19 +408,6 @@ def a_repository_that_could_not_be_compared() -> Any:
     return the_read_tier
 
 
-def _the_answer_mentions(expected: str) -> Assertion[Any]:
-    def assertion(answer: Any) -> bool:
-        if expected not in answer.result.content:
-            raise AssertionError(
-                f"Expected the answer to mention [{expected}], and what the "
-                f"model is shown is: {answer.result.content}"
-            )
-
-        return True
-
-    return assertion
-
-
 def _nothing_was_fenced() -> Assertion[Any]:
     def assertion(answer: Any) -> bool:
         if f"<{RETRIEVED_TAG}>" in answer.result.content:
@@ -440,19 +432,6 @@ def _the_answer_is_not_empty() -> Assertion[Any]:
     return assertion
 
 
-def _it_was_served() -> Assertion[Any]:
-    def assertion(answer: Any) -> bool:
-        if answer.result.failed:
-            raise AssertionError(
-                f"Expected the call to be served as evidence, and it came back "
-                f"marked failed: {answer.result.content}"
-            )
-
-        return True
-
-    return assertion
-
-
 def _it_was_not_served() -> Assertion[Any]:
     def assertion(answer: Any) -> bool:
         if not answer.result.failed:
@@ -460,19 +439,6 @@ def _it_was_not_served() -> Assertion[Any]:
                 "A comparison that could not be made was served as evidence "
                 "about the incident, so the model cannot tell a deployment it "
                 "has been told about from one nobody could read."
-            )
-
-        return True
-
-    return assertion
-
-
-def _nothing_was_recorded_as_read() -> Assertion[Any]:
-    def assertion(answer: Any) -> bool:
-        if answer.reading is not None:
-            raise AssertionError(
-                f"Expected no reading for a channel with no window, and one was "
-                f"recorded: {answer.reading}."
             )
 
         return True

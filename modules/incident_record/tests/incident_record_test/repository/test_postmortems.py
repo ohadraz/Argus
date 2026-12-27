@@ -18,7 +18,6 @@ from argus_testkit import (
 )
 from conversation_contract import Standing
 from core import utc_now
-from core.models import Alert
 from core.stored import FIRST_SHAPE, POSTMORTEM, SHIPPED, RowUnreadable, Shapes, Stored
 from incident_record.repository import postmortems
 from investigation_contract import ChannelReading
@@ -35,6 +34,7 @@ from postmortem_contract import (
 from incident_record_test.framework import no_column_is_empty, written_and_rolled_back
 from incident_record_test.framework.assertions import each_field_of
 from incident_record_test.framework.builders import (
+    DONT_CARE_ALERT,
     DONT_CARE_MOMENT,
     a_lead_weighed_as,
     a_postmortem_document,
@@ -73,7 +73,7 @@ def test_a_document_proposing_a_fix_comes_back_naming_where_to_read_it() -> None
     some_pull_request = an_opened_pull_request()
 
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
         a_document_proposing = a_postmortem_document(pull_request=some_pull_request)
 
         Scenario() \
@@ -100,7 +100,7 @@ def test_a_document_is_dated_by_the_moment_given() -> None:
     moment_to_the_microsecond = datetime(2026, 10, 21, 19, 14, 9, 456789, tzinfo=UTC)
 
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
 
         Scenario() \
             .when(
@@ -128,7 +128,7 @@ def test_a_document_written_again_replaces_the_one_before_it() -> None:
     one_write_up = 1
 
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
 
         Scenario() \
             .given(
@@ -155,7 +155,7 @@ def test_a_document_that_proposed_no_fix_comes_back_proposing_none() -> None:
     # The ordinary ending. Null rather than an empty object, so that a page
     # asking "is there a fix to read" gets an answer rather than a shape.
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
         a_document_proposing_nothing = a_postmortem_document(pull_request=None)
 
         Scenario() \
@@ -183,7 +183,7 @@ def test_a_document_with_every_figure_leaves_no_column_of_its_row_empty() -> Non
     a_complete_document = a_postmortem_document_with_every_field()
 
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
 
         Scenario() \
             .when(
@@ -208,7 +208,7 @@ def test_what_people_told_the_incident_comes_back_whole() -> None:
     ]
 
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
         a_document_with_leads = a_postmortem_document(leads=some_leads)
 
         Scenario() \
@@ -230,7 +230,7 @@ def test_the_templates_sections_come_back_whole() -> None:
     some_sections = every_section_of_the_template()
 
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
         a_document_with_every_section = a_postmortem_document(**some_sections)
 
         Scenario() \
@@ -254,7 +254,7 @@ def test_what_came_of_each_read_comes_back_as_it_was_written() -> None:
     some_logs_reading = ChannelReading.NOT_ASKED
 
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
         a_document_with_readings = a_postmortem_document(deploys_reading=some_deploys_reading,
                                                          flags_reading=some_flags_reading,
                                                          logs_reading=some_logs_reading)
@@ -277,7 +277,7 @@ def test_a_document_rolled_back_by_its_caller_leaves_none_recorded() -> None:
     # stand after its caller rolled back, and the page would show a write-up no
     # account says was written.
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
 
         Scenario() \
             .given(
@@ -305,7 +305,7 @@ def test_a_document_written_in_an_older_shape_is_brought_up_before_it_is_read() 
     })
 
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
 
         Scenario() \
             .given(
@@ -333,7 +333,7 @@ def test_a_document_a_step_brought_up_as_no_mapping_is_refused_in_the_repository
     })
 
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
 
         Scenario() \
             .given(
@@ -359,7 +359,7 @@ def test_a_gap_written_before_log_reads_could_be_narrowed_reads_as_narrowed_to_n
     )
 
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
 
         Scenario() \
             .given(
@@ -384,7 +384,7 @@ def test_a_document_written_before_log_reads_could_be_narrowed_with_no_gap_reads
     # Only a gap in the logs says what its reads were narrowed to: an impact
     # with none, or no impact at all, is brought up as it was written.
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
 
         Scenario() \
             .given(
@@ -586,12 +586,6 @@ def _the_stored_postmortem_carries_the_sections(conn: psycopg.Connection,
         return True
 
     return assertion
-
-
-def _an_alert() -> Alert:
-    """The alert the incident a postmortem belongs to was opened by - the row
-    is keyed by the incident, and nothing here reads the alert."""
-    return Alert(service="dont-care", alert_name="dont-care")
 
 
 def _a_step_writing_the_cause(raw: Stored) -> Stored:

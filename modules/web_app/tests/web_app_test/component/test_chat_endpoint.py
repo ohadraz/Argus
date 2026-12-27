@@ -50,7 +50,11 @@ from postgres import connect_from_env
 from web_app.app import chat_platforms_of
 
 from web_app_test.framework.application import app
-from web_app_test.framework.assertions import it_was_handed_nothing, the_response_was
+from web_app_test.framework.assertions import (
+    it_was_handed_nothing,
+    the_incident_is,
+    the_response_was,
+)
 from web_app_test.framework.event_loop import handed_off_the_event_loop, on_an_event_loop
 from web_app_test.framework.observing import observing_the_app, the_span_named
 
@@ -134,7 +138,7 @@ def test_the_person_an_offer_was_made_to_pressing_it_resolves_the_incident() -> 
             .when(lambda: client.post(INTERACTIONS_WEBHOOK, content=DONT_CARE_BODY)) \
             .then(all_of(
                 the_response_was(HttpStatus.OK),
-                _the_incident_is(incident_id, IncidentStatus.RESOLVED),
+                the_incident_is(incident_id, IncidentStatus.RESOLVED),
                 _the_account_says_it_was_reported_as(
                     incident_id,
                     Report(by=some_name, channel=ReportChannel.CHAT_PLATFORM,
@@ -157,7 +161,7 @@ def test_the_person_a_withdrawal_offer_was_made_to_pressing_it_withdraws_the_inc
             .when(lambda: client.post(INTERACTIONS_WEBHOOK, content=DONT_CARE_BODY)) \
             .then(all_of(
                 the_response_was(HttpStatus.OK),
-                _the_incident_is(incident_id, IncidentStatus.WITHDRAWN),
+                the_incident_is(incident_id, IncidentStatus.WITHDRAWN),
                 _the_account_says_it_was_reported_as(
                     incident_id,
                     Report(by=some_name, channel=ReportChannel.CHAT_PLATFORM,
@@ -203,7 +207,7 @@ def test_a_press_on_an_offer_that_expired_leaves_the_incident_as_it_was() -> Non
             .when(lambda: client.post(INTERACTIONS_WEBHOOK, content=DONT_CARE_BODY)) \
             .then(all_of(
                 the_response_was(HttpStatus.OK),
-                _the_incident_is(incident_id, IncidentStatus.ACKNOWLEDGED)
+                the_incident_is(incident_id, IncidentStatus.ACKNOWLEDGED)
             ))
 
 
@@ -225,8 +229,8 @@ def test_a_press_in_one_incidents_thread_on_anothers_message_ends_neither() -> N
             .when(lambda: client.post(INTERACTIONS_WEBHOOK, content=DONT_CARE_BODY)) \
             .then(all_of(
                 the_response_was(HttpStatus.OK),
-                _the_incident_is(the_incident_pressed_in, IncidentStatus.ACKNOWLEDGED),
-                _the_incident_is(the_incident_offered_on, IncidentStatus.ACKNOWLEDGED)
+                the_incident_is(the_incident_pressed_in, IncidentStatus.ACKNOWLEDGED),
+                the_incident_is(the_incident_offered_on, IncidentStatus.ACKNOWLEDGED)
             ))
 
 
@@ -411,25 +415,6 @@ def _the_incident_heard(incident_id: str,
             raise AssertionError(
                 f"Expected the incident to have ingested {person_id} say [{text}] once, "
                 f"got {ingested}."
-            )
-
-        return True
-
-    return assertion
-
-
-def _the_incident_is(incident_id: str,
-                     status: IncidentStatus) -> Assertion[httpx2.Response]:
-    def assertion(_response: httpx2.Response) -> bool:
-        with connect_from_env() as conn:
-            incident = incidents.get(conn, incident_id)
-
-        if incident is None:
-            raise AssertionError(f"No incident found with id [{incident_id}].")
-
-        if incident.status != status:
-            raise AssertionError(
-                f"Expected status [{status!r}], got [{incident.status!r}]."
             )
 
         return True

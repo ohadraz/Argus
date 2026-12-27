@@ -68,10 +68,15 @@ from mitigation_contract import (
     AcceleratorPinRestored,
     AcceleratorPinUndo,
     ChangeRefusalKind,
-    ChangeRefused,
     Planned,
 )
 
+from deployment_platform_test.framework.assertions import (
+    it_was_asked_in_order,
+    the_plan_is_dated,
+    the_sync_policy_was_not_touched,
+    the_time_was_read_first,
+)
 from deployment_platform_test.framework.marks import (
     ANOTHER_CLAIM,
     THE_MOMENT_A_MARK_SAYS,
@@ -91,6 +96,7 @@ from deployment_platform_test.framework.refusals import (
     it_was_refused_as,
     it_was_refused_as_changed_since,
     its_change_is_said_performed,
+    its_kind_is,
     what_it_left_is_known,
 )
 from deployment_platform_test.framework.resuming import (
@@ -215,7 +221,7 @@ def test_a_plan_is_dated_by_the_platforms_own_clock() -> None:
     Scenario() \
         .given(platform) \
         .when(lambda: plan_accelerator_pin(SOME_APPLICATION, THE_FLEETS_CARD, platform)) \
-        .then(_the_plan_is_dated(SOME_TIME_ON_THE_PLATFORM))
+        .then(the_plan_is_dated(SOME_TIME_ON_THE_PLATFORM))
 
 
 @pytest.mark.unit
@@ -227,7 +233,7 @@ def test_a_plan_reads_the_platforms_clock_before_the_state_it_dates() -> None:
     Scenario() \
         .given(platform) \
         .when(lambda: plan_accelerator_pin(SOME_APPLICATION, THE_FLEETS_CARD, platform)) \
-        .then(_the_time_was_read_first(platform))
+        .then(the_time_was_read_first(platform))
 
 
 @pytest.mark.unit
@@ -256,7 +262,7 @@ def test_a_deployment_already_pinned_to_the_card_is_refused_by_the_plan() -> Non
         )) \
         .then(all_of(
             an_error_was_raised(AlreadyPinned),
-            _the_refusal_says_the_action_is_exhausted(),
+            its_kind_is(ChangeRefusalKind.EXHAUSTED),
             _nothing_was_changed(platform)
         ))
 
@@ -382,7 +388,7 @@ def test_reconciliation_is_suspended_before_the_pin() -> None:
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK)) \
-        .then(_it_was_asked_in_order(platform, "suspend_sync", "set_accelerator_pin"))
+        .then(it_was_asked_in_order(platform, "suspend_sync", "set_accelerator_pin"))
 
 
 @pytest.mark.unit
@@ -407,7 +413,7 @@ def test_an_application_nobody_was_reconciling_is_left_alone() -> None:
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=False)) \
         .when(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK)) \
-        .then(_the_sync_policy_was_not_touched(platform))
+        .then(the_sync_policy_was_not_touched(platform))
 
 
 @pytest.mark.unit
@@ -702,7 +708,7 @@ def test_a_sync_this_claim_suspended_is_not_suspended_again() -> None:
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK)) \
         .then(all_of(
-            _the_sync_policy_was_not_touched(platform),
+            the_sync_policy_was_not_touched(platform),
             _it_pinned(platform, [THE_FLEETS_CARD])
         ))
 
@@ -814,7 +820,7 @@ def test_a_pin_that_left_sync_suspended_says_so_and_still_reports_the_platform()
         .when(attempting(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             _it_is_reported_as_an_unreachable_platform(),
-            _it_says_what_it_left_behind(THE_SUSPENSION)
+            it_left_behind(THE_SUSPENSION)
         ))
 
 
@@ -927,7 +933,7 @@ def test_the_pin_is_put_back_before_reconciliation_is() -> None:
     Scenario() \
         .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_accelerator_pin(descriptor, platform, SOME_MARK)) \
-        .then(_it_was_asked_in_order(platform, "set_accelerator_pin", "resume_sync"))
+        .then(it_was_asked_in_order(platform, "set_accelerator_pin", "resume_sync"))
 
 
 @pytest.mark.unit
@@ -938,7 +944,7 @@ def test_restoring_leaves_reconciliation_off_where_argus_found_it_off() -> None:
         .given(descriptor := _a_descriptor(was_reconciling_itself=False)) \
         .when(lambda: restore_accelerator_pin(descriptor, platform, SOME_MARK)) \
         .then(all_of(
-            _the_sync_policy_was_not_touched(platform),
+            the_sync_policy_was_not_touched(platform),
             _it_reports_restored(pin=True, automated_sync=True)
         ))
 
@@ -1329,36 +1335,6 @@ def _it_pinned(platform: Any, cards: list[str | None]) -> Assertion[object]:
     return assertion
 
 
-def _it_was_asked_in_order(platform: Any, *expected: str) -> Assertion[object]:
-    """The named operations happened, and in this order relative to each other."""
-    def assertion(dont_care_result: object) -> bool:
-        asked = [name for name, _args, _kwargs in platform.method_calls]
-        relevant = [name for name in asked if name in expected]
-
-        if relevant != list(expected):
-            raise AssertionError(
-                f"Expected {list(expected)} in that order, and the platform was "
-                f"asked {asked}."
-            )
-
-        return True
-
-    return assertion
-
-
-def _the_sync_policy_was_not_touched(platform: Any) -> Assertion[object]:
-    def assertion(dont_care_result: object) -> bool:
-        if platform.suspend_sync.called or platform.resume_sync.called:
-            raise AssertionError(
-                f"Expected the sync policy to be left as it was found, and the "
-                f"platform was asked {platform.method_calls}."
-            )
-
-        return True
-
-    return assertion
-
-
 def _nothing_was_changed(platform: Any) -> Assertion[Exception | None]:
     def assertion(dont_care_error: Exception | None) -> bool:
         changed = [
@@ -1393,55 +1369,12 @@ def _the_plan_carries(expected: AcceleratorPinUndo) -> Assertion[Planned[Acceler
     return assertion
 
 
-def _the_plan_is_dated(since: datetime) -> Assertion[Planned[AcceleratorPinUndo]]:
-    def assertion(plan: Planned[AcceleratorPinUndo]) -> bool:
-        if plan.since != since:
-            raise AssertionError(
-                f"Expected the plan dated [{since}], and it is dated [{plan.since}]."
-            )
-
-        return True
-
-    return assertion
-
-
-def _the_time_was_read_first(platform: Any) -> Assertion[object]:
-    def assertion(dont_care_result: object) -> bool:
-        asked = [name for name, _args, _kwargs in platform.method_calls]
-
-        if not asked or asked[0] != "now":
-            raise AssertionError(
-                f"Expected the platform's time read before anything else, and the "
-                f"platform was asked {asked}."
-            )
-
-        return True
-
-    return assertion
-
-
 def _it_answered_with(expected: AcceleratorPinUndo) -> Assertion[AcceleratorPinUndo]:
     def assertion(descriptor: AcceleratorPinUndo) -> bool:
         if descriptor != expected:
             raise AssertionError(
                 f"Expected the pin to answer with {expected!r}, and it answered "
                 f"with {descriptor!r}."
-            )
-
-        return True
-
-    return assertion
-
-
-def _the_refusal_says_the_action_is_exhausted() -> Assertion[Exception | None]:
-    def assertion(refusal: Exception | None) -> bool:
-        kind = refusal.refusal.kind if isinstance(refusal, ChangeRefused) else None
-
-        if kind is not ChangeRefusalKind.EXHAUSTED:
-            raise AssertionError(
-                f"Expected the refusal to be [{ChangeRefusalKind.EXHAUSTED}], so "
-                f"that a caller can tell an exhausted action from a broken "
-                f"platform, and it was [{kind}]: [{refusal}]."
             )
 
         return True
@@ -1496,30 +1429,6 @@ def _it_reports_restored(*, pin: bool,
             raise AssertionError(
                 f"Expected the pin put back to be [{pin}] and automated sync to "
                 f"be [{automated_sync}], and it reported {reported}."
-            )
-
-        return True
-
-    return assertion
-
-
-def _it_says_what_it_left_behind(
-    expected: AcceleratorPinUndo
-) -> Assertion[Exception | None]:
-    """The refusal carries the descriptor, and carries the right one."""
-    def assertion(raised: Exception | None) -> bool:
-        left_behind = raised.refusal.left_behind if isinstance(raised, ChangeRefused) else None
-
-        if left_behind is None:
-            raise AssertionError(
-                f"Expected the refusal to say what it left behind, and it said "
-                f"[{raised}]."
-            )
-
-        if left_behind != expected:
-            raise AssertionError(
-                f"Expected the refusal to leave behind {expected!r}, and it left "
-                f"{left_behind!r}."
             )
 
         return True

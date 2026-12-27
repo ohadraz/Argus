@@ -4,10 +4,11 @@ An SDK's in-memory exporter and reader, handed to the code under test as its
 tracer and meter where it would otherwise take the process's own - which in a
 test is OTel's no-op, and reports nothing to anyone.
 
-The same rig as `core`'s suite keeps for the model and tool calls, kept
-again here rather than shared: a suite cannot import another suite, and the one
-place both could reach is `argus_testkit`, which would then carry an SDK into
-every suite in the workspace for the two that read spans.
+The same rig as `agent_runtime`'s suite keeps for the model's calls and
+`mcp_transport`'s for the tools', kept again here rather than shared: a suite
+cannot import another suite, and the one place all three could reach is
+`argus_testkit`, which would then carry an SDK into every suite in the workspace
+for the three that read spans.
 """
 
 from __future__ import annotations

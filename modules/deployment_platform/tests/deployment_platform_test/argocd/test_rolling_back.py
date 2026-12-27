@@ -112,13 +112,16 @@ from deployment_platform.argocd.server import (
 )
 from mitigation_contract import (
     ChangeRefusalKind,
-    ChangeRefused,
     DeploymentRef,
     DeploymentRestored,
     DeploymentRollbackUndo,
     Planned,
 )
 
+from deployment_platform_test.framework.assertions import (
+    it_was_asked_in_order,
+    the_sync_policy_was_not_touched,
+)
 from deployment_platform_test.framework.marks import (
     ANOTHER_CLAIM,
     THIS_CLAIM,
@@ -954,7 +957,7 @@ def test_a_history_whose_newest_run_is_a_return_is_refused(
         .when(attempting(lambda: plan_rollback(SOME_APPLICATION, platform))) \
         .then(all_of(
             an_error_was_raised(NoEarlierRevision),
-            _the_refusal_says_the_action_is_exhausted(),
+            its_kind_is(ChangeRefusalKind.EXHAUSTED),
             _no_write_was_asked(platform)
         ))
 
@@ -1014,7 +1017,7 @@ def test_an_application_with_no_earlier_entry_refuses_in_a_way_a_caller_can_reco
     Scenario() \
         .given(platform) \
         .when(attempting(lambda: plan_rollback(SOME_APPLICATION, platform))) \
-        .then(_the_refusal_says_the_action_is_exhausted())
+        .then(its_kind_is(ChangeRefusalKind.EXHAUSTED))
 
 
 @pytest.mark.unit
@@ -1131,7 +1134,7 @@ def test_reconciliation_is_suspended_before_the_rollback_is_asked_for() -> None:
         .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
-            _it_was_asked_in_order(platform, "suspend_sync", "roll_back"),
+            it_was_asked_in_order(platform, "suspend_sync", "roll_back"),
             _it_rolled_back_to(platform, THE_ENTRY_BEFORE_IT)
         ))
 
@@ -1146,7 +1149,7 @@ def test_an_application_nobody_was_reconciling_is_left_alone() -> None:
         .given(planned := _a_plan(was_reconciling_itself=False)) \
         .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
-            _the_sync_policy_was_not_touched(platform),
+            the_sync_policy_was_not_touched(platform),
             _it_rolled_back_to(platform, THE_ENTRY_BEFORE_IT)
         ))
 
@@ -1293,7 +1296,7 @@ def test_a_rollback_argus_s_sync_could_not_make_is_made_again(phase: SyncPhase) 
         .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
-            _the_sync_policy_was_not_touched(platform),
+            the_sync_policy_was_not_touched(platform),
             _it_rolled_back_to(platform, THE_ENTRY_BEFORE_IT)
         ))
 
@@ -1769,7 +1772,7 @@ def test_a_rollback_with_no_account_to_look_for_is_made_where_nobody_named_deplo
         .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, NO_ACCOUNT)) \
         .then(all_of(
-            _it_was_asked_in_order(platform, "suspend_sync", "roll_back"),
+            it_was_asked_in_order(platform, "suspend_sync", "roll_back"),
             _it_rolled_back_to(platform, THE_ENTRY_BEFORE_IT)
         ))
 
@@ -1848,7 +1851,7 @@ def test_a_rollback_with_no_account_to_look_for_is_made_past_a_named_sync_from_b
         .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, NO_ACCOUNT)) \
         .then(all_of(
-            _it_was_asked_in_order(platform, "suspend_sync", "roll_back"),
+            it_was_asked_in_order(platform, "suspend_sync", "roll_back"),
             _it_rolled_back_to(platform, THE_ENTRY_BEFORE_IT)
         ))
 
@@ -2076,7 +2079,7 @@ def test_a_suspension_carrying_this_action_s_own_mark_is_rolled_back_under() -> 
         .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
-            _the_sync_policy_was_not_touched(platform),
+            the_sync_policy_was_not_touched(platform),
             _it_rolled_back_to(platform, THE_ENTRY_BEFORE_IT)
         ))
 
@@ -2229,7 +2232,7 @@ def test_restoring_turns_reconciliation_back_on_after_the_revision() -> None:
     Scenario() \
         .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
-        .then(_it_was_asked_in_order(platform, "roll_back", "resume_sync"))
+        .then(it_was_asked_in_order(platform, "roll_back", "resume_sync"))
 
 
 @pytest.mark.unit
@@ -2242,7 +2245,7 @@ def test_restoring_leaves_reconciliation_off_where_argus_found_it_off() -> None:
         .given(descriptor := _a_descriptor(was_reconciling_itself=False)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
-            _the_sync_policy_was_not_touched(platform),
+            the_sync_policy_was_not_touched(platform),
             _it_reports_restored(revision=True, automated_sync=True)
         ))
 
@@ -2923,7 +2926,7 @@ def test_a_rollback_that_left_sync_suspended_says_so_and_still_reports_the_platf
         )) \
         .then(all_of(
             _it_is_reported_as_an_unreachable_platform(),
-            _it_says_what_it_left_behind(THE_SUSPENSION)
+            it_left_behind(THE_SUSPENSION)
         ))
 
 
@@ -3298,54 +3301,6 @@ def _it_rolled_back_to(platform: Any, entry: int) -> Assertion[object]:
     return assertion
 
 
-def _it_was_asked_in_order(platform: Any, *expected: str) -> Assertion[object]:
-    """The named operations happened, and in this order relative to each other."""
-    def assertion(dont_care: object) -> bool:
-        asked = [name for name, _args, _kwargs in platform.method_calls]
-        relevant = [name for name in asked if name in expected]
-
-        if relevant != list(expected):
-            raise AssertionError(
-                f"Expected {list(expected)} in that order, and the platform was "
-                f"asked {asked}."
-            )
-
-        return True
-
-    return assertion
-
-
-def _the_sync_policy_was_not_touched(platform: Any) -> Assertion[object]:
-    def assertion(dont_care: object) -> bool:
-        if platform.suspend_sync.called or platform.resume_sync.called:
-            raise AssertionError(
-                f"Expected the sync policy to be left alone, and the platform was "
-                f"asked {platform.method_calls}."
-            )
-
-        return True
-
-    return assertion
-
-
-def _the_refusal_says_the_action_is_exhausted() -> Assertion[Exception | None]:
-    """The refusal is of the kind the Mitigator passes over as spent - asserted
-    against the kind rather than the sentence, which is allowed to change."""
-    def assertion(refusal: Exception | None) -> bool:
-        kind = refusal.refusal.kind if isinstance(refusal, ChangeRefused) else None
-
-        if kind is not ChangeRefusalKind.EXHAUSTED:
-            raise AssertionError(
-                f"Expected the refusal to be [{ChangeRefusalKind.EXHAUSTED}], so "
-                f"that a caller can tell an exhausted action from a broken "
-                f"platform, and it was [{kind}]: [{refusal}]."
-            )
-
-        return True
-
-    return assertion
-
-
 def _nothing_was_changed(platform: Any) -> Assertion[Exception | None]:
     def assertion(dont_care: Exception | None) -> bool:
         if platform.suspend_sync.called or platform.roll_back.called:
@@ -3369,35 +3324,6 @@ def _it_reports_restored(*, revision: bool,
                 f"automated_sync={automated_sync}, and it reported "
                 f"revision={restored.revision_put_back} "
                 f"automated_sync={restored.reconciliation_put_back}."
-            )
-
-        return True
-
-    return assertion
-
-
-def _it_says_what_it_left_behind(
-    expected: DeploymentRollbackUndo
-) -> Assertion[Exception | None]:
-    """The refusal carries the descriptor, and carries the right one.
-
-    Compared as a value rather than checked for presence, because a descriptor
-    that reached the walk with a field lost would put back something other than
-    what was changed - and would satisfy every assertion short of this one.
-    """
-    def assertion(raised: Exception | None) -> bool:
-        carried = raised.refusal.left_behind if isinstance(raised, ChangeRefused) else None
-
-        if carried is None:
-            raise AssertionError(
-                f"Expected the refusal to say what it left behind, and it said "
-                f"[{raised}]."
-            )
-
-        if carried != expected:
-            raise AssertionError(
-                f"Expected the refusal to leave {expected!r} to be put back, it "
-                f"left {carried!r}."
             )
 
         return True

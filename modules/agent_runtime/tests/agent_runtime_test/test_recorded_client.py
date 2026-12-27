@@ -48,7 +48,7 @@ from argus_testkit import (
 )
 from core.replay import ADDED_KEY, CONTINUES_KEY, TRANSCRIPT_KEY, Replay, ReplayEntry
 
-from agent_runtime_test.framework.llm import a_turn_that_said
+from agent_runtime_test.framework.llm import a_client_that_answers, a_turn_that_said
 from agent_runtime_test.framework.replay import (
     KeptEntries,
     a_recorder_that_keeps_what_it_is_given,
@@ -83,7 +83,7 @@ def test_a_conversation_is_recorded_with_what_was_asked_and_what_came_back() -> 
             recorded := a_recorder_that_keeps_what_it_is_given()
         ) \
         .when(
-            lambda: (_a_recorded_client(_a_client_that_answers(a_turn), recorded)
+            lambda: (_a_recorded_client(a_client_that_answers(a_turn), recorded)
                      .converse(DONT_CARE_TRANSCRIPT, [_a_tool()]))
         ) \
         .then(
@@ -107,7 +107,7 @@ def test_the_answer_reaches_the_caller_untouched() -> None:
             dont_care_recorder := a_recorder_that_keeps_what_it_is_given()
         ) \
         .when(
-            lambda: (_a_recorded_client(_a_client_that_answers(a_turn), dont_care_recorder)
+            lambda: (_a_recorded_client(a_client_that_answers(a_turn), dont_care_recorder)
                      .converse(DONT_CARE_TRANSCRIPT, [_a_tool()]))
         ) \
         .then(
@@ -275,7 +275,7 @@ def test_every_call_is_recorded_with_its_effort_and_the_brief_it_was_asked_under
     Scenario() \
         .given(
             recorded := a_recorder_that_keeps_what_it_is_given(),
-            client := _a_recorded_client(_a_client_that_answers(a_turn), recorded,
+            client := _a_recorded_client(a_client_that_answers(a_turn), recorded,
                                          policy=some_policy),
             calling(lambda: client.converse(DONT_CARE_TRANSCRIPT, [_a_tool()]))
         ) \
@@ -299,7 +299,7 @@ def test_a_call_with_no_brief_is_recorded_as_having_none() -> None:
             recorded := a_recorder_that_keeps_what_it_is_given()
         ) \
         .when(
-            lambda: (_a_recorded_client(_a_client_that_answers(a_turn_that_said("dont care")),
+            lambda: (_a_recorded_client(a_client_that_answers(a_turn_that_said("dont care")),
                                         recorded, policy=a_policy_with_no_brief)
                      .converse(DONT_CARE_TRANSCRIPT, [_a_tool()]))
         ) \
@@ -329,7 +329,7 @@ def test_a_call_continuing_the_last_records_only_what_it_added() -> None:
     Scenario() \
         .given(
             recorded := a_recorder_that_keeps_what_it_is_given(),
-            client := _a_recorded_client(_a_client_that_answers(a_turn), recorded),
+            client := _a_recorded_client(a_client_that_answers(a_turn), recorded),
             calling(lambda: client.converse(DONT_CARE_TRANSCRIPT, [_a_tool()])),
             calling(lambda: client.converse(the_second_call, [_a_tool()]))
         ) \
@@ -352,7 +352,7 @@ def test_a_call_after_a_refused_write_is_recorded_whole() -> None:
 
     Scenario() \
         .given(
-            client := RecordedLLMClient(_a_client_that_answers(a_turn),
+            client := RecordedLLMClient(a_client_that_answers(a_turn),
                                         Replay(SOME_INCIDENT_ID, recorded.take),
                                         SOME_POLICY),
             calling(lambda: client.converse(DONT_CARE_TRANSCRIPT, [_a_tool()]))
@@ -374,7 +374,7 @@ def test_a_call_not_continuing_the_last_is_recorded_whole() -> None:
         .given(
             recorded := a_recorder_that_keeps_what_it_is_given(),
             client := _a_recorded_client(
-                _a_client_that_answers(a_turn_that_said("dont care what it said")), recorded
+                a_client_that_answers(a_turn_that_said("dont care what it said")), recorded
             ),
             calling(lambda: client.converse(DONT_CARE_TRANSCRIPT, [_a_tool()]))
         ) \
@@ -436,25 +436,6 @@ def _the_last_entry_asked(recorded: KeptEntries, transcript: Transcript) -> Asse
     return assertion
 
 
-class _AClientThatAnswers:
-    """An `LLMClient` that returns a prepared turn and asks nothing of anyone.
-
-    Hand-written rather than autospecced: `LLMClient` is a Protocol, and
-    `create_autospec` does not strip `self` from a Protocol's signature, which
-    turns every argument assertion into a puzzle.
-    """
-
-    def __init__(self, turn: Turn) -> None:
-        self._turn = turn
-
-    def converse(self,
-                 transcript: Transcript,
-                 tools: list[ToolDefinition],
-                 max_tokens: int | None = None, *,
-                 within: float | None = None) -> Turn:
-        return self._turn
-
-
 class _AClientThatFails:
     """An `LLMClient` whose model never completed its turn."""
 
@@ -496,10 +477,6 @@ class _AClientThatRemembersItsRoom:
         self.given = within
 
         return a_turn_that_said("dont care what it said")
-
-
-def _a_client_that_answers(turn: Turn) -> LLMClient:
-    return _AClientThatAnswers(turn)
 
 
 def _a_client_that_fails(failure: Exception) -> LLMClient:

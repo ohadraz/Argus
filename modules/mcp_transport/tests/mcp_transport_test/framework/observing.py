@@ -6,7 +6,7 @@ own - which in a test is OTel's no-op, and reports nothing to anyone.
 
 The tool call's copy. The model call's suite, in `agent_runtime`, keeps the same
 rig: `argus_testkit` imports no package, and this one imports the SDK, so it
-cannot be lifted there - two copies of a rig that holds still are cheaper than a
+cannot be lifted there - copies of a rig that holds still are cheaper than a
 testkit with dependencies of its own.
 """
 

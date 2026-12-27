@@ -7,6 +7,7 @@ from argus_testkit.assertions import (
     it_waited,
     nothing_was_collected,
     the_answer_was,
+    the_error_left_out,
     the_error_mentioned,
     the_same_error_reached_the_caller,
     these_were_collected,
@@ -14,6 +15,7 @@ from argus_testkit.assertions import (
 from argus_testkit.collecting import Kept
 from argus_testkit.compose_projects import refuse_the_e2e_stacks_project
 from argus_testkit.doubles import (
+    a_clock_reading,
     a_factory_that_must_not_be_called,
     dont_care_sleep,
     raising,
@@ -31,6 +33,7 @@ __all__ = [
     "InTurn",
     "Kept",
     "Scenario",
+    "a_clock_reading",
     "a_factory_that_must_not_be_called",
     "a_free_port",
     "all_of",
@@ -48,6 +51,7 @@ __all__ = [
     "refuse_the_e2e_stacks_project",
     "returning",
     "the_answer_was",
+    "the_error_left_out",
     "the_error_mentioned",
     "the_same_error_reached_the_caller",
     "these_were_collected"
