@@ -27,8 +27,7 @@ because its adapter has no such rule. A wrapper outside would split each change
 across two layers that must agree - whether to pause turns on the change's own
 plan and on Argus's mark on the application, and a put-back answers for both
 halves at once. A second platform that reconciles is when the rule moves out to
-be shared. A note for the next architecture review, which may accept it or push
-back.
+be shared.
 """
 
 from __future__ import annotations

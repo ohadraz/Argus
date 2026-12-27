@@ -15,8 +15,7 @@ table rather than beside it.
 
 Where the rates are kept is not this module's business. The table belongs to
 `incident_record`, and reaching it takes a connection - so both directions are
-taken as collaborators with that connection already bound in, and nothing here
-names a database.
+taken as collaborators that see to their own, and nothing here names a database.
 """
 
 from __future__ import annotations
@@ -31,8 +30,8 @@ from incident_cost import PublishedRates, RateTable
 logger = logging.getLogger(__name__)
 
 # The rates kept from an earlier reading, and how a fresh reading is kept. Two
-# callables rather than a repository and a connection: the caller already holds
-# the connection, so it binds one in and this module is left with the decision.
+# callables rather than a repository and a connection: the caller takes a
+# connection for each, so this module is left with the decision.
 # Neither has a default for that reason - there is no connection here to make
 # one out of, and a no-op default would silently stop holding anything.
 type HeldRates = Callable[[str], PublishedRates | None]

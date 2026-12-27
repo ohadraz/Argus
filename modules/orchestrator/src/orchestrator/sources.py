@@ -25,7 +25,7 @@ from core import DeclaredSettings, to_iso
 from core.models import NOTIFICATION_KEY, ON_CALL_INCIDENT, Reference
 from evidence_contract import AlertRuleStanding, MetricBucket
 from exchange_rate_source import ExchangeRateSource
-from incident_cost import MoneySources, PayBand, RateTable
+from incident_cost import MoneySources, PayBand, PublishedRates, RateTable
 from incident_record import incident_names_on, incident_reads_on, rates_cache_on
 from oncall_source import OnCallPlatform, OnCallPlatformUnavailable, engagement_with
 from pay_band_source import PayBandSource, PayBandSourceUnavailable
@@ -82,8 +82,8 @@ class CostSettings(DeclaredSettings):
     # turns an annual band into what a minute of it costs. 2080 is the standard
     # full-time year - 40 hours a week, 52 weeks - and it is configuration
     # because it is a fact about an organisation's working norms rather than
-    # about this code. Whatever it is set to is stated on the document, since a
-    # figure derived from a divisor is only reproducible with the divisor.
+    # about this code. The executive synopsis states whatever it is set to, since
+    # a figure derived from a divisor is only reproducible with the divisor.
     working_hours_a_year: float = Field(default=2080.0, gt=0.0)
 
     @field_validator("reporting_currency")
@@ -126,11 +126,10 @@ def the_real_sources(settings: CostSettings,
     are one more question asked over the session an investigation has been using
     all along.
 
-    `connections` rather than a connection: the rates are the one source that
-    reaches a table, and it is asked for at most once, while a postmortem is
-    being written. Holding a connection open across the whole document for the
-    sake of one question would keep it out of the pool for the length of a
-    model call.
+    `connections` rather than a connection: two sources reach a table - the
+    rates and who responded - and each takes one for the reads and writes it
+    makes there. Holding a connection open across the whole document for the
+    sake of those would keep it out of the pool for the length of a model call.
 
     `thresholds` is handed in rather than read off `settings`, because there
     must be exactly one of them. The same value went to the Investigator and to
@@ -189,18 +188,20 @@ def _todays_rates(connections: Connections,
                   published: ExchangeRateSource) -> RateTable | None:
     """The day's rates, fetched once and held against the day nobody answers.
 
-    On a connection of its own, held no longer than the reads need it.
-    Which rates to use is a decision, and reaching the table that holds them is
-    a detail of where they are kept - so the connection is opened around the
-    reads and closed again, and the decision happens with none held.
+    A connection is taken for the read of the held rates and another for the
+    write of fresh ones, and none is held while the provider is asked: a
+    provider slow to answer would otherwise keep one out of the pool for as
+    long as it took.
     """
-    with connections() as work:
-        return todays_rates(
-            base,
-            held_rates=rates_cache_on(work).latest_for,
-            hold_rates=rates_cache_on(work).keep,
-            published=published
-        )
+    def held_rates(currency: str) -> PublishedRates | None:
+        with connections() as work:
+            return rates_cache_on(work).latest_for(currency)
+
+    def hold_rates(rates: PublishedRates) -> None:
+        with connections() as work:
+            rates_cache_on(work).keep(rates)
+
+    return todays_rates(base, held_rates=held_rates, hold_rates=hold_rates, published=published)
 
 
 def _who_responded(incident_id: str,

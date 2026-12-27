@@ -20,11 +20,14 @@ incident is known by are real rows, because finding them is the question.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from typing import Any, NoReturn
 from unittest.mock import call, create_autospec
 
+import psycopg
 import pytest
 from anomaly import AnomalyThresholds
 from argus_testkit import Assertion, Scenario, all_of, as_handed, calling, one_record_was_logged
@@ -36,6 +39,9 @@ from core.models import (
     Lifespan,
     Reference,
 )
+from exchange_rate_source import ExchangeRateSource
+from incident_cost import PublishedRates
+from incident_record import rates_cache_on
 from incident_record.repository import incidents, references
 from oncall_source import (
     Acknowledgement,
@@ -45,7 +51,7 @@ from oncall_source import (
     ReportedIncident,
 )
 from orchestrator.sources import CostSettings, the_real_sources
-from postgres import connect_from_env
+from postgres import Connections, connect_from_env
 from postmortem_writing import EngagementAnswer, NotPaged, Sources
 
 # The on-call platform's name, as its adapter gives it.
@@ -58,6 +64,9 @@ SOME_KEY = "61118811129051d2ae8f1e4a0e1ba2b37f38f44a73bf44cb0b29ce81df1f57d3"
 SOME_BEGINNING = datetime(2026, 10, 9, 14, 0, tzinfo=UTC)
 SOME_ENDING = SOME_BEGINNING + timedelta(hours=1)
 A_DAY = timedelta(days=1)
+
+# In the currency a deployment reports in where it names none.
+SOME_RATES = PublishedRates(base="usd", on=date(2026, 11, 20), per_unit={"eur": Decimal("0.92")})
 
 # The widest window the metrics are served in, and how long the metrics source takes to report
 # a minute: carried on `Sources`, and read by no case here, which asks who
@@ -289,6 +298,71 @@ def test_a_platform_that_cannot_be_read_while_finding_its_incident_cannot_say(
         ))
 
 
+@pytest.mark.component
+def test_the_rate_provider_is_asked_with_no_connection_held(a_clean_database: None) -> None:
+    # The provider is somebody else's, reached over the internet. A connection
+    # held while it is slow to answer is one the rest of the process waits for.
+    # Nothing is held here from an earlier day, so it is asked - and what it
+    # answers is still kept for the next document.
+    held: list[psycopg.Connection] = []
+    held_while_asked: list[int] = []
+
+    def the_provider(dont_care_base: str, /) -> PublishedRates:
+        held_while_asked.append(len(held))
+
+        return SOME_RATES
+
+    Scenario() \
+        .given(sources := _the_sources_over(None, published=the_provider,
+                                            connections=_connections_noted_in(held))) \
+        .when(sources.money.rates) \
+        .then(all_of(
+            _the_provider_was_asked_once_holding_none(held_while_asked),
+            _the_rates_kept_are(SOME_RATES)
+        ))
+
+
+def _connections_noted_in(held: list[psycopg.Connection]) -> Connections:
+    """The suite's own connections, each in `held` for as long as it is open."""
+    @contextmanager
+    def noted() -> Generator[psycopg.Connection]:
+        with connect_from_env() as conn:
+            held.append(conn)
+
+            try:
+                yield conn
+            finally:
+                held.remove(conn)
+
+    return noted
+
+
+def _the_provider_was_asked_once_holding_none(held_while_asked: list[int]) -> Assertion[Any]:
+    def assertion(_: Any) -> bool:
+        if held_while_asked != [0]:
+            raise AssertionError(
+                "Expected the rate provider asked once, with no connection held, and the "
+                f"connections held each time it was asked were {held_while_asked}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_rates_kept_are(expected: PublishedRates) -> Assertion[Any]:
+    def assertion(_: Any) -> bool:
+        with connect_from_env() as conn:
+            kept = rates_cache_on(conn).latest_for(expected.base)
+
+        if kept != expected:
+            raise AssertionError(f"Expected the rates kept to be [{expected}], got [{kept}].")
+
+        return True
+
+    return assertion
+
+
 def _an_incident_known_as(reference: Reference) -> str:
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, Alert(service="kuki-service",
@@ -334,8 +408,11 @@ def _a_platform_holding(platform_incident: str, acknowledged_after: timedelta) -
     return platform
 
 
-def _the_sources_over(platform: Any) -> Sources:
-    return the_real_sources(as_handed(CostSettings)(), connect_from_env,
+def _the_sources_over(platform: Any,
+                      *,
+                      published: ExchangeRateSource | None = None,
+                      connections: Connections = connect_from_env) -> Sources:
+    return the_real_sources(as_handed(CostSettings)(), connections,
                             DONT_CARE_THRESHOLDS,
                             metrics_between=_never_read("the service's metrics"),
                             rule_as_defined=_never_read("the alert rule's definition"),
@@ -343,7 +420,7 @@ def _the_sources_over(platform: Any) -> Sources:
                             metrics_reporting_lag_minutes=DONT_CARE_REPORTING_LAG_IN_MINUTES,
                             oncall=platform,
                             charges=_never_read("the payment provider"),
-                            published=_never_read("the rate provider"),
+                            published=published or _never_read("the rate provider"),
                             bands=_never_read("the HR source"))
 
 
