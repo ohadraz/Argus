@@ -1,7 +1,7 @@
 """The layering guard's own rules that import-linter cannot hold, asked of
 graphs and sources built here.
 
-Twenty-seven rules. No package that walks an incident may reach a store the fence cannot
+Twenty-eight rules. No package that walks an incident may reach a store the fence cannot
 reach - a vector store, a chat platform's SDK - except recall's one read. No
 module but a vendor's adapter may import that vendor's SDK. No module but the
 database's own, the incident record's and the two repositories that write
@@ -61,7 +61,9 @@ its package keeps the client in; no other module of that package imports the
 client; the extra names nothing the package installs without it, nor anything
 the adapter does not import; each of the package's own dependencies, the kernel
 aside, is imported behind its front door; and a package that holds an adapter,
-and is not named for its vendor, keeps a port. Their failure is silent, like
+and is not named for its vendor, keeps a port. And no contract that forbids an
+import, and relaxes nothing, may be kept by what its sources write and broken by
+what importing them runs, a package's front among it. Their failure is silent, like
 every guard's: a rule that stopped matching passes every build while the import
 it was written against comes back. So each case builds the graph or the source
 it is about, and asks the rule what it makes of it.
@@ -72,6 +74,7 @@ imports the workspace must not have.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -109,6 +112,7 @@ from scripts.layering.environment import (
     the_environment_read_where_roots_share,
     the_stale_readers,
 )
+from scripts.layering.importing import what_a_front_runs_past_its_contract
 from scripts.layering.installs import (
     the_adapters_run_without_their_extra,
     the_clients_imported_past_their_adapter,
@@ -4304,6 +4308,87 @@ def test_a_root_that_makes_no_partial_passes(source: tuple[str, ...]) -> None:
         .then(the_answer_was([]))
 
 
+THE_FORBIDDING_CONTRACT: Mapping[str, Any] = {
+    "name": "the webhooks load no page",
+    "type": "forbidden",
+    "source_modules": ["web_app.webhooks"],
+    "forbidden_modules": ["web_app.pages"]
+}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("imports", "chain"), [
+    pytest.param([("web_app", "web_app.pages"), ("web_app.webhooks", "core")],
+                 "web_app.webhooks -> web_app -> web_app.pages", id="its-own-package-s"),
+    pytest.param([("web_app", "web_app.pages"), ("web_app.webhooks", "web_app.serving")],
+                 "web_app.webhooks -> web_app -> web_app.pages", id="beside-a-sibling-it-imports"),
+    pytest.param([("web_app.webhooks", "telemetry.spans"), ("telemetry", "web_app.pages")],
+                 "web_app.webhooks -> telemetry -> web_app.pages", id="another-package-s")
+])
+def test_a_forbidden_module_a_front_brings_is_reported_with_its_chain(
+    imports: list[tuple[str, str]], chain: str
+) -> None:
+    # Nothing the source writes names the page, so import-linter finds the contract
+    # kept while the process that imports the source loads it.
+    Scenario() \
+        .given(a_graph := _a_graph_with(*imports)) \
+        .when(lambda: what_a_front_runs_past_its_contract(
+            a_graph, [THE_FORBIDDING_CONTRACT], THE_WORKSPACE)) \
+        .then(the_answer_was([(THE_FORBIDDING_CONTRACT["name"], chain)]))
+
+
+@pytest.mark.unit
+def test_a_front_that_imports_nothing_passes() -> None:
+    Scenario() \
+        .given(a_graph := _a_graph_with(("web_app.webhooks", "web_app.serving"),
+                                        ("web_app.pages", "web_app.serving"))) \
+        .when(lambda: what_a_front_runs_past_its_contract(
+            a_graph, [THE_FORBIDDING_CONTRACT], THE_WORKSPACE)) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("relaxed", [
+    pytest.param({"ignore_imports": ["web_app.serving -> web_app.pages"]}, id="ignores-an-import"),
+    pytest.param({"allow_indirect_imports": True}, id="allows-an-indirect-one")
+])
+def test_a_contract_that_relaxes_something_is_not_held_to_what_a_front_runs(
+    relaxed: Mapping[str, Any]
+) -> None:
+    # It has said already that its sources may run more than they name.
+    Scenario() \
+        .given(a_graph := _a_graph_with(("web_app", "web_app.pages"),
+                                        ("web_app.webhooks", "web_app.serving"))) \
+        .when(lambda: what_a_front_runs_past_its_contract(
+            a_graph, [{**THE_FORBIDDING_CONTRACT, **relaxed}], THE_WORKSPACE)) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+def test_a_contract_that_forbids_every_package_leaves_its_source_its_own() -> None:
+    # The kernel's own contract: nothing of this workspace, which its own modules are.
+    a_kernel_contract = {"name": "the kernel depends on nothing here", "type": "forbidden",
+                         "source_modules": ["core"], "forbidden_modules": ["*"]}
+
+    Scenario() \
+        .given(a_graph := _a_graph_with(("core", "core.models"), ("core.models", "telemetry"))) \
+        .when(lambda: what_a_front_runs_past_its_contract(
+            a_graph, [a_kernel_contract], THE_WORKSPACE)) \
+        .then(_the_chains_end_at("telemetry"))
+
+
+@pytest.mark.unit
+def test_a_contract_about_every_package_is_read_as_each_package_there_is() -> None:
+    a_contract_about_all = {**THE_FORBIDDING_CONTRACT, "source_modules": ["*"]}
+
+    Scenario() \
+        .given(a_graph := _a_graph_with(("telemetry", "web_app.pages"),
+                                        ("web_app.webhooks", "core"))) \
+        .when(lambda: what_a_front_runs_past_its_contract(
+            a_graph, [a_contract_about_all], THE_WORKSPACE)) \
+        .then(the_answer_was([(THE_FORBIDDING_CONTRACT["name"], "telemetry -> web_app.pages")]))
+
+
 def _a_graph_with(*imports: tuple[str, str]) -> ImportGraph:
     """A graph holding these imports and the packages around them, with the
     third parties in it as grimp builds them with externals: one squashed
@@ -4319,6 +4404,23 @@ def _a_graph_with(*imports: tuple[str, str]) -> ImportGraph:
         graph.add_import(importer=importer, imported=imported)
 
     return graph
+
+
+def _the_chains_end_at(*expected: str) -> Assertion[list[tuple[str, str]]]:
+    """What a contract's sources run past it is these modules and no others,
+    whichever source each chain starts from."""
+    def assertion(reported: list[tuple[str, str]]) -> bool:
+        found = {chain.rpartition(" -> ")[2] for _, chain in reported}
+
+        if found != set(expected):
+            raise AssertionError(
+                f"Expected the chains to end at {sorted(expected)}, got {sorted(found)} "
+                f"from {reported}."
+            )
+
+        return True
+
+    return assertion
 
 
 def _the_packages_down_to(module: str) -> list[str]:

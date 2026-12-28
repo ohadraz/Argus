@@ -10,6 +10,7 @@ from typing import Any
 from grimp import ImportGraph
 
 from scripts.layering.contracts import the_modules_the_contracts_see
+from scripts.layering.importing import what_importing_runs
 from scripts.layering.lists import SPOKEN_ONLY_BY_ITS_ADAPTER, WITHOUT_A_PORT
 from scripts.layering.vendors import the_adapters_in, whose_adapter
 from scripts.layering.workspace import (
@@ -21,7 +22,6 @@ from scripts.layering.workspace import (
     REPOSITORY,
     WHERE_ROOTS_SHARE,
     WORKSPACE_DISTRIBUTION,
-    is_within,
     the_distribution_named_by,
     the_roots_in,
     the_shipped_modules,
@@ -110,7 +110,7 @@ def the_adapters_run_without_their_extra(
     return sorted({
         (module, importer, f"{package}[{extra}]")
         for module in the_roots_in(graph)
-        for importer in {module, *_what_importing_runs(module, graph, within=WHERE_ROOTS_SHARE)}
+        for importer in {module, *what_importing_runs(module, graph, within=WHERE_ROOTS_SHARE)}
         for imported in graph.find_modules_directly_imported_by(importer)
         for package in [imported.partition(".")[0]]
         for extra in [_the_extra_of(imported, declared.get(package, set()))]
@@ -191,7 +191,7 @@ def the_clients_installed_with_the_port(
     return sorted(
         (package, client)
         for package, configuration in ports.items()
-        for reached in [{package, *_what_importing_runs(package, graph, within={package})}]
+        for reached in [{package, *what_importing_runs(package, graph, within={package})}]
         for client in _what_the_base_installs(configuration) - {KERNEL}
         if not any(client in _the_packages_imported_by(module, graph) for module in reached)
     )
@@ -317,7 +317,7 @@ def the_extras_passed_where_roots_share(
     return sorted(
         (module, shared, package)
         for module in the_roots_in(graph)
-        for shared in _what_importing_runs(module, graph, within=WHERE_ROOTS_SHARE)
+        for shared in what_importing_runs(module, graph, within=WHERE_ROOTS_SHARE)
         for package in _the_packages_imported_by(shared, graph)
         if package in workspace and package not in _installed_by_the_process_of(module, installs)
     )
@@ -333,26 +333,6 @@ def _installed_by_the_process_of(module: str, installs: Mapping[str, set[str]]) 
     """What the process a root's module is of installs, and the roots' own package
     alone for one that has no extra."""
     return installs.get(module.split(".")[1], {APPS})
-
-
-def _what_importing_runs(module: str, graph: ImportGraph, *,
-                         within: Collection[str]) -> set[str]:
-    """Every module of the packages `within` that importing `module` runs, however
-    many of them away, and each package one sits in, which runs before it. What is
-    reached only through a module outside them is not followed."""
-    ran: set[str] = set()
-    waiting = [module]
-
-    while waiting:
-        for imported in graph.find_modules_directly_imported_by(waiting.pop()):
-            parts = imported.split(".")
-            ran_by_it = {".".join(parts[:depth]) for depth in range(1, len(parts) + 1)}
-            new = {each for each in ran_by_it
-                   if is_within(each, within)} - ran
-            ran |= new
-            waiting.extend(new)
-
-    return ran
 
 
 def every_root_imports_what_its_process_installs(graph: ImportGraph) -> None:

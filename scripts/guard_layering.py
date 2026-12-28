@@ -59,6 +59,12 @@ root, nothing names a write side, imports everything from its module, or reaches
 it as an attribute: a read tier built with one would hold a rollback, whatever
 its port is typed as.
 
+And it holds a contract that forbids an import, and relaxes nothing, to what
+importing its sources runs. Importing any module of a package runs the package's
+`__init__` first, which no import written in the module says, so a contract
+import-linter finds kept can still have its process load what it forbids. This one
+is said and not refused.
+
 And it holds each process's root to what its process installs. The roots are
 one package, `apps`, with one extra per process (`argus-apps[web]`, ...), so
 that installing the web process installs no agent - and import-linter cannot
@@ -179,6 +185,7 @@ from scripts.layering.doors import (
     every_package_is_reached_through_its_doors,
 )
 from scripts.layering.environment import only_a_root_reads_the_environment
+from scripts.layering.importing import no_contract_is_passed_by_a_front
 from scripts.layering.installs import (
     each_client_is_installed_with_its_adapter,
     every_root_imports_what_its_process_installs,
@@ -241,7 +248,8 @@ def main() -> None:
     two third parties alone, the walk reaches no unfenced store, only the walk
     admits, only the write tier writes, every root imports what its process
     installs, each vendor's client is installed with its adapter alone and each
-    package that holds an adapter keeps its port, only a root reads the environment
+    package that holds an adapter keeps its port, no package's front runs what a
+    contract forbids the modules under it, only a root reads the environment
     and every environment variable is declared by one settings class alone, by a name
     it can work out, nothing takes a lost run for a failure, every variable the
     configuration names is declared by a settings class, no caller can forget what it
@@ -266,7 +274,7 @@ def main() -> None:
     the_suites_keep_to_the_autonomy_contract()
     no_repository_commits()
     # Built once: it is the whole workspace with every third party in it, and
-    # nine rules read it.
+    # ten rules read it.
     whole = the_whole_graph()
     every_vendor_is_spoken_by_its_adapter_alone(whole)
     the_driver_is_spoken_to_by_the_store_alone(whole)
@@ -278,6 +286,7 @@ def main() -> None:
     only_the_write_tier_writes()
     every_root_imports_what_its_process_installs(whole)
     each_client_is_installed_with_its_adapter(whole)
+    no_contract_is_passed_by_a_front(whole)
     only_a_root_reads_the_environment()
     every_variable_is_declared_once()
     nothing_takes_a_lost_run_for_a_failure()

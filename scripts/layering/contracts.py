@@ -34,7 +34,7 @@ def _the_modules_on_disk() -> set[str]:
     }
 
 
-def _the_contracts() -> list[dict[str, object]]:
+def the_contracts() -> list[dict[str, object]]:
     """The contracts as `pyproject.toml` declares them."""
     with CONFIGURATION.open("rb") as configuration:
         contracts = tomllib.load(configuration)["tool"]["importlinter"]["contracts"]
@@ -55,7 +55,7 @@ def the_independent_modules() -> set[str]:
     argued, and a second list here is the one that goes stale the day a sixth
     agent is written.
     """
-    for contract in _the_contracts():
+    for contract in the_contracts():
         if contract.get("name") != INDEPENDENCE_CONTRACT:
             continue
 
@@ -81,7 +81,7 @@ def the_autonomy_contract() -> Mapping[str, Any]:
     who may reach the policy is argued in the contract, and the suites are held
     to that one list of allowances.
     """
-    for contract in _the_contracts():
+    for contract in the_contracts():
         if contract.get("name") == AUTONOMY_CONTRACT:
             return contract
 
@@ -100,7 +100,7 @@ def the_walk() -> set[str]:
     the membership is argued, and the rule over the SDKs is the same rule's
     other half.
     """
-    for contract in _the_contracts():
+    for contract in the_contracts():
         if contract.get("name") != WALK_CONTRACT:
             continue
 
