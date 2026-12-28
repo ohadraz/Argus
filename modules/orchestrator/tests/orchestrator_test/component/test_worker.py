@@ -3822,6 +3822,43 @@ def test_a_put_back_that_met_a_newer_change_waits_though_its_incident_is_withdra
             ))
 
 
+@pytest.mark.component
+def test_a_withdrawal_ends_the_wait_of_a_walk_that_failed(a_clean_database: None) -> None:
+    # What the walk changed stays on the live system for as long as the run waits.
+    dont_care_worker = "a-worker"
+    put_back: list[str] = []
+
+    with connect_from_env() as conn:
+        incident_id = _an_incident_mid_walk(conn)
+        conn.commit()  # the worker claims it on a connection of its own
+
+        Scenario() \
+            .given(
+                calling(lambda: worker.take_one_run(
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=_a_walk_that_claims_an_action_and_fails(failing_with=THE_MODEL_OUT_OF_REACH),
+                    unwind=_an_unwind_that_must_not_be_called(),
+                    **_taken_with(trying_again=SOME_TRYING_AGAIN)
+                )),
+                calling(lambda: _withdrawn_by_a_person(incident_id))
+            ) \
+            .when(
+                lambda: worker.take_one_run(
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=_a_walk_that_must_not_be_called(),
+                    unwind=_an_unwind_recording_what_it_was_given(put_back),
+                    **_taken_with(trying_again=SOME_TRYING_AGAIN)
+                )
+            ) \
+            .then(all_of(
+                _the_worker_reports_it_took_work(),
+                _the_incident_unwound_was(put_back, incident_id),
+                _the_run_is_done(conn, incident_id)
+            ))
+
+
 def _taken_by_a_worker_whose_unwind_meets_a_newer_change() -> None:
     """The run taken once, by a worker that could not read what there was to
     put back."""

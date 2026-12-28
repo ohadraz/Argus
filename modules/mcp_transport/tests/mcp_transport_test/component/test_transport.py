@@ -149,7 +149,7 @@ A_COUNT = TypeAdapter(int)
 A_FENCE_HEARD = TypeAdapter(dict[str, object])
 AN_ACTION_HEARD = TypeAdapter(dict[str, object])
 
-NOTHING_IS_LISTENING_HERE = "http://127.0.0.1:8199/mcp"
+NOTHING_IS_LISTENING_HERE = "http://0.0.0.0:8199/mcp"
 DONT_CARE_TOOL = "say_something"
 
 

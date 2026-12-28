@@ -476,6 +476,27 @@ def test_a_series_first_past_its_line_less_than_the_wait_before_the_alert_names_
 
 
 @pytest.mark.unit
+def test_a_series_past_its_line_in_good_time_is_not_said_to_have_passed_it_too_late() -> None:
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(alerted_at=ONSET + timedelta(minutes=6, seconds=30),
+                                           onset_stated_by_the_alert=ONSET),
+            measured := a_measured_incident(onset_at=ONSET, rule_waits=timedelta(minutes=5),
+                                            rule_looks_back=timedelta(minutes=2),
+                                            rule_evaluated_every=timedelta(minutes=1),
+                                            rule_past_its_line_at=ONSET + timedelta(minutes=1),
+                                            rule_line_read=True)
+        ) \
+        .when(
+            lambda: the_paging_told(evidence, measured)
+        ) \
+        .then(all_of(
+            says(f"{{{AFTER_THE_WAIT_FIGURE}}} after that wait ended"),
+            does_not_say("first read past its line")
+        ))
+
+
+@pytest.mark.unit
 def test_an_alert_sooner_than_the_wait_after_the_onset_is_still_shorter_than_the_wait(
 ) -> None:
     # True from either start, so said as it always was - not as a series read

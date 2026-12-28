@@ -1526,7 +1526,7 @@ def test_a_pin_to_a_card_as_argus_left_it_is_still_argus_s(
 @pytest.mark.parametrize(
     ("held_to", "found_naming"),
     [
-        pytest.param(None, [], id="let-off-every-card"),
+        pytest.param(None, ["held to no card at all"], id="let-off-every-card"),
         pytest.param(A_CARD_SOMEBODY_CHOSE, [f"[{A_CARD_SOMEBODY_CHOSE}]"],
                      id="held-to-another-card")
     ]
@@ -1535,7 +1535,7 @@ def test_pods_moved_since_the_pin_are_a_change_since(held_to: str | None,
                                                      found_naming: list[str]) -> None:
     # This claim's pin landed and somebody moved the pods after - off every
     # card, back where the plan found them, included. What was found says the
-    # card they are held to now, where there is one.
+    # card they are held to now, or that they are held to none.
     platform = a_platform(pinned_to=held_to, reconciling_itself=False,
                           marked=MARKED_BY_THIS_CLAIM)
 
@@ -1586,7 +1586,7 @@ def test_a_sync_running_again_since_the_pin_to_a_card_is_a_change_since(
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=was_reconciling_itself)) \
         .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM)) \
-        .then(it_was_changed_since())
+        .then(it_was_changed_since("is syncing itself", "which is not where"))
 
 
 @pytest.mark.unit
@@ -1595,14 +1595,15 @@ def test_a_pin_to_a_card_whose_platform_could_not_be_read_is_nobody_s_to_say(
     read: str
 ) -> None:
     # Not "changed since": a read that never came back found nothing.
+    some_words = "connection refused"
     platform = a_platform(pinned_to=THE_FLEETS_CARD, reconciling_itself=False,
                           marked=MARKED_BY_THIS_CLAIM)
-    getattr(platform, read).side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
+    getattr(platform, read).side_effect = DeploymentPlatformUnavailable(some_words)
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM)) \
-        .then(nobody_can_say())
+        .then(nobody_can_say("could not read", some_words))
 
 
 @pytest.mark.unit
@@ -1635,7 +1636,7 @@ def test_pods_back_where_they_were_with_this_claims_mark_gone_are_a_change_since
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM)) \
-        .then(it_was_changed_since())
+        .then(it_was_changed_since("is not syncing itself", "which is not where"))
 
 
 # When this claim's mark on the Deployment says the pin was written - a moment

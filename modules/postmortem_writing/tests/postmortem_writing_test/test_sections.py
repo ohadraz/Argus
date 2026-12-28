@@ -752,6 +752,30 @@ def test_a_value_moving_on_a_key_the_setting_s_name_does_not_share_carries_nothi
 
 
 @pytest.mark.unit
+def test_a_deploy_that_left_the_setting_as_it_was_is_not_credited_for_a_key_like_it() -> None:
+    # The setting is `model`, and it did not move. `modelVersion` did.
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                candidates=[a_candidate("dont care", subject="categoriser.model",
+                                        from_state="v1", to_state="v2")],
+                changes=[_a_deploy_of(SOME_REVISION, at="2026-09-02T11:58:00Z")],
+                deployment_changes=[_what_the_deploy_of(SOME_REVISION, [
+                    "@@ -1,3 +1,3 @@",
+                    " categoriser:",
+                    "   model: v1",
+                    "-  modelVersion: v1",
+                    "+  modelVersion: v2"])])
+        ) \
+        .when(
+            lambda: trigger_of(evidence)
+        ) \
+        .then(
+            the_answer_was(None)
+        )
+
+
+@pytest.mark.unit
 def test_a_setting_a_deploy_carried_is_dated_and_credited_as_that_deploy() -> None:
     # A setting is no change's reference: what carried it is a deploy, and only
     # that deploy's diff shows the setting moving - every part of its name in

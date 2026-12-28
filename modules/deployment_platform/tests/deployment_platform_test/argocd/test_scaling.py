@@ -127,6 +127,7 @@ from deployment_platform_test.framework.resuming import (
     it_was_made,
     nobody_can_say,
     nothing_landed,
+    what_was_found_does_not_say,
 )
 
 SOME_APPLICATION = "io-shop"
@@ -691,6 +692,28 @@ def test_a_scale_out_made_and_undone_since_is_refused_saying_so() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("replicas", "syncing_now"), [
+    pytest.param(THE_COUNT_RUNNING, False, id="the-count-back-and-the-sync-still-off"),
+    pytest.param(A_COUNT_SOMEBODY_SET, True, id="the-sync-back-under-a-count-somebody-set")
+])
+def test_a_scale_out_half_undone_since_is_not_said_to_be_where_it_was_found(
+    replicas: int, *, syncing_now: bool
+) -> None:
+    platform = a_platform(replicas=replicas, reconciling_itself=syncing_now,
+                          marked={MarkedObject.APPLICATION: THIS_CLAIM,
+                                  MarkedObject.DEPLOYMENT: THIS_CLAIM})
+
+    Scenario() \
+        .given(a_plan := _a_plan(was_reconciling_itself=True)) \
+        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK))) \
+        .then(all_of(
+            it_was_refused_as_changed_since(),
+            the_error_mentioned("which is not where"),
+            the_error_mentioned("found it or would leave it")
+        ))
+
+
+@pytest.mark.unit
 def test_a_suspension_alone_made_and_undone_since_is_refused_saying_so() -> None:
     # The count never moved, and the sync is running again under this claim's mark:
     # what was made and undone is the suspension and no more.
@@ -1137,7 +1160,7 @@ def test_a_count_somebody_set_since_is_left_as_they_set_it() -> None:
         .when(lambda: restore_replica_count(a_descriptor, platform, SOME_MARK)) \
         .then(all_of(
             _nothing_was_written(platform),
-            it_was_left_because(f"[{A_COUNT_SOMEBODY_SET}]")
+            it_was_left_because(f"[{A_COUNT_SOMEBODY_SET}]", "neither the")
         ))
 
 
@@ -1899,7 +1922,10 @@ def test_the_count_asked_for_without_this_claims_mark_is_a_change_since(
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM)) \
-        .then(it_was_changed_since())
+        .then(all_of(
+            it_was_changed_since("without this action's mark on the count"),
+            what_was_found_does_not_say("or the sync")
+        ))
 
 
 @pytest.mark.unit
@@ -1925,7 +1951,7 @@ def test_a_sync_running_again_since_the_scale_out_is_a_change_since(
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=was_reconciling_itself)) \
         .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM)) \
-        .then(it_was_changed_since())
+        .then(it_was_changed_since("is syncing itself", "which is not where"))
 
 
 @pytest.mark.unit
@@ -1935,14 +1961,15 @@ def test_a_scale_out_whose_platform_could_not_be_read_is_nobody_s_to_say(read: s
     # Not "changed since": a read that never came back found nothing, and a
     # walk told somebody had changed it would hand over a change that may well
     # be Argus's still.
+    some_words = "connection refused"
     platform = a_platform(replicas=TWICE_THAT, reconciling_itself=False,
                           marked=MARKED_BY_THIS_CLAIM)
-    getattr(platform, read).side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
+    getattr(platform, read).side_effect = DeploymentPlatformUnavailable(some_words)
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM)) \
-        .then(nobody_can_say())
+        .then(nobody_can_say("could not read", some_words))
 
 
 @pytest.mark.unit
@@ -1956,7 +1983,7 @@ def test_a_scale_out_recorded_without_the_count_it_asked_for_is_nobody_s_to_say(
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True).model_copy(
             update={"replicas_asked_for": None})) \
         .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM)) \
-        .then(nobody_can_say())
+        .then(nobody_can_say("without the count it asked for"))
 
 
 @pytest.mark.unit
@@ -1989,7 +2016,7 @@ def test_a_count_back_where_it_was_with_this_claims_mark_gone_is_a_change_since(
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM)) \
-        .then(it_was_changed_since())
+        .then(it_was_changed_since("is not syncing itself", "which is not where"))
 
 
 # When this claim's mark on the count says the count was written - a moment of

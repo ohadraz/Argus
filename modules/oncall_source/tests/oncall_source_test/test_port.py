@@ -155,6 +155,7 @@ def _pagerduty(state: OnCallState,
         # patience, so a loaded machine is not a refusal.
         client = RestApiV2Client(*given, transport=httpx2.MockTransport(_refused), **named)
         client.max_network_attempts = 0
+        client.sleep_timer = 0
 
         return client
 

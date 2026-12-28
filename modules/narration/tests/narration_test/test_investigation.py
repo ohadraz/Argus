@@ -369,6 +369,22 @@ def test_a_converged_rollout_names_the_revision_every_replica_runs_and_when_it_l
 
 
 @pytest.mark.unit
+def test_a_converged_rollout_the_history_does_not_name_says_so() -> None:
+    some_fleet_size = 6
+    some_read = RolloutRead(incident_id=new_id(), account=RolloutAccount(
+        progress=RolloutProgress(replicas_wanted=some_fleet_size,
+                                 replicas_serving=some_fleet_size,
+                                 replicas_updated=some_fleet_size),
+        going_out=None, before_it=None))
+
+    Scenario() \
+        .given(some_read) \
+        .when(lambda: build_narration([some_read])) \
+        .then(the_only_line_mentions(f"all {some_fleet_size} replicas run one revision, which "
+                                     "the history does not name"))
+
+
+@pytest.mark.unit
 def test_a_split_rollout_names_both_revisions_how_many_run_each_and_a_pause() -> None:
     # The answer the mode turns on: neither revision is the subject while both
     # are serving. The pause is a different fact from the split - a person
@@ -703,6 +719,26 @@ def test_a_split_rollout_restarted_half_way_counts_each_replica_on_the_revision_
             the_only_line_mentions(f"{some_replaced_alike} of those on the later deployment are "
                                     f"still to be replaced, by ones declared with the same images "
                                     f"and settings")))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("serving", "updated", "said"), [
+    (2, 1, "1 of 2 replicas has been replaced so far"),
+    (3, 0, "1 of those on the later deployment is still to be replaced")
+], ids=["replaced", "to-be-replaced"])
+def test_one_replica_replaced_or_to_be_replaced_is_said_in_the_singular(
+        serving: int, updated: int, said: str) -> None:
+    some_read = RolloutRead(incident_id=new_id(), account=RolloutAccount(
+        progress=RolloutProgress(replicas_wanted=serving, replicas_serving=serving,
+                                 replicas_updated=updated),
+        going_out=a_deploy(SOME_REVISION, SOME_MINUTE),
+        before_it=a_deploy(AN_EARLIER_REVISION, AN_EARLIER_MINUTE),
+        replicas_replaced_alike=1))
+
+    Scenario() \
+        .given(some_read) \
+        .when(lambda: build_narration([some_read])) \
+        .then(the_only_line_mentions(said))
 
 
 @pytest.mark.unit

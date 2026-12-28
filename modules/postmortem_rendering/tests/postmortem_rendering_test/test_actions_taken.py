@@ -265,7 +265,9 @@ def test_the_proposed_fix_is_a_row_of_its_own_dated_by_the_line_that_proposed_it
         .given(
             some_postmortem := a_postmortem(
                 pull_request=SOME_FIX,
-                timeline=[TimelineEntry(at=SOME_MOMENT, who="Code-Fix Agent",
+                timeline=[TimelineEntry(at=SOME_MOMENT - timedelta(minutes=30),
+                                        who="dont care", text="dont care"),
+                          TimelineEntry(at=SOME_MOMENT, who="Code-Fix Agent",
                                         text="proposed a fix")])
         ) \
         .when(

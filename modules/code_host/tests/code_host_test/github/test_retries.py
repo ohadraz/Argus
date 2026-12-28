@@ -34,7 +34,12 @@ from argus_testkit.assertions import (
 )
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting
-from code_host.github.retries import TakenByOtherWork, said_of, with_retries
+from code_host.github.retries import (
+    TakenByOtherWork,
+    said_of,
+    what_the_repository_said,
+    with_retries,
+)
 
 from code_host_test.framework.github import A_BRANCH_THAT_EXISTS_STATUS
 
@@ -420,6 +425,25 @@ def test_a_failed_write_is_said_as_github_answered_it(failure: Any, said: str) -
         .then(
             the_answer_was(said)
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("body", "said"), [
+    pytest.param(["not an object"], "", id="a-list"),
+    pytest.param({"message": "Validation Failed", "errors": ["a bare sentence"]},
+                 " - the repository said: Validation Failed", id="an-error-that-is-a-sentence"),
+    pytest.param({}, "", id="no-words")
+])
+def test_an_answer_in_a_shape_nobody_expects_never_replaces_the_refusal(
+    body: object, said: str
+) -> None:
+    request = httpx2.Request("POST", "http://github.invalid/")
+    refused = httpx2.HTTPStatusError("dont care", request=request,
+                                     response=httpx2.Response(422, json=body, request=request))
+
+    Scenario() \
+        .when(lambda: what_the_repository_said(refused)) \
+        .then(the_answer_was(said))
 
 
 def _github_answered(status_code: int,

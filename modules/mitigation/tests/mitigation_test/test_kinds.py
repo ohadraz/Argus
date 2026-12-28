@@ -3409,6 +3409,8 @@ type WhatTheReadIsAsked = Callable[[Planned[Any] | None, Any], tuple[object, ...
 # since, and why nobody can say.
 SOMEBODY_S_CHANGE_FOUND = "somebody set it to something else since"
 WHY_NOBODY_CAN_SAY = "the platform did not answer"
+# What a flag's kind says itself, of a claim that kept no plan.
+NO_PLAN_KEPT = "keeps no plan"
 
 # What the write tier can answer about a change Argus made, in its own words
 # where it has any: still as Argus left it, changed since, or nobody can say.
@@ -3476,16 +3478,17 @@ def test_each_kind_asked_of_a_change_whose_claim_kept_no_plan_asks_what_its_read
 def _asked_as_its_read_needs(asking: MagicMock,
                              expected: tuple[object, ...] | None) -> Assertion[ChangeFound]:
     """The tier asked once with `expected` - or, where `expected` is `None`,
-    asked nothing and nobody able to say, saying why."""
+    asked nothing and nobody able to say, for want of a plan."""
     def assertion(found: ChangeFound) -> bool:
         if expected is not None:
             return _the_check_was_asked(asking, *expected)(found)
 
-        if asking.called or found.still_argus_s is not None or not found.found:
+        if (asking.called or found.still_argus_s is not None
+                or NO_PLAN_KEPT not in (found.found or "")):
             raise AssertionError(
-                f"Expected the tier asked nothing and nobody able to say, saying why, got "
-                f"[{found.still_argus_s}] finding [{found.found}], the tier asked "
-                f"{asking.call_args_list}."
+                f"Expected the tier asked nothing and nobody able to say, naming "
+                f"[{NO_PLAN_KEPT}], got [{found.still_argus_s}] finding [{found.found}], the "
+                f"tier asked {asking.call_args_list}."
             )
 
         return True

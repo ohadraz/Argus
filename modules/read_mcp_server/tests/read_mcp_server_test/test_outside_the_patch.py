@@ -141,6 +141,20 @@ def test_a_field_the_patch_now_sets_by_assignment_is_one_it_writes() -> None:
 
 
 @pytest.mark.unit
+def test_a_field_now_added_to_where_it_was_set_is_one_the_patch_writes() -> None:
+    setting_the_month = "def record(account, price):\n    account.month = price\n"
+    adding_to_the_month = "def record(account, price):\n    account.month += price\n"
+
+    Scenario() \
+        .when(
+            lambda: [use.path for use in code_outside_the_patch(
+                {**THE_SHOP, LEDGER: setting_the_month}, {LEDGER: adding_to_the_month},
+                PYTEST_S_NAMING).uses]
+        ) \
+        .then(the_answer_was([RECONCILIATION, SUMMARY]))
+
+
+@pytest.mark.unit
 def test_a_field_the_patch_writes_as_it_did_before_is_not_one_it_changes() -> None:
     some_ledger_writing_the_total_unchanged_in_a_reworded_function = (
         "def record(account, price):\n"
@@ -1252,9 +1266,14 @@ def test_lines_left_out_where_a_comment_or_an_ellipsis_now_stands_are_named_by_w
     ("    return total // len(sales)\n",
      "    # Nothing sold averages nothing.\n    if not sales:\n        return 0\n"
      "    return total // len(sales)\n"),
-    ("    logging.info(total)\n", '    logging.info("""\n# total\n...\n""")\n')
+    ("    logging.info(total)\n", '    logging.info("""\n# total\n...\n""")\n'),
+    ("    total = 0\n    for sale in sales:\n        total += sale.price\n",
+     "    prices: tuple[int, ...] = tuple(sale.price for sale in sales)\n"
+     "    total = sum(prices)\n"),
+    ("}\n\n\nclass Sale:\n", "}\n# What the shop sold.\nclass Sale:\n")
 ], ids=["a-line-for-a-line-with-a-comment", "a-plain-removal", "a-comment-added",
-        "a-fix-with-a-comment", "a-string-s-own-lines"])
+        "a-fix-with-a-comment", "a-string-s-own-lines", "an-ellipsis-inside-a-line",
+        "a-comment-where-blank-lines-were"])
 def test_a_change_that_leaves_nothing_out_has_lost_nothing(whole: str, sent: str) -> None:
     # Each sent back costs a turn, and an ordinary fix is commented.
     Scenario() \
@@ -1264,6 +1283,45 @@ def test_a_change_that_leaves_nothing_out_has_lost_nothing(whole: str, sent: str
                 {LEDGER: A_WHOLE_FILE.replace(whole, sent)},
                 PYTEST_S_NAMING
             ).gone
+        ) \
+        .then(the_answer_was({}))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("whole", "sent", "gone"), [
+    ("@cached\ndef average(sales):\n    return sum(sales) // len(sales)\n",
+     "# as before\ndef average(sales):\n    return sum(sales) // len(sales)\n",
+     "average (part of its body)"),
+    ("def report(sales):\n"
+     "    def priced(sale):\n        total = sale.price\n        return total + sale.tax\n\n"
+     "    return [priced(sale) for sale in sales]\n",
+     "def report(sales):\n"
+     "    def priced(sale):\n        # as before\n        return sale.price + sale.tax\n\n"
+     "    return [priced(sale) for sale in sales]\n",
+     "report (part of its body)")
+], ids=["a-decorator", "inside-a-function-of-its-own"])
+def test_what_is_left_out_is_named_by_the_function_it_belongs_to(
+        whole: str, sent: str, gone: str) -> None:
+    Scenario() \
+        .when(
+            lambda: code_outside_the_patch({LEDGER: whole}, {LEDGER: sent}, PYTEST_S_NAMING).gone
+        ) \
+        .then(the_answer_was({LEDGER: [gone]}))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("its_body", [
+    "    price: int\n    price = 1\n    entry.total = price\n",
+    "    price = 1\n    entry.total += price\n"
+], ids=["a-local-declared-with-no-value", "a-field-added-to"])
+def test_what_gives_no_local_a_value_is_read_past(its_body: str) -> None:
+    whole = f"def record(entry):\n{its_body}"
+
+    Scenario() \
+        .when(
+            lambda: code_outside_the_patch({LEDGER: whole},
+                                           {LEDGER: whole.replace("price = 1", "price = 2")},
+                                           PYTEST_S_NAMING).gone
         ) \
         .then(the_answer_was({}))
 

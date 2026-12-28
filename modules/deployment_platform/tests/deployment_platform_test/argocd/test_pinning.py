@@ -1881,7 +1881,7 @@ def test_an_autoscaler_taken_away_since_the_pin_is_a_change_since() -> None:
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM)) \
-        .then(it_was_changed_since())
+        .then(it_was_changed_since("autoscaler is gone"))
 
 
 @pytest.mark.unit
@@ -1907,7 +1907,7 @@ def test_a_sync_running_again_since_the_pin_is_a_change_since(
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=was_reconciling_itself)) \
         .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM)) \
-        .then(it_was_changed_since())
+        .then(it_was_changed_since("is syncing itself", "which is not where"))
 
 
 @pytest.mark.unit
@@ -1915,14 +1915,15 @@ def test_a_sync_running_again_since_the_pin_is_a_change_since(
                                   "is_syncing_itself", "mark_on"])
 def test_a_pin_whose_platform_could_not_be_read_is_nobody_s_to_say(read: str) -> None:
     # Not "changed since": a read that never came back found nothing.
+    some_words = "connection refused"
     platform = a_platform(floor=THE_CEILING, reconciling_itself=False,
                           marked=MARKED_BY_THIS_CLAIM)
-    getattr(platform, read).side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
+    getattr(platform, read).side_effect = DeploymentPlatformUnavailable(some_words)
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM)) \
-        .then(nobody_can_say())
+        .then(nobody_can_say("could not read", some_words))
 
 
 @pytest.mark.unit
@@ -1954,7 +1955,7 @@ def test_a_floor_back_where_it_was_with_this_claims_mark_gone_is_a_change_since(
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM)) \
-        .then(it_was_changed_since())
+        .then(it_was_changed_since("is not syncing itself", "which is not where"))
 
 
 # When this claim's mark on the autoscaler says the floor was written - a moment

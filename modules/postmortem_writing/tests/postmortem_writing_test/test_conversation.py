@@ -2002,6 +2002,27 @@ def test_an_answer_the_grounding_judge_flags_is_counted_under_the_judge() -> Non
         .then(
             _the_rejections_counted_were(rejected, [[GROUNDING]])
         )
+ 
+
+@pytest.mark.unit
+def test_an_answer_sent_back_twice_is_counted_for_both() -> None:
+    rejected = _a_count_of_rejections()
+
+    Scenario() \
+        .given(
+            a_model := a_model_answering_in_turn(an_answer_without(ROOT_CAUSE_FIELD),
+                                                 an_answer(root_cause=A_ROOT_CAUSE_CLAIMING_IT),
+                                                 an_answer()),
+            a_grounding := a_grounding_flagging([_a_flag_on(SOME_UNGROUNDED_CLAIM)])
+        ) \
+        .when(
+            lambda: answer_worth_writing(a_model, an_evidence_bundle(), a_measured_incident(),
+                                         grounding_for=a_grounding, rejected=rejected,
+                                         **asked_as_usual())
+        ) \
+        .then(
+            _the_rejections_counted_were(rejected, [[MISSING_FIELDS], [GROUNDING]])
+        )
 
 
 @pytest.mark.unit

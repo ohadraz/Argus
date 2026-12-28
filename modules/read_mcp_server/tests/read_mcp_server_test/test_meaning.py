@@ -537,6 +537,33 @@ def test_an_index_that_was_never_built_says_so_rather_than_finding_nothing() -> 
 
 
 @pytest.mark.unit
+def test_what_a_first_build_has_stored_so_far_is_answered() -> None:
+    some_text = "return total(purchases) / len(purchases)"
+    index = an_index_holding(a_passage(path="src/io_shop/spend_summary.py", first_line=14,
+                                       last_line=15, text=some_text))
+
+    Scenario() \
+        .when(
+            lambda: search_repository_by_meaning(
+                DONT_CARE_DESCRIPTION,
+                ref=THE_COMMIT_DEPLOYED,
+                repository=a_repository(),
+                embed=an_embedder_answering(SOME_VECTOR),
+                find=index,
+                near_enough=DONT_CARE_FLOOR,
+                head_of=a_head_nobody_asks_for(),
+                indexed_sha=an_index_describing(None)
+            )
+        ) \
+        .then(
+            all_of(
+                _a_passage_quotes(some_text),
+                _a_notice_beside_it_says("nothing has been indexed")
+            )
+        )
+
+
+@pytest.mark.unit
 def test_an_index_behind_that_holds_nothing_near_was_searched_and_says_it_is_behind() -> None:
     # Both are facts, and one does not stand for the other: nothing it holds reads
     # like that, and what changed since is not in it.

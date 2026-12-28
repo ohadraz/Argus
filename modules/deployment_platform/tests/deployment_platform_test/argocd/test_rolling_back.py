@@ -3525,7 +3525,10 @@ def test_a_rollback_the_platform_reconciles_again_is_a_change_since(
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=was_reconciling_itself)) \
         .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
-        .then(it_was_changed_since())
+        .then(all_of(
+            it_was_changed_since("is syncing itself again"),
+            what_was_found_does_not_say("again, and")
+        ))
 
 
 @pytest.mark.unit
@@ -3538,7 +3541,7 @@ def test_argus_s_own_rollback_somebody_is_terminating_is_a_change_since() -> Non
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
-        .then(it_was_changed_since())
+        .then(it_was_changed_since("being terminated"))
 
 
 @pytest.mark.unit
@@ -3616,7 +3619,10 @@ def test_a_rollback_somebody_changed_since_is_a_change_since(
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
-        .then(it_was_changed_since())
+        .then(it_was_changed_since(
+            f"[{SOME_APPLICATION}]",
+            *(["is syncing itself again, and "] if syncing_now else [])
+        ))
 
 
 @pytest.mark.unit
@@ -3630,7 +3636,7 @@ def test_a_rollback_while_the_platform_runs_a_sync_of_its_own_is_a_change_since(
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
-        .then(it_was_changed_since())
+        .then(it_was_changed_since("is syncing itself again"))
 
 
 @pytest.mark.unit
@@ -3651,13 +3657,14 @@ def test_a_rollback_while_a_sync_of_the_platform_s_own_runs_with_the_switch_off_
 @pytest.mark.parametrize("read", EVERY_READ_STILL_ARGUS_S_MAKES)
 def test_a_rollback_whose_platform_could_not_be_read_is_nobody_s_to_say(read: str) -> None:
     # Not "changed since": a read that never came back found nothing.
+    some_words = "connection refused"
     platform = a_platform_as_the_rollback_left_it()
-    getattr(platform, read).side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
+    getattr(platform, read).side_effect = DeploymentPlatformUnavailable(some_words)
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
-        .then(nobody_can_say())
+        .then(nobody_can_say("could not read", some_words))
 
 
 @pytest.mark.unit
@@ -3674,7 +3681,7 @@ def test_a_rollback_whose_entry_found_running_is_not_in_the_history_is_nobody_s_
     Scenario() \
         .given(a_descriptor) \
         .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
-        .then(nobody_can_say())
+        .then(nobody_can_say(f"no longer holds entry [{was_on.id}]"))
 
 
 @pytest.mark.unit
@@ -3692,7 +3699,7 @@ def test_a_rollback_naming_a_deployment_by_no_number_is_nobody_s_to_say(
     Scenario() \
         .given(a_descriptor) \
         .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
-        .then(nobody_can_say())
+        .then(nobody_can_say("names no entry of the platform's history"))
 
 
 @pytest.mark.unit
@@ -3704,7 +3711,7 @@ def test_a_rollback_with_no_account_to_look_for_is_nobody_s_to_say() -> None:
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, NO_ACCOUNT)) \
-        .then(nobody_can_say())
+        .then(nobody_can_say("no account of Argus's to look for"))
 
 
 @pytest.mark.unit

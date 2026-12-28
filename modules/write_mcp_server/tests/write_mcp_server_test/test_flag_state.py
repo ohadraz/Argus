@@ -875,7 +875,7 @@ def test_a_flag_with_no_change_since_the_plan_contradicts_the_row_and_is_nobody_
         .given(flags := _a_provider_whose_history_since_the_plan_is(history)) \
         .when(lambda: still_argus_s(THE_CLAIM_S_PLAN, ARGUS_S_FLIP, flags)) \
         .then(all_of(
-            nobody_can_say(),
+            nobody_can_say("records no change"),
             _nothing_was_written(flags)
         ))
 
@@ -903,7 +903,7 @@ def test_a_flag_somebody_else_changed_since_the_plan_is_a_change_since(
         .given(flags := _a_provider_whose_history_since_the_plan_is(history)) \
         .when(lambda: still_argus_s(THE_CLAIM_S_PLAN, ARGUS_S_FLIP, flags)) \
         .then(all_of(
-            it_was_changed_since(f"[{SOME_FLAG}]"),
+            it_was_changed_since(f"[{SOME_FLAG}]", "by somebody else"),
             _nothing_was_written(flags)
         ))
 
@@ -920,7 +920,7 @@ def test_a_flag_argus_has_put_back_since_is_not_still_changed() -> None:
         ])) \
         .when(lambda: still_argus_s(THE_CLAIM_S_PLAN, ARGUS_S_FLIP, flags)) \
         .then(all_of(
-            it_was_changed_since(f"[{SOME_FLAG}]"),
+            it_was_changed_since(f"[{SOME_FLAG}]", "put back by Argus itself"),
             _nothing_was_written(flags)
         ))
 
@@ -937,7 +937,7 @@ def test_a_flag_whose_only_change_since_the_plan_is_to_the_state_it_found_contra
                       to=THE_CLAIM_S_PLAN.descriptor.was_enabled)
         ])) \
         .when(lambda: still_argus_s(THE_CLAIM_S_PLAN, ARGUS_S_FLIP, flags)) \
-        .then(nobody_can_say())
+        .then(nobody_can_say("records no change"))
 
 
 @pytest.mark.unit
@@ -949,7 +949,7 @@ def test_a_flag_whose_change_since_nobody_could_attribute_is_nobody_s_to_say() -
         ])) \
         .when(lambda: still_argus_s(THE_CLAIM_S_PLAN, ARGUS_S_FLIP, flags)) \
         .then(all_of(
-            nobody_can_say(),
+            nobody_can_say("nobody can say by whom"),
             _nothing_was_written(flags)
         ))
 
@@ -964,7 +964,7 @@ def test_a_flag_whose_history_could_not_be_read_is_nobody_s_to_say() -> None:
         )) \
         .when(lambda: still_argus_s(THE_CLAIM_S_PLAN, ARGUS_S_FLIP, flags)) \
         .then(all_of(
-            nobody_can_say(),
+            nobody_can_say(SOME_PROVIDER_WORDS),
             _nothing_was_written(flags)
         ))
 

@@ -148,9 +148,9 @@ def it_is_still_argus_s() -> Assertion[ChangeFound]:
     return assertion
 
 
-def it_was_changed_since(*mentioning: str) -> Assertion[ChangeFound]:
-    """Somebody's change since, saying what was found - naming each of
-    `mentioning`."""
+def it_was_changed_since(mentioning: str, *more: str) -> Assertion[ChangeFound]:
+    """Somebody's change since, saying what was found - naming `mentioning` and
+    each of `more`."""
     def assertion(found: ChangeFound) -> bool:
         if found.still_argus_s is not False or found.found is None:
             raise AssertionError(
@@ -158,11 +158,11 @@ def it_was_changed_since(*mentioning: str) -> Assertion[ChangeFound]:
                 f"[{found.still_argus_s}] finding [{found.found}]."
             )
 
-        missing = [each for each in mentioning if each not in found.found]
+        missing = [each for each in (mentioning, *more) if each not in found.found]
 
         if missing:
             raise AssertionError(
-                f"Expected what was found to name {list(mentioning)}, got [{found.found}]."
+                f"Expected what was found to name {[mentioning, *more]}, got [{found.found}]."
             )
 
         return True
@@ -170,9 +170,9 @@ def it_was_changed_since(*mentioning: str) -> Assertion[ChangeFound]:
     return assertion
 
 
-def nobody_can_say(*mentioning: str) -> Assertion[ChangeFound]:
+def nobody_can_say(mentioning: str, *more: str) -> Assertion[ChangeFound]:
     """Neither still Argus's nor somebody's: the check could not be made, and
-    says why - naming each of `mentioning`."""
+    says why - naming `mentioning` and each of `more`."""
     def assertion(found: ChangeFound) -> bool:
         if found.still_argus_s is not None or not found.found:
             raise AssertionError(
@@ -180,11 +180,11 @@ def nobody_can_say(*mentioning: str) -> Assertion[ChangeFound]:
                 f"[{found.still_argus_s}] finding [{found.found}]."
             )
 
-        missing = [each for each in mentioning if each not in found.found]
+        missing = [each for each in (mentioning, *more) if each not in found.found]
 
         if missing:
             raise AssertionError(
-                f"Expected why nobody can say to name {list(mentioning)}, got [{found.found}]."
+                f"Expected why nobody can say to name {[mentioning, *more]}, got [{found.found}]."
             )
 
         return True

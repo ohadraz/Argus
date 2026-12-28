@@ -60,6 +60,7 @@ from chat_platform.slack_deliveries import (
     TEXT,
     THREAD_BROADCAST,
     THREAD_TS,
+    TIMESTAMP_HEADER,
     TS,
     TYPE,
     URL_VERIFICATION,
@@ -218,6 +219,19 @@ def test_a_delivery_with_no_signature_is_refused() -> None:
     Scenario() \
         .given(some_delivery) \
         .when(attempting(lambda: parse_delivery(some_delivery, {}, SOME_SECRET, NOW))) \
+        .then(an_error_was_raised(ChatDeliveryUnverified))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("left_off", [SIGNATURE_HEADER, TIMESTAMP_HEADER])
+def test_a_delivery_carrying_one_of_its_two_headers_is_refused(left_off: str) -> None:
+    some_delivery = _a_reply()
+    half_signed = {name: value for name, value in _signed(some_delivery).items()
+                   if name != left_off}
+
+    Scenario() \
+        .given(some_delivery) \
+        .when(attempting(lambda: parse_delivery(some_delivery, half_signed, SOME_SECRET, NOW))) \
         .then(an_error_was_raised(ChatDeliveryUnverified))
 
 

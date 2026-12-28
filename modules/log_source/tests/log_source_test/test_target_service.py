@@ -173,6 +173,20 @@ def test_each_line_ahead_of_the_first_time_is_an_entry_nothing_dates() -> None:
 
 
 @pytest.mark.unit
+def test_a_traceback_stays_with_its_line_in_a_log_that_begins_halfway_through_an_entry() -> None:
+    some_lines = (ANOTHER_LINE_WITH_NO_STAMP, A_STAMPED_LINE, A_LINE_WITH_NO_STAMP)
+
+    Scenario() \
+        .given(fetch := _a_source_over(some_lines)) \
+        .when(lambda: fetch(SOME_SERVICE, SOME_START, SOME_END)) \
+        .then(the_answer_was([
+            LogEntry(at=None, text=ANOTHER_LINE_WITH_NO_STAMP),
+            LogEntry(at=_the_stamp_of(A_STAMPED_LINE),
+                     text="\n".join((A_STAMPED_LINE, A_LINE_WITH_NO_STAMP)))
+        ]))
+
+
+@pytest.mark.unit
 def test_a_traceback_stays_outside_with_the_line_outside_the_window() -> None:
     # Cut line by line, a window opening just after an error would begin with
     # the error's traceback, dated by nothing.
