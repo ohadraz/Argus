@@ -62,10 +62,11 @@ class Filed(BaseModel):
 
 @dataclass(frozen=True)
 class UnreadableRecord:
-    """A filed record a deliverer could not bring up, and whose it is - which
-    is what parking it needs."""
+    """A filed record a deliverer could not bring up, whose it is, and which of
+    its versions was read - which is what parking it needs."""
 
     incident_id: str
+    version: int
     unreadable: Unreadable
 
 
@@ -147,9 +148,12 @@ def get_undelivered(work: UnitOfWork,
             for incident_id, record, shape, version in found]
 
 
-def park(work: UnitOfWork, incident_id: str, deliverer: str) -> None:
-    """Leaves the incident's record out of every pass `deliverer` makes, until
-    it is filed anew.
+def park(work: UnitOfWork, incident_id: str, version: int, deliverer: str) -> bool:
+    """Leaves this version of the incident's record out of every pass
+    `deliverer` makes, until it is filed anew, and answers whether it did.
+
+    That version alone. One filed again since it was read is a record nobody
+    has tried yet, and it stays waiting: `False`.
 
     That deliverer's alone. Every release starts a deliverer of its own, so the
     one that adds the step a parked record needed - or mends one under the
@@ -161,11 +165,14 @@ def park(work: UnitOfWork, incident_id: str, deliverer: str) -> None:
 
     with conn.cursor() as cursor:
         cursor.execute(
-            "UPDATE incident_memory SET parked_by = %s WHERE incident_id = %s",
-            (deliverer, incident_id)
+            "UPDATE incident_memory SET parked_by = %s WHERE incident_id = %s AND version = %s",
+            (deliverer, incident_id, version)
         )
+        parked = cursor.rowcount > 0
 
     conn.commit()
+
+    return parked
 
 
 def record_delivered(work: UnitOfWork,
@@ -244,4 +251,5 @@ def _filed(incident_id: str,
 
         return Filed(record=RememberedIncident.model_validate(brought_up), version=version)
     except Exception as failure:
-        return UnreadableRecord(incident_id=incident_id, unreadable=Unreadable.of(failure))
+        return UnreadableRecord(incident_id=incident_id, version=version,
+                                unreadable=Unreadable.of(failure))

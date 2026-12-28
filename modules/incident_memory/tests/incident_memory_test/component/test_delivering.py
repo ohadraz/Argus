@@ -210,6 +210,47 @@ def test_a_record_that_cannot_be_read_is_parked_and_the_rest_delivered(
         ))
 
 
+@pytest.mark.component
+def test_a_record_filed_again_before_it_was_parked_waits_and_is_not_said_to_be_parked(
+    records: psycopg.Connection, caplog: pytest.LogCaptureFixture
+) -> None:
+    # The batch is read whole, and the walk of the unreadable one files again
+    # while the record ahead of it is kept. What was filed is one nobody has
+    # tried, so nothing is parked - and an error saying it was would send
+    # somebody after a record that is about to be delivered.
+    def filing_the_unreadable_one_again(dont_care_record: RememberedIncident) -> None:
+        file_a_memory(records, a_remembered_incident(SOME_INCIDENT))
+
+    Scenario() \
+        .given(
+            calling(lambda: an_incident_on_record(records, ANOTHER_INCIDENT)),
+            calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
+            calling(lambda: file_a_memory(records, a_remembered_incident(ANOTHER_INCIDENT))),
+            calling(lambda: file_a_memory(records, a_remembered_incident(SOME_INCIDENT))),
+            calling(lambda: filed_unreadable(records, SOME_INCIDENT))
+        ) \
+        .when(lambda: deliver_on(records, filing_the_unreadable_one_again,
+                                 deliverer=SOME_DELIVERER,
+                                 embedded_with=SOME_EMBEDDING_MODEL)) \
+        .then(all_of(
+            _these_wait(records, [(SOME_INCIDENT, 2)]),
+            _nothing_was_logged_as_an_error(caplog)
+        ))
+
+
+def _nothing_was_logged_as_an_error(caplog: pytest.LogCaptureFixture) -> Assertion[object]:
+    def assertion(_: object) -> bool:
+        said = [record.getMessage() for record in caplog.records
+                if record.levelno >= logging.ERROR]
+
+        if said:
+            raise AssertionError(f"Expected nothing logged as an error, got {said}")
+
+        return True
+
+    return assertion
+
+
 def _on_a_connection_of_its_own(step: Callable[[psycopg.Connection], int]) -> int:
     """`step`, on a connection no earlier pass has held."""
     with connect_from_env() as conn:

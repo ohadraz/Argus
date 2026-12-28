@@ -65,6 +65,9 @@ ANOTHER_DELIVERER = "a deliverer started since"
 SOME_EMBEDDING_MODEL = "some-embedding-model"
 ANOTHER_EMBEDDING_MODEL = "another-embedding-model"
 
+# What a record is filed as the first time, and the next one is where it changed.
+THE_FIRST_VERSION = 1
+
 # What a step from a record's shape to the next one writes, where no release
 # has shipped a step: a description no record here is filed with, so a record
 # carrying it was brought up through the step and not read as it was stored.
@@ -384,7 +387,7 @@ def test_a_record_this_deliverer_parked_waits_no_longer_for_it(
         .given(
             calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
             calling(lambda: file_a_memory(records, a_remembered_incident(SOME_INCIDENT))),
-            calling(lambda: park(records, SOME_INCIDENT, SOME_DELIVERER))
+            calling(lambda: park(records, SOME_INCIDENT, THE_FIRST_VERSION, SOME_DELIVERER))
         ) \
         .when(lambda: get_undelivered(records, ENOUGH_ROOM_FOR_THEM_ALL,
                                       deliverer=SOME_DELIVERER,
@@ -405,7 +408,7 @@ def test_a_record_another_deliverer_parked_waits_for_this_one(
         .given(
             calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
             calling(lambda: file_a_memory(records, the_record)),
-            calling(lambda: park(records, SOME_INCIDENT, ANOTHER_DELIVERER))
+            calling(lambda: park(records, SOME_INCIDENT, THE_FIRST_VERSION, ANOTHER_DELIVERER))
         ) \
         .when(lambda: get_undelivered(records, ENOUGH_ROOM_FOR_THEM_ALL,
                                       deliverer=SOME_DELIVERER,
@@ -424,13 +427,35 @@ def test_a_parked_record_filed_again_waits_again(records: psycopg.Connection) ->
             calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
             calling(lambda: file_a_memory(records, _a_record_trying("new-checkout-flow",
                                                                     Verdict.REFUTED))),
-            calling(lambda: park(records, SOME_INCIDENT, SOME_DELIVERER)),
+            calling(lambda: park(records, SOME_INCIDENT, THE_FIRST_VERSION, SOME_DELIVERER)),
             calling(lambda: file_a_memory(records, what_it_says_now))
         ) \
         .when(lambda: get_undelivered(records, ENOUGH_ROOM_FOR_THEM_ALL,
                                       deliverer=SOME_DELIVERER,
                                       embedded_with=SOME_EMBEDDING_MODEL)) \
-        .then(_these_wait(what_it_says_now, at_version=2))
+        .then(_these_wait(what_it_says_now, at_version=THE_FIRST_VERSION + 1))
+
+
+@pytest.mark.integration
+def test_a_record_filed_again_since_it_was_read_is_not_parked(
+    records: psycopg.Connection
+) -> None:
+    # What could not be read is not what is there now. Parked, the new one would be
+    # passed over unread.
+    what_it_says_now = _a_record_trying("new-checkout-flow", Verdict.CONFIRMED)
+
+    Scenario() \
+        .given(
+            calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
+            calling(lambda: file_a_memory(records, _a_record_trying("new-checkout-flow",
+                                                                    Verdict.REFUTED))),
+            calling(lambda: file_a_memory(records, what_it_says_now)),
+            calling(lambda: park(records, SOME_INCIDENT, THE_FIRST_VERSION, SOME_DELIVERER))
+        ) \
+        .when(lambda: get_undelivered(records, ENOUGH_ROOM_FOR_THEM_ALL,
+                                      deliverer=SOME_DELIVERER,
+                                      embedded_with=SOME_EMBEDDING_MODEL)) \
+        .then(_these_wait(what_it_says_now, at_version=THE_FIRST_VERSION + 1))
 
 
 @pytest.mark.integration

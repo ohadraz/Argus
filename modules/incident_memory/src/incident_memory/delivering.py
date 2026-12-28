@@ -111,10 +111,10 @@ def deliver_on(work: UnitOfWork,
         for filed in get_undelivered(work, batch, deliverer=deliverer,
                                      embedded_with=embedded_with):
             if isinstance(filed, UnreadableRecord):
-                logger.error("record parked: it cannot be read", extra={
-                    ARGUS_INCIDENT_ID: filed.incident_id, "why": filed.unreadable.why
-                })
-                park(work, filed.incident_id, deliverer)
+                if park(work, filed.incident_id, filed.version, deliverer):
+                    logger.error("record parked: it cannot be read", extra={
+                        ARGUS_INCIDENT_ID: filed.incident_id, "why": filed.unreadable.why
+                    })
 
                 continue
 
