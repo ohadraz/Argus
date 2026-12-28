@@ -27,6 +27,7 @@ Argus can do.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from typing import Protocol
 
 from anomaly import the_end_of_the_onset
@@ -121,7 +122,8 @@ class RevertFeatureFlagStrategy:
     def propose(self,
                 hypothesis: Hypothesis,
                 circumstances: Circumstances) -> Action | None:
-        """The flag change to reverse, or `None` where the evidence names none.
+        """The flag change to reverse, or `None` where the evidence names none
+        or somebody has put the flag back since the incident began.
 
         Reading the Investigator's conclusion is not a second investigation.
         This stays a pure function of the hypothesis and the changes handed to
@@ -133,7 +135,7 @@ class RevertFeatureFlagStrategy:
         The service is not read. A flag is named by the provider's own record
         and is the same flag whichever service was alerting on it.
         """
-        change = _the_change_to_undo(hypothesis.subject, circumstances.flag_changes)
+        change = _the_change_to_undo(hypothesis.subject, circumstances)
 
         if change is None:
             return None
@@ -695,8 +697,9 @@ def why_nothing_was_proposed(hypothesis: Hypothesis | None,
     with no such change in the record that was read, is left to a person: the
     candidate said what to undo, and nothing says which way to put it back.
     Everything else is the evidence not saying what to act on - no candidate,
-    no mode, a record nobody could read, a subject that is no change, or a file
-    the diffs read show changed where no one recorded deploy carried it.
+    no mode, a record nobody could read, a subject that is no change, a flag
+    somebody has put back since the incident began, or a file the diffs read
+    show changed where no one recorded deploy carried it.
 
     Read off the record rather than off which strategy proposed nothing: a
     subject the record holds, under a strategy that did not act on it, is no
@@ -770,26 +773,42 @@ def _the_files_of(revision: str, circumstances: Circumstances) -> Sequence[FileR
 
 
 def _the_change_to_undo(subject: str | None,
-                        flag_changes: Sequence[FlagChange]) -> FlagChange | None:
+                        circumstances: Circumstances) -> FlagChange | None:
     """The recorded change an action should reverse, or `None` where the
-    evidence does not identify one.
+    evidence does not identify one, and where somebody has undone it already
+    (`_has_been_put_back`).
 
     A flag toggled more than once counts once, and it is its *latest* change
     that is reverted: the incident is happening now, so the state to revert
     from is the one the service is in now, not whatever it was at the far edge of the
-    window. `flag_changes` arrives oldest first, so the last mention of a flag
-    is the current one.
+    window. The changes arrive oldest first, so the last mention of a flag is
+    the current one.
 
     Only a flag the hypothesis named. A window holding one change is not a
     candidate blaming it: the walk reads the history over a window of its own,
     and its one change can be a flag the Investigator never saw - reverted, it
     would be Argus acting on a cause nobody weighed.
     """
-    if subject is None:
+    changes = [change for change in circumstances.flag_changes if change.flag == subject]
+
+    if not changes or _has_been_put_back(changes, circumstances.onset):
         return None
 
-    latest_per_flag: dict[str, FlagChange] = {
-        change.flag: change for change in flag_changes
-    }
+    return changes[-1]
 
-    return latest_per_flag.get(subject)
+
+def _has_been_put_back(changes: Sequence[FlagChange], onset: datetime | None) -> bool:
+    """Whether the flag `changes` are of, oldest first, stands the other way than
+    the incident began with it.
+
+    Somebody has then put it back since, and undoing that would bring the fault
+    back, as rolling back from a return would (`deployment_platform.policy`).
+    `False` where no minute dates the incident or no change came by the end of
+    the onset: nothing then says which way the incident began with it."""
+    if onset is None:
+        return False
+
+    end = the_end_of_the_onset(onset)
+    by_the_onset = [change for change in changes if parse_iso(change.occurred_at) <= end]
+
+    return bool(by_the_onset) and changes[-1].enabled is not by_the_onset[-1].enabled

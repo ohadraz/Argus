@@ -44,6 +44,7 @@ from mitigation_contract import (
     ActionType,
     Circumstances,
     DiscardCacheEntries,
+    FlagUndo,
     PinToAccelerator,
     Refusal,
     RestartService,
@@ -56,6 +57,7 @@ from mitigation_test.framework.assertions import nothing_was_proposed
 from mitigation_test.framework.builders import (
     DONT_CARE_FLAG,
     a_deployment,
+    a_disabling_of,
     a_hypothesis_blaming,
     an_action_setting,
     an_enabling_of,
@@ -90,8 +92,10 @@ SOME_STATUS = "modified"
 SOME_REVISION = "26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2"
 ANOTHER_REVISION = "4c810f22894e612ced87f5ee3f3062dfeb785050"
 THE_ONSET = datetime(2026, 8, 20, 11, 5, tzinfo=UTC)
+BEFORE_THE_ONSET = "2026-08-20T11:03:00Z"
 IN_THE_ONSET_S_MINUTE = "2026-08-20T11:05:30Z"
 AFTER_THE_ONSET = "2026-08-20T11:07:00Z"
+LATER_AFTER_THE_ONSET = "2026-08-20T11:09:00Z"
 
 
 @pytest.mark.unit
@@ -512,6 +516,62 @@ def test_silent_data_corruption_is_answered_by_reverting_the_flag_that_caused_it
                           flag_changes=[an_enabling_of(DONT_CARE_FLAG)])
         )) \
         .then(_the_action_proposed_names(DONT_CARE_FLAG))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("mode", [FailureMode.FEATURE_FLAG_TOGGLE,
+                                  FailureMode.SILENT_DATA_CORRUPTION],
+                         ids=["a-flag-toggle", "damage-a-change-left"])
+@pytest.mark.parametrize("moves", [
+    [an_enabling_of(DONT_CARE_FLAG, at=IN_THE_ONSET_S_MINUTE),
+     a_disabling_of(DONT_CARE_FLAG, at=AFTER_THE_ONSET)],
+    [a_disabling_of(DONT_CARE_FLAG, at=IN_THE_ONSET_S_MINUTE),
+     an_enabling_of(DONT_CARE_FLAG, at=AFTER_THE_ONSET)]
+], ids=["switched-on-and-off-again", "switched-off-and-on-again"])
+def test_a_flag_somebody_has_put_back_since_the_onset_is_left_as_they_put_it(
+        moves: list[FlagChange], mode: FailureMode) -> None:
+    # The incident began with the first move, and the second was the fix.
+    # Reversing the newest would bring the fault back.
+    Scenario() \
+        .given(
+            naming_the_flag := a_hypothesis_blaming(mode, subject=DONT_CARE_FLAG)
+        ) \
+        .when(lambda: propose_action(
+            naming_the_flag,
+            Circumstances(service=DONT_CARE_SERVICE, flag_changes=moves, onset=THE_ONSET)
+        )) \
+        .then(nothing_was_proposed())
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("moves", "onset"), [
+    ([an_enabling_of(DONT_CARE_FLAG, at=IN_THE_ONSET_S_MINUTE),
+      a_disabling_of(DONT_CARE_FLAG, at=AFTER_THE_ONSET),
+      an_enabling_of(DONT_CARE_FLAG, at=LATER_AFTER_THE_ONSET)], THE_ONSET),
+    ([a_disabling_of(DONT_CARE_FLAG, at=BEFORE_THE_ONSET),
+      an_enabling_of(DONT_CARE_FLAG, at=IN_THE_ONSET_S_MINUTE)], THE_ONSET),
+    ([an_enabling_of(DONT_CARE_FLAG, at=IN_THE_ONSET_S_MINUTE),
+      a_disabling_of("another-flag", at=AFTER_THE_ONSET)], THE_ONSET),
+    ([an_enabling_of(DONT_CARE_FLAG, at=AFTER_THE_ONSET)], THE_ONSET),
+    ([a_disabling_of(DONT_CARE_FLAG, at=IN_THE_ONSET_S_MINUTE),
+      an_enabling_of(DONT_CARE_FLAG, at=AFTER_THE_ONSET)], None)
+], ids=["put-back-and-switched-on-again", "both-moves-by-the-onset",
+        "another-flag-switched-off-since", "moved-only-since-the-onset",
+        "an-incident-dated-from-no-minute"])
+def test_a_flag_still_as_the_incident_began_with_it_is_switched_off(
+        moves: list[FlagChange], onset: datetime | None) -> None:
+    # None of these holds a flag put back since the incident began: it is on
+    # now, and it was on when the incident began or nobody can say it was not.
+    Scenario() \
+        .given(
+            naming_the_flag := a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE,
+                                                    subject=DONT_CARE_FLAG)
+        ) \
+        .when(lambda: propose_action(
+            naming_the_flag,
+            Circumstances(service=DONT_CARE_SERVICE, flag_changes=moves, onset=onset)
+        )) \
+        .then(_it_switches_off(DONT_CARE_FLAG))
 
 
 @pytest.mark.unit
@@ -1267,6 +1327,19 @@ def _the_action_proposed_names(flag: str) -> Assertion[Action | None]:
                 f"Expected an action naming flag [{flag}], "
                 f"got one naming [{action.flag}]."
             )
+
+        return True
+
+    return assertion
+
+
+def _it_switches_off(flag: str) -> Assertion[Action | None]:
+    expected = RevertFeatureFlag(flag=flag, enabled=False,
+                                 undo_descriptor=FlagUndo(flag=flag, was_enabled=True))
+
+    def assertion(action: Action | None) -> bool:
+        if action != expected:
+            raise AssertionError(f"Expected [{expected}], got [{action}].")
 
         return True
 
