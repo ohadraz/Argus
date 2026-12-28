@@ -1,10 +1,13 @@
-"""Whether a failed HTTP request is known not to have been applied, and the
-moment an answer says it was given."""
+"""What is read off an HTTP request the same way whichever vendor it was made to:
+whether one that failed is known not to have been applied, the moment an answer says
+it was given, and how a refusal is said by its status."""
 
+from http_applying.answering import the_status_said
 from http_applying.applying import known_not_applied
 from http_applying.dating import the_date_on
 
 __all__ = [
     "known_not_applied",
-    "the_date_on"
+    "the_date_on",
+    "the_status_said"
 ]

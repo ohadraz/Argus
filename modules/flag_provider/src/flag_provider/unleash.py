@@ -48,7 +48,7 @@ from core import (
     to_iso,
 )
 from evidence_contract import FlagChange, flag_state_name
-from http_applying import known_not_applied, the_date_on
+from http_applying import known_not_applied, the_date_on, the_status_said
 from mitigation_contract import FlagState, FlagUndo
 from pydantic import Field
 from pydantic_settings import SettingsConfigDict
@@ -571,17 +571,8 @@ def _in_a_shape_this_reads(unreadable: str) -> Iterator[None]:
 
 def _said_of(error: BaseException) -> str:
     """A request that failed, as Unleash answered it - the status and the words for
-    it - or in the failure's own words where there was no answer.
-
-    The HTTP library's sentence for a status names the address again and sends a
-    reader to a page about status codes.
-    """
-    if isinstance(error, httpx2.HTTPStatusError):
-        answered = error.response
-
-        return f"Unleash answered {answered.status_code} {answered.reason_phrase}".rstrip()
-
-    return said_in_its_words(error)
+    it - or in the failure's own words where there was no answer."""
+    return the_status_said(error, "Unleash") or said_in_its_words(error)
 
 
 def _said_unreadable(unreadable: str, error: BaseException) -> str:

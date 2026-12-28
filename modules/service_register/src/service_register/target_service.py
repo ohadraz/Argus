@@ -18,6 +18,7 @@ from urllib.parse import quote
 import httpx2
 from core import AdapterSettings, said_in_its_words, said_with_its_type, text_under
 from evidence_contract import ServiceDependency
+from http_applying import the_status_said
 
 from service_register.port import ServiceRegisterUnavailable
 
@@ -139,8 +140,10 @@ def fetch_registered_service(
     # `ValueError` too: a host no name can be spelled as fails to encode only as
     # it is dialled.
     except (httpx2.HTTPError, httpx2.InvalidURL, ValueError) as error:
+        said = the_status_said(error, "the Target Service") or said_in_its_words(error)
+
         raise ServiceRegisterUnavailable(
-            f"could not read the service register at [{url}]: {_said_of(error)}"
+            f"could not read the service register at [{url}]: {said}"
         ) from error
 
     try:
@@ -219,22 +222,6 @@ def _a_dependency_from(entry: dict[str, Any]) -> ServiceDependency:
         raise ValueError(f"an entry names nothing: {entry!r:.200}")
 
     return dependency
-
-
-def _said_of(error: BaseException) -> str:
-    """A request that failed, as the Target Service answered it - the status and the words for
-    it - or in the failure's own words where there was no answer.
-
-    The HTTP library's sentence for a status names the address again and sends a
-    reader to a page about status codes.
-    """
-    if isinstance(error, httpx2.HTTPStatusError):
-        answered = error.response
-
-        return (f"the Target Service answered {answered.status_code} "
-                f"{answered.reason_phrase}").rstrip()
-
-    return said_in_its_words(error)
 
 
 def _service_path(settings: TargetServiceRegisterSettings, service: str) -> str:

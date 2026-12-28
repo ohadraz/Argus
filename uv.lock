@@ -260,6 +260,7 @@ dependencies = [
 
 [package.optional-dependencies]
 grafana = [
+    { name = "argus-http-applying" },
     { name = "httpx2" },
 ]
 
@@ -277,6 +278,7 @@ dev = [
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
+    { name = "argus-http-applying", marker = "extra == 'grafana'", editable = "modules/http_applying" },
     { name = "httpx2", marker = "extra == 'grafana'" },
     { name = "pydantic", specifier = ">=2.0" },
 ]
@@ -735,6 +737,7 @@ dependencies = [
 
 [package.optional-dependencies]
 github = [
+    { name = "argus-http-applying" },
     { name = "httpx2" },
     { name = "pydantic" },
 ]
@@ -753,6 +756,7 @@ requires-dist = [
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
     { name = "argus-fix-contract", editable = "modules/fix_contract" },
+    { name = "argus-http-applying", marker = "extra == 'github'", editable = "modules/http_applying" },
     { name = "httpx2", marker = "extra == 'github'" },
     { name = "pydantic", marker = "extra == 'github'", specifier = ">=2.0" },
 ]
@@ -1036,6 +1040,7 @@ dependencies = [
 
 [package.optional-dependencies]
 frankfurter = [
+    { name = "argus-http-applying" },
     { name = "httpx2" },
 ]
 
@@ -1049,6 +1054,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-http-applying", marker = "extra == 'frankfurter'", editable = "modules/http_applying" },
     { name = "argus-incident-cost", editable = "modules/incident_cost" },
     { name = "httpx2", marker = "extra == 'frankfurter'", specifier = ">=2.12" },
 ]
@@ -1531,6 +1537,7 @@ dependencies = [
 
 [package.optional-dependencies]
 target-service = [
+    { name = "argus-http-applying" },
     { name = "httpx2" },
 ]
 
@@ -1545,6 +1552,7 @@ dev = [
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
+    { name = "argus-http-applying", marker = "extra == 'target-service'", editable = "modules/http_applying" },
     { name = "httpx2", marker = "extra == 'target-service'" },
 ]
 provides-extras = ["target-service"]
@@ -1970,6 +1978,7 @@ dependencies = [
 
 [package.optional-dependencies]
 bamboohr = [
+    { name = "argus-http-applying" },
     { name = "httpx2" },
 ]
 
@@ -1986,6 +1995,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-http-applying", marker = "extra == 'bamboohr'", editable = "modules/http_applying" },
     { name = "httpx2", marker = "extra == 'bamboohr'", specifier = ">=2.12" },
     { name = "pydantic", specifier = ">=2.0" },
 ]
@@ -2453,6 +2463,7 @@ dependencies = [
 
 [package.optional-dependencies]
 target-service = [
+    { name = "argus-http-applying" },
     { name = "httpx2" },
 ]
 
@@ -2467,6 +2478,7 @@ dev = [
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
+    { name = "argus-http-applying", marker = "extra == 'target-service'", editable = "modules/http_applying" },
     { name = "httpx2", marker = "extra == 'target-service'" },
 ]
 provides-extras = ["target-service"]

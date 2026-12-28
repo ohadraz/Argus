@@ -32,6 +32,7 @@ from typing import Any, Final
 
 import httpx2
 from core import said_in_its_words, said_with_its_type
+from http_applying import the_status_said
 
 from pay_band_source.bamboohr_settings import BambooHrSettings
 from pay_band_source.port import (
@@ -143,24 +144,11 @@ def _asked(settings: BambooHrSettings, asking: AskHrSource) -> httpx2.Response:
     # `ValueError`, for a host no name can be spelled as, which fails to encode
     # only as it is dialled.
     except (httpx2.HTTPError, httpx2.InvalidURL, ValueError) as error:
+        said = the_status_said(error, "BambooHR") or said_in_its_words(error)
+
         raise PayBandSourceUnavailable(
-            f"the HR source could not be read: {_said_of(error)}"
+            f"the HR source could not be read: {said}"
         ) from error
-
-
-def _said_of(error: BaseException) -> str:
-    """A request that failed, as BambooHR answered it - the status and the words for
-    it - or in the failure's own words where there was no answer.
-
-    The HTTP library's sentence for a status names the address again and sends a
-    reader to a page about status codes.
-    """
-    if isinstance(error, httpx2.HTTPStatusError):
-        answered = error.response
-
-        return f"BambooHR answered {answered.status_code} {answered.reason_phrase}".rstrip()
-
-    return said_in_its_words(error)
 
 
 def _as_bands_by_title(document: Any, working_hours_a_year: float) -> PayBandsByTitle:

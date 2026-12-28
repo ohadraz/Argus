@@ -63,6 +63,7 @@ from evidence_contract import (
     Unit,
     WorseWhen,
 )
+from http_applying import the_status_said
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from alerting_platform.failures import AlertRuleUnreadable
@@ -297,8 +298,10 @@ def fetch_from_grafana(path: str,
         response = get(url, headers=headers, timeout=REQUEST_TIMEOUT_SECONDS)
         response.raise_for_status()
     except Exception as error:
+        said = the_status_said(error, "Grafana") or said_in_its_words(error)
+
         raise AlertRuleUnreadable(
-            f"could not read [{url}]: {_said_of(error)}"
+            f"could not read [{url}]: {said}"
         ) from error
 
     try:
@@ -309,21 +312,6 @@ def fetch_from_grafana(path: str,
         ) from error
 
     return body
-
-
-def _said_of(error: BaseException) -> str:
-    """A request that failed, as Grafana answered it - the status and the words for
-    it - or in the failure's own words where there was no answer.
-
-    The HTTP library's sentence for a status names the address again and sends a
-    reader to a page about status codes.
-    """
-    if isinstance(error, httpx2.HTTPStatusError):
-        answered = error.response
-
-        return f"Grafana answered {answered.status_code} {answered.reason_phrase}".rstrip()
-
-    return said_in_its_words(error)
 
 
 class _GrafanasShape(BaseModel):

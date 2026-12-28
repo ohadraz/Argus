@@ -30,6 +30,7 @@ from collections.abc import Callable
 from typing import Final
 
 import httpx2
+from http_applying import the_status_said
 
 from code_host.github.answers import what_went_wrong
 
@@ -118,17 +119,10 @@ def said_of(error: Exception) -> str:
     """A failed write as GitHub answered it - its status and the words for it -
     or the failure's own words where there was no answer.
 
-    The HTTP library's sentence names the address again and sends a reader to
-    a page about status codes, on a line that already says where it wrote.
     A failure with no words of its own - a timeout raised bare - is said by
     its kind, so the line still says what went wrong.
     """
-    if isinstance(error, httpx2.HTTPStatusError):
-        answered = error.response
-
-        return f"GitHub answered {answered.status_code} {answered.reason_phrase}".rstrip()
-
-    return what_went_wrong(error)
+    return the_status_said(error, "GitHub") or what_went_wrong(error)
 
 
 def what_the_repository_said(error: Exception) -> str:
