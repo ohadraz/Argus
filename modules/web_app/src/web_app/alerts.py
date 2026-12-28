@@ -8,14 +8,17 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
+from contextlib import nullcontext
 from typing import Annotated, Final
 
 from alert_source import AlertSource, AlertUnreadable, AlertUnverified, OnlyResolved
+from core.models import Alert
 from core.telemetry import ARGUS_INCIDENT_ID
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from incident_record import events_into_connection, start_incident
 from opentelemetry import propagate
-from opentelemetry.trace import SpanKind, Tracer
+from opentelemetry.context import Context
+from opentelemetry.trace import Span, SpanKind, Tracer
 from postgres import Connections
 
 from web_app.serving import TheBody, Tracing, UsingConnections, refuse_a_second
@@ -66,13 +69,18 @@ def hear_alerts_from(app: FastAPI, alert_sources: Mapping[str, AlertSource]) -> 
 
 type UsingAlertSources = Annotated[Mapping[str, AlertSource], Depends(alert_sources_of)]
 
+# What a delivery is answered with: the incident of the first service it is
+# about, and those of all of them, in the order the delivery names them. The
+# first on its own because it is what a sender of one alert reads.
+type Answered = dict[str, str | list[str] | None]
+
 
 @alert_router.post("/webhooks/alerts", status_code=202)
 def receive_alert(request: Request,
                   body: TheBody,
                   sources: UsingAlertSources,
                   connections: UsingConnections,
-                  tracer: Tracing) -> dict[str, str | None]:
+                  tracer: Tracing) -> Answered:
     """Where a sender configured with no name delivers an alert: heard as the one
     sender there is, since no second is. Everything it does is
     `receive_alert_from`'s.
@@ -83,7 +91,7 @@ def receive_alert(request: Request,
     if sender is None:
         raise HTTPException(status_code=404, detail="no alert source is configured")
 
-    return _an_alert(body, request, sender, connections, tracer)
+    return _a_delivery(body, request, sender, connections, tracer)
 
 
 @alert_router.post("/webhooks/alerts/{source}", status_code=202)
@@ -92,7 +100,7 @@ def receive_alert_from(source: str,
                        body: TheBody,
                        sources: UsingAlertSources,
                        connections: UsingConnections,
-                       tracer: Tracing) -> dict[str, str | None]:
+                       tracer: Tracing) -> Answered:
     """Where the sender named `source` delivers an alert - one route per sender,
     so each delivery is read by the adapter that knows its shape.
 
@@ -102,32 +110,38 @@ def receive_alert_from(source: str,
     if sender is None:
         raise HTTPException(status_code=404, detail=f"no alert source is named {source}")
 
-    return _an_alert(body, request, sender, connections, tracer)
+    return _a_delivery(body, request, sender, connections, tracer)
 
 
-def _an_alert(body: bytes,
-              request: Request,
-              sender: AlertSource,
-              connections: Connections,
-              tracer: Tracer) -> dict[str, str | None]:
+def _a_delivery(body: bytes,
+                request: Request,
+                sender: AlertSource,
+                connections: Connections,
+                tracer: Tracer) -> Answered:
     """`web_app`'s only incident-domain entrypoint (spec §7.9): the sender's
-    adapter reads the delivery into an `Alert` domain object, then the
-    incident record's intake is handed that object - never the raw payload -
-    and writes the incident with its walk queued for a worker.
+    adapter reads the delivery into an `Alert` domain object for each service it
+    is about, then the incident record's intake is handed each - never the raw
+    payload - and writes its incident with its walk queued for a worker.
 
-    Answers as soon as the incident exists, with its id. The walk belongs to a
+    Answers as soon as the incidents exist, with their ids. The walk belongs to a
     worker: an investigation run here would hold this connection open for its
     whole length, and a caller that gave up would leave it running with nobody
     to answer.
+
+    An alert that cannot be taken in keeps no other from being. The first
+    failure is raised once each was tried, so the sender is answered a failure
+    and sends the delivery again: an incident it opened the first time is then
+    joined by its own firing or its rule, and the rest are opened.
 
     A webhook saying only that rules stopped firing opens nothing, and is
     answered with no incident. One its sender did not sign is refused with a
     `401`, where the sender is one that signs, and one that cannot be read with
     a `422`.
 
-    Received inside a span of its own, which is where the incident's trace
+    Received inside a span of its own, which is where the first incident's trace
     begins: the incident keeps the span's context, and every walk of it
-    continues from there."""
+    continues from there. One incident is one trace, so each further one is taken
+    in inside such a span, and a trace, of its own."""
     with tracer.start_as_current_span(RECEIVE_ALERT_SPAN, kind=SpanKind.SERVER) as span:
         try:
             delivered = sender.parse_delivery(body, request.headers)
@@ -143,12 +157,43 @@ def _an_alert(body: bytes,
             ) from unreadable
 
         if isinstance(delivered, OnlyResolved):
-            return {"incident_id": None}
+            return {"incident_id": None, "incident_ids": []}
 
-        received_in: dict[str, str] = {}
-        propagate.inject(received_in)
-        incident_id = start_incident(delivered, connections, events_into_connection,
-                                     trace_context=received_in)
-        span.set_attribute(ARGUS_INCIDENT_ID, incident_id)
+        incident_ids: list[str] = []
+        failures: list[tuple[Alert, Exception]] = []
 
-        return {"incident_id": incident_id}
+        for alert in delivered:
+            received_in = nullcontext(span) if alert is delivered[0] else \
+                tracer.start_as_current_span(RECEIVE_ALERT_SPAN, context=Context(),
+                                             kind=SpanKind.SERVER)
+
+            try:
+                with received_in as its_own:
+                    incident_ids.append(_taken_in(alert, its_own, connections))
+            except Exception as failure:
+                failures.append((alert, failure))
+
+        if failures:
+            (_, the_first), *others = failures
+
+            # The first is logged by whatever serves the application, as any
+            # failure raised here is.
+            for alert, another in others:
+                logger.error("alert could not be taken in", exc_info=another,
+                             extra={"service": alert.service})
+
+            raise the_first
+
+        return {"incident_id": incident_ids[0], "incident_ids": [*incident_ids]}
+
+
+def _taken_in(alert: Alert, received_in: Span, connections: Connections) -> str:
+    """The incident `alert` opened or joined, named on the span it was received
+    in - the current one, whose context a new incident keeps."""
+    context: dict[str, str] = {}
+    propagate.inject(context)
+    incident_id = start_incident(alert, connections, events_into_connection,
+                                 trace_context=context)
+    received_in.set_attribute(ARGUS_INCIDENT_ID, incident_id)
+
+    return incident_id

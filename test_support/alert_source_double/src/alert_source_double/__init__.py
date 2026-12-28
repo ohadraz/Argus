@@ -8,8 +8,8 @@ same thing written in its own sender's bytes.
 
 A parser holds nothing but the secret it verifies under, where it has one, so
 there is no seed. What two senders differ in is how a delivery is written and
-signed: `a_delivery_of` writes what was sent - an `Alert`, or `OnlyResolved` -
-as this sender sends it, and `headers_signing` signs any bytes.
+signed: `a_delivery_of` writes what was sent - an `Alert`, several, or
+`OnlyResolved` - as this sender sends it, and `headers_signing` signs any bytes.
 `AlertsAsArgusWrites` reads a delivery back whoever sent it, and
 `AlertsSignedAsArgusWrites` only once its signature is verified.
 """

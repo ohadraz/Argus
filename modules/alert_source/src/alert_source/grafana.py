@@ -7,7 +7,8 @@ import hashlib
 import hmac
 import json
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from typing import Any, Final
 from urllib.parse import urlsplit
@@ -125,16 +126,19 @@ class GrafanaAlerts:
         """`False`: whoever posts is believed."""
         return False
 
-    def parse_delivery(self, body: bytes, headers: Mapping[str, str], /) -> Alert | OnlyResolved:
-        """What one notification says: the first alert still firing in it, or
-        that it carries only resolutions.
+    def parse_delivery(self, body: bytes, headers: Mapping[str, str],
+                       /) -> tuple[Alert, ...] | OnlyResolved:
+        """What one notification says: for each service with an alert still
+        firing in it, the first of them, or that it carries only resolutions.
 
         Anything that is not a notification in Grafana's shape - not JSON, not
-        an object, alerts that are not a list of objects, an alert missing a
-        field the `Alert` needs - is `AlertUnreadable`, saying what was wrong as
-        the error that found it, and never what the notification held: the words
-        go back to the sender and into the log, with whatever caused them."""
-        try:
+        an object, alerts that are not a list of objects - is `AlertUnreadable`,
+        saying what was wrong as the error that found it, and never what the
+        notification held: the words go back to the sender and into the log,
+        with whatever caused them. So is an alert missing a field the `Alert`
+        needs, unless another service's can be read: then it is a warning, and
+        the others are answered."""
+        with _said_as_unreadable():
             payload = json.loads(body)
 
             if not isinstance(payload, dict):
@@ -143,20 +147,27 @@ class GrafanaAlerts:
             if reports_only_resolutions(payload):
                 return OnlyResolved()
 
-            return parse_grafana_alert(payload)
-        # From nothing: logged as the cause, pydantic's error quotes every value
-        # it refused.
-        except ValidationError as refused:
-            raise AlertUnreadable.where_refused(refused) from None
-        # Said by its `repr`, this quotes the whole text it could not read.
-        except (UnicodeDecodeError, UnicodeEncodeError) as not_text:
-            raise AlertUnreadable(
-                f"a notification is [{not_text.encoding}] text: {not_text.reason}"
-            ) from not_text
-        # `AttributeError` too: alerts that are a string, or a list of strings,
-        # meet `.get` on something that is no object.
-        except (AttributeError, LookupError, TypeError, ValueError) as unreadable:
-            raise AlertUnreadable(repr(unreadable)) from unreadable
+            each_service_s = _the_notification_of_each_service(payload)
+
+        alerts: list[Alert] = []
+        refusals: list[tuple[str | None, AlertUnreadable]] = []
+
+        for service, notification in each_service_s.items():
+            try:
+                with _said_as_unreadable():
+                    alerts.append(parse_grafana_alert(notification))
+            except AlertUnreadable as refusal:
+                refusals.append((service, refusal))
+
+        if not alerts:
+            _, the_first = refusals[0]
+            raise the_first
+
+        for service, refused in refusals:
+            logger.warning("a service's alert could not be read, and opens no incident",
+                           extra={"service": service, "why": str(refused)})
+
+        return tuple(alerts)
 
 
 class SignedGrafanaAlerts:
@@ -190,7 +201,8 @@ class SignedGrafanaAlerts:
         """`True`: a delivery nobody signed under the secret is never read."""
         return True
 
-    def parse_delivery(self, body: bytes, headers: Mapping[str, str], /) -> Alert | OnlyResolved:
+    def parse_delivery(self, body: bytes, headers: Mapping[str, str],
+                       /) -> tuple[Alert, ...] | OnlyResolved:
         """What one notification says, once its signature proves Grafana sent it.
 
         Verified over the bytes that arrived before any of them is read, so a
@@ -238,19 +250,71 @@ class SignedGrafanaAlerts:
         return abs(int(self._now().timestamp()) - signed_at) <= _LONGEST_BELIEVED.total_seconds()
 
 
+@contextmanager
+def _said_as_unreadable() -> Iterator[None]:
+    """Raises whatever reading a notification found wrong as `AlertUnreadable`,
+    in words that quote nothing the notification held."""
+    try:
+        yield
+    # From nothing: logged as the cause, pydantic's error quotes every value
+    # it refused.
+    except ValidationError as refused:
+        raise AlertUnreadable.where_refused(refused) from None
+    # Said by its `repr`, this quotes the whole text it could not read.
+    except (UnicodeDecodeError, UnicodeEncodeError) as not_text:
+        raise AlertUnreadable(
+            f"a notification is [{not_text.encoding}] text: {not_text.reason}"
+        ) from not_text
+    # `AttributeError` too: alerts that are a string, or a list of strings,
+    # meet `.get` on something that is no object.
+    except (AttributeError, LookupError, TypeError, ValueError) as unreadable:
+        raise AlertUnreadable(repr(unreadable)) from unreadable
+
+
+def _the_notification_of_each_service(
+    raw_payload: dict[str, Any]
+) -> dict[str | None, dict[str, Any]]:
+    """The notification as it would have been sent about each service alone that
+    has an alert firing in it, in the order they first fire.
+
+    The same envelope with that service's alerts, its resolved ones too, so each
+    incident is named by its own firings and by the one key Grafana pages the
+    whole group under. An alert naming no service is kept under `None`, to be
+    refused in the words a notification of it alone is.
+    """
+    alerts = raw_payload[ALERTS]
+    failing = dict.fromkeys(_the_service_of(each) for each in alerts
+                            if each.get(STATUS) != RESOLVED)
+
+    return {
+        service: {**raw_payload,
+                  ALERTS: [each for each in alerts if _the_service_of(each) == service]}
+        for service in failing
+    }
+
+
+def _the_service_of(alert: dict[str, Any]) -> str | None:
+    service: str | None = (alert.get(LABELS) or {}).get(SERVICE_LABEL)
+
+    return service
+
+
 def parse_grafana_alert(raw_payload: dict[str, Any]) -> Alert:
     """Deterministic parser for Grafana's unified-alerting webhook format -
     plain field mapping, no LLM call (spec §25 tracks generic, LLM-based
-    ingestion as one more sender behind the same port)."""
+    ingestion as one more sender behind the same port).
+
+    Reads a notification about one service: the first of its alerts still
+    firing, named by every firing the notification carries."""
     alerts = raw_payload[ALERTS]
     # The first alert still firing. A notification carries every alert of its
     # group, a resolved one can come first, and a resolution never starts an
     # incident.
-    alert = next(
-        (each for each in alerts if each.get(STATUS) != RESOLVED), alerts[0]
-    )
+    firing = [each for each in alerts if each.get(STATUS) != RESOLVED]
+    alert = firing[0] if firing else alerts[0]
     labels = alert[LABELS]
     annotations = alert.get(ANNOTATIONS, {})
+
     return Alert(
         service=labels[SERVICE_LABEL],
         alert_name=labels[ALERT_NAME_LABEL],

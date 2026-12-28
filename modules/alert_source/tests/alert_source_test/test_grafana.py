@@ -1,4 +1,4 @@
-"""Grafana's webhook payload, read as the one alert Argus works from.
+"""Grafana's webhook payload, read as the alerts Argus works from.
 
 The outermost edge of the system: a vendor's shape arrives here and nothing
 downstream is allowed to know it. So both questions are about the boundary
@@ -21,6 +21,7 @@ import json
 import logging
 import traceback
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 from alert_source import AlertUnreadable, AlertUnverified, OnlyResolved
@@ -31,6 +32,7 @@ from alert_source.grafana import (
     GRAFANA_SOURCE,
     LABELS,
     RESOLVED,
+    SERVICE_LABEL,
     SIGNATURE_HEADER,
     STALE_ENTRIES_FOUND_ANNOTATION,
     STATUS,
@@ -84,7 +86,134 @@ def test_a_delivery_is_read_as_the_alert_it_carries() -> None:
             lambda: GrafanaAlerts().parse_delivery(json.dumps(some_payload).encode(),
                                                    DONT_CARE_HEADERS)
         ) \
-        .then(the_answer_was(parse_grafana_alert(some_payload)))
+        .then(the_answer_was((parse_grafana_alert(some_payload),)))
+
+
+@pytest.mark.unit
+def test_a_notification_about_two_services_is_an_alert_for_each_naming_its_own_firings() -> None:
+    # An incident finds itself again by the firings it holds. Holding another
+    # service's, it would be no wrong match today and a wrong record for ever.
+    # A resolved alert goes with its own service, and with nobody where that
+    # service is not firing.
+    some_service, another_service = "some-service", "another-service"
+    a_group_key = '{}:{alertname="HighErrorRate"}'
+
+    Scenario() \
+        .given(
+            notification := _a_notification_carrying(
+                a_grafana_payload(service="a-service-that-recovered", fingerprint="aa11",
+                                  status=RESOLVED, group_key=a_group_key),
+                a_grafana_payload(service=some_service, fingerprint="bb22"),
+                a_grafana_payload(service=another_service, fingerprint="cc33"),
+                a_grafana_payload(service=some_service, fingerprint="dd44", status=RESOLVED)
+            )
+        ) \
+        .when(
+            lambda: GrafanaAlerts().parse_delivery(json.dumps(notification).encode(),
+                                                   DONT_CARE_HEADERS)
+        ) \
+        .then(the_answer_was((
+            parse_grafana_alert(_a_notification_carrying(
+                a_grafana_payload(service=some_service, fingerprint="bb22",
+                                  group_key=a_group_key),
+                a_grafana_payload(service=some_service, fingerprint="dd44", status=RESOLVED)
+            )),
+            parse_grafana_alert(a_grafana_payload(service=another_service, fingerprint="cc33",
+                                                  group_key=a_group_key))
+        )))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("beside_it", [
+    a_grafana_payload(service="another-service", status=RESOLVED),
+    a_grafana_payload(service="some-service", alert_name="AnotherAlert")
+], ids=["another-service-that-resolved", "the-same-service-again"])
+def test_an_alert_beside_the_one_read_that_no_other_service_is_failing_by_is_no_alert_more(
+    beside_it: dict[str, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    Scenario() \
+        .given(
+            notification := json.dumps(_a_notification_carrying(
+                a_grafana_payload(service="some-service", alert_name="SomeAlert"), beside_it
+            )).encode()
+        ) \
+        .when(
+            lambda: GrafanaAlerts().parse_delivery(notification, DONT_CARE_HEADERS)
+        ) \
+        .then(all_of(
+            _it_is_read_as(("some-service", "SomeAlert")),
+            _nothing_was_logged(caplog)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("unreadable_comes", ["first", "last"])
+def test_a_service_whose_alert_cannot_be_read_keeps_no_other_s_from_being_read(
+    unreadable_comes: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Refused whole, the delivery would not be sent again, and a service that is
+    # failing would open nothing over another rule's mistake.
+    held = "kuki-secret"
+    readable = a_grafana_payload(service="some-service")
+    unreadable = a_grafana_payload(service="another-service", starts_at=held)
+    in_order = (unreadable, readable) if unreadable_comes == "first" else (readable, unreadable)
+
+    Scenario() \
+        .given(
+            notification := json.dumps(_a_notification_carrying(*in_order)).encode()
+        ) \
+        .when(
+            lambda: GrafanaAlerts().parse_delivery(notification, DONT_CARE_HEADERS)
+        ) \
+        .then(all_of(
+            the_answer_was((parse_grafana_alert(readable),)),
+            one_record_was_logged(caplog, "alert_source.grafana", logging.WARNING,
+                                  "a service's alert could not be read, and opens no incident",
+                                  values={"service": "another-service"}),
+            _the_log_says_and_leaves_out(caplog, says="started_at: ", leaves_out=held)
+        ))
+
+
+@pytest.mark.unit
+def test_an_alert_naming_no_service_beside_one_that_does_is_said_and_left_out(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    readable = a_grafana_payload(service="some-service")
+    naming_none = a_grafana_payload()
+    del naming_none[ALERTS][0][LABELS][SERVICE_LABEL]
+
+    Scenario() \
+        .given(
+            notification := json.dumps(_a_notification_carrying(naming_none, readable)).encode()
+        ) \
+        .when(
+            lambda: GrafanaAlerts().parse_delivery(notification, DONT_CARE_HEADERS)
+        ) \
+        .then(all_of(
+            the_answer_was((parse_grafana_alert(readable),)),
+            one_record_was_logged(caplog, "alert_source.grafana", logging.WARNING,
+                                  "a service's alert could not be read, and opens no incident",
+                                  values={"service": None, "why": repr(KeyError(SERVICE_LABEL))})
+        ))
+
+
+@pytest.mark.unit
+def test_a_notification_none_of_whose_services_can_be_read_is_refused_as_the_first_is() -> None:
+    naming_no_labels = {ALERTS: [{STATUS: FIRING}]}
+    refused_too = a_grafana_payload(starts_at="dont care")
+
+    Scenario() \
+        .given(
+            notification := json.dumps(
+                _a_notification_carrying(naming_no_labels, refused_too)
+            ).encode()
+        ) \
+        .when(attempting(lambda: GrafanaAlerts().parse_delivery(notification,
+                                                                DONT_CARE_HEADERS))) \
+        .then(all_of(
+            an_error_was_raised(AlertUnreadable),
+            _it_says(repr(KeyError(LABELS)))
+        ))
 
 
 @pytest.mark.unit
@@ -719,7 +848,7 @@ def test_a_signature_under_a_header_name_cased_otherwise_is_read() -> None:
 
     Scenario() \
         .when(lambda: SignedGrafanaAlerts(SOME_SECRET).parse_delivery(a_delivery, lower_cased)) \
-        .then(the_answer_was(SOME_ALERT))
+        .then(the_answer_was((SOME_ALERT,)))
 
 
 @pytest.mark.unit
@@ -749,7 +878,7 @@ def test_an_alert_signed_with_its_timestamp_is_read() -> None:
                                               timestamp_header=SOME_TIMESTAMP_HEADER)) \
         .when(lambda: SignedGrafanaAlerts(SOME_SECRET, timestamp_header=SOME_TIMESTAMP_HEADER,
                                           now=lambda: NOW).parse_delivery(a_delivery, headers)) \
-        .then(the_answer_was(SOME_ALERT))
+        .then(the_answer_was((SOME_ALERT,)))
 
 
 @pytest.mark.unit
@@ -784,7 +913,7 @@ def test_an_alert_signed_as_far_from_now_as_is_believed_is_read(away_from_now: t
                                               timestamp_header=SOME_TIMESTAMP_HEADER)) \
         .when(lambda: SignedGrafanaAlerts(SOME_SECRET, timestamp_header=SOME_TIMESTAMP_HEADER,
                                           now=lambda: NOW).parse_delivery(a_delivery, headers)) \
-        .then(the_answer_was(SOME_ALERT))
+        .then(the_answer_was((SOME_ALERT,)))
 
 
 @pytest.mark.unit
@@ -856,6 +985,60 @@ def test_an_alert_signed_with_the_wrong_secret_is_logged_as_a_warning(
                                   "alert signature rejected",
                                   values={"signed": True})
         )
+
+
+def _a_notification_carrying(first: dict[str, Any], *others: dict[str, Any]) -> dict[str, Any]:
+    """One notification with the alerts of all of them, in the envelope of the first."""
+    return {**first, ALERTS: [alert for each in (first, *others) for alert in each[ALERTS]]}
+
+
+def _it_is_read_as(
+    *expected: tuple[str, str]
+) -> Assertion[tuple[Alert, ...] | OnlyResolved]:
+    """The service and the name of each alert, in order."""
+    def assertion(read: tuple[Alert, ...] | OnlyResolved) -> bool:
+        alerts = () if isinstance(read, OnlyResolved) else read
+        named = tuple((alert.service, alert.alert_name) for alert in alerts)
+
+        if named != expected:
+            raise AssertionError(f"Expected the alerts {expected}, got {read}")
+
+        return True
+
+    return assertion
+
+
+def _nothing_was_logged(caplog: pytest.LogCaptureFixture) -> Assertion[object]:
+    def assertion(_: object) -> bool:
+        said = [record.getMessage() for record in caplog.records]
+
+        if said:
+            raise AssertionError(f"Expected nothing logged, got {said}")
+
+        return True
+
+    return assertion
+
+
+def _the_log_says_and_leaves_out(caplog: pytest.LogCaptureFixture,
+                                 *,
+                                 says: str,
+                                 leaves_out: str) -> Assertion[object]:
+    """What the one record logged gives as its reason - and that nothing the
+    notification held is in the record, whichever field would carry it."""
+    def assertion(_: object) -> bool:
+        why = [str(getattr(record, "why", "")) for record in caplog.records]
+        whole = [str(vars(record)) for record in caplog.records]
+
+        if not any(says in each for each in why):
+            raise AssertionError(f"Expected a reason saying [{says}], got {why}")
+
+        if any(leaves_out in each for each in whole):
+            raise AssertionError(f"Expected [{leaves_out}] in no record, got {whole}")
+
+        return True
+
+    return assertion
 
 
 def _it_says(expected: str) -> Assertion[Exception | None]:

@@ -7,7 +7,8 @@ suite builds from, so the two cannot spell a notification differently.
 
 How an alert is written: one alert in its envelope, each field the alert sets
 where the adapter reads it - its rule in a link of the shape Grafana's releases
-build - and none it leaves unset. The claim is written only where it is not the
+build - and none it leaves unset. Several alerts are one notification, in the
+envelope of the first. The claim is written only where it is not the
 one a silence means, so an alert that says nothing about its rule is sent
 saying nothing. A delivery of resolutions alone is one resolved alert.
 
@@ -29,12 +30,13 @@ import hashlib
 import hmac
 import json
 from datetime import datetime
+from typing import Any
 
 from alert_source import OnlyResolved
-from alert_source.grafana import RESOLVED, SIGNATURE_HEADER, TIMESTAMP_SEPARATOR
+from alert_source.grafana import ALERTS, RESOLVED, SIGNATURE_HEADER, TIMESTAMP_SEPARATOR
 from alert_source_double import Sent
 from core import to_iso
-from core.models import AlarmClaim
+from core.models import AlarmClaim, Alert
 
 from alert_source_test.framework.builders import a_grafana_payload
 
@@ -67,6 +69,14 @@ def as_grafana_sends(sent: Sent) -> bytes:
     if isinstance(sent, OnlyResolved):
         return json.dumps(a_grafana_payload(status=RESOLVED)).encode()
 
+    each = [_a_notification_of(alert) for alert in (sent if isinstance(sent, tuple) else (sent,))]
+
+    return json.dumps({
+        **each[0], ALERTS: [alert for notification in each for alert in notification[ALERTS]]
+    }).encode()
+
+
+def _a_notification_of(sent: Alert) -> dict[str, Any]:
     if sent.references:
         raise ValueError(f"the alert names references {sent.references}: Grafana's own "
                          f"names are read off fields no reference says how to write")
@@ -75,7 +85,7 @@ def as_grafana_sends(sent: Sent) -> bytes:
         raise ValueError("stale keys and their count are written together: the builder "
                          "writes the count from the keys")
 
-    return json.dumps(a_grafana_payload(
+    return a_grafana_payload(
         service=sent.service,
         alert_name=sent.alert_name,
         severity=sent.severity,
@@ -85,4 +95,4 @@ def as_grafana_sends(sent: Sent) -> bytes:
         claim=None if sent.claim is AlarmClaim.A_SERIES_CONDITION else sent.claim,
         stale_entry_keys=sent.stale_entry_keys,
         rule_uid=sent.rule
-    )).encode()
+    )

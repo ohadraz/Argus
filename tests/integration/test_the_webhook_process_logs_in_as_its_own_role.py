@@ -197,7 +197,7 @@ def _the_webhook_process(*,
     and `paged_under` the key of the page a person resolved."""
     alerts = create_autospec(AlertSource, instance=True)
     alerts.verifies = True
-    alerts.parse_delivery.return_value = hearing
+    alerts.parse_delivery.return_value = (hearing,)
 
     pushes = create_autospec(PushSource, instance=True)
     pushes.parse_delivery.side_effect = [

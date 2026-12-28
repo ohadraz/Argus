@@ -1,7 +1,8 @@
 """The senders the suite's application hears from, standing in for a vendor's.
 
 A delivery to the stand-in is the alert itself, as Argus's own model writes it,
-or a word saying only resolutions were sent - so what a case varies is what a
+a list of them where one delivery is about several services, or a word saying
+only resolutions were sent - so what a case varies is what a
 route does with an alert. Which vendor's shape an alert arrives in, and how
 each vendor's is read, is each adapter's own suite's to say.
 """
@@ -31,13 +32,15 @@ class AlertsAsArgusWritesThem:
     def verifies(self) -> bool:
         return False
 
-    def parse_delivery(self, body: bytes, headers: Mapping[str, str], /) -> Alert | OnlyResolved:
+    def parse_delivery(self, body: bytes, headers: Mapping[str, str],
+                       /) -> tuple[Alert, ...] | OnlyResolved:
         sent = json.loads(body)
 
         if sent == {ONLY_RESOLVED: True}:
             return OnlyResolved()
 
         try:
-            return Alert.model_validate(sent)
+            return tuple(Alert.model_validate(each)
+                         for each in (sent if isinstance(sent, list) else [sent]))
         except ValidationError as unreadable:
             raise AlertUnreadable(NOT_AN_ALERT) from unreadable

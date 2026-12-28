@@ -33,6 +33,9 @@ QUEUED = runs.RunState.QUEUED
 # What the span an alert is received in is called.
 RECEIVE_ALERT = "receive alert"
 
+# A name no text column holds, so taking its alert in fails.
+A_SERVICE_POSTGRES_REFUSES = "kuki-\x00"
+
 
 @pytest.mark.component
 def test_an_accepted_alert_is_acknowledged_before_anyone_is_on_it() -> None:
@@ -115,6 +118,88 @@ def test_a_rule_firing_again_joins_the_incident_it_opened() -> None:
             .then(all_of(
                 _it_was_answered_with(first.json()["incident_id"]),
                 _incidents_were_opened_for(some_service, count=1)
+            ))
+
+
+@pytest.mark.component
+def test_a_delivery_about_several_services_opens_an_incident_for_each() -> None:
+    some_service, another_service = "kuki-one-of-two", "kuki-two-of-two"
+    a_delivery = [an_alert_delivery(service=some_service),
+                  an_alert_delivery(service=another_service)]
+
+    with TestClient(app) as client:
+        Scenario() \
+            .when(
+                lambda: client.post("/webhooks/alerts", json=a_delivery)
+            ) \
+            .then(all_of(
+                _it_was_answered_with_an_incident_for_each_of(some_service, another_service),
+                _incidents_were_opened_for(some_service, count=1),
+                _incidents_were_opened_for(another_service, count=1)
+            ))
+
+
+@pytest.mark.component
+def test_each_of_several_incidents_is_received_in_a_trace_of_its_own() -> None:
+    # One incident is one trace. Two sharing the delivery's would be one trace of
+    # two walks, and neither could be read on its own.
+    a_delivery = [an_alert_delivery(service="kuki-traced-one"),
+                  an_alert_delivery(service="kuki-traced-two")]
+
+    with observing_the_app() as spans, TestClient(app) as client:
+        Scenario() \
+            .when(
+                lambda: client.post("/webhooks/alerts", json=a_delivery)
+            ) \
+            .then(
+                _each_incident_keeps_a_span_of_its_own_trace(spans)
+            )
+
+
+@pytest.mark.component
+def test_an_alert_that_cannot_be_taken_in_keeps_no_other_from_being_and_is_a_failure() -> None:
+    # A failure rather than an answer, so the sender sends the whole delivery
+    # again - and what it opened the first time is joined, not opened twice.
+    some_service = "kuki-beside-a-failure"
+    a_delivery = [an_alert_delivery(service=A_SERVICE_POSTGRES_REFUSES),
+                  an_alert_delivery(service=some_service, rule="some-rule")]
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        Scenario() \
+            .given(
+                first := client.post("/webhooks/alerts", json=a_delivery)
+            ) \
+            .when(
+                lambda: client.post("/webhooks/alerts", json=a_delivery)
+            ) \
+            .then(all_of(
+                the_response_was(HttpStatus.INTERNAL_SERVER_ERROR),
+                lambda _: the_response_was(HttpStatus.INTERNAL_SERVER_ERROR)(first),
+                _incidents_were_opened_for(some_service, count=1)
+            ))
+
+
+@pytest.mark.component
+def test_every_failure_but_the_one_answered_with_is_logged(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # One failure can be raised, and whatever serves the application logs that
+    # one. The second would be nowhere.
+    another_postgres_refuses = f"another-{A_SERVICE_POSTGRES_REFUSES}"
+    a_delivery = [an_alert_delivery(service=A_SERVICE_POSTGRES_REFUSES),
+                  an_alert_delivery(service=another_postgres_refuses)]
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        Scenario() \
+            .when(
+                lambda: client.post("/webhooks/alerts", json=a_delivery)
+            ) \
+            .then(all_of(
+                the_response_was(HttpStatus.INTERNAL_SERVER_ERROR),
+                one_record_was_logged(caplog, "web_app.alerts", logging.ERROR,
+                                      "alert could not be taken in",
+                                      values={"service": another_postgres_refuses},
+                                      failure=Exception)
             ))
 
 
@@ -442,10 +527,63 @@ def _the_graph_has_not_walked_it() -> Assertion[Any]:
 
 def _it_was_answered_without_an_incident() -> Assertion[Any]:
     def assertion(response: Any) -> bool:
-        if response.status_code != 202 or response.json() != {"incident_id": None}:
+        if response.status_code != 202 or response.json() != {"incident_id": None,
+                                                              "incident_ids": []}:
             raise AssertionError(
                 f"Expected a resolved alert to be accepted with no incident, got "
                 f"[{response.status_code}] {response.json()}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_was_answered_with_an_incident_for_each_of(*services: str) -> Assertion[Any]:
+    """In the order the delivery names them, the first also under the name a
+    sender of one alert reads."""
+    def assertion(response: Any) -> bool:
+        answered = response.json()
+        incident_ids = answered.get("incident_ids") or []
+
+        with connect_from_env() as conn:
+            opened = [incidents.get(conn, incident_id) for incident_id in incident_ids]
+
+        opened_for = [incident.alert.service for incident in opened if incident is not None]
+
+        if opened_for != list(services) or answered.get("incident_id") != incident_ids[0]:
+            raise AssertionError(
+                f"Expected an incident for each of {list(services)}, the first of them "
+                f"answered as the incident too, got {answered} for {opened_for}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _each_incident_keeps_a_span_of_its_own_trace(spans: InMemorySpanExporter) -> Assertion[Any]:
+    def assertion(response: Any) -> bool:
+        received = {
+            str((span.attributes or {}).get(ARGUS_INCIDENT_ID)):
+                f"{span.context.trace_id:032x}"
+            for span in spans.get_finished_spans()
+            if span.name == RECEIVE_ALERT and span.context is not None
+        }
+        answered = response.json().get("incident_ids") or []
+
+        with connect_from_env() as conn:
+            read = {incident_id: incidents.get(conn, incident_id) for incident_id in answered}
+
+        kept = {
+            incident_id: incident.trace_context.get("traceparent", "--").split("-")[1]
+            for incident_id, incident in read.items() if incident is not None
+        }
+
+        if len(answered) < 2 or kept != received or len(set(kept.values())) != len(answered):
+            raise AssertionError(
+                f"Expected each of {answered} to keep the trace of a span naming it, each "
+                f"another's, got {kept} kept and {received} received."
             )
 
         return True

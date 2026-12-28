@@ -57,6 +57,8 @@ AN_ALERT_SAYING_EVERYTHING = Alert(
 
 AN_ALERT_SAYING_LITTLE = Alert(service="some-service", alert_name="SomeAlert")
 
+AN_ALERT_OF_ANOTHER_SERVICE = Alert(service="another-service", alert_name="SomeAlert")
+
 AN_ALERT_NAMING_A_REFERENCE = AN_ALERT_SAYING_LITTLE.model_copy(update={"references": (
     Reference(source="some-sender", kind=NOTIFICATION_KEY, value="some-key"),
 )})
@@ -121,7 +123,20 @@ def test_an_alert_sent_is_the_alert_read(sender: _Sender, sent: Alert) -> None:
     Scenario() \
         .given(delivery := sender.writes(sent)) \
         .when(lambda: sender.source.parse_delivery(delivery, DONT_CARE_HEADERS)) \
-        .then(the_answer_was(sent))
+        .then(the_answer_was((sent,)))
+
+
+@pytest.mark.unit
+@EVERY_SENDER
+def test_a_delivery_about_several_services_is_an_alert_for_each_in_the_order_sent(
+    sender: _Sender
+) -> None:
+    several = (AN_ALERT_OF_ANOTHER_SERVICE, AN_ALERT_SAYING_EVERYTHING)
+
+    Scenario() \
+        .given(delivery := sender.writes(several)) \
+        .when(lambda: sender.source.parse_delivery(delivery, DONT_CARE_HEADERS)) \
+        .then(the_answer_was(several))
 
 
 @pytest.mark.unit
@@ -154,7 +169,7 @@ def test_an_alert_sent_and_signed_is_the_alert_read(sender: _SigningSender) -> N
             headers := sender.signs(delivery, THE_SECRET)
         ) \
         .when(lambda: sender.built(THE_SECRET).parse_delivery(delivery, headers)) \
-        .then(the_answer_was(AN_ALERT_SAYING_EVERYTHING))
+        .then(the_answer_was((AN_ALERT_SAYING_EVERYTHING,)))
 
 
 @pytest.mark.unit

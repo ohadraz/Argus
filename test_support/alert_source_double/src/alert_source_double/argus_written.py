@@ -37,15 +37,19 @@ ONLY_RESOLVED: Final = "only_resolved"
 # signed for another sender is unsigned here.
 SIGNATURE_HEADER: Final = "X-Alert-Double-Signature"
 
-# What a sender is sent, in Argus's terms.
-type Sent = Alert | OnlyResolved
+# What a sender is sent, in Argus's terms: an alert, one for each of several
+# services, or resolutions alone.
+type Sent = Alert | tuple[Alert, ...] | OnlyResolved
 
 
 def a_delivery_of(sent: Sent) -> bytes:
-    """`sent`, as this sender writes it: the alert's own JSON, or the word for
-    resolutions alone."""
+    """`sent`, as this sender writes it: the alert's own JSON, a list of them
+    for several, or the word for resolutions alone."""
     if isinstance(sent, OnlyResolved):
         return json.dumps({ONLY_RESOLVED: True}).encode()
+
+    if isinstance(sent, tuple):
+        return b"[" + b",".join(a_delivery_of(alert) for alert in sent) + b"]"
 
     _refuse_references_in(sent)
 
@@ -66,7 +70,8 @@ class AlertsAsArgusWrites:
         """`False`: whoever sends a delivery is believed."""
         return False
 
-    def parse_delivery(self, body: bytes, headers: Mapping[str, str], /) -> Alert | OnlyResolved:
+    def parse_delivery(self, body: bytes, headers: Mapping[str, str],
+                       /) -> tuple[Alert, ...] | OnlyResolved:
         """What one delivery says, or `AlertUnreadable` saying what was wrong
         as the error that found it."""
         # `ValueError` covers all three ways a delivery is no alert: bytes that
@@ -78,13 +83,17 @@ class AlertsAsArgusWrites:
             if sent == {ONLY_RESOLVED: True}:
                 return OnlyResolved()
 
-            alert = Alert.model_validate(sent)
+            # A list of none is no delivery of this sender's: validated as the
+            # one alert it is not, it is refused as any other shape is.
+            alerts = tuple(Alert.model_validate(each)
+                           for each in (sent if isinstance(sent, list) and sent else [sent]))
         except ValueError as unreadable:
             raise AlertUnreadable(repr(unreadable)) from unreadable
 
-        _refuse_references_in(alert)
+        for alert in alerts:
+            _refuse_references_in(alert)
 
-        return alert
+        return alerts
 
 
 class AlertsSignedAsArgusWrites:
@@ -104,7 +113,8 @@ class AlertsSignedAsArgusWrites:
         """`True`: a delivery nobody signed under the secret is never read."""
         return True
 
-    def parse_delivery(self, body: bytes, headers: Mapping[str, str], /) -> Alert | OnlyResolved:
+    def parse_delivery(self, body: bytes, headers: Mapping[str, str],
+                       /) -> tuple[Alert, ...] | OnlyResolved:
         """What a verified delivery says, or `AlertUnreadable` where it is no
         alert of this sender's writing."""
         # Header names are case-insensitive, and a web framework may hand them
