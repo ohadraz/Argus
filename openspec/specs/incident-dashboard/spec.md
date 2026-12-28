@@ -142,12 +142,17 @@ While an incident is still running, the page SHALL keep itself current by pollin
 
 ### Requirement: The walk is shown as a walk
 
-The page SHALL show every ranked candidate, in rank order, distinguishing one that was tried from one that was never reached, and showing for each tried candidate the action taken, the verdict, and whether it was undone. Showing only the successful attempt would present a lucky guess.
+The page SHALL show every ranked candidate, in rank order, distinguishing one that was tried from one that was never reached, and showing for each tried candidate the action taken, the verdict, and whether its change still stands. An action attributed to no candidate SHALL be shown with the same. Showing only the successful attempt would present a lucky guess.
 
 #### Scenario: An incident that was wrong before it was right
 
 - **WHEN** an incident whose first candidate was refuted is shown
 - **THEN** the refuted candidate, its action, and its undo are visible alongside the candidate that mitigated the incident
+
+#### Scenario: A change nobody judged is still in place
+
+- **WHEN** an incident that ended before the verdict on an action whose change was not put back is shown
+- **THEN** the page says that the change is still in place
 
 #### Scenario: An escalated incident
 

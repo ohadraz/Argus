@@ -610,8 +610,10 @@ def test_an_incident_page_shows_what_putting_each_refuted_attempt_back_did() -> 
         .then(all_of(
             the_page_shows("outcome", "refuted", "refuted", "confirmed"),
             the_page_shows("undone", "restored", "left-as-found", ""),
-            the_page_says(">put back<"),
-            the_page_says(">left as found<")
+            the_page_says(">put back when it did not help<"),
+            the_page_says(">left as found when it did not help: "
+                          "it had been changed since Argus set it<"),
+            the_page_says(">still in place<")
         ))
 
 
@@ -639,9 +641,38 @@ def test_an_incident_page_shows_an_attempt_left_standing_as_neither_put_back_nor
         ) \
         .then(all_of(
             the_page_shows("undone", "left-standing"),
-            the_page_says(">left standing<"),
-            the_page_does_not_say(">put back<"),
-            the_page_does_not_say(">left as found<")
+            the_page_says(">left as it was found, changed since Argus set it, and the automated "
+                          "sync Argus suspended is still suspended: "
+                          "resuming it would overwrite what was found<"),
+            the_page_does_not_say(">put back"),
+            the_page_does_not_say(">left as found")
+        ))
+
+
+@pytest.mark.component
+def test_an_action_attributed_to_no_candidate_shows_its_verdict_and_how_its_change_stands(
+) -> None:
+    # It is as much a change to the service as any other, and nobody has judged
+    # this one or put it back.
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
+        candidate = _a_candidate_recorded_for(conn, incident_id, subject=DONT_CARE_SUBJECT,
+                                              rank=1)
+        _an_attempt_taken_for(conn, incident_id, candidate, outcome=Verdict.STOPPED)
+        _its_actions_name_no_candidate(conn, incident_id)
+        incidents.transition(conn, incident_id, IncidentStatus.WITHDRAWN, at=utc_now())
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at(f"/incidents/{incident_id}")
+        ) \
+        .then(all_of(
+            the_page_shows("outcome", "stopped"),
+            the_page_says(">stopped<"),
+            the_page_says(">still in place<")
         ))
 
 
@@ -3830,6 +3861,11 @@ def _an_attempt_taken_for(conn: psycopg.Connection,
         left_behind_known=True,
         undone=undone
     )
+
+
+def _its_actions_name_no_candidate(conn: psycopg.Connection, incident_id: str) -> None:
+    """By hand, since the repository finishes an action by the candidate it names."""
+    conn.execute("UPDATE action SET hypothesis_id = NULL WHERE incident_id = %s", (incident_id,))
 
 
 def _links_to_its_incident(incident_id: str, times: int) -> Assertion[str]:

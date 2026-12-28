@@ -1,8 +1,8 @@
 """Whether a change of Argus's still stands, as a value, and the sentence the
-write-up and Code-Fix are told it in.
+write-up, Code-Fix and whoever reads the incident's page are told it in.
 
-Here rather than with either of them because both ask it of one row: the postmortem's
-writer, and the walk telling Code-Fix what it did. Neither works it out again.
+Here rather than with any of them because all ask it of one row: the postmortem's
+writer, the walk telling Code-Fix what it did, and the page. None works it out again.
 """
 
 from __future__ import annotations
@@ -138,8 +138,8 @@ def as_it_was_found(taken_action: TakenAction) -> TakenAction:
 
 def what_became_of(taken_action: TakenAction) -> str:
     """Whether an action's change still stands (`how_it_stands`), as Code-Fix is
-    told it and as the postmortem is written: told in any other words, the fix and
-    the write-up say one action two ways.
+    told it, as the postmortem is written and as the incident's page shows it: told
+    in any other words, they say one action two ways.
 
     A change put back, or left as found, says that it did not help where it was
     judged so. The verdict is the row's own and no part of how the change stands,

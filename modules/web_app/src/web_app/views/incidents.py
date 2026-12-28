@@ -21,7 +21,7 @@ from core.models import Alert, IncidentStatus
 from incident_events import IncidentEvent, when_it_was_taken
 from incident_record import Incident
 from investigation_contract import FailureMode, Hypothesis
-from mitigation_contract import TakenAction, Undone, Verdict
+from mitigation_contract import TakenAction, Undone, what_became_of
 from narration import (
     Finding,
     ShownRevision,
@@ -52,10 +52,10 @@ class Attempt(BaseModel):
     # found, changed since, with the reconciliation Argus suspended still
     # suspended or not - and `None` where nothing put it back.
     undone: Undone | None
-    # Refuted, with something to put back, and nothing ever put it back: a
-    # person ended the incident before the walk's own put-back ran. Read off
-    # the row's record of a put-back, never off how far the walk got.
-    not_put_back: bool = False
+    # Whether the change still stands, in the sentence the postmortem and
+    # Code-Fix are told it in. `None` while a verdict may still come: until
+    # then, still in place is what every change is.
+    standing: str | None = None
     taken_at: datetime
     # Whether a verdict may still come: none is recorded and the incident is
     # still being worked. With the incident over, a missing verdict is one that
@@ -243,30 +243,26 @@ def _an_attempt(taken_action: TakenAction,
     over it is the opposite: no verdict is coming, because the worker taking it
     stopped - and "yet" would promise one.
 
-    What putting it back did is the row's own record of it - the walk's undo
-    or the cleanup's - not an inference from the verdict: a refuted restart put
-    nothing back, and a refuted flag changed since was left as it was found -
-    both `REFUTED`, and neither put back. Nor from the verdict the
-    other way: a change a withdrawal put back is `STOPPED`, and was put back.
-    And a refuted change with a way back that nothing put back is said to be
-    not put back: shown as refuted alone, it read as one put back. Never for
-    an attempt with no verdict, whose put-back may have run before its run was
-    lost.
+    Whether its change still stands is the contract's to say
+    (`what_became_of`), and is said of every action a verdict was reached on or
+    never will be: worked out here as well, the page and the postmortem one
+    click away would come to say one action two ways, and where it said nothing
+    a change somebody has to look after would read as one put back.
 
     The outcome is shown as the page was handed it, which is the spelling the
     column holds even where no verdict spells it. A row an older version wrote
     is still an action a human is looking at, and blanking it would hide the
     one part of it nobody can otherwise recover.
     """
+    awaiting_a_verdict = taken_action.outcome is None and still_worked
+
     return Attempt(
         action_type=taken_action.type,
         outcome=taken_action.outcome,
         undone=taken_action.undone,
-        not_put_back=(taken_action.outcome is Verdict.REFUTED
-                      and taken_action.has_a_way_back
-                      and taken_action.undone is None),
+        standing=None if awaiting_a_verdict else what_became_of(taken_action),
         taken_at=when_it_was_taken(taken_action, account),
-        awaiting_a_verdict=taken_action.outcome is None and still_worked
+        awaiting_a_verdict=awaiting_a_verdict
     )
 
 

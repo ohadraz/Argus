@@ -30,6 +30,7 @@ from mitigation_contract import (
     TakenAction,
     Undone,
     Verdict,
+    what_became_of,
 )
 from narration import ShownRevision
 from web_app.views import a_version_of
@@ -945,61 +946,90 @@ def _the_first_candidate_names(summary: str, subject: str, evidence: list[str],
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("outcome", "undone", "progress", "has_a_way_back", "not_put_back"), [
-    pytest.param(REFUTED, None, ActionProgress.PUTTING_BACK, True, True,
+@pytest.mark.parametrize(("outcome", "undone", "progress", "has_a_way_back"), [
+    pytest.param(CONFIRMED, None, ActionProgress.PERFORMED, True,
+                 id="confirmed-and-left-in-place"),
+    pytest.param(Verdict.STOPPED, None, ActionProgress.PERFORMED, True,
+                 id="never-judged-and-left-in-place"),
+    pytest.param(Verdict.STOPPED, Undone.RESTORED, ActionProgress.PERFORMED, True,
+                 id="never-judged-and-put-back"),
+    pytest.param(Verdict.STOPPED, Undone.NOT_ESTABLISHED, ActionProgress.PERFORMED, True,
+                 id="a-put-back-that-failed"),
+    pytest.param(REFUTED, None, ActionProgress.PUTTING_BACK, True,
                  id="refuted-and-ended-while-owed-back"),
-    pytest.param(REFUTED, None, ActionProgress.PERFORMED, True, True,
-                 id="refuted-and-ended-after-the-owed-write-failed"),
-    pytest.param(REFUTED, Undone.RESTORED, ActionProgress.PUTTING_BACK, True, False,
-                 id="put-back-by-the-cleanup-since"),
-    pytest.param(None, None, ActionProgress.PUTTING_BACK, True, False,
-                 id="a-run-lost-while-it-was-owed-back"),
-    pytest.param(REFUTED, None, ActionProgress.PERFORMED, False, False,
-                 id="refuted-with-nothing-to-put-back")
+    pytest.param(REFUTED, Undone.RESTORED, ActionProgress.PUTTING_BACK, True,
+                 id="refuted-and-put-back"),
+    pytest.param(REFUTED, Undone.LEFT_AS_FOUND, ActionProgress.PERFORMED, True,
+                 id="refuted-and-changed-since"),
+    pytest.param(REFUTED, None, ActionProgress.PERFORMED, False,
+                 id="refuted-with-nothing-to-put-back"),
+    pytest.param(None, None, ActionProgress.PUTTING_BACK, True,
+                 id="a-run-lost-before-its-verdict")
 ])
-def test_an_attempt_refuted_and_never_put_back_is_shown_as_not_put_back(
+def test_an_attempt_of_an_incident_that_is_over_says_whether_its_change_still_stands(
         outcome: Verdict | None,
         undone: Undone | None,
         progress: ActionProgress,
-        *, has_a_way_back: bool,
-        not_put_back: bool) -> None:
-    # A refutation the incident was ended before is a change of Argus's still
-    # standing, and shown as "refuted" alone it read as one put back. Told by
-    # the row's own record of a put-back - none on a change that has a way
-    # back - rather than by how far the walk got, which a failed write can
-    # leave short. Not said where something put it back since, nor where the
-    # attempt never completed: a run lost while the change was owed back may
-    # have put it back before it stopped.
-    an_incident = _an_incident()
-    a_candidate_acted_on = _a_candidate(an_incident.id, subject="dont care", rank=1)
+        *, has_a_way_back: bool) -> None:
+    # In the contract's own sentence, whatever it is, since the postmortem one
+    # click away says that one. A change nobody judged and nobody put back is
+    # somebody's to look after, and the page is where they look.
+    an_incident_that_is_over = _an_incident().model_copy(
+        update={"status": IncidentStatus.WITHDRAWN})
+    a_candidate_acted_on = _a_candidate(an_incident_that_is_over.id, subject="dont care", rank=1)
+    an_attempt = _an_attempt(an_incident_that_is_over.id, a_candidate_acted_on.id,
+                             outcome=outcome, undone=undone, progress=progress,
+                             has_a_way_back=has_a_way_back)
 
     Scenario() \
         .given(
-            an_attempt := [_an_attempt(an_incident.id, a_candidate_acted_on.id, outcome=outcome,
-                                       undone=undone, progress=progress,
-                                       has_a_way_back=has_a_way_back)]
+            an_attempt
         ) \
         .when(lambda: build_incident_detail(
-            an_incident,
+            an_incident_that_is_over,
             candidates=[a_candidate_acted_on],
-            attempts=an_attempt,
+            attempts=[an_attempt],
             account=NOTHING_WAS_SAID,
             still_at_work=DONT_CARE_WHETHER_AT_WORK
         )) \
-        .then(all_of(
-            _the_attempts_were_not_put_back([not_put_back]),
-            _the_attempts_were_undone([undone])
-        ))
+        .then(
+            _the_attempts_stand_as([what_became_of(an_attempt)])
+        )
 
 
-def _the_attempts_were_not_put_back(expected: list[bool]) -> Assertion[IncidentDetail]:
+@pytest.mark.unit
+def test_an_attempt_whose_verdict_may_still_come_says_nothing_of_how_its_change_stands() -> None:
+    # Until it is judged every change is still in place, and saying so would
+    # read as an answer.
+    a_running_incident = _an_incident()
+    a_candidate_being_acted_on = _a_candidate(a_running_incident.id, subject="in flight", rank=1)
+
+    Scenario() \
+        .given(
+            an_attempt_not_judged_yet := [
+                _an_attempt(a_running_incident.id, a_candidate_being_acted_on.id, outcome=None)
+            ]
+        ) \
+        .when(lambda: build_incident_detail(
+            a_running_incident,
+            candidates=[a_candidate_being_acted_on],
+            attempts=an_attempt_not_judged_yet,
+            account=NOTHING_WAS_SAID,
+            still_at_work=DONT_CARE_WHETHER_AT_WORK
+        )) \
+        .then(
+            _the_attempts_stand_as([None])
+        )
+
+
+def _the_attempts_stand_as(expected: list[str | None]) -> Assertion[IncidentDetail]:
     def assertion(detail: IncidentDetail) -> bool:
-        shown = [attempt.not_put_back
+        shown = [attempt.standing
                  for candidate in detail.candidates
                  for attempt in candidate.attempts]
 
         if shown != expected:
-            raise AssertionError(f"Expected {expected} not put back, got {shown}.")
+            raise AssertionError(f"Expected the changes to stand as {expected}, got {shown}.")
 
         return True
 
