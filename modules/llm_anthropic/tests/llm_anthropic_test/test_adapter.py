@@ -16,6 +16,7 @@ listening on this machine - so no case costs a token or needs a key.
 
 from __future__ import annotations
 
+import logging
 import threading
 from collections.abc import Callable, Generator, Iterator
 from contextlib import AbstractContextManager, contextmanager
@@ -55,6 +56,7 @@ from argus_testkit import (
     an_error_was_raised,
     as_handed,
     attempting,
+    one_record_was_logged,
     the_answer_was,
     the_error_mentioned,
 )
@@ -2456,6 +2458,9 @@ NO_JITTER = 0.0
 # time runs out on one.
 EVENTS_IN_THE_STREAM = 5
 EVENTS_READ_BEFORE_TOLD = 1
+# What the adapter says before each wait for another try, and where.
+THE_ADAPTER_S_LOGGER: Final = "llm_anthropic.adapter"
+ASKED_AGAIN: Final = "model did not answer, asking again"
 
 
 class _Clock:
@@ -2567,6 +2572,82 @@ def test_a_retry_inside_the_time_is_made_after_the_wait_asked_with_what_is_left(
                        httpx2.Timeout(SOME_SECONDS - an_attempt_took - a_wait,
                                       connect=CONNECT_SECONDS)
                    ]))
+        )
+
+
+@pytest.mark.unit
+def test_a_model_asked_again_is_said_before_the_wait(
+        caplog: pytest.LogCaptureFixture) -> None:
+    # The wait is paid out of the agent's own time, so an investigation that ran
+    # out after two of them reads, with nothing said, as a slow model.
+    a_wait = 2.0
+    some_words = "Overloaded"
+
+    Scenario() \
+        .given(
+            clock := _Clock(),
+            an_api := _an_api_answering_each(clock, [
+                (0.0, _unavailable(retry_after=a_wait, saying=some_words)),
+                (0.0, _an_answer())
+            ]),
+            a_client := _a_client(an_api, clock)
+        ) \
+        .when(
+            lambda: _asked(a_client, within=SOME_SECONDS)
+        ) \
+        .then(
+            all_of(_the_turn_said(SOME_SAYING),
+                   one_record_was_logged(caplog, THE_ADAPTER_S_LOGGER, logging.WARNING,
+                                         ASKED_AGAIN,
+                                         {"model": MODEL,
+                                          "wait_seconds": a_wait,
+                                          "tries_left": TRANSPORT_RETRIES}),
+                   _the_failure_logged_ends(caplog, some_words))
+        )
+
+
+@pytest.mark.unit
+def test_each_time_a_model_is_asked_again_says_how_many_tries_are_left(
+        caplog: pytest.LogCaptureFixture) -> None:
+    attempts = TRANSPORT_RETRIES + 1
+
+    Scenario() \
+        .given(
+            clock := _Clock(),
+            an_api := _an_api_answering_each(clock, [(0.0, _unavailable())] * attempts),
+            a_client := _a_client(an_api, clock)
+        ) \
+        .when(
+            lambda: _what_was_raised_by(a_client, within=SOME_SECONDS)
+        ) \
+        .then(
+            all_of(_raised_as(ModelUnavailable),
+                   # The last attempt is not followed by another, and is not
+                   # said to be: what it raised is the caller's to say.
+                   _tries_left_were_said(caplog, list(range(TRANSPORT_RETRIES, 0, -1))))
+        )
+
+
+@pytest.mark.unit
+def test_a_retry_not_waited_for_is_not_said_to_be_made(
+        caplog: pytest.LogCaptureFixture) -> None:
+    some_seconds_left = 1.0
+    a_longer_wait = some_seconds_left * 2
+
+    Scenario() \
+        .given(
+            clock := _Clock(),
+            an_api := _an_api_answering_each(clock, [
+                (0.0, _unavailable(retry_after=a_longer_wait))
+            ]),
+            a_client := _a_client(an_api, clock)
+        ) \
+        .when(
+            lambda: _what_was_raised_by(a_client, within=some_seconds_left)
+        ) \
+        .then(
+            all_of(_out_of_time(),
+                   _tries_left_were_said(caplog, []))
         )
 
 
@@ -2809,14 +2890,49 @@ def _an_answer() -> object:
                                          output_tokens=DONT_CARE_TOKENS)
 
 
-def _unavailable(retry_after: float | None = None) -> anthropic.InternalServerError:
+def _tries_left_were_said(captured: pytest.LogCaptureFixture,
+                          expected: list[int]) -> Assertion[object]:
+    """How many tries were left at each line saying the model is asked again, in
+    order - and so how many such lines there were."""
+    def assertion(_: object) -> bool:
+        said = [getattr(record, "tries_left", None) for record in captured.records
+                if record.getMessage() == ASKED_AGAIN]
+
+        if said != expected:
+            raise AssertionError(f"Expected the tries left to be said as {expected}, "
+                                 f"got {said}")
+
+        return True
+
+    return assertion
+
+
+def _the_failure_logged_ends(captured: pytest.LogCaptureFixture,
+                             words: str) -> Assertion[object]:
+    """The failure said in the API's own words, as the caller would be told it."""
+    def assertion(_: object) -> bool:
+        said = [str(getattr(record, "failure", None)) for record in captured.records
+                if record.getMessage() == ASKED_AGAIN]
+
+        if len(said) != 1 or not said[0].endswith(words):
+            raise AssertionError(f"Expected one failure logged, ending [{words}], got "
+                                 f"{said}")
+
+        return True
+
+    return assertion
+
+
+def _unavailable(retry_after: float | None = None,
+                 saying: str | None = None) -> anthropic.InternalServerError:
     headers = {RETRY_AFTER_HEADER: str(retry_after)} if retry_after is not None else {}
 
     return anthropic.InternalServerError(
         "dont care",
         response=httpx2.Response(HTTPStatus.SERVICE_UNAVAILABLE, headers=headers,
                                  request=DONT_CARE_REQUEST),
-        body=None)
+        body=(an_error_as_anthropic_writes(OVERLOADED_ERROR_TYPE, saying)
+              if saying is not None else None))
 
 
 def _an_api_answering_each(clock: _Clock, attempts: list[tuple[float, object]]) -> Mock:

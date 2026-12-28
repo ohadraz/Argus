@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import random
 import threading
 import time
@@ -77,6 +78,8 @@ from llm_anthropic.translating import (
     to_turn,
     what_it_cost,
 )
+
+logger = logging.getLogger(__name__)
 
 # Which provider answered, as OTel's GenAI conventions spell Anthropic for the
 # `gen_ai.provider.name` attribute (`core.telemetry`). Here, with the provider,
@@ -844,6 +847,12 @@ class AnthropicLLMClient:
                     raise OutOfTime("the agent's time would run out before the model could be "
                                     "asked again") from failed
 
+                logger.warning("model did not answer, asking again", extra={
+                    "model": self._policy.model,
+                    "failure": said_in_its_words(said),
+                    "wait_seconds": wait,
+                    "tries_left": TRANSPORT_RETRIES - retries_made
+                })
                 self._sleep(wait)
                 retries_made += 1
 
