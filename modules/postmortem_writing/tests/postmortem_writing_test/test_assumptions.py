@@ -248,6 +248,44 @@ def test_a_revenue_source_that_could_not_be_read_says_so() -> None:
 
 
 @pytest.mark.unit
+def test_takings_of_the_incident_s_own_hours_that_could_not_be_read_are_said_too() -> None:
+    # A loss is made of three stretches of takings, and any one unread leaves no
+    # loss. Here the hours the incident is compared with were read, and the
+    # incident's own were not: the same blank, owed the same sentence.
+    some_takings_before = Decimal("1000.00")
+
+    Scenario() \
+        .given(
+            an_incident_whose_own_takings_went_unread := a_measured_incident(
+                loss=None,
+                baseline_revenue=some_takings_before,
+                takings={SOME_CURRENCY: some_takings_before})
+        ) \
+        .when(
+            lambda: assumptions_of(DONT_CARE_ANSWER,
+                                   an_incident_whose_own_takings_went_unread)
+        ) \
+        .then(
+            _names(REVENUE_UNAVAILABLE_ASSUMPTION)
+        )
+
+
+@pytest.mark.unit
+def test_a_loss_worked_out_owes_no_apology_for_the_takings() -> None:
+    # A loss of nothing is a figure too: every stretch was read.
+    Scenario() \
+        .given(
+            an_incident_that_lost_nothing := a_measured_incident(loss=Decimal(0))
+        ) \
+        .when(
+            lambda: assumptions_of(DONT_CARE_ANSWER, an_incident_that_lost_nothing)
+        ) \
+        .then(
+            _says_nothing_about(REVENUE_UNAVAILABLE_ASSUMPTION)
+        )
+
+
+@pytest.mark.unit
 def test_an_incident_with_no_onset_owes_no_apology_for_takings_never_asked_for() -> None:
     # Without an onset no loss is counted, so the takings are never read - and
     # said to be unreadable, a provider nobody asked reads as one that was down.

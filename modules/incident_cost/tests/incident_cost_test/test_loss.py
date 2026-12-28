@@ -394,6 +394,42 @@ def test_rates_that_cannot_be_read_over_takings_all_abroad_leave_a_baseline_of_z
         )
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize("taken_from", [
+    pytest.param([ONSET], id="the-incident-alone"),
+    pytest.param([ONSET - A_WEEK], id="the-week-before-alone"),
+    pytest.param([ONSET - 2 * A_WEEK], id="the-week-before-that-alone"),
+    pytest.param([ONSET - 2 * A_WEEK, ONSET - A_WEEK, ONSET], id="all-three")
+])
+def test_a_currency_with_no_rate_is_named_once_whichever_stretch_it_was_taken_in(
+    taken_from: list[datetime]
+) -> None:
+    # A loss is made of all three stretches, so it is short by a currency
+    # wherever in them that currency was taken. A shop that began selling in
+    # one this week has it in the incident's hours alone.
+    some_takings = Decimal("1000.00")
+    far_less = Decimal("100.00")
+    expected_loss = some_takings - far_less
+
+    Scenario() \
+        .given(
+            money := some_money(revenue=_also_taking_an_unpriced_currency(
+                taken_from,
+                _a_shop_taking(two_weeks_before=some_takings, a_week_before=some_takings,
+                               during=far_less)
+            ))
+        ) \
+        .when(
+            lambda: estimate_loss(ONSET, ENDED_AT, money)
+        ) \
+        .then(
+            all_of(
+                _the_loss_was(expected_loss),
+                _left_out_nothing_but(SOME_UNPRICED_CURRENCY)
+            )
+        )
+
+
 def _estimates(expected: Decimal) -> Assertion[Decimal]:
     def assertion(estimate: Decimal) -> bool:
         if estimate != expected:
@@ -429,6 +465,33 @@ def _unread_from(unread: datetime, taking: Revenue) -> Revenue:
         return None if window_start == unread else taking(window_start, window_end)
 
     return revenue_between
+
+
+def _also_taking_an_unpriced_currency(starts: list[datetime], taking: Revenue) -> Revenue:
+    """`taking`, with money in a currency nothing publishes a rate for beside it
+    in each stretch that begins at one of `starts`."""
+    def revenue_between(window_start: datetime,
+                        window_end: datetime) -> Mapping[str, Decimal] | None:
+        taken = taking(window_start, window_end)
+
+        if taken is None or window_start not in starts:
+            return taken
+
+        return {**taken, SOME_UNPRICED_CURRENCY: Decimal("50.00")}
+
+    return revenue_between
+
+
+def _left_out_nothing_but(expected: str) -> Assertion[LossEstimate]:
+    def assertion(estimated: LossEstimate) -> bool:
+        if estimated.currencies_left_out != [expected]:
+            raise AssertionError(
+                f"Expected [{expected}] alone to be named as left out of the figure, and "
+                f"once, got {estimated.currencies_left_out}")
+
+        return True
+
+    return assertion
 
 
 def _left_out(expected: str) -> Assertion[LossEstimate]:

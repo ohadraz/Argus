@@ -70,6 +70,8 @@ class LossEstimate:
     # a line naming a currency needs the currencies rather than the total.
     baseline_takings: Mapping[str, Decimal] | None
     rates: RateTable | None
+    # Every currency there was no rate for, whichever of the three stretches it
+    # was taken in, each once: the loss is made of all three, and is short by it.
     currencies_left_out: list[str]
 
 
@@ -103,11 +105,11 @@ def estimate_loss(onset_at: datetime | None,
     taken_earlier = money.revenue(onset_at - 2 * back, measured_until - 2 * back)
     taken_before = money.revenue(onset_at - back, measured_until - back)
     taken_during = money.revenue(onset_at, measured_until)
-    earlier_revenue, _ = _as_one_figure(
+    earlier_revenue, left_out_earlier = _as_one_figure(
         taken_earlier, rates, money.reporting_currency)
-    baseline_revenue, left_out = _as_one_figure(
+    baseline_revenue, left_out_before = _as_one_figure(
         taken_before, rates, money.reporting_currency)
-    revenue_during, _ = _as_one_figure(
+    revenue_during, left_out_during = _as_one_figure(
         taken_during, rates, money.reporting_currency)
     variation = (abs(baseline_revenue - earlier_revenue)
                  if baseline_revenue is not None and earlier_revenue is not None else None)
@@ -123,7 +125,8 @@ def estimate_loss(onset_at: datetime | None,
         shortfall=shortfall,
         baseline_takings=taken_before,
         rates=rates,
-        currencies_left_out=left_out
+        currencies_left_out=list(dict.fromkeys(
+            [*left_out_before, *left_out_during, *left_out_earlier]))
     )
 
 

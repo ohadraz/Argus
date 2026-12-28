@@ -110,12 +110,12 @@ def assumptions_of(answer: SubmittedPostmortem, measured: Measurements) -> list[
 
     assumptions.extend(answer.assumptions)
 
-    # The takings rather than the figure they became: a figure is also absent
-    # where the money was read and no rate could be, and that is a partial
-    # estimate disclosed a currency at a time rather than an unread provider.
-    # Only where there was an onset to count a loss from: without one the
-    # takings are never asked for, which the line above says.
-    if measured.onset_at is not None and measured.baseline_takings is None:
+    # The loss rather than any one stretch of takings: it is made of three, and
+    # with an onset to count from it is absent only where one of them went
+    # unread. Money read with no rate for it leaves a partial figure instead,
+    # disclosed a currency at a time above. Without an onset the takings are
+    # never asked for, which the first line says.
+    if measured.onset_at is not None and measured.loss is None:
         assumptions.append(REVENUE_UNAVAILABLE_ASSUMPTION)
     if measured.engaged is None:
         assumptions.append(ENGAGEMENT_UNAVAILABLE_ASSUMPTION)
