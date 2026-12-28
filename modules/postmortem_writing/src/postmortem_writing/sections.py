@@ -14,11 +14,12 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Final
+from typing import Final, NamedTuple
 
 from anomaly import the_end_of_the_onset
 from core import parse_iso
 from evidence_contract import (
+    HUNK_HEADER,
     WHAT_ENDS_A_FILE,
     ChangeEvent,
     ChangeKind,
@@ -578,12 +579,34 @@ def _it_carries(files: list[FileRead], path: str | None, key: str,
             else _one_key_moves(hunks, from_state, to_state))
 
 
-def _the_hunks_of(files: list[FileRead]) -> list[list[str]]:
+class _Hunk(NamedTuple):
+    """One hunk of a diff: its patch lines, and the line git names in its header
+    as the section open where it begins - spelled as a patch line that changed
+    nothing is, a space before the file's own text, and empty where the header
+    names none."""
+
+    lines: list[str]
+    section: str
+
+
+def _the_hunks_of(files: list[FileRead]) -> list[_Hunk]:
     """Every hunk of every one of `files`, in order."""
-    return [hunk for changed in files for hunk in changed.hunks]
+    return [_Hunk(lines, section) for changed in files
+            for lines, section in zip(changed.hunks, _the_sections_of(changed), strict=True)]
 
 
-def _it_changes_the_setting(hunks: list[list[str]], subject: str) -> bool:
+def _the_sections_of(changed: FileRead) -> list[str]:
+    """What follows the second `@@` of each hunk's header, a hunk each and in
+    their order. Lines before the first header are a hunk with none."""
+    patch = changed.patch or []
+    headers = [line for line in patch if line.startswith(HUNK_HEADER)]
+    if patch and not patch[0].startswith(HUNK_HEADER):
+        headers.insert(0, "")
+
+    return ["".join(header.split(HUNK_HEADER, 2)[2:]) for header in headers]
+
+
+def _it_changes_the_setting(hunks: list[_Hunk], subject: str) -> bool:
     """Whether a deploy's diff, as the read tier read it, removes or adds a
     line that is the setting `subject` itself - naming its last part or the
     whole of it, by `_it_is_the_setting` - whatever states it went between."""
@@ -593,10 +616,10 @@ def _it_changes_the_setting(hunks: list[list[str]], subject: str) -> bool:
                and (_names(_code_of(line), last) or _names(_code_of(line), subject))
                and _it_is_the_setting(hunk, at, subject, parents)
                for hunk in hunks
-               for at, line in enumerate(hunk))
+               for at, line in enumerate(hunk.lines))
 
 
-def _it_moves(hunks: list[list[str]], subject: str, from_state: str, to_state: str) -> bool:
+def _it_moves(hunks: list[_Hunk], subject: str, from_state: str, to_state: str) -> bool:
     """Whether a deploy's diff, as the read tier read it, moves the setting
     `subject` from `from_state` to `to_state`.
 
@@ -615,8 +638,8 @@ def _it_moves(hunks: list[list[str]], subject: str, from_state: str, to_state: s
     """
     return any((_it_sets(hunk, "-", subject, from_state)
                 and _it_sets(hunk, "+", subject, to_state))
-               or (not _it_names_the_setting(hunk, subject)
-                   and _a_key_like_it_moves(hunk, subject, from_state, to_state))
+               or (not _it_names_the_setting(hunk.lines, subject)
+                   and _a_key_like_it_moves(hunk.lines, subject, from_state, to_state))
                for hunk in hunks)
 
 
@@ -640,12 +663,12 @@ def _a_key_like_it_moves(hunk: list[str], subject: str, from_state: str, to_stat
                for key, parent in _the_keys_moved(hunk, from_state, to_state))
 
 
-def _one_key_moves(hunks: list[list[str]], from_state: str, to_state: str) -> bool:
+def _one_key_moves(hunks: list[_Hunk], from_state: str, to_state: str) -> bool:
     """Whether exactly one key, across a diff's hunks, goes from `from_state`
     to `to_state` (`_the_keys_moved`) - two, and the diff cannot say which a
     file named alone meant."""
     return len({moved for hunk in hunks
-                for moved in _the_keys_moved(hunk, from_state, to_state)}) == 1
+                for moved in _the_keys_moved(hunk.lines, from_state, to_state)}) == 1
 
 
 def _the_keys_moved(hunk: list[str], from_state: str, to_state: str) -> set[tuple[str, str]]:
@@ -692,7 +715,7 @@ def _the_words_of(*names: str) -> set[str]:
             for word in re.findall(r"[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])", part)}
 
 
-def _it_sets(hunk: list[str], marker: str, subject: str, state: str) -> bool:
+def _it_sets(hunk: _Hunk, marker: str, subject: str, state: str) -> bool:
     """Whether a line of `hunk` that the diff marks with `marker` - removed or
     added - is the setting `subject` at `state`: naming its last part, as a
     nested key does, or the whole of it, as a flat one does."""
@@ -702,26 +725,35 @@ def _it_sets(hunk: list[str], marker: str, subject: str, state: str) -> bool:
                and (_names(_code_of(line), last) or _names(_code_of(line), subject))
                and _names(_code_of(line), state)
                and _it_is_the_setting(hunk, at, subject, parents)
-               for at, line in enumerate(hunk))
+               for at, line in enumerate(hunk.lines))
 
 
-def _it_is_the_setting(hunk: list[str], at: int, subject: str, parents: list[str]) -> bool:
+def _it_is_the_setting(hunk: _Hunk, at: int, subject: str, parents: list[str]) -> bool:
     """Whether the line at `at` is the setting `subject` itself, and not another
     of the same last name: it names the whole of it, as a flat `a.b = v` does,
     or - walking up from it - each nearest line set in less far names the next
     of its parents in turn, as a nested `a:` over `  b: v` does. A blank line
-    and a comment name nothing, and are walked past."""
-    if _names(_code_of(hunk[at]), subject):
+    and a comment name nothing, and are walked past.
+
+    A setting far down its section is shown without the line that opens it.
+    So where no line of the hunk is set in less far, the section its header
+    names stands in - for the outermost parent alone: git names the nearest
+    line it takes for a section's, and says nothing of a level between."""
+    lines, section = hunk
+    if _names(_code_of(lines[at]), subject):
         return True
 
-    indent = _indent_of(hunk[at])
-    for parent in reversed(parents):
+    indent = _indent_of(lines[at])
+    for depth, parent in reversed(list(enumerate(parents))):
         above = next((place for place in range(at - 1, -1, -1)
-                      if _it_names_something(hunk[place]) and _indent_of(hunk[place]) < indent),
+                      if _it_names_something(lines[place]) and _indent_of(lines[place]) < indent),
                      None)
-        if above is None or not _names(_code_of(hunk[above]), parent):
+        if above is None:
+            return (depth == 0 and _indent_of(section) < indent
+                    and _names(_code_of(section), parent))
+        if not _names(_code_of(lines[above]), parent):
             return False
-        at, indent = above, _indent_of(hunk[above])
+        at, indent = above, _indent_of(lines[above])
 
     return True
 

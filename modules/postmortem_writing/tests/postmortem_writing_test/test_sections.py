@@ -733,6 +733,70 @@ def test_a_setting_a_deploy_carried_is_dated_and_credited_as_that_deploy() -> No
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("subject", "from_state", "to_state"), [
+    ("cache.port", "6379", "6380"),
+    (f"{SOME_FILE}:cache.port", "6379", "6380"),
+    (f"{SOME_FILE}:cache.port", None, None)],
+    ids=["the-setting-alone", "with-its-file", "with-its-file-and-no-states"])
+def test_a_setting_whose_section_only_the_hunk_s_header_names_is_carried_by_its_deploy(
+        subject: str, from_state: str | None, to_state: str | None) -> None:
+    # A diff shows three lines around a change, so a setting further down its
+    # section is shown without the line that opens it. Git names that line in the
+    # hunk's header, and it is the only place the diff says whose port this is.
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                candidates=[a_candidate("dont care", subject=subject,
+                                        from_state=from_state, to_state=to_state)],
+                changes=[_a_deploy_of(SOME_REVISION, at="2026-09-02T11:58:00Z")],
+                deployment_changes=[_what_the_deploy_of(SOME_REVISION, [
+                    "@@ -24,4 +24,4 @@ cache:",
+                    "   host: cache.io-shop.svc.cluster.local",
+                    "-  port: 6379",
+                    "+  port: 6380"])])
+        ) \
+        .when(
+            lambda: getattr(trigger_of(evidence), "carried_by", None)
+        ) \
+        .then(
+            the_answer_was("P1")
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("subject", "changed"), [
+    ("cache.port",
+     ["@@ -24,4 +24,4 @@ queue:", "   host: io-shop", "-  port: 6379", "+  port: 6380"]),
+    ("cache.port",
+     ["@@ -24,4 +24,4 @@ cache:", " queue:", "-  port: 6379", "+  port: 6380"]),
+    ("cache.port",
+     ["@@ -24,3 +24,3 @@ cache:", "-port: 6379", "+port: 6380"]),
+    ("cache.primary.port",
+     ["@@ -24,4 +24,4 @@ cache:", "     host: io-shop", "-    port: 6379", "+    port: 6380"])],
+    ids=["the-header-names-another-section", "a-later-section-opens-in-the-hunk",
+         "the-key-is-in-no-section", "a-level-between-is-not-shown"])
+def test_a_hunk_s_header_that_does_not_settle_the_section_carries_nothing(
+        subject: str, changed: list[str]) -> None:
+    # The header names the section open where the hunk begins, and nothing
+    # nearer. So it stands in for the outermost level alone, and only where the
+    # hunk's own lines show no other section above the setting.
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                candidates=[a_candidate("dont care", subject=subject,
+                                        from_state="6379", to_state="6380")],
+                changes=[_a_deploy_of(SOME_REVISION, at="2026-09-02T11:58:00Z")],
+                deployment_changes=[_what_the_deploy_of(SOME_REVISION, changed)])
+        ) \
+        .when(
+            lambda: getattr(trigger_of(evidence), "carried_by", None)
+        ) \
+        .then(
+            the_answer_was(None)
+        )
+    
+    
+@pytest.mark.unit
 def test_a_setting_of_the_same_last_name_moving_elsewhere_carries_nothing() -> None:
     # "model" ends the name of many settings. A scorer's model going from v1 to
     # v2 is not the categoriser's - though the categoriser's own block sits in

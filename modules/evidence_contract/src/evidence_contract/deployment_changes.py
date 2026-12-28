@@ -83,8 +83,8 @@ class FileRead(BaseModel):
     def hunks(self) -> list[list[str]]:
         """The patch cut into its hunks: each a run of patch lines with their
         marker, the `@@` line that opens one not among them - its text is git's
-        nearest preceding section line, not the one the hunk is in. No hunk
-        where there is no patch."""
+        nearest section line before the hunk, and a line inside it can be in
+        another. No hunk where there is no patch."""
         hunks: list[list[str]] = []
         current: list[str] | None = None
         for line in self.patch or []:
