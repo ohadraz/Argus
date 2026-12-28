@@ -179,7 +179,8 @@ def _expire_the_offers(unanswered: list[ThreadMessage],
     nothing to expire."""
     expiring = [written.message for written in unanswered if written.offer is not None]
 
-    logger.info("offers not confirmed in time", extra={"offers": len(expiring)})
+    if expiring:
+        logger.info("offers not confirmed in time", extra={"offers": len(expiring)})
 
     for message in expiring:
         expire(message)

@@ -224,7 +224,7 @@ def search_repository_by_meaning(description: str,
     if not notice:
         return SourceSearched(found=passages)
 
-    logger.warning("index is not current", extra={"ref": ref})
+    logger.warning("index is not current", extra={"ref": ref, "why": notice})
 
     return SourceSearched(found=passages if passages or indexed is not None else None,
                           said=f"{NOTICE_PREFIX}{notice}")

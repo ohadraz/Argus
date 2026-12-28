@@ -274,7 +274,7 @@ class HeldSession:
             async with asyncio.timeout(self._pinged_within):
                 await session.send_ping()
         except Exception:
-            logger.warning("held session did not answer a ping, opened another",
+            logger.warning("held session did not answer a ping, opening another",
                            exc_info=True, extra={"tool": asking, "url": self._url})
             await self.rebuilt()
 

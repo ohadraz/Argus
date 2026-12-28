@@ -517,7 +517,7 @@ class McpClient:
                 raise self._lost_after_sending(name, failed) from failed
 
             may_have_been_sent = not never_sent(failed)
-            logger.warning("tool call asked again over a new session", exc_info=True,
+            logger.warning("asking for a tool call again over a new session", exc_info=True,
                            extra={"tool": name})
 
         await self._session.rebuilt()
@@ -581,7 +581,7 @@ class McpClient:
         except McpUnreachable:
             raise
         except Exception:
-            logger.warning("tools listed again over a new session", exc_info=True,
+            logger.warning("listing the tools again over a new session", exc_info=True,
                            extra={"url": self._url})
             await self._session.rebuilt()
             return await self._every_tool_listed_now()

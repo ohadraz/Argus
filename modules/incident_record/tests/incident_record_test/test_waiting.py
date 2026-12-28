@@ -354,6 +354,25 @@ def test_carrying_on_without_an_answer_is_logged(caplog: pytest.LogCaptureFixtur
 
 
 @pytest.mark.unit
+def test_carrying_on_where_nothing_was_offered_says_nothing_of_offers(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # A message nobody understood in time was never offered anything, so there is no
+    # offer that went unconfirmed.
+    a_clock = AClock(SOME_MOMENT)
+    dont_care_happened: list[object] = []
+    some_incident = new_id()
+
+    Scenario() \
+        .given(calling(lambda: caplog.set_level(logging.INFO))) \
+        .when(lambda: _a_wait(
+            _reading([a_message_written(some_incident, SOME_MESSAGE, at=SOME_MOMENT)]),
+            a_clock, dont_care_happened
+        )(some_incident)) \
+        .then(_nothing_was_logged_saying(caplog, "offers not confirmed in time"))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(("meaning", "status", "accepted"), [
     (Meaning.RESOLVE, IncidentStatus.MITIGATED, True),
     (Meaning.RESOLVE, IncidentStatus.RESOLVED, False),
@@ -418,6 +437,19 @@ def _ended_after(looks: int | None, ending: IncidentStatus | None) -> EndedByAPe
         return ending if looks is not None and asked > looks else None
 
     return ended_by_a_person
+
+
+def _nothing_was_logged_saying(caplog: pytest.LogCaptureFixture,
+                               message: str) -> Assertion[object]:
+    def assertion(_: object) -> bool:
+        said = [record.getMessage() for record in caplog.records]
+
+        if message in said:
+            raise AssertionError(f"Expected nothing logged saying [{message}], got {said}")
+
+        return True
+
+    return assertion
 
 
 def _understood(incident_id: str,

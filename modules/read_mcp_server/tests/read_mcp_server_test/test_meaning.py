@@ -39,7 +39,7 @@ from read_mcp_server.meaning import (
     search_repository_by_meaning,
     the_index_notice,
 )
-from repository_index import Chunk, Found
+from repository_index import Chunk, Found, Freshness
 
 from read_mcp_server_test.framework.builders import a_repository
 
@@ -699,7 +699,11 @@ def test_an_index_behind_the_commit_asked_about_is_logged_as_a_warning(
         .then(
             one_record_was_logged(caplog, "read_mcp_server.meaning", logging.WARNING,
                                   "index is not current",
-                                  values={"ref": THE_COMMIT_DEPLOYED})
+                                  values={"ref": THE_COMMIT_DEPLOYED,
+                                          "why": Freshness(
+                                              indexed_sha=AN_EARLIER_COMMIT,
+                                              deployed_sha=THE_COMMIT_DEPLOYED
+                                          ).notice})
         )
 
 

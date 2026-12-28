@@ -703,7 +703,7 @@ def test_a_call_not_to_be_asked_twice_turned_away_as_over_a_session_not_held_run
         .then(all_of(
             _the_count_is(THE_FIRST_ASKING_A_SERVER_HEARD),
             one_record_was_logged(caplog, "mcp_transport.client", logging.WARNING,
-                                  "tool call asked again over a new session",
+                                  "asking for a tool call again over a new session",
                                   values={"tool": COUNTING_TOOL})
         ))
 
@@ -723,7 +723,7 @@ def test_a_call_not_to_be_asked_twice_is_asked_again_where_no_session_could_be_h
         .then(all_of(
             an_error_was_raised(McpUnreachable),
             one_record_was_logged(caplog, "mcp_transport.client", logging.WARNING,
-                                  "tool call asked again over a new session",
+                                  "asking for a tool call again over a new session",
                                   values={"tool": DONT_CARE_TOOL},
                                   failure=McpUnreachable)
         ))
@@ -1733,7 +1733,7 @@ def test_a_call_asked_again_over_a_new_session_is_logged_as_a_warning(
         ) \
         .then(
             one_record_was_logged(caplog, "mcp_transport.client", logging.WARNING,
-                                  "tool call asked again over a new session",
+                                  "asking for a tool call again over a new session",
                                   values={"tool": DONT_CARE_TOOL},
                                   failure=McpUnreachable)
         )
