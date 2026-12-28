@@ -222,9 +222,11 @@ _CODE_SEARCH_MODES: Final[tuple[str, ...]] = (
 def lint(session: nox.Session) -> None:
     """
     Registers `lint` as a nox session, i.e., runnable via `uv run python -m nox -s lint`.
-    Runs ruff linter on the entire workspace.
+    Runs ruff linter on the entire workspace. A `noqa` is not honoured: a rule is
+    switched off in the root pyproject.toml, where every one of them is read together,
+    or not at all.
     """
-    session.run("uv", "run", "python", "-m", "ruff", "check", ".", external=True)
+    session.run("uv", "run", "python", "-m", "ruff", "check", "--ignore-noqa", ".", external=True)
 
 
 @_a_session()

@@ -67,7 +67,7 @@ def status(url: str) -> str:
     try:
         with urllib.request.urlopen(url, timeout=10) as answer:
             return str(answer.status)
-    except Exception as error:  # noqa: BLE001 - the reason is the report
+    except Exception as error:  # the reason is the report
         return f"FAILED {error}"
 
 

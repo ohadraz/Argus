@@ -139,7 +139,7 @@ class Judge:
         started = time.monotonic()
         try:
             lines, status = work(), "ok"
-        except Exception:  # noqa: BLE001 - a failing step is reported, the rest still run
+        except Exception:  # a failing step is reported, the rest still run
             lines, status = traceback.format_exc().splitlines(), "FAILED"
         took = time.monotonic() - started
         print(f"{name:18} {status:7} {took:6.1f}s", flush=True)
@@ -986,7 +986,7 @@ def since_section(drafts: Path, drafted: list[Path], earlier: Path, out: Path) -
         current = now.get(relative, REPO / relative)
         try:
             text, how = earlier_text(relative, earlier)
-        except Exception as failure:  # noqa: BLE001 - one file's failure is listed
+        except Exception as failure:  # one file's failure is listed
             lines.append(f"  FAILED  {relative}: {failure}")
             continue
         if text is None or not current.exists():

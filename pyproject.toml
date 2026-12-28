@@ -132,6 +132,10 @@ select = [
     "UP",  # pyUPgrade (flags old-style syntax and suggests newer Python features)
     "B",   # flake8-Bugbear (common bug-prone patterns)
     "SIM", # flake8-SIMplify (flags code that could be written more simply)
+    "PLE", # PyLint Errors (code that cannot work: a bad format string, a misplaced return)
+    "PTH", # flake8-use-PaTHlib (a path is a Path, not a string)
+    "ERA", # ERAdicate (code left commented out)
+    "PGH", # PyGrep-Hooks (a `type: ignore` that names no error)
     "FBT"  # flake8-boolean-trap (a bool passed by position says nothing at the call)
 ]
 
