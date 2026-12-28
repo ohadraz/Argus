@@ -52,6 +52,12 @@ _A_SIGNAL_AS_THE_TABLE_HEADS_IT: Final[dict[str, str]] = {
     RULE_READING_FIELD: "the alert rule's series"
 }
 
+# How a replica stands to the one replacing it, where the deployment made no
+# difference between the two.
+_DECLARED_ALIKE: Final = (
+    "declared with the same images and settings, as in a restart or a move to another card"
+)
+
 # What each retrieval channel is, said so that somebody who has never read the
 # spec knows what was asked for. "changes" in particular: it means deploys,
 # releases and flag changes that landed on the service, not changes Argus made -
@@ -406,11 +412,19 @@ def _the_split(account: RolloutAccount, beside: str) -> str:
     the count serving alone reads as the fleet the rollout finishes with.
 
     Where the two are of one revision, what did change between them is said: one
-    revision named twice reads as no split at all."""
+    revision named twice reads as no split at all.
+
+    Where every replica left is replaced by one alike, the two are not what the
+    replicas are between, and the line is of the replacing."""
+    behind = account.replicas_on_the_deployment_before
+
+    if behind == 0:
+        return _the_replacing(account, beside)
+
     progress = account.progress
     serving = progress.replicas_serving
-    updated = progress.replicas_updated
-    behind = serving - updated
+    on_the_latest = serving - behind
+    alike = account.replicas_replaced_alike
     going_out = (f"revision {account.going_out.reference}, deployed at "
                  f"{a_moment(account.going_out.occurred_at, beside=beside)},"
                  if account.going_out is not None
@@ -423,10 +437,31 @@ def _the_split(account: RolloutAccount, beside: str) -> str:
                     "is the application's own settings on the deployment platform, which no "
                     "comparison of revisions can show"
                     if account.is_between_deployments_of_one_revision else "")
+    replaced_alike = (f"; {alike} of those on the later deployment "
+                      f"{'is' if alike == 1 else 'are'} still to be replaced, by "
+                      f"{'one' if alike == 1 else 'ones'} {_DECLARED_ALIKE}" if alike else "")
 
-    return (f"{updated} of {serving} replica{'' if serving == 1 else 's'} "
-            f"run{'s' if updated == 1 else ''} {going_out} and {behind} "
-            f"still run{'s' if behind == 1 else ''} {before_it}{sized}{one_revision}")
+    return (f"{on_the_latest} of {serving} replica{'' if serving == 1 else 's'} "
+            f"run{'s' if on_the_latest == 1 else ''} {going_out} and {behind} "
+            f"still run{'s' if behind == 1 else ''} {before_it}{sized}{one_revision}"
+            f"{replaced_alike}")
+
+
+def _the_replacing(account: RolloutAccount, beside: str) -> str:
+    """How many replicas have been replaced so far, where each is by one alike, and
+    the latest deployment - which is not said to be what they run: a setting the
+    deployment names and does not hold may have changed since they read it."""
+    progress = account.progress
+    sized = (f", of a deployment sized for {progress.replicas_wanted},"
+             if progress.replicas_serving != progress.replicas_wanted else "")
+    latest = (f"; the latest deployment is of revision {account.going_out.reference}, deployed "
+              f"at {a_moment(account.going_out.occurred_at, beside=beside)}"
+              if account.going_out is not None else "")
+
+    return (f"{progress.replicas_updated} of {progress.replicas_serving} "
+            f"replica{'' if progress.replicas_serving == 1 else 's'} "
+            f"{'has' if progress.replicas_updated == 1 else 'have'} been replaced so far"
+            f"{sized} by ones {_DECLARED_ALIKE}{latest}")
 
 
 def _any_of(signals: Sequence[str]) -> str:

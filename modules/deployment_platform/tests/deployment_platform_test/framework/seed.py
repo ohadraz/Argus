@@ -58,6 +58,18 @@ class Pod:
 
 
 @dataclass(frozen=True)
+class PodGeneration:
+    """The replicas the Deployment made at one moment, as the platform keeps
+    them: what they start, how many there are, and the restart they were made by,
+    `None` where it was none."""
+
+    name: str
+    containers: tuple[Container, ...]
+    replicas: int
+    restarted_at: datetime | None = None
+
+
+@dataclass(frozen=True)
 class AutoscalerState:
     """The application's autoscaler, as the platform names it, and its bounds."""
 
@@ -73,7 +85,9 @@ class ApplicationState:
     that revision's rendering - unless `running` says otherwise: the
     containers somebody set on the Deployment by hand, which a rollback's sync
     replaces with the rendering it returned to. `serving` and `updated` default
-    to `replicas`, a rollout finished.
+    to `replicas`, a rollout finished. `restarted_at` is when its pods were last
+    asked to restart, and each of `generations` has a pod for every replica of it,
+    beside `pods`.
     """
 
     name: str
@@ -89,6 +103,8 @@ class ApplicationState:
     accelerator_pin: str | None = None
     syncs_itself: bool = True
     running: tuple[Container, ...] | None = None
+    restarted_at: datetime | None = None
+    generations: tuple[PodGeneration, ...] = ()
 
 
 @dataclass(frozen=True)

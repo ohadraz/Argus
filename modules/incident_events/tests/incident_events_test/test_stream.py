@@ -222,10 +222,12 @@ def test_a_log_read_stored_in_a_shape_after_the_one_this_release_writes_is_newer
 
 @pytest.mark.unit
 def test_a_rollout_read_is_written_a_shape_on_for_each_thing_it_came_to_say() -> None:
-    # That the platform has yet to look at the change, and then how many replicas
-    # are not available. A release that knows neither, or the first alone, would say
-    # every replica runs the new revision: it waits for the release that does.
-    what_it_came_to_say = ("is_awaiting_the_platform", "replicas_unavailable")
+    # That the platform has yet to look at the change, then how many replicas are
+    # not available, and then how many are replaced by ones alike. A release that
+    # does not know one would say what is not so - every replica on the new revision,
+    # or a restart as two revisions serving: it waits for the release that does.
+    what_it_came_to_say = ("is_awaiting_the_platform", "replicas_unavailable",
+                           "replicas_replaced_alike")
 
     Scenario() \
         .given(kind := RolloutRead.model_fields["kind"].default) \
@@ -234,12 +236,12 @@ def test_a_rollout_read_is_written_a_shape_on_for_each_thing_it_came_to_say() ->
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("shape", [FIRST_SHAPE, FIRST_SHAPE + 1],
-                         ids=["before-either", "before-the-unavailable"])
+@pytest.mark.parametrize("shape", [FIRST_SHAPE, FIRST_SHAPE + 1, FIRST_SHAPE + 2],
+                         ids=["before-any", "before-the-unavailable", "before-the-replaced-alike"])
 def test_a_rollout_stored_in_an_earlier_shape_is_read_as_an_ordinary_one(shape: int) -> None:
     # The row as the first shape had it, which is how an ordinary one is still
-    # written: nothing in it says the platform had yet to look, or that a replica
-    # was not available.
+    # written: nothing in it says the platform had yet to look, that a replica was
+    # not available, or that one is replaced by one alike.
     looked_at = _a_rollout_read(awaiting_the_platform=False)
     in_the_first_shape: Stored = {
         "id": looked_at.id,
@@ -262,13 +264,15 @@ def test_a_rollout_stored_in_an_earlier_shape_is_read_as_an_ordinary_one(shape: 
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("awaiting_the_platform", "unavailable"), [(True, 0), (False, 1)],
-                         ids=["awaiting-the-platform", "one-unavailable"])
+@pytest.mark.parametrize(("awaiting_the_platform", "unavailable", "replaced_alike"),
+                         [(True, 0, 0), (False, 1, 0), (False, 0, 1)],
+                         ids=["awaiting-the-platform", "one-unavailable", "one-replaced-alike"])
 def test_a_rollout_that_is_no_ordinary_one_is_read_back_as_it_was(
-        unavailable: int, *, awaiting_the_platform: bool) -> None:
+        unavailable: int, replaced_alike: int, *, awaiting_the_platform: bool) -> None:
     Scenario() \
         .given(published := _a_rollout_read(awaiting_the_platform=awaiting_the_platform,
-                                            unavailable=unavailable)) \
+                                            unavailable=unavailable,
+                                            replaced_alike=replaced_alike)) \
         .when(lambda: parse_stored_event(published.kind, EVENT_SHAPES.current(published.kind),
                                          published.model_dump(mode="json"))) \
         .then(_it_is(published))
@@ -741,16 +745,18 @@ def _a_verdict_in(read_back: object) -> VerdictReached | MitigationResumed:
     return read_back
 
 
-def _a_rollout_read(*, awaiting_the_platform: bool, unavailable: int = 0) -> RolloutRead:
-    """Every replica counted as updated, whether or not the platform had looked
-    at the latest change and however many were available."""
+def _a_rollout_read(*, awaiting_the_platform: bool, unavailable: int = 0,
+                    replaced_alike: int = 0) -> RolloutRead:
+    """Every replica counted as updated but those replaced by ones alike, whether or
+    not the platform had looked at the latest change and however many were
+    available."""
     return RolloutRead(incident_id=new_id(), account=RolloutAccount(
         progress=RolloutProgress(replicas_wanted=SOME_FLEET_SIZE,
                                  replicas_serving=SOME_FLEET_SIZE,
-                                 replicas_updated=SOME_FLEET_SIZE,
+                                 replicas_updated=SOME_FLEET_SIZE - replaced_alike,
                                  replicas_unavailable=unavailable,
                                  is_awaiting_the_platform=awaiting_the_platform),
-        going_out=None, before_it=None))
+        going_out=None, before_it=None, replicas_replaced_alike=replaced_alike))
 
 
 def _some_logs_retrieved() -> LogsRetrieved:

@@ -35,7 +35,7 @@ from core import (
     said_with_its_type,
     where_out_of_shape,
 )
-from evidence_contract import PodPlacement, RolloutProgress
+from evidence_contract import PodPlacement, RolloutProgress, RolloutStanding
 from http_applying import known_not_applied, the_date_on
 from pydantic import JsonValue, ValidationError
 
@@ -46,14 +46,17 @@ from deployment_platform.argocd.served import (
     AUTOMATED,
     ENABLED,
     KIND,
+    LABELS,
     METADATA,
     MIN_REPLICAS,
     NAMESPACE,
     NODE_SELECTOR,
     REPLICAS,
+    RESTARTED_AT_ANNOTATION,
     SPEC,
     SYNC_POLICY,
     TEMPLATE,
+    TEMPLATE_HASH_LABEL,
     WRITTEN_AT_ANNOTATION,
     AddressedNode,
     AskedOperation,
@@ -68,6 +71,7 @@ from deployment_platform.argocd.served import (
     NamedNode,
     NumberedEntry,
     OperationRun,
+    OwnedNode,
     PinnedDeployment,
     PlacedPodNode,
     PlacedTree,
@@ -80,6 +84,8 @@ from deployment_platform.argocd.served import (
     SourceAddress,
     StartedDeployment,
     SyncedApplication,
+    TemplatedDeployment,
+    TemplatedReplicaSet,
     Tree,
 )
 from deployment_platform.argocd.server import (
@@ -94,7 +100,7 @@ from deployment_platform.argocd.server import (
     SyncRun,
 )
 from deployment_platform.failures import DeploymentPlatformRefused, DeploymentPlatformUnavailable
-from deployment_platform.port import Applied, DeploymentRecord, Mark
+from deployment_platform.port import Applied, ComparedRollout, DeploymentRecord, Mark
 
 logger = logging.getLogger(__name__)
 
@@ -147,6 +153,16 @@ RESTART_ACTION: Final = "restart"
 DEPLOYMENT_GROUP: Final = "apps"
 DEPLOYMENT_VERSION: Final = "v1"
 DEPLOYMENT_KIND: Final = "Deployment"
+# What a Deployment keeps its pods in: one for each pod template it was given, in the
+# Deployment's own API group and version.
+REPLICA_SET_KIND: Final = "ReplicaSet"
+
+# Where in a pod template each thing is that says nothing of what the pods run: the
+# label telling one ReplicaSet's from another's, the moment of a restart, and the card
+# the pods are held to.
+_THE_HASH: Final = (METADATA, LABELS, TEMPLATE_HASH_LABEL)
+_THE_RESTART: Final = (METADATA, ANNOTATIONS, RESTARTED_AT_ANNOTATION)
+_THE_CARD: Final = (SPEC, NODE_SELECTOR, ACCELERATOR_LABEL)
 
 # What an autoscaler is, for addressing it on the resource route. The name and the
 # namespace are the tree's; these are what was asked for rather than what was found.
@@ -365,31 +381,114 @@ class _OneServer[S: ArgoCdServerSettings]:
         because a guessed count is how a rollout nobody can read becomes one
         reported as converged.
         """
-        what = f"[{application}]'s running Deployment"
-        deployment = _read_as(SizedDeployment, self._the_live_deployment(application), what)
-        wanted = deployment.spec.replicas
-        is_paused = bool(deployment.spec.paused)
-        generation = deployment.metadata.generation if deployment.metadata is not None else None
+        return _the_progress_of(application, self._the_live_deployment(application))
 
-        if not deployment.status and generation is None:
-            return RolloutProgress(
-                replicas_wanted=wanted,
-                replicas_serving=wanted,
-                replicas_updated=wanted,
-                is_paused=is_paused
+    def compared_rollout_of(self, application: str, /) -> ComparedRollout:
+        """The rollout, and how many of the replicas still to be replaced run what the
+        ones replacing them run.
+
+        Told by what the templates say and never by who wrote them: a restart and a
+        hold to a card are looked past, being known to change nothing the pods run,
+        and any other difference is another make of pod.
+
+        The ReplicaSets are read only where some replica is behind and the Deployment
+        shows that a restart or a write of Argus's may be why. Every other rollout is
+        answered from the Deployment alone.
+        """
+        live = self._the_live_deployment(application)
+        progress = _the_progress_of(application, live)
+
+        if progress.standing is not RolloutStanding.CONVERGING:
+            return ComparedRollout(progress=progress, replicas_replaced_alike=0)
+
+        deployment = _read_as(TemplatedDeployment, live, f"[{application}]'s running Deployment")
+
+        if not _may_be_making_the_same_pods(deployment):
+            return ComparedRollout(progress=progress, replicas_replaced_alike=0)
+
+        return ComparedRollout(
+            progress=progress,
+            replicas_replaced_alike=self._those_replaced_alike(
+                application, deployment.spec.template,
+                behind=progress.replicas_serving - progress.replicas_updated
+            )
+        )
+
+    def _those_replaced_alike(self,
+                              application: str,
+                              template: dict[str, JsonValue],
+                              *,
+                              behind: int) -> int:
+        """How many of the `behind` replicas not on `template` differ from it in
+        nothing that changes what they run.
+
+        `behind` is the Deployment's own count, and the ReplicaSets are read a moment
+        after it. So theirs are used only where some differ and some do not, and never
+        to say that none of those behind does, where one was found.
+
+        Refused where no ReplicaSet with pods is an older one: the replicas behind are
+        then of a make nobody can see, and a new revision that finished between the
+        two reads would be told as a restart.
+        """
+        made_from = _without(template, *_THE_HASH)
+        what_they_run = _what_its_pods_run(template)
+        older = [one for one in self._replica_sets_with_pods(application)
+                 if _without(one.spec.template, *_THE_HASH) != made_from]
+        alike = [one for one in older
+                 if _what_its_pods_run(one.spec.template) == what_they_run]
+
+        if not older:
+            raise DeploymentPlatformRefused(
+                f"[{application}] has {behind} replica{'' if behind == 1 else 's'} not "
+                f"updated, and no ReplicaSet of "
+                f"its Deployment says what they were made from",
+                known_not_applied=True
             )
 
-        status = _read_as(RolloutStatus, deployment.status, f"{what}'s status")
+        if len(alike) == len(older):
+            return behind
 
-        return RolloutProgress(
-            replicas_wanted=wanted,
-            replicas_serving=status.replicas,
-            replicas_updated=status.updated_replicas,
-            replicas_unavailable=status.unavailable_replicas,
-            is_paused=is_paused,
-            has_failed=_cannot_finish(status),
-            is_awaiting_the_platform=_is_behind(status, generation)
-        )
+        return min(sum(one.status.replicas for one in alike), behind - 1)
+
+    def _replica_sets_with_pods(self, application: str) -> list[TemplatedReplicaSet]:
+        """The ReplicaSets of the application's own Deployment that have pods.
+
+        Found by the pods the tree lists, because a Deployment keeps its last ten
+        ReplicaSets with none, and read whole, because the tree says nothing of a
+        template. One whose every pod is going has none left to replace.
+        """
+        what = f"[{application}]'s resource tree"
+        tree = _read_as(Tree, self._tree(application), what)
+        owners_of_pods = {
+            (parent.namespace, parent.name)
+            for node in _of_kind(POD_KIND, tree)
+            for parent in _read_as(OwnedNode, node, what).parents
+            if parent.kind == REPLICA_SET_KIND
+        }
+        found = []
+
+        for node in _of_kind(REPLICA_SET_KIND, tree):
+            replica_set = _read_as(OwnedNode, node, what)
+            of_the_deployment = any(
+                parent.kind == DEPLOYMENT_KIND and parent.name == application
+                for parent in replica_set.parents
+            )
+
+            if of_the_deployment and (replica_set.namespace, replica_set.name) in owners_of_pods:
+                found.append(self._the_replica_set(application, replica_set))
+
+        return [one for one in found if one.status.replicas > 0]
+
+    def _the_replica_set(self, application: str, node: OwnedNode) -> TemplatedReplicaSet:
+        selected = {
+            **self._the_deployment_of(application),
+            "resourceName": node.name,
+            NAMESPACE: node.namespace,
+            KIND: REPLICA_SET_KIND
+        }
+
+        return _read_as(TemplatedReplicaSet, self._manifest(application, selected),
+                        f"[{application}]'s ReplicaSet [{node.name}]")
 
     def placements_of(self, application: str, /) -> list[PodPlacement]:
         """Each pod's node off its own info, and that node's card off the host of
@@ -1129,6 +1228,75 @@ def _whether_argus_started(initiated_by: str | None, argus: str) -> bool | None:
         return None
 
     return initiated_by.casefold() == argus.casefold()
+
+
+def _the_progress_of(application: str, live: JsonValue) -> RolloutProgress:
+    """How far the live Deployment has got, as `rollout_of` says it is read."""
+    what = f"[{application}]'s running Deployment"
+    deployment = _read_as(SizedDeployment, live, what)
+    wanted = deployment.spec.replicas
+    is_paused = bool(deployment.spec.paused)
+    generation = deployment.metadata.generation if deployment.metadata is not None else None
+
+    if not deployment.status and generation is None:
+        return RolloutProgress(
+            replicas_wanted=wanted,
+            replicas_serving=wanted,
+            replicas_updated=wanted,
+            is_paused=is_paused
+        )
+
+    status = _read_as(RolloutStatus, deployment.status, f"{what}'s status")
+
+    return RolloutProgress(
+        replicas_wanted=wanted,
+        replicas_serving=status.replicas,
+        replicas_updated=status.updated_replicas,
+        replicas_unavailable=status.unavailable_replicas,
+        is_paused=is_paused,
+        has_failed=_cannot_finish(status),
+        is_awaiting_the_platform=_is_behind(status, generation)
+    )
+
+
+def _may_be_making_the_same_pods(deployment: TemplatedDeployment) -> bool:
+    """Whether the Deployment shows a restart, or a write of Argus's.
+
+    Argus's mark as well as the restart, because letting pods go from a card leaves
+    nothing on the template to see. Both stay on for good, so they say only that the
+    pods may be the same.
+    """
+    pods = deployment.spec.restarted.metadata
+    itself = deployment.metadata
+    restarted = (pods is not None and pods.annotations is not None
+                 and pods.annotations.restarted_at is not None)
+    written_by_argus = (itself is not None and itself.annotations is not None
+                        and itself.annotations.action is not None)
+
+    return restarted or written_by_argus
+
+
+def _what_its_pods_run(template: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    """A pod template without the three things known to say nothing of what its
+    pods run. Anything else stays, so a field nobody thought of is a difference."""
+    for path in (_THE_HASH, _THE_RESTART, _THE_CARD):
+        template = _without(template, *path)
+
+    return template
+
+
+def _without(held: dict[str, JsonValue], first: str, *rest: str) -> dict[str, JsonValue]:
+    """`held` without the field at the path, and without any object on the way to it
+    that is then empty: Kubernetes takes an empty one and none for the same."""
+    within = held.get(first)
+
+    if rest and not isinstance(within, dict):
+        return held
+
+    others = {field: value for field, value in held.items() if field != first}
+    left = _without(within, *rest) if rest and isinstance(within, dict) else {}
+
+    return {**others, first: left} if left else others
 
 
 def _is_behind(status: RolloutStatus, generation: int | None) -> bool:

@@ -105,6 +105,13 @@ NODE_SELECTOR: Final = "nodeSelector"
 # The node label NVIDIA's GPU Feature Discovery publishes a card's product under,
 # and so the label a Deployment is held to one card by.
 ACCELERATOR_LABEL: Final = "nvidia.com/gpu.product"
+# Where a pod template says when its pods were last asked to restart: the one thing
+# the platform's restart action writes, and `kubectl rollout restart`.
+RESTARTED_AT_ANNOTATION: Final = "kubectl.kubernetes.io/restartedAt"
+# The label Kubernetes adds to a ReplicaSet's template, to tell its pods from
+# another's: the one thing in it that its Deployment's never said.
+LABELS: Final = "labels"
+TEMPLATE_HASH_LABEL: Final = "pod-template-hash"
 
 # The resource tree.
 _NODES: Final = "nodes"
@@ -112,6 +119,8 @@ KIND: Final = "kind"
 _NAME: Final = "name"
 NAMESPACE: Final = "namespace"
 _CREATED_AT: Final = "createdAt"
+# What owns a node: a pod's ReplicaSet, and a ReplicaSet's Deployment.
+_PARENTS: Final = "parentRefs"
 # Where the tree says what a pod is running on. The node is one of a Pod's info
 # items, under `Node`; the nodes themselves are listed under `hosts`, each with the
 # labels the platform is configured to report (`application.allowedNodeLabels`).
@@ -340,6 +349,54 @@ class RolloutStatus(ServedShape):
     conditions: list[Condition] = Field(default_factory=list, alias=_CONDITIONS)
 
 
+class RestartAnnotation(ServedShape):
+    """A pod template's annotations, for when it was last restarted."""
+
+    restarted_at: JsonValue = Field(default=None, alias=RESTARTED_AT_ANNOTATION)
+
+
+class RestartMetadata(ServedShape):
+    """A pod template's metadata, for its annotations."""
+
+    annotations: RestartAnnotation | None = Field(default=None, alias=ANNOTATIONS)
+
+
+class RestartedTemplate(ServedShape):
+    """A pod template, for whether its pods were asked to restart."""
+
+    metadata: RestartMetadata | None = Field(default=None, alias=METADATA)
+
+
+class TemplatedSpec(ServedShape):
+    """A Deployment's or a ReplicaSet's spec, for its pod template: the restart it
+    was given, and the same template whole, every field kept as it came, since two
+    are compared by all of it."""
+
+    restarted: RestartedTemplate = Field(alias=TEMPLATE)
+    template: dict[str, JsonValue] = Field(alias=TEMPLATE)
+
+
+class TemplatedDeployment(MarkableObject):
+    """A Deployment, for what its pods are made from and what says they may have
+    been made again as they were: a restart, or a write of Argus's."""
+
+    spec: TemplatedSpec = Field(alias=SPEC)
+
+
+class CountedPods(ServedShape):
+    """A ReplicaSet's status, for how many pods it has. One that is going is not
+    counted, though the tree lists it still."""
+
+    replicas: int = Field(default=0, ge=0, alias=REPLICAS)
+
+
+class TemplatedReplicaSet(ServedShape):
+    """A ReplicaSet, for what its pods are made from and how many there are."""
+
+    spec: TemplatedSpec = Field(alias=SPEC)
+    status: CountedPods = Field(default_factory=CountedPods, alias=_STATUS)
+
+
 class CardLabel(ServedShape):
     """A node's labels or a node selector, for the card."""
 
@@ -477,6 +534,21 @@ class AddressedNode(NamedNode):
     """A node of the tree, for everything a request finds it by."""
 
     namespace: str = Field(alias=NAMESPACE)
+
+
+class ParentNode(NamedNode):
+    """What owns a node, as the node names it. One of the cluster's own is in no
+    namespace."""
+
+    kind: str = Field(alias=KIND)
+    namespace: str | None = Field(default=None, alias=NAMESPACE)
+
+
+class OwnedNode(AddressedNode):
+    """A node of the tree, for what owns it. One nothing owns leaves the list
+    out."""
+
+    parents: list[ParentNode] = Field(default_factory=list, alias=_PARENTS)
 
 
 class PodNode(ServedShape):

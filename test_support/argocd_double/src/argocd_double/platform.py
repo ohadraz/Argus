@@ -33,8 +33,9 @@ A rollback's run and a restart's rollout are held until `finished()`, which only
 the case says. `rollouts_land_at_once=True` is for a caller whose wait for new
 pods is real time no test may spend.
 
-Left out on purpose: a run that fails or is terminated, and every patch type and
-resource action but the ones Argus sends, which are refused.
+Left out on purpose: a run that fails or is terminated, a patch of a ReplicaSet,
+and every patch type and resource action but the ones Argus sends. Each is refused
+where a request asks for it.
 """
 
 from __future__ import annotations
@@ -48,6 +49,7 @@ from typing import Any, Final
 from argocd_double.application import (
     ARGO_CD_S_NAMESPACE,
     DEPLOYMENT,
+    REPLICA_SET,
     Application,
     Host,
     Source,
@@ -228,7 +230,12 @@ class HeldByArgoCd:
 
     def live(self, name: str, selected: Selected) -> dict[str, Any]:
         """The live manifest of the resource selected."""
-        return self._holding(name, selected).live(selected.kind)
+        held = self._holding(name, selected)
+
+        if selected.kind == REPLICA_SET:
+            return held.live_replica_set(selected.name)
+
+        return held.live(selected.kind)
 
     def patch_application(self, name: str, patch_type: str, patch: Any) -> dict[str, Any]:
         """A patch of the application, answered with the application patched."""
@@ -254,6 +261,9 @@ class HeldByArgoCd:
         if patch_type != _RESOURCE_MERGE_PATCH:
             raise Refused(f"error patching resource: patch type [{patch_type}] is not one "
                           f"this double applies", _UNKNOWN)
+        if selected.kind == REPLICA_SET:
+            raise Refused("error patching resource: a ReplicaSet is not one this double "
+                          "patches", _UNKNOWN)
 
         held.patch_live(selected.kind, patch)
         self.writes.append(WriteTaken(Write.RESOURCE_PATCH, name, patch))

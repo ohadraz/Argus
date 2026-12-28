@@ -16,6 +16,7 @@ from argocd_double.application import (
     Deployed,
     Host,
     Pod,
+    ReplicaSet,
     Source,
 )
 from argocd_double.platform import HeldByArgoCd, Write, WriteTaken
@@ -43,6 +44,7 @@ __all__ = [
     "HeldByArgoCd",
     "Host",
     "Pod",
+    "ReplicaSet",
     "Source",
     "Write",
     "WriteTaken",

@@ -493,6 +493,69 @@ def test_a_rollout_says_whether_the_two_deployments_it_is_between_are_of_one_rev
         )
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(("updated", "replaced_alike", "expected"), [
+    pytest.param(HALF_OF_IT, 0, HALF_OF_IT, id="a-new-revision"),
+    pytest.param(HALF_OF_IT, HALF_OF_IT, 0, id="a-restart"),
+    pytest.param(0, HALF_OF_IT, HALF_OF_IT, id="a-new-revision-restarted-half-way"),
+    # A deployment being scaled out reports new replicas as updated before it
+    # reports them as serving.
+    pytest.param(SOME_FLEET_SIZE + 1, 0, 0, id="more-updated-than-serving")
+])
+def test_a_replica_replaced_by_one_alike_is_not_on_the_deployment_before(
+        updated: int, replaced_alike: int, expected: int) -> None:
+    # The count a reader names the older revision beside. A restart's replicas
+    # are not on it, however few of them the platform has replaced.
+    Scenario() \
+        .given(
+            account := RolloutAccount(
+                progress=RolloutProgress(replicas_wanted=SOME_FLEET_SIZE,
+                                         replicas_serving=SOME_FLEET_SIZE,
+                                         replicas_updated=updated),
+                going_out=_a_deploy_of(SOME_REVISION),
+                before_it=_a_deploy_of(ANOTHER_REVISION),
+                replicas_replaced_alike=replaced_alike)
+        ) \
+        .when(
+            lambda: account.replicas_on_the_deployment_before
+        ) \
+        .then(
+            the_answer_was(expected)
+        )
+
+
+@pytest.mark.unit
+def test_a_rollout_that_replaces_no_replica_by_one_alike_is_written_as_it_always_was() -> None:
+    # What a stored account and the tier's ordinary answer are, byte for byte.
+    Scenario() \
+        .given(
+            account := RolloutAccount(progress=a_half_updated_fleet(),
+                                      going_out=_a_deploy_of(SOME_REVISION),
+                                      before_it=_a_deploy_of(ANOTHER_REVISION))
+        ) \
+        .when(
+            lambda: set(account.model_dump(mode="json"))
+        ) \
+        .then(
+            the_answer_was({"progress", "going_out", "before_it"})
+        )
+
+
+@pytest.mark.unit
+def test_an_account_kept_before_a_replica_could_be_replaced_by_one_alike_has_none() -> None:
+    Scenario() \
+        .given(
+            kept := {"progress": a_half_updated_fleet().model_dump(mode="json"),
+                     "going_out": None, "before_it": None}
+        ) \
+        .when(
+            lambda: RolloutAccount.model_validate(kept).replicas_replaced_alike
+        ) \
+        .then(
+            the_answer_was(0)
+        )
+
+
 def a_half_updated_fleet() -> RolloutProgress:
     return RolloutProgress(replicas_wanted=SOME_FLEET_SIZE,
                            replicas_serving=SOME_FLEET_SIZE,

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Final
 
 import argocd_double
@@ -35,6 +35,7 @@ from deployment_platform_test.framework.seed import (
     Container,
     HistoryEntry,
     PlatformState,
+    PodGeneration,
 )
 
 # Where the stand-in is addressed. Nothing listens there: the transport answers.
@@ -44,6 +45,11 @@ _NAMESPACE: Final = "production"
 # The node label a card's product is published under, spelled as NVIDIA spells it
 # rather than by the adapter's name for it.
 _CARD_LABEL: Final = "nvidia.com/gpu.product"
+# What a restart is, in Kubernetes' own words, and of which kind of object.
+_RESTART_ANNOTATION: Final = "kubectl.kubernetes.io/restartedAt"
+_DEPLOYMENT: Final = "Deployment"
+# When every pod of a generation started, which no case reads.
+_SOME_START: Final = datetime(2026, 11, 25, 9, 6, 2, tzinfo=UTC)
 
 
 @dataclass(frozen=True)
@@ -123,8 +129,7 @@ def argo_cd_holding(state: PlatformState,
 
 def _an_application(seeded: ApplicationState) -> argocd_double.Application:
     autoscaler = seeded.autoscaler
-
-    return argocd_double.Application(
+    held = argocd_double.Application(
         seeded.name,
         namespace=_NAMESPACE,
         history=[_a_deployment(entry) for entry in seeded.history],
@@ -133,7 +138,14 @@ def _an_application(seeded: ApplicationState) -> argocd_double.Application:
         replicas=seeded.replicas,
         paused=seeded.paused,
         pods=[argocd_double.Pod(name=pod.name, node=pod.node, created_at=pod.started_at)
-              for pod in seeded.pods],
+              for pod in seeded.pods] + _the_pods_of(seeded.generations),
+        replica_sets=[
+            argocd_double.ReplicaSet(name=made.name,
+                                     containers=_as_containers(made.containers),
+                                     replicas=made.replicas,
+                                     annotations=_restarted(made.restarted_at))
+            for made in seeded.generations
+        ],
         sync_policy={"automated": {}} if seeded.syncs_itself else None,
         node_selector=({} if seeded.accelerator_pin is None
                        else {_CARD_LABEL: seeded.accelerator_pin}),
@@ -146,6 +158,26 @@ def _an_application(seeded: ApplicationState) -> argocd_double.Application:
             ceiling=autoscaler.bounds.ceiling
         )
     )
+
+    if seeded.restarted_at is not None:
+        held.patch_live(_DEPLOYMENT, {"spec": {"template": {"metadata": {
+            "annotations": _restarted(seeded.restarted_at)
+        }}}})
+
+    return held
+
+
+def _the_pods_of(generations: tuple[PodGeneration, ...]) -> list[argocd_double.Pod]:
+    """A pod for each replica of each generation, waiting for a node: none of
+    them is placed, so no case about where pods run is handed one."""
+    return [argocd_double.Pod(name=f"{made.name}-{number}", node=None, created_at=_SOME_START,
+                              replica_set=made.name)
+            for made in generations for number in range(made.replicas)]
+
+
+def _restarted(at: datetime | None) -> dict[str, str]:
+    """What a restart leaves on a pod template, as Argo CD's own action writes it."""
+    return {} if at is None else {_RESTART_ANNOTATION: at.isoformat()}
 
 
 def _a_deployment(entry: HistoryEntry) -> argocd_double.Deployed:

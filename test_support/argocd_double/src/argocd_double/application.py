@@ -26,11 +26,19 @@ How an application is served, read in Argo CD's source at v3.6.7
 - The spec's source is the one declared. A sync to another revision, a rollback
   among them, changes the history and not the spec.
 - Every moment is UTC, to the second.
+- A node names what owns it in `parentRefs`: a pod its ReplicaSet, a ReplicaSet
+  its Deployment. A ReplicaSet is found and read as any live resource is.
+
+A ReplicaSet's pod template is its Deployment's as it stood when the ReplicaSet
+was made, and the label `pod-template-hash` (`getNewReplicaSet`,
+pkg/controller/deployment/sync.go, read in Kubernetes' source at v1.34.0).
 
 Left out on purpose:
 - An application's sync status, its health and its summary.
-- A tree's ReplicaSets and Services, and `createdAt` on anything but a pod.
+- A tree's Services, and `createdAt` on anything but a pod.
 - A Deployment's `status` beyond what a case stages: it does not follow a scale.
+- What a rollout does to the ReplicaSets: they are the ones a case stages, and a
+  pod whose ReplicaSet no case names has no owner in the tree.
 - What a sync resets beside the images: a count or a card set by hand stays, and
   no pod is replaced.
 """
@@ -38,12 +46,13 @@ Left out on purpose:
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, Final
 from uuid import NAMESPACE_URL, uuid5
 
 DEPLOYMENT: Final = "Deployment"
+REPLICA_SET: Final = "ReplicaSet"
 AUTOSCALER: Final = "HorizontalPodAutoscaler"
 POD: Final = "Pod"
 
@@ -63,8 +72,12 @@ _CONTAINERS: Final = "containers"
 # and so is an autoscaler naming nothing it scales: both are required fields.
 _NAME_LABEL: Final = "app.kubernetes.io/name"
 _INIT_CONTAINERS: Final = "initContainers"
-# The API group and version a Deployment is in.
-_APPS: Final = "apps/v1"
+# The label Kubernetes tells one ReplicaSet's pods from another's by.
+_HASH_LABEL: Final = "pod-template-hash"
+# The API group and version a Deployment and a ReplicaSet are in.
+_APPS_GROUP: Final = "apps"
+_APPS_VERSION: Final = "v1"
+_APPS: Final = f"{_APPS_GROUP}/{_APPS_VERSION}"
 
 _MOMENT_FORMAT: Final = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -139,12 +152,26 @@ class Container:
 
 @dataclass(frozen=True)
 class Pod:
-    """One pod: the node it runs on, `None` where it waits for one, and when it
-    was created."""
+    """One pod: the node it runs on, `None` where it waits for one, when it was
+    created, and the name of the ReplicaSet that owns it, `None` where the case
+    does not say."""
 
     name: str
     node: str | None
     created_at: datetime
+    replica_set: str | None = None
+
+
+@dataclass(frozen=True)
+class ReplicaSet:
+    """One ReplicaSet of the application's Deployment: what its pods start, how
+    many there are, and what its pod template says beside the containers."""
+
+    name: str
+    containers: Sequence[Container]
+    replicas: int
+    annotations: Mapping[str, str] = field(default_factory=dict)
+    node_selector: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -184,6 +211,7 @@ class Application:
                  replicas: int = 1,
                  paused: bool = False,
                  pods: Sequence[Pod] = (),
+                 replica_sets: Sequence[ReplicaSet] = (),
                  sync_policy: Mapping[str, Any] | None = None,
                  node_selector: Mapping[str, str] | None = None,
                  set_by_hand: Sequence[Container] | None = None,
@@ -195,6 +223,7 @@ class Application:
         self.namespace: Final = namespace
         self.history = list(history)
         self.pods = list(pods)
+        self.replica_sets = list(replica_sets)
         self.operation: dict[str, Any] | None = None
         self.operation_state: dict[str, Any] | None = None
         self._renderings = {revision: tuple(containers)
@@ -215,9 +244,7 @@ class Application:
                     "replicas": replicas,
                     "paused": paused,
                     "selector": _selecting(name),
-                    "template": {"metadata": _labelled(name),
-                                 "spec": {"nodeSelector": dict(node_selector or {}),
-                                          **_as_containers(running)}}
+                    "template": _a_template(name, running, node_selector or {})
                 },
                 "status": dict(deployment_status or {})
             }
@@ -278,6 +305,30 @@ class Application:
         """The live manifest of the one resource of `kind`."""
         return self._live[kind]
 
+    def live_replica_set(self, name: str) -> dict[str, Any]:
+        """The live manifest of the ReplicaSet of that name."""
+        held = next(one for one in self.replica_sets if one.name == name)
+        template = _a_template(self.name, held.containers, held.node_selector)
+        labels = {**template["metadata"]["labels"], _HASH_LABEL: name.rpartition("-")[-1]}
+
+        return {
+            "apiVersion": _APPS,
+            "kind": REPLICA_SET,
+            "metadata": {"name": name, "namespace": self.namespace, "labels": labels},
+            "spec": {
+                "replicas": held.replicas,
+                "selector": {"matchLabels": labels},
+                "template": {
+                    **template,
+                    "metadata": {
+                        "labels": labels,
+                        **({"annotations": dict(held.annotations)} if held.annotations else {})
+                    }
+                }
+            },
+            "status": {"replicas": held.replicas}
+        }
+
     def patch_live(self, kind: str, patch: Mapping[str, Any]) -> None:
         """A merge patch of the one live resource of `kind`, less every field the
         kind does not have."""
@@ -336,6 +387,8 @@ class Application:
         nodes = [
             {
                 **_a_node("", "v1", POD, self.namespace, pod.name),
+                **({} if pod.replica_set is None
+                   else {"parentRefs": [self._replica_set_node(pod.replica_set)]}),
                 # The node is never the first thing said of a pod.
                 "info": [
                     {"name": "Status Reason",
@@ -351,6 +404,10 @@ class Application:
             group, _, version = manifest["apiVersion"].partition("/")
             nodes.append(_a_node(group, version, kind, manifest["metadata"]["namespace"],
                                  manifest["metadata"]["name"]))
+
+        its_deployment = _a_node(_APPS_GROUP, _APPS_VERSION, DEPLOYMENT, self.namespace, self.name)
+        nodes.extend({**self._replica_set_node(held.name), "parentRefs": [its_deployment]}
+                     for held in self.replica_sets)
 
         run_on = {pod.node for pod in self.pods}
         listed = [{"name": host.name, **({"labels": dict(host.labels)} if host.labels else {})}
@@ -377,6 +434,9 @@ class Application:
                  "spec": {"selector": _selecting(self.name),
                           "template": {"metadata": _labelled(self.name),
                                        "spec": _as_containers(containers)}}}]
+
+    def _replica_set_node(self, name: str) -> dict[str, Any]:
+        return _a_node(_APPS_GROUP, _APPS_VERSION, REPLICA_SET, self.namespace, name)
 
     def _what_runs_at(self, revision: str) -> Sequence[Container]:
         containers = self._renderings.get(revision)
@@ -438,6 +498,14 @@ def _selecting(name: str) -> dict[str, Any]:
 def _labelled(name: str) -> dict[str, Any]:
     """The pod template's metadata its Deployment selects it by."""
     return {"labels": {_NAME_LABEL: name}}
+
+
+def _a_template(name: str, containers: Sequence[Container],
+                node_selector: Mapping[str, str]) -> dict[str, Any]:
+    """The pod template of the application `name`, on its Deployment or on a
+    ReplicaSet of it."""
+    return {"metadata": _labelled(name),
+            "spec": {"nodeSelector": dict(node_selector), **_as_containers(containers)}}
 
 
 def _as_containers(containers: Sequence[Container]) -> dict[str, Any]:

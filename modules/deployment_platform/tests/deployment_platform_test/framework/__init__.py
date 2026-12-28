@@ -16,6 +16,7 @@ from deployment_platform_test.framework.seed import (
     Node,
     PlatformState,
     Pod,
+    PodGeneration,
     Rendering,
 )
 
@@ -27,6 +28,7 @@ __all__ = [
     "Node",
     "PlatformState",
     "Pod",
+    "PodGeneration",
     "Rendering",
     "argo_cd_holding",
     "argo_cd_read_settings",

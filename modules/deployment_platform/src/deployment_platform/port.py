@@ -125,6 +125,21 @@ class Mark:
     written_at: datetime
 
 
+@dataclass(frozen=True)
+class ComparedRollout:
+    """How far a rollout has got, and what the replicas still to be replaced are
+    replaced by.
+
+    `replicas_replaced_alike` is how many of those the platform makes again as they
+    are: from the same images and settings, in a restart or a move to another card.
+    The platform counts one as not updated, as it counts a replica of the revision
+    before, and only comparing the two says which it is.
+    """
+
+    progress: RolloutProgress
+    replicas_replaced_alike: int
+
+
 class DeploymentPlatformReads(Protocol):
     """What reading the platform can ask, and nothing that changes it.
 
@@ -139,6 +154,12 @@ class DeploymentPlatformReads(Protocol):
 
     def rollout_of(self, application: str, /) -> RolloutProgress:
         """How far the running Deployment has got towards what it was asked for."""
+        ...
+
+    def compared_rollout_of(self, application: str, /) -> ComparedRollout:
+        """The same, and how many of the replicas still to be replaced are replaced
+        by ones alike. Raised, never guessed, where the two cannot be compared: a
+        new revision read as a restart is an incident said not to be there."""
         ...
 
     def placements_of(self, application: str, /) -> list[PodPlacement]:

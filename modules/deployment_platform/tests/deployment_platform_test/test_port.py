@@ -37,6 +37,7 @@ from argus_testkit import (
 from deployment_platform import (
     THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR,
     Applied,
+    ComparedRollout,
     DeploymentPlatformError,
     DeploymentPlatformReads,
     DeploymentPlatformRefused,
@@ -93,6 +94,7 @@ from deployment_platform_test.framework import (
     Node,
     PlatformState,
     Pod,
+    PodGeneration,
     Rendering,
     argo_cd_holding,
     argo_cd_read_settings,
@@ -179,6 +181,8 @@ A_LATER_START_MID_SECOND = A_LATER_START.replace(microsecond=208000)
 # being refused as exhausted.
 THE_COUNT_RUNNING = THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR // 4
 SOME_OTHER_COUNT = 2 * THE_COUNT_RUNNING
+# How many of them a rollout part way through has yet to replace.
+SOME_COUNT_BEHIND = 2
 
 # An autoscaler with room between its floor and its ceiling for a pin, and a
 # ceiling under the most replicas Argus may ask for - so a pin raises the floor
@@ -491,6 +495,39 @@ def test_a_rollout_is_read_as_far_as_the_platform_says_it_has_got(
                                              replicas_updated=some_updated_count,
                                              is_paused=True,
                                              has_failed=True)))
+
+
+@pytest.mark.integration
+@EVERY_READER
+@pytest.mark.parametrize(("replaced", "replaced_alike"), [
+    pytest.param(SOME_REVISION, SOME_COUNT_BEHIND, id="a-restart"),
+    pytest.param(SOME_EARLIER_REVISION, 0, id="a-new-revision")
+])
+def test_a_rollout_says_how_many_replicas_are_replaced_by_ones_alike(
+    stand_up: _StandsUpToRead, replaced: str, replaced_alike: int
+) -> None:
+    # The platform's count of the replicas updated is the same for both. What tells
+    # a restart from a new revision is what the replicas it replaces were made to run.
+    some_updated_count = THE_COUNT_RUNNING - SOME_COUNT_BEHIND
+    rendered = {rendering.revision: rendering.containers for rendering in SOME_RENDERINGS}
+
+    Scenario() \
+        .given(a_reading := stand_up(_a_platform_holding(_an_application(
+            restarted_at=SOME_MOMENT, serving=THE_COUNT_RUNNING, updated=some_updated_count,
+            generations=(
+                PodGeneration(name="io-shop-6f7c9d8b5", containers=rendered[replaced],
+                              replicas=SOME_COUNT_BEHIND),
+                PodGeneration(name="io-shop-7b9d4c6f8", containers=rendered[SOME_REVISION],
+                              replicas=some_updated_count, restarted_at=SOME_MOMENT)
+            )
+        )))) \
+        .when(lambda: a_reading.platform.compared_rollout_of(SOME_APPLICATION)) \
+        .then(the_answer_was(ComparedRollout(
+            progress=RolloutProgress(replicas_wanted=THE_COUNT_RUNNING,
+                                     replicas_serving=THE_COUNT_RUNNING,
+                                     replicas_updated=some_updated_count),
+            replicas_replaced_alike=replaced_alike
+        )))
 
 
 @pytest.mark.integration

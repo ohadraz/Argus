@@ -645,6 +645,67 @@ def test_a_split_rollout_with_nothing_before_it_says_the_older_revision_is_not_n
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("on_record", [True, False], ids=["on-record", "no-deploy-on-record"])
+def test_replicas_only_being_restarted_are_said_as_that_and_not_as_a_split(
+        *, on_record: bool) -> None:
+    # A restart adds nothing to the history, so its last two revisions are not what
+    # the replicas are between - and a page saying they were would say Argus's own
+    # restart had split the fleet.
+    some_size = 3
+    some_surge = 1
+    some_updated = 2
+    some_serving = some_size + some_surge
+    some_read = RolloutRead(incident_id=new_id(), account=RolloutAccount(
+        progress=RolloutProgress(replicas_wanted=some_size, replicas_serving=some_serving,
+                                 replicas_updated=some_updated, replicas_unavailable=1,
+                                 is_paused=True),
+        going_out=a_deploy(SOME_REVISION, SOME_MINUTE) if on_record else None,
+        before_it=a_deploy(AN_EARLIER_REVISION, AN_EARLIER_MINUTE) if on_record else None,
+        replicas_replaced_alike=some_serving - some_updated))
+    said_of_the_latest = f"the latest deployment is of revision {SOME_REVISION}, deployed at"
+
+    Scenario() \
+        .given(some_read) \
+        .when(lambda: build_narration([some_read])) \
+        .then(all_of(
+            the_only_line_mentions(f"{some_updated} of {some_serving} replicas have been replaced "
+                                    f"so far, of a deployment sized for {some_size}, by ones "
+                                    f"declared with the same images and settings"),
+            the_only_line_mentions("1 replica is not available"),
+            the_only_line_mentions("paused"),
+            (the_only_line_mentions(said_of_the_latest) if on_record
+             else the_only_line_does_not_say("latest deployment")),
+            the_only_line_does_not_say("still run"),
+            the_only_line_does_not_say(AN_EARLIER_REVISION)))
+
+
+@pytest.mark.unit
+def test_a_split_rollout_restarted_half_way_counts_each_replica_on_the_revision_it_runs() -> None:
+    # Not one is on the newest template after the restart, and half of them run the
+    # revision going out all the same.
+    some_fleet_size = 6
+    some_replaced_alike = 3
+    some_read = RolloutRead(incident_id=new_id(), account=RolloutAccount(
+        progress=RolloutProgress(replicas_wanted=some_fleet_size,
+                                 replicas_serving=some_fleet_size, replicas_updated=0),
+        going_out=a_deploy(SOME_REVISION, SOME_MINUTE),
+        before_it=a_deploy(AN_EARLIER_REVISION, AN_EARLIER_MINUTE),
+        replicas_replaced_alike=some_replaced_alike))
+
+    Scenario() \
+        .given(some_read) \
+        .when(lambda: build_narration([some_read])) \
+        .then(all_of(
+            the_only_line_mentions(f"{some_replaced_alike} of {some_fleet_size} replicas run "
+                                    f"revision {SOME_REVISION}"),
+            the_only_line_mentions(f"{some_fleet_size - some_replaced_alike} still run revision "
+                                    f"{AN_EARLIER_REVISION}"),
+            the_only_line_mentions(f"{some_replaced_alike} of those on the later deployment are "
+                                    f"still to be replaced, by ones declared with the same images "
+                                    f"and settings")))
+
+
+@pytest.mark.unit
 def test_a_register_read_names_each_dependency_and_whose_it_is() -> None:
     # A cause resting on a dependency rests on this read: whose it is decided
     # whether anything could be done, and the account is owed the fact under

@@ -17,7 +17,8 @@ class RolloutStanding(StrEnum):
     whether the deployment was asked to run none or has yet to start any. The
     other three have replicas: every one on the revision being rolled out and
     available (`CONVERGED`), every one on it and some not available
-    (`NOT_ALL_AVAILABLE`), or some still on the revision before it (`CONVERGING`).
+    (`NOT_ALL_AVAILABLE`), or some still to be replaced (`CONVERGING`) - by ones of
+    another revision, or by ones alike, which `RolloutAccount` tells apart.
 
     Whether the platform has stopped is not among them: a rollout can be paused
     at any of the five.
@@ -236,11 +237,33 @@ class RolloutAccount(BaseModel):
     not yet updated are still running. Either is `None` where the history holds
     no such deploy: a reader says that revision is unknown, rather than one
     being guessed here.
+
+    `replicas_replaced_alike` is how many of the replicas not yet updated are being
+    replaced by ones with the same images and settings, as a restart and a move to
+    another card do. The history says nothing of either, so its two revisions are
+    not what those replicas are between.
     """
 
     progress: RolloutProgress
     going_out: ChangeEvent | None
     before_it: ChangeEvent | None
+    # Defaulted because none is the ordinary answer: a rollout replaces every replica
+    # by one of another revision. Left out of what is written while it is zero, so
+    # that an answer or a row kept before this field and one kept since are the same.
+    replicas_replaced_alike: int = Field(default=0, ge=0, exclude_if=lambda count: count == 0)
+
+    @property
+    def replicas_on_the_deployment_before(self) -> int:
+        """How many replicas are still what the deployment before the latest made
+        them, which is what `before_it` names the revision of.
+
+        Fewer than are not updated where some are replaced by ones alike, and none
+        where every one of them is: the replicas are then being restarted, and no two
+        deployments are serving. None as well where more are updated than serve, as
+        `RolloutProgress.has_every_replica_updated` says a scale-out reports.
+        """
+        return max(0, self.progress.replicas_serving - self.progress.replicas_updated
+                   - self.replicas_replaced_alike)
 
     @property
     def is_between_deployments_of_one_revision(self) -> bool:

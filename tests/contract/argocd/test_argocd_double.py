@@ -41,6 +41,7 @@ from argocd_double import (
     HeldByArgoCd,
     Host,
     Pod,
+    ReplicaSet,
     Source,
     serving,
 )
@@ -62,6 +63,8 @@ KUBERNETES_SCHEMAS: Final = (
 THE_KINDS: Final = {
     ("apps/v1", "Deployment"): (f"{KUBERNETES_SCHEMAS}/apis__apps__v1_openapi.json",
                                 "io.k8s.api.apps.v1.Deployment"),
+    ("apps/v1", "ReplicaSet"): (f"{KUBERNETES_SCHEMAS}/apis__apps__v1_openapi.json",
+                                "io.k8s.api.apps.v1.ReplicaSet"),
     ("autoscaling/v2", "HorizontalPodAutoscaler"): (
         f"{KUBERNETES_SCHEMAS}/apis__autoscaling__v2_openapi.json",
         "io.k8s.api.autoscaling.v2.HorizontalPodAutoscaler"
@@ -96,7 +99,8 @@ LIVE_MANIFEST: Final = "manifest"
 # One application answering every field the double writes: two entries of
 # history, each with its own source and initiator, the second still rendering
 # an init container; two pods, one on a node with a card and one waiting for a
-# node; a Deployment reporting its replicas; and an autoscaler.
+# node; a Deployment reporting its replicas; the ReplicaSet that owns its pods,
+# restarted and held to a card; and an autoscaler.
 THE_APPLICATION: Final = "checkout"
 THE_NAMESPACE: Final = "production"
 A_REPOSITORY: Final = "https://github.com/example/shop"
@@ -122,18 +126,29 @@ THE_RUNNING_IMAGE: Final = "shop:2"
 THE_MIGRATION: Final = Container("migrate", "shop-migrate:2", init=True)
 THE_REPLICAS: Final = 2
 A_NODE: Final = "node-a"
-A_POD_ON_A_NODE: Final = Pod(f"{THE_APPLICATION}-a", A_NODE, THE_START + A_WHILE)
-A_POD_WAITING_FOR_ONE: Final = Pod(f"{THE_APPLICATION}-b", None, THE_START + A_WHILE)
-THE_AUTOSCALER: Final = Autoscaler(f"{THE_APPLICATION}-cpu", floor=1, ceiling=4)
 A_CARD_LABEL: Final = "nvidia.com/gpu.product"
 A_CARD: Final = "NVIDIA-A100"
+THE_REPLICA_SET: Final = ReplicaSet(
+    f"{THE_APPLICATION}-5d9c7b6f4",
+    containers=(THE_MIGRATION, Container(THE_SERVING_CONTAINER, THE_RUNNING_IMAGE)),
+    replicas=THE_REPLICAS,
+    annotations={"kubectl.kubernetes.io/restartedAt": (THE_START + A_WHILE).isoformat()},
+    node_selector={A_CARD_LABEL: A_CARD}
+)
+A_POD_ON_A_NODE: Final = Pod(f"{THE_APPLICATION}-a", A_NODE, THE_START + A_WHILE,
+                             THE_REPLICA_SET.name)
+A_POD_WAITING_FOR_ONE: Final = Pod(f"{THE_APPLICATION}-b", None, THE_START + A_WHILE,
+                                   THE_REPLICA_SET.name)
+THE_AUTOSCALER: Final = Autoscaler(f"{THE_APPLICATION}-cpu", floor=1, ceiling=4)
 
 NO_SUCH_APPLICATION: Final = "no-such-application"
 NO_SUCH_HISTORY_ID: Final = THE_RUNNING_ENTRY.id + 1
 
-# The Deployment and the autoscaler, as a resource route selects each.
+# The Deployment, its ReplicaSet and the autoscaler, as a resource route selects each.
 THE_DEPLOYMENT: Final = {"namespace": THE_NAMESPACE, "resourceName": THE_APPLICATION,
                          "group": "apps", "kind": "Deployment", "version": "v1"}
+THE_REPLICA_SET_SELECTED: Final = {**THE_DEPLOYMENT, "resourceName": THE_REPLICA_SET.name,
+                                   "kind": "ReplicaSet"}
 THE_AUTOSCALER_SELECTED: Final = {"namespace": THE_AUTOSCALER.namespace,
                                   "resourceName": THE_AUTOSCALER.name,
                                   "group": "autoscaling", "kind": "HorizontalPodAutoscaler",
@@ -177,6 +192,7 @@ def double() -> Iterator[Asking]:
             },
             replicas=THE_REPLICAS,
             pods=(A_POD_ON_A_NODE, A_POD_WAITING_FOR_ONE),
+            replica_sets=(THE_REPLICA_SET,),
             deployment_status={"replicas": THE_REPLICAS, "updatedReplicas": THE_REPLICAS},
             autoscaler=THE_AUTOSCALER
         ),
@@ -214,6 +230,8 @@ def _a_rollback_finished(double: Asking) -> None:
                  _nothing_first, id="a patch of it"),
     pytest.param(RESOURCE, "GET", ITS_RESOURCE, THE_DEPLOYMENT, None, _nothing_first,
                  id="a live Deployment"),
+    pytest.param(RESOURCE, "GET", ITS_RESOURCE, THE_REPLICA_SET_SELECTED, None, _nothing_first,
+                 id="a live ReplicaSet"),
     pytest.param(RESOURCE, "GET", ITS_RESOURCE, THE_AUTOSCALER_SELECTED, None, _nothing_first,
                  id="a live autoscaler"),
     pytest.param(RESOURCE, "POST", ITS_RESOURCE,
@@ -279,6 +297,7 @@ def test_what_is_refused_is_refused_in_the_shape_argo_cd_publishes(
     pytest.param("GET", {"revision": AN_OLDER_REVISION}, None, RENDERED_MANIFESTS,
                  id="what a revision renders"),
     pytest.param("GET", THE_DEPLOYMENT, None, LIVE_MANIFEST, id="a live Deployment"),
+    pytest.param("GET", THE_REPLICA_SET_SELECTED, None, LIVE_MANIFEST, id="a live ReplicaSet"),
     pytest.param("GET", THE_AUTOSCALER_SELECTED, None, LIVE_MANIFEST, id="a live autoscaler"),
     pytest.param("POST", {**THE_DEPLOYMENT, "patchType": RESOURCE_MERGE_PATCH},
                  A_DEPLOYMENT_PATCH, LIVE_MANIFEST, id="a patch of a Deployment"),

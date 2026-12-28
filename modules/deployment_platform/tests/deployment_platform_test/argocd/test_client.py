@@ -46,6 +46,7 @@ from argus_testkit import (
 from core import AUTHORIZATION_HEADER, BEARER_SCHEME
 from deployment_platform import (
     Applied,
+    ComparedRollout,
     DeploymentPlatformError,
     DeploymentPlatformReads,
     DeploymentPlatformRefused,
@@ -181,6 +182,27 @@ THE_MARKED_METADATA = {
 # The moment the mark above says it was written, read back off the object: cut
 # to the second, as it was spelled there.
 THE_MOMENT_THE_MARK_SAYS = SOME_MARK.written_at.replace(microsecond=0)
+
+# The pod template's annotation a restart is, and nothing else: what the platform's
+# own restart action writes, and `kubectl rollout restart`.
+THE_RESTART_ANNOTATION = "kubectl.kubernetes.io/restartedAt"
+AN_EARLIER_RESTART = "2026-11-17T08:00:00Z"
+SOME_RESTART = "2026-11-18T13:05:00Z"
+# What a template may say beside a restart and a card, of which nothing is known.
+SOME_ANNOTATION = "kuki.example/buki"
+SOME_NODE_LABEL = "disktype"
+SOME_IMAGE = "io-shop:544cef3"
+AN_EARLIER_IMAGE = "io-shop:0d8e826"
+# A fleet whose pods are being replaced, one of them so far: by the Deployment's
+# own count, and split between its newest ReplicaSet and the one before.
+THE_COUNT_SERVING = 3
+THE_COUNT_UPDATED = 1
+THE_COUNT_BEHIND = THE_COUNT_SERVING - THE_COUNT_UPDATED
+THE_PROGRESS_BEHIND = RolloutProgress(replicas_wanted=THE_COUNT_SERVING,
+                                      replicas_serving=THE_COUNT_SERVING,
+                                      replicas_updated=THE_COUNT_UPDATED)
+THE_OLDER_ONE = "io-shop-6f7c9d8b5"
+THE_NEWEST_ONE = "io-shop-7b9d4c6f8"
 # A moment a mark says it was written at that does not read as a time.
 AN_UNREADABLE_MOMENT = "not a moment"
 # What somebody else wrote about an object, which a mark is read from beside.
@@ -239,19 +261,26 @@ class _Platform:
     A route nobody set answers 404, which is what a real server says about an
     application or a route it does not have - so a request sent somewhere it
     should not go fails the case rather than being quietly answered.
+
+    The resource route answers for many resources. An answer set as `named` is
+    for the one of that name alone.
     """
 
-    answers: dict[tuple[str, str], httpx2.Response] = field(default_factory=dict)
+    answers: dict[tuple[str, str, str | None], httpx2.Response] = field(default_factory=dict)
     asked: list[httpx2.Request] = field(default_factory=list)
 
-    def answering(self, method: str, path: str, response: httpx2.Response) -> _Platform:
-        self.answers[(method, path)] = response
+    def answering(self, method: str, path: str, response: httpx2.Response,
+                  *, named: str | None = None) -> _Platform:
+        self.answers[(method, path, named)] = response
         return self
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
         self.asked.append(request)
+        route = (request.method, request.url.path)
+
         return self.answers.get(
-            (request.method, request.url.path), httpx2.Response(404)
+            (*route, request.url.params.get("resourceName")),
+            self.answers.get((*route, None), httpx2.Response(404))
         )
 
 
@@ -326,6 +355,8 @@ def _argo_cd_reads_over(platform: Any,
 EVERY_READ = [
     pytest.param(lambda argo_cd: argo_cd.deployments_of(SOME_APPLICATION), id="deployments"),
     pytest.param(lambda argo_cd: argo_cd.rollout_of(SOME_APPLICATION), id="rollout"),
+    pytest.param(lambda argo_cd: argo_cd.compared_rollout_of(SOME_APPLICATION),
+                 id="compared-rollout"),
     pytest.param(lambda argo_cd: argo_cd.placements_of(SOME_APPLICATION), id="placements")
 ]
 
@@ -1163,6 +1194,339 @@ def test_a_resource_whose_manifest_is_not_json_is_refused() -> None:
         .given(argo_cd := _argo_cd_over(platform)) \
         .when(attempting(lambda: argo_cd.rollout_of(SOME_APPLICATION))) \
         .then(an_error_was_raised(DeploymentPlatformRefused))
+
+
+# ---------------------------------------------------------------------------
+# What a rollout replaces: another make of pod, or the same one again
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("replaced", "live", "metadata"), [
+    pytest.param({}, {"annotations": {THE_RESTART_ANNOTATION: SOME_RESTART}}, {},
+                 id="restarted"),
+    pytest.param({"annotations": {THE_RESTART_ANNOTATION: AN_EARLIER_RESTART}},
+                 {"annotations": {THE_RESTART_ANNOTATION: SOME_RESTART}}, {},
+                 id="restarted-again"),
+    pytest.param({"annotations": {SOME_ANNOTATION: "kuki"}},
+                 {"annotations": {SOME_ANNOTATION: "kuki", THE_RESTART_ANNOTATION: SOME_RESTART}},
+                 {}, id="restarted-beside-another-annotation"),
+    # Argus's own mark is what says to look: a hold leaves nothing on the template
+    # but the card, and its release leaves an empty selector or none at all.
+    pytest.param({}, {"node_selector": {THE_CARD_LABEL: SOME_CARD}}, THE_MARKED_METADATA,
+                 id="held-to-a-card"),
+    pytest.param({"node_selector": {THE_CARD_LABEL: SOME_OTHER_CARD}},
+                 {"node_selector": {THE_CARD_LABEL: SOME_CARD}}, THE_MARKED_METADATA,
+                 id="held-to-another-card"),
+    pytest.param({"node_selector": {THE_CARD_LABEL: SOME_CARD}}, {"node_selector": {}},
+                 THE_MARKED_METADATA, id="let-go-of-a-card-leaving-an-empty-selector"),
+    pytest.param({"node_selector": {THE_CARD_LABEL: SOME_CARD}}, {}, THE_MARKED_METADATA,
+                 id="let-go-of-a-card-leaving-no-selector"),
+    pytest.param({"node_selector": {THE_CARD_LABEL: SOME_CARD, SOME_NODE_LABEL: "ssd"}},
+                 {"node_selector": {SOME_NODE_LABEL: "ssd"}}, THE_MARKED_METADATA,
+                 id="let-go-of-a-card-beside-another-label")
+])
+def test_pods_only_restarted_or_moved_to_a_card_are_replaced_by_ones_alike(
+    replaced: dict[str, Any], live: dict[str, Any], metadata: dict[str, Any]
+) -> None:
+    # Kubernetes counts them as not updated, as it counts the pods of a revision
+    # being replaced. Read as those, a restart is two versions serving at once.
+    platform = _a_platform_replacing(
+        _a_deployment_behind(_a_template(**live), metadata=metadata),
+        _a_replica_set(THE_OLDER_ONE, _a_template(**replaced), replicas=THE_COUNT_BEHIND),
+        _a_replica_set(THE_NEWEST_ONE, _a_template(**live), replicas=THE_COUNT_UPDATED)
+    )
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(lambda: argo_cd.compared_rollout_of(SOME_APPLICATION)) \
+        .then(the_answer_was(ComparedRollout(progress=THE_PROGRESS_BEHIND,
+                                             replicas_replaced_alike=THE_COUNT_BEHIND)))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("replaced", [
+    pytest.param({"image": AN_EARLIER_IMAGE}, id="another-image"),
+    pytest.param({"env": {"PRICES": "v1"}}, id="a-setting-since-removed"),
+    pytest.param({"annotations": {SOME_ANNOTATION: "kuki"}}, id="another-annotation"),
+    pytest.param({"labels": {"tier": "web"}}, id="another-label"),
+    pytest.param({"node_selector": {SOME_NODE_LABEL: "ssd"}}, id="held-to-other-nodes")
+])
+def test_pods_that_differ_in_anything_else_are_being_replaced_by_another_make(
+    replaced: dict[str, Any]
+) -> None:
+    # The restart annotation stays on the template for good, so the deployment of
+    # a new revision after one carries it as well. Only what is known to change
+    # nothing the pods run is looked past.
+    live = _a_template(annotations={THE_RESTART_ANNOTATION: SOME_RESTART})
+    platform = _a_platform_replacing(
+        _a_deployment_behind(live),
+        _a_replica_set(THE_OLDER_ONE, _a_template(**replaced), replicas=THE_COUNT_BEHIND),
+        _a_replica_set(THE_NEWEST_ONE, live, replicas=THE_COUNT_UPDATED)
+    )
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(lambda: argo_cd.compared_rollout_of(SOME_APPLICATION)) \
+        .then(the_answer_was(ComparedRollout(progress=THE_PROGRESS_BEHIND,
+                                             replicas_replaced_alike=0)))
+
+
+@pytest.mark.integration
+def test_a_rollout_restarted_half_way_tells_the_replicas_of_each_make_apart() -> None:
+    # Paused at three of six and then restarted: no pod is on the newest template,
+    # so Kubernetes counts none as updated, and only three run what came before.
+    half, both_halves = 3, 6
+    platform = _a_platform_replacing(
+        _a_deployment_behind(_a_template(annotations={THE_RESTART_ANNOTATION: SOME_RESTART}),
+                             serving=both_halves, updated=0, paused=True),
+        _a_replica_set(THE_OLDER_ONE, _a_template(image=AN_EARLIER_IMAGE), replicas=half),
+        _a_replica_set(THE_NEWEST_ONE, _a_template(), replicas=half)
+    )
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(lambda: argo_cd.compared_rollout_of(SOME_APPLICATION).replicas_replaced_alike) \
+        .then(the_answer_was(half))
+
+
+@pytest.mark.integration
+def test_a_replica_of_another_make_is_counted_however_the_reads_disagree() -> None:
+    # The Deployment is read a moment before its ReplicaSets, which by then hold
+    # more pods than it counted behind. One of another make was found, so at least
+    # one of those behind is it.
+    platform = _a_platform_replacing(
+        _a_deployment_behind(_a_template(annotations={THE_RESTART_ANNOTATION: SOME_RESTART})),
+        _a_replica_set(THE_OLDER_ONE, _a_template(image=AN_EARLIER_IMAGE), replicas=1),
+        _a_replica_set(THE_NEWEST_ONE, _a_template(), replicas=THE_COUNT_BEHIND)
+    )
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(lambda: argo_cd.compared_rollout_of(SOME_APPLICATION).replicas_replaced_alike) \
+        .then(the_answer_was(THE_COUNT_BEHIND - 1))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("annotations", "deployment"), [
+    pytest.param({}, {}, id="neither-restarted-nor-written-by-argus"),
+    pytest.param({THE_RESTART_ANNOTATION: SOME_RESTART}, {"updated": THE_COUNT_SERVING},
+                 id="every-replica-updated"),
+    pytest.param({THE_RESTART_ANNOTATION: SOME_RESTART},
+                 {"metadata": {"generation": 5}, "observed": 4}, id="not-looked-at-yet")
+])
+def test_a_rollout_with_nothing_to_tell_apart_costs_no_read_beyond_the_deployment(
+    annotations: dict[str, str], deployment: dict[str, Any]
+) -> None:
+    platform = _a_platform_replacing(
+        _a_deployment_behind(_a_template(annotations=annotations), **deployment)
+    )
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(lambda: argo_cd.compared_rollout_of(SOME_APPLICATION).replicas_replaced_alike) \
+        .then(all_of(the_answer_was(0),
+                     lambda _: _only_these_were_asked(platform, [(GET, THE_RESOURCE)])))
+
+
+@pytest.mark.integration
+def test_how_far_a_restart_has_got_is_the_deployment_s_own_count() -> None:
+    # What a wait for a change to arrive asks: every pod on the newest template,
+    # whatever the ones before it were.
+    template = _a_template(annotations={THE_RESTART_ANNOTATION: SOME_RESTART})
+    platform = _a_platform_replacing(_a_deployment_behind(template))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(lambda: argo_cd.rollout_of(SOME_APPLICATION)) \
+        .then(all_of(the_answer_was(THE_PROGRESS_BEHIND),
+                     lambda _: _only_these_were_asked(platform, [(GET, THE_RESOURCE)])))
+
+
+@pytest.mark.integration
+def test_a_replica_set_with_pods_is_read_by_its_own_selectors() -> None:
+    template = _a_template(annotations={THE_RESTART_ANNOTATION: SOME_RESTART})
+    platform = _a_platform_replacing(
+        _a_deployment_behind(template),
+        _a_replica_set(THE_OLDER_ONE, _a_template(), replicas=THE_COUNT_BEHIND)
+    )
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(lambda: argo_cd.compared_rollout_of(SOME_APPLICATION)) \
+        .then(lambda _: _the_last_request_was(platform, GET, THE_RESOURCE, query={
+            **THE_DEPLOYMENT_SELECTORS, "kind": "ReplicaSet", "resourceName": THE_OLDER_ONE
+        }))
+
+
+@pytest.mark.integration
+def test_only_the_replica_sets_of_the_deployment_that_have_pods_are_compared() -> None:
+    # A Deployment keeps its last ten, empty, and an application may hold another
+    # Deployment beside its own. Each of these differs, and none is being replaced.
+    template = _a_template(annotations={THE_RESTART_ANNOTATION: SOME_RESTART})
+    another_make = _a_template(image=AN_EARLIER_IMAGE)
+    platform = _a_platform_replacing(
+        _a_deployment_behind(template),
+        _a_replica_set(THE_OLDER_ONE, _a_template(), replicas=THE_COUNT_BEHIND),
+        _a_replica_set("io-shop-0000000001", another_make, replicas=0),
+        # Its one pod is going, so the tree lists it and the ReplicaSet does not count it.
+        _a_replica_set("io-shop-0000000002", another_make, replicas=0, pods_listed=1),
+        _a_replica_set("io-shop-worker-0000000003", another_make, replicas=1,
+                       of_deployment="io-shop-worker")
+    )
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(lambda: argo_cd.compared_rollout_of(SOME_APPLICATION).replicas_replaced_alike) \
+        .then(the_answer_was(THE_COUNT_BEHIND))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("found", ["nothing", "only-the-newest"])
+def test_replicas_behind_that_no_replica_set_accounts_for_are_refused(found: str) -> None:
+    # Told as a restart, a rollout of a new revision that finished between the two
+    # reads would be one that never changed a thing.
+    template = _a_template(annotations={THE_RESTART_ANNOTATION: SOME_RESTART})
+    the_newest = _a_replica_set(THE_NEWEST_ONE, template, replicas=THE_COUNT_SERVING)
+    platform = _a_platform_replacing(_a_deployment_behind(template),
+                                     *([the_newest] if found == "only-the-newest" else []))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(attempting(lambda: argo_cd.compared_rollout_of(SOME_APPLICATION))) \
+        .then(an_error_was_raised(DeploymentPlatformRefused))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("updated", "said"), [
+    pytest.param(THE_COUNT_SERVING - 1, "1 replica not updated", id="one"),
+    pytest.param(THE_COUNT_UPDATED, f"{THE_COUNT_BEHIND} replicas not updated", id="several")
+])
+def test_a_refusal_counts_the_replicas_nothing_accounts_for(updated: int, said: str) -> None:
+    # A person and the model both read the sentence.
+    template = _a_template(annotations={THE_RESTART_ANNOTATION: SOME_RESTART})
+    platform = _a_platform_replacing(_a_deployment_behind(template, updated=updated))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(attempting(lambda: argo_cd.compared_rollout_of(SOME_APPLICATION))) \
+        .then(the_error_mentioned(said))
+
+
+@pytest.mark.integration
+def test_a_replica_set_that_could_not_be_read_is_an_outage_and_not_a_restart() -> None:
+    template = _a_template(annotations={THE_RESTART_ANNOTATION: SOME_RESTART})
+    platform = _a_platform_replacing(
+        _a_deployment_behind(template),
+        _a_replica_set(THE_OLDER_ONE, _a_template(), replicas=THE_COUNT_BEHIND)
+    ).answering(GET, THE_RESOURCE, httpx2.Response(503), named=THE_OLDER_ONE)
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(attempting(lambda: argo_cd.compared_rollout_of(SOME_APPLICATION))) \
+        .then(an_error_was_raised(DeploymentPlatformUnavailable))
+
+
+def _a_template(*,
+                image: str = SOME_IMAGE,
+                env: dict[str, str] | None = None,
+                labels: dict[str, str] | None = None,
+                annotations: dict[str, str] | None = None,
+                node_selector: dict[str, str] | None = None) -> dict[str, Any]:
+    """A Deployment's pod template, saying of each thing only what a case does."""
+    container: dict[str, Any] = {"name": SOME_APPLICATION, "image": image}
+
+    if env is not None:
+        container["env"] = [{"name": name, "value": value} for name, value in env.items()]
+
+    return {
+        "metadata": {
+            "labels": {"app": SOME_APPLICATION, **(labels or {})},
+            **({} if annotations is None else {"annotations": annotations})
+        },
+        "spec": {
+            "containers": [container],
+            **({} if node_selector is None else {"nodeSelector": node_selector})
+        }
+    }
+
+
+def _a_deployment_behind(template: dict[str, Any],
+                         *,
+                         serving: int = THE_COUNT_SERVING,
+                         updated: int = THE_COUNT_UPDATED,
+                         observed: int | None = None,
+                         paused: bool = False,
+                         metadata: dict[str, Any] | None = None) -> dict[str, Any]:
+    """A Deployment with some of its pods not on its newest template."""
+    return {
+        "metadata": metadata or {},
+        "spec": {"replicas": serving, "paused": paused, "template": template},
+        "status": {"replicas": serving, "updatedReplicas": updated,
+                   **({} if observed is None else {"observedGeneration": observed})}
+    }
+
+
+@dataclass(frozen=True)
+class _ReplicaSet:
+    """One ReplicaSet: its node in the tree, the pods listed as its own, and its
+    manifest."""
+
+    name: str
+    nodes: list[dict[str, Any]]
+    manifest: dict[str, Any]
+
+
+def _a_replica_set(name: str,
+                   template: dict[str, Any],
+                   *,
+                   replicas: int,
+                   pods_listed: int | None = None,
+                   of_deployment: str = SOME_APPLICATION) -> _ReplicaSet:
+    """A ReplicaSet made from `template`, which Kubernetes labels with the
+    ReplicaSet's own hash."""
+    def owned_by(kind: str, owner: str) -> list[dict[str, Any]]:
+        return [{"group": "apps", "version": "v1", "kind": kind,
+                 "namespace": SOME_SCALE_NAMESPACE, "name": owner}]
+
+    labels = {**template["metadata"]["labels"],
+              "pod-template-hash": name.rpartition("-")[-1]}
+
+    return _ReplicaSet(
+        name=name,
+        nodes=[
+            {"group": "apps", "version": "v1", "kind": "ReplicaSet", "name": name,
+             "namespace": SOME_SCALE_NAMESPACE,
+             "parentRefs": owned_by("Deployment", of_deployment)},
+            *({**_a_pod_on(f"{name}-{number}", node=SOME_NODE, created_at=None),
+               "parentRefs": owned_by("ReplicaSet", name)}
+              for number in range(replicas if pods_listed is None else pods_listed))
+        ],
+        manifest={
+            "metadata": {"name": name, "labels": labels},
+            "spec": {"replicas": replicas, "template": {
+                **template, "metadata": {**template["metadata"], "labels": labels}
+            }},
+            "status": {"replicas": replicas}
+        }
+    )
+
+
+def _a_platform_replacing(deployment: dict[str, Any],
+                          *replica_sets: _ReplicaSet) -> _Platform:
+    """The platform holding `deployment` and `replica_sets`, each found by name."""
+    platform = _Platform() \
+        .answering(GET, THE_RESOURCE, _ok(_a_managed_resource(deployment)),
+                   named=SOME_APPLICATION) \
+        .answering(GET, THE_RESOURCE_TREE, _ok(_a_tree_of(
+            *(node for one in replica_sets for node in one.nodes)
+        )))
+
+    for one in replica_sets:
+        platform.answering(GET, THE_RESOURCE, _ok(_a_managed_resource(one.manifest)),
+                           named=one.name)
+
+    return platform
 
 
 # ---------------------------------------------------------------------------

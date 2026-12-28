@@ -29,7 +29,12 @@ from deployment_platform.argocd.client import ArgoCdClient, ArgoCdSettings
 from deployment_platform.argocd.pinning import AutoscalerPinsOnArgoCd
 from deployment_platform.argocd.rolling_back import RollbacksOnArgoCd
 from deployment_platform.argocd.scaling import ScaleOutsOnArgoCd
-from deployment_platform.port import DeploymentRecord, ToldByItsMark, ToldByTheAccount
+from deployment_platform.port import (
+    ComparedRollout,
+    DeploymentRecord,
+    ToldByItsMark,
+    ToldByTheAccount,
+)
 
 
 class ArgoCd:
@@ -67,6 +72,9 @@ class ArgoCd:
 
     def rollout_of(self, application: str, /) -> RolloutProgress:
         return self._server.rollout_of(application)
+
+    def compared_rollout_of(self, application: str, /) -> ComparedRollout:
+        return self._server.compared_rollout_of(application)
 
     def placements_of(self, application: str, /) -> list[PodPlacement]:
         return self._server.placements_of(application)

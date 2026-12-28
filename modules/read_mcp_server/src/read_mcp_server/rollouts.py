@@ -13,7 +13,9 @@ at once.
 Two reads meet here and neither leaves the tier. The live Deployment says how
 many replicas have reached the new revision and whether the rolling update is
 paused; the application's history names the revision being converged on and the
-one the replicas that have not updated are still running.
+one the replicas that have not updated are still running. A restart replaces every
+replica and adds nothing to the history, so the first read also says how many are
+replaced by ones alike, which are between no two revisions.
 
 The live resource rather than the history, and the distinction is the module's
 reason to exist. The history is what the platform reports about syncs that
@@ -39,6 +41,8 @@ a revision and a moment.
 """
 
 from __future__ import annotations
+
+from collections.abc import Callable
 
 from code_host import CodeHostReads
 from deployment_platform import DeploymentPlatformError, DeploymentPlatformReads
@@ -70,12 +74,13 @@ def how_the_rollout_is_going(service: str,
     the revision it believes is going out would be naming the thing this channel
     exists to check. The code host says where each revision can be read.
     """
-    progress = _the_rollout_of(service, platform)
+    rollout = _the_deployment_read(platform.compared_rollout_of, service)
     deployed = the_revisions_deployed(service, platform=platform, code=code)
 
-    return RolloutAccount(progress=progress,
+    return RolloutAccount(progress=rollout.progress,
                           going_out=deployed[-1] if deployed else None,
-                          before_it=deployed[-2] if len(deployed) >= 2 else None)
+                          before_it=deployed[-2] if len(deployed) >= 2 else None,
+                          replicas_replaced_alike=rollout.replicas_replaced_alike)
 
 
 def how_far_the_rollout_has_got(service: str,
@@ -87,7 +92,8 @@ def how_far_the_rollout_has_got(service: str,
 
     The counts of the account above, without the revisions. A caller waiting on
     a change it made needs to know the change has arrived, and nothing about
-    which revisions a reader would name.
+    which revisions a reader would name. A restart it asked for is one such change,
+    and has arrived once every replica is a new one, alike or not.
 
     Why a caller wants it. Until every replica is on the revision a rollback
     returned to, a minute of metrics is a minute the old code was still serving,
@@ -113,19 +119,18 @@ def how_far_the_rollout_has_got(service: str,
     scale-out's wait. Both are the platform's own report - not a judgement made
     here.
     """
-    return _the_rollout_of(service, platform)
+    return _the_deployment_read(platform.rollout_of, service)
 
 
-def _the_rollout_of(service: str,
-                    platform: DeploymentPlatformReads) -> RolloutProgress:
-    """The platform's account of the running Deployment, or a refusal.
+def _the_deployment_read[T](read: Callable[[str], T], service: str) -> T:
+    """What `read` answers of the running Deployment, or a refusal.
 
     Refused whichever way the platform failed. A Deployment this could not read
     is one whose rollout is unknown, and the one answer that must never be
     reached by guesswork is that it converged.
     """
     try:
-        return platform.rollout_of(service)
+        return read(service)
     except DeploymentPlatformError as error:
         raise RolloutUnreadable(
             f"could not read what [{service}] is running: {error}"

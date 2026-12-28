@@ -388,6 +388,88 @@ def test_a_split_fleet_with_replicas_not_available_says_how_many() -> None:
 
 
 @pytest.mark.unit
+def test_replicas_only_being_restarted_are_not_said_to_run_two_revisions() -> None:
+    # Said as a split, a restart is two versions serving at once, and the rollback
+    # that answers to is one nothing calls for. What the pods run is said as far as
+    # the deployment declares it: a setting read from elsewhere may have changed.
+    some_updated = 1
+
+    Scenario() \
+        .given(platform := a_platform_reporting(RolloutAccount(
+            progress=RolloutProgress(replicas_wanted=SOME_FLEET_SIZE,
+                                     replicas_serving=SOME_FLEET_SIZE,
+                                     replicas_updated=some_updated),
+            going_out=a_deploy_being_rolled_out(), before_it=a_deploy_still_serving(),
+            replicas_replaced_alike=SOME_FLEET_SIZE - some_updated))) \
+        .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
+        .then(all_of(
+            _the_answer_is(
+                f"The replicas of the deployment of {SOME_SERVICE} are being replaced: "
+                f"{some_updated} of {SOME_FLEET_SIZE} so far. The deployment declares the same "
+                f"images and settings for the new ones as for the ones they replace: what "
+                f"differs is a restart, or which card they are held to.\n"
+                f"The latest deployment in the history is of revision "
+                f"[{THE_REVISION_BEING_ROLLED_OUT}], deployed at {WHEN_IT_LANDED}."
+            ),
+            _the_answer_reaches_no_verdict()
+        ))
+
+
+@pytest.mark.unit
+def test_a_restart_part_way_through_says_its_size_its_pause_and_what_is_not_available() -> None:
+    some_size = 3
+    some_unavailable = 2
+
+    Scenario() \
+        .given(platform := a_platform_reporting(RolloutAccount(
+            progress=RolloutProgress(replicas_wanted=some_size,
+                                     replicas_serving=SOME_FLEET_SIZE,
+                                     replicas_updated=HALF_OF_IT,
+                                     replicas_unavailable=some_unavailable,
+                                     is_paused=True),
+            going_out=None, before_it=None,
+            replicas_replaced_alike=SOME_FLEET_SIZE - HALF_OF_IT))) \
+        .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
+        .then(all_of(
+            the_answer_mentions(f"{HALF_OF_IT} of {SOME_FLEET_SIZE} so far"),
+            the_answer_mentions(f"The deployment is sized for {some_size} replicas"),
+            the_answer_mentions(f"{some_unavailable} replicas are not available"),
+            the_answer_mentions("Its rolling update is paused"),
+            _the_answer_does_not_mention("history")
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("replaced_alike", "said_of_them"), [
+    pytest.param(HALF_OF_IT, f"{HALF_OF_IT} are still to be replaced, by ones", id="some"),
+    pytest.param(1, "1 is still to be replaced, by one", id="one")
+])
+def test_a_split_fleet_restarted_half_way_counts_each_replica_on_the_revision_it_runs(
+        replaced_alike: int, said_of_them: str) -> None:
+    # The platform counts a replica as updated only once it is on the newest
+    # template, and after the restart none is: said from that count alone, all six
+    # would be on the older revision.
+    some_updated = HALF_OF_IT - replaced_alike
+
+    Scenario() \
+        .given(platform := a_platform_reporting(RolloutAccount(
+            progress=RolloutProgress(replicas_wanted=SOME_FLEET_SIZE,
+                                     replicas_serving=SOME_FLEET_SIZE,
+                                     replicas_updated=some_updated),
+            going_out=a_deploy_being_rolled_out(), before_it=a_deploy_still_serving(),
+            replicas_replaced_alike=replaced_alike))) \
+        .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
+        .then(all_of(
+            the_answer_mentions(f"{HALF_OF_IT} of {SOME_FLEET_SIZE} replicas are running revision "
+                                f"[{THE_REVISION_BEING_ROLLED_OUT}], and "
+                                f"{SOME_FLEET_SIZE - HALF_OF_IT} are still running revision "
+                                f"[{THE_REVISION_STILL_SERVING}]."),
+            the_answer_mentions(f"Of the {HALF_OF_IT} on the later deployment, {said_of_them} "
+                                f"declared with the same images and settings")
+        ))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("the_account", [
     pytest.param(lambda: a_split_fleet(), id="split"),
     pytest.param(lambda: a_converged_fleet(), id="converged")

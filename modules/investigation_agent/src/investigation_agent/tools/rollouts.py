@@ -47,6 +47,12 @@ _ONE_REVISION_TWICE: Final = (
     "revisions can show."
 )
 
+# What sets a replica apart from the one replacing it, where the deployment declares
+# both alike. Not which of the two it was, which nothing here says.
+_ONLY_REPLACED: Final = (
+    "what differs is a restart, or which card they are held to."
+)
+
 
 def read_the_rollout(call: ToolCall,
                      service: str,
@@ -223,14 +229,21 @@ def _still_converging(service: str, account: RolloutAccount) -> list[str]:
     Both named, because a count with one subject is a count a reader cannot use:
     what is being asked is whether two versions are running at once, and one
     revision and a number does not say what the other version is.
+
+    Neither named as serving where every replica left is replaced by one alike: the
+    history's last two revisions are then not what the replicas are between.
     """
+    behind = account.replicas_on_the_deployment_before
+
+    if behind == 0:
+        return _being_restarted(service, account)
+
     progress = account.progress
     serving = progress.replicas_serving
-    updated = progress.replicas_updated
-    behind = serving - updated
+    on_the_latest = serving - behind
     said = [
-        f"Deployment of {service} has not converged: {updated} of {serving} "
-        f"replica{'' if serving == 1 else 's'} {'is' if updated == 1 else 'are'} "
+        f"Deployment of {service} has not converged: {on_the_latest} of {serving} "
+        f"replica{'' if serving == 1 else 's'} {'is' if on_the_latest == 1 else 'are'} "
         f"running {_the_revision_going_out(account.going_out)}, and "
         f"{behind} {'is' if behind == 1 else 'are'} still running "
         f"{_the_revision_before_it(account.before_it)}."
@@ -238,6 +251,15 @@ def _still_converging(service: str, account: RolloutAccount) -> list[str]:
 
     if account.is_between_deployments_of_one_revision:
         said.append(_ONE_REVISION_TWICE)
+
+    alike = account.replicas_replaced_alike
+    if alike:
+        said.append(
+            f"Of the {on_the_latest} on the later deployment, {alike} "
+            f"{'is' if alike == 1 else 'are'} still to be replaced, by "
+            f"{'one' if alike == 1 else 'ones'} declared with the same images and "
+            f"settings: {_ONLY_REPLACED}"
+        )
 
     # A rolling update can run more replicas than the deployment is sized for
     # while it surges. The count serving alone reads as the fleet the rollout
@@ -258,6 +280,36 @@ def _still_converging(service: str, account: RolloutAccount) -> list[str]:
             f"{account.going_out.occurred_at}, which is when the replicas first "
             f"differed."
         )
+
+    return said
+
+
+def _being_restarted(service: str, account: RolloutAccount) -> list[str]:
+    """A deployment replacing its replicas by ones alike, part way through.
+
+    Said of what the deployment declares, and no further. A setting it names and
+    does not hold may have changed since the older replicas read it, so they are not
+    said to run what the new ones do, nor every one of them the latest revision.
+    """
+    progress = account.progress
+    said = [
+        f"The replicas of the deployment of {service} are being replaced: "
+        f"{progress.replicas_updated} of {progress.replicas_serving} so far. The "
+        f"deployment declares the same images and settings for the new ones as for "
+        f"the ones they replace: {_ONLY_REPLACED}"
+    ]
+
+    if progress.replicas_serving != progress.replicas_wanted:
+        said.append(_the_size(progress.replicas_wanted))
+
+    if progress.replicas_unavailable:
+        said.append(_so_many_unavailable(progress.replicas_unavailable))
+
+    if progress.is_paused:
+        said.append(_PAUSED)
+
+    if account.going_out is not None:
+        said.append(_the_latest_deployment(account.going_out))
 
     return said
 

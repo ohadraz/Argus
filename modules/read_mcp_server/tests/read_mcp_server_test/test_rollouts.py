@@ -27,10 +27,18 @@ from typing import Any
 from unittest.mock import create_autospec
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    the_answer_was,
+)
 from code_host import CodeHostReads
 from deployment_platform import (
     Applied,
+    ComparedRollout,
     DeploymentPlatformError,
     DeploymentPlatformReads,
     DeploymentPlatformRefused,
@@ -78,6 +86,20 @@ def test_the_account_carries_the_platform_s_counts_unchanged() -> None:
         .when(lambda: how_the_rollout_is_going(SOME_SERVICE, platform=platform,
                                                code=a_code_host())) \
         .then(_it_counts(the_fleet))
+
+
+@pytest.mark.unit
+def test_the_account_carries_how_many_replicas_are_replaced_by_ones_alike() -> None:
+    # The history names two revisions whether or not they are what is being
+    # replaced: a restart adds no entry to it. The platform tells the two apart.
+    some_replaced_alike = 2
+
+    Scenario() \
+        .given(platform := _a_platform(a_fleet_half_updated(), deployed_twice(),
+                                       replaced_alike=some_replaced_alike)) \
+        .when(lambda: how_the_rollout_is_going(SOME_SERVICE, platform=platform,
+                                               code=a_code_host()).replicas_replaced_alike) \
+        .then(the_answer_was(some_replaced_alike))
 
 
 @pytest.mark.unit
@@ -301,9 +323,13 @@ def a_code_host() -> Any:
     return create_autospec(CodeHostReads, instance=True)
 
 
-def _a_platform(rollout: RolloutProgress, deployed: list[DeploymentRecord]) -> Any:
+def _a_platform(rollout: RolloutProgress, deployed: list[DeploymentRecord],
+                *, replaced_alike: int = 0) -> Any:
     platform = create_autospec(DeploymentPlatformReads, instance=True)
     platform.rollout_of.return_value = rollout
+    platform.compared_rollout_of.return_value = ComparedRollout(
+        progress=rollout, replicas_replaced_alike=replaced_alike
+    )
     platform.deployments_of.return_value = deployed
     return platform
 
@@ -311,6 +337,7 @@ def _a_platform(rollout: RolloutProgress, deployed: list[DeploymentRecord]) -> A
 def _a_platform_failing_with(failure: DeploymentPlatformError) -> Any:
     platform = create_autospec(DeploymentPlatformReads, instance=True)
     platform.rollout_of.side_effect = failure
+    platform.compared_rollout_of.side_effect = failure
     platform.deployments_of.return_value = deployed_twice()
     return platform
 
@@ -403,7 +430,7 @@ def _nothing_is_named_before_it() -> Assertion[RolloutAccount]:
 
 def _the_live_deployment_was_read(platform: Any) -> bool:
     """The live resource was asked about, and asked about by name."""
-    asked = [call.args for call in platform.rollout_of.call_args_list]
+    asked = [call.args for call in platform.compared_rollout_of.call_args_list]
 
     if asked != [(SOME_SERVICE,)]:
         raise AssertionError(

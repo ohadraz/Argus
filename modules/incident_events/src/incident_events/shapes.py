@@ -40,10 +40,17 @@ def with_none_unavailable(raw: Stored) -> Stored:
     return raw
 
 
+def with_none_replaced_alike(raw: Stored) -> Stored:
+    """A rollout read stored before one could say how many replicas were replaced by
+    ones alike. It stands as it was written: saying nothing of that is how a rollout
+    of another revision is written still."""
+    return raw
+
+
 # By the event rather than by the name of its kind, so a step cannot be kept
 # under a name no event has.
 STEPS_TAKEN: Final[Mapping[type[Event], tuple[Upcaster, ...]]] = {
     RetrievalRequested: (read_whole,),
     LogsRetrieved: (read_whole,),
-    RolloutRead: (looked_at, with_none_unavailable)
+    RolloutRead: (looked_at, with_none_unavailable, with_none_replaced_alike)
 }
