@@ -233,7 +233,8 @@ def a_chat_destination(connections: Connections,
                 return Outcome.NOT_NOW
 
             logger.error("line will never be said",
-                         extra={"channel": channel, "refusal": posted.refusal})
+                         extra={ARGUS_INCIDENT_ID: incident_id, "channel": channel,
+                                "refusal": posted.refusal})
             _write_the_gap_down(connections, incident_id, channel, line, posted.refusal)
 
             return Outcome.NEVER
@@ -243,7 +244,8 @@ def a_chat_destination(connections: Connections,
         # the incident, so short of this the evidence a message was said is the
         # thread it left among the incident's references.
         logger.debug("line said",
-                     extra={"channel": channel, "in_thread": replying_to is not None})
+                     extra={ARGUS_INCIDENT_ID: incident_id, "channel": channel,
+                            "in_thread": replying_to is not None})
 
         if thread is None:
             # Whatever the platform called the first message is this incident's
@@ -326,7 +328,8 @@ def a_briefing(connections: Connections,
 
         for recipient, refusal in refused.items():
             logger.error("synopsis will never be sent",
-                         extra={"channel": recipient, "refusal": refusal})
+                         extra={ARGUS_INCIDENT_ID: incident_id, "channel": recipient,
+                                "refusal": refusal})
             _write_the_gap_down(connections, incident_id, recipient, line, refusal)
 
         return Outcome.NEVER if len(refused) == len(answers) else Outcome.SAID
@@ -493,7 +496,8 @@ def _retire_the_offers(connections: Connections,
     for answer in rewritten:
         if answer.message is None:
             logger.warning("offer keeps its button",
-                           extra={"channel": channel, "refusal": answer.refusal})
+                           extra={ARGUS_INCIDENT_ID: incident_id, "channel": channel,
+                                  "refusal": answer.refusal})
             _write_the_gap_down(connections, incident_id, channel, line, answer.refusal)
 
     return Outcome.SAID

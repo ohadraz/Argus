@@ -273,7 +273,9 @@ class Relay:
                 outcome = self._said(recorded, register)
 
                 if outcome is Outcome.NOT_NOW:
-                    logger.warning("relay paused")
+                    logger.warning("relay paused", extra={
+                        ARGUS_INCIDENT_ID: recorded.event.incident_id, "seq": recorded.seq
+                    })
 
                     break
 

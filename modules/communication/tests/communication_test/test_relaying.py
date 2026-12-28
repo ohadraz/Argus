@@ -349,6 +349,7 @@ def test_a_relay_held_where_it_is_is_logged_as_a_warning(
     # is no look that said something: the next would be made at once, and every one
     # after it, at a platform that has just asked to be left alone.
     a_destination = a_destination_that_cannot_say_more_now(0)
+    the_first_line = 1
 
     Scenario() \
         .given(
@@ -361,7 +362,9 @@ def test_a_relay_held_where_it_is_is_logged_as_a_warning(
         .then(all_of(
             it_said_nothing(),
             one_record_was_logged(caplog, "communication.relaying", logging.WARNING,
-                                  "relay paused")
+                                  "relay paused",
+                                  values={ARGUS_INCIDENT_ID: AN_INCIDENT,
+                                          "seq": the_first_line})
         ))
 
 

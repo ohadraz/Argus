@@ -61,6 +61,7 @@ from core.models import (
     a_chat_withdrawal_offer,
     the_place_of,
 )
+from core.telemetry import ARGUS_INCIDENT_ID
 from evidence_contract import ChangeEvent, ChangeKind, RevisionSource
 from fix_contract import FixOutcome, OpenedPullRequest
 from incident_events import (
@@ -1071,8 +1072,34 @@ def test_a_line_refused_for_good_is_logged_as_an_error(
             .then(
                 one_record_was_logged(caplog, LOGGED_BY,
                                       logging.ERROR, "line will never be said",
-                                      values={"channel": A_WAR_ROOM,
+                                      values={ARGUS_INCIDENT_ID: an_incident_id,
+                                              "channel": A_WAR_ROOM,
                                               "refusal": CHANNEL_NOT_FOUND})
+            )
+
+
+@pytest.mark.component
+def test_a_line_said_is_logged_with_the_incident_it_is_of(
+        slack: str, a_clean_database: None, caplog: pytest.LogCaptureFixture) -> None:
+    # For whoever turns DEBUG on to trace one conversation: several incidents' lines
+    # go out of this one process, and a channel is shared by them all.
+    caplog.set_level(logging.DEBUG, logger=LOGGED_BY)
+
+    with connect_from_env() as conn:
+        an_incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
+        conn.commit()
+
+        Scenario() \
+            .given(
+                a_destination := _a_destination_pointed_at(slack)
+            ) \
+            .when(lambda: a_destination(an_incident_id,
+                                        *_told(_the_onset_of(an_incident_id)),
+                                        Register.ANNOUNCED, NO_LINK)) \
+            .then(
+                one_record_was_logged(caplog, LOGGED_BY, logging.DEBUG, "line said",
+                                      values={ARGUS_INCIDENT_ID: an_incident_id,
+                                              "channel": A_WAR_ROOM})
             )
 
 
@@ -1102,7 +1129,8 @@ def test_an_offer_that_keeps_its_button_is_logged_as_a_warning(
             .then(
                 one_record_was_logged(caplog, LOGGED_BY,
                                       logging.WARNING, "offer keeps its button",
-                                      values={"channel": A_WAR_ROOM,
+                                      values={ARGUS_INCIDENT_ID: an_incident_id,
+                                              "channel": A_WAR_ROOM,
                                               "refusal": MESSAGE_NOT_FOUND})
             )
 
@@ -1325,7 +1353,8 @@ def test_an_id_refused_while_another_is_told_to_wait_is_written_down_once(
                                           [(A_CHANNEL_GONE, CHANNEL_NOT_FOUND)]),
                 one_record_was_logged(caplog, LOGGED_BY, logging.ERROR,
                                       "synopsis will never be sent",
-                                      values={"channel": A_CHANNEL_GONE,
+                                      values={ARGUS_INCIDENT_ID: an_incident_id,
+                                              "channel": A_CHANNEL_GONE,
                                               "refusal": CHANNEL_NOT_FOUND})
             ))
 
