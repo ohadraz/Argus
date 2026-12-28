@@ -286,3 +286,58 @@ jobs:
           path: Argus/.e2e-reports/
           include-hidden-files: true
           if-no-files-found: ignore
+
+  # The suite `record-e2e-durations` runs, against Argus in the demo's containers.
+  # `ci.yml` builds those images on every push and starts none of them, so this is
+  # what finds one that builds and does not work.
+  #
+  # Beside that run and never in its place. Its figures shard the push-time
+  # suite, and a container's would divide it wrongly; and with both, a night red
+  # here and green there points at the containers.
+  e2e-replay-in-containers:
+    runs-on: ubuntu-latest
+
+    # A stack that never settles would otherwise hold the runner for six hours.
+    timeout-minutes: 90
+
+    defaults:
+      run:
+        working-directory: Argus
+
+    steps:
+      - name: Check out Argus
+        uses: actions/checkout@v7
+        with:
+          path: Argus
+
+      - name: Check out the Target Service
+        uses: actions/checkout@v7
+        with:
+          repository: ohadraz/Argus-Demo-Target-App
+          path: Argus-Demo-Target-App
+
+      - uses: astral-sh/setup-uv@v10.0.1
+
+      - name: Sync workspace
+        run: uv sync --all-packages
+
+      # As a reader of the README sets one up before bringing the demo up. Every
+      # address and credential of a vendor in it is overridden by a double's.
+      - name: The demo's configuration
+        run: cp .env.example .env
+
+      - name: e2e (replayed answers), Argus in containers
+        run: uv run python -m nox -s e2e_replay_in_containers
+
+      # The containers are gone by now. What each of them said is what tells a
+      # process that never started from one that answered wrongly. Always, because a
+      # run cut off at its time limit is cancelled rather than failed; one that
+      # passed has left no log.
+      - name: Keep what the containers said
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-containers-log
+          path: Argus/.e2e-reports/containers.log
+          include-hidden-files: true
+          if-no-files-found: ignore

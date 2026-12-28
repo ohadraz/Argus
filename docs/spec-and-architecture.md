@@ -1620,6 +1620,7 @@ Whether a suite runs on its own is decided by what it spends. Everything free ru
 | `test_module` | One module's unit, component and integration tests | Every push, for each module that changed or installs one that did; for every module when a shared test, the testkit, a double, the lock or the root `pyproject.toml` changed; for every module when none is selected, nothing shared changed, and the branch's last push whose test job ran did not pass, or no such push is found |
 | `integration` | Argus's packages joined across their seams, against a real postgres, the Anthropic and GitHub doubles and the write tier - the model's answers replayed | Every push |
 | `e2e_replay` | The whole pipeline, model answers replayed | Every push, at `CODE_SEARCH=both`; the other two ways of finding code (§7.4) nightly |
+| `e2e_replay_in_containers` | The same cases against Argus in the demo's containers: that each image holds what its process needs, and that Argus works under the demo's settings, volumes and start order | Nightly, at `CODE_SEARCH=both`, beside the run on the host |
 | `test_all` | Every module's suite, unfiltered | Nightly |
 | `contract` | Each double still answers as the party it stands in for | Nightly; the Anthropic API's half (`paid_contract`), which spends tokens, weekly |
 | `grade_fixes` | Whether each recorded fix works: its test files alone fail, and the whole patch leaves the Target Service's own tests passing | Every push |
@@ -1840,6 +1841,7 @@ argus/
 ├── docker-compose.yml             # the Target Environment
 ├── docker-compose.demo-paid.yml   # the demo on the real model (§19)
 ├── docker-compose.demo-free.yml   # the demo on recorded answers, its stand-ins beside it
+├── docker-compose.e2e-in-containers.yml # laid over it: the e2e suite in place of its driver
 ├── compose/                       # what both demos run of Argus, and the settings every stack shares
 ├── images/                        # one Dockerfile for every Argus process, and the free demo's stand-ins
 ├── AGENTS.md                      # AI coding agent test policy (§18.3), repo-root scope

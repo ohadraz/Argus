@@ -2949,15 +2949,7 @@ def _run_against_the_stack(
             "SIM_CLOCK_EPOCH": str(time.time()),
             "SIM_CLOCK_SPEED": _THE_SIMULATED_SPEED
         })
-    # A stop asked of this run is a stop it cleans up after. Ctrl+C already
-    # reaches the `finally` below as `KeyboardInterrupt`; the other polite stops
-    # - Ctrl+Break, a plain `kill <pid>` - end the process without it unless
-    # they are turned into the same thing. A stop that asks nothing (a forced
-    # kill, a machine going down) leaves the stack to whoever did that.
-    if sys.platform == "win32":
-        signal.signal(signal.SIGBREAK, _an_interrupt)
-    else:
-        signal.signal(signal.SIGTERM, _an_interrupt)
+    _a_polite_stop_is_an_interrupt()
     try:
         # `--build` because the Target Service image is built from a sibling
         # working copy, not pulled: without it Compose reuses whatever was
@@ -3059,6 +3051,20 @@ def _run_against_the_stack(
     # a case that failed of a process that died says more than that it died.
     if died:
         session.error(f"Died while the stack was up: {', '.join(died)}.")
+
+
+def _a_polite_stop_is_an_interrupt() -> None:
+    """Has a stop asked of this run be a stop it cleans up after.
+
+    Ctrl+C already reaches a `finally` as `KeyboardInterrupt`; the other polite
+    stops - Ctrl+Break, a plain `kill <pid>` - end the process without it unless
+    they are turned into the same thing. A stop that asks nothing (a forced
+    kill, a machine going down) leaves the stack to whoever did that.
+    """
+    if sys.platform == "win32":
+        signal.signal(signal.SIGBREAK, _an_interrupt)
+    else:
+        signal.signal(signal.SIGTERM, _an_interrupt)
 
 
 def _an_interrupt(signum: int, frame: FrameType | None) -> None:
@@ -3381,6 +3387,137 @@ def e2e_replay(session: nox.Session, mode: str) -> None:
             str(_THE_DIVERGENCE_REPORTS / f"divergence-{mode}.jsonl"),
             external=True
         )
+
+
+# The free demo's stack with the suite in place of its driver: the demo's own
+# file, and the one that points the last three parties at their doubles. A
+# compose project of its own, so its teardown takes only what it brought up.
+_THE_STACK_IN_CONTAINERS: Final = {
+    "COMPOSE_FILE": os.pathsep.join(
+        ["docker-compose.demo-free.yml", "docker-compose.e2e-in-containers.yml"]
+    ),
+    "COMPOSE_PROJECT_NAME": "argus-e2e-in-containers"
+}
+
+# Where a failed run of it leaves what every container said, for the nightly to
+# upload: the containers go with the teardown.
+_WHAT_THE_CONTAINERS_SAID: Final = Path(__file__).parent / ".e2e-reports" / "containers.log"
+
+
+@_a_session()
+def e2e_replay_in_containers(session: nox.Session) -> None:
+    """
+    Registers `e2e_replay_in_containers` as a nox session, i.e., runnable via
+    `uv run python -m nox -s e2e_replay_in_containers`; what follows `--` goes to
+    pytest. `--hold` is refused, since a case is held for a person to look at the
+    host's stack.
+    Runs what `e2e_replay(mode='both')` runs, against Argus in containers rather
+    than on the host: the free demo's own compose file, with the suite in place
+    of its driver and every party it leaves real at a double
+    (`docker-compose.e2e-in-containers.yml`). Free and keyless, on the same
+    recordings.
+
+    What it adds is the packaging: that each image holds what its process needs,
+    and that the settings, the volumes and the start order the demos are brought
+    up with are ones Argus works under. A run red here beside a green
+    `e2e_replay` points at the containers, and one red in both does not - which
+    is why the nightly runs the two.
+
+    The suite runs in a container too, beside the doubles it seeds. That image
+    holds no `.git`, so no divergence report is begun there and the recordings
+    are not checked for being current: both are `e2e_replay`'s.
+
+    A process of the demo is started again when it ends of a fault, so one that
+    died and came back can leave its cases passing. The worker cannot: the suite
+    lives in its process namespace and is killed with it, with no word from
+    pytest. So which containers ended of a fault is said however the suite ended,
+    and fails the session where nothing else did.
+    """
+    if _HOLD in session.posargs:
+        session.error(f"{_HOLD} is `e2e_replay`'s: run the case there to look at its stack.")
+
+    _refuse_a_stack_that_is_already_up()
+    # What the suite and Argus must agree on, for the compose file to fill in. The
+    # addresses among these are the host's, and the file names none of them.
+    os.environ.update(
+        _SLACK_AT_THE_DOUBLE | _GITHUB_AT_THE_DOUBLE | _PAGERDUTY_AT_THE_DOUBLE
+    )
+    os.environ["ARGUS_BASE_URL"] = _E2E_SETTINGS["ARGUS_BASE_URL"]
+    os.environ.update(_THE_STACK_IN_CONTAINERS)
+    _a_polite_stop_is_an_interrupt()
+    ended: list[str] = []
+    the_suite_passed = False
+
+    try:
+        session.run("docker", "compose", "up", "-d", "--wait", "--build", external=True)
+        session.run(
+            "docker", "compose", "run", "--rm", "--no-TTY", "suite",
+            "python", "-m", "pytest", *_the_cases_for(_SEARCHING_BOTH_WAYS), "-v",
+            "-p", "no:cacheprovider",
+            "-o", f"faulthandler_timeout={_A_REPLAYED_CASE_HAS_STALLED_AFTER_SECONDS}",
+            *session.posargs,
+            external=True
+        )
+        the_suite_passed = True
+    finally:
+        # Before the teardown, which ends every container - and on every way out,
+        # a run cut off at its time limit among them.
+        ended = _the_containers_that_ended_of_a_fault()
+
+        if ended:
+            session.warn(f"ENDED OF A FAULT WHILE THE STACK WAS UP: {', '.join(ended)}.")
+        if ended or not the_suite_passed:
+            _what_the_containers_said_was_kept(session)
+
+        _the_stack_was_torn_down(session)
+
+    if ended:
+        session.error(f"Ended of a fault while the stack was up: {', '.join(ended)}.")
+
+
+def _the_containers_that_ended_of_a_fault() -> list[str]:
+    """Each container of the stack that ended of a fault, by name - asked while the
+    stack is still up, since stopping it ends them all.
+
+    One that is up again after ending counts: nothing else would say it had. One
+    that did its work and ended does not, however many tries it took: the index's
+    first pass is tried again while its store is still starting.
+
+    None where Docker does not answer, or no container was made: this is asked on
+    the way to the teardown, and never stands in its way.
+    """
+    containers = subprocess.run(
+        ["docker", "compose", "ps", "--all", "--quiet"],
+        capture_output=True, text=True, check=False
+    ).stdout.split()
+
+    if not containers:
+        return []
+
+    told = subprocess.run(
+        ["docker", "inspect", "--format",
+         "{{.Name}} {{.State.Running}} {{.State.ExitCode}} {{.RestartCount}}", *containers],
+        capture_output=True, text=True, check=False
+    ).stdout.splitlines()
+    ended = [line.split() for line in told]
+
+    return [f"{name.removeprefix('/')} (exit code {code}, started again {again} times)"
+            for name, running, code, again in ended
+            if code != "0" or (running == "true" and again != "0")]
+
+
+def _what_the_containers_said_was_kept(session: nox.Session) -> None:
+    """Writes every line of every container to `_WHAT_THE_CONTAINERS_SAID`, and
+    never fails the session by trying: the run has already failed, of something
+    that matters more."""
+    with contextlib.suppress(Exception):
+        _WHAT_THE_CONTAINERS_SAID.parent.mkdir(exist_ok=True)
+
+        with _WHAT_THE_CONTAINERS_SAID.open("wb") as kept:
+            subprocess.run(["docker", "compose", "logs", "--no-color", "--timestamps"],
+                           stdout=kept, stderr=subprocess.STDOUT, check=False)
+
+        session.warn(f"What every container said is in {_WHAT_THE_CONTAINERS_SAID}.")
 
 
 # Where the e2e teardown writes each mode's divergence report - every recording

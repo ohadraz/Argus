@@ -1,0 +1,180 @@
+# What `nox -s e2e_replay_in_containers` changes about the free demo, so that the
+# end-to-end suite can be run against Argus in containers: the suite in place of
+# the driver, and at a double the three parties a demo leaves real - Slack,
+# PagerDuty and the repository's writes. Everything else is the demo as it is
+# brought up for a person, which is the point: an image, a volume or a setting
+# that is wrong there is wrong here, and a case fails of it.
+#
+# Laid over `docker-compose.demo-free.yml` with `-f`, by that session alone. A
+# value the suite and Argus must agree on is not written here: the session sets
+# it, from what `e2e_replay` hands the host's processes, and `:?` refuses to
+# start without it. What is written here is the addresses, which are a
+# container's own.
+
+# Every process of Argus, as every process of the host's stack is given them.
+# `GITHUB_*` too, though the demo's readers have theirs already: the janitor and
+# the write tier read them from `.env` otherwise, and would close and open pull
+# requests in the real repository.
+x-at-the-doubles: &at-the-doubles
+  # `.env`'s would reach every process that asks no model anything, unused.
+  ANTHROPIC_API_KEY: the-double-never-reads-this
+  SLACK_BASE_URL: http://stand-ins:8094
+  SLACK_WAR_ROOM_CHANNEL: ${SLACK_WAR_ROOM_CHANNEL:?set by nox -s e2e_replay_in_containers}
+  EXECUTIVE_SYNOPSIS_SLACK_TO: ${EXECUTIVE_SYNOPSIS_SLACK_TO:?set by nox -s e2e_replay_in_containers}
+  SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:?set by nox -s e2e_replay_in_containers}
+  SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:?set by nox -s e2e_replay_in_containers}
+  SLACK_RELAY_POLL_SECONDS: ${SLACK_RELAY_POLL_SECONDS:?set by nox -s e2e_replay_in_containers}
+  PAGERDUTY_BASE_URL: https://stand-ins:8097
+  PAGERDUTY_API_KEY: ${PAGERDUTY_API_KEY:?set by nox -s e2e_replay_in_containers}
+  PAGERDUTY_VERIFY_TLS: ${PAGERDUTY_VERIFY_TLS:?set by nox -s e2e_replay_in_containers}
+  PAGERDUTY_WEBHOOK_SECRET: ${PAGERDUTY_WEBHOOK_SECRET:?set by nox -s e2e_replay_in_containers}
+  GITHUB_API_URL: http://stand-ins:8096
+  TARGET_REPOSITORIES: ${TARGET_REPOSITORIES:?set by nox -s e2e_replay_in_containers}
+  GITHUB_TOKEN: ${GITHUB_TOKEN:?set by nox -s e2e_replay_in_containers}
+  GITHUB_READ_TOKEN: ${GITHUB_READ_TOKEN:?set by nox -s e2e_replay_in_containers}
+  GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:?set by nox -s e2e_replay_in_containers}
+
+x-an-argus-process: &an-argus-process
+  environment: *at-the-doubles
+
+# A stand-in as the demo's own are: the same image, in the network they share.
+x-stand-in: &stand-in
+  image: argus/demo-stand-ins:demo
+  build:
+    context: .
+    dockerfile: images/argus-demo-stand-ins/Dockerfile
+  network_mode: service:stand-ins
+  init: true
+  volumes:
+    - clock-epoch:/clock-epoch:ro
+  depends_on:
+    stand-ins:
+      condition: service_started
+    epoch:
+      condition: service_completed_successfully
+
+x-healthy-at: &healthy-at
+  interval: 30s
+  timeout: 2s
+  retries: 3
+  start_period: 120s
+  start_interval: 1s
+
+services:
+  schema: *an-argus-process
+  index: *an-argus-process
+  read-mcp: *an-argus-process
+  web: *an-argus-process
+  # The embedding model its image holds, which the suite is lent: two cases embed
+  # in the suite's own process, and its image has none. Docker fills the volume
+  # from this image as the container is made, so the worker reads what it would
+  # have read without it.
+  worker:
+    <<: *an-argus-process
+    volumes:
+      - embedding-model:/opt/fastembed
+  deliverer: *an-argus-process
+  indexer: *an-argus-process
+  relay:
+    <<: *an-argus-process
+    depends_on:
+      slack-double:
+        condition: service_healthy
+  intent-reader:
+    <<: *an-argus-process
+    depends_on:
+      slack-double:
+        condition: service_healthy
+  webhooks:
+    <<: *an-argus-process
+    depends_on:
+      pagerduty-double:
+        condition: service_healthy
+
+  # The two that would otherwise reach the real repository.
+  janitor:
+    <<: *an-argus-process
+    depends_on:
+      github-double:
+        condition: service_healthy
+  write-mcp: *an-argus-process
+
+  slack-double:
+    <<: *stand-in
+    environment:
+      SIM_CLOCK_SPEED: "10"
+    command: ["uvicorn", "slack_double.server:app", "--host", "0.0.0.0", "--port", "8094"]
+    healthcheck:
+      <<: *healthy-at
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8094/health')"]
+
+  # HTTPS, because PagerDuty's SDK refuses any other scheme. The double's own
+  # `main` listens on the loopback, which Argus's containers cannot reach, so its
+  # certificate is made here and the app is served on every interface.
+  pagerduty-double:
+    <<: *stand-in
+    environment:
+      SIM_CLOCK_SPEED: "10"
+    command:
+      - sh
+      - -c
+      - >
+        mkdir -p /tmp/tls &&
+        python -c "from pathlib import Path; from pagerduty_double.certificate import a_self_signed_certificate; a_self_signed_certificate(Path('/tmp/tls'))" &&
+        exec uvicorn pagerduty_double.server:app --host 0.0.0.0 --port 8097
+        --ssl-certfile /tmp/tls/certificate.pem --ssl-keyfile /tmp/tls/key.pem
+    healthcheck:
+      <<: *healthy-at
+      test: ["CMD", "python", "-c", "import ssl, urllib.request; urllib.request.urlopen('https://127.0.0.1:8097/health', context=ssl._create_unverified_context())"]
+
+  # The one `localhost` port the suite addresses that the driver does not: it
+  # posts what Slack, GitHub and PagerDuty would deliver.
+  webhooks-forwarder:
+    <<: *stand-in
+    command: ["socat", "TCP-LISTEN:8001,fork,reuseaddr", "TCP:webhooks:8001"]
+
+  # What the suite is run in place of. It would seed a recording beside each
+  # case's own.
+  driver: !reset null
+
+  # The end-to-end suite, beside the doubles it seeds and reads. Under a profile,
+  # so that `up` brings up what it is run against and the session then runs it.
+  #
+  # In the worker's process namespace, where a case pauses the worker so that
+  # nothing walks its incident too soon (`tests/e2e/framework/worker.py`). The
+  # worker's first process there is 1, and the suite is none of its children.
+  suite:
+    <<: *stand-in
+    init: false
+    pid: service:worker
+    profiles: [suite]
+    env_file:
+      - .env
+      - compose/stack.env
+    environment:
+      <<: *at-the-doubles
+      SIM_CLOCK_SPEED: "10"
+      CODE_SEARCH: both
+      TARGET_SERVICE_DOUBLE: "1"
+      ARGUS_E2E_WORKER_PID: "1"
+      ARGUS_BASE_URL: ${ARGUS_BASE_URL:?set by nox -s e2e_replay_in_containers}
+      DATABASE_HOST: postgres
+      DATABASE_PORT: "5432"
+      QDRANT_URL: http://qdrant:6333
+      UNLEASH_BASE_URL: http://unleash:4242
+      # One case asks the write tier itself.
+      WRITE_MCP_HOST: write-mcp
+      WRITE_MCP_PORT: "8092"
+      FASTEMBED_CACHE_PATH: /opt/fastembed
+    volumes:
+      - clock-epoch:/clock-epoch:ro
+      - embedding-model:/opt/fastembed
+    command: ["python", "-m", "pytest", "tests/e2e", "-v"]
+    depends_on:
+      stand-ins:
+        condition: service_started
+      epoch:
+        condition: service_completed_successfully
+
+volumes:
+  embedding-model:

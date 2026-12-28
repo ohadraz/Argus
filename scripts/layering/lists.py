@@ -224,11 +224,15 @@ NOT_CHECKED_IN = {
 READ_BY_ANOTHER = {
     "ARGOCD_ACCOUNTS": "the Target Service's Argo CD stand-in, which says which account "
                        "each token is; the Target Environment's compose file hands it on",
+    "ARGUS_E2E_WORKER_PID": "the e2e suite, which pauses the worker by it "
+                            "(`tests/e2e/framework/worker.py`)",
     "FAKETIME_DONT_FAKE_MONOTONIC": "libfaketime, which puts the stack's postgres on the "
                                     "stack's clock",
     "FAKETIME_NO_CACHE": "libfaketime, which puts the stack's postgres on the stack's clock",
     "FAKETIME_TIMESTAMP_FILE": "libfaketime, which puts the stack's postgres on the stack's "
                                "clock",
+    "FASTEMBED_CACHE_PATH": "fastembed, which loads its models from there and downloads "
+                            "what it does not find",
     "FORWARDED_ALLOW_IPS": "uvicorn, which believes only the callers it names about the "
                            "scheme a page was asked for under",
     "LD_PRELOAD": "the dynamic loader, which loads libfaketime into the stack's postgres",
