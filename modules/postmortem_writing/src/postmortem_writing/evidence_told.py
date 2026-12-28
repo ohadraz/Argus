@@ -11,7 +11,14 @@ from __future__ import annotations
 from typing import Final, NamedTuple
 
 from evidence_contract import DeploymentComparison
-from narration import A_REVISION, changes_not_listed, no_logs_listed, short_form, the_revision_named
+from narration import (
+    A_REVISION,
+    changes_not_listed,
+    no_logs_listed,
+    said_as_a_list,
+    short_form,
+    the_revision_named,
+)
 from postmortem_contract import CitedEvidence
 
 from postmortem_writing.answer import CAUSE_IN_PLAIN_WORDS_FIELD, ROOT_CAUSE_FIELD
@@ -369,19 +376,14 @@ def _what_the_uses_say_of_what_ran(evidence: IncidentEvidence) -> str | None:
                 f"say is not known to hold for what ran.")
 
     one = len(holding) == 1
-    said = (f"{_listed(holding)} {'is' if one else 'are'} on {branch} as "
+    said = (f"{said_as_a_list(holding)} {'is' if one else 'are'} on {branch} as "
             f"{'it was' if one else 'they were'} at {revision}, which ran: what these lines "
             f"say of {'it' if one else 'them'} holds for what ran")
 
     if not not_holding:
         return f"{said}."
 
-    return f"{said}; what they say of {_listed(not_holding)} is not known to."
-
-
-def _listed(names: list[str]) -> str:
-    """Names as a sentence lists them."""
-    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+    return f"{said}; what they say of {said_as_a_list(not_holding)} is not known to."
 
 
 def _the_load_is_the_root_cause(confirmed: str) -> str:

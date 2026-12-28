@@ -21,6 +21,7 @@ from core.models import Alert
 from narration import said_as_a_span, said_as_money
 from postmortem_contract import ImpactExtent, PostmortemDocument, PricedResponse, SynopsisFigure
 
+from postmortem_rendering.formatting import as_minutes
 from postmortem_rendering.impact import the_impact
 
 # The stretches whose duration tile says "at least" where nothing ended them:
@@ -63,8 +64,7 @@ def the_synopsis_figures(postmortem: PostmortemDocument,
 
     figures[SynopsisFigure.RESPONDERS] = str(postmortem.responders)
     if postmortem.engineer_minutes is not None:
-        minutes = postmortem.engineer_minutes
-        figures[SynopsisFigure.ENGINEER_MINUTES] = f"{minutes} min" if minutes else "none"
+        figures[SynopsisFigure.ENGINEER_MINUTES] = as_minutes(postmortem.engineer_minutes)
     if cost.responder_cost_estimate is not None:
         figures[SynopsisFigure.RESPONDER_COST] = said_as_money(cost.responder_cost_estimate,
                                                                cost.responder_cost_currency)

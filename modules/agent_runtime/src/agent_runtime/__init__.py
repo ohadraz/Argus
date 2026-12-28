@@ -62,6 +62,7 @@ from agent_runtime.model_policy import (
     ModelPolicy,
     Reasoning,
 )
+from agent_runtime.prose_fields import prose_however_it_arrived
 from agent_runtime.recorded_client import RecordedLLMClient
 from agent_runtime.rejections import CountsRejections, count_rejections
 from agent_runtime.replying import told_next
@@ -135,6 +136,7 @@ __all__ = [
     "has_anything_to_quote",
     "is_quoted_in",
     "on_one_line",
+    "prose_however_it_arrived",
     "sent_back",
     "served_by_name",
     "the_call",

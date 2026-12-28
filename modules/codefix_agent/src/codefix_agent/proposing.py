@@ -73,6 +73,7 @@ from fix_contract import (
 )
 from investigation_contract import Hypothesis
 from mitigation_contract import WhatArgusDid
+from narration import said_as_a_list
 from pydantic import ValidationError
 from target_repository import CodeSearch, RepositoryOf, SuiteNaming, TargetRepository
 
@@ -1533,7 +1534,7 @@ def _spoken_of_together(paragraph: str, outside: CodeOutsideThePatch) -> str:
     names = list(dict.fromkeys(use.name for use in outside.uses))
     rows = "\n".join(_a_row(use) for use in outside.uses)
     what_it_does = (
-        f"How the code outside your patch uses {_listed(names)}, which your patch "
+        f"How the code outside your patch uses {said_as_a_list(names)}, which your patch "
         f"changes, is published beside the explanation, said by Argus from the code "
         f"itself:\n{rows}\n\nSo the explanation does not say it. "
         if outside.uses else ""
@@ -1559,11 +1560,6 @@ def _a_row(use: CodeUse) -> str:
     function = f", in {use.function}" if use.function else ""
 
     return f"  {use.path}:{use.line}{function}: {use.does}"
-
-
-def _listed(names: list[str]) -> str:
-    """Names as a sentence lists them."""
-    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
 def _reads_as(submitted: SubmittedFix, judged: SubmittedFix | None) -> bool:

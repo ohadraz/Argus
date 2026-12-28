@@ -19,6 +19,7 @@ from narration import said_as_money
 from postmortem_contract import ExecutiveSynopsis, Postmortem, SynopsisFigure
 from pydantic import BaseModel, ConfigDict
 
+from postmortem_rendering.formatting import as_minutes
 from postmortem_rendering.head import a_head, a_title
 from postmortem_rendering.impact import Card, the_impact
 from postmortem_rendering.lines import Line, Role, Run
@@ -151,7 +152,7 @@ def _the_human_cost(synopsis: ExecutiveSynopsis, postmortem: Postmortem) -> Huma
     currency = synopsis.responder_cost_currency
     total = CostRow(title=_TOTAL,
                     people=postmortem.responders,
-                    minutes=_minutes(postmortem.engineer_minutes),
+                    minutes=as_minutes(postmortem.engineer_minutes),
                     midpoint=_money(synopsis.responder_cost_estimate, currency),
                     range=_range(synopsis.responder_cost_minimum,
                                  synopsis.responder_cost_maximum, currency))
@@ -178,7 +179,7 @@ def _the_rows(synopsis: ExecutiveSynopsis) -> tuple[CostRow, ...]:
 
     return tuple(CostRow(title=row.title if row.title is not None else _NO_TITLE,
                          people=row.responders,
-                         minutes=_minutes(row.minutes),
+                         minutes=as_minutes(row.minutes),
                          midpoint=_money(midpoint, currency),
                          range=_range(minimum, maximum, currency))
                  for row, midpoint, minimum, maximum
@@ -205,11 +206,6 @@ def _adding_up(amounts: list[Decimal | None], total: Decimal | None) -> list[Dec
     rounded: list[Decimal | None] = [each / _CENTS for each in kept]
 
     return rounded
-
-
-def _minutes(minutes: int) -> str:
-    """Minutes as the postmortem's response effort says them."""
-    return f"{minutes} min" if minutes else "none"
 
 
 def _money(amount: Decimal | None, currency: str | None) -> str | None:

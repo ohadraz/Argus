@@ -44,6 +44,7 @@ from narration import (
     level_given_in,
     level_said_in,
     said_as_a_day,
+    said_as_a_list,
     said_as_a_share,
     said_as_a_span,
     said_as_a_time,
@@ -608,10 +609,7 @@ def _a_set_on_its_day(figure: str, on: date, day: date) -> Figure:
         written.append(said)
         before = last
 
-    listed = (f"{', '.join(written[:-1])} and {written[-1]}" if len(written) > 1
-              else written[0])
-
-    return Figure(given=figure, written=f"{listed} UTC", a_set_of_minutes=True)
+    return Figure(given=figure, written=f"{said_as_a_list(written)} UTC", a_set_of_minutes=True)
 
 
 def _a_minute_from(clock: str, on: date, before: datetime | None) -> datetime:

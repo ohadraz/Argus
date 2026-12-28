@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from postmortem_contract import PostmortemDocument
 
+from postmortem_rendering.formatting import as_minutes
 from postmortem_rendering.impact import Card
 
 
@@ -25,14 +26,7 @@ def the_response_effort(postmortem: PostmortemDocument) -> tuple[Card, ...]:
     minutes = postmortem.engineer_minutes
     tokens = postmortem.tokens_spent
 
-    return (Card(value=_said_as_time(minutes), label=label),
+    return (Card(value=as_minutes(minutes) if minutes is not None else "not recorded",
+                 label=label),
             Card(value=f"{tokens:,}" if tokens is not None else "not recorded",
                  label="tokens spent by Argus"))
-
-
-def _said_as_time(minutes: int | None) -> str:
-    """The person-minutes, "none" where nobody spent any - a measured nothing,
-    which "not recorded" would make read as a figure nobody took."""
-    if minutes is None:
-        return "not recorded"
-    return f"{minutes} min" if minutes else "none"

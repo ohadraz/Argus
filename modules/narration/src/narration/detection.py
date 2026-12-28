@@ -15,6 +15,8 @@ from postmortem_contract import (
     within_what_was_accounted_for,
 )
 
+from narration.lists import said_as_a_list
+
 # What the gap runs from, as the sentence says it after "The alert came 5
 # minutes" - only where it runs from its series passing its line, since the
 # Detection section says the gap from any other start - and the whole minute
@@ -60,7 +62,7 @@ def the_detection_lesson_said(lesson: DetectionLesson,
            f"scraping and storing its samples",) if lesson.scraping_and_storing else ()),
         _THE_WHOLE_MINUTE[lesson.measured_from]
     ]
-    by = ", ".join(parts[:-1]) + f" and {parts[-1]}" if len(parts) > 1 else parts[0]
+    by = said_as_a_list(parts)
     total = span(DetectionPart.ACCOUNTED_FOR, accounted_for(lesson))
     went_well = within_what_was_accounted_for(lesson)
     gap_said = lesson.measured_from is DetectionMeasuredFrom.LINE_PASSED

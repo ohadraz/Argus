@@ -48,6 +48,7 @@ from narration.levels import (
 )
 from narration.lifecycle import where_a_report_came_from
 from narration.lines import CandidateLine, CandidateNamed, NarrationLine
+from narration.lists import said_as_a_list
 from narration.logs import LogLine, a_log_line, the_minutes_logged, what_narrowed_reads_leave_out
 from narration.metrics import BucketRow, a_bucket_row, in_minute_order
 from narration.money import said_as_money
@@ -67,7 +68,7 @@ from narration.showing import (
     the_short_forms,
 )
 from narration.spans import said_as_a_span
-from narration.voices import A_PERSON, THE_PARTS_OF_ARGUS
+from narration.voices import A_PERSON, CODEFIX, THE_PARTS_OF_ARGUS
 
 __all__ = [
     "A_DAY_SAID",
@@ -75,6 +76,7 @@ __all__ = [
     "A_REVISION",
     "ArgusAddressSettings",
     "BucketRow",
+    "CODEFIX",
     "CandidateLine",
     "CandidateNamed",
     "Finding",
@@ -109,6 +111,7 @@ __all__ = [
     "said_as_a_confidence",
     "said_as_a_day",
     "said_as_a_level",
+    "said_as_a_list",
     "said_as_a_share",
     "said_as_a_span",
     "said_as_a_state",

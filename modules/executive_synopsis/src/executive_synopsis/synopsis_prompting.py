@@ -19,6 +19,7 @@ from enum import StrEnum
 from typing import Final
 
 from agent_runtime import Ask, ModelPolicy, Reasoning, ToolDefinition, Transcript
+from narration import said_as_a_list
 from postmortem_contract import SynopsisFigure
 
 OVERVIEW_TOOL_NAME: Final = "submit_executive_overview"
@@ -198,6 +199,4 @@ def _a_figure(name: str, written: str) -> str:
 
 def _listed(names: Sequence[str]) -> str:
     """Names in braces, joined as a sentence joins them."""
-    braced = [f"{{{name}}}" for name in names]
-
-    return braced[0] if len(braced) == 1 else f"{', '.join(braced[:-1])} and {braced[-1]}"
+    return said_as_a_list([f"{{{name}}}" for name in names])

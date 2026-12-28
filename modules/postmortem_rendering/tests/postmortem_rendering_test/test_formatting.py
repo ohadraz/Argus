@@ -12,12 +12,29 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 from argus_testkit import Scenario, the_answer_was
 from postmortem_rendering.formatting import (
+    as_minutes,
     as_revision,
     as_span,
     in_utc,
     on_the_clock,
     on_the_day,
 )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("minutes", "said"), [
+    pytest.param(12, "12 min", id="some"),
+    # Not "0 min", and not an absence: nobody spending any was measured.
+    pytest.param(0, "none", id="a-measured-nothing")
+])
+def test_engineer_minutes_are_said_one_way(minutes: int, said: str) -> None:
+    Scenario() \
+        .when(
+            lambda: as_minutes(minutes)
+        ) \
+        .then(
+            the_answer_was(said)
+        )
 
 
 @pytest.mark.unit

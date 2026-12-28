@@ -14,6 +14,7 @@ from collections.abc import Iterable, Sequence
 from pydantic import BaseModel
 
 from narration.clock import a_moment, is_a_moment
+from narration.lists import said_as_a_list
 
 # What a log line's level token means, as the Target Service writes them. The
 # page distinguishes warnings and errors from the rest; anything it cannot read
@@ -83,8 +84,7 @@ def what_narrowed_reads_leave_out(texts: Sequence[str]) -> str:
     and must say it alike. `texts` is never empty: with no narrowed read there
     is nothing to say.
     """
-    quoted = [f'"{text}"' for text in texts]
-    joined = quoted[0] if len(quoted) == 1 else f"{', '.join(quoted[:-1])} or {quoted[-1]}"
+    joined = said_as_a_list([f'"{text}"' for text in texts], joined_by="or")
 
     return (f"Some reads asked only for lines containing {joined}: a line they did not "
             f"return may still have been logged.")

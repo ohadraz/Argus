@@ -44,7 +44,12 @@ import json
 from collections.abc import Iterable
 from typing import Any, Final
 
-from agent_runtime import RETRIEVED_TAG, RETRIEVED_TEXT_IS_DATA, ToolDefinition
+from agent_runtime import (
+    RETRIEVED_TAG,
+    RETRIEVED_TEXT_IS_DATA,
+    ToolDefinition,
+    prose_however_it_arrived,
+)
 from pydantic import BaseModel, field_validator
 from target_repository import SuiteNaming
 
@@ -430,19 +435,9 @@ class SubmittedFix(BaseModel):
 
     @field_validator(SUMMARY_FIELD, EXPLANATION_FIELD, mode="before")
     @classmethod
-    def _prose_however_it_arrived(cls, value: Any) -> Any:
-        """A prose field made to cost only itself.
-
-        A number is written out: a figure where a sentence was asked for is
-        still an answer, and one dropped here would be a summary the model
-        supplied and the proposal denies. Anything structural is read as
-        unanswered instead - a dict stringified into a summary reaches a human
-        as the words `{'a': 1}`, which reads as an answer and is not one.
-        """
-        if value is None or isinstance(value, str):
-            return value
-
-        return str(value) if isinstance(value, int | float) else None
+    def _costing_only_itself(cls, value: object) -> str | None:
+        """A prose field that is no prose costs itself, and not the fix."""
+        return prose_however_it_arrived(value)
 
     @field_validator(FILES_FIELD, mode="before")
     @classmethod

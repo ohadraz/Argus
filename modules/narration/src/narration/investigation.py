@@ -37,6 +37,7 @@ from narration.candidates import how_many_candidates
 from narration.clauses import NOTHING_MATCHED
 from narration.clock import a_minute, a_moment, a_window
 from narration.lines import Said
+from narration.lists import said_as_a_list
 from narration.voices import ARGUS, INVESTIGATOR
 
 # Each signal a window is judged on, by the heading of its column in the walk
@@ -430,9 +431,7 @@ def _any_of(signals: Sequence[str]) -> str:
     A signal the table has no column for is said as it arrived, as `clock` says
     a value that is not a time.
     """
-    said = [_A_SIGNAL_AS_THE_TABLE_HEADS_IT.get(signal, signal) for signal in signals]
-
-    if len(said) == 1:
-        return said[0]
-
-    return f"{', '.join(said[:-1])} or {said[-1]}"
+    return said_as_a_list(
+        [_A_SIGNAL_AS_THE_TABLE_HEADS_IT.get(signal, signal) for signal in signals],
+        joined_by="or"
+    )

@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from typing import Any, Final
 
+from agent_runtime import prose_however_it_arrived
 from postmortem_contract import ActionItemType, Lessons
 from pydantic import BaseModel, field_validator, model_validator
 
@@ -354,18 +355,10 @@ class SubmittedPostmortem(BaseModel):
                      SYMPTOM_FIELD, STOPS_THE_HARM_FIELD, WHY_IT_DID_NOT_HELP_FIELD,
                      mode="before")
     @classmethod
-    def _prose_however_it_arrived(cls, value: Any) -> Any:
-        """A prose field made to cost only itself.
-
-        A number is written out: a figure where a sentence was asked for is
-        still an answer, and one dropped here would be a root cause the model
-        supplied and the document denies. Anything structural is read as
-        unanswered instead, which `checking` then names and asks about.
-        """
-        if value is None or isinstance(value, str):
-            return value
-
-        return str(value) if isinstance(value, int | float) else None
+    def _costing_only_itself(cls, value: object) -> str | None:
+        """A prose field that is no prose costs itself, and not the write-up:
+        `checking` names it as unanswered and asks about it."""
+        return prose_however_it_arrived(value)
 
     @field_validator(ASSUMPTIONS_FIELD, mode="before")
     @classmethod

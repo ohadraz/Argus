@@ -31,6 +31,7 @@ from narration.candidates import a_candidate_cause, for_its_candidate
 from narration.clauses import MOVING_ON_TO, READABLE_AGAIN, STILL_AT_THE_LEVEL, WAITING_TO_SEE
 from narration.clock import a_minute, a_moment_with_its_day, a_window
 from narration.lines import Said
+from narration.lists import said_as_a_list
 from narration.voices import ARGUS, INVESTIGATOR, MITIGATION
 
 # This context's events, by which `narrating` hands one here.
@@ -365,15 +366,12 @@ def _and_then_some(action_types: Sequence[ActionType]) -> str:
     which *kinds* of thing could not be done. "Restarting anything" is the honest
     reading of a restart nobody could address.
     """
-    said = [
+    said = said_as_a_list([
         what_the_action_does(action_type, "anything")
         for action_type in action_types
-    ]
+    ])
 
-    if len(said) == 1:
-        return f"{said[0]} was"
-
-    return f"{', '.join(said[:-1])} and {said[-1]} were"
+    return f"{said} {'was' if len(action_types) == 1 else 'were'}"
 
 
 def _what_was_reached_for_and_not_done(event: VerdictReached) -> str:

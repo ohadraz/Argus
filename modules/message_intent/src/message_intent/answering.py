@@ -46,7 +46,13 @@ from agent_runtime import (
     the_call,
 )
 from core import to_iso
-from narration import NarrationLine, said_as_a_day, said_as_a_time, said_in_full
+from narration import (
+    NarrationLine,
+    said_as_a_day,
+    said_as_a_list,
+    said_as_a_time,
+    said_in_full,
+)
 
 # The tool's name and its fields, named once: the definition offered to the
 # model and the reading of its call both use them.
@@ -256,8 +262,4 @@ def _where_it_rests(moments: Sequence[datetime]) -> str:
             else said_as_a_time(moment)
             for moment in moments]
 
-    return f"(From the record at {_listed(said)} UTC.)"
-
-
-def _listed(said: Sequence[str]) -> str:
-    return said[0] if len(said) == 1 else f"{', '.join(said[:-1])} and {said[-1]}"
+    return f"(From the record at {said_as_a_list(said)} UTC.)"

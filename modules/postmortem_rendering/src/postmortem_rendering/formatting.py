@@ -55,6 +55,12 @@ def as_span(span: timedelta) -> str:
     return f"{seconds}s"
 
 
+def as_minutes(minutes: int) -> str:
+    """The engineer minutes a response took: `12 min`, or `none` where nobody
+    spent any - a measured nothing, which is not a figure nobody took."""
+    return f"{minutes} min" if minutes else "none"
+
+
 def as_revision(revision: str) -> str:
     """A whole commit by its first seven characters, as git shows one:
     `26f1d7e`. Anything else as written.

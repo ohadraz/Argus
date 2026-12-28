@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Final
 
-from narration import for_the_candidate, said_as_a_time, whether_it_can_be_put_back
+from narration import CODEFIX, for_the_candidate, said_as_a_time, whether_it_can_be_put_back
 from postmortem_contract import PostmortemDocument, ResolutionStep
 from pydantic import BaseModel, ConfigDict
 
@@ -23,9 +23,6 @@ from postmortem_rendering.supporting import OPENED_AS_A_DRAFT
 # The first column is the label a citation of a step names, headed by nothing,
 # as the hypotheses' is.
 _HEADINGS: Final = ("", "Time (UTC)", "Action", "By", "Kind", "Outcome")
-
-# Who the narration says proposed a fix, which dates the fix's row.
-_THE_FIXER: Final = "Code-Fix Agent"
 
 # Said after an action's outcome in its row, where it left automatic sync off.
 _SYNC_LEFT_OFF: Final = " - automatic sync left off"
@@ -123,14 +120,14 @@ def the_actions_taken(postmortem: PostmortemDocument,
 
     fix = None
     if postmortem.pull_request is not None:
-        proposed = next((entry.at for entry in postmortem.timeline if entry.who == _THE_FIXER),
+        proposed = next((entry.at for entry in postmortem.timeline if entry.who == CODEFIX),
                         None)
         fix = StepRow(label=None,
                       at=said(proposed) if proposed else "-",
                       action=Line(runs=(Run(text="Proposed a fix: "),
                                         Run.a_pull_request(postmortem.pull_request)
                                         .linked_to(postmortem.pull_request.url))),
-                      by=_THE_FIXER,
+                      by=CODEFIX,
                       # A draft changes nothing running, so - like a restart -
                       # there is nothing of it to put back: the column says of
                       # the fix what it says of every action.

@@ -17,6 +17,8 @@ ARGUS = "Argus"
 INVESTIGATOR = "Investigator Agent"
 
 MITIGATION = "Mitigator"
+# Public because the postmortem dates the fix by the line this one wrote, and
+# names it in the fix's own row.
 CODEFIX = "Code-Fix Agent"
 COMMUNICATOR = "Communicator"
 POSTMORTEM = "Postmortem Writer"
