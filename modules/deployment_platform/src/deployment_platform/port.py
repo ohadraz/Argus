@@ -67,15 +67,34 @@ THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR: Final = 12
 
 
 @dataclass(frozen=True)
+class Applied:
+    """What a deployment applied, in the two parts it is told from another by:
+    the revision, and the whole of the source it was synced from - the
+    repository and the directory, and whatever else the platform lets an
+    application say of what it runs, an image among it.
+
+    Each as the platform's adapter spells it, so that two are equal exactly
+    where the platform takes them for one. Compared and never read: what is in
+    the source is the adapter's to know. Apart, because a deployment can go back
+    on either alone.
+    """
+
+    revision: str
+    source: str
+
+
+@dataclass(frozen=True)
 class DeploymentRecord:
     """One deployment the platform recorded of an application, as a reader of
     its history is told it.
 
     `deployed_at` is when it landed, which is the moment its symptoms could
-    start. Where it was synced from - the repository, the directory within it
-    and the commit, git's own address for a set of manifests - and who started
-    it are `None` where the platform did not say. How the platform names the
-    deployment is its adapter's alone: no reader asks for one by it.
+    start. `applied` is what tells it from another deployment of the same
+    revision: a source edited at one commit is a deployment of its own. Where it
+    was synced from - the repository, the directory within it and the commit,
+    git's own address for a set of manifests - and who started it are `None`
+    where the platform did not say. How the platform names the deployment is its
+    adapter's alone: no reader asks for one by it.
 
     `made_by_argus` is whether the account that started it is the one Argus
     goes by on the platform - which only the adapter knows - and `None` where
@@ -84,6 +103,7 @@ class DeploymentRecord:
 
     revision: str
     deployed_at: str
+    applied: Applied
     repo_url: str | None
     path: str | None
     initiated_by: str | None

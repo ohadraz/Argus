@@ -18,6 +18,7 @@ from deployment_platform import (
     DeploymentPlatformError,
     DeploymentPlatformReads,
     DeploymentRecord,
+    the_first_of_each_stretch,
 )
 from evidence_contract import ChangeEvent, ChangeKind
 
@@ -28,7 +29,14 @@ def the_revisions_deployed(application: str,
                            *,
                            platform: DeploymentPlatformReads,
                            code: CodeHostReads) -> list[ChangeEvent]:
-    """Every deploy of one application, oldest first, with no window applied.
+    """Every deploy of one application, oldest first, with no window applied -
+    one for each stretch of entries applying the same, dated by the first of
+    them.
+
+    A stretch as a rollback has it (`the_first_of_each_stretch`). A sync made
+    again with nothing changed adds an entry and deploys nothing. A revision
+    returned to after another ran is a deploy of its own, and so is a source
+    edited at an unchanged revision - so one revision may stand twice together.
 
     The whole history, because what one deployment is compared against is the
     revision deployed before it - and that revision is under no obligation to
@@ -46,7 +54,9 @@ def the_revisions_deployed(application: str,
     The code host says where each revision can be read, as pages a person
     opens; it reads nothing to say so.
     """
-    return [deploy for _, deploy in _the_history_of(application, platform=platform, code=code)]
+    recorded = _the_history_of(application, platform=platform)
+
+    return [_a_deploy_from(record, code) for record in the_first_of_each_stretch(recorded)]
 
 
 def fetch_deploys(
@@ -64,11 +74,13 @@ def fetch_deploys(
     the one behind the port today, takes no time parameters at all - it answers
     with an application's entire revision history.
 
-    The history itself comes from `_the_history_of`, as `the_revisions_deployed`
-    has it, which is the same read without the window. Two functions rather
-    than one with an optional window: a channel asking about a stretch of time
-    and a channel asking what one deployment replaced are different questions,
-    and a defaulted window is how the second one silently becomes the first.
+    The history itself comes from `_the_history_of`, as it does for
+    `the_revisions_deployed`, which is the same read without the window - and with
+    a deployment synced again said once, where every entry is a change here. Two
+    functions rather than one with an optional window: a channel asking about a
+    stretch of time and a channel asking what one deployment replaced are different
+    questions, and a defaulted window is how the second one silently becomes the
+    first.
 
     `excluding_argus_s_own` leaves out the deployments the platform says Argus
     started - its own rollbacks - which a caller deciding what to undo must not
@@ -83,19 +95,17 @@ def fetch_deploys(
     window_closed = parse_iso(window_end)
 
     return [
-        deploy
-        for record, deploy in _the_history_of(application, platform=platform, code=code)
-        if window_opened <= parse_iso(deploy.occurred_at) <= window_closed
+        _a_deploy_from(record, code)
+        for record in _the_history_of(application, platform=platform)
+        if window_opened <= parse_iso(record.deployed_at) <= window_closed
         and not (excluding_argus_s_own and record.made_by_argus is True)
     ]
 
 
 def _the_history_of(application: str,
                     *,
-                    platform: DeploymentPlatformReads,
-                    code: CodeHostReads) -> list[tuple[DeploymentRecord, ChangeEvent]]:
-    """Every deployment the platform recorded, oldest first, beside the deploy
-    event it is said as."""
+                    platform: DeploymentPlatformReads) -> list[DeploymentRecord]:
+    """Every deployment the platform recorded, oldest first."""
     try:
         recorded = platform.deployments_of(application)
     except DeploymentPlatformError as error:
@@ -103,10 +113,7 @@ def _the_history_of(application: str,
             f"could not read deploy history for [{application}]: {error}"
         ) from error
 
-    return sorted(
-        ((record, _a_deploy_from(record, code)) for record in recorded),
-        key=lambda pair: parse_iso(pair[1].occurred_at)
-    )
+    return sorted(recorded, key=lambda record: parse_iso(record.deployed_at))
 
 
 def _a_deploy_from(record: DeploymentRecord, code: CodeHostReads) -> ChangeEvent:

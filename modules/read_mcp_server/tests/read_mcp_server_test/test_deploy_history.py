@@ -24,6 +24,7 @@ from argus_testkit import (
 from code_host import CodeHostReads
 from core import parse_iso, to_iso
 from deployment_platform import (
+    Applied,
     DeploymentPlatformError,
     DeploymentPlatformReads,
     DeploymentPlatformRefused,
@@ -42,6 +43,10 @@ ARGUS_S_ROLLBACK = "a1a1a1a1"
 SOMEBODY_ELSE_S = "b2b2b2b2"
 NOBODY_CAN_SAY_WHOSE = "c3c3c3c3"
 A_WHILE = timedelta(hours=1)
+# What the application is synced from, as the platform's adapter spells it, and
+# the same once somebody set another image on the application.
+THE_SOURCE = "production, kukibuki:1.4.0"
+THE_SOURCE_EDITED = "production, kukibuki:1.4.1"
 
 # Where the code host says a revision can be read - its own pages, whatever
 # they are.
@@ -353,6 +358,54 @@ def test_the_revisions_deployed_are_answered_oldest_first() -> None:
 
 
 @pytest.mark.unit
+def test_a_revision_deployed_again_with_nothing_between_is_one_deployment() -> None:
+    # A sync made again with nothing changed adds an entry and deploys nothing.
+    # Counted as a deployment, the revision before it would be itself. Dated by
+    # the first of the two, which is when it began to serve.
+    Scenario() \
+        .given(platform := _a_platform_that_recorded(
+            a_deployment_of("synced-twice", at=A_DEPLOY_MINUTE),
+            a_deployment_of("synced-twice", at=a_while_after(A_DEPLOY_MINUTE))
+        )) \
+        .when(lambda: the_revisions_deployed(SOME_APPLICATION, platform=platform,
+                                             code=a_code_host())) \
+        .then(all_of(
+            _the_deploys_are("synced-twice"),
+            _the_first_deploy_took_effect_at(A_DEPLOY_MINUTE)
+        ))
+
+
+@pytest.mark.unit
+def test_a_source_edited_at_one_revision_is_a_deployment_of_its_own() -> None:
+    # What a rollback goes by, and one rule for both: the revision alone would
+    # leave out every deployment of an image set on the application.
+    Scenario() \
+        .given(platform := _a_platform_that_recorded(
+            a_deployment_of("one-commit", at=A_DEPLOY_MINUTE),
+            a_deployment_of("one-commit", at=a_while_after(A_DEPLOY_MINUTE),
+                            source=THE_SOURCE_EDITED)
+        )) \
+        .when(lambda: the_revisions_deployed(SOME_APPLICATION, platform=platform,
+                                             code=a_code_host())) \
+        .then(_the_deploys_are("one-commit", "one-commit"))
+
+
+@pytest.mark.unit
+def test_a_revision_returned_to_is_a_deployment_of_its_own() -> None:
+    # A rollback, Argus's own included. What ran between is why it is not the
+    # deployment it was the first time.
+    Scenario() \
+        .given(platform := _a_platform_that_recorded(
+            a_deployment_of("good", at=a_while_before(A_DEPLOY_MINUTE)),
+            a_deployment_of("bad", at=A_DEPLOY_MINUTE),
+            a_deployment_of("good", at=a_while_after(A_DEPLOY_MINUTE))
+        )) \
+        .when(lambda: the_revisions_deployed(SOME_APPLICATION, platform=platform,
+                                             code=a_code_host())) \
+        .then(_the_deploys_are("good", "bad", "good"))
+
+
+@pytest.mark.unit
 def test_an_application_that_never_deployed_has_no_revisions_to_answer_with() -> None:
     Scenario() \
         .given(platform := _a_platform_that_recorded()) \
@@ -383,11 +436,13 @@ def a_deployment_of(revision: str,
                     initiated_by: str | None = "kuki",
                     repo_url: str | None = "https://github.com/kuki/k8s-configs",
                     path: str | None = "apps/target-service/production",
-                    *, made_by_argus: bool | None = None
+                    *, made_by_argus: bool | None = None,
+                    source: str = THE_SOURCE
                     ) -> DeploymentRecord:
     return DeploymentRecord(
         revision=revision,
         deployed_at=at,
+        applied=Applied(revision=revision, source=source),
         repo_url=repo_url,
         path=path,
         initiated_by=initiated_by,

@@ -163,9 +163,12 @@ class Landed(ServedShape):
 
 
 class LandedFrom(Landed):
-    """An entry as a reader of the history is told it: where it came from."""
+    """An entry as a reader of the history is told it: its source, for where it
+    came from, and the same source whole, every field kept as it came, since two
+    entries are compared by all of it."""
 
-    source: SourceAddress | None = Field(default=None, alias=_SOURCE)
+    came_from: SourceAddress | None = Field(default=None, alias=_SOURCE)
+    source: dict[str, JsonValue] | None = Field(default=None, alias=_SOURCE)
 
 
 class NumberedEntry(Landed):

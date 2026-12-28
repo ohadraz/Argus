@@ -20,7 +20,7 @@ from datetime import datetime
 from enum import Enum, StrEnum, auto
 from typing import Protocol
 
-from deployment_platform.port import DeploymentPlatformReads, Mark
+from deployment_platform.port import Applied, DeploymentPlatformReads, Mark
 
 
 class MarkedObject(StrEnum):
@@ -77,24 +77,6 @@ class SyncPhase(Enum):
     ERROR = auto()
     TERMINATING = auto()
     TERMINATED = auto()
-
-
-@dataclass(frozen=True)
-class Applied:
-    """What an entry or a sync applies, in the two parts the platform compares
-    to tell whether one sync is already made: the revision, and the whole
-    source (`alreadyAttemptedSync`, controller/appcontroller.go). Each in one
-    spelling - an empty field as an absent one, since to the platform's own
-    types the two are one value, and the source's keys sorted - so two compare
-    equal exactly where the platform's test does. Apart, because a deployment
-    can go back on either alone.
-
-    One source, because an application with several is one this adapter cannot
-    read the history of: the platform records its deployments with no single
-    revision."""
-
-    revision: str
-    source: str
 
 
 @dataclass(frozen=True)

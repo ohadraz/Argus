@@ -46,6 +46,7 @@ from code_host import CodeHostReads, RepositoryUnreadable
 from core.embedding import Embedder
 from core.vector_store import VectorSearch, VectorStoreUnreachable
 from deployment_platform import (
+    Applied,
     DeploymentPlatformReads,
     DeploymentPlatformUnavailable,
     DeploymentRecord,
@@ -700,6 +701,7 @@ def _a_platform_that_deployed(*revisions: str) -> Mock:
     platform: Mock = create_autospec(DeploymentPlatformReads, instance=True)
     platform.deployments_of.return_value = [
         DeploymentRecord(revision=revision, deployed_at=f"2026-09-04T{hour:02}:00:00Z",
+                         applied=Applied(revision=revision, source="the one source"),
                          repo_url=None, path=None, initiated_by=None)
         for hour, revision in enumerate(revisions, start=10)
     ]

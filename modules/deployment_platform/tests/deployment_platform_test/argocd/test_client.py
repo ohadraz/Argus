@@ -45,6 +45,7 @@ from argus_testkit import (
 )
 from core import AUTHORIZATION_HEADER, BEARER_SCHEME
 from deployment_platform import (
+    Applied,
     DeploymentPlatformError,
     DeploymentPlatformReads,
     DeploymentPlatformRefused,
@@ -55,7 +56,6 @@ from deployment_platform import (
 from deployment_platform.argocd import ArgoCdReads, ArgoCdReadSettings, ArgoCdSettings
 from deployment_platform.argocd.client import ANOTHER_OPERATION_IN_PROGRESS, ArgoCdClient
 from deployment_platform.argocd.server import (
-    Applied,
     Autoscaler,
     AutoscalerBounds,
     MarkedObject,
@@ -580,6 +580,8 @@ def test_an_applications_deployments_are_read_from_its_history() -> None:
             DeploymentRecord(
                 revision="26f1d7e",
                 deployed_at="2026-10-07T09:14:00Z",
+                applied=Applied(revision="26f1d7e",
+                                source=json.dumps(SOME_SOURCE, sort_keys=True)),
                 repo_url="https://github.com/kuki/configs",
                 path="apps/shop",
                 initiated_by=SOMEBODY_ELSE,
@@ -651,6 +653,7 @@ def test_a_deployment_naming_no_source_or_initiator_says_so() -> None:
             DeploymentRecord(
                 revision="abc1234",
                 deployed_at="2026-10-07T09:00:00Z",
+                applied=Applied(revision="abc1234", source=json.dumps({})),
                 repo_url=None,
                 path=None,
                 initiated_by=None
@@ -738,6 +741,28 @@ def test_what_two_entries_applied_compares_as_the_platform_compares_it(
         .given(argo_cd := _argo_cd_over(platform)) \
         .when(lambda: [entry.applied for entry in argo_cd.history_of(SOME_APPLICATION)]) \
         .then(_the_two_applied_alike(expected=alike))
+
+
+@pytest.mark.integration
+def test_a_deployment_of_an_image_set_on_the_application_applied_something_else() -> None:
+    # An image named on the application and not in the repository: each deployment
+    # edits the source and leaves the revision, the repository and the directory
+    # as they were. A reader of the history tells the two apart by what they
+    # applied, and by nothing else in the record.
+    platform = _Platform().answering(GET, THE_APPLICATION, _ok(_an_application(
+        history=[{"id": number, "revision": SOME_REVISION, "deployedAt": landed_at,
+                  "source": {**SOME_SOURCE, "kustomize": {"images": [image]}}}
+                 for number, landed_at, image in (
+                     (DONT_CARE_EARLIER_HISTORY_ID, DONT_CARE_MOMENT_THE_EARLIER_LANDED,
+                      "io-shop:1.4.0"),
+                     (DONT_CARE_LATER_HISTORY_ID, DONT_CARE_MOMENT_THE_LATER_LANDED,
+                      "io-shop:1.4.1"))]
+    )))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(lambda: [record.applied for record in argo_cd.deployments_of(SOME_APPLICATION)]) \
+        .then(_the_two_applied_alike(expected=False))
 
 
 @pytest.mark.integration
@@ -3160,6 +3185,7 @@ def test_a_finished_rollback_is_recorded_as_argus_s_and_runs_what_it_returned_to
         .then(the_answer_was((
             DeploymentRecord(revision=SOME_EARLIER_REVISION,
                              deployed_at=THE_MOMENT_AS_RECORDED,
+                             applied=WHAT_THE_EARLIER_ENTRY_APPLIED,
                              repo_url=SOME_REPOSITORY,
                              path=SOME_PATH,
                              initiated_by=AS_THE_PLATFORM_RECORDS_IT,

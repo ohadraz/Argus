@@ -18,8 +18,10 @@ from deployment_platform.failures import (
     DeploymentPlatformRefused,
     DeploymentPlatformUnavailable,
 )
+from deployment_platform.policy import the_first_of_each_stretch
 from deployment_platform.port import (
     THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR,
+    Applied,
     DeploymentPlatformReads,
     DeploymentPlatformWrites,
     DeploymentRecord,
@@ -32,6 +34,7 @@ from deployment_platform.refusing import a_platform_refusal
 
 __all__ = [
     "THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR",
+    "Applied",
     "DeploymentPlatformError",
     "DeploymentPlatformReads",
     "DeploymentPlatformRefused",
@@ -42,5 +45,6 @@ __all__ = [
     "PlatformChange",
     "ToldByItsMark",
     "ToldByTheAccount",
-    "a_platform_refusal"
+    "a_platform_refusal",
+    "the_first_of_each_stretch"
 ]

@@ -19,6 +19,7 @@ the server through the client.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -35,6 +36,7 @@ from argus_testkit import (
 )
 from deployment_platform import (
     THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR,
+    Applied,
     DeploymentPlatformError,
     DeploymentPlatformReads,
     DeploymentPlatformRefused,
@@ -1109,8 +1111,14 @@ def _what_it_holds(standing: _Standing) -> dict[str, object]:
 
 def _as_recorded(entry: HistoryEntry, *, made_by_argus: bool | None) -> DeploymentRecord:
     """`entry` as the port says a deployment, told as `made_by_argus` says."""
+    # A source it does not know is an empty address on Argo CD's wire, never absent.
+    source = ({"repoURL": ""} if entry.repo_url is None
+              else {"repoURL": entry.repo_url, "path": entry.path})
+
     return DeploymentRecord(revision=entry.revision,
                             deployed_at=entry.deployed_at,
+                            applied=Applied(revision=entry.revision,
+                                            source=json.dumps(source, sort_keys=True)),
                             repo_url=entry.repo_url,
                             path=entry.path,
                             initiated_by=entry.initiated_by,

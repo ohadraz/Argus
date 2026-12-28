@@ -43,7 +43,7 @@ from code_host import (
     RepositoryUnreadable,
     SourceDifference,
 )
-from deployment_platform import DeploymentPlatformReads, DeploymentRecord
+from deployment_platform import Applied, DeploymentPlatformReads, DeploymentRecord
 from evidence_contract import DeploymentChanges, DeploymentComparison
 from read_mcp_server.deployments import (
     MOST_FILES_NAMED,
@@ -61,9 +61,15 @@ THE_REVISION_DEPLOYED = "0d8e826225f0de73958a8a8dd3d867b2ae249e72"
 THE_REVISION_DEPLOYED_BEFORE = "544cef36a8eaf45c5b030c3d5c21473d8176cef3"
 A_REVISION_DEPLOYED_LONG_AGO = "70dbcfde2b549d110a3817d92d60b6dd9786e78b"
 
+A_LATER_DEPLOY_MINUTE = "2026-08-20T12:05:00Z"
 A_DEPLOY_MINUTE = "2026-08-20T11:05:00Z"
 AN_EARLIER_DEPLOY_MINUTE = "2026-08-20T10:05:00Z"
 THE_EARLIEST_DEPLOY_MINUTE = "2026-08-19T10:05:00Z"
+
+# What the application is synced from, as the platform's adapter spells it, and
+# the same once somebody set another image on the application.
+THE_SOURCE = "deploy, io-shop:1.4.0"
+THE_SOURCE_EDITED = "deploy, io-shop:1.4.1"
 
 # The two shapes the whole channel exists to tell apart. The first is outside
 # `source_paths`, which is the trap: scoped, it disappears.
@@ -186,6 +192,105 @@ def test_the_revision_before_is_the_one_immediately_before_and_not_the_earliest(
                 SOME_SERVICE,
                 THE_REVISION_DEPLOYED,
                 platform=an_application_deployed_three_times(),
+                code=code,
+                repository=a_repository()
+            )
+        ) \
+        .then(_the_comparison_made_was(
+            code,
+            base=THE_REVISION_DEPLOYED_BEFORE,
+            head=THE_REVISION_DEPLOYED
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("before_the_first_time", [
+    pytest.param([], id="the-earliest-the-first-time"),
+    pytest.param([(A_REVISION_DEPLOYED_LONG_AGO, THE_EARLIEST_DEPLOY_MINUTE)],
+                 id="something-before-it-the-first-time")
+])
+def test_a_revision_returned_to_is_compared_with_what_it_replaced_the_latest_time(
+        before_the_first_time: list[tuple[str, str]]) -> None:
+    # A rollback puts a revision into the history again, and the deployment
+    # asked about is the one that is running. Taken for the first time it went
+    # out, it is the earliest there is, or is compared with what ran before then.
+    code = a_code_host_finding()
+
+    Scenario() \
+        .given(
+            rolled_back := _a_history_of(
+                *before_the_first_time,
+                (THE_REVISION_DEPLOYED, AN_EARLIER_DEPLOY_MINUTE),
+                (THE_REVISION_DEPLOYED_BEFORE, A_DEPLOY_MINUTE),
+                (THE_REVISION_DEPLOYED, A_LATER_DEPLOY_MINUTE)
+            )
+        ) \
+        .when(
+            lambda: what_a_deployment_changed(
+                SOME_SERVICE,
+                THE_REVISION_DEPLOYED,
+                platform=rolled_back,
+                code=code,
+                repository=a_repository()
+            )
+        ) \
+        .then(_the_comparison_made_was(
+            code,
+            base=THE_REVISION_DEPLOYED_BEFORE,
+            head=THE_REVISION_DEPLOYED
+        ))
+
+
+@pytest.mark.unit
+def test_a_revision_synced_again_is_compared_with_the_revision_before_it() -> None:
+    # The entry before the newest is the same revision, and a revision compared
+    # with itself changed nothing - which rules a deployment out.
+    code = a_code_host_finding()
+
+    Scenario() \
+        .given(
+            synced_twice := _a_history_of(
+                (THE_REVISION_DEPLOYED_BEFORE, AN_EARLIER_DEPLOY_MINUTE),
+                (THE_REVISION_DEPLOYED, A_DEPLOY_MINUTE),
+                (THE_REVISION_DEPLOYED, A_LATER_DEPLOY_MINUTE)
+            )
+        ) \
+        .when(
+            lambda: what_a_deployment_changed(
+                SOME_SERVICE,
+                THE_REVISION_DEPLOYED,
+                platform=synced_twice,
+                code=code,
+                repository=a_repository()
+            )
+        ) \
+        .then(_the_comparison_made_was(
+            code,
+            base=THE_REVISION_DEPLOYED_BEFORE,
+            head=THE_REVISION_DEPLOYED
+        ))
+
+
+@pytest.mark.unit
+def test_a_revision_whose_source_was_edited_is_compared_with_the_revision_before_it() -> None:
+    # An image set on the application is a deployment of its own at the same
+    # revision. The one before it is that very revision, and a revision compared
+    # with itself changed nothing - which rules a deployment out.
+    code = a_code_host_finding()
+
+    Scenario() \
+        .given(
+            its_source_edited := _a_history_from(
+                (THE_REVISION_DEPLOYED_BEFORE, AN_EARLIER_DEPLOY_MINUTE, THE_SOURCE),
+                (THE_REVISION_DEPLOYED, A_DEPLOY_MINUTE, THE_SOURCE),
+                (THE_REVISION_DEPLOYED, A_LATER_DEPLOY_MINUTE, THE_SOURCE_EDITED)
+            )
+        ) \
+        .when(
+            lambda: what_a_deployment_changed(
+                SOME_SERVICE,
+                THE_REVISION_DEPLOYED,
+                platform=its_source_edited,
                 code=code,
                 repository=a_repository()
             )
@@ -848,17 +953,24 @@ def an_application_deployed_three_times() -> Any:
 
 
 def _a_history_of(*deployed: tuple[str, str]) -> Any:
-    """The platform's history for one application, carrying the entries named."""
+    """The platform's history for one application, carrying the entries named,
+    each synced from the one source."""
+    return _a_history_from(*((revision, moment, THE_SOURCE) for revision, moment in deployed))
+
+
+def _a_history_from(*deployed: tuple[str, str, str]) -> Any:
+    """The same, each entry with the source it was synced from."""
     platform = create_autospec(DeploymentPlatformReads, instance=True)
     platform.deployments_of.return_value = [
         DeploymentRecord(
             revision=revision,
             deployed_at=moment,
+            applied=Applied(revision=revision, source=source),
             repo_url=None,
             path=None,
             initiated_by=None
         )
-        for revision, moment in deployed
+        for revision, moment, source in deployed
     ]
 
     return platform

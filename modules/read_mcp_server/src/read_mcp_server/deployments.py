@@ -92,9 +92,8 @@ def what_a_deployment_changed(service: str,
     deployment out - which is exactly why a repository that could not be compared raises instead.
     """
     deployed = the_revisions_deployed(service, platform=platform, code=code)
-    landed = _where_in_the_history(revision, deployed)
 
-    if landed is None:
+    if revision not in {deploy.reference for deploy in deployed}:
         return DeploymentChanges(opening=[
             f"No deployment of {service} has revision [{revision}]. The "
             f"deployment history holds "
@@ -105,7 +104,9 @@ def what_a_deployment_changed(service: str,
             f"and no diff to read."
         ], lists_every_file=False, comparison=DeploymentComparison.NOT_DEPLOYED)
 
-    if landed == 0:
+    before = _the_revision_before(revision, deployed)
+
+    if before is None:
         return DeploymentChanges(opening=[
             f"Revision [{revision}] is the earliest deployment of {service} the "
             f"history holds, so there is no earlier deployment to compare it "
@@ -120,25 +121,23 @@ def what_a_deployment_changed(service: str,
             f"read. That says nothing for or against this deployment as the cause."
         ], lists_every_file=False, comparison=DeploymentComparison.NO_REPOSITORY)
 
-    before = deployed[landed - 1].reference
     difference = code.difference_between(before, revision, repository=repository.name)
 
     return _said(service, difference)
 
 
-def _where_in_the_history(revision: str,
-                          deployed: list[ChangeEvent]) -> int | None:
-    """Which entry of the history this revision is, or that it is none of them.
+def _the_revision_before(revision: str, deployed: list[ChangeEvent]) -> str | None:
+    """The revision `revision` replaced the latest time it went out, or `None`
+    where nothing ran before it. `deployed` is oldest first and holds it.
 
-    By position rather than by returning the entry itself, because what the caller
-    wants is the entry *before* it - and an answer that hands back the match alone
-    would have the caller searching the list a second time to find its neighbour.
+    The nearest *other* revision, and not the deployment before: a source edited
+    at one revision is a deployment of its own, and the one before it is that very
+    revision - which compared with itself changed nothing, and would be ruled out.
     """
-    for position, deploy in enumerate(deployed):
-        if deploy.reference == revision:
-            return position
+    newest_first = [deploy.reference for deploy in reversed(deployed)]
+    earlier = newest_first[newest_first.index(revision):]
 
-    return None
+    return next((other for other in earlier if other != revision), None)
 
 
 def _said(service: str, difference: SourceDifference) -> DeploymentChanges:

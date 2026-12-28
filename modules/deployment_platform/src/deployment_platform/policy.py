@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from enum import Enum, auto
+from itertools import groupby
 from typing import Protocol
 
 from deployment_platform.port import THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR
@@ -86,12 +87,19 @@ def the_deployment_to_return_to[D: Deployed](history: Sequence[D]) -> D | None:
     before the stretch running. `None` where there is none, and where the newest
     stretch is itself a return: what ran before that is what somebody took away,
     and going back to it would bring it back."""
-    stretches = _the_last_of_each_stretch(history)
+    stretches = [stretch[-1] for stretch in _the_stretches(history)]
 
     if len(stretches) < 2 or _is_a_return(stretches):
         return None
 
     return stretches[-2]
+
+
+def the_first_of_each_stretch[D: Deployed](history: Sequence[D]) -> list[D]:
+    """Every deployment of `history` - oldest first - by the entry it began with:
+    the first of each stretch applying one source at one revision, as a rollback
+    tells one deployment from another."""
+    return [stretch[0] for stretch in _the_stretches(history)]
 
 
 class ComparedWithItsPlan(Enum):
@@ -173,22 +181,11 @@ def _is_a_return(stretches: Sequence[Deployed]) -> bool:
                 and newest.source in {applied.source for applied in earlier}))
 
 
-def _the_last_of_each_stretch[D: Deployed](history: Sequence[D]) -> list[D]:
-    """The last deployment of each stretch applying one source at one revision,
-    oldest first: consecutive entries applying the same are one deployment synced
-    more than once. A revision alone is not one deployment - a source edited at
-    one commit is a deployment of its own."""
-    stretches: list[D] = []
-
-    for deployed in history:
-        if stretches and _applied_the_same(stretches[-1], deployed):
-            stretches[-1] = deployed
-        else:
-            stretches.append(deployed)
-
-    return stretches
-
-
-def _applied_the_same(one: Deployed, other: Deployed) -> bool:
-    return (one.applied.revision == other.applied.revision
-            and one.applied.source == other.applied.source)
+def _the_stretches[D: Deployed](history: Sequence[D]) -> list[list[D]]:
+    """The stretches of `history` applying one source at one revision, oldest
+    first: consecutive entries applying the same are one deployment synced more
+    than once. A revision alone is not one deployment - a source edited at one
+    commit is a deployment of its own."""
+    return [list(stretch) for _, stretch in groupby(
+        history, key=lambda deployed: (deployed.applied.revision, deployed.applied.source)
+    )]

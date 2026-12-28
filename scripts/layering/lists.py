@@ -385,6 +385,10 @@ SHAPED_LIKE_ITS_VENDOR: dict[str, dict[str, tuple[frozenset[str], str]]] = {
                  "units of measure, which every metrics platform spells as everybody does")
     },
     "deployment_platform.port": {
+        "Applied": (frozenset({"revision", "source"}),
+                    "what tells one deployment from another - the revision and the source it "
+                    "was synced from, each an opaque spelling of the adapter's, compared and "
+                    "never read past it"),
         "DeploymentRecord": (frozenset({"repo_url", "path", "revision", "deployed_at",
                                         "initiated_by"}),
                              "git's own address for a set of manifests - the repository, the "

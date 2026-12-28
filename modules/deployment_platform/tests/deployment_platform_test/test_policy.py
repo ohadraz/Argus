@@ -21,6 +21,7 @@ from deployment_platform.policy import (
     may_ask_for_the_floor,
     the_count_to_ask_for,
     the_deployment_to_return_to,
+    the_first_of_each_stretch,
     the_highest_floor_within,
     what_a_put_back_does,
 )
@@ -157,6 +158,26 @@ def test_a_rollback_returns_to_the_last_deployment_of_the_stretch_before_the_one
         ]) \
         .when(lambda: the_deployment_to_return_to(a_history)) \
         .then(the_answer_was(the_last_of_the_stretch_before))
+
+
+@pytest.mark.unit
+def test_each_deployment_began_with_the_first_entry_applying_what_it_applied() -> None:
+    # The stretches a rollback goes back over, asked for by their first entries. An
+    # entry applying what the one before it did deploys nothing, and an edited
+    # source or another revision each begin a deployment.
+    the_first = _deployed(1, SOME_REVISION, SOME_SOURCE)
+    the_source_edited = _deployed(3, SOME_REVISION, ANOTHER_SOURCE)
+    the_next_revision = _deployed(4, ANOTHER_REVISION, ANOTHER_SOURCE)
+
+    Scenario() \
+        .given(a_history := [
+            the_first,
+            _deployed(2, SOME_REVISION, SOME_SOURCE),
+            the_source_edited,
+            the_next_revision
+        ]) \
+        .when(lambda: the_first_of_each_stretch(a_history)) \
+        .then(the_answer_was([the_first, the_source_edited, the_next_revision]))
 
 
 @pytest.mark.unit

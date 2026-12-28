@@ -90,7 +90,11 @@ from argus_testkit import (
     one_record_was_logged,
     the_error_mentioned,
 )
-from deployment_platform import DeploymentPlatformRefused, DeploymentPlatformUnavailable
+from deployment_platform import (
+    Applied,
+    DeploymentPlatformRefused,
+    DeploymentPlatformUnavailable,
+)
 from deployment_platform.argocd.rolling_back import (
     NoEarlierRevision,
     RollbackRefused,
@@ -101,7 +105,6 @@ from deployment_platform.argocd.rolling_back import (
     whether_it_was_made,
 )
 from deployment_platform.argocd.server import (
-    Applied,
     ArgoCdServer,
     HistoryEntry,
     MarkedObject,

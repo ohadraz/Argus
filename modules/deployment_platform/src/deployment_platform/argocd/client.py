@@ -82,7 +82,6 @@ from deployment_platform.argocd.served import (
     Tree,
 )
 from deployment_platform.argocd.server import (
-    Applied,
     Autoscaler,
     AutoscalerBounds,
     HistoryEntry,
@@ -94,7 +93,7 @@ from deployment_platform.argocd.server import (
     SyncRun,
 )
 from deployment_platform.failures import DeploymentPlatformRefused, DeploymentPlatformUnavailable
-from deployment_platform.port import DeploymentRecord, Mark
+from deployment_platform.port import Applied, DeploymentRecord, Mark
 
 logger = logging.getLogger(__name__)
 
@@ -1058,8 +1057,16 @@ def _what_a_sync_applies(operation: AskedOperation) -> Applied | None:
 
 
 def _what_was_applied(revision: str | None, source: dict[str, JsonValue] | None) -> Applied:
-    """The revision and source an entry or a sync applies, as `Applied` spells
-    them: an empty field as an absent one, and the source's keys sorted."""
+    """What an entry or a sync applies, in the two parts the platform compares
+    to tell whether one sync is already made: the revision, and the whole
+    source (`alreadyAttemptedSync`, controller/appcontroller.go). Each in one
+    spelling - an empty field as an absent one, since to the platform's own
+    types the two are one value, and the source's keys sorted - so two compare
+    equal exactly where the platform's test does.
+
+    One source, because an application with several is one this adapter cannot
+    read the history of: the platform records its deployments with no single
+    revision."""
     return Applied(revision=revision or "", source=json.dumps(source or {}, sort_keys=True))
 
 
@@ -1077,18 +1084,19 @@ def _an_entry_of(entry: NumberedEntry, argus: str) -> HistoryEntry:
 
 
 def _a_record_of(entry: LandedFrom, argus: str) -> DeploymentRecord:
-    source = entry.source or SourceAddress()
+    came_from = entry.came_from or SourceAddress()
     initiated_by = _the_account_of(entry.initiated_by)
 
     return DeploymentRecord(
         revision=entry.revision,
         deployed_at=entry.deployed_at,
+        applied=_what_was_applied(entry.revision, entry.source),
         # Argo CD always writes a source, and one it does not know - an entry of
         # an application with several sources - as an empty address.
-        repo_url=source.repo_url or None,
+        repo_url=came_from.repo_url or None,
         # The root is no directory within the repository, and "." is only
         # Argo CD's way of saying it.
-        path=None if source.path == _THE_ROOT else source.path,
+        path=None if came_from.path == _THE_ROOT else came_from.path,
         initiated_by=initiated_by,
         made_by_argus=_whether_argus_started(initiated_by, argus)
     )

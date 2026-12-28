@@ -85,7 +85,6 @@ from mitigation_contract import (
 )
 
 from deployment_platform.argocd.server import (
-    Applied,
     ArgoCdServer,
     HistoryEntry,
     MarkedObject,
@@ -104,7 +103,7 @@ from deployment_platform.argocd.sync_switch import (
 )
 from deployment_platform.failures import DeploymentPlatformError
 from deployment_platform.policy import the_deployment_to_return_to
-from deployment_platform.port import Mark
+from deployment_platform.port import Applied, Mark
 from deployment_platform.refusing import a_platform_refusal
 
 logger = logging.getLogger(__name__)

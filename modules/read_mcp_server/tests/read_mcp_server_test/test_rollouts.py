@@ -30,6 +30,7 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
 from code_host import CodeHostReads
 from deployment_platform import (
+    Applied,
     DeploymentPlatformError,
     DeploymentPlatformReads,
     DeploymentPlatformRefused,
@@ -48,8 +49,15 @@ SOME_SERVICE = "io-shop"
 THE_REVISION_BEING_ROLLED_OUT = "9c1f0ab2d4e6f8a0b2c4d6e8fa0b2c4d6e8fa0b2"
 THE_REVISION_STILL_SERVING = "544cef36a8eaf45c5b030c3d5c21473d8176cef3"
 
+WHEN_IT_WAS_SYNCED_AGAIN = "2026-08-20T12:05:00Z"
+WHEN_ITS_SOURCE_WAS_EDITED = "2026-08-20T12:05:00Z"
 WHEN_IT_LANDED = "2026-08-20T11:05:00Z"
 WHEN_THE_ONE_BEFORE_IT_LANDED = "2026-08-20T10:05:00Z"
+
+# What the application is synced from, as the platform's adapter spells it, and
+# the same once somebody set another image on the application.
+THE_SOURCE = "deploy, io-shop:1.4.0"
+THE_SOURCE_EDITED = "deploy, io-shop:1.4.1"
 
 # Six replicas, three of them updated: the split this channel exists to report,
 # and the point at which an in-flight incompatibility fails the most requests.
@@ -85,6 +93,46 @@ def test_the_account_names_the_revision_going_out_and_the_one_before_it() -> Non
             _the_one_going_out_is(THE_REVISION_BEING_ROLLED_OUT, deployed_at=WHEN_IT_LANDED),
             _the_one_before_it_is(THE_REVISION_STILL_SERVING,
                                   deployed_at=WHEN_THE_ONE_BEFORE_IT_LANDED)
+        ))
+
+
+@pytest.mark.unit
+def test_a_revision_synced_again_is_not_the_one_before_itself() -> None:
+    # A sync made again with nothing changed adds an entry. Read by position,
+    # half the fleet would be running a revision and the rest "still" running
+    # the very same one.
+    Scenario() \
+        .given(platform := _a_platform(a_fleet_half_updated(), [
+            *deployed_twice(),
+            _a_deployment_of(THE_REVISION_BEING_ROLLED_OUT, at=WHEN_IT_WAS_SYNCED_AGAIN)
+        ])) \
+        .when(lambda: how_the_rollout_is_going(SOME_SERVICE, platform=platform,
+                                               code=a_code_host())) \
+        .then(all_of(
+            _the_one_going_out_is(THE_REVISION_BEING_ROLLED_OUT, deployed_at=WHEN_IT_LANDED),
+            _the_one_before_it_is(THE_REVISION_STILL_SERVING,
+                                  deployed_at=WHEN_THE_ONE_BEFORE_IT_LANDED)
+        ))
+
+
+@pytest.mark.unit
+def test_a_source_edited_at_one_revision_is_the_deployment_going_out() -> None:
+    # An image set on the application leaves the revision where it was. Read as the
+    # revision's first deployment, the rollout would be dated by one long finished,
+    # and the replicas not yet updated said to run a revision none of them does.
+    Scenario() \
+        .given(platform := _a_platform(a_fleet_half_updated(), [
+            _a_deployment_of(THE_REVISION_STILL_SERVING, at=WHEN_THE_ONE_BEFORE_IT_LANDED),
+            _a_deployment_of(THE_REVISION_BEING_ROLLED_OUT, at=WHEN_IT_LANDED),
+            _a_deployment_of(THE_REVISION_BEING_ROLLED_OUT, at=WHEN_ITS_SOURCE_WAS_EDITED,
+                             source=THE_SOURCE_EDITED)
+        ])) \
+        .when(lambda: how_the_rollout_is_going(SOME_SERVICE, platform=platform,
+                                               code=a_code_host())) \
+        .then(all_of(
+            _the_one_going_out_is(THE_REVISION_BEING_ROLLED_OUT,
+                                  deployed_at=WHEN_ITS_SOURCE_WAS_EDITED),
+            _the_one_before_it_is(THE_REVISION_BEING_ROLLED_OUT, deployed_at=WHEN_IT_LANDED)
         ))
 
 
@@ -236,10 +284,11 @@ def deployed_twice() -> list[DeploymentRecord]:
     ]
 
 
-def _a_deployment_of(revision: str, at: str) -> DeploymentRecord:
+def _a_deployment_of(revision: str, at: str, source: str = THE_SOURCE) -> DeploymentRecord:
     return DeploymentRecord(
         revision=revision,
         deployed_at=at,
+        applied=Applied(revision=revision, source=source),
         repo_url=None,
         path=None,
         initiated_by=None
