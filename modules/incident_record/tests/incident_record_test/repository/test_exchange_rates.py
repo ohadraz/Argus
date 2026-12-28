@@ -14,9 +14,12 @@ arriving again - taken as already known rather than as a correction.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date, timedelta
 from decimal import Decimal
+from typing import Any
 
+import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from incident_cost import PublishedRates
@@ -85,6 +88,31 @@ def test_only_the_newest_day_is_answered() -> None:
                                            on=today,
                                            per_unit={"eur": todays_rate})),
                 _no_rate_is_held_for("jpy")))
+
+
+@pytest.mark.integration
+def test_rates_filed_by_another_worker_during_the_read_do_not_lend_it_their_day() -> None:
+    # Yesterday's figures under today's date would be believed all day: a table
+    # that says it is today's is not asked for again.
+    today = date.today()
+    yesterday = today - timedelta(days=1)
+    yesterdays = _rates(SOME_BASE_CURRENCY, on=yesterday, per_unit={"eur": Decimal("0.80")})
+    todays = _rates(SOME_BASE_CURRENCY, on=today, per_unit={"eur": Decimal("0.90")})
+
+    with connect_from_env() as conn, connect_from_env() as another_worker:
+        def todays_are_filed() -> None:
+            exchange_rates.record(another_worker, todays)
+            another_worker.commit()
+
+        exchange_rates.record(conn, yesterdays)
+        conn.commit()
+
+        Scenario() \
+            .given(
+                calling(lambda: _what_follows_the_first_read_of(conn, todays_are_filed))
+            ) \
+            .when(lambda: exchange_rates.get_latest_for(conn, SOME_BASE_CURRENCY)) \
+            .then(_the_rates_held_are(yesterdays))
 
 
 @pytest.mark.integration
@@ -172,6 +200,24 @@ def test_a_days_rates_rolled_back_by_their_caller_leave_nothing_held() -> None:
             ) \
             .when(lambda: exchange_rates.get_latest_for(conn, SOME_BASE_CURRENCY)) \
             .then(_no_rates_are_held())
+
+
+def _what_follows_the_first_read_of(conn: psycopg.Connection,
+                                    happens: Callable[[], None]) -> None:
+    """Has `happens` run once, as soon as `conn` has its first rows in hand - the
+    moment another worker's commit falls between two statements of one read."""
+    still_to_happen = [happens]
+
+    class ACursorOthersWriteBeside(psycopg.Cursor[Any]):
+        def fetchall(self) -> list[Any]:
+            rows = super().fetchall()
+
+            while still_to_happen:
+                still_to_happen.pop()()
+
+            return rows
+
+    conn.cursor_factory = ACursorOthersWriteBeside
 
 
 def _rates(base: str, on: date, per_unit: dict[str, Decimal]) -> PublishedRates:

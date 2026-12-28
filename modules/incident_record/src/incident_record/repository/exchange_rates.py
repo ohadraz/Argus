@@ -13,7 +13,6 @@ numbers arriving again - taken as already known rather than as a correction.
 
 from __future__ import annotations
 
-from datetime import date
 from decimal import Decimal
 
 import psycopg
@@ -46,10 +45,13 @@ def get_latest_for(conn: psycopg.Connection, base: str) -> PublishedRates | None
     would be a conversion whose disclosed date is true of some of its figures.
     `None` where nothing has ever been held, which is the caller's cue that
     there is nothing to fall back on.
+
+    One statement, so the day is read off the rows it is the day of. Asked for in
+    a second, it could be the day of rates another worker filed in between.
     """
     with conn.cursor() as cursor:
         cursor.execute(
-            "SELECT currency, per_unit "
+            "SELECT currency, per_unit, published_on "
             "  FROM exchange_rate "
             " WHERE base = %s "
             "   AND published_on = (SELECT MAX(published_on) "
@@ -58,30 +60,13 @@ def get_latest_for(conn: psycopg.Connection, base: str) -> PublishedRates | None
         )
         held = cursor.fetchall()
 
-        if not held:
-            return None
+    if not held:
+        return None
 
-        cursor.execute(
-            "SELECT MAX(published_on) FROM exchange_rate WHERE base = %s", (base,)
-        )
-        published_on = cursor.fetchone()
+    _, _, published_on = held[0]
 
     return PublishedRates(
         base=base,
-        on=_a_day(published_on),
-        per_unit={currency: Decimal(per_unit) for currency, per_unit in held}
+        on=published_on,
+        per_unit={currency: Decimal(per_unit) for currency, per_unit, _ in held}
     )
-
-
-def _a_day(row: tuple[date, ...] | None) -> date:
-    """The day the rows above belong to.
-
-    Read back rather than carried from the first query, because the two
-    statements have to agree on which day was newest and only the database can
-    say. A row is certain to exist here - the caller has already found rates
-    for that day.
-    """
-    if row is None:
-        raise ValueError("rates were held for this base but no day was recorded")
-
-    return row[0]
