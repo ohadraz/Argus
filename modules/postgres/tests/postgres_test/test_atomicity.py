@@ -10,6 +10,8 @@ database inside it is said in the store's words.
 
 from __future__ import annotations
 
+from contextlib import suppress
+
 import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
@@ -105,14 +107,14 @@ def _an_open_unit_rolled_back_after_an_atomic_block(*, before: str, inside: str)
 
 def _an_open_unit_with_an_atomic_block_given_up(*, before: str, inside: str, after: str) -> None:
     """A unit of work that keeps a cursor for `before`, keeps one for `inside`
-    in an atomic block it gives up, then keeps one for `after` - and is
+    in an atomic block that raises, then keeps one for `after` - and is
     committed."""
     with connect_from_env() as conn:
         _a_cursor_kept_by(conn, before)
 
-        with atomic(conn) as block:
+        with suppress(RuntimeError), atomic(conn):
             _a_cursor_kept_by(conn, inside)
-            block.abandon()
+            raise RuntimeError("what gives the block up")
 
         _a_cursor_kept_by(conn, after)
         conn.commit()

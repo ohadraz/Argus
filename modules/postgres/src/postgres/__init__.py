@@ -10,7 +10,7 @@ where a run is (`RunState`) is here, since the schema's fence spells it; this is
 everything that needs the driver to say it.
 """
 
-from postgres.atomicity import Atomic, atomic
+from postgres.atomicity import atomic
 from postgres.db import (
     CheckpointPool,
     Connections,
@@ -38,7 +38,6 @@ from postgres.settings import DatabaseSettings
 from postgres.store import StoreError, StoreUnavailable, UnitOfWork
 
 __all__ = [
-    "Atomic",
     "CheckpointPool",
     "Connections",
     "DatabaseSettings",
