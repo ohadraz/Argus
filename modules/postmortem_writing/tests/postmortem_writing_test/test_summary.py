@@ -1170,7 +1170,7 @@ def test_a_disproven_alarm_is_summed_up_as_an_alert_argus_closed_never_as_an_inc
                                            candidates=[], actions=[], disproven=True),
             measured := a_measured_incident(onset_at=None, back_to_normal_at=None,
                                             duration_in_hours=5 / 3600, loss=None,
-                                            baseline_revenue=None, takings=None, rates=None)
+                                            baseline_revenue=None, rates=None)
         ) \
         .when(
             lambda: the_executive_summary(evidence, measured, SOME_CAUSE, SOME_RISK)

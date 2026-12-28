@@ -30,7 +30,7 @@ could name a rate the figure was not converted at.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -65,11 +65,12 @@ class LossEstimate:
     # not it was beyond the variation - negative where the shop took more.
     # `None` where either went unread.
     shortfall: Decimal | None
-    # What the incident's hours took whole weeks earlier, per currency, before
-    # any of it was converted. The conversions are disclosed one line each, and
-    # a line naming a currency needs the currencies rather than the total.
-    baseline_takings: Mapping[str, Decimal] | None
     rates: RateTable | None
+    # Every currency converted at one of those rates, whichever of the three
+    # stretches it was taken in, each once: the loss is made of all three, and
+    # rests on each rate. Those of the hours the incident is compared with first,
+    # then the incident's own, then the earliest stretch's.
+    currencies_converted: list[str]
     # Every currency there was no rate for, whichever of the three stretches it
     # was taken in, each once: the loss is made of all three, and is short by it.
     currencies_left_out: list[str]
@@ -96,8 +97,8 @@ def estimate_loss(onset_at: datetime | None,
                             baseline_revenue=None,
                             variation=None,
                             shortfall=None,
-                            baseline_takings=None,
                             rates=None,
+                            currencies_converted=[],
                             currencies_left_out=[])
 
     rates = money.rates()
@@ -123,8 +124,8 @@ def estimate_loss(onset_at: datetime | None,
         baseline_revenue=baseline_revenue,
         variation=variation,
         shortfall=shortfall,
-        baseline_takings=taken_before,
         rates=rates,
+        currencies_converted=_converted([taken_before, taken_during, taken_earlier], rates),
         currencies_left_out=list(dict.fromkeys(
             [*left_out_before, *left_out_during, *left_out_earlier]))
     )
@@ -214,6 +215,20 @@ def _as_one_figure(taken: Mapping[str, Decimal] | None,
         return _only_the_money_needing_no_rate(taken, reporting_currency)
 
     return in_the_reporting_currency(taken, rates)
+
+
+def _converted(stretches: Sequence[Mapping[str, Decimal] | None],
+               rates: RateTable | None) -> list[str]:
+    """Every currency of `stretches` a rate was applied to, each once and in the
+    order first met. Empty with no table: money that needed a rate was left out."""
+    if rates is None:
+        return []
+
+    return list(dict.fromkeys(
+        currency for taken in stretches if taken is not None
+        for currency in taken
+        if currency != rates.base and currency in rates.per_unit
+    ))
 
 
 def _only_the_money_needing_no_rate(

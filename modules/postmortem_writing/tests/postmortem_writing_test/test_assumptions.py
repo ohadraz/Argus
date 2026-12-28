@@ -53,7 +53,6 @@ from postmortem_writing.measuring import Measurements
 from postmortem_writing.sources import NotPaged
 
 from postmortem_writing_test.framework.builders import (
-    DONT_CARE_BASELINE_REVENUE,
     ONSET,
     SOME_CURRENCY,
     SOME_OTHER_CURRENCY,
@@ -125,7 +124,7 @@ def test_every_conversion_is_disclosed_with_its_rate_and_the_day_it_was_publishe
     Scenario() \
         .given(
             an_incident_costed_from_money_taken_abroad := a_measured_incident(
-                takings={SOME_OTHER_CURRENCY: Decimal("800")},
+                converted=[SOME_OTHER_CURRENCY],
                 rates=RateTable(base=SOME_CURRENCY,
                                 on=some_rate_date,
                                 per_unit={SOME_OTHER_CURRENCY: some_rate}))
@@ -147,14 +146,41 @@ def test_every_conversion_is_disclosed_with_its_rate_and_the_day_it_was_publishe
 
 
 @pytest.mark.unit
-def test_money_taken_in_the_reporting_currency_discloses_no_conversion() -> None:
-    # A window needing no conversion has no assumption to disclose. A document
+def test_every_currency_converted_has_a_line_of_its_own_in_the_order_measured() -> None:
+    some_rate = Decimal("0.80")
+    another_currency = "gbp"
+    another_rate = Decimal("0.70")
+
+    Scenario() \
+        .given(
+            an_incident_costed_from_two_conversions := a_measured_incident(
+                converted=[SOME_OTHER_CURRENCY, another_currency],
+                rates=RateTable(base=SOME_CURRENCY,
+                                on=ONSET.date(),
+                                per_unit={another_currency: another_rate,
+                                          SOME_OTHER_CURRENCY: some_rate}))
+        ) \
+        .when(
+            lambda: assumptions_of(DONT_CARE_ANSWER,
+                                   an_incident_costed_from_two_conversions)
+        ) \
+        .then(
+            _the_conversions_said_are_of(SOME_OTHER_CURRENCY, another_currency)
+        )
+
+
+@pytest.mark.unit
+def test_an_incident_that_converted_nothing_discloses_no_conversion() -> None:
+    # A figure that needed no conversion has no assumption to disclose. A document
     # about a shop trading in dollars must not recite thirty rates it never
     # used, or the disclosures stop being read at all.
     Scenario() \
         .given(
             an_incident_costed_from_money_taken_at_home := a_measured_incident(
-                takings={SOME_CURRENCY: DONT_CARE_BASELINE_REVENUE})
+                converted=[],
+                rates=RateTable(base=SOME_CURRENCY,
+                                on=ONSET.date(),
+                                per_unit={SOME_OTHER_CURRENCY: Decimal("0.80")}))
         ) \
         .when(
             lambda: assumptions_of(DONT_CARE_ANSWER,
@@ -236,7 +262,7 @@ def test_a_revenue_source_that_could_not_be_read_says_so() -> None:
     Scenario() \
         .given(
             an_incident_nobody_could_cost := a_measured_incident(
-                baseline_revenue=None, takings=None)
+                baseline_revenue=None)
         ) \
         .when(
             lambda: assumptions_of(DONT_CARE_ANSWER,
@@ -258,8 +284,7 @@ def test_takings_of_the_incident_s_own_hours_that_could_not_be_read_are_said_too
         .given(
             an_incident_whose_own_takings_went_unread := a_measured_incident(
                 loss=None,
-                baseline_revenue=some_takings_before,
-                takings={SOME_CURRENCY: some_takings_before})
+                baseline_revenue=some_takings_before)
         ) \
         .when(
             lambda: assumptions_of(DONT_CARE_ANSWER,
@@ -292,7 +317,7 @@ def test_an_incident_with_no_onset_owes_no_apology_for_takings_never_asked_for()
     Scenario() \
         .given(
             an_incident_nothing_measured_an_onset_for := a_measured_incident(
-                onset_at=None, loss=None, baseline_revenue=None, takings=None, rates=None)
+                onset_at=None, loss=None, baseline_revenue=None, rates=None)
         ) \
         .when(
             lambda: assumptions_of(DONT_CARE_ANSWER,
@@ -307,7 +332,7 @@ def test_an_incident_with_no_onset_owes_no_apology_for_takings_never_asked_for()
 @pytest.mark.parametrize(("an_incident", "label"), [
     pytest.param(a_measured_incident(
         loss=None,
-        takings={SOME_OTHER_CURRENCY: Decimal("800")},
+        converted=[SOME_OTHER_CURRENCY],
         rates=RateTable(base=SOME_CURRENCY,
                         on=ONSET.date(),
                         per_unit={SOME_OTHER_CURRENCY: Decimal("0.80")})),
@@ -505,7 +530,7 @@ def test_a_loss_beyond_what_the_shop_varies_by_needs_no_such_disclosure() -> Non
 @pytest.mark.parametrize("an_incident", [
     pytest.param(a_measured_incident(onset_at=None), id="no onset"),
     pytest.param(a_measured_incident(
-        takings={SOME_OTHER_CURRENCY: Decimal("800")},
+        converted=[SOME_OTHER_CURRENCY],
         rates=RateTable(base=SOME_CURRENCY,
                         on=ONSET.date(),
                         per_unit={SOME_OTHER_CURRENCY: Decimal("0.80")})),
@@ -515,7 +540,7 @@ def test_a_loss_beyond_what_the_shop_varies_by_needs_no_such_disclosure() -> Non
     pytest.param(a_measured_incident(loss=Decimal(0)).model_copy(
         update={"shortfall": Decimal("200.00"), "variation": Decimal("300.00")}),
         id="a shortfall within the shop's variation"),
-    pytest.param(a_measured_incident(baseline_revenue=None, takings=None),
+    pytest.param(a_measured_incident(baseline_revenue=None),
                  id="no revenue"),
     pytest.param(a_measured_incident(engaged=None), id="no engagement"),
     pytest.param(a_measured_incident().model_copy(update={"engaged": NotPaged()}),
@@ -548,6 +573,26 @@ def _names(expected: str) -> Assertion[list[str]]:
         if not any(expected in stated for stated in assumptions):
             raise AssertionError(
                 f"Expected an assumption mentioning [{expected}], got {assumptions}")
+
+        return True
+
+    return assertion
+
+
+def _the_conversions_said_are_of(*currencies: str) -> Assertion[list[str]]:
+    """One line to each of `currencies`, in that order, and none to another."""
+    def assertion(assumptions: list[str]) -> bool:
+        said = [stated for stated in assumptions
+                if stated.startswith(EXCHANGE_RATE_ASSUMPTION_LABEL)]
+        expected = [f"{EXCHANGE_RATE_ASSUMPTION_LABEL}: {currency.upper()} "
+                    for currency in currencies]
+
+        if (len(said) != len(expected)
+                or not all(line.startswith(begins)
+                           for line, begins in zip(said, expected, strict=True))):
+            raise AssertionError(
+                f"Expected one conversion line for each of {list(currencies)}, in that "
+                f"order, got {said}.")
 
         return True
 

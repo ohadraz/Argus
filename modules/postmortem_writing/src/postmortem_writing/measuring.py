@@ -38,7 +38,6 @@ provider must not become a postmortem reporting that the incident cost nothing.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import NamedTuple
@@ -166,12 +165,10 @@ class Measurements(BaseModel):
     # not it was beyond the variation - negative where the shop took more.
     # `None` where either went unread.
     shortfall: Decimal | None = None
-    # What the incident's hours took whole weeks earlier, per currency, before
-    # any of it was converted.
-    # The conversions are disclosed one line each, and a line naming a currency
-    # needs the currencies rather than the total.
-    baseline_takings: Mapping[str, Decimal] | None
     rates: RateTable | None
+    # Every currency converted into the loss at one of those rates, each once and
+    # in the order the document discloses them.
+    currencies_converted: list[str]
     currencies_left_out: list[str]
     onset_at: datetime | None
     engaged: EngagementAnswer | NotPaged | None
@@ -347,10 +344,10 @@ def measure(evidence: IncidentEvidence, sources: Sources) -> Measurements:
         loss=lost.loss,
         currency=lost.currency,
         baseline_revenue=lost.baseline_revenue,
-        baseline_takings=lost.baseline_takings,
         variation=lost.variation,
         shortfall=lost.shortfall,
         rates=lost.rates,
+        currencies_converted=lost.currencies_converted,
         currencies_left_out=lost.currencies_left_out,
         onset_at=evidence.onset_at,
         engaged=engaged,

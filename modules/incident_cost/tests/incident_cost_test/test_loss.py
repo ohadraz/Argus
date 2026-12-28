@@ -17,7 +17,7 @@ from decimal import Decimal
 import pytest
 from argus_testkit import Assertion, Kept, Scenario, all_of
 from incident_cost.loss import LossEstimate, beyond_the_variation, estimate_loss
-from incident_cost.sources import RateTable, Revenue
+from incident_cost.sources import Rates, RateTable, Revenue
 
 from incident_cost_test.framework.builders import (
     ENDED_AT,
@@ -37,6 +37,7 @@ from incident_cost_test.framework.builders import (
 
 SOME_CALM_HOURLY_REVENUE = 1_200
 SOME_REVENUE_DURING_THE_INCIDENT = Decimal("100.00")
+DONT_CARE_RATE = Decimal("0.80")
 
 A_WEEK = timedelta(weeks=1)
 
@@ -413,8 +414,8 @@ def test_a_currency_with_no_rate_is_named_once_whichever_stretch_it_was_taken_in
 
     Scenario() \
         .given(
-            money := some_money(revenue=_also_taking_an_unpriced_currency(
-                taken_from,
+            money := some_money(revenue=_also_taking(
+                SOME_UNPRICED_CURRENCY, taken_from,
                 _a_shop_taking(two_weeks_before=some_takings, a_week_before=some_takings,
                                during=far_less)
             ))
@@ -427,6 +428,93 @@ def test_a_currency_with_no_rate_is_named_once_whichever_stretch_it_was_taken_in
                 _the_loss_was(expected_loss),
                 _left_out_nothing_but(SOME_UNPRICED_CURRENCY)
             )
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("taken_from", [
+    pytest.param([ONSET], id="the-incident-alone"),
+    pytest.param([ONSET - A_WEEK], id="the-week-before-alone"),
+    pytest.param([ONSET - 2 * A_WEEK], id="the-week-before-that-alone"),
+    pytest.param([ONSET - 2 * A_WEEK, ONSET - A_WEEK, ONSET], id="all-three")
+])
+def test_a_currency_converted_into_the_loss_is_named_once_whichever_stretch_it_was_taken_in(
+    taken_from: list[datetime]
+) -> None:
+    # The loss rests on the rate wherever the money was taken. A shop that began
+    # selling in a currency this week has it in the incident's hours alone.
+    Scenario() \
+        .given(
+            money := some_money(
+                revenue=_also_taking(SOME_OTHER_CURRENCY, taken_from, _a_shop_that_never_varies()),
+                rates=rates_published(on=ONSET.date(),
+                                      per_unit={SOME_OTHER_CURRENCY: DONT_CARE_RATE},
+                                      base=SOME_CURRENCY))
+        ) \
+        .when(
+            lambda: estimate_loss(ONSET, ENDED_AT, money)
+        ) \
+        .then(
+            _converted(SOME_OTHER_CURRENCY)
+        )
+
+
+@pytest.mark.unit
+def test_the_currencies_of_the_hours_compared_with_are_named_first() -> None:
+    # A document discloses the conversions in this order, and one about a shop
+    # that takes the same currencies every week keeps the order it has.
+    taken_a_week_before = "gbp"
+    taken_during = "jpy"
+    taken_two_weeks_before = "chf"
+
+    Scenario() \
+        .given(
+            money := some_money(
+                revenue=_also_taking(
+                    taken_two_weeks_before, [ONSET - 2 * A_WEEK],
+                    _also_taking(taken_during, [ONSET],
+                                 _also_taking(taken_a_week_before, [ONSET - A_WEEK],
+                                              _a_shop_that_never_varies()))),
+                rates=rates_published(on=ONSET.date(),
+                                      per_unit={taken_two_weeks_before: DONT_CARE_RATE,
+                                                taken_during: DONT_CARE_RATE,
+                                                taken_a_week_before: DONT_CARE_RATE},
+                                      base=SOME_CURRENCY))
+        ) \
+        .when(
+            lambda: estimate_loss(ONSET, ENDED_AT, money)
+        ) \
+        .then(
+            _converted(taken_a_week_before, taken_during, taken_two_weeks_before)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("rates", [
+    pytest.param(rates_published(on=ONSET.date(),
+                                 per_unit={SOME_OTHER_CURRENCY: DONT_CARE_RATE},
+                                 base=SOME_CURRENCY),
+                 id="no-rate-for-it"),
+    pytest.param(rates_that_cannot_be_read(), id="no-table")
+])
+def test_money_no_rate_was_applied_to_is_not_named_as_converted(rates: Rates) -> None:
+    # Money already in the reporting currency needs no rate, and money there is
+    # no rate for is not in the figure at all. A table naming a currency the
+    # shop never took in converts nothing either.
+    every_stretch = [ONSET - 2 * A_WEEK, ONSET - A_WEEK, ONSET]
+
+    Scenario() \
+        .given(
+            money := some_money(
+                revenue=_also_taking(SOME_UNPRICED_CURRENCY, every_stretch,
+                                     _a_shop_that_never_varies()),
+                rates=rates)
+        ) \
+        .when(
+            lambda: estimate_loss(ONSET, ENDED_AT, money)
+        ) \
+        .then(
+            _converted()
         )
 
 
@@ -467,9 +555,18 @@ def _unread_from(unread: datetime, taking: Revenue) -> Revenue:
     return revenue_between
 
 
-def _also_taking_an_unpriced_currency(starts: list[datetime], taking: Revenue) -> Revenue:
-    """`taking`, with money in a currency nothing publishes a rate for beside it
-    in each stretch that begins at one of `starts`."""
+def _a_shop_that_never_varies() -> Revenue:
+    """The same takings in every stretch, for a test about which currencies they
+    were in."""
+    some_takings = Decimal("1000.00")
+
+    return _a_shop_taking(two_weeks_before=some_takings, a_week_before=some_takings,
+                          during=some_takings)
+
+
+def _also_taking(currency: str, starts: list[datetime], taking: Revenue) -> Revenue:
+    """`taking`, with money in `currency` beside it in each stretch that begins
+    at one of `starts`."""
     def revenue_between(window_start: datetime,
                         window_end: datetime) -> Mapping[str, Decimal] | None:
         taken = taking(window_start, window_end)
@@ -477,9 +574,21 @@ def _also_taking_an_unpriced_currency(starts: list[datetime], taking: Revenue) -
         if taken is None or window_start not in starts:
             return taken
 
-        return {**taken, SOME_UNPRICED_CURRENCY: Decimal("50.00")}
+        return {**taken, currency: Decimal("50.00")}
 
     return revenue_between
+
+
+def _converted(*expected: str) -> Assertion[LossEstimate]:
+    def assertion(estimated: LossEstimate) -> bool:
+        if estimated.currencies_converted != list(expected):
+            raise AssertionError(
+                f"Expected the currencies converted into the figure to be {list(expected)}, "
+                f"in that order, got {estimated.currencies_converted}.")
+
+        return True
+
+    return assertion
 
 
 def _left_out_nothing_but(expected: str) -> Assertion[LossEstimate]:

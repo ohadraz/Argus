@@ -176,7 +176,6 @@ SOME_CURRENCY = "usd"
 SOME_OTHER_CURRENCY = "eur"
 SOME_UNPRICED_CURRENCY = "kuki"
 
-DONT_CARE_TAKINGS = {SOME_CURRENCY: DONT_CARE_BASELINE_REVENUE}
 DONT_CARE_TABLE = RateTable(base=SOME_CURRENCY, on=DONT_CARE_RATE_DATE, per_unit={})
 
 # An incident Argus handled alone. A real value rather than a `None` default,
@@ -495,7 +494,7 @@ def a_measured_incident(duration_in_hours: float = DONT_CARE_DURATION_IN_HOURS,
                         error_rates: ErrorRates | None = None,
                         loss: Decimal | None = DONT_CARE_LOSS,
                         baseline_revenue: Decimal | None = DONT_CARE_BASELINE_REVENUE,
-                        takings: Mapping[str, Decimal] | None = DONT_CARE_TAKINGS,
+                        converted: list[str] | None = None,
                         rates: RateTable | None = DONT_CARE_TABLE,
                         left_out: list[str] | None = None,
                         onset_at: datetime | None = ONSET,
@@ -554,8 +553,8 @@ def a_measured_incident(duration_in_hours: float = DONT_CARE_DURATION_IN_HOURS,
         loss=loss if baseline_revenue is not None else None,
         currency=rates.base if rates is not None else None,
         baseline_revenue=baseline_revenue,
-        baseline_takings=takings,
         rates=rates,
+        currencies_converted=converted if converted is not None else [],
         currencies_left_out=left_out if left_out is not None else [],
         onset_at=onset_at,
         engaged=engaged,

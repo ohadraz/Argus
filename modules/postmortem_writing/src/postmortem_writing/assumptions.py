@@ -188,16 +188,14 @@ def _a_response_shared_with_others(measured: Measurements) -> list[str]:
 def _rates_applied(measured: Measurements) -> list[str]:
     """Every conversion that went into the figure, one line each.
 
-    Only the currencies actually taken, so a document about a service trading
-    in dollars does not recite thirty rates it never used. A window needing no
+    Only the currencies actually converted, so a document about a service trading
+    in dollars does not recite thirty rates it never used. A figure needing no
     conversion says nothing, which is correct: there is no assumption to
     disclose. And only where a loss was computed: takings read with no figure
     made of them were converted into nothing.
     """
-    taken, rates = measured.baseline_takings, measured.rates
-    if taken is None or rates is None or measured.loss is None:
+    rates = measured.rates
+    if rates is None or measured.loss is None:
         return []
 
-    return [a_conversion_said(currency, rates)
-            for currency in taken
-            if currency != rates.base and currency in rates.per_unit]
+    return [a_conversion_said(currency, rates) for currency in measured.currencies_converted]

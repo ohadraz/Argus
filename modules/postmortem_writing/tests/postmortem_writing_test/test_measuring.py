@@ -48,6 +48,8 @@ from postmortem_writing_test.framework.builders import (
     ONSET,
     RECORDED_RECOVERY_AT,
     RECOVERED_AT,
+    SOME_CURRENCY,
+    SOME_OTHER_CURRENCY,
     STARTED_AT,
     a_bucket,
     a_resolution,
@@ -64,6 +66,8 @@ from postmortem_writing_test.framework.builders import (
     metrics_that_recovered,
     metrics_that_stop_at_the_onset,
     metrics_whose_rule_series_went,
+    rates_published,
+    revenue_that_was,
     some_sources,
 )
 
@@ -132,6 +136,33 @@ def test_takings_are_compared_at_the_incident_s_own_hours_whole_weeks_earlier(
                                          (ONSET - back, recovered - back),
                                          (ONSET, recovered)],
                                         windows_asked_for)
+        )
+
+
+@pytest.mark.unit
+def test_a_currency_first_taken_during_the_incident_is_measured_as_converted() -> None:
+    # The document says each rate its loss rests on, and it is written from what
+    # was measured: a currency lost here is a conversion no reader is told of.
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle()
+        ) \
+        .when(
+            lambda: measure(
+                evidence,
+                some_sources(
+                    metrics=metrics_that_recovered(),
+                    revenue=revenue_that_was(
+                        per_hour={SOME_CURRENCY: 1_200},
+                        until=ONSET,
+                        and_then={SOME_CURRENCY: Decimal("100.00"),
+                                  SOME_OTHER_CURRENCY: Decimal("40.00")}),
+                    rates=rates_published(on=ONSET.date(),
+                                          per_unit={SOME_OTHER_CURRENCY: Decimal("0.80")},
+                                          base=SOME_CURRENCY)))
+        ) \
+        .then(
+            _converted(SOME_OTHER_CURRENCY)
         )
 
 
@@ -1635,6 +1666,18 @@ def _ran_for(expected: float) -> Assertion[Measurements]:
             raise AssertionError(
                 f"Expected an incident of [{expected}] hours, got "
                 f"[{measured.duration_in_hours}].")
+
+        return True
+
+    return assertion
+
+
+def _converted(*expected: str) -> Assertion[Measurements]:
+    def assertion(measured: Measurements) -> bool:
+        if measured.currencies_converted != list(expected):
+            raise AssertionError(
+                f"Expected the currencies converted into the loss to be {list(expected)}, "
+                f"got {measured.currencies_converted}.")
 
         return True
 
