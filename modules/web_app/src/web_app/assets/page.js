@@ -474,13 +474,23 @@
     });
   }
 
+  // The lines at the foot of the window lie over the page. They are as tall as
+  // what they say, and nothing where they say nothing.
+  function fitTheNotices() {
+    document.documentElement.style.setProperty(
+      '--notices', document.querySelector('.notices').getBoundingClientRect().height + 'px'
+    );
+  }
+
   // Any of them can change height with no scroll to say so: the masthead over
   // the moments it takes to shrink, the line when words that come and go take it
-  // to a second one, a heading as its columns fill. So they are measured again
+  // to a second one, a heading as its columns fill, the lines at the foot as
+  // something goes wrong and is put right. So they are measured again
   // whenever their height changes, and what a poll has swapped in is new to watch.
   function fitWhatSticks() {
     fitTheMasthead();
     fitTheHeadings();
+    fitTheNotices();
   }
 
   var resized = new ResizeObserver(fitWhatSticks);
@@ -490,7 +500,9 @@
     // the first change of height is reported.
     fitWhatSticks();
     resized.disconnect();
-    document.querySelectorAll('header, .alert, .scroll thead th:first-child').forEach(function (each) {
+    document.querySelectorAll(
+      'header, .alert, .scroll thead th:first-child, .notices'
+    ).forEach(function (each) {
       resized.observe(each, {box: 'border-box'});
     });
   }

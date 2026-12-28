@@ -74,10 +74,15 @@ PAST_MIDNIGHT_IN_ISRAEL: Final = datetime(2026, 12, 24, 22, 30, 13, tzinfo=UTC)
 # Half of a common screen, where two windows are watched side by side.
 HALF_A_SCREEN: Final = ViewportSize(width=960, height=1080)
 A_NARROW_WINDOW: Final = ViewportSize(width=320, height=800)
+A_PHONE: Final = ViewportSize(width=390, height=800)
 # What is left of a 1280 x 800 window at those zooms.
 AT_200_PERCENT: Final = ViewportSize(width=640, height=400)
 AT_400_PERCENT: Final = ViewportSize(width=320, height=200)
 FAR_DOWN_THE_PAGE: Final = 600
+# Past the end of any page here, which is where a browser stops.
+THE_END_OF_THE_PAGE: Final = 1_000_000
+# Rows of the history, in a window as small as a phone's.
+MORE_THAN_A_WINDOW_HOLDS: Final = 15
 # Less than a table goes on for past the edge of its frame in a narrow window. The
 # timeline is at its narrowest in the first second of a minute, when its times
 # are said without their seconds, and goes on for 29 then.
@@ -660,6 +665,55 @@ def test_nothing_is_pinned_in_a_low_window(address: str,
 
 
 @pytest.mark.component
+@pytest.mark.parametrize("address", [THE_FRONT_PAGE, AN_INCIDENTS_PAGE],
+                         ids=["front-page", "incident-page"])
+def test_the_last_link_can_be_scrolled_clear_of_what_is_said_to_have_gone_wrong(
+    address: str, page: Page, server: _TheServer
+) -> None:
+    # Both lines, since a server that has died fails the next press as well as
+    # every poll.
+    incident_id = an_incident_with_every_table()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(address.format(incident_id))),
+            calling(server.stops_answering),
+            calling(lambda: _after_one_poll(page)),
+            calling(lambda: _after_pressing(WITHDRAW, page))
+        ) \
+        .when(
+            lambda: _scrolled_to(THE_END_OF_THE_PAGE, page)
+        ) \
+        .then(all_of(
+            _it_is_said_to_be_out_of_date,
+            _it_says(THE_REFUSAL_LINE, NOT_CONFIRMED),
+            _the_last_link_is_clear_of_the_notices
+        ))
+
+
+@pytest.mark.component
+def test_what_the_keyboard_reaches_is_in_sight_while_something_is_said_to_have_gone_wrong(
+    page: Page, server: _TheServer
+) -> None:
+    for _incident in range(MORE_THAN_A_WINDOW_HOLDS):
+        _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.set_viewport_size(A_PHONE)),
+            calling(lambda: page.goto(THE_HISTORY)),
+            calling(server.stops_answering)
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _it_is_said_to_be_out_of_date,
+            _every_stop_of_the_tab_key_is_in_sight
+        ))
+
+
+@pytest.mark.component
 def test_a_press_that_worked_is_shown_without_waiting_for_a_poll(page: Page) -> None:
     _a_running_incident()
 
@@ -1177,6 +1231,21 @@ def _it_has_scrolled_away(element: str) -> Assertion[Page]:
         return True
 
     return assertion
+
+
+def _the_last_link_is_clear_of_the_notices(page: Page) -> bool:
+    ends_at, covered_from = page.evaluate("""() => [
+        [...document.querySelectorAll('main a')].pop().getBoundingClientRect().bottom,
+        document.querySelector('.notices').getBoundingClientRect().top
+    ]""")
+
+    if ends_at > covered_from:
+        raise AssertionError(
+            f"Expected the last link to end above what is said at the foot of the window, "
+            f"at [{covered_from}], it ends at [{ends_at}]."
+        )
+
+    return True
 
 
 def _every_stop_of_the_tab_key_is_in_sight(page: Page) -> bool:

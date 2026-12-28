@@ -220,6 +220,11 @@ Every page SHALL hold its content in one main region under one first-level headi
 - **WHEN** a press or a redraw takes away what had the focus, or the front page moves to another incident while the focus is on what it says of the old one
 - **THEN** the focus goes to the page's heading
 
+#### Scenario: Something went wrong while the page is read with the keyboard
+
+- **WHEN** the page says at the foot of the window that it cannot update, or that a press was not done
+- **THEN** whatever the keyboard reaches is in sight, and the last link of the page can be scrolled clear of those lines
+
 #### Scenario: The status changes while being listened to
 
 - **WHEN** the status of the incident on the page changes

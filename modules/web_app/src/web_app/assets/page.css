@@ -35,10 +35,13 @@
    flow - see `reserveTheMasthead`. It is the full height even while the
    masthead is shrunk, so that shrinking cannot change how tall the document
    is. The fallback is a sensible height for the moment before the artwork
-   has loaded and the real one can be measured. */
+   has loaded and the real one can be measured.
+
+   The bottom padding has room for the lines at the foot of the window, or the
+   last of the page could never be scrolled out from under them. */
 body { font: clamp(14px, 1.05vmin + 8px, 21px)/1.55 ui-sans-serif, system-ui, sans-serif;
        margin: 0 auto;
-       padding: calc(var(--masthead-full, 9em) + 24px) clamp(24px, 2.4vw, 56px) 48px;
+       padding: calc(var(--masthead-full, 9em) + 24px) clamp(24px, 2.4vw, 56px) calc(48px + var(--notices, 0px));
        max-width: min(1900px, 94vw); background: var(--ground); }
 
 /* The masthead stays put: on a long incident the tables scroll for pages,
@@ -104,9 +107,11 @@ header .home:hover { opacity: .82; }
 .skip:not(:focus) { transform: translateY(-100%); }
 /* Whatever a link or the keyboard leads to stops clear of what stays on
    screen: the masthead, and the header line under it on the pages that have
-   one. Both are measured (see `fitTheMasthead`). Not while the focus is in
-   that line: its own controls are in this room, and the browser would scroll
-   the page up to bring them out of it, at every letter of a note. */
+   one, at the top; at the foot, the lines that say what went wrong. All are
+   measured (see `fitWhatSticks`). The room at the top is not kept while the
+   focus is in the header line: its own controls are in it, and the browser would
+   scroll the page up to bring them out of it, at every letter of a note. */
+html { scroll-padding-bottom: calc(var(--notices, 0px) + 12px); }
 html:not(:has(.alert :focus)) {
        scroll-padding-top: calc(var(--masthead, 4.6em) + var(--header-line, 0px) + 12px); }
 /* For a screen reader alone. Not `display: none`, which hides it from
