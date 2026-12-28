@@ -96,6 +96,7 @@ from argus_testkit.assertions import (
     Assertion,
     all_of,
     an_error_was_raised,
+    the_error_left_out,
     the_error_mentioned,
 )
 from argus_testkit.logs import one_record_was_logged
@@ -963,7 +964,13 @@ def test_grafana_answering_with_an_error_is_unreadable() -> None:
         .when(
             attempting(lambda: fetch_from_grafana(DONT_CARE_PATH, a_settings(), get=a_refusing_get))
         ) \
-        .then(an_error_was_raised(AlertRuleUnreadable))
+        .then(all_of(
+            an_error_was_raised(AlertRuleUnreadable),
+            # And not in the HTTP library's sentence, which says the address again.
+            the_error_mentioned(f"could not read [{SOME_BASE_URL}{DONT_CARE_PATH}]: "
+                                f"Grafana answered 500 Internal Server Error"),
+            the_error_left_out("for url")
+        ))
 
 
 @pytest.mark.unit

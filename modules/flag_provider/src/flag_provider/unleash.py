@@ -213,7 +213,7 @@ class UnleashFrontend:
             answered = self._evaluation()
         except Exception as error:
             raise FlagProviderUnavailable(
-                f"{the_evaluation_unreadable}: {said_in_its_words(error)}"
+                f"{the_evaluation_unreadable}: {_said_of(error)}"
             ) from error
 
         with _in_a_shape_this_reads(the_evaluation_unreadable):
@@ -274,7 +274,7 @@ class Unleash:
             response.raise_for_status()
         except Exception as error:
             raise FlagProviderUnavailable(
-                f"{the_flag_unreadable}: {said_in_its_words(error)}"
+                f"{the_flag_unreadable}: {_said_of(error)}"
             ) from error
 
         with _in_a_shape_this_reads(the_flag_unreadable):
@@ -319,7 +319,7 @@ class Unleash:
         except Exception as error:
             raise FlagWriteFailed(
                 f"could not set flag [{flag}] {flag_state_name(enabled=enabled)} at "
-                f"[{self._settings.base_url}{path}]: {said_in_its_words(error)}",
+                f"[{self._settings.base_url}{path}]: {_said_of(error)}",
                 known_not_applied=known_not_applied(_THE_WRITE, error),
                 left_behind=None
             ) from error
@@ -439,7 +439,7 @@ class Unleash:
             response.raise_for_status()
         except Exception as error:
             raise FlagProviderUnavailable(
-                f"{self._the_history_unreadable()}: {said_in_its_words(error)}"
+                f"{self._the_history_unreadable()}: {_said_of(error)}"
             ) from error
 
         with _in_a_shape_this_reads(self._the_history_unreadable()):
@@ -459,7 +459,7 @@ class Unleash:
             try:
                 answered = self._frontend._evaluation()
             except Exception as error:
-                raise FlagWriteFailed(f"{unconfirmed}: {said_in_its_words(error)}",
+                raise FlagWriteFailed(f"{unconfirmed}: {_said_of(error)}",
                                       left_behind=undo) from error
 
             try:
@@ -567,6 +567,21 @@ def _in_a_shape_this_reads(unreadable: str) -> Iterator[None]:
         yield
     except _A_SHAPE_THIS_CANNOT_READ as error:
         raise FlagProviderUnavailable(_said_unreadable(unreadable, error)) from error
+
+
+def _said_of(error: BaseException) -> str:
+    """A request that failed, as Unleash answered it - the status and the words for
+    it - or in the failure's own words where there was no answer.
+
+    The HTTP library's sentence for a status names the address again and sends a
+    reader to a page about status codes.
+    """
+    if isinstance(error, httpx2.HTTPStatusError):
+        answered = error.response
+
+        return f"Unleash answered {answered.status_code} {answered.reason_phrase}".rstrip()
+
+    return said_in_its_words(error)
 
 
 def _said_unreadable(unreadable: str, error: BaseException) -> str:

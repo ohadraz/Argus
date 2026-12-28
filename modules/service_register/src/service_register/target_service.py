@@ -140,7 +140,7 @@ def fetch_registered_service(
     # it is dialled.
     except (httpx2.HTTPError, httpx2.InvalidURL, ValueError) as error:
         raise ServiceRegisterUnavailable(
-            f"could not read the service register at [{url}]: {said_in_its_words(error)}"
+            f"could not read the service register at [{url}]: {_said_of(error)}"
         ) from error
 
     try:
@@ -219,6 +219,22 @@ def _a_dependency_from(entry: dict[str, Any]) -> ServiceDependency:
         raise ValueError(f"an entry names nothing: {entry!r:.200}")
 
     return dependency
+
+
+def _said_of(error: BaseException) -> str:
+    """A request that failed, as the Target Service answered it - the status and the words for
+    it - or in the failure's own words where there was no answer.
+
+    The HTTP library's sentence for a status names the address again and sends a
+    reader to a page about status codes.
+    """
+    if isinstance(error, httpx2.HTTPStatusError):
+        answered = error.response
+
+        return (f"the Target Service answered {answered.status_code} "
+                f"{answered.reason_phrase}").rstrip()
+
+    return said_in_its_words(error)
 
 
 def _service_path(settings: TargetServiceRegisterSettings, service: str) -> str:

@@ -23,7 +23,7 @@ from decimal import Decimal
 from typing import Any, Final
 
 import httpx2
-from core import AdapterSettings, said_with_its_type
+from core import AdapterSettings, said_in_its_words, said_with_its_type
 from incident_cost import PublishedRates
 
 from exchange_rate_source.port import ExchangeRateSourceUnavailable
@@ -93,10 +93,12 @@ def rates_published_for(base: str,
         answered.raise_for_status()
     # `InvalidURL` too, since it is no `HTTPError`: a base URL the client
     # cannot parse is refused before anything is sent, and is as much a
-    # provider that could not be read as one that did not answer.
-    except (httpx2.HTTPError, httpx2.InvalidURL) as error:
+    # provider that could not be read as one that did not answer. And `ValueError`,
+    # for a host no name can be spelled as, which fails to encode only as it is
+    # dialled.
+    except (httpx2.HTTPError, httpx2.InvalidURL, ValueError) as error:
         raise ExchangeRateSourceUnavailable(
-            f"the exchange rate provider could not be read: {error}"
+            f"the exchange rate provider could not be read: {_said_of(error)}"
         ) from error
 
     try:
@@ -106,6 +108,21 @@ def rates_published_for(base: str,
             f"the exchange rate provider answered in a shape this cannot "
             f"read: {said_with_its_type(error)}"
         ) from error
+
+
+def _said_of(error: BaseException) -> str:
+    """A request that failed, as Frankfurter answered it - the status and the words for
+    it - or in the failure's own words where there was no answer.
+
+    The HTTP library's sentence for a status names the address again and sends a
+    reader to a page about status codes.
+    """
+    if isinstance(error, httpx2.HTTPStatusError):
+        answered = error.response
+
+        return f"Frankfurter answered {answered.status_code} {answered.reason_phrase}".rstrip()
+
+    return said_in_its_words(error)
 
 
 def _the_table_in(answered: Any, asked_for: str) -> PublishedRates:

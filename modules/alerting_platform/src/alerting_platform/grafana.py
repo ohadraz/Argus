@@ -298,7 +298,7 @@ def fetch_from_grafana(path: str,
         response.raise_for_status()
     except Exception as error:
         raise AlertRuleUnreadable(
-            f"could not read [{url}]: {said_in_its_words(error)}"
+            f"could not read [{url}]: {_said_of(error)}"
         ) from error
 
     try:
@@ -309,6 +309,21 @@ def fetch_from_grafana(path: str,
         ) from error
 
     return body
+
+
+def _said_of(error: BaseException) -> str:
+    """A request that failed, as Grafana answered it - the status and the words for
+    it - or in the failure's own words where there was no answer.
+
+    The HTTP library's sentence for a status names the address again and sends a
+    reader to a page about status codes.
+    """
+    if isinstance(error, httpx2.HTTPStatusError):
+        answered = error.response
+
+        return f"Grafana answered {answered.status_code} {answered.reason_phrase}".rstrip()
+
+    return said_in_its_words(error)
 
 
 class _GrafanasShape(BaseModel):

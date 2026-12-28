@@ -25,6 +25,7 @@ from argus_testkit import (
     as_handed,
     attempting,
     the_answer_was,
+    the_error_left_out,
     the_error_mentioned,
 )
 from evidence_contract import LogEntry
@@ -82,7 +83,13 @@ def test_a_service_answering_an_error_status_is_unavailable_not_an_empty_log(
             written_by=SOME_SERVICE
         )) \
         .when(attempting(lambda: fetch(SOME_SERVICE, SOME_START, SOME_END))) \
-        .then(an_error_was_raised(LogSourceUnavailable))
+        .then(all_of(
+            an_error_was_raised(LogSourceUnavailable),
+            # And not in the HTTP library's sentence, which says the address again.
+            the_error_mentioned(f"the Target Service answered {an_error_status.value} "
+                                f"{an_error_status.phrase}"),
+            the_error_left_out("for url")
+        ))
 
 
 @pytest.mark.unit

@@ -53,6 +53,9 @@ DONT_CARE_RATE = Decimal("0.85")
 
 # An IPv6 host left unclosed: what the client refuses as no URL at all.
 A_BASE_URL_THAT_IS_NO_URL = "http://[::1"
+# A host with an empty label, which no name can be spelled as: the client takes the
+# URL, and fails to encode the host only as it dials.
+A_BASE_URL_WHOSE_HOST_CANNOT_BE_SPELLED = "http://rates..invalid"
 
 
 @pytest.mark.unit
@@ -136,11 +139,51 @@ def test_a_provider_that_cannot_be_reached_says_no_rates_could_be_had() -> None:
 
 
 @pytest.mark.unit
-def test_a_base_url_that_is_no_url_says_no_rates_could_be_had() -> None:
+def test_a_request_that_failed_with_no_words_is_said_by_its_type() -> None:
+    # As a timeout raised bare is. In its own words alone, the failure would stop at
+    # its own colon.
+    Scenario() \
+        .when(
+            attempting(lambda: rates_published_for(
+                SOME_BASE_CURRENCY,
+                settings=_pointed_at(DONT_CARE_BASE_URL),
+                asking=_a_provider_that_refuses(httpx2.ReadTimeout(""))))
+        ) \
+        .then(all_of(
+            _it_was_reported_as_no_rates_at_all(),
+            the_error_mentioned("could not be read: ReadTimeout")
+        ))
+
+
+@pytest.mark.unit
+def test_an_error_status_is_said_as_frankfurter_answered_it() -> None:
+    # The HTTP library's own sentence names an address and sends a reader to a
+    # page about status codes.
+    Scenario() \
+        .when(
+            attempting(lambda: rates_published_for(
+                SOME_BASE_CURRENCY,
+                settings=_pointed_at(DONT_CARE_BASE_URL),
+                asking=_a_provider_answering_an_error()))
+        ) \
+        .then(all_of(
+            _it_was_reported_as_no_rates_at_all(),
+            the_error_mentioned(
+                "could not be read: Frankfurter answered 500 Internal Server Error"),
+            the_error_left_out("for url")
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("some_base_url", [
+    pytest.param(A_BASE_URL_THAT_IS_NO_URL, id="no-url"),
+    pytest.param(A_BASE_URL_WHOSE_HOST_CANNOT_BE_SPELLED, id="a-host-that-cannot-be-spelled")
+])
+def test_a_base_url_that_is_no_url_says_no_rates_could_be_had(some_base_url: str) -> None:
     # A deployment's typo, refused by the client before anything is asked - and
     # still a provider that could not be read, so still the caller's fallback.
     Scenario() \
-        .given(settings := _pointed_at(A_BASE_URL_THAT_IS_NO_URL)) \
+        .given(settings := _pointed_at(some_base_url)) \
         .when(
             attempting(lambda: rates_published_for(SOME_BASE_CURRENCY, settings=settings))
         ) \
@@ -290,9 +333,20 @@ def _the_provider_publishing(on: date,
     return answering
 
 
-def _a_provider_that_refuses() -> Any:
+def _a_provider_that_refuses(failure: httpx2.TransportError | None = None) -> Any:
+    """A provider every request to fails with `failure` - or, where which it was does
+    not matter, with a refused connection."""
+    dont_care_failure = httpx2.ConnectError("nothing is listening")
+
     def answering(*dont_care_args: Any, **dont_care_kwargs: Any) -> httpx2.Response:
-        raise httpx2.ConnectError("nothing is listening")
+        raise failure or dont_care_failure
+
+    return answering
+
+
+def _a_provider_answering_an_error() -> Any:
+    def answering(url: str, **dont_care_kwargs: Any) -> httpx2.Response:
+        return httpx2.Response(500, request=httpx2.Request("GET", url))
 
     return answering
 

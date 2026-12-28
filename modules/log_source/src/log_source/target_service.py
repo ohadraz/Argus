@@ -84,7 +84,7 @@ def target_service_logs(settings: TargetServiceLogSettings,
         # as it is dialled.
         except (httpx2.HTTPError, httpx2.InvalidURL, ValueError) as failure:
             raise LogSourceUnavailable(
-                f"the logs at [{url}] could not be read: {said_in_its_words(failure)}"
+                f"the logs at [{url}] could not be read: {_said_of(failure)}"
             ) from failure
 
         try:
@@ -98,6 +98,22 @@ def target_service_logs(settings: TargetServiceLogSettings,
                 if entry.at is None or started_at <= entry.at <= ended_at]
 
     return fetch
+
+
+def _said_of(error: BaseException) -> str:
+    """A request that failed, as the Target Service answered it - the status and the words for
+    it - or in the failure's own words where there was no answer.
+
+    The HTTP library's sentence for a status names the address again and sends a
+    reader to a page about status codes.
+    """
+    if isinstance(error, httpx2.HTTPStatusError):
+        answered = error.response
+
+        return (f"the Target Service answered {answered.status_code} "
+                f"{answered.reason_phrase}").rstrip()
+
+    return said_in_its_words(error)
 
 
 def _the_lines_in(body: Any, url: str) -> list[str]:

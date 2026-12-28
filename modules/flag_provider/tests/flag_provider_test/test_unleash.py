@@ -1674,6 +1674,52 @@ def test_an_answer_that_is_not_json_is_said_to_be_in_a_shape_this_cannot_read(
 
 @pytest.mark.integration
 @pytest.mark.parametrize(("route", "read", "unreadable"), THE_READS)
+def test_an_error_status_is_said_as_unleash_answered_it(
+        route: str, read: Callable[[Unleash], object], unreadable: str) -> None:
+    # The HTTP library's own sentence says the address a second time and sends a
+    # reader to a page about status codes.
+    provider = _Provider().answering(GET, route, _answering_status(500))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(attempting(lambda: read(unleash))) \
+        .then(_it_said(f"{unreadable}: Unleash answered 500 Internal Server Error"))
+
+
+@pytest.mark.integration
+def test_a_write_answered_an_error_status_is_said_as_unleash_answered_it() -> None:
+    provider = _Provider().answering(
+        POST, _the_toggle_of(SOME_FLAG, enabled=False), _answering_status(500)
+    )
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(attempting(lambda: unleash.set(SOME_FLAG, enabled=False))) \
+        .then(_it_said(
+            f"could not set flag [{SOME_FLAG}] {flag_state_name(enabled=False)} at "
+            f"[{DONT_CARE_BASE_URL}{_the_toggle_of(SOME_FLAG, enabled=False)}]: "
+            f"Unleash answered 500 Internal Server Error"
+        ))
+
+
+@pytest.mark.integration
+def test_a_write_whose_confirming_was_answered_an_error_status_is_said_as_unleash_answered_it(
+) -> None:
+    provider = _Provider() \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=False), _accepting()) \
+        .answering(GET, THE_EVALUATION, _answering_status(500))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(attempting(lambda: unleash.set(SOME_FLAG, enabled=False))) \
+        .then(_it_said(
+            f"could not confirm flag [{SOME_FLAG}] is {flag_state_name(enabled=False)}: "
+            f"Unleash answered 500 Internal Server Error"
+        ))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("route", "read", "unreadable"), THE_READS)
 def test_a_request_that_failed_with_no_words_is_said_by_its_type(
         route: str, read: Callable[[Unleash], object], unreadable: str) -> None:
     # What the shared client raises where no connection came free in time. In its

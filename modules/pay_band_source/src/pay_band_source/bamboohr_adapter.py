@@ -144,8 +144,23 @@ def _asked(settings: BambooHrSettings, asking: AskHrSource) -> httpx2.Response:
     # only as it is dialled.
     except (httpx2.HTTPError, httpx2.InvalidURL, ValueError) as error:
         raise PayBandSourceUnavailable(
-            f"the HR source could not be read: {said_in_its_words(error)}"
+            f"the HR source could not be read: {_said_of(error)}"
         ) from error
+
+
+def _said_of(error: BaseException) -> str:
+    """A request that failed, as BambooHR answered it - the status and the words for
+    it - or in the failure's own words where there was no answer.
+
+    The HTTP library's sentence for a status names the address again and sends a
+    reader to a page about status codes.
+    """
+    if isinstance(error, httpx2.HTTPStatusError):
+        answered = error.response
+
+        return f"BambooHR answered {answered.status_code} {answered.reason_phrase}".rstrip()
+
+    return said_in_its_words(error)
 
 
 def _as_bands_by_title(document: Any, working_hours_a_year: float) -> PayBandsByTitle:

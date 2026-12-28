@@ -137,6 +137,9 @@ SOME_ERROR_RATE = "0.3"
 
 # An IPv6 host left unclosed: what the client refuses as no URL at all.
 A_BASE_URL_THAT_IS_NO_URL = "http://[::1"
+# A host with an empty label, which no name can be spelled as: the client takes the
+# URL, and fails to encode the host only as it dials.
+A_BASE_URL_WHOSE_HOST_CANNOT_BE_SPELLED = "http://prometheus..invalid"
 
 # A sample's time as Prometheus writes it: seconds since the epoch.
 SOME_SAMPLE_AT = datetime(2026, 10, 4, 12, 1, tzinfo=UTC).timestamp()
@@ -715,7 +718,31 @@ def test_a_prometheus_nobody_can_reach_is_unavailability() -> None:
 
 
 @pytest.mark.unit
-def test_a_base_url_that_is_no_url_is_unavailability() -> None:
+def test_a_request_that_failed_with_no_words_is_said_by_its_type() -> None:
+    # As a timeout raised bare is. In its own words alone, the failure would stop at
+    # its own colon.
+    some_window_start = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    some_window_end = some_window_start + timedelta(minutes=30)
+
+    Scenario() \
+        .when(
+            attempting(lambda: buckets_between(
+                SOME_SERVICE, some_window_start, some_window_end,
+                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
+                get=_a_prometheus_nobody_can_reach(httpx2.ReadTimeout("")), rule_series=None))
+        ) \
+        .then(all_of(
+            an_error_was_raised(MetricsSourceUnavailable),
+            the_error_mentioned("could not be reached: ReadTimeout")
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("some_base_url", [
+    pytest.param(A_BASE_URL_THAT_IS_NO_URL, id="no-url"),
+    pytest.param(A_BASE_URL_WHOSE_HOST_CANNOT_BE_SPELLED, id="a-host-that-cannot-be-spelled")
+])
+def test_a_base_url_that_is_no_url_is_unavailability(some_base_url: str) -> None:
     # A deployment's typo, refused by the client before anything is asked - and
     # still a Prometheus nothing could be read from, so still the port's.
     some_window_start = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
@@ -723,7 +750,7 @@ def test_a_base_url_that_is_no_url_is_unavailability() -> None:
 
     Scenario() \
         .given(
-            settings := as_handed(PrometheusSettings)(prometheus_base_url=A_BASE_URL_THAT_IS_NO_URL)
+            settings := as_handed(PrometheusSettings)(prometheus_base_url=some_base_url)
         ) \
         .when(
             attempting(lambda: buckets_between(
@@ -1320,11 +1347,13 @@ def _a_prometheus_answering_every_query(**answered: Any) -> Any:
     return get
 
 
-def _a_prometheus_nobody_can_reach() -> Any:
+def _a_prometheus_nobody_can_reach(failure: httpx2.TransportError | None = None) -> Any:
+    """A Prometheus every request to fails with `failure` - or, where which it was
+    does not matter, with a refused connection."""
+    dont_care_failure = httpx2.ConnectError("connection refused")
+
     def get(url: str, *, params: Mapping[str, str], **dont_care: Any) -> httpx2.Response:
-        raise httpx2.ConnectError(
-            "connection refused", request=httpx2.Request("GET", url, params=params)
-        )
+        raise failure or dont_care_failure
 
     return get
 

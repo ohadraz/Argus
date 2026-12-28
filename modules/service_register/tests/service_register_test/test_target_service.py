@@ -27,6 +27,7 @@ from argus_testkit import (
     as_handed,
     attempting,
     the_answer_was,
+    the_error_left_out,
     the_error_mentioned,
 )
 from evidence_contract import Ownership, ServiceDependency
@@ -90,7 +91,13 @@ def test_a_register_answering_an_error_status_is_unavailable(an_error_status: HT
             )
         )) \
         .when(attempting(lambda: register.dependencies_of(SOME_SERVICE))) \
-        .then(an_error_was_raised(ServiceRegisterUnavailable))
+        .then(all_of(
+            an_error_was_raised(ServiceRegisterUnavailable),
+            # And not in the HTTP library's sentence, which says the address again.
+            the_error_mentioned(f"the Target Service answered {an_error_status.value} "
+                                f"{an_error_status.phrase}"),
+            the_error_left_out("for url")
+        ))
 
 
 @pytest.mark.unit

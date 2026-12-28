@@ -301,12 +301,14 @@ def _argo_cd_over(platform: Any,
 
 def _argo_cd_reads_over(platform: Any,
                         read_token: str = SOME_READ_TOKEN,
-                        argus: str = THE_ACCOUNT_ARGUS_SIGNS_IN_AS) -> ArgoCdReads:
+                        argus: str = THE_ACCOUNT_ARGUS_SIGNS_IN_AS,
+                        base_url: str = DONT_CARE_BASE_URL) -> ArgoCdReads:
     """The read tier's adapter, configured as `_argo_cd_over`'s client is for the routes
-    a read asks, and reaching only `platform`."""
+    a read asks, and reaching only `platform` - or, for `None`, whatever is at
+    `base_url`, over the client's own transport."""
     return ArgoCdReads(
         as_handed(ArgoCdReadSettings)(
-            argocd_base_url=DONT_CARE_BASE_URL,
+            argocd_base_url=base_url,
             argocd_read_token=read_token,
             argocd_actor=argus,
             argocd_application_path="/api/v1/applications/{application}",
@@ -316,7 +318,7 @@ def _argo_cd_reads_over(platform: Any,
             ),
             scale_namespace=SOME_SCALE_NAMESPACE
         ),
-        transport=httpx2.MockTransport(platform)
+        transport=None if platform is None else httpx2.MockTransport(platform)
     )
 
 
@@ -2190,6 +2192,17 @@ def test_a_platform_that_never_answered_is_unreachable(failure: Exception) -> No
     Scenario() \
         .given(argo_cd := _argo_cd_over(never_answering)) \
         .when(attempting(lambda: argo_cd.suspend_sync(SOME_APPLICATION, SOME_MARK))) \
+        .then(an_error_was_raised(DeploymentPlatformUnavailable))
+
+
+@pytest.mark.integration
+def test_a_platform_whose_host_cannot_be_spelled_is_unreachable() -> None:
+    # A deployment's typo: a host with an empty label. The client takes the URL, and
+    # fails to encode the host only as it dials - so nothing stands in for the
+    # platform here, and nothing is reached.
+    Scenario() \
+        .given(argo_cd := _argo_cd_reads_over(None, base_url="http://argocd..invalid")) \
+        .when(attempting(lambda: argo_cd.deployments_of(SOME_APPLICATION))) \
         .then(an_error_was_raised(DeploymentPlatformUnavailable))
 
 

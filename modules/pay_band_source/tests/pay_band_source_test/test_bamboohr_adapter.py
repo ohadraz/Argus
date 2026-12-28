@@ -354,6 +354,24 @@ def test_a_source_that_prices_nothing_is_not_a_source_that_could_not_be_read() -
 
 
 @pytest.mark.unit
+def test_an_error_status_is_said_as_bamboohr_answered_it() -> None:
+    # The HTTP library's own sentence names an address and sends a reader to a
+    # page about status codes.
+    Scenario() \
+        .given(failing := _a_source_answering_an_error()) \
+        .when(
+            attempting(lambda: pay_bands(settings=_settings_with(SOME_KEY),
+                                         working_hours_a_year=DONT_CARE_WORKING_YEAR,
+                                         asking=failing))
+        ) \
+        .then(all_of(
+            _the_source_said_it_could_not_be_read(),
+            the_error_mentioned("could not be read: BambooHR answered 500 Internal Server Error"),
+            the_error_left_out("for url")
+        ))
+
+
+@pytest.mark.unit
 def test_a_base_url_that_is_no_url_is_a_source_that_could_not_be_read() -> None:
     # A deployment's typo, refused by the client before anything is asked - and
     # still a source nothing could be read from, so the minutes stay unpriced
@@ -570,6 +588,13 @@ def _no_band_was_priced_for(title: str) -> Assertion[PayBandsByTitle]:
 def _a_source_that_cannot_be_read() -> AskHrSource:
     def answering(dont_care_url: str, **dont_care_kwargs: Any) -> httpx2.Response:
         raise httpx2.ConnectError("nothing is listening")
+
+    return answering
+
+
+def _a_source_answering_an_error() -> AskHrSource:
+    def answering(url: str, **dont_care_kwargs: Any) -> httpx2.Response:
+        return httpx2.Response(500, request=httpx2.Request("GET", url))
 
     return answering
 

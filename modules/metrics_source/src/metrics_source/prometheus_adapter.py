@@ -20,7 +20,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
 import httpx2
-from core import said_with_its_type, to_iso
+from core import said_in_its_words, said_with_its_type, to_iso
 from evidence_contract import RULE_READING_FIELD, MetricBucket, RuleReading, RuleSeries, SeriesQuery
 
 from metrics_source.port import (
@@ -464,9 +464,13 @@ def _asked(get: Get, url: str, params: Mapping[str, str]) -> Any:
     try:
         response = get(url, params=params, timeout=_TIMEOUT_SECONDS)
     # `InvalidURL` too, since it is no `HTTPError`: a base URL the client
-    # cannot parse is refused before anything is sent, and reaches nothing.
-    except (httpx2.HTTPError, httpx2.InvalidURL) as error:
-        raise MetricsSourceUnavailable(f"Prometheus could not be reached: {error}") from error
+    # cannot parse is refused before anything is sent, and reaches nothing. And
+    # `ValueError`, for a host no name can be spelled as, which fails to encode only
+    # as it is dialled.
+    except (httpx2.HTTPError, httpx2.InvalidURL, ValueError) as error:
+        raise MetricsSourceUnavailable(
+            f"Prometheus could not be reached: {said_in_its_words(error)}"
+        ) from error
 
     if response.is_error:
         raise MetricsSourceUnavailable(
