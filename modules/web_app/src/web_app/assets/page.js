@@ -370,8 +370,7 @@
       var ended = shown.dataset.finished ? Date.parse(shown.dataset.finished) : now();
       var seconds = Math.max(0, Math.floor((ended - opened) / 1000));
 
-      shown.textContent = Math.floor(seconds / 60) + ':' +
-                          String(seconds % 60).padStart(2, '0');
+      shown.textContent = asATimer(seconds);
     });
 
     document.querySelectorAll('.since[data-since]').forEach(function (shown) {
@@ -379,6 +378,18 @@
 
       if (shown.textContent !== said) { shown.textContent = said; }
     });
+  }
+
+  // In the shape the page is sent it in: the hours once there is one.
+  function asATimer(seconds) {
+    var minutes = Math.floor(seconds / 60);
+    var hours = Math.floor(minutes / 60);
+
+    return (hours ? hours + ':' + twoDigits(minutes % 60) : minutes) + ':' + twoDigits(seconds % 60);
+  }
+
+  function twoDigits(number) {
+    return String(number).padStart(2, '0');
   }
 
   // A run goes on reading as "live" while nothing is working on it: its worker

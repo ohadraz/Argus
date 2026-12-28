@@ -8,14 +8,22 @@ these ask the page as a browser builds it.
 
 from __future__ import annotations
 
+import re
+from datetime import timedelta
 from typing import Final
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
+from core import utc_now
 from core.models import IncidentStatus
 
-from web_app_test.framework.incidents import a_running_incident
-from web_app_test.framework.reading import as_a_browser_builds, attribute_inside, page_at
+from web_app_test.framework.incidents import a_running_incident, an_incident_waiting_for_a_worker
+from web_app_test.framework.reading import (
+    as_a_browser_builds,
+    attribute_inside,
+    page_at,
+    words_of,
+)
 
 # The line the stylesheet keeps on screen, by the class it does it to.
 THE_HEADER_LINE: Final = ".//*[@class='alert']"
@@ -95,6 +103,44 @@ def test_the_header_line_is_in_the_part_of_the_page_its_poll_replaces(address: s
             _the_page_holds(THE_RESOLVE_CONTROL, incident_id, inside=THE_HEADER_LINE),
             _the_page_holds(THE_WITHDRAW_CONTROL, incident_id, inside=THE_HEADER_LINE)
         ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize(("open_for", "said"), [
+    (timedelta(minutes=5, seconds=30), r"open for 5:\d\d"),
+    (timedelta(hours=2, minutes=5, seconds=30), r"open for 2:05:\d\d")
+], ids=["minutes", "hours"])
+def test_the_header_line_says_how_long_the_incident_has_been_open(open_for: timedelta,
+                                                                  said: str) -> None:
+    # Named, because a screen reader comes to it as one more number in the line.
+    # The seconds are whatever they have come to by the time the page is made.
+    an_incident_waiting_for_a_worker(opened_at=utc_now() - open_for)
+
+    Scenario() \
+        .given(
+            open_for
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(
+            _the_header_line_says(said)
+        )
+
+
+def _the_header_line_says(expected: str) -> Assertion[str]:
+    """Those words, a pattern of them, and no digit straight after."""
+    def assertion(page: str) -> bool:
+        [line] = as_a_browser_builds(page).findall(THE_HEADER_LINE)
+
+        if not re.search(rf"{expected}(?![\d:])", words_of(line)):
+            raise AssertionError(
+                f"Expected the header line to say [{expected}], it says [{words_of(line)}]."
+            )
+
+        return True
+
+    return assertion
 
 
 def _the_page_has_one(element: str, *, inside: str | None = None) -> Assertion[str]:

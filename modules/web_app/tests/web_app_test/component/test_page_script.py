@@ -585,6 +585,24 @@ def test_a_page_counts_at_the_speed_of_argus_clock(page: Page,
 
 
 @pytest.mark.component
+@pytest.mark.usefixtures("argus_clock")
+def test_a_page_counts_an_incident_open_for_hours_in_hours(page: Page) -> None:
+    two_hours_ago = A_MOMENT_ON_ARGUS_CLOCK - timedelta(hours=2, minutes=5, seconds=6)
+    _a_running_incident(opened_at=two_hours_ago)
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE))
+        ) \
+        .when(
+            lambda: _after(ONE_SECOND, page)
+        ) \
+        .then(
+            _it_says(THE_TIMER, "2:05:07")
+        )
+
+
+@pytest.mark.component
 def test_a_poll_with_nothing_new_still_tells_the_page_the_time(page: Page,
                                                                argus_clock: _ArgusClock) -> None:
     # A page whose own clock stopped for a while - a laptop closed and opened

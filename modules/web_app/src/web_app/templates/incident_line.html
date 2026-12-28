@@ -41,12 +41,16 @@
   {# Counted by the browser from these two moments, so it advances a second
      at a time instead of in the steps a poll can supply - and so that the
      time passing is not itself a change that forces the page to re-render.
-     A finished incident has an end, and stops. #}
+     A finished incident has an end, and stops. The script writes it in the
+     same shape, with the hours once there is one. #}
+  <span class="unseen">open for</span>
   <span class="elapsed"
         data-opened="{{ incident.created_at.isoformat() }}"
         {% if incident.finished_at %}data-finished="{{ incident.finished_at.isoformat() }}"{% endif %}
         data-elapsed="{{ incident.elapsed_seconds }}">
-    {{ "%d:%02d"|format(incident.elapsed_seconds // 60, incident.elapsed_seconds % 60) }}
+    {% set seconds = incident.elapsed_seconds %}
+    {% if seconds >= 3600 %}{{ "%d:%02d:%02d"|format(seconds // 3600, seconds // 60 % 60, seconds % 60) }}
+    {% else %}{{ "%d:%02d"|format(seconds // 60, seconds % 60) }}{% endif %}
   </span>
   <div class="controls">
     {% include "resolve.html" %}
