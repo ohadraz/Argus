@@ -14,6 +14,7 @@ Nothing above this module imports `stripe`, and nothing above it sees a
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import closing
 from datetime import datetime
@@ -42,6 +43,9 @@ type HttpClientOf = Callable[[], HTTPClient]
 # seconds, while a postmortem is being written: a document that waits that long for
 # a figure it can report as absent is worse than one without it.
 _REQUEST_TIMEOUT_SECONDS: Final = 10.0
+
+# The logger every module of the SDK writes under, by the SDK's own name for it.
+_THE_SDK_S_LOGGER: Final = "stripe"
 
 # Stripe's own query vocabulary. `created` bounds the window, and `gte`/`lte`
 # make it inclusive at both ends - what a window between two instants means
@@ -85,7 +89,13 @@ _THE_API_ADDRESS: Final = "api"
 
 
 def _an_http_client() -> HTTPClient:
-    """The SDK's own HTTP client, waiting no longer than this module does."""
+    """The SDK's own HTTP client, waiting no longer than this module does.
+
+    The SDK's logger is held at WARNING from here on, for the whole process: it
+    logs two lines at INFO for every request, and nobody reads them.
+    """
+    logging.getLogger(_THE_SDK_S_LOGGER).setLevel(logging.WARNING)
+
     return RequestsClient(timeout=_REQUEST_TIMEOUT_SECONDS)
 
 

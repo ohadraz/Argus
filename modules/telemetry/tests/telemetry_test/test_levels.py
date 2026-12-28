@@ -44,7 +44,8 @@ def test_the_root_logs_at_the_configured_level() -> None:
     "httpcore",
     "httpcore2",
     "mcp",
-    "uvicorn.access"
+    "uvicorn.access",
+    "fontTools"
 ])
 def test_a_chatty_library_is_held_at_warning_whatever_the_configured_level(
     library: str

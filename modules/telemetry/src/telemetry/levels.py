@@ -16,14 +16,17 @@ from typing import Final
 # Held at WARNING, by logger name. httpx and httpcore under both their names,
 # since the workspace installs both generations; `mcp` for its line per tool
 # call; `uvicorn.access` for its line per request, which on the dashboard is
-# one every two seconds per open page.
+# one every two seconds per open page; `fontTools`, which every logger of its
+# hangs from, for its lines per font of every PDF. A vendor's own SDK is not
+# here: its adapter, the one place that vendor is named, holds it.
 HELD_AT_WARNING: Final = (
     "httpx",
     "httpx2",
     "httpcore",
     "httpcore2",
     "mcp",
-    "uvicorn.access"
+    "uvicorn.access",
+    "fontTools"
 )
 
 # What `logging.getLogger` calls the root when asked by name.

@@ -17,6 +17,7 @@ Stripe served on loopback.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Generator, Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -33,6 +34,7 @@ from argus_testkit import (
     all_of,
     as_handed,
     attempting,
+    calling,
     nothing_was_collected,
     the_error_mentioned,
 )
@@ -66,6 +68,8 @@ DONT_CARE_KEY = "dont care"
 NOTHING_REFUNDED = 0
 SOME_WINDOW_END = datetime(2026, 9, 3, 12, 0, tzinfo=UTC)
 SOME_WINDOW_START = SOME_WINDOW_END - timedelta(hours=1)
+# The logger Stripe's SDK writes under, by the name the SDK gives it.
+THE_SDK_S_LOGGER = "stripe"
 # Less than the second Stripe dates a charge to.
 HALF_A_SECOND = timedelta(milliseconds=500)
 
@@ -380,6 +384,26 @@ def test_a_provider_that_does_not_answer_is_waited_for_ten_seconds() -> None:
         .then(_a_request_sent_through_it_waits(handed, seconds=10.0))
 
 
+@pytest.mark.unit
+def test_the_sdk_s_own_lines_per_request_are_held_at_warning(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # It logs two at INFO for every request, and nobody reads them.
+    # `caplog` puts the level back, whatever the adapter left it at.
+    Scenario() \
+        .given(
+            calling(lambda: caplog.set_level(logging.DEBUG, logger=THE_SDK_S_LOGGER)),
+            handed := Kept[object]()
+        ) \
+        .when(
+            lambda: list(charges_between(
+                SOME_WINDOW_START, SOME_WINDOW_END,
+                settings=_settings_with(api_key=DONT_CARE_KEY),
+                client_of=_a_provider_recording_its_http_client_into(handed)))
+        ) \
+        .then(_the_sdk_logs_from(logging.WARNING))
+
+
 def _settings_with(api_key: str) -> StripeSettings:
     """The settings these tests hand the reader, built from values.
 
@@ -445,6 +469,21 @@ def _the_sdk_was_handed(expected: object, handed: Kept[object]) -> Assertion[Any
             raise AssertionError(
                 f"Expected the SDK's client to be built on the HTTP client this "
                 f"closes, and it was built on [{handed.only()!r}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_sdk_logs_from(level: int) -> Assertion[Any]:
+    def assertion(_: Any) -> bool:
+        actual = logging.getLogger(THE_SDK_S_LOGGER).level
+
+        if actual != level:
+            raise AssertionError(
+                f"Expected the SDK's logger to be set to [{logging.getLevelName(level)}], "
+                f"got [{logging.getLevelName(actual)}]."
             )
 
         return True
