@@ -5417,7 +5417,8 @@ def test_a_wait_that_never_read_the_service_is_logged_as_a_warning(
     caplog: pytest.LogCaptureFixture
 ) -> None:
     # The change is left where it is with nobody knowing whether it helped,
-    # which is what this line is there to say.
+    # which is what this line is there to say - and which read went missing,
+    # which is where whoever reads it has to look.
     Scenario() \
         .given(
             reads := _a_read_that_never_answers()
@@ -5432,7 +5433,8 @@ def test_a_wait_that_never_read_the_service_is_logged_as_a_warning(
         ) \
         .then(
             one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
-                                  "nothing was measured before the deadline")
+                                  "nothing was measured before the deadline",
+                                  values={"missing": "metrics"})
         )
 
 
@@ -5462,7 +5464,182 @@ def test_a_service_unread_from_its_deadline_is_logged_as_a_warning(
         ) \
         .then(
             one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
-                                  "nothing was measured after the deadline")
+                                  "nothing was measured after the deadline",
+                                  values={"missing": "metrics"})
+        )
+
+
+@pytest.mark.unit
+def test_a_rule_gone_quiet_with_no_minute_read_is_logged_as_missing_the_metrics(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # The rule was read and had stopped firing: what was missing is a minute of the
+    # service to confirm it with, so the rule is not where to look.
+    Scenario() \
+        .given(
+            the_rule_resolved := _a_rule_reading(_a_rule_standing(
+                service_is=ServiceUnderRule.NORMAL_FOR_WANT_OF_DATA,
+                evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE
+            ))
+        ) \
+        .when(
+            lambda: what_watching_the_service_settled(
+                _metrics_reading(_a_window_ending_before_the_change()),
+                an_action_in_force_at_once,
+                **_watched_with(read_the_rule=the_rule_resolved),
+                now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
+            )
+        ) \
+        .then(
+            one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
+                                  "nothing was measured after the deadline",
+                                  values={"missing": "metrics"})
+        )
+
+
+@pytest.mark.unit
+def test_a_rule_that_found_no_data_and_is_evaluated_no_more_is_logged_as_missing_the_rule(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # The metrics answer every look, with minutes from since the change: what would
+    # have settled it is the rule's next evaluation.
+    the_deadline = _THE_RULES_DEADLINE_IN_SECONDS
+
+    Scenario() \
+        .given(
+            the_rule_is_evaluated_no_more := _a_rule_reading(_a_rule_standing(
+                service_is=ServiceUnderRule.NORMAL_FOR_WANT_OF_DATA,
+                evaluated_at=_AN_EVALUATION_BEFORE_A_MINUTE_IS_OVER
+            ))
+        ) \
+        .when(
+            lambda: what_watching_the_service_settled(
+                _metrics_reading(a_still_failing_window()),
+                an_action_in_force_at_once,
+                **_watched_with(read_the_rule=the_rule_is_evaluated_no_more),
+                now=a_clock_reading_at(ACTION_TIME, the_deadline,
+                                       the_deadline + A_SHORT_WAIT_IN_SECONDS)
+            )
+        ) \
+        .then(
+            one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
+                                  "nothing was measured after the deadline",
+                                  values={"missing": "rule"})
+        )
+
+
+@pytest.mark.unit
+def test_a_service_gone_when_its_rule_was_last_evaluated_is_logged_as_missing_the_metrics(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # The rule was evaluated as late as its deadline waits for. What is missing is the
+    # minute that would say whether the service was still there.
+    Scenario() \
+        .given(
+            the_service_goes := _metrics_reading(a_window_of(
+                [CALM_RATE] * CALM_MINUTES + [FAILING_RATE] * (FAILING_MINUTES + 1)
+            )),
+            the_rule_found_no_data := _a_rule_reading(_a_rule_standing(
+                service_is=ServiceUnderRule.NORMAL_FOR_WANT_OF_DATA,
+                evaluated_at=_THE_EVALUATION_AFTER_THAT
+            ))
+        ) \
+        .when(
+            lambda: what_watching_the_service_settled(
+                the_service_goes,
+                an_action_in_force_at_once,
+                **_watched_with(read_the_rule=the_rule_found_no_data),
+                now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
+            )
+        ) \
+        .then(
+            one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
+                                  "nothing was measured after the deadline",
+                                  values={"missing": "metrics"})
+        )
+
+
+@pytest.mark.unit
+def test_a_rule_not_evaluated_since_the_change_is_logged_as_missing_the_rule(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    Scenario() \
+        .given(
+            the_rule_is_evaluated_no_more := _a_rule_reading(_a_rule_standing(
+                service_is=ServiceUnderRule.NOT_NORMAL,
+                evaluated_at=_AN_EVALUATION_OVER_THE_ACTIONS_MINUTE
+            ))
+        ) \
+        .when(
+            lambda: what_watching_the_service_settled(
+                _metrics_reading(a_still_failing_window()),
+                an_action_in_force_at_once,
+                **_watched_with(read_the_rule=the_rule_is_evaluated_no_more),
+                now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
+            )
+        ) \
+        .then(
+            one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
+                                  "nothing was measured before the deadline",
+                                  values={"missing": "rule"})
+        )
+
+
+@pytest.mark.unit
+def test_a_rule_still_firing_and_not_evaluated_by_its_deadline_is_logged_as_missing_the_rule(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    Scenario() \
+        .given(
+            the_rule_is_evaluated_no_more := _a_rule_reading(_a_rule_standing(
+                service_is=ServiceUnderRule.NOT_NORMAL,
+                evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE
+            ))
+        ) \
+        .when(
+            lambda: what_watching_the_service_settled(
+                _metrics_reading(a_still_failing_window()),
+                an_action_in_force_at_once,
+                **_watched_with(read_the_rule=the_rule_is_evaluated_no_more),
+                now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
+            )
+        ) \
+        .then(
+            one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
+                                  "nothing was measured after the deadline",
+                                  values={"missing": "rule"})
+        )
+
+
+@pytest.mark.unit
+def test_a_rule_unread_from_its_deadline_is_logged_as_missing_the_rule(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # Read once before the deadline, and never since.
+    some_seconds_in = _seconds_to(_AN_EVALUATION_SINCE_THE_CHANGE)
+    the_deadline = _THE_RULES_DEADLINE_IN_SECONDS
+
+    Scenario() \
+        .given(
+            the_rule_goes_unread := _a_rule_reading_in_turn(
+                _a_rule_standing(service_is=ServiceUnderRule.NOT_NORMAL,
+                                 evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE),
+                _AReadThatFailed(DONT_CARE_RULE_FAILURE)
+            )
+        ) \
+        .when(
+            lambda: what_watching_the_service_settled(
+                _metrics_reading(a_still_failing_window()),
+                an_action_in_force_at_once,
+                **_watched_with(read_the_rule=the_rule_goes_unread),
+                now=a_clock_reading_at(ACTION_TIME, some_seconds_in, the_deadline,
+                                       the_deadline + A_SHORT_WAIT_IN_SECONDS)
+            )
+        ) \
+        .then(
+            one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
+                                  "nothing was measured after the deadline",
+                                  values={"missing": "rule"})
         )
 
 
@@ -5531,7 +5708,30 @@ def test_a_rule_that_could_never_be_read_is_logged_as_nothing_measured(
         ) \
         .then(
             one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
-                                  "nothing was measured before the deadline")
+                                  "nothing was measured before the deadline",
+                                  values={"missing": "rule"})
+        )
+
+
+@pytest.mark.unit
+def test_an_arrival_that_could_never_be_read_is_logged_as_missing(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # The service and its rule may both be answering: what nobody could read is
+    # whether the change had reached it, which is the platform's to say.
+    Scenario() \
+        .when(
+            lambda: what_watching_the_service_settled(
+                _metrics_reading(a_recovered_window()),
+                _a_platform_nobody_can_read(),
+                **_watched_with(),
+                now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
+            )
+        ) \
+        .then(
+            one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
+                                  "nothing was measured before the deadline",
+                                  values={"missing": "arrival"})
         )
 
 

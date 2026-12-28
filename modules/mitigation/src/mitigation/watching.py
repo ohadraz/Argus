@@ -58,6 +58,14 @@ logger = logging.getLogger(__name__)
 # same four numbers; a looser one spends the verification budget waiting.
 _SECONDS_BETWEEN_METRIC_READS = 10.0
 
+# What a wait that measured nothing was missing, in its log line: a minute of the
+# service, an evaluation of the rule that paged, or whether the change had arrived. The
+# verdict's own sentence says it to a person; this says where to look.
+_MISSING: Final = "missing"
+_THE_METRICS: Final = "metrics"
+_THE_RULE: Final = "rule"
+_THE_ARRIVAL: Final = "arrival"
+
 
 class Settled(NamedTuple):
     """What watching the service concluded, and why it concluded it.
@@ -717,7 +725,8 @@ class _Watching:
         # that already means no verdict was reached at all, and the one this
         # is: Argus cannot say, so a person is asked.
         if asked_at >= self.deadline and not self.anything_was_read:
-            logger.warning("nothing was measured before the deadline")
+            logger.warning("nothing was measured before the deadline",
+                           extra={_MISSING: _THE_METRICS})
 
             return Settled(
                 Verdict.ESCALATED,
@@ -732,7 +741,8 @@ class _Watching:
         # from the deadline on, and it is asked again until one lands or a
         # read has gone unanswered as long as one may.
         if not self.a_look_is_still_owed_at(asked_at):
-            logger.warning("nothing was measured after the deadline")
+            logger.warning("nothing was measured after the deadline",
+                           extra={_MISSING: _THE_METRICS})
 
             return _NOT_READ_SINCE_THE_DEADLINE
 
@@ -940,7 +950,8 @@ class _Watching:
             return None
 
         if not self.an_evaluation_since_the_change_was_read:
-            logger.warning("nothing was measured before the deadline")
+            logger.warning("nothing was measured before the deadline",
+                           extra={_MISSING: _THE_RULE})
             return _NO_EVALUATION_SINCE_THE_CHANGE
 
         # The look owed at the deadline, still owed: the minute may be late.
@@ -948,7 +959,15 @@ class _Watching:
             if a_look_is_still_owed:
                 return None
 
-            logger.warning("nothing was measured after the deadline")
+            # The metrics where no minute since the change was read, or where the rule
+            # was evaluated as late as its deadline waits for: what is missing then is
+            # a minute of the service.
+            the_rule_is_missing = (another_was_due
+                                   and bool(self.the_minutes_read_since_the_change))
+            logger.warning(
+                "nothing was measured after the deadline",
+                extra={_MISSING: _THE_RULE if the_rule_is_missing else _THE_METRICS}
+            )
 
             return (
                 _NOT_KNOWN_TO_BE_REPORTING_WHEN_THE_RULE_FOUND_NO_DATA
@@ -957,7 +976,8 @@ class _Watching:
             )
 
         if another_was_due:
-            logger.warning("nothing was measured after the deadline")
+            logger.warning("nothing was measured after the deadline",
+                           extra={_MISSING: _THE_RULE})
             return _NOT_EVALUATED_BY_THE_DEADLINE
 
         # Asked first: a minute was read by then, which the other says there was not.
@@ -1024,7 +1044,8 @@ class _Watching:
         # The look owed is one from the deadline on, asked again as the
         # levels' is.
         if asked_at >= self.deadline and not self.the_rule_was_read:
-            logger.warning("nothing was measured before the deadline")
+            logger.warning("nothing was measured before the deadline",
+                           extra={_MISSING: _THE_RULE})
 
             if self.the_rule_measured_nothing_at is not None:
                 return _NOTHING_MEASURED_BY_THE_RULE
@@ -1037,7 +1058,8 @@ class _Watching:
             )
 
         if not self.a_look_is_still_owed_at(asked_at):
-            logger.warning("nothing was measured after the deadline")
+            logger.warning("nothing was measured after the deadline",
+                           extra={_MISSING: _THE_RULE})
 
             if not self.an_evaluation_since_the_change_was_read:
                 # Asked first: an evaluation that measured nothing may well have
@@ -1382,7 +1404,8 @@ def _when_the_change_reached_the_service(has_arrived: HasArrived,
         # or a platform nobody could ask, which is not a change that had not
         # arrived.
         if moment >= no_later_than and arrival is None:
-            logger.warning("nothing was measured before the deadline")
+            logger.warning("nothing was measured before the deadline",
+                           extra={_MISSING: _THE_ARRIVAL})
 
             return Settled(
                 Verdict.ESCALATED,
