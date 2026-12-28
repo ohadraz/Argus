@@ -318,11 +318,12 @@ def unit(session: nox.Session) -> None:
     """
     Registers `unit` as a nox session, i.e., runnable via `uv run python -m nox -s unit`.
     Runs every `unit` test under `modules/` and `tests/scripts/`, each suite in
-    a pytest process of its own and `_UNIT_SUITES_AT_ONCE` of them at a time:
-    the fast answer while working, with no container brought up. A suite's
-    output is printed whole as it ends, and a failure stops none of the others,
-    so one run says everything that broke. Every workspace member's dependencies
-    are installed, so a module that imports what it never declared passes here.
+    a pytest process of its own - the longest in `_ITS_PARTS` of them - and
+    `_UNIT_SUITES_AT_ONCE` processes at a time: the fast answer while working,
+    with no container brought up. A suite's output is printed whole as it ends,
+    and a failure stops none of the others, so one run says everything that
+    broke. Every workspace member's dependencies are installed, so a module that
+    imports what it never declared passes here.
     CI's `test_module` is what refuses it, with nothing else installed.
     """
     # Before any suite starts, because none of them installs anything: each is
@@ -478,11 +479,16 @@ def _start_suite(module: str, output: IO[bytes], besides: Collection[str]) -> _R
 def _start_unit_suite(suite: str,
                       output: IO[bytes],
                       dont_care_besides: Collection[str]) -> _RunningSuite:
-    """Starts the `unit` tests of one module, or of `tests/scripts`, their output
-    captured to `output`. They bring no container up, so they are handed no
-    port."""
+    """Starts the `unit` tests of one module, of one part of the longest
+    (`_THE_LONGEST_IN_PARTS`), or of `tests/scripts`, their output captured to
+    `output`. They bring no container up, so they are handed no port."""
+    part = _THE_LONGEST_IN_PARTS.get(suite)
+    whole = suite if part is None else _THE_LONGEST_UNIT_SUITE
+    its_share = [] if part is None else ["--splits", str(_ITS_PARTS), "--group", str(part),
+                                         "--splitting-algorithm", "least_duration"]
     process = _start_process(
-        [_venv_python_binary(), "-m", "pytest", _SUITES.get(suite, suite), "-m", "unit", "-q"],
+        [_venv_python_binary(), "-m", "pytest", _SUITES.get(whole, whole), "-m", "unit", "-q",
+         *its_share],
         output=output
     )
 
@@ -604,12 +610,26 @@ def _the_summary(suites: _Suites, verdicts: dict[str, _Verdict], seconds: float)
 _THE_SCRIPTS_SUITE: Final = "tests/scripts"
 
 _TEST_ALL: Final = _Suites("test_all", MODULES, _start_suite)
-_UNIT: Final = _Suites("unit", [*MODULES, _THE_SCRIPTS_SUITE], _start_unit_suite)
 
-# How many suites `unit` runs at once. Not the machine's CPU count, as
-# `test_all` takes: at six the longest suite is already most of the run, which
-# no width makes shorter, and each further suite is another interpreter with the
-# workspace imported.
+# The suite that decides how long `unit` takes, since nearly every case of its
+# PDF's prints one. Started first and in parts: whole, or in its place among the
+# others, it runs on alone once they are done.
+_THE_LONGEST_UNIT_SUITE: Final = "postmortem_rendering"
+_ITS_PARTS: Final = 3
+_THE_LONGEST_IN_PARTS: Final = {
+    f"{_THE_LONGEST_UNIT_SUITE} ({part} of {_ITS_PARTS})": part
+    for part in range(1, _ITS_PARTS + 1)
+}
+_UNIT: Final = _Suites(
+    "unit",
+    [*_THE_LONGEST_IN_PARTS,
+     *(module for module in MODULES if module != _THE_LONGEST_UNIT_SUITE),
+     _THE_SCRIPTS_SUITE],
+    _start_unit_suite
+)
+
+# How many processes `unit` runs at once. Not the machine's CPU count, as
+# `test_all` takes: each is another interpreter with the workspace imported.
 _UNIT_SUITES_AT_ONCE: Final = 6
 
 
