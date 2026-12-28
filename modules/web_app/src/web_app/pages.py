@@ -339,14 +339,7 @@ def history_page(request: Request,
     The ordering is the repository's. Deciding what "recent" means would be
     this page having an opinion about incidents, which is not its job.
     """
-    with connections() as work:
-        incidents = reads.read_history(work)
-
-    return templates.TemplateResponse(
-        request,
-        "history.html",
-        {"incidents": incidents, "version": a_version_of(*incidents), "the_clock": clock}
-    )
+    return _the_history_in("history.html", request, connections, clock)
 
 
 @page_router.get("/history/list", response_class=HTMLResponse)
@@ -359,12 +352,21 @@ def history_list(request: Request,
     incident ends there is nothing further to say of it, while the next incident
     is exactly what somebody watching this screen is waiting for.
     """
+    return _the_history_in("history_list.html", request, connections, clock)
+
+
+def _the_history_in(template: str,
+                    request: Request,
+                    connections: Connections,
+                    clock: Clock) -> HTMLResponse:
+    """The history in the template given: the page, or the list its poll swaps
+    in. One context for both, so what the page says its poll says too."""
     with connections() as work:
         incidents = reads.read_history(work)
 
     return templates.TemplateResponse(
         request,
-        "history_list.html",
+        template,
         {"incidents": incidents, "version": a_version_of(*incidents), "the_clock": clock}
     )
 
@@ -376,18 +378,7 @@ def incident_page(request: Request,
                   clock: TheClock) -> HTMLResponse:
     """One incident's whole walk: the alert it opened on, every ranked
     candidate with what was tried for it, and the transitions it went through."""
-    with connections() as work, _said_where_unreadable(incident_id):
-        story = reads.read_story(work, incident_id)
-        incident = _an_incident_or_404(work, incident_id, beside=story)
-
-    return templates.TemplateResponse(
-        request,
-        "incident.html",
-        {"incident": incident,
-         "story": story,
-         "version": a_version_of(incident, story),
-         "the_clock": clock}
-    )
+    return _the_walk_in("incident.html", request, incident_id, connections, clock)
 
 
 @page_router.get("/incidents/{incident_id}/walk", response_class=HTMLResponse)
@@ -401,13 +392,24 @@ def incident_walk(request: Request,
     carries its own instruction to poll again, so an incident that ended a while
     ago answers without one and the polling stops - see `walk.html`.
     """
+    return _the_walk_in("walk.html", request, incident_id, connections, clock)
+
+
+def _the_walk_in(template: str,
+                 request: Request,
+                 incident_id: str,
+                 connections: Connections,
+                 clock: Clock) -> HTMLResponse:
+    """One incident's walk in the template given: its page, or the part of it
+    the poll swaps in. One context for both, so what the page says its poll says
+    too. Answers 404 for an incident Argus does not have."""
     with connections() as work, _said_where_unreadable(incident_id):
         story = reads.read_story(work, incident_id)
         incident = _an_incident_or_404(work, incident_id, beside=story)
 
     return templates.TemplateResponse(
         request,
-        "walk.html",
+        template,
         {"incident": incident,
          "story": story,
          "version": a_version_of(incident, story),
