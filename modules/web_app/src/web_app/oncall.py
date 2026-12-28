@@ -16,12 +16,13 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping, Sequence
-from typing import Protocol
+from typing import Protocol, assert_never
 
 from conversation_contract import Report, ReportChannel
 from core.models import ON_CALL_INCIDENT, Lifespan, Reference
 from incident_record import PersonsEnding, ReadPagesLife
 from oncall_source import (
+    Irrelevant,
     Merged,
     OnCallPlatform,
     Reopened,
@@ -96,8 +97,13 @@ def receive_delivery(body: bytes,
             logger.info("on-call incident reopened", extra={
                 "platform_incident": platform_incident
             })
+        case Irrelevant(event=event):
+            # Most of what the platform says of an incident changes nothing
+            # here, so it is said where it can be looked for rather than read
+            # every day.
+            logger.debug("on-call delivery not acted on", extra={"event": event})
         case _:
-            pass
+            assert_never(delivery)
 
 
 def _resolve(platform_incident: str,

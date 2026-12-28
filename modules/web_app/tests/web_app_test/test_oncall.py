@@ -196,14 +196,22 @@ def test_what_is_not_a_persons_resolution_resolves_nothing_and_is_said(
 
 
 @pytest.mark.unit
-def test_any_other_event_resolves_nothing() -> None:
-    platform = _a_platform(saying=Irrelevant(event="incident.annotated"), keys=[SOME_KEY])
+def test_any_other_event_resolves_nothing_and_is_said_where_it_can_be_looked_for(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    some_event = "incident.annotated"
+    platform = _a_platform(saying=Irrelevant(event=some_event), keys=[SOME_KEY])
     record = _a_record(about=[SOME_ARGUS_INCIDENT])
 
     Scenario() \
+        .given(calling(lambda: caplog.set_level(logging.DEBUG))) \
         .when(lambda: receive_delivery(DONT_CARE_BODY, DONT_CARE_HEADERS,
                                        platform=platform, record=record)) \
-        .then(_nothing_was_resolved(record))
+        .then(all_of(
+            _nothing_was_resolved(record),
+            one_record_was_logged(caplog, "web_app.oncall", logging.DEBUG,
+                                  "on-call delivery not acted on", values={"event": some_event})
+        ))
 
 
 @pytest.mark.unit
