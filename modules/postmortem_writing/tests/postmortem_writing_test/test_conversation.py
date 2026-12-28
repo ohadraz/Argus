@@ -68,7 +68,6 @@ from evidence_contract import (
 )
 from fix_contract import CodeUse, FileAsItRan, OpenedPullRequest
 from mitigation_contract import Verdict
-from narration import said_as_a_span, short_form
 from postmortem_writing import DeploymentChangesRecord
 from postmortem_writing.answer import (
     CAUSAL_CHAIN_FIELD,
@@ -100,6 +99,7 @@ from postmortem_writing.conversation import (
 from postmortem_writing.evidence import IncidentEvidence
 from postmortem_writing.log_groups import grouped
 from postmortem_writing.ordering import ORDER_FIELD
+from wording import said_as_a_span, short_form
 
 from postmortem_writing_test.framework.assertions import built_with
 from postmortem_writing_test.framework.builders import (

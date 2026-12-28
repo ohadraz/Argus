@@ -17,7 +17,6 @@ from core.models import Alert
 from evidence_contract import ChangeKind
 from fix_contract import OpenedPullRequest
 from incident_events import THE_CLAIM_WAS_NOT_IN_THE_WINDOW
-from narration import said_as_a_time
 from postmortem_contract import (
     ActionItemStatus,
     ImpactExtent,
@@ -26,6 +25,7 @@ from postmortem_contract import (
     TimelineMarker,
 )
 from pydantic import BaseModel, ConfigDict
+from wording import said_as_a_time
 
 from postmortem_rendering.formatting import as_revision, on_the_day_and_clock
 from postmortem_rendering.lines import Line, Role, Run

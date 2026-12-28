@@ -21,6 +21,7 @@ dependencies = [
     # What the incident cost: the money's ports and the arithmetic on them.
     "argus-incident_cost",
     "argus-narration",
+    "argus-wording",
     "pydantic>=2.0",
 ]
 
@@ -47,6 +48,7 @@ argus-incident_events = { workspace = true }
 argus-postmortem_contract = { workspace = true }
 argus-incident_cost = { workspace = true }
 argus-narration = { workspace = true }
+argus-wording = { workspace = true }
 argus-argus_testkit = { workspace = true }
 
 

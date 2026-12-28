@@ -19,7 +19,8 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from typing import Final
 
-from narration import what_narrowed_reads_leave_out, whether_it_can_be_put_back
+from mitigation_contract import whether_it_can_be_put_back
+from narration import what_narrowed_reads_leave_out
 from postmortem_contract import ImpactExtent, ResolutionStep
 
 from postmortem_writing.estimate import LatencyLevels

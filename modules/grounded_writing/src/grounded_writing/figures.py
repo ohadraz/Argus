@@ -17,8 +17,8 @@ from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Final
 
-from narration import said_as_a_day, said_as_a_time
 from pydantic import BaseModel
+from wording import said_as_a_day, said_as_a_time
 
 # A figure written in digits: a number, with whatever marks a number wears - a
 # sign, a currency, a percentage, a unit, the rest of a date or an instant. Any

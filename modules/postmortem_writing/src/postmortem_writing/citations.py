@@ -21,15 +21,10 @@ from core import parse_iso, to_iso
 from evidence_contract import ChangeEvent, DeploymentComparison
 from grounded_writing import Figure
 from investigation_contract import FailureMode
-from mitigation_contract import Verdict
-from narration import (
-    for_the_candidate,
-    level_said_in,
-    said_as_a_share,
-    short_form,
-    whether_it_can_be_put_back,
-)
+from mitigation_contract import Verdict, for_the_candidate, whether_it_can_be_put_back
+from narration import level_said_in, said_as_a_share
 from postmortem_contract import CitedChange, CitedEvidence, TimelineEntry
+from wording import short_form
 
 from postmortem_writing.evidence import ActionRecord, DeploymentChangesRecord, IncidentEvidence
 from postmortem_writing.figures import the_day_it_began, the_levels_figures, the_shares_figures

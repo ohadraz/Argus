@@ -12,9 +12,9 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 
 from pydantic import BaseModel
+from wording import said_as_a_list
 
 from narration.clock import a_moment, is_a_moment
-from narration.lists import said_as_a_list
 
 # What a log line's level token means, as the Target Service writes them. The
 # page distinguishes warnings and errors from the rest; anything it cannot read

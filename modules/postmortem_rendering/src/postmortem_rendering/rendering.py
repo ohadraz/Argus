@@ -16,9 +16,10 @@ from typing import Any, Final
 
 from core.models import Alert
 from incident_events import IncidentEvent
-from narration import as_shown, said_short, the_short_forms
+from narration import as_shown, the_short_forms
 from postmortem_contract import Postmortem
 from pydantic import BaseModel, ConfigDict
+from wording import said_short
 
 from postmortem_rendering.action_items import ActionItemsSection, the_action_items
 from postmortem_rendering.actions_taken import ActionsTakenSection, the_actions_taken

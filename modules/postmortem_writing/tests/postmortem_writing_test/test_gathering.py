@@ -102,9 +102,9 @@ from mitigation_contract import (
     Verdict,
     WhatWasTried,
     leaves_something_to_put_back,
+    what_to_do,
     why_it_was_refused,
 )
-from narration import what_to_do
 from postmortem_contract import FirstTold, ForCandidate, IncidentSnapshot
 from postmortem_writing import CandidateRecord, DeploymentChangesRecord, IncidentEvidence
 from postmortem_writing.gathering import gather_evidence

@@ -5,7 +5,7 @@ whether it left something to put back."""
 from __future__ import annotations
 
 import pytest
-from argus_testkit import Scenario, the_answer_was
+from argus_testkit import Assertion, Scenario, the_answer_was
 from mitigation_contract import (
     DISCARD_CACHE_ENTRIES,
     PIN_AUTOSCALER,
@@ -15,8 +15,6 @@ from mitigation_contract import (
     ROLL_BACK_DEPLOYMENT,
     SCALE_OUT,
     ActionType,
-)
-from narration import (
     for_the_candidate,
     what_to_do,
     what_was_done,
@@ -24,8 +22,6 @@ from narration import (
     what_was_tried,
     whether_it_can_be_put_back,
 )
-
-from narration_test.framework.assertions import ends_with
 
 SOME_LABEL = "C3"
 
@@ -103,7 +99,7 @@ def test_an_action_done_is_said_in_words_rather_than_by_its_tag() -> None:
             lambda: what_was_done(REVERT_FEATURE_FLAG, SOME_FLAG)
         ) \
         .then(
-            ends_with(f"Reverted the feature flag {SOME_FLAG}")
+            _it_ended(f"Reverted the feature flag {SOME_FLAG}")
         )
 
 
@@ -120,7 +116,7 @@ def test_a_pin_done_is_said_with_the_card_it_held_the_pods_to() -> None:
             lambda: what_was_done(PIN_TO_ACCELERATOR, some_application, some_card)
         ) \
         .then(
-            ends_with(f"Held the pods of {some_application} to {some_card}")
+            _it_ended(f"Held the pods of {some_application} to {some_card}")
         )
 
 
@@ -205,3 +201,13 @@ def test_a_flag_already_tried_is_said_with_the_state_it_was_left_in(*, enabled: 
         .given(SOME_FLAG) \
         .when(lambda: what_was_tried(REVERT_FEATURE_FLAG, SOME_FLAG, enabled=enabled)) \
         .then(the_answer_was(said))
+
+
+def _it_ended(expected: str) -> Assertion[str]:
+    def assertion(said: str) -> bool:
+        if not said.endswith(expected):
+            raise AssertionError(f"Expected a sentence ending [{expected}], got [{said}].")
+
+        return True
+
+    return assertion

@@ -13,8 +13,13 @@ from conversation_contract import Meaning, ThreadMessage, Weighing
 from core import new_id
 from core.models import a_chat_message
 from investigation_contract import Evidence, FailureMode, Hypothesis
-from mitigation_contract import REVERT_FEATURE_FLAG, ActionIdentity, Verdict, WhatArgusDid
-from narration import what_was_done
+from mitigation_contract import (
+    REVERT_FEATURE_FLAG,
+    ActionIdentity,
+    Verdict,
+    WhatArgusDid,
+    what_was_done,
+)
 
 # The chat platform's name, as its adapter gives it - what a reader is
 # told a report came from, and what its references are filed under.

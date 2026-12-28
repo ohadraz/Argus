@@ -12,9 +12,10 @@ from __future__ import annotations
 
 from typing import Final
 
-from narration import said_as_a_span, the_detection_lesson_said
+from narration import the_detection_lesson_said
 from postmortem_contract import DetectionLesson, PostmortemDocument, within_what_was_accounted_for
 from pydantic import BaseModel, ConfigDict
+from wording import said_as_a_span
 
 from postmortem_rendering.lines import Line, Role, Run
 

@@ -10,9 +10,10 @@ from __future__ import annotations
 from datetime import timedelta
 
 from core.models import Alert
-from narration import said_as_a_span, shorter_than_the_rules_wait
+from narration import shorter_than_the_rules_wait
 from postmortem_contract import Detection, PostmortemDocument
 from pydantic import BaseModel, ConfigDict
+from wording import said_as_a_span
 
 from postmortem_rendering.impact import the_alert_s_own_finding
 from postmortem_rendering.lines import Line, Role, Run

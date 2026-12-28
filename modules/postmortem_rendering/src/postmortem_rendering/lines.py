@@ -17,8 +17,8 @@ from enum import StrEnum
 from typing import Final
 
 from fix_contract import OpenedPullRequest
-from narration import said_as_a_time
 from pydantic import BaseModel, ConfigDict
+from wording import said_as_a_time
 
 from postmortem_rendering.formatting import on_the_day_and_clock
 

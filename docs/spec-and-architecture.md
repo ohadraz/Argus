@@ -1871,6 +1871,7 @@ argus/
 │   ├── target_repository/           # the repositories Argus was given, one entry for each service, and how code is searched
 │   ├── incident_record/             # the incident record: its tables, the roles they are reached by, intake, withdrawal, event publishing
 │   ├── orchestrator/                # LangGraph graph, FSM, tier-gate node
+│   ├── wording/                     # how a value is said: a list, a day, a span, a level, a revision
 │   ├── narration/                   # the event-to-sentence renderer every destination reads
 │   ├── repository_index/            # the repository index: chunking, embedding, the store, the watermark, the catch-up loop
 │   ├── incident_memory/              # what earlier incidents were done about: the record, the text it is found by, the row it is filed in, the deliverer, the store, and the ordering it informs

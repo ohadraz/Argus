@@ -23,8 +23,7 @@ from agent_runtime import fenced
 from conversation_contract import ThreadMessage, cut_to_fit
 from core import to_iso
 from investigation_contract import FailureMode, Hypothesis
-from mitigation_contract import WhatArgusDid
-from narration import what_was_done
+from mitigation_contract import WhatArgusDid, what_was_done
 from target_repository import DECLARED_IN, CodeSearch, TargetRepository
 
 from codefix_agent.naming import files_named_in

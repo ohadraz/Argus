@@ -13,7 +13,9 @@ from __future__ import annotations
 from typing import assert_never
 
 from evidence_contract import flag_state_name
-from mitigation_contract import NOTHING_LEFT_TO_PUT_BACK, ActionType
+
+from mitigation_contract.action import ActionType
+from mitigation_contract.standing import NOTHING_LEFT_TO_PUT_BACK
 
 
 def for_the_candidate(label: str) -> str:

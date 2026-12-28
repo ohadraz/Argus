@@ -16,6 +16,7 @@ dependencies = [
     # The incident's timeline said in words, for one question: what a person
     # asking about it is answered from.
     "argus-narration",
+    "argus-wording",
 ]
 
 
@@ -35,6 +36,7 @@ argus-incident_events = { workspace = true }
 argus-postgres = { workspace = true }
 argus-incident_record = { workspace = true }
 argus-narration = { workspace = true }
+argus-wording = { workspace = true }
 argus-argus_testkit = { workspace = true }
 
 

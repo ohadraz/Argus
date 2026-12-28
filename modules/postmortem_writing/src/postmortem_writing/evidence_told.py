@@ -11,15 +11,9 @@ from __future__ import annotations
 from typing import Final, NamedTuple
 
 from evidence_contract import DeploymentComparison
-from narration import (
-    A_REVISION,
-    changes_not_listed,
-    no_logs_listed,
-    said_as_a_list,
-    short_form,
-    the_revision_named,
-)
+from narration import changes_not_listed, no_logs_listed
 from postmortem_contract import CitedEvidence
+from wording import A_REVISION, said_as_a_list, short_form, the_revision_named
 
 from postmortem_writing.answer import CAUSE_IN_PLAIN_WORDS_FIELD, ROOT_CAUSE_FIELD
 from postmortem_writing.citations import (

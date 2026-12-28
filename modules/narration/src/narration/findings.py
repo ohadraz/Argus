@@ -16,8 +16,8 @@ from datetime import datetime
 from core import parse_iso
 from investigation_contract import Evidence
 from pydantic import BaseModel
+from wording import said_as_a_day, said_as_a_time
 
-from narration.days import said_as_a_day, said_as_a_time
 from narration.prose import said_plainly
 
 

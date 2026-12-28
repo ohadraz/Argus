@@ -13,7 +13,7 @@ import re
 from datetime import UTC, date, datetime, timedelta
 from typing import Final
 
-from narration import said_as_a_day, said_as_a_time
+from wording import said_as_a_day, said_as_a_time
 
 # A whole commit as git names one: forty hex digits, lower case.
 _A_WHOLE_COMMIT: Final = re.compile(r"[0-9a-f]{40}")
@@ -76,8 +76,8 @@ def as_revision(revision: str) -> str:
 
 
 def in_utc(moment: datetime) -> str:
-    """A moment, rendered in UTC and saying so: its date, then its time as the
-    kernel says one - to the second only where it has one.
+    """A moment, rendered in UTC and saying so: its date, then its time as
+    `wording` says one - to the second only where it has one.
 
     The zone is written out rather than assumed. The Target Service's console
     stamps its minutes in UTC and labels them; an unlabelled time beside it
@@ -94,7 +94,7 @@ def in_utc(moment: datetime) -> str:
 def on_the_clock(moment: datetime, pattern: str) -> str:
     """A moment in UTC, unlabelled and in `pattern` - for markup a script reads.
 
-    Every moment a person reads is said through the kernel's time, which no
+    Every moment a person reads is said through `wording`'s time, which no
     pattern here could keep in step with. A script reads a pattern of its own,
     and it is that one this is asked for.
     """
@@ -102,11 +102,11 @@ def on_the_clock(moment: datetime, pattern: str) -> str:
 
 
 def on_the_day(moment: datetime, then: str = "") -> str:
-    """The day a moment falls on in UTC, said as the kernel says one, and
+    """The day a moment falls on in UTC, said as `wording` says one, and
     after it whatever of the moment `then` says.
 
-    The kernel's day rather than `strftime`'s `%b`, which follows the locale:
-    narration's lines on the same page say their days the kernel's way, and
+    That day rather than `strftime`'s `%b`, which follows the locale:
+    narration's lines on the same page say their days that way, and
     the two would agree only while the process stayed in the C locale.
     """
     at = moment.astimezone(UTC)
@@ -125,6 +125,6 @@ def on_the_clock_of(moment: datetime, day: date) -> str:
 
 
 def on_the_day_and_clock(moment: datetime) -> str:
-    """A moment in UTC with its day and year, and its time as the kernel says
+    """A moment in UTC with its day and year, and its time as `wording` says
     one - to the second only where it has one: "Oct 21, 2026, 19:12:55"."""
     return f"{on_the_day(moment, ', %Y, ')}{said_as_a_time(moment)}"

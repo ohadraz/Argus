@@ -32,12 +32,12 @@ from incident_events import (
     ServiceRegisterRead,
 )
 from investigation_contract import RetrievalChannel
+from wording import said_as_a_list
 
 from narration.candidates import how_many_candidates
 from narration.clauses import NOTHING_MATCHED
 from narration.clock import a_minute, a_moment, a_window
 from narration.lines import Said
-from narration.lists import said_as_a_list
 from narration.voices import ARGUS, INVESTIGATOR
 
 # Each signal a window is judged on, by the heading of its column in the walk

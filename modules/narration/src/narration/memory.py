@@ -13,8 +13,8 @@ from incident_events import (
     RememberingFailed,
     SimilarIncidentsRecalled,
 )
+from mitigation_contract import what_the_action_does
 
-from narration.actions import what_the_action_does
 from narration.lines import Said
 from narration.voices import ARGUS
 

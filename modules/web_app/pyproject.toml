@@ -14,6 +14,7 @@ dependencies = [
     "argus-postgres",
     "argus-incident_record",
     "argus-narration",
+    "argus-wording",
     # The push webhook writes one row of the index's watermark and indexes
     # nothing, and the package installs neither a vector store nor an embedding
     # model - those adapters are the indexing roots' - so this process serves a
@@ -82,6 +83,7 @@ argus-postmortem_contract = { workspace = true }
 argus-postgres = { workspace = true }
 argus-incident_record = { workspace = true }
 argus-narration = { workspace = true }
+argus-wording = { workspace = true }
 argus-repository_index = { workspace = true }
 argus-oncall_source = { workspace = true }
 argus-chat_platform = { workspace = true }

@@ -11,11 +11,11 @@ what puts a change back and what putting it back did, the plan read before a
 change, the table saying what each kind that leaves something to put back is
 asked for with and through which of the write tier's tools, a platform's refusal
 and the gate's, the row an action leaves, whether its change still stands and the
-sentence that says so, the claim a resumed walk reads back, what an attempt found
-out about its candidate, and the candidate, the attempt and the record that name
-an action by its identity. Which actions Argus may take on its own is the
-Mitigator's policy and no part of this. A caller names this package and nothing
-under it.
+sentence that says so, the words an action is said in wherever it is told of, the
+claim a resumed walk reads back, what an attempt found out about its candidate,
+and the candidate, the attempt and the record that name an action by its identity.
+Which actions Argus may take on its own is the Mitigator's policy and no part of
+this. A caller names this package and nothing under it.
 
 A walk's saved state holds these models, and is brought up by no step: a field
 or a value added to one it holds raises the orchestrator's `WALK_STATE_SHAPE`,
@@ -120,6 +120,18 @@ from mitigation_contract.refusal import (
 )
 from mitigation_contract.remembered import (
     WhatWasTried,
+)
+from mitigation_contract.saying import (
+    an_action_not_said,
+    an_action_said,
+    for_the_candidate,
+    to_the_card,
+    what_the_action_does,
+    what_to_do,
+    what_was_done,
+    what_was_not_done,
+    what_was_tried,
+    whether_it_can_be_put_back,
 )
 from mitigation_contract.standing import (
     NOTHING_LEFT_TO_PUT_BACK,
@@ -246,11 +258,14 @@ __all__ = [
     "a_change_made_since",
     "a_lost_run",
     "a_refusal_saying_what_it_left",
+    "an_action_not_said",
+    "an_action_said",
     "an_exhausted_action",
     "an_incident_said_short",
     "an_unreachable_platform",
     "as_it_was_found",
     "changes_something_persistent",
+    "for_the_candidate",
     "how_it_stands",
     "leaves_something_to_put_back",
     "nobody_can_account_for",
@@ -261,7 +276,14 @@ __all__ = [
     "the_identity_recorded",
     "the_kind",
     "the_tools_of",
+    "to_the_card",
     "what_became_of",
+    "what_the_action_does",
+    "what_to_do",
+    "what_was_done",
+    "what_was_not_done",
+    "what_was_tried",
+    "whether_it_can_be_put_back",
     "whose_open_change",
     "whose_sync_is_stopped_for",
     "why_it_was_refused",

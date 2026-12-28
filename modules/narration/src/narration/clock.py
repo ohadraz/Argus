@@ -17,9 +17,7 @@ from datetime import UTC
 from typing import Final
 
 from core import parse_iso
-
-from narration.days import said_as_a_day, said_as_a_time
-from narration.spans import said_as_a_span
+from wording import said_as_a_day, said_as_a_span, said_as_a_time
 
 # A minute bucket's time of day, which is the minute it is.
 _A_MINUTE: Final = "%H:%M"
@@ -43,7 +41,7 @@ def a_minute(value: str, beside: str | None = None) -> str:
 
 
 def a_moment(value: str, beside: str | None = None) -> str:
-    """A wire-format instant, said as the kernel says a time: to the minute,
+    """A wire-format instant, said as `wording` says a time: to the minute,
     and to the second only where it has one - every instant on the page and in
     the brief alike, so one instant is never two spellings.
 
@@ -128,10 +126,10 @@ def _the_same_day(value: str, other: str) -> bool:
 
 
 def _reformatted(value: str, clock: str, *, dated: bool) -> str:
-    """`value` in UTC as `clock` says it, after the kernel's day where `dated`
+    """`value` in UTC as `clock` says it, after `wording`'s day where `dated`
     - or `value` itself where it is not a time.
 
-    The day is the kernel's spelling rather than one written here, because the
+    The day is `wording`'s spelling rather than one written here, because the
     postmortem has to recognise it in a line it reads for figures.
 
     Unparseable is shown as it arrived rather than dropped or guessed at: the

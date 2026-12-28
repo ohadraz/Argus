@@ -11,9 +11,11 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Final
 
-from narration import CODEFIX, for_the_candidate, said_as_a_time, whether_it_can_be_put_back
+from mitigation_contract import for_the_candidate, whether_it_can_be_put_back
+from narration import CODEFIX
 from postmortem_contract import PostmortemDocument, ResolutionStep
 from pydantic import BaseModel, ConfigDict
+from wording import said_as_a_time
 
 from postmortem_rendering.formatting import on_the_clock_of
 from postmortem_rendering.lines import Line, Role, Run

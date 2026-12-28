@@ -92,6 +92,7 @@ members = [
     "argus-vector-store-double",
     "argus-vector-store-qdrant",
     "argus-web-app",
+    "argus-wording",
     "argus-workspace",
     "argus-write-mcp-client",
     "argus-write-mcp-server",
@@ -799,8 +800,8 @@ dependencies = [
     { name = "argus-fix-contract" },
     { name = "argus-investigation-contract" },
     { name = "argus-mitigation-contract" },
-    { name = "argus-narration" },
     { name = "argus-target-repository" },
+    { name = "argus-wording" },
 ]
 
 [package.dev-dependencies]
@@ -816,8 +817,8 @@ requires-dist = [
     { name = "argus-fix-contract", editable = "modules/fix_contract" },
     { name = "argus-investigation-contract", editable = "modules/investigation_contract" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
-    { name = "argus-narration", editable = "modules/narration" },
     { name = "argus-target-repository", editable = "modules/target_repository" },
+    { name = "argus-wording", editable = "modules/wording" },
 ]
 
 [package.metadata.requires-dev]
@@ -1091,9 +1092,9 @@ dependencies = [
     { name = "argus-core" },
     { name = "argus-grounded-writing" },
     { name = "argus-incident-cost" },
-    { name = "argus-narration" },
     { name = "argus-postmortem-contract" },
     { name = "argus-postmortem-rendering" },
+    { name = "argus-wording" },
     { name = "pydantic" },
 ]
 
@@ -1111,9 +1112,9 @@ requires-dist = [
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-grounded-writing", editable = "modules/grounded_writing" },
     { name = "argus-incident-cost", editable = "modules/incident_cost" },
-    { name = "argus-narration", editable = "modules/narration" },
     { name = "argus-postmortem-contract", editable = "modules/postmortem_contract" },
     { name = "argus-postmortem-rendering", editable = "modules/postmortem_rendering" },
+    { name = "argus-wording", editable = "modules/wording" },
     { name = "pydantic", specifier = ">=2.0" },
 ]
 
@@ -1247,7 +1248,7 @@ dependencies = [
     { name = "argus-agent-runtime" },
     { name = "argus-core" },
     { name = "argus-fix-contract" },
-    { name = "argus-narration" },
+    { name = "argus-wording" },
     { name = "pydantic" },
 ]
 
@@ -1261,7 +1262,7 @@ requires-dist = [
     { name = "argus-agent-runtime", editable = "modules/agent_runtime" },
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-fix-contract", editable = "modules/fix_contract" },
-    { name = "argus-narration", editable = "modules/narration" },
+    { name = "argus-wording", editable = "modules/wording" },
     { name = "pydantic", specifier = ">=2.0" },
 ]
 
@@ -1440,7 +1441,6 @@ dependencies = [
     { name = "argus-incident-events" },
     { name = "argus-investigation-contract" },
     { name = "argus-mitigation-contract" },
-    { name = "argus-narration" },
 ]
 
 [package.dev-dependencies]
@@ -1458,7 +1458,6 @@ requires-dist = [
     { name = "argus-incident-events", editable = "modules/incident_events" },
     { name = "argus-investigation-contract", editable = "modules/investigation_contract" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
-    { name = "argus-narration", editable = "modules/narration" },
 ]
 
 [package.metadata.requires-dev]
@@ -1626,6 +1625,7 @@ dependencies = [
     { name = "argus-incident-record" },
     { name = "argus-narration" },
     { name = "argus-postgres" },
+    { name = "argus-wording" },
 ]
 
 [package.dev-dependencies]
@@ -1643,6 +1643,7 @@ requires-dist = [
     { name = "argus-incident-record", editable = "modules/incident_record" },
     { name = "argus-narration", editable = "modules/narration" },
     { name = "argus-postgres", editable = "modules/postgres" },
+    { name = "argus-wording", editable = "modules/wording" },
 ]
 
 [package.metadata.requires-dev]
@@ -1786,6 +1787,7 @@ dependencies = [
     { name = "argus-investigation-contract" },
     { name = "argus-mitigation-contract" },
     { name = "argus-postmortem-contract" },
+    { name = "argus-wording" },
     { name = "pydantic" },
 ]
 
@@ -1805,6 +1807,7 @@ requires-dist = [
     { name = "argus-investigation-contract", editable = "modules/investigation_contract" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
     { name = "argus-postmortem-contract", editable = "modules/postmortem_contract" },
+    { name = "argus-wording", editable = "modules/wording" },
     { name = "pydantic", specifier = ">=2.0" },
 ]
 
@@ -2126,8 +2129,10 @@ dependencies = [
     { name = "argus-fix-contract" },
     { name = "argus-incident-events" },
     { name = "argus-investigation-contract" },
+    { name = "argus-mitigation-contract" },
     { name = "argus-narration" },
     { name = "argus-postmortem-contract" },
+    { name = "argus-wording" },
     { name = "fpdf2" },
     { name = "pydantic" },
 ]
@@ -2136,7 +2141,6 @@ dependencies = [
 dev = [
     { name = "argus-argus-testkit" },
     { name = "argus-conversation-contract" },
-    { name = "argus-mitigation-contract" },
     { name = "pypdf" },
 ]
 
@@ -2147,8 +2151,10 @@ requires-dist = [
     { name = "argus-fix-contract", editable = "modules/fix_contract" },
     { name = "argus-incident-events", editable = "modules/incident_events" },
     { name = "argus-investigation-contract", editable = "modules/investigation_contract" },
+    { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
     { name = "argus-narration", editable = "modules/narration" },
     { name = "argus-postmortem-contract", editable = "modules/postmortem_contract" },
+    { name = "argus-wording", editable = "modules/wording" },
     { name = "fpdf2", specifier = ">=2.8" },
     { name = "pydantic", specifier = ">=2.0" },
 ]
@@ -2157,7 +2163,6 @@ requires-dist = [
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
     { name = "argus-conversation-contract", editable = "modules/conversation_contract" },
-    { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
     { name = "pypdf", specifier = ">=6.0" },
 ]
 
@@ -2179,6 +2184,7 @@ dependencies = [
     { name = "argus-mitigation-contract" },
     { name = "argus-narration" },
     { name = "argus-postmortem-contract" },
+    { name = "argus-wording" },
     { name = "pydantic" },
 ]
 
@@ -2202,6 +2208,7 @@ requires-dist = [
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
     { name = "argus-narration", editable = "modules/narration" },
     { name = "argus-postmortem-contract", editable = "modules/postmortem_contract" },
+    { name = "argus-wording", editable = "modules/wording" },
     { name = "pydantic", specifier = ">=2.0" },
 ]
 
@@ -2700,6 +2707,7 @@ dependencies = [
     { name = "argus-push-source" },
     { name = "argus-repository-index" },
     { name = "argus-target-repository" },
+    { name = "argus-wording" },
     { name = "fastapi" },
     { name = "jinja2" },
     { name = "markupsafe" },
@@ -2740,6 +2748,7 @@ requires-dist = [
     { name = "argus-push-source", editable = "modules/push_source" },
     { name = "argus-repository-index", editable = "modules/repository_index" },
     { name = "argus-target-repository", editable = "modules/target_repository" },
+    { name = "argus-wording", editable = "modules/wording" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "jinja2", specifier = ">=3.1" },
     { name = "markupsafe", specifier = ">=3.0" },
@@ -2760,6 +2769,21 @@ dev = [
     { name = "playwright", specifier = ">=1.66.1" },
     { name = "types-html5lib" },
 ]
+
+[[package]]
+name = "argus-wording"
+version = "0.1.0"
+source = { editable = "modules/wording" }
+
+[package.dev-dependencies]
+dev = [
+    { name = "argus-argus-testkit" },
+]
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
 
 [[package]]
 name = "argus-workspace"

@@ -34,8 +34,9 @@ from conversation_contract import ThreadMessage
 from evidence_contract import ChangeKind
 from fix_contract import OpenedPullRequest
 from grounded_writing import Figure, Flagging, Grounding, GroundingFor, faults_of, names_in
-from narration import A_REVISION, the_short_forms
+from narration import the_short_forms
 from postmortem_contract import CitedChange, TimelineEntry
+from wording import A_REVISION
 
 from postmortem_writing.answer import (
     CAUSAL_CHAIN_FIELD,

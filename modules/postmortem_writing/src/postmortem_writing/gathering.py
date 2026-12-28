@@ -78,6 +78,10 @@ from mitigation_contract import (
     how_it_stands,
     the_identity_recorded,
     what_became_of,
+    what_the_action_does,
+    what_to_do,
+    what_was_done,
+    what_was_not_done,
     whose_sync_is_stopped_for,
 )
 from narration import (
@@ -86,10 +90,6 @@ from narration import (
     each_wait_told_once,
     said_as_meant,
     said_in_full,
-    what_the_action_does,
-    what_to_do,
-    what_was_done,
-    what_was_not_done,
 )
 from postmortem_contract import (
     FirstTold,

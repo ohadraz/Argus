@@ -19,8 +19,8 @@ from enum import StrEnum
 from typing import Final
 
 from agent_runtime import Ask, ModelPolicy, Reasoning, ToolDefinition, Transcript
-from narration import said_as_a_list
 from postmortem_contract import SynopsisFigure
+from wording import said_as_a_list
 
 OVERVIEW_TOOL_NAME: Final = "submit_executive_overview"
 OVERVIEW_FIELD: Final = "overview"

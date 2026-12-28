@@ -47,7 +47,8 @@ from message_intent import (
     answering_policy,
     the_question_asked,
 )
-from narration import NarrationLine, said_as_a_time
+from narration import NarrationLine
+from wording import said_as_a_time
 
 from tests.framework.models import the_configured_models
 from tests.framework.pooling import Outcome, Setup, the_samples_taken

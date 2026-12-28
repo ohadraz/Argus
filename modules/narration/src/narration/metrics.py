@@ -18,9 +18,10 @@ from itertools import pairwise
 
 from evidence_contract import MetricBucket
 from pydantic import BaseModel
+from wording import said_as_a_level
 
 from narration.clock import a_minute
-from narration.levels import said_as_a_level, said_as_a_share
+from narration.levels import said_as_a_share
 
 # The error rate at which a minute is marked on the page. The same figure the
 # Target Service's own console reddens a row at, and copied deliberately rather

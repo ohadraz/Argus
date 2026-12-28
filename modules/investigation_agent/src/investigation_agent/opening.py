@@ -28,8 +28,7 @@ from evidence_contract import (
     RecordedPlacement,
 )
 from investigation_contract import HowTheMinuteIsKnown, Reading
-from mitigation_contract import Attempt
-from narration import what_was_tried
+from mitigation_contract import Attempt, what_was_tried
 
 from investigation_agent.minutes import (
     HOW_THE_ROWS_ARE_LAID_OUT,

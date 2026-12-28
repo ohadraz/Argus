@@ -197,7 +197,7 @@ def test_a_moment_with_seconds_is_said_in_utc_to_the_second() -> None:
 @pytest.mark.unit
 def test_a_moment_on_the_clock_is_converted_and_left_unlabelled() -> None:
     # For markup a script reads, in the pattern it reads: every moment a person
-    # reads is said through the kernel's time.
+    # reads is said through `wording`'s time.
     Scenario() \
         .given(
             some_moment := datetime(2026, 10, 14, 16, 3, 9, tzinfo=timezone(timedelta(hours=2)))
@@ -228,7 +228,7 @@ def test_a_moment_s_day_is_the_day_it_falls_on_in_utc() -> None:
 
 @pytest.mark.unit
 def test_a_moment_s_day_is_followed_by_whatever_it_is_asked_for() -> None:
-    # The day the kernel's way, which narration's lines on the same page say
+    # The day `wording`'s way, which narration's lines on the same page say
     # too, and the rest of the moment in whatever pattern the place wants.
     Scenario() \
         .given(

@@ -42,9 +42,9 @@ from typing import Final
 from incident_events import ChangesRetrieved, FixAttempted, IncidentEvent
 from postmortem_contract import CitedChange
 from pydantic import BaseModel, ConfigDict
+from wording import said_short, short_form
 
 from narration.lines import NarrationLine
-from narration.revisions import said_short, short_form
 
 # A name quoted in brackets: not straight after a word, as an index is; nothing
 # inside that a phrase or another bracket would have; and not a link's text.

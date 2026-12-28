@@ -17,7 +17,6 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from fix_contract import OpenedPullRequest
 from investigation_contract import ChannelReading
-from narration import said_as_a_day, said_as_a_time
 from postmortem_contract import (
     ActionItem,
     ActionItemStatus,
@@ -45,6 +44,7 @@ from postmortem_rendering.pdf import as_pdf
 from postmortem_rendering.rendering import RenderedPostmortem, render
 from postmortem_rendering.section_keys import SectionKey
 from pypdf import PdfReader
+from wording import said_as_a_day, said_as_a_time
 
 from postmortem_rendering_test.framework.assertions import (
     a_cell_reads,

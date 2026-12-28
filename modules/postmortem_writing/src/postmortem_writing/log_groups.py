@@ -24,8 +24,8 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Final, NamedTuple
 
 from grounded_writing import A_NUMBER_LOGGED, AROUND_A_WORD, WHERE_IT_VARIED, is_a_figure
-from narration import said_as_a_day
 from postmortem_contract import CitedEvidence
+from wording import said_as_a_day
 
 from postmortem_writing.figures import (
     AFTER_ARGUS_FIRST_ACTED,

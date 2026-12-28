@@ -14,8 +14,7 @@ from postmortem_contract import (
     accounted_for,
     within_what_was_accounted_for,
 )
-
-from narration.lists import said_as_a_list
+from wording import said_as_a_list
 
 # What the gap runs from, as the sentence says it after "The alert came 5
 # minutes" - only where it runs from its series passing its line, since the

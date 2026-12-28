@@ -32,7 +32,7 @@ from enum import StrEnum
 from typing import Final
 
 from core import parse_iso
-from narration import said_as_a_level, said_as_a_span
+from wording import said_as_a_level, said_as_a_span
 
 from grounded_writing.figures import (
     A_NUMBER_LOGGED,

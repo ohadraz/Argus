@@ -53,9 +53,9 @@ from incident_events import (
 )
 from incident_record import Incident
 from mitigation_contract import REVERT_FEATURE_FLAG
-from narration import short_form
 from postmortem_rendering import Role, Run
 from web_app.views.storytelling import LiveIncident, Story, build_live_incident, build_story
+from wording import short_form
 
 _OPENED_AT = datetime(2026, 8, 30, 10, 15, tzinfo=UTC)
 

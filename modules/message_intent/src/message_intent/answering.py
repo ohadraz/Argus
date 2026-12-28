@@ -46,13 +46,8 @@ from agent_runtime import (
     the_call,
 )
 from core import to_iso
-from narration import (
-    NarrationLine,
-    said_as_a_day,
-    said_as_a_list,
-    said_as_a_time,
-    said_in_full,
-)
+from narration import NarrationLine, said_in_full
+from wording import said_as_a_day, said_as_a_list, said_as_a_time
 
 # The tool's name and its fields, named once: the definition offered to the
 # model and the reading of its call both use them.

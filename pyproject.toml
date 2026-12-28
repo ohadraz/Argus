@@ -261,6 +261,7 @@ root_packages = [
     "telemetry",
     "vector_store_qdrant",
     "web_app",
+    "wording",
     "write_mcp_client",
     "write_mcp_server",
 ]
@@ -294,6 +295,14 @@ forbidden_modules = ["*"]
 name = "signed_delivery depends on nothing in this workspace"
 type = "forbidden"
 source_modules = ["signed_delivery"]
+forbidden_modules = ["*"]
+
+[[tool.importlinter.contracts]]
+name = "wording says plain values and depends on nothing in this workspace"
+type = "forbidden"
+# An agent's brief takes a few of these words, and installs with them whatever
+# this package needs.
+source_modules = ["wording"]
 forbidden_modules = ["*"]
 
 [[tool.importlinter.contracts]]
@@ -631,14 +640,14 @@ forbidden_modules = ["*"]
 # The postmortem's writer and the synopsis's are both held by this, so whatever
 # it imports each of them installs. The agent runtime, since the judge is a
 # model asked; the kernel, for how a timestamp is read; the fix's contract, for
-# the pull request prose may name; and the narration, for how an instant, a span
-# and a level are said - and nothing else: a writer here, or the postmortem's own
+# the pull request prose may name; and the words, for how an instant, a span and a
+# level are said - and nothing else: a writer here, or the postmortem's own
 # contract, would be one writer's fields in the other's hands.
 ignore_imports = [
     "grounded_writing.** -> agent_runtime",
     "grounded_writing.** -> core",
     "grounded_writing.** -> fix_contract",
-    "grounded_writing.** -> narration",
+    "grounded_writing.** -> wording",
 ]
 unmatched_ignore_imports_alerting = "warn"
 
@@ -662,11 +671,12 @@ name = "postmortem_rendering says what a postmortem says from values it is hande
 type = "forbidden"
 source_modules = ["postmortem_rendering"]
 forbidden_modules = ["*"]
-# The kernel, the events, the postmortem, the contracts its sections carry and
-# the narration, and nothing else - the events for the timeline and whether
-# Argus handed the incident over, the postmortem for the document and synopsis
-# it renders, and the evidence's, the investigation's and the fix's contracts
-# for the values in them. The page and the
+# The kernel, the events, the postmortem, the contracts its sections carry, the
+# narration and the words, and nothing else - the events for the timeline and
+# whether Argus handed the incident over, the postmortem for the document and
+# synopsis it renders, the evidence's, the investigation's and the fix's contracts
+# for the values in them, and the actions', for the words an action is said in.
+# The page and the
 # Communicator both read this, so whatever it imports both install: an agent
 # here is one the web process may not have and the Communicator may not name,
 # and the incident record here is a second module opening a connection to rows
@@ -678,8 +688,10 @@ ignore_imports = [
     "postmortem_rendering.** -> fix_contract",
     "postmortem_rendering.** -> investigation_contract",
     "postmortem_rendering.** -> incident_events",
+    "postmortem_rendering.** -> mitigation_contract",
     "postmortem_rendering.** -> postmortem_contract",
     "postmortem_rendering.** -> narration",
+    "postmortem_rendering.** -> wording",
 ]
 unmatched_ignore_imports_alerting = "warn"
 
@@ -714,6 +726,7 @@ ignore_imports = [
     "web_app.** -> postgres",
     "web_app.** -> incident_record",
     "web_app.** -> narration",
+    "web_app.** -> wording",
     "web_app.** -> postmortem_rendering",
     # The watermark, and nothing else of the index: `repository_index.records` is
     # one row saying where the repository is. The package's own door offers what

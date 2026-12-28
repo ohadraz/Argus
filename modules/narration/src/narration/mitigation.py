@@ -24,14 +24,23 @@ from incident_events import (
     RecoveryChecked,
     VerdictReached,
 )
-from mitigation_contract import ActionType, Refusal, Verdict, whose_open_change, why_it_was_refused
+from mitigation_contract import (
+    ActionType,
+    Refusal,
+    Verdict,
+    an_action_not_said,
+    an_action_said,
+    to_the_card,
+    what_the_action_does,
+    whose_open_change,
+    why_it_was_refused,
+)
+from wording import said_as_a_list
 
-from narration.actions import an_action_not_said, an_action_said, to_the_card, what_the_action_does
 from narration.candidates import a_candidate_cause, for_its_candidate
 from narration.clauses import MOVING_ON_TO, READABLE_AGAIN, STILL_AT_THE_LEVEL, WAITING_TO_SEE
 from narration.clock import a_minute, a_moment_with_its_day, a_window
 from narration.lines import Said
-from narration.lists import said_as_a_list
 from narration.voices import ARGUS, INVESTIGATOR, MITIGATION
 
 # This context's events, by which `narrating` hands one here.

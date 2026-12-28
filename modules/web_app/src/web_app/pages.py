@@ -35,7 +35,7 @@ from incident_record import (
     Refused,
 )
 from jinja2 import StrictUndefined
-from narration import said_as_a_confidence, said_as_a_share, said_as_a_time
+from narration import said_as_a_confidence, said_as_a_share
 from postgres import Connections, DatabaseSettings, UnitOfWork, at_one_moment
 from postmortem_rendering import (
     a_title,
@@ -47,6 +47,7 @@ from postmortem_rendering import (
     the_reported_resolution,
 )
 from starlette.exceptions import HTTPException as AnyHTTPException
+from wording import said_as_a_time
 
 from web_app import reads
 from web_app.alerts import hear_alerts_from

@@ -1,12 +1,7 @@
-"""A level said as a person says it: to three figures, and never fewer than
-its whole part has.
-
-One rule in one place, because the postmortem's prose and its impact cards
-each write the series a paging rule watches, and a level written two ways is
-two figures to a reader comparing them.
-
-And in its unit, where the rule's panel or its metric's name says one - said the
-one way both of them say it, a share of one as the percentage a reader reads.
+"""A level said in its unit, where the rule's panel or its metric's name says one
+- the one way the postmortem's prose and its impact cards both say it, a share of
+one as the percentage a reader reads. How the number itself is said is
+`wording_test`'s.
 """
 
 from __future__ import annotations
@@ -14,37 +9,8 @@ from __future__ import annotations
 import pytest
 from argus_testkit import Scenario, the_answer_was
 from evidence_contract import Unit
-from narration import (
-    level_given_in,
-    level_said_in,
-    said_as_a_confidence,
-    said_as_a_level,
-    said_as_a_share,
-)
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(("level", "said"), [
-    (0.594083, "0.594"),
-    (0.000123456, "0.000123"),
-    (0.92, "0.92"),
-    (1234.5, "1235"),
-    (0.5943428571, "0.594"),
-    (0.0, "0")
-], ids=["a-ratio", "a-small-one", "already-short", "a-whole-number-and-a-half",
-        "a-mean-of-several-minutes", "nothing"])
-def test_a_level_is_said_to_three_figures_and_never_fewer_than_its_whole_part(
-        level: float, said: str) -> None:
-    # Six places of a ratio read as a precision nobody measured it to: three
-    # figures are what a reader compares two levels by - and never fewer than
-    # a whole number has, since "1230" reads as an exact count.
-    Scenario() \
-        .when(
-            lambda: said_as_a_level(level)
-        ) \
-        .then(
-            the_answer_was(said)
-        )
+from narration import level_given_in, level_said_in, said_as_a_confidence, said_as_a_share
+from wording import said_as_a_level
 
 
 @pytest.mark.unit
@@ -129,26 +95,6 @@ def test_a_confidence_is_said_to_two_places(confidence: float, said: str) -> Non
     Scenario() \
         .when(
             lambda: said_as_a_confidence(confidence)
-        ) \
-        .then(
-            the_answer_was(said)
-        )
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(("level", "said"), [
-    (float("inf"), "+Inf"),
-    (float("-inf"), "-Inf"),
-    (float("nan"), "NaN")
-], ids=["infinity", "below-infinity", "not-a-number"])
-def test_a_level_that_is_no_number_is_said_as_prometheus_writes_it(level: float,
-                                                                   said: str) -> None:
-    # Prometheus answers a ratio over nothing with NaN and one over nothing
-    # but its numerator with +Inf, and a metrics page with such a minute on it
-    # raised where it should have shown one. There are no figures to cut.
-    Scenario() \
-        .when(
-            lambda: said_as_a_level(level)
         ) \
         .then(
             the_answer_was(said)

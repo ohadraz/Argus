@@ -10,7 +10,7 @@ dependencies = [
     # The pull request the record holds, whose name prose is held to.
     "argus-fix_contract",
     # How an instant, a span, a level and a revision are said.
-    "argus-narration",
+    "argus-wording",
     "pydantic>=2.0",
 ]
 
@@ -27,7 +27,7 @@ dev = [
 argus-agent_runtime = { workspace = true }
 argus-core = { workspace = true }
 argus-fix_contract = { workspace = true }
-argus-narration = { workspace = true }
+argus-wording = { workspace = true }
 argus-argus_testkit = { workspace = true }
 
 

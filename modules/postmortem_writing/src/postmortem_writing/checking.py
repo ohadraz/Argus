@@ -67,9 +67,9 @@ from grounded_writing import (
     workings_that_make_no_sense,
 )
 from incident_events import AnchoredOnTheAlarm, OnsetDetected
-from narration import A_REVISION, the_revision_named
 from postmortem_contract import TimelineEntry
 from pydantic import BaseModel
+from wording import A_REVISION, the_revision_named
 
 from postmortem_writing.answer import (
     ACTION_ITEMS_FIELD,

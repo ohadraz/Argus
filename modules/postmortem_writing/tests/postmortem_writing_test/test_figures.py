@@ -26,7 +26,6 @@ from core import to_iso
 from evidence_contract import Unit
 from grounded_writing import Figure, FigureKind, kind_of
 from mitigation_contract import Verdict
-from narration import said_as_a_day
 from postmortem_contract import CitedEvidence, FirstTold
 from postmortem_writing import EngagementAnswer, NotPaged
 from postmortem_writing.estimate import ErrorRates, RuleSeriesLevels
@@ -74,6 +73,7 @@ from postmortem_writing.figures import (
     the_shares_figures,
     with_every_day_said,
 )
+from wording import said_as_a_day
 
 from postmortem_writing_test.framework.builders import (
     ENDED_AT,

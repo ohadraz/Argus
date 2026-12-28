@@ -21,15 +21,10 @@ from collections.abc import Callable
 from datetime import date
 from typing import Final
 
-from narration import (
-    as_shown,
-    said_as_a_confidence,
-    said_short,
-    the_instants_in,
-    the_short_forms,
-)
+from narration import as_shown, said_as_a_confidence, the_instants_in, the_short_forms
 from postmortem_contract import HypothesisConsidered, PostmortemDocument
 from pydantic import BaseModel, ConfigDict
+from wording import said_short
 
 from postmortem_rendering.lines import Line, Role, Run
 from postmortem_rendering.supporting import the_revision_addresses

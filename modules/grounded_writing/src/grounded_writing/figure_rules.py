@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 from typing import Final
 
-from narration import the_revision_named
+from wording import the_revision_named
 
 from grounded_writing.figures import AROUND_A_WORD, Figure, is_a_figure
 from grounded_writing.figures_written import names_in

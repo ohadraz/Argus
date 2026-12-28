@@ -17,12 +17,12 @@ from narration import (
     NOT_TOLD_APART,
     level_said_in,
     said_as_a_share,
-    said_as_a_time,
     said_as_money,
     what_narrowed_reads_leave_out,
 )
 from postmortem_contract import Impact, ImpactExtent, LogsInTheGap, PostmortemDocument
 from pydantic import BaseModel, ConfigDict
+from wording import said_as_a_time
 
 from postmortem_rendering.formatting import as_span
 from postmortem_rendering.lines import Line, Role, Run

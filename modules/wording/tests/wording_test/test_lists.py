@@ -11,7 +11,7 @@ from collections.abc import Sequence
 
 import pytest
 from argus_testkit import Scenario, the_answer_was
-from narration import said_as_a_list
+from wording import said_as_a_list
 
 
 @pytest.mark.unit

@@ -40,19 +40,21 @@ from grounded_writing import (
     said_with_its_day,
 )
 from narration import (
-    A_DAY_SAID,
     level_given_in,
     level_said_in,
-    said_as_a_day,
-    said_as_a_list,
     said_as_a_share,
-    said_as_a_span,
-    said_as_a_time,
     said_as_money,
-    the_day_said,
     the_detection_lesson_said,
 )
 from postmortem_contract import CitedEvidence, DetectionLesson, DetectionPart, FirstTold
+from wording import (
+    A_DAY_SAID,
+    said_as_a_day,
+    said_as_a_list,
+    said_as_a_span,
+    said_as_a_time,
+    the_day_said,
+)
 
 from postmortem_writing.detection_lesson import no_start_from_the_line, the_detection_lesson
 from postmortem_writing.estimate import QUANTILES, LatencyLevels
@@ -174,7 +176,7 @@ MEASURED_FIGURE_KINDS: Final[Mapping[str, FigureKind]] = {
        for quantile in QUANTILES for level in _LATENCY_LEVELS}
 }
 
-# A time of day as the kernel says one, to the minute or to the second.
+# A time of day as `wording` says one, to the minute or to the second.
 _A_TIME_OF_DAY: Final = re.compile(r"(\d{2}):(\d{2})(?::(\d{2}))?")
 
 # A measurement with a fraction, as a group of log lines says one: the whole

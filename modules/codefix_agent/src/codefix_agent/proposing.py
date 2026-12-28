@@ -73,9 +73,9 @@ from fix_contract import (
 )
 from investigation_contract import Hypothesis
 from mitigation_contract import WhatArgusDid
-from narration import said_as_a_list
 from pydantic import ValidationError
 from target_repository import CodeSearch, RepositoryOf, SuiteNaming, TargetRepository
+from wording import said_as_a_list
 
 from codefix_agent.as_it_ran import the_files_as_they_ran, the_uses_as_they_ran
 from codefix_agent.budget import FixSettings, a_budget_for

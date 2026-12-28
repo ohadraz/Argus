@@ -8,7 +8,7 @@ exported here is the rest: how a process is configured, which claim of a run it
 holds, how an id is minted and how a timestamp is spelled - the vocabulary every
 module uses and none of them owns, HTTP's way of carrying a credential among it.
 Reaching the database is `postgres`'s. How a day, a level, a span, an amount of
-money or a revision is said in words is narration's.
+money or a revision is said in words is `wording`'s and `narration`'s.
 
 Configuration is declared, not handed down. `DeclaredSettings` is the base every
 module declares the environment variables it owns on - in the package every
