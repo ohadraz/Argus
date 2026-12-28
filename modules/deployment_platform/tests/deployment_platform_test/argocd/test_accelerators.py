@@ -1210,9 +1210,11 @@ def test_a_pin_refused_after_sync_was_suspended_is_logged_as_a_warning(
 ) -> None:
     # The refusal leaves reconciliation off on purpose, and the line says so:
     # an application nobody is reconciling looks healthy until the next deploy
-    # quietly does not arrive.
+    # quietly does not arrive. With the platform's own words, which are what tells
+    # a refusal from an answer that never came.
+    some_failure = "the platform did not answer in time"
     platform = a_platform(reconciling_itself=True)
-    platform.set_accelerator_pin.side_effect = DeploymentPlatformRefused(DONT_CARE_PLATFORM_WORDS)
+    platform.set_accelerator_pin.side_effect = DeploymentPlatformRefused(some_failure)
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
@@ -1221,7 +1223,8 @@ def test_a_pin_refused_after_sync_was_suspended_is_logged_as_a_warning(
             one_record_was_logged(caplog, ITS_LOGGER, logging.WARNING,
                                   "accelerator pin refused",
                                   values={"application": SOME_APPLICATION,
-                                          "sync_suspended": True})
+                                          "sync_suspended": True,
+                                          "failure": some_failure})
         )
 
 

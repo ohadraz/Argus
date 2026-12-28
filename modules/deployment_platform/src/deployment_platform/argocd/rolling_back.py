@@ -328,7 +328,8 @@ def roll_back_deployment(planned: Planned[DeploymentRollbackUndo],
         answered_at = platform.roll_back(application, target_entry)
     except DeploymentPlatformError as error:
         logger.warning("rollback refused", extra={
-            "application": application, "sync_suspended": descriptor.was_reconciling_itself
+            "application": application, "sync_suspended": descriptor.was_reconciling_itself,
+            "failure": said_in_its_words(error)
         })
         raise _refusing(
             f"[{application}] could not be rolled back to history entry "

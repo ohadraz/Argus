@@ -324,7 +324,8 @@ class MarkedChange[Record: (ReplicaUndo, AutoscalerUndo, AcceleratorPinUndo), An
                                      self._server)
         except DeploymentPlatformError as error:
             kind.logger.warning(words.refused, extra={
-                "application": application, "sync_suspended": undo.was_reconciling_itself
+                "application": application, "sync_suspended": undo.was_reconciling_itself,
+                "failure": said_in_its_words(error)
             })
             raise self._refusing(
                 f"{kind.could_not_write(undo)}: {said_in_its_words(error)}", error,

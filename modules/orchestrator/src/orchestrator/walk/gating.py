@@ -142,10 +142,16 @@ def tier_gate_node(
     if refusal is None:
         return StateDelta()
 
+    # Where nothing was proposed there is no action to name, and what the candidate
+    # blames is what tells one such line from the next.
+    candidate = state.cursor.hypothesis
+    blamed = candidate.subject if candidate is not None else None
+
     logger.info("action refused", extra={
         "refusal": refusal,
+        "failure_mode": candidate.failure_mode if candidate is not None else None,
         "action_type": proposed.action_type if proposed is not None else None,
-        "subject": proposed.subject if proposed is not None else None
+        "subject": proposed.subject if proposed is not None else blamed
     })
 
     # The candidate's own row says it was never put to the question, and why.

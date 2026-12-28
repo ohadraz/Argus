@@ -150,7 +150,37 @@ def test_an_action_the_gate_refused_is_logged_with_why(
         .then(
             one_record_was_logged(caplog, "orchestrator.walk.gating", logging.INFO,
                                   "action refused",
-                                  values={"refusal": Refusal.NOT_A_GENERIC_MITIGATION})
+                                  values={"refusal": Refusal.NOT_A_GENERIC_MITIGATION,
+                                          "action_type": REVERT_FEATURE_FLAG,
+                                          "subject": DONT_CARE_FLAG})
+        )
+
+
+@pytest.mark.unit
+def test_a_candidate_nothing_was_proposed_for_is_logged_by_what_it_blames(
+    record_outcome: MagicMock, caplog: pytest.LogCaptureFixture
+) -> None:
+    # There is no action to name, and a walk may pass several candidates like this
+    # one: without the candidate's own, each of the lines reads the same.
+    a_flag_blamed = "monthly-spend-feature"
+
+    Scenario() \
+        .given(
+            calling(lambda: caplog.set_level(logging.INFO)),
+            a_gated_incident := _a_mitigating_incident(
+                about=a_determined_hypothesis(a_new_id()).model_copy(
+                    update={"subject": a_flag_blamed}))
+        ) \
+        .when(lambda: tier_gate_node(a_gated_incident,
+                                     record_outcome=record_outcome,
+                                     admit=admit,
+                                     **_gated_with())) \
+        .then(
+            one_record_was_logged(caplog, "orchestrator.walk.gating", logging.INFO,
+                                  "action refused",
+                                  values={"action_type": None,
+                                          "failure_mode": FailureMode.FEATURE_FLAG_TOGGLE,
+                                          "subject": a_flag_blamed})
         )
 
 
