@@ -34,7 +34,6 @@ from evidence_contract import (
     ServiceDependency,
 )
 from fix_contract import CodeOutsideThePatch, SourceSearched
-from flag_provider import FlagProviderReads, FlagProviderUnavailable
 from log_source import LogSource, LogSourceUnavailable
 from mcp_transport import ReadMcpEndpoint, TracedMCPServer
 from metrics_source import MetricsSource, MetricsSourceUnavailable, SeriesClassifier
@@ -76,7 +75,6 @@ _ANTICIPATED: tuple[type[Exception], ...] = (
     LogSourceUnavailable,
     MetricsSourceUnavailable,
     ChangeSourceUnavailable,
-    FlagProviderUnavailable,
     RepositoryUnreadable,
     RolloutUnreadable,
     AlertRuleUnreadable,
@@ -91,7 +89,6 @@ def build_server(endpoint: ReadMcpEndpoint,
                  retrieval_settings: EvidenceWindows,
                  logs: LogSource,
                  metrics: MetricsSource,
-                 flags: FlagProviderReads,
                  platform: DeploymentPlatformReads,
                  code: CodeHostReads,
                  register: ServiceRegister,
@@ -132,8 +129,7 @@ def build_server(endpoint: ReadMcpEndpoint,
         anticipated=_ANTICIPATED
     )
 
-    _register_telemetry(mcp, retrieval_settings, logs, metrics, flags,
-                        platform, code, rules)
+    _register_telemetry(mcp, retrieval_settings, logs, metrics, platform, code, rules)
     _register_repository(mcp, repository_of, platform, code)
     _register_rollouts_and_code(mcp, platform, code, repository_of, rules, classify,
                                 register)
@@ -159,12 +155,11 @@ def _register_telemetry(mcp: TracedMCPServer,
                         retrieval_settings: EvidenceWindows,
                         logs: LogSource,
                         metrics: MetricsSource,
-                        flags: FlagProviderReads,
                         platform: DeploymentPlatformReads,
                         code: CodeHostReads,
                         rules: AlertingPlatform) -> None:
     """Registers the tools that read what the service did and what changed
-    around it: its logs, its metrics, its changes and its flags."""
+    around it: its logs, its metrics and its changes."""
     # The deploy history for a window, as the change channel asks for it. The
     # deployment channel and the rollout channel are handed the platform itself,
     # so one object decides where the platform is for all three - and the code
@@ -283,27 +278,6 @@ def _register_telemetry(mcp: TracedMCPServer,
             service, window_start, window_end, source=changes,
             excluding_argus_s_own=excluding_argus_s_own
         )
-
-    @mcp.tool()
-    def get_enabled_flags() -> list[str]:
-        """Returns the feature flags currently evaluating true.
-
-        Evaluated at the moment of the call, not from a cached copy, so a flag
-        somebody turned off a second ago is already absent. The environment is
-        the read credential's own - a caller cannot ask about one this tier was
-        not given access to.
-
-        This is how an agent learns *which* flag an incident is about without
-        that flag being named in Argus's configuration. Reverting it is a
-        different tier's tool on a different process: the credential behind this
-        call cannot change a flag's state (§13).
-
-        Raises rather than returning an empty list when the provider cannot be
-        reached, for the reason `get_change_events` does: "nothing is enabled"
-        is a conclusion, and an outage is not evidence for it. The behavior
-        lives behind the flag provider's reads port; this is registration
-        only."""
-        return flags.enabled()
 
 
 def _register_repository(mcp: TracedMCPServer,

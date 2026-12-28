@@ -26,7 +26,6 @@ from core.embedding import Embedder
 from core.vector_store import VectorSearch
 from deployment_platform import DeploymentPlatformReads
 from evidence_contract import EvidenceWindows
-from flag_provider import FlagProviderReads
 from log_source import LogSource
 from mcp.server.mcpserver import MCPServer
 from mcp_transport import ReadMcpEndpoint
@@ -82,7 +81,6 @@ def _a_read_tier(mode: CodeSearch) -> MCPServer:
         windows,
         create_autospec(LogSource, instance=True),
         create_autospec(MetricsSource, instance=True),
-        create_autospec(FlagProviderReads, instance=True),
         create_autospec(DeploymentPlatformReads, instance=True),
         create_autospec(CodeHostReads, instance=True),
         create_autospec(ServiceRegister, instance=True),

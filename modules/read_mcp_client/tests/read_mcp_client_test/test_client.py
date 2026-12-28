@@ -93,7 +93,6 @@ EVERY_READ = [
                  id="rollout-progress"),
     pytest.param(lambda read: read.get_placements(DONT_CARE_SERVICE),
                  id="placements"),
-    pytest.param(lambda read: read.get_enabled_flags(), id="enabled-flags"),
     pytest.param(lambda read: read.get_service_dependencies(DONT_CARE_SERVICE),
                  id="service-dependencies"),
     *EVERY_READ_OF_A_REPOSITORY

@@ -8,11 +8,12 @@ port asks for what it wants and gets Argus's own values back.
 Two credentials, and they are not interchangeable. The evaluation (frontend)
 token can say which flags are on and cannot change one; the admin token changes a
 flag and is the only one the provider serves its event log to. So there are two
-adapters. `UnleashFrontend` holds the first alone and is the read tier's - its
-settings have no field to put the second in, which is what makes `argus-read-mcp`
-incapable of mutation rather than merely disinclined (spec §13). `Unleash` holds
-both and is the write tier's: a read credential inside a write process is
-harmless, and the reverse is the thing the tier split exists to prevent.
+adapters. `Unleash` holds both and is the write tier's. `UnleashFrontend` holds
+the first alone: it is what `Unleash` confirms a write through, and what any
+process that may not write would be handed - its settings have no field to put
+the second in, so such a process is incapable of mutation rather than merely
+disinclined (spec §13). The read tier is handed neither: it answers nothing about
+flags.
 
 Four surfaces, failing differently. Evaluation says which flags are on now, and
 an outage there must never read as "none is". The admin read of one flag says
@@ -139,9 +140,9 @@ class UnleashFrontendSettings(AdapterSettings):
 
     The evaluation credential and where to send it, and deliberately nothing
     more. The admin credential is absent because there is no field here to put
-    it in: the read tier is incapable of mutation rather than disinclined
-    (spec §13), and a type that cannot name that credential is how it stays true
-    on the day somebody puts one in the environment.
+    it in: whoever holds these alone is incapable of mutation rather than
+    disinclined (spec §13), and a type that cannot name that credential is how it
+    stays true on the day somebody puts one in the environment.
 
     Read from the variables a deployment always set - `UNLEASH_BASE_URL`,
     `UNLEASH_FRONTEND_TOKEN` - under the provider's own prefix, on the base
@@ -153,8 +154,8 @@ class UnleashFrontendSettings(AdapterSettings):
 
     base_url: str = Field(default="http://localhost:4242")
     # Scoped to one environment by the provider, so the environment is the
-    # token's rather than a parameter: a caller cannot ask about one the read
-    # tier was not given access to.
+    # token's rather than a parameter: a caller cannot ask about one it was not
+    # given access to.
     frontend_token: str = Field(default="default:production.argus-demo-frontend-token")
 
 

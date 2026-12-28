@@ -12,10 +12,6 @@ the tool is not offered at all. Everything above that line is offered by every
 deployment, and the register is one of those: whose a dependency is has nothing
 to do with how anybody finds source.
 
-And one tool's answer, because no module beside this one holds it: which flags
-are on is the flag provider's port's to say, and the tool that says it is
-registration and nothing else.
-
 And which repository a tool reads, which is settled here and nowhere below: a
 caller names the service its incident is on, and this tier looks up the
 repository that holds it. Whose log and whose metrics are read is the same
@@ -58,7 +54,6 @@ from evidence_contract import (
     SeriesQuery,
     ServiceUnderRule,
 )
-from flag_provider import FlagProviderReads, FlagProviderUnavailable
 from log_source import LogSource, LogSourceUnavailable
 from mcp.client import Client
 from mcp.server.mcpserver import MCPServer
@@ -115,11 +110,8 @@ THE_ALERT_RULE = "get_alert_rule"
 # Where each replica runs, which the Investigator reads on every incident before
 # its model is asked anything.
 THE_PLACEMENT = "get_placements"
-# The flags evaluating true now, which is how an agent learns which flag an
-# incident is about without Argus's configuration naming it.
-THE_ENABLED_FLAGS = "get_enabled_flags"
+# A text a search of the source is asked for.
 SOME_FLAG = "monthly-spend-feature"
-SOME_OTHER_FLAG = "recommendations-v2"
 # Whether the commit Code-Fix reads contains the revision that ran, which Code-Fix
 # is told before it reads anything.
 THE_BRANCH_CONTAINING = "branch_contains_revision"
@@ -200,11 +192,6 @@ EVERY_FORESEEN_FAILURE = [
                      DeploymentPlatformReads, DeploymentPlatformUnavailable(SOME_PORT_WORDS),
                      at="deployments_of")),
                  id="changes"),
-    pytest.param(THE_ENABLED_FLAGS, {}, FlagProviderUnavailable,
-                 lambda: _a_read_tier(SEARCHING_BOTH_WAYS, flags=_failing(
-                     FlagProviderReads, FlagProviderUnavailable(SOME_PORT_WORDS),
-                     at="enabled")),
-                 id="flags"),
     pytest.param(THE_FILE_READER,
                  {"service": DONT_CARE_SERVICE, "path": SOME_PATH, "ref": SOME_REF},
                  RepositoryUnreadable,
@@ -443,33 +430,6 @@ def test_the_file_reader_tells_a_model_to_read_several_files_in_one_turn() -> No
 
 
 @pytest.mark.unit
-def test_the_enabled_flags_are_the_providers_answer_in_its_order() -> None:
-    # Registration and nothing else: what is on, and in what order, is the
-    # provider's to say through the port this tier is handed.
-    flags = _a_flag_provider()
-    flags.enabled.return_value = [SOME_OTHER_FLAG, SOME_FLAG]
-
-    Scenario() \
-        .given(read_tier := _a_read_tier(SEARCHING_BY_GREP_ALONE, flags)) \
-        .when(lambda: _asked(read_tier, THE_ENABLED_FLAGS).structured_content) \
-        .then(the_answer_was({"result": [SOME_OTHER_FLAG, SOME_FLAG]}))
-
-
-@pytest.mark.unit
-def test_a_provider_that_could_not_be_asked_is_an_error_rather_than_nothing_enabled() -> None:
-    # "Could not ask" and "nothing is on" are opposite facts, and an outage
-    # answered as an empty list would look like an environment with no flag to
-    # revert at all.
-    flags = _a_flag_provider()
-    flags.enabled.side_effect = FlagProviderUnavailable("dont-care")
-
-    Scenario() \
-        .given(read_tier := _a_read_tier(SEARCHING_BY_GREP_ALONE, flags)) \
-        .when(lambda: _asked(read_tier, THE_ENABLED_FLAGS).is_error) \
-        .then(the_answer_was(expected=True))
-
-
-@pytest.mark.unit
 def test_a_file_is_read_by_the_code_host_at_the_path_and_ref_asked_for() -> None:
     # Two strings handed on by position: swapped, the host is asked for a file
     # named like a commit at a commit named like a path.
@@ -681,12 +641,6 @@ def test_a_failure_the_tier_foresaw_is_said_in_its_own_words(
         .given(read_tier := a_read_tier_failing()) \
         .when(lambda: _asked(read_tier, tool, **arguments)) \
         .then(_it_failed_in_its_words_alone(foreseen, SOME_PORT_WORDS))
-
-
-def _a_flag_provider() -> Mock:
-    flags: Mock = create_autospec(FlagProviderReads, instance=True)
-
-    return flags
 
 
 def _a_code_host() -> Mock:
@@ -948,7 +902,6 @@ def _the_tools_offered_by(mode: CodeSearch) -> list[str]:
 
 
 def _a_read_tier(mode: CodeSearch,
-                 flags: Mock | None = None,
                  code: Mock | None = None,
                  *,
                  logs: Mock | None = None,
@@ -974,7 +927,6 @@ def _a_read_tier(mode: CodeSearch,
                                    metrics_window_minutes=120),
         logs if logs is not None else create_autospec(LogSource, instance=True),
         metrics if metrics is not None else create_autospec(MetricsSource, instance=True),
-        flags if flags is not None else _a_flag_provider(),
         platform if platform is not None else create_autospec(DeploymentPlatformReads,
                                                               instance=True),
         code if code is not None else _a_code_host(),

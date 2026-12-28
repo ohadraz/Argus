@@ -293,9 +293,9 @@ ALLOWED_BESIDE_ITS_OWN: dict[str, frozenset[str]] = {
 # one place it is chosen already. Each is reported stale the day the module names
 # it no more. The code host is not the read tier's: the index's root reads it too.
 BUILT_BY_ONE_ROOT: dict[str, tuple[frozenset[str], str]] = {
-    "apps.read_mcp": (frozenset({"argocd", "grafana", "prometheus", "unleash"}),
-                      "the reading sides of the deployment platform and the flags, and the "
-                      "alert rules and the metrics, which the read tier alone serves"),
+    "apps.read_mcp": (frozenset({"argocd", "grafana", "prometheus"}),
+                      "the reading side of the deployment platform, and the alert rules and "
+                      "the metrics, which the read tier alone serves"),
     "apps.webhooks": (frozenset({"github"}),
                       "the sender of pushes, whose deliveries the webhook process alone hears"),
     "apps.worker.assembling": (frozenset({"bamboohr", "frankfurter", "stripe"}),

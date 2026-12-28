@@ -28,7 +28,6 @@ from read_mcp_client.offering import offered
 _LOG_LINES: Final = TypeAdapter(list[str])
 _METRIC_BUCKETS: Final = TypeAdapter(list[MetricBucket])
 _CHANGE_EVENTS: Final = TypeAdapter(list[ChangeEvent])
-_FLAG_NAMES: Final = TypeAdapter(list[str])
 _SERVICE_DEPENDENCIES: Final = TypeAdapter(list[ServiceDependency])
 _FILE_PATHS: Final = TypeAdapter(list[str])
 _WHAT_A_DEPLOYMENT_CHANGED: Final = TypeAdapter(DeploymentChanges)
@@ -356,21 +355,6 @@ class ReadTier:
             "get_branch_head", _HEAD.validate_python, asking=Asking.READ,
             service=service, branch=branch
         )
-
-    def get_enabled_flags(self) -> list[str]:
-        """Reads which feature flags are currently evaluating true.
-
-        Evaluated per call rather than cached, so it reflects a change made by
-        anyone - a human in the provider's console, or Mitigation through the write
-        tier - as of now. Mitigation reads this to learn which flag an incident is
-        about; the flag is never named in Argus's own configuration.
-
-        Raises rather than returning an empty list when the provider cannot be
-        reached: an outage read as "no flag is on" would look like an environment
-        with nothing to revert.
-        """
-        return self._session.call("get_enabled_flags", _FLAG_NAMES.validate_python,
-                                  asking=Asking.READ)
 
     def get_service_dependencies(self, service: str) -> list[ServiceDependency]:
         """Reads what a service calls, and whose each of those is.

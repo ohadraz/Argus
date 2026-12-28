@@ -16,7 +16,6 @@ from alerting_platform.grafana import Grafana, GrafanaSettings
 from core import TelemetrySettings, the_clock
 from deployment_platform.argocd import ArgoCdReads, ArgoCdReadSettings
 from evidence_contract import EvidenceWindows, MetricBucket, RuleSeries, SeriesQuery
-from flag_provider.unleash import UnleashFrontend, UnleashFrontendSettings
 from log_source.target_service import TargetServiceLogSettings, target_service_logs
 from mcp_transport import ReadMcpEndpoint
 from metrics_source import MetricsSource, SeriesClassifier, SeriesKind
@@ -167,10 +166,6 @@ def main() -> None:
             # at that address is one service's, and the declaration says whose.
             target_service_logs(logs, written_by=the_one_service),
             the_minutes_at(prometheus, reported_by=the_one_service),
-            # The flag provider's adapter, built here for the same reason and
-            # handed on as its reads port - holding the evaluation credential
-            # alone, since its settings have nowhere to put another.
-            UnleashFrontend(UnleashFrontendSettings()),
             # The deployment platform's adapter, built here for the same reason
             # and handed on as its reads port - the read tier's own, holding the
             # read credential alone, since its settings have nowhere to put the

@@ -15,7 +15,6 @@ dependencies = [
     # with is handed in as the kernel's port, built by the process's root.
     "argus-repository_index",
     "argus-deployment_platform",
-    "argus-flag_provider",
     "argus-metrics_source",
     "argus-code_host",
     # The service's logs and its register, each a port. Their adapters are
@@ -48,7 +47,6 @@ argus-mcp_transport = { workspace = true }
 argus-alerting_platform = { workspace = true }
 argus-repository_index = { workspace = true }
 argus-deployment_platform = { workspace = true }
-argus-flag_provider = { workspace = true }
 argus-metrics_source = { workspace = true }
 argus-code_host = { workspace = true }
 argus-log_source = { workspace = true }

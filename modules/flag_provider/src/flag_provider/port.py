@@ -1,12 +1,12 @@
 """What Argus asks of whatever serves and records its feature flags.
 
-Split where the MCP servers are split (spec §12.1): one port that can only read
+Split where the MCP servers are split (spec §12.1): a port that can only read
 which flags are on, and one that can also change a flag, read what the provider
 holds for one, and read the provider's history of changes - the last two because
 the provider serves them to the credential that can change a flag and to no
-other. The read server is handed
-the first, so a change typed there does not type-check, and the line the two
-servers draw holds in the code they run as well as in the processes they run in.
+other. The write server is handed the second. The read server answers nothing
+about flags and is handed neither; one that did would be handed the first, so a
+change typed there would not type-check.
 
 Every operation is named for what Argus wants rather than for the route that
 answers it, and every answer is Argus's own value. Nothing here is a URL, a token
