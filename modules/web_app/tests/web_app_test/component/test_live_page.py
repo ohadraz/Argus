@@ -531,6 +531,50 @@ def test_the_front_page_reaches_the_history_and_the_incidents_own_page() -> None
 
 
 @pytest.mark.component
+def test_the_front_page_of_an_incident_that_ended_links_to_its_postmortem() -> None:
+    # It goes on being shown after it ends, and its postmortem is the last thing
+    # there is to see of it.
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _finished(conn, incident_id)
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(
+            the_page_links_to(f"/incidents/{incident_id}/postmortem")
+        )
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("status", [IncidentStatus.INVESTIGATING, IncidentStatus.WITHDRAWN],
+                         ids=["still-running", "withdrawn"])
+def test_the_front_page_links_to_no_postmortem_where_none_may_come_of_it_yet_or_ever(
+    status: IncidentStatus
+) -> None:
+    # A withdrawn incident gets none, so its link would lead to a page saying so.
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        incidents.transition(conn, incident_id, status, at=utc_now())
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(all_of(
+            the_page_links_to(f"/incidents/{incident_id}"),
+            the_page_does_not_say(f"/incidents/{incident_id}/postmortem")
+        ))
+
+
+@pytest.mark.component
 def test_the_polled_live_fragment_carries_the_incident_on_its_own() -> None:
     # What the poll swaps in. If it did not carry the incident, a page opened
     # before the alert arrived would refresh itself into an empty one forever.

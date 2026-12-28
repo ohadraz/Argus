@@ -456,6 +456,26 @@ def test_an_incident_arriving_on_an_idle_page_leaves_the_keyboard_on_the_link_it
 
 
 @pytest.mark.component
+def test_an_incident_ending_leaves_the_keyboard_on_the_link_it_was_on(page: Page) -> None:
+    # The link to its postmortem comes before it now.
+    incident_id = _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: page.get_by_text(THE_LINK_TO_THE_HISTORY).focus()),
+            calling(lambda: _it_ends(incident_id))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _it_says(THE_STATUS, IncidentStatus.MITIGATED),
+            _the_focus_is_on(THE_LINK_TO_THE_HISTORY)
+        ))
+
+
+@pytest.mark.component
 def test_an_incident_that_cannot_be_read_any_more_leaves_the_keyboard_on_the_heading(
     page: Page
 ) -> None:

@@ -93,6 +93,11 @@ The view SHALL offer navigation between what is happening now, the history of pa
 - **WHEN** a reader on the live page wants an older incident
 - **THEN** navigation on the page takes them to the history, and an incident there opens its detail
 
+#### Scenario: Reaching the postmortem
+
+- **WHEN** the incident on the live page has ended, other than by being withdrawn
+- **THEN** the page links to its postmortem
+
 ### Requirement: The live view changes nothing
 
 Nothing the live view exposes SHALL stage, mitigate, approve or delete

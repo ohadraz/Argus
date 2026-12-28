@@ -53,8 +53,13 @@
   {% include "evidence.html" %}
   {% endwith %}
 
+  {# The postmortem from the moment there may be one: its page says "not yet"
+     while it may still come. None is written of a withdrawn incident. #}
   <p class="links">
     <a href="/incidents/{{ incident.id }}">the whole walk</a> ·
+    {% if incident.status.is_terminal() and incident.status != "withdrawn" %}
+    <a href="/incidents/{{ incident.id }}/postmortem">the postmortem</a> ·
+    {% endif %}
     <a href="/history" id="every-incident">every incident</a>
   </p>
 {% elif unreadable %}
