@@ -460,10 +460,12 @@ def _fields_written_by(function: ast.AST,
     writes for it: a fix that made the changed function delegate wrote the
     field all the same, one call down.
 
-    A local the function assigns once is written as the value it was given: a
-    fix that moves a value into a local to use it twice writes the same thing
-    it wrote before."""
-    locals_once = _locals_assigned_once(function)
+    A field given a local is written as all the local is given: a fix that moves
+    a value into a local to use it twice writes the same thing it wrote before,
+    and one that changes what is added to a local in a loop does not. Only where
+    the value is the local itself: one inside a longer expression, or added to
+    the field (`+=`), is its name."""
+    given = _the_values_given_to(function)
     written: dict[str, str] = {}
 
     for node in ast.walk(function):
@@ -474,37 +476,46 @@ def _fields_written_by(function: ast.AST,
 
     for node in ast.walk(function):
         if isinstance(node, ast.Call) and _called(node) in classes | _BUILDS_A_COPY:
-            written |= {keyword.arg: ast.dump(_resolved(keyword.value, locals_once))
+            written |= {keyword.arg: _as_written(keyword.value, given)
                         for keyword in node.keywords if keyword.arg is not None}
         elif isinstance(node, ast.Assign | ast.AugAssign | ast.AnnAssign) and node.value:
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
 
             for target in targets:
                 if isinstance(target, ast.Attribute):
-                    written[target.attr] = ast.dump(node)
+                    written[target.attr] = (
+                        ast.dump(node) if isinstance(node, ast.AugAssign)
+                        else f"{ast.dump(target)} = {_as_written(node.value, given)}"
+                    )
 
     return written
 
 
-def _locals_assigned_once(function: ast.AST) -> dict[str, ast.expr]:
-    """Each plain name a function assigns exactly once, with its value."""
-    assigned: dict[str, list[ast.expr]] = {}
+def _the_values_given_to(function: ast.AST) -> dict[str, list[ast.AST]]:
+    """Each plain name a function assigns, with every value it is assigned and
+    every statement that adds to it."""
+    given: dict[str, list[ast.AST]] = {}
 
     for node in ast.walk(function):
-        if isinstance(node, ast.Assign):
-            for target in node.targets:
+        if isinstance(node, ast.Assign | ast.AnnAssign) and node.value is not None:
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+
+            for target in targets:
                 if isinstance(target, ast.Name):
-                    assigned.setdefault(target.id, []).append(node.value)
+                    given.setdefault(target.id, []).append(node.value)
+        elif isinstance(node, ast.AugAssign) and isinstance(node.target, ast.Name):
+            given.setdefault(node.target.id, []).append(node)
 
-    return {name: values[0] for name, values in assigned.items() if len(values) == 1}
+    return given
 
 
-def _resolved(value: ast.expr, locals_once: Mapping[str, ast.expr]) -> ast.expr:
-    """A value as the local it names was given, where it names one."""
-    if isinstance(value, ast.Name) and value.id in locals_once:
-        return locals_once[value.id]
+def _as_written(value: ast.expr, given: Mapping[str, Sequence[ast.AST]]) -> str:
+    """A value as the tree spells it - and where it is a local's name, all the
+    local is given in its place."""
+    if isinstance(value, ast.Name) and value.id in given:
+        return " ".join(ast.dump(each) for each in given[value.id])
 
-    return value
+    return ast.dump(value)
 
 
 def _uses_in(path: str,

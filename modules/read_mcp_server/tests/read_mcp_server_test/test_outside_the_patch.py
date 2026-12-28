@@ -200,6 +200,129 @@ def test_a_field_written_through_a_local_is_written_as_the_locals_value() -> Non
         )
 
 
+# A function writing the total through a local, in each way a local is given more
+# than one plain value, with `{}` where a fix changes what the local comes to.
+THE_TOTAL_THROUGH_A_LOCAL = [
+    pytest.param("def record(account, prices):\n"
+                 "    total: int = account.total + sum(prices){}\n"
+                 "    return replace(account, total=total)\n",
+                 id="typed"),
+    pytest.param("def record(account, prices):\n"
+                 "    total = account.total\n"
+                 "    for price in prices:\n"
+                 "        total += price{}\n"
+                 "    return replace(account, total=total)\n",
+                 id="added-to-in-a-loop"),
+    pytest.param("def record(account, prices):\n"
+                 "    if prices:\n"
+                 "        total = account.total + sum(prices){}\n"
+                 "    else:\n"
+                 "        total = account.total\n"
+                 "    return replace(account, total=total)\n",
+                 id="set-on-two-branches"),
+    pytest.param("def record(account, prices):\n"
+                 "    total = account.total + sum(prices){}\n"
+                 "    account.total = total\n"
+                 "    return account\n",
+                 id="set-once-and-assigned-to-the-field"),
+    pytest.param("def record(account, prices):\n"
+                 "    total = account.total\n"
+                 "    for price in prices:\n"
+                 "        total += price{}\n"
+                 "    account.total = total\n"
+                 "    return account\n",
+                 id="added-to-in-a-loop-and-assigned-to-the-field")
+]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("some_ledger", THE_TOTAL_THROUGH_A_LOCAL)
+def test_a_field_written_through_a_local_is_changed_where_what_the_local_is_given_is(
+        some_ledger: str) -> None:
+    some_summary_reading_the_total = (
+        "def average(account, count):\n"
+        "    return account.total // count\n"
+    )
+
+    Scenario() \
+        .when(
+            lambda: code_outside_the_patch(
+                {LEDGER: some_ledger.format(""), SUMMARY: some_summary_reading_the_total},
+                {LEDGER: some_ledger.format(" - account.refunded")},
+                PYTEST_S_NAMING
+            )
+        ) \
+        .then(
+            the_answer_was(CodeOutsideThePatch(
+                uses=[
+                    CodeUse(name="total", path=SUMMARY, line=2, function="average",
+                            does="divides with it: account.total // count")
+                ],
+                defined={"average": [SUMMARY]},
+                gone={}
+            ))
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("some_ledger", THE_TOTAL_THROUGH_A_LOCAL)
+def test_a_field_written_through_a_local_given_what_it_was_is_not_one_the_patch_changes(
+        some_ledger: str) -> None:
+    some_ledger_as_it_was = some_ledger.format("")
+    some_ledger_only_logging_more = some_ledger_as_it_was.replace(
+        "    return ", "    log(total)\n    return ")
+    some_summary_reading_the_total = (
+        "def average(account, count):\n"
+        "    return account.total // count\n"
+    )
+
+    Scenario() \
+        .when(
+            lambda: code_outside_the_patch(
+                {LEDGER: some_ledger_as_it_was, SUMMARY: some_summary_reading_the_total},
+                {LEDGER: some_ledger_only_logging_more},
+                PYTEST_S_NAMING
+            )
+        ) \
+        .then(
+            the_answer_was(CodeOutsideThePatch(uses=[], defined={"average": [SUMMARY]},
+                                               gone={}))
+        )
+
+
+@pytest.mark.unit
+def test_a_field_assigned_a_local_is_written_as_the_locals_value() -> None:
+    some_ledger_assigning_the_total = (
+        "def record(account, price):\n"
+        "    account.total = account.total + price\n"
+        "    return account\n"
+    )
+    some_ledger_assigning_it_through_a_local = (
+        "def record(account, price):\n"
+        "    total = account.total + price\n"
+        "    account.total = total\n"
+        "    return account\n"
+    )
+    some_summary_reading_the_total = (
+        "def average(account, count):\n"
+        "    return account.total // count\n"
+    )
+
+    Scenario() \
+        .when(
+            lambda: code_outside_the_patch(
+                {LEDGER: some_ledger_assigning_the_total,
+                 SUMMARY: some_summary_reading_the_total},
+                {LEDGER: some_ledger_assigning_it_through_a_local},
+                PYTEST_S_NAMING
+            )
+        ) \
+        .then(
+            the_answer_was(CodeOutsideThePatch(uses=[], defined={"average": [SUMMARY]},
+                                               gone={}))
+        )
+
+
 @pytest.mark.unit
 def test_a_function_the_patch_adds_changes_nothing_the_code_outside_it_uses() -> None:
     # Nothing outside the patch was written against a function that did not
