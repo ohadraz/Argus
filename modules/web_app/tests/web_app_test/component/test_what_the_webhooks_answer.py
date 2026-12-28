@@ -27,8 +27,10 @@ from oncall_source import OnCallPlatform
 from postgres import DatabaseSettings
 from push_source import PushSource
 from target_repository import CodeSearch
-from web_app import WatchedRepositories, a_page_app, a_webhook_app
+from web_app.pages import a_page_app
+from web_app.pushes import WatchedRepositories
 from web_app.serving import LONGEST_DELIVERY
+from web_app.webhooks import a_webhook_app
 
 SOME_SENDER = "some-sender"
 SOME_INCIDENT = "7c1c2c0e-6a0f-4b51-9a43-0d6f7f4b2a10"

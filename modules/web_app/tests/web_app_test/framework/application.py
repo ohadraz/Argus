@@ -16,7 +16,9 @@ from typing import Final
 
 from postgres import DatabaseSettings
 from target_repository import PYTEST_COLLECTS, CodeSearch, SuiteNaming, TargetRepository
-from web_app import WatchedRepositories, a_page_app, a_webhook_app
+from web_app.pages import a_page_app
+from web_app.pushes import WatchedRepositories
+from web_app.webhooks import a_webhook_app
 
 from web_app_test.framework.senders import AlertsAsArgusWritesThem
 

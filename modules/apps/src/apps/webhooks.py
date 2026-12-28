@@ -23,7 +23,8 @@ from postgres import DatabaseSettings, require_schema_at
 from push_source.github import GitHubPushes, GitHubPushSettings
 from target_repository import RepositorySettings
 from telemetry import start_telemetry
-from web_app import WatchedRepositories, a_webhook_app
+from web_app.pushes import WatchedRepositories
+from web_app.webhooks import a_webhook_app
 
 from apps.adapters.alerts import AlertDeliverySettings, the_signed_alert_senders
 from apps.adapters.chat import HEARD_AT, ChatDeliverySettings, the_chat_platform_heard

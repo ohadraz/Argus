@@ -26,7 +26,7 @@ import uvicorn
 from core import TelemetrySettings, the_clock
 from postgres import DatabaseSettings, require_schema_at
 from telemetry import start_telemetry
-from web_app import a_page_app
+from web_app.pages import a_page_app
 
 from apps.adapters.alerts import the_unsigned_alert_senders
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend

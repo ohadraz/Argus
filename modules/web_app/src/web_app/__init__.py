@@ -1,24 +1,16 @@
 """The web application (spec §7.9): what Argus hears over HTTP, and the pages an
 incident is read on.
 
-Offered here are its two applications, each built over what its root hands it:
-`a_webhook_app`, which answers what the vendors deliver,
-and `a_page_app`, where an incident is read and ended.
-The repositories whose pushes the first is told of are `WatchedRepositories`. For
-whoever drives it from outside, `oncall_platform_of`, the dependency its routes get the
-on-call platform by, and `BRANCH_REF_PREFIX`, the prefix a push names a branch under.
+Two applications, each built over what its root hands it and each a process of its
+own: `web_app.webhooks.a_webhook_app`, which answers what the vendors deliver, and
+`web_app.pages.a_page_app`, where an incident is read and ended.
+
+This file offers neither. Importing any module of a package runs its front first, so
+one that offered both would load every page into the process that hears alerts, and
+a page that failed to import would keep that process from starting. Each root names
+the module of its own application instead.
 """
 
 from __future__ import annotations
 
-from web_app.pages import a_page_app
-from web_app.pushes import BRANCH_REF_PREFIX, WatchedRepositories
-from web_app.webhooks import a_webhook_app, oncall_platform_of
-
-__all__ = [
-    "BRANCH_REF_PREFIX",
-    "WatchedRepositories",
-    "a_page_app",
-    "a_webhook_app",
-    "oncall_platform_of"
-]
+__all__: list[str] = []

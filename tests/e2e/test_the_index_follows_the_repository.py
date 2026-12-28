@@ -50,7 +50,7 @@ from push_source.github import (
 from repository_index import IndexSettings
 from repository_index.records import RepositoryIndex
 from repository_index.records import get as the_index_recorded_for
-from web_app import BRANCH_REF_PREFIX
+from web_app.pushes import BRANCH_REF_PREFIX
 
 from tests.e2e.framework.argus import (
     ARGUS_WEBHOOKS_BASE_URL,

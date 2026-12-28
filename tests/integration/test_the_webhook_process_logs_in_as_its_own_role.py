@@ -45,7 +45,8 @@ from postgres import DatabaseSettings, ProcessRole, connect_from_env, set_logins
 from push_source import Pushed, PushSource
 from repository_index.records import get as get_index_record
 from target_repository import PYTEST_COLLECTS, CodeSearch, SuiteNaming, TargetRepository
-from web_app import BRANCH_REF_PREFIX, WatchedRepositories, a_webhook_app
+from web_app.pushes import BRANCH_REF_PREFIX, WatchedRepositories
+from web_app.webhooks import a_webhook_app
 
 THE_ROLE: Final = ProcessRole.WEBHOOKS
 SOME_PASSWORD: Final = "a password configured for this process"
