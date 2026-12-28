@@ -57,6 +57,7 @@ from code_host.github.retries import (
     Sleep,
     TakenByOtherWork,
     said_of,
+    what_the_repository_said,
     with_retries,
 )
 from code_host.github.settings import GitHubSettings
@@ -207,6 +208,7 @@ def _tree_of(commit: str,
     except Exception as error:
         raise BranchNotWritten(
             f"could not read the tree of commit [{commit}] at [{url}]: {said_of(error)}"
+            f"{what_the_repository_said(error)}"
         ) from error
 
 
@@ -293,7 +295,9 @@ def _written(url: str,
 
         return _GitObject.model_validate(response.json()).sha
     except Exception as error:
-        raise BranchNotWritten(f"{refused}: {said_of(error)}") from error
+        raise BranchNotWritten(
+            f"{refused}: {said_of(error)}{what_the_repository_said(error)}"
+        ) from error
 
 
 def _create_branch(branch: str,
@@ -322,6 +326,7 @@ def _create_branch(branch: str,
     except Exception as error:
         raise BranchNotWritten(
             f"could not create branch [{branch}] at [{at}]: {said_of(error)}"
+            f"{what_the_repository_said(error)}"
         ) from error
 
     return at
@@ -334,9 +339,8 @@ def _the_branch_holding(branch: str,
                         *,
                         repository: str) -> str | None:
     """The commit `branch` points at, where that commit's tree is `tree` - the
-    fix this call wrote, on its branch already - or `None` where the look for
-    the branch is answered with anything but a 200: no branch, or a look that
-    found nothing it can read.
+    fix this call wrote, on its branch already - or `None` where there is no
+    such branch, which GitHub answers with a 404.
 
     By the tree rather than the commit: an earlier asking of the same call
     wrote the same tree over the same base, but GitHub dates a commit as it
@@ -344,13 +348,16 @@ def _the_branch_holding(branch: str,
 
     Raises `TakenByOtherWork` where the branch holds any other tree - a
     different fix, or the name was somebody else's first - naming the branch,
-    which a person has to look at.
+    which a person has to look at. Raises the failure as it came for any other
+    answer, and for one it cannot read: neither says the branch is not there.
     """
     url = f"{_the_address_of(repository, settings)}/git/ref/heads/{branch}"
     response = get(url, headers=write_headers_for(settings), timeout=REQUEST_TIMEOUT_SECONDS)
 
-    if response.status_code != httpx2.codes.OK:
+    if response.status_code == httpx2.codes.NOT_FOUND:
         return None
+
+    response.raise_for_status()
 
     at = _Ref.model_validate(response.json()).points_at.sha
     holding = _tree_of(at, settings, get, repository=repository)

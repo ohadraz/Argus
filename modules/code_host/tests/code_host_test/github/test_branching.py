@@ -77,6 +77,9 @@ OTHER_WORK_UNDER_THE_NAME = (
     "the branch already exists, at a commit whose tree is not the one this call wrote"
 )
 
+# The logger a look that failed is said by.
+THE_RETRIES_LOGGER = "code_host.github.retries"
+
 TREES = "/git/trees"
 COMMITS = "/git/commits"
 REFS = "/git/refs"
@@ -89,6 +92,13 @@ A_BRANCH_THAT_EXISTS_SAID = "Reference already exists"
 # And what it answers a request for a ref or a commit it does not have.
 NOTHING_THERE_STATUS = 404
 NOTHING_THERE_SAID = "Not Found"
+# Reasons that GitHub's words for a status do not hold: one read back in a failure
+# came from the body of the answer.
+NOTHING_THERE_SAID_WHY = "No commit found for SHA"
+SOME_TREE_REFUSAL = "tree entry is not valid"
+SOME_COMMIT_REFUSAL = "parents are not valid"
+# What GitHub's servers answer when one of them cannot reach another.
+A_GATEWAY_FAULT_STATUS = 502
 
 # Retries - tries after the first - for the cases where a write is made again.
 SOME_RETRIES = 2
@@ -341,7 +351,7 @@ def test_the_branch_appears_only_once_the_commit_is_whole() -> None:
 def test_a_tree_the_repository_refuses_leaves_no_branch_behind() -> None:
     repository = a_repository_holding(SOME_BASE_COMMIT)
     repository.post.side_effect = _refusing(
-        TREES, status_code=422, saying="tree entry is not valid"
+        TREES, status_code=422, saying=SOME_TREE_REFUSAL
     )
 
     Scenario() \
@@ -359,6 +369,7 @@ def test_a_tree_the_repository_refuses_leaves_no_branch_behind() -> None:
         .then(
             all_of(
                 an_error_was_raised(BranchNotWritten),
+                the_error_mentioned(SOME_TREE_REFUSAL),
                 _no_branch_was_created(repository)
             )
         )
@@ -368,7 +379,7 @@ def test_a_tree_the_repository_refuses_leaves_no_branch_behind() -> None:
 def test_a_commit_the_repository_refuses_leaves_no_branch_behind() -> None:
     repository = a_repository_holding(SOME_BASE_COMMIT)
     repository.post.side_effect = _refusing(
-        COMMITS, status_code=422, saying="parents are not valid"
+        COMMITS, status_code=422, saying=SOME_COMMIT_REFUSAL
     )
 
     Scenario() \
@@ -386,6 +397,7 @@ def test_a_commit_the_repository_refuses_leaves_no_branch_behind() -> None:
         .then(
             all_of(
                 an_error_was_raised(BranchNotWritten),
+                the_error_mentioned(SOME_COMMIT_REFUSAL),
                 _no_branch_was_created(repository)
             )
         )
@@ -410,7 +422,8 @@ def test_a_repository_that_refuses_the_branch_is_not_reported_as_written() -> No
         ))) \
         .then(
             all_of(
-                an_error_was_raised(BranchNotWritten)
+                an_error_was_raised(BranchNotWritten),
+                the_error_mentioned(A_BRANCH_THAT_EXISTS_SAID)
             )
         )
 
@@ -462,6 +475,7 @@ def test_a_base_whose_commit_cannot_be_read_is_not_reported_as_written() -> None
         .then(
             all_of(
                 an_error_was_raised(BranchNotWritten),
+                the_error_mentioned(NOTHING_THERE_SAID_WHY),
                 _no_branch_was_created(repository)
             )
         )
@@ -559,6 +573,67 @@ def test_a_branch_github_created_while_answering_500_is_not_created_again() -> N
             all_of(
                 the_answer_was(DONT_CARE_BRANCH),
                 _written_times(repository, REFS, 1)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_look_github_failed_is_logged_rather_than_read_as_no_branch(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # A 502 says nothing of whether the branch is there. The write is made all the
+    # same, and where it is then refused, the line is what says the branch may be
+    # the fix that was written.
+    repository = a_repository_holding(SOME_BASE_COMMIT)
+    repository.get.side_effect = _failing_once(
+        f"/git/ref/heads/{DONT_CARE_BRANCH}", status_code=A_GATEWAY_FAULT_STATUS,
+        answering=_reading(SOME_BASE_COMMIT))
+
+    Scenario() \
+        .when(lambda: commit_to_new_branch(
+            branch=DONT_CARE_BRANCH,
+            base_commit=SOME_BASE_COMMIT,
+            files=DONT_CARE_FILES,
+            message=DONT_CARE_MESSAGE,
+            settings=some_repository_settings(),
+            get=repository.get,
+            post=repository.post,
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
+        )) \
+        .then(
+            all_of(
+                the_answer_was(DONT_CARE_BRANCH),
+                one_record_was_logged(caplog, THE_RETRIES_LOGGER, logging.WARNING,
+                                      "could not look for a write GitHub may have carried out",
+                                      failure=httpx2.HTTPStatusError)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_branch_that_is_not_there_yet_is_no_failed_look(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # Every fix's first look is answered 404, and a warning on each would hide the
+    # one that means something.
+    Scenario() \
+        .given(repository := a_repository_holding(SOME_BASE_COMMIT)) \
+        .when(lambda: commit_to_new_branch(
+            branch=DONT_CARE_BRANCH,
+            base_commit=SOME_BASE_COMMIT,
+            files=DONT_CARE_FILES,
+            message=DONT_CARE_MESSAGE,
+            settings=some_repository_settings(),
+            get=repository.get,
+            post=repository.post,
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
+        )) \
+        .then(
+            all_of(
+                the_answer_was(DONT_CARE_BRANCH),
+                _nothing_was_logged_by(THE_RETRIES_LOGGER, caplog)
             )
         )
 
@@ -759,6 +834,18 @@ def test_a_branch_written_is_logged(caplog: pytest.LogCaptureFixture) -> None:
                                           "branch": some_branch,
                                           "commit": SOME_WRITTEN_COMMIT})
         )
+
+
+def _nothing_was_logged_by(logger: str, captured: pytest.LogCaptureFixture) -> Assertion[Any]:
+    def assertion(_: Any) -> bool:
+        said = [record.getMessage() for record in captured.records if record.name == logger]
+
+        if said:
+            raise AssertionError(f"Expected [{logger}] to log nothing, got {said}.")
+
+        return True
+
+    return assertion
 
 
 def _exactly_one_commit_was_written(repository: _Repository) -> Assertion[Any]:
@@ -1107,7 +1194,7 @@ def _reading_but_refusing_the_commit(commit: str) -> _Answering:
 
     def answer(url: str, **called: Any) -> httpx2.Response:
         if f"/git/commits/{commit}" in url:
-            return _an_answer({"message": NOTHING_THERE_SAID}, status_code=NOTHING_THERE_STATUS)
+            return _an_answer({"message": NOTHING_THERE_SAID_WHY}, status_code=NOTHING_THERE_STATUS)
 
         return answering(url, **called)
 
