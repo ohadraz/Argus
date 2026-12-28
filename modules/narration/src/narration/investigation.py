@@ -403,7 +403,10 @@ def _how_far_it_rolled_out(account: RolloutAccount, beside: str) -> str:
 def _the_split(account: RolloutAccount, beside: str) -> str:
     """How many replicas run the revision going out and how many the one before
     it, both named, with the size where the update runs more or fewer than it:
-    the count serving alone reads as the fleet the rollout finishes with."""
+    the count serving alone reads as the fleet the rollout finishes with.
+
+    Where the two are of one revision, what did change between them is said: one
+    revision named twice reads as no split at all."""
     progress = account.progress
     serving = progress.replicas_serving
     updated = progress.replicas_updated
@@ -416,10 +419,14 @@ def _the_split(account: RolloutAccount, beside: str) -> str:
                  else "an earlier revision the history does not name")
     sized = (f", of a deployment sized for {progress.replicas_wanted}"
              if serving != progress.replicas_wanted else "")
+    one_revision = ("; both deployments are of the same revision, and what changed between them "
+                    "is the application's own settings on the deployment platform, which no "
+                    "comparison of revisions can show"
+                    if account.is_between_deployments_of_one_revision else "")
 
     return (f"{updated} of {serving} replica{'' if serving == 1 else 's'} "
             f"run{'s' if updated == 1 else ''} {going_out} and {behind} "
-            f"still run{'s' if behind == 1 else ''} {before_it}{sized}")
+            f"still run{'s' if behind == 1 else ''} {before_it}{sized}{one_revision}")
 
 
 def _any_of(signals: Sequence[str]) -> str:

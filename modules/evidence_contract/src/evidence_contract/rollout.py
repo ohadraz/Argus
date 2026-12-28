@@ -241,3 +241,16 @@ class RolloutAccount(BaseModel):
     progress: RolloutProgress
     going_out: ChangeEvent | None
     before_it: ChangeEvent | None
+
+    @property
+    def is_between_deployments_of_one_revision(self) -> bool:
+        """Whether the two are of the same revision, which a reader has to say:
+        naming one revision twice reads as no split at all.
+
+        Two deployments of one revision are told apart by the source they applied
+        (`deployment_platform.policy`), so where this holds the source is what
+        changed between them. A deployment the history does not hold is of no known
+        revision, so it is never the same as another.
+        """
+        return (self.going_out is not None and self.before_it is not None
+                and self.going_out.reference == self.before_it.reference)

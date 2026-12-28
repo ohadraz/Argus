@@ -39,6 +39,14 @@ _PAUSED: Final = (
     "Its rolling update is paused, so the platform is not converging it on its own."
 )
 
+# Only what the history shows: that the source applied differs and the revision
+# does not. Not who changed it, nor that it is why the replicas differ.
+_ONE_REVISION_TWICE: Final = (
+    "Both deployments are of the same revision: what changed between them is the "
+    "application's own settings on the deployment platform, which no comparison of "
+    "revisions can show."
+)
+
 
 def read_the_rollout(call: ToolCall,
                      service: str,
@@ -227,6 +235,9 @@ def _still_converging(service: str, account: RolloutAccount) -> list[str]:
         f"{behind} {'is' if behind == 1 else 'are'} still running "
         f"{_the_revision_before_it(account.before_it)}."
     ]
+
+    if account.is_between_deployments_of_one_revision:
+        said.append(_ONE_REVISION_TWICE)
 
     # A rolling update can run more replicas than the deployment is sized for
     # while it surges. The count serving alone reads as the fleet the rollout

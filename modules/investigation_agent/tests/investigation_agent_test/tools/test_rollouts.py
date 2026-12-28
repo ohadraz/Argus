@@ -84,6 +84,42 @@ def test_a_rollout_that_has_not_finished_names_both_revisions_and_the_split() ->
 
 
 @pytest.mark.unit
+def test_a_split_between_two_deployments_of_one_revision_says_what_changed_between_them() -> None:
+    # An image edited on the platform and not in the repository. "3 are running X
+    # and 3 are still running X" is true and reads as no split at all, and a model
+    # sent to compare the revisions finds nothing.
+    Scenario() \
+        .given(platform := a_platform_reporting(RolloutAccount(
+            progress=a_half_updated_progress(),
+            going_out=a_deploy_being_rolled_out(),
+            before_it=a_deploy_being_rolled_out().model_copy(
+                update={"occurred_at": WHEN_THE_ONE_BEFORE_IT_LANDED})))) \
+        .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
+        .then(the_answer_mentions(
+            "Both deployments are of the same revision: what changed between them is the "
+            "application's own settings on the deployment platform, which no comparison of "
+            "revisions can show."
+        ))
+
+
+@pytest.mark.unit
+def test_a_split_between_two_revisions_is_said_as_the_model_has_always_read_it() -> None:
+    # Pinned whole: a rewording of what a recorded walk was answered in is a
+    # re-record.
+    Scenario() \
+        .given(platform := a_platform_reporting(a_split_fleet())) \
+        .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
+        .then(_the_answer_is(
+            f"Deployment of {SOME_SERVICE} has not converged: {HALF_OF_IT} of "
+            f"{SOME_FLEET_SIZE} replicas are running revision "
+            f"[{THE_REVISION_BEING_ROLLED_OUT}], and {SOME_FLEET_SIZE - HALF_OF_IT} are "
+            f"still running revision [{THE_REVISION_STILL_SERVING}].\n"
+            f"The revision it is converging on was deployed at {WHEN_IT_LANDED}, which is "
+            f"when the replicas first differed."
+        ))
+
+
+@pytest.mark.unit
 def test_a_split_fleet_larger_than_its_deployment_says_the_deployment_s_size() -> None:
     # A rolling update runs more replicas than the deployment is sized for
     # while it surges. Said as "3 of 6" alone, a reader takes six for the fleet

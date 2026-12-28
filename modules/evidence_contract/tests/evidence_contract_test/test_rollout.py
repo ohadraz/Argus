@@ -27,11 +27,20 @@ from argus_testkit import (
     attempting,
     the_answer_was,
 )
-from evidence_contract import RolloutProgress, RolloutStanding
+from evidence_contract import (
+    ChangeEvent,
+    ChangeKind,
+    RolloutAccount,
+    RolloutProgress,
+    RolloutStanding,
+)
 from pydantic import ValidationError
 
 SOME_FLEET_SIZE = 6
 HALF_OF_IT = 3
+
+SOME_REVISION = "9c1f0ab2d4e6"
+ANOTHER_REVISION = "544cef36a8ea"
 
 
 @pytest.mark.unit
@@ -456,6 +465,47 @@ def test_a_count_the_platform_gave_as_negative_is_refused() -> None:
         .then(
             an_error_was_raised(ValidationError)
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("going_out", "before_it", "expected"), [
+    pytest.param(SOME_REVISION, SOME_REVISION, True, id="one-revision-twice"),
+    pytest.param(SOME_REVISION, ANOTHER_REVISION, False, id="two-revisions"),
+    pytest.param(SOME_REVISION, None, False, id="nothing-before-it"),
+    pytest.param(None, None, False, id="no-deploy-on-record")
+])
+def test_a_rollout_says_whether_the_two_deployments_it_is_between_are_of_one_revision(
+        going_out: str | None, before_it: str | None, *, expected: bool) -> None:
+    # What its readers say of the two turns on it: a comparison of a revision
+    # with itself shows nothing. A deployment the history does not hold is of no
+    # known revision, so two of those are not the same.
+    Scenario() \
+        .given(
+            account := RolloutAccount(progress=a_half_updated_fleet(),
+                                      going_out=_a_deploy_of(going_out),
+                                      before_it=_a_deploy_of(before_it))
+        ) \
+        .when(
+            lambda: account.is_between_deployments_of_one_revision
+        ) \
+        .then(
+            the_answer_was(expected)
+        )
+
+
+def a_half_updated_fleet() -> RolloutProgress:
+    return RolloutProgress(replicas_wanted=SOME_FLEET_SIZE,
+                           replicas_serving=SOME_FLEET_SIZE,
+                           replicas_updated=HALF_OF_IT)
+
+
+def _a_deploy_of(revision: str | None) -> ChangeEvent | None:
+    """A deploy of `revision`, or none where the history holds none."""
+    if revision is None:
+        return None
+
+    return ChangeEvent(kind=ChangeKind.DEPLOY, occurred_at="2026-08-20T11:05:00Z",
+                       reference=revision, summary="dont care")
 
 
 def _it_is_paused(*, expected: bool) -> Assertion[RolloutProgress]:

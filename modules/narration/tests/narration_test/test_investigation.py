@@ -500,6 +500,47 @@ def test_a_split_rollout_says_how_many_replicas_are_not_available_where_any_are(
 
 
 @pytest.mark.unit
+def test_a_split_between_two_deployments_of_one_revision_says_what_changed_between_them() -> None:
+    # An image edited on the platform and not in the repository. "3 run X and 3
+    # still run X" is true and reads as no split at all.
+    some_fleet_size = 6
+    some_updated = 2
+    some_read = RolloutRead(incident_id=new_id(), account=RolloutAccount(
+        progress=RolloutProgress(replicas_wanted=some_fleet_size,
+                                 replicas_serving=some_fleet_size,
+                                 replicas_updated=some_updated),
+        going_out=a_deploy(SOME_REVISION, SOME_MINUTE),
+        before_it=a_deploy(SOME_REVISION, AN_EARLIER_MINUTE)))
+
+    Scenario() \
+        .given(some_read) \
+        .when(lambda: build_narration([some_read])) \
+        .then(the_only_line_mentions(
+            "; both deployments are of the same revision, and what changed between them is the "
+            "application's own settings on the deployment platform, which no comparison of "
+            "revisions can show"
+        ))
+
+
+@pytest.mark.unit
+def test_a_split_between_two_revisions_says_nothing_of_the_application_s_settings() -> None:
+    # The two revisions are what differs, and a comparison of them shows it.
+    some_fleet_size = 6
+    some_updated = 2
+    some_read = RolloutRead(incident_id=new_id(), account=RolloutAccount(
+        progress=RolloutProgress(replicas_wanted=some_fleet_size,
+                                 replicas_serving=some_fleet_size,
+                                 replicas_updated=some_updated),
+        going_out=a_deploy(SOME_REVISION, SOME_MINUTE),
+        before_it=a_deploy(AN_EARLIER_REVISION, AN_EARLIER_MINUTE)))
+
+    Scenario() \
+        .given(some_read) \
+        .when(lambda: build_narration([some_read])) \
+        .then(the_only_line_does_not_say("same revision", "settings"))
+
+
+@pytest.mark.unit
 def test_a_split_rollout_running_more_replicas_than_its_size_says_the_size() -> None:
     # A rolling update surging past its size: "3 of 6" alone reads as a fleet
     # of six the rollout finishes with, where it finishes with three.
