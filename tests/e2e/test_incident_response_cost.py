@@ -29,8 +29,8 @@ from argus_testkit.assertions import eventually
 from core import utc_now
 from incident_cost import PAY_BAND_ASSUMPTION_LABEL, WORKING_YEAR_ASSUMPTION_LABEL
 from incident_record import incident_reads_on
-from orchestrator import CostSettings
 from postmortem_contract import ExecutiveSynopsis, Postmortem
+from postmortem_sources import CostSettings
 
 from tests.e2e.framework.argus import (
     DATABASE_URL,

@@ -24,8 +24,8 @@ from bamboohr_double import (
     a_level_as_bamboohr_writes,
     serving,
 )
-from orchestrator import CostSettings
 from pay_band_source.bamboohr_settings import BambooHrSettings
+from postmortem_sources import CostSettings
 from serving_testkit import served
 
 from apps_test.framework.assembling import (

@@ -34,7 +34,7 @@ from postmortem_writing import EngagedResponder, EngagementAnswer, NotPaged, Sou
 from pydantic import Field, field_validator
 from revenue_source import RevenueSource, taken_between
 
-from orchestrator.rates import todays_rates
+from postmortem_sources.rates import todays_rates
 
 logger = logging.getLogger(__name__)
 

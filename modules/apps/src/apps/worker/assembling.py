@@ -71,14 +71,12 @@ from narration import ArgusAddressSettings
 from orchestrator import (
     ClosingPorts,
     Collaborators,
-    CostSettings,
     FixPorts,
     InvestigationPorts,
     MitigationPorts,
     RecallSimilar,
     Records,
     WalkPorts,
-    the_real_sources,
     waiting_to_have_told,
 )
 from pay_band_source.bamboohr_adapter import pay_bands
@@ -91,6 +89,7 @@ from postgres import (
     open_checkpoint_pool,
     open_pool,
 )
+from postmortem_sources import CostSettings, the_real_sources
 from postmortem_writing import (
     PostmortemSettings,
     PostmortemWriter,

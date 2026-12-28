@@ -4,7 +4,7 @@ A chat platform's thread and offers, a paging tool's incident and keys, a
 monitor's firings: each tool's later word about an incident arrives carrying
 its own names for it and none of Argus's. This is the one role that gives an
 incident those names and finds incidents by them, for every process that hears
-from such a tool - the relay, the walk's sources and the web application alike.
+from such a tool - the relay, a postmortem's sources and the web application alike.
 
 Built two ways, as `IncidentReads` is: `incident_names_on` on a connection its
 caller holds and commits, and `incident_names_over` for a caller holding only

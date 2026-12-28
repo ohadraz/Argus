@@ -1,8 +1,8 @@
 """The ports a postmortem reads, each answered by this deployment's provider.
 
 The two reads of the service - its metrics between two moments, and the paging
-rule as it is defined - are the walk's own ports, so what is asked of each can
-be watched without anything being reached. The HR source is asked only
+rule as it is defined - are ports of this package's own, so what is asked of each
+can be watched without anything being reached. The HR source is asked only
 what is logged when it cannot be read; which vendor answers it, and how that
 vendor refuses, is the adapter's suite's.
 
@@ -39,14 +39,14 @@ from argus_testkit import (
 )
 from core import to_iso
 from evidence_contract import AlertRuleStanding, MetricBucket, SeriesQuery, ServiceUnderRule
-from orchestrator.sources import (
+from pay_band_source import PayBandsByTitle, PayBandSourceUnavailable
+from postgres import Connections
+from postmortem_sources.sources import (
     CostSettings,
     MetricsBetween,
     RuleAsDefined,
     the_real_sources,
 )
-from pay_band_source import PayBandsByTitle, PayBandSourceUnavailable
-from postgres import Connections
 from postmortem_writing import Sources
 from pydantic import ValidationError
 
@@ -174,7 +174,7 @@ def test_metrics_that_cannot_be_read_are_answered_as_none_read(
         .then(
             all_of(
                 the_answer_was([]),
-                one_record_was_logged(caplog, "orchestrator.sources", logging.WARNING,
+                one_record_was_logged(caplog, "postmortem_sources.sources", logging.WARNING,
                                       "metrics could not be read",
                                       failure=_NobodyAnswered)
             )
@@ -211,7 +211,7 @@ def test_pay_bands_that_cannot_be_read_are_logged_as_a_warning(
         .given(sources := _the_sources_whose_bands_cannot_be_read()) \
         .when(lambda: sources.money.bands()) \
         .then(
-            one_record_was_logged(caplog, "orchestrator.sources", logging.WARNING,
+            one_record_was_logged(caplog, "postmortem_sources.sources", logging.WARNING,
                                   "pay bands could not be read",
                                   failure=PayBandSourceUnavailable)
         )
@@ -262,7 +262,7 @@ def test_a_rule_that_cannot_be_read_is_answered_as_unread(
         .then(
             all_of(
                 the_answer_was(None),
-                one_record_was_logged(caplog, "orchestrator.sources", logging.WARNING,
+                one_record_was_logged(caplog, "postmortem_sources.sources", logging.WARNING,
                                       "alert rule could not be read",
                                       failure=_NobodyAnswered)
             )

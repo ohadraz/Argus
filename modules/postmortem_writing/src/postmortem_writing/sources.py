@@ -8,8 +8,8 @@ them. The money is asked through `incident_cost`'s own sources, which `Sources`
 carries whole.
 
 They are ports rather than clients, so that the question is the Postmortem
-Writer's and the answer is a vendor's. What answers them is `orchestrator`'s
-`sources`: who responded over `oncall_source`'s port, and the metrics and the
+Writer's and the answer is a vendor's. What answers them is
+`postmortem_sources`: who responded over `oncall_source`'s port, and the metrics and the
 rule over the two reads of the service the process's root hands it. Nothing here
 knows which vendor is behind one. Defining them here rather than in `core` is
 deliberate: nothing else consumes them, and a shared abstraction with one

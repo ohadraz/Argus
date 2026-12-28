@@ -50,8 +50,8 @@ from oncall_source import (
     PagedIncident,
     ReportedIncident,
 )
-from orchestrator.sources import CostSettings, the_real_sources
 from postgres import Connections, connect_from_env
+from postmortem_sources.sources import CostSettings, the_real_sources
 from postmortem_writing import EngagementAnswer, NotPaged, Sources
 
 # The on-call platform's name, as its adapter gives it.
@@ -208,7 +208,7 @@ def test_an_incident_two_pages_under_its_key_were_open_for_cannot_say(
         .then(all_of(
             _the_answer_is(None),
             _it_is_linked_to_no_platform_incident(incident_id),
-            one_record_was_logged(caplog, "orchestrator.sources", logging.WARNING,
+            one_record_was_logged(caplog, "postmortem_sources.sources", logging.WARNING,
                                   "several on-call incidents match")
         ))
 
@@ -251,7 +251,7 @@ def test_an_incident_no_platform_incident_carries_a_key_of_was_not_paged(
         .when(lambda: _the_sources_over(platform).engagement(incident_id)) \
         .then(all_of(
             _the_answer_is(NotPaged()),
-            one_record_was_logged(caplog, "orchestrator.sources", logging.INFO,
+            one_record_was_logged(caplog, "postmortem_sources.sources", logging.INFO,
                                   "no on-call incident linked")
         ))
 
@@ -272,7 +272,7 @@ def test_without_an_on_call_platform_who_responded_cannot_be_said(
         .when(lambda: _the_sources_over(None).engagement(incident_id)) \
         .then(all_of(
             _the_answer_is(None),
-            one_record_was_logged(caplog, "orchestrator.sources", logging.INFO,
+            one_record_was_logged(caplog, "postmortem_sources.sources", logging.INFO,
                                   "no on-call platform configured")
         ))
 
@@ -292,7 +292,7 @@ def test_a_platform_that_cannot_be_read_while_finding_its_incident_cannot_say(
         .when(lambda: _the_sources_over(platform).engagement(incident_id)) \
         .then(all_of(
             _the_answer_is(None),
-            one_record_was_logged(caplog, "orchestrator.sources", logging.WARNING,
+            one_record_was_logged(caplog, "postmortem_sources.sources", logging.WARNING,
                                   "engagement could not be read",
                                   failure=OnCallPlatformUnavailable)
         ))

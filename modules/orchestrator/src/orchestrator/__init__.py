@@ -5,9 +5,8 @@ run (`Worker`, by its `RunSettings`), the walk each run is given
 (`run_incident`, over `graph_for`), and the way back for an incident a person
 withdrew (`unwind_incident`, with the changes it reads and the answers it
 records). What a walk is supplied with is `Collaborators`: five records, one for
-each part of it. Three of the things in them are built here too - the rows a node
-writes (`Records`), what a postmortem asks of the world (`the_real_sources`, by
-`CostSettings`), and the wait for people to have been told
+each part of it. Two of the things in them are built here too - the rows a node
+writes (`Records`), and the wait for people to have been told
 (`waiting_to_have_told`). The search of earlier incidents is the root's to build,
 to its port (`RecallSimilar`).
 
@@ -20,7 +19,6 @@ from __future__ import annotations
 from orchestrator.entrypoint import graph_for, run_incident
 from orchestrator.first_told import waiting_to_have_told
 from orchestrator.records import Records
-from orchestrator.sources import CostSettings, the_real_sources
 from orchestrator.unwinding import taken_actions_from, undone_recorded_through, unwind_incident
 from orchestrator.walk.collaborators import (
     ClosingPorts,
@@ -36,7 +34,6 @@ from orchestrator.worker import RunSettings, Worker
 __all__ = [
     "ClosingPorts",
     "Collaborators",
-    "CostSettings",
     "FixPorts",
     "InvestigationPorts",
     "MitigationPorts",
@@ -48,7 +45,6 @@ __all__ = [
     "graph_for",
     "run_incident",
     "taken_actions_from",
-    "the_real_sources",
     "undone_recorded_through",
     "unwind_incident",
     "waiting_to_have_told"

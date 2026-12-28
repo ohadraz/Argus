@@ -43,6 +43,8 @@ worker = [
     "argus-mitigation",
     "argus-codefix_agent",
     "argus-postmortem_writing",
+    # What the write-up asks of the world, over the providers built here.
+    "argus-postmortem_sources",
     "argus-executive_synopsis",
     "argus-incident_cost",
     "argus-oncall_source[pagerduty]",
@@ -170,6 +172,7 @@ argus-investigation_agent = { workspace = true }
 argus-mitigation = { workspace = true }
 argus-codefix_agent = { workspace = true }
 argus-postmortem_writing = { workspace = true }
+argus-postmortem_sources = { workspace = true }
 argus-executive_synopsis = { workspace = true }
 argus-incident_cost = { workspace = true }
 argus-oncall_source = { workspace = true }

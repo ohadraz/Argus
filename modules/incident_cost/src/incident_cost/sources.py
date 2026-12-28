@@ -6,7 +6,7 @@ title's time worth* - and none of them names a payment processor, a rate
 provider, an HR system or any other vendor, nor does anything above them.
 
 They are ports rather than clients, so that the question is Argus's and the
-answer is a vendor's. What answers them is `orchestrator`'s `sources`, over the
+answer is a vendor's. What answers them is `postmortem_sources`, over the
 port each provider is reached through in a package of its own (`revenue_source`,
 `exchange_rate_source`, `pay_band_source`), and nothing here knows which vendor
 is behind one.

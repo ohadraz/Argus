@@ -26,7 +26,7 @@ from argus_testkit import Assertion, Scenario, all_of, one_record_was_logged
 from argus_testkit.collecting import Kept
 from exchange_rate_source import ExchangeRateSource, ExchangeRateSourceUnavailable
 from incident_cost import PublishedRates, RateTable
-from orchestrator.rates import HeldRates, todays_rates
+from postmortem_sources.rates import HeldRates, todays_rates
 
 SOME_BASE_CURRENCY = "usd"
 SOME_OTHER_CURRENCY = "eur"
@@ -193,7 +193,7 @@ def test_an_unreachable_provider_is_logged_as_a_warning(
             held_rates=_rates_already_held(rates_held_from_before),
             hold_rates=held.take)) \
         .then(
-            one_record_was_logged(caplog, "orchestrator.rates", logging.WARNING,
+            one_record_was_logged(caplog, "postmortem_sources.rates", logging.WARNING,
                                   "rates could not be fetched",
                                   values={"base": SOME_BASE_CURRENCY,
                                           "held_from": the_day_held},

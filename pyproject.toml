@@ -249,6 +249,7 @@ root_packages = [
     "postgres",
     "postmortem_contract",
     "postmortem_rendering",
+    "postmortem_sources",
     "postmortem_writing",
     "push_source",
     "read_mcp_client",
@@ -322,7 +323,7 @@ type = "forbidden"
 source_modules = ["incident_cost"]
 forbidden_modules = ["*"]
 # What an incident cost is money and arithmetic, and whoever writes about it -
-# the postmortem, the walk that gathers its sources - takes this. A cost that
+# the postmortem, and what gathers its sources - takes this. A cost that
 # reached an agent or the incident record would install it wherever money is
 # counted, and the reads it costs from arrive as ports for the same reason. The
 # kernel is the one package it may come to need, and today it names none of
@@ -600,8 +601,8 @@ name = "the walk writes to no store the fence cannot reach"
 type = "forbidden"
 # The packages that walk an incident: the Orchestrator and the four agents it
 # delegates to inside a walk, the executive synopsis written from the
-# postmortem, the costing the postmortem reads its money through, and the
-# worker's root, which builds what they are handed. Every write they make is
+# postmortem, what the postmortem asks of the world, the costing it reads its
+# money through, and the worker's root, which builds what they are handed. Every write they make is
 # made for the run their process holds, and the fence refuses it once a newer
 # claim holds that run - but only the database has a fence. A store outside it
 # takes a write from a walk whose run was taken back as readily as from the
@@ -623,6 +624,7 @@ source_modules = [
     "investigation_agent",
     "mitigation",
     "orchestrator",
+    "postmortem_sources",
     "postmortem_writing",
 ]
 forbidden_modules = [
