@@ -7,9 +7,11 @@
    waiting for - and a page that stopped polling when the incident it happened
    to be showing resolved would never show them the one after it. #}
 {# `data-version` is what the page compares a reply against: identical means
-   nothing has happened, and nothing is swapped. See assets/page.js -
-   without it, everything a reader is doing inside this section is destroyed
-   every two seconds.
+   nothing has happened, and nothing is redrawn. One that differs changes only
+   what differs, so what a reader is doing inside this section goes on. See
+   assets/page.js. The link to every incident has an id because links come and
+   go in front of it, and by its place it would become one of them, with the
+   keyboard on it.
 
    `data-now` and `data-speed` are Argus's own time and how fast it runs, for
    the page to count from. Beside the version and no part of it, so that time
@@ -21,7 +23,7 @@
          hx-get="/now"
          hx-trigger="every 2s"
          hx-request='{"timeout": 5000}'
-         hx-swap="outerHTML">
+         hx-swap="morph:outerHTML">
 
 {% if incident %}
   {% with story = incident.story %}{% include "incident_line.html" %}{% endwith %}
@@ -53,20 +55,20 @@
 
   <p class="links">
     <a href="/incidents/{{ incident.id }}">the whole walk</a> ·
-    <a href="/history">every incident</a>
+    <a href="/history" id="every-incident">every incident</a>
   </p>
 {% elif unreadable %}
   {# Not idle: there is an incident, and saying nothing is happening would deny
      it. It goes on asking, so the next incident is shown as it opens. #}
-  <h1 class="idle" data-unreadable="{{ unreadable }}">Argus has an incident it cannot read.</h1>
+  <h1 class="idle" tabindex="-1" data-unreadable="{{ unreadable }}">Argus has an incident it cannot read.</h1>
   <p>This page cannot show incident
      <span class="incident-id" title="{{ unreadable }}">#{{ unreadable[:8] }}</span>.
      The history lists every incident Argus can read.</p>
-  <p class="links"><a href="/history">every incident</a></p>
+  <p class="links"><a href="/history" id="every-incident">every incident</a></p>
 {% else %}
   {# Argus is idle most of the time. A screen left open through a demo has to
      say so, rather than show an empty frame that reads as broken. #}
-  <h1 class="idle" data-idle="true">Nothing is happening. Argus is watching.</h1>
-  <p class="links"><a href="/history">every incident</a></p>
+  <h1 class="idle" tabindex="-1" data-idle="true">Nothing is happening. Argus is watching.</h1>
+  <p class="links"><a href="/history" id="every-incident">every incident</a></p>
 {% endif %}
 </section>

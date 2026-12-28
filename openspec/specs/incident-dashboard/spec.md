@@ -115,6 +115,11 @@ While an incident is still running, the page SHALL keep itself current by pollin
 - **WHEN** an action is refuted and undone during an incident the page is showing
 - **THEN** the page reflects that refutation and the move to the next candidate without a manual refresh
 
+#### Scenario: Something new is said while the page is being read
+
+- **WHEN** a poll brings a new step of the incident the page is showing
+- **THEN** only what differs is redrawn, and each table stays scrolled as far down and across as the reader left it, or at its newest row where that is where they were
+
 #### Scenario: Nothing has happened for a while
 
 - **WHEN** Argus is still at work on an incident and its last step, the alert being received counting as one, was more than 30 seconds ago
@@ -199,6 +204,16 @@ Every page SHALL hold its content in one main region under one first-level headi
 
 - **WHEN** a reader opens any page with a keyboard or a screen reader
 - **THEN** one link takes them past the navigation to the content, and the heading there names the incident, the document or the list the page shows
+
+#### Scenario: The page changes under the keyboard
+
+- **WHEN** a poll redraws the page while a link, a control or a table on it has the keyboard's focus
+- **THEN** the focus stays on it for as long as it is there, and on a row of the history stays on the same incident
+
+#### Scenario: What had the keyboard is gone
+
+- **WHEN** a press or a redraw takes away what had the focus, or the front page moves to another incident while the focus is on what it says of the old one
+- **THEN** the focus goes to the page's heading
 
 #### Scenario: The status changes while being listened to
 

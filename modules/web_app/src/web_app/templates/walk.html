@@ -22,7 +22,7 @@
          hx-get="/incidents/{{ incident.id }}/walk"
          hx-trigger="every {{ '10s' if incident.status.is_terminal() else '2s' }}"
          hx-request='{"timeout": 5000}'
-         hx-swap="outerHTML"
+         hx-swap="morph:outerHTML"
          {% endif %}>
 
   {% include "incident_line.html" %}

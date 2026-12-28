@@ -6,7 +6,11 @@
 
    `data-version` is what the page compares a reply against, as on the front
    page: a reply at the version already on screen is not swapped in.
-   `data-now` and `data-speed` are what the page counts time from, as there. #}
+   `data-now` and `data-speed` are what the page counts time from, as there.
+
+   Each row has an id, which is how a redraw knows it once a newer incident
+   opens above it. Without one the rows are matched by their place, and the
+   keyboard moves to another incident with nothing to say so. #}
 <ul class="incidents"
     data-version="{{ version }}"
     data-now="{{ the_clock.now().isoformat() }}"
@@ -14,9 +18,9 @@
     hx-get="/history/list"
     hx-trigger="every 2s"
     hx-request='{"timeout": 5000}'
-    hx-swap="outerHTML">
+    hx-swap="morph:outerHTML">
 {% for incident in incidents %}
-  <li class="incident" data-incident="{{ incident.id }}">
+  <li id="incident-{{ incident.id }}" class="incident" data-incident="{{ incident.id }}">
     <a class="incident-id" href="/incidents/{{ incident.id }}"
        title="{{ incident.id }}">#{{ incident.id[:8] }}</a>
     <a href="/incidents/{{ incident.id }}">{{ incident.alert.alert_name }}</a>

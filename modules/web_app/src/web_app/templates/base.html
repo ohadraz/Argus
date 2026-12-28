@@ -12,11 +12,13 @@
    a table with no style yet does not scroll. #}
 <link rel="stylesheet" href="/assets/page.css">
 {# Vendored rather than pulled from a CDN. A demo that needs the internet to
-   render is a demo with one more thing that can fail in the room. #}
+   render is a demo with one more thing that can fail in the room. htmx says its
+   own version in its file; idiomorph does not, and is 0.9.0. #}
 <script src="/assets/htmx.min.js"></script>
+<script src="/assets/idiomorph.min.js"></script>
 <script src="/assets/page.js"></script>
 </head>
-<body>
+<body hx-ext="morph">
 <a class="skip" href="#main">skip to the content</a>
 <header>
   {# The same Argus the README opens on - the hundred-eyed herdsman set to
@@ -39,7 +41,7 @@
 <main id="main">
 {% block content %}{% endblock %}
 </main>
-{# Outside everything a poll replaces, so what they say outlives a redraw. #}
+{# Outside everything a poll redraws, so what they say outlives a redraw. #}
 <p id="announcement" class="unseen" role="status"></p>
 <div class="notices">
   <p id="connection" role="status"></p>

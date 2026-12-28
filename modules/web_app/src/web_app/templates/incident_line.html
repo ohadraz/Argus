@@ -2,7 +2,7 @@
    controls a person has over it: the line that stays on screen, on both pages
    that show one incident. Written once, so the two cannot come to differ.
 
-   Inside the part each page's poll replaces, so the status, the time and the
+   Inside the part each page's poll redraws, so the status, the time and the
    controls come and go with what is said of the incident: a button that has
    nothing left to stop goes away by itself.
 
@@ -10,11 +10,14 @@
    ends the paragraph at the first one - which would put both controls below
    this line rather than in it.
 
+   The heading can take the focus, though no key leads to it: it is where the
+   keyboard goes when the control it was on goes away.
+
    `story` is the incident's, whichever way the page holds it. #}
 <div class="alert"
      data-live-incident="{{ incident.id }}"
      data-running="{{ 'false' if incident.status.is_terminal() else 'true' }}">
-  <h1><strong>{{ incident.alert.alert_name }}</strong> on
+  <h1 tabindex="-1"><strong>{{ incident.alert.alert_name }}</strong> on
       <strong>{{ incident.alert.service }}</strong></h1>
   <span class="status {{ incident.status }}">{{ incident.status }}</span>
   {# Live while it runs and static once it has finished, so a glance at the

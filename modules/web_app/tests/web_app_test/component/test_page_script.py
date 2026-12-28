@@ -78,11 +78,20 @@ A_NARROW_WINDOW: Final = ViewportSize(width=320, height=800)
 AT_200_PERCENT: Final = ViewportSize(width=640, height=400)
 AT_400_PERCENT: Final = ViewportSize(width=320, height=200)
 FAR_DOWN_THE_PAGE: Final = 600
+# Less than a table goes on for past the edge of its frame in a narrow window. The
+# timeline is at its narrowest in the first second of a minute, when its times
+# are said without their seconds, and goes on for 29 then.
+SOME_WAY_ACROSS: Final = 20
+THE_LEFT_EDGE: Final = 0
 # More presses of the Tab key than any page here has places for it to stop.
 MORE_THAN_ENOUGH_PRESSES: Final = 60
 
 THE_LINK_TO_ITS_WALK: Final = "the whole walk"
+THE_LINK_TO_THE_HISTORY: Final = "every incident"
+THE_LINK_OF_THE_ONSET: Final = ".timeline-table a.jump"
+THE_LINK_TO_AN_INCIDENT: Final = "[data-incident='{}'] a[title]"
 THE_TIMELINE: Final = "What Argus did"
+THE_METRICS: Final = "Metrics it read"
 A_ROW_OF_THE_METRICS: Final = f"minute-{to_iso(SOME_MINUTE)}"
 THE_ROW_LINKED_TO: Final = "tr:target"
 THE_ROOM_OVER_A_LINKED_ROW: Final = (
@@ -96,6 +105,9 @@ A_SIGN_IN_PAGE: Final = "<!doctype html><title>Sign in</title><h1>Sign in to go 
 
 WITHDRAW: Final = "withdraw"
 THE_INCIDENT: Final = ".alert h1"
+THE_WORDS_FOR_ONE_IT_CANNOT_READ: Final = "h1[data-unreadable]"
+THE_NOTE: Final = ".resolve-note"
+HALF_A_NOTE: Final = "somebody rolled"
 THE_STATUS: Final = ".status"
 THE_TIMER: Final = ".elapsed"
 HOW_LONG_AGO_THE_LAST_STEP_WAS: Final = ".since"
@@ -117,6 +129,12 @@ WHERE_THE_FOCUS_IS: Final = """() => {
 
     return {again, seen, said: stop.outerHTML.slice(0, 60)};
 }"""
+NOTHING_TAKEN_AWAY: Final = ""
+# Safari has none, and what htmx carries through a redraw goes another way there.
+WITHOUT_MOVE_BEFORE: Final = """
+    for (const held of [Element, Document, DocumentFragment]) {
+        delete held.prototype.moveBefore;
+    }"""
 THE_CONNECTION_LINE: Final = "#connection"
 THE_REFUSAL_LINE: Final = "#refusal"
 NOT_CONFIRMED: Final = ("Argus did not confirm this. The status on this page will say whether it "
@@ -299,6 +317,185 @@ def test_a_poll_with_a_new_step_leaves_the_focus_in_the_table_being_scrolled(pag
         .then(all_of(
             _the_timeline_has_lines(2),
             _the_focus_is_in_the_region(THE_TIMELINE)
+        ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("table", [THE_TIMELINE, THE_METRICS], ids=["the-timeline", "the-metrics"])
+def test_a_poll_with_a_new_step_leaves_a_table_as_far_across_as_it_was(table: str,
+                                                                       page: Page) -> None:
+    # The table a step adds a row to, and one it leaves alone.
+    incident_id = an_incident_with_every_table()
+    lines_as_it_opened = 4
+
+    Scenario() \
+        .given(
+            calling(lambda: page.set_viewport_size(A_NARROW_WINDOW)),
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: _scrolled_across(table, SOME_WAY_ACROSS, page)),
+            calling(lambda: _a_step_recorded_on(incident_id))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _the_timeline_has_lines(lines_as_it_opened + 1),
+            _it_is_scrolled_across(table, SOME_WAY_ACROSS)
+        ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("link", [THE_LINK_OF_THE_ONSET, f"text={THE_LINK_TO_ITS_WALK}"],
+                         ids=["a-link-of-the-timeline", "the-whole-walk"])
+def test_a_poll_with_a_new_step_leaves_the_keyboard_on_a_link(link: str, page: Page) -> None:
+    incident_id = an_incident_with_every_table()
+    _a_step_recorded_on(incident_id, onset=to_iso(SOME_MINUTE))
+    lines_as_it_opened = 5
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: page.locator(link).focus()),
+            calling(lambda: _a_step_recorded_on(incident_id))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _the_timeline_has_lines(lines_as_it_opened + 1),
+            _the_keyboard_is_on(link)
+        ))
+
+
+@pytest.mark.component
+def test_a_newer_incident_leaves_the_keyboard_on_the_row_of_the_history_it_was_on(
+    page: Page
+) -> None:
+    # By its place the row is the newer incident's now, and the next Enter would
+    # open that one.
+    an_older_incident = _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_HISTORY)),
+            calling(lambda: page.locator(
+                THE_LINK_TO_AN_INCIDENT.format(an_older_incident)).focus()),
+            calling(_a_running_incident)
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _the_history_has_rows(2),
+            _the_keyboard_is_on(THE_LINK_TO_AN_INCIDENT.format(an_older_incident))
+        ))
+
+
+@pytest.mark.component
+def test_a_newer_incident_takes_the_front_page_over_from_its_beginning(page: Page) -> None:
+    # The same link leads to another incident now, and the same table is about
+    # another: left there, the reader is in the middle of a story they never opened.
+    an_older_incident = an_incident_with_every_table()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.set_viewport_size(A_NARROW_WINDOW)),
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: _scrolled_across(THE_TIMELINE, SOME_WAY_ACROSS, page)),
+            calling(lambda: page.get_by_text(THE_LINK_TO_ITS_WALK).focus()),
+            calling(an_incident_with_every_table)
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _the_incident_shown_is_no_longer(an_older_incident),
+            _it_is_scrolled_across(THE_TIMELINE, THE_LEFT_EDGE),
+            _the_keyboard_is_on(THE_INCIDENT)
+        ))
+
+
+@pytest.mark.component
+def test_an_incident_arriving_on_an_idle_page_leaves_the_keyboard_on_the_link_it_was_on(
+    page: Page
+) -> None:
+    # Another link comes before it now, and by its place it would be that one.
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: page.get_by_text(THE_LINK_TO_THE_HISTORY).focus()),
+            calling(_a_running_incident)
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _it_says(THE_STATUS, IncidentStatus.ACKNOWLEDGED),
+            _the_focus_is_on(THE_LINK_TO_THE_HISTORY)
+        ))
+
+
+@pytest.mark.component
+def test_an_incident_that_cannot_be_read_any_more_leaves_the_keyboard_on_the_heading(
+    page: Page
+) -> None:
+    incident_id = _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: page.get_by_text(THE_LINK_TO_ITS_WALK).focus()),
+            calling(lambda: _it_cannot_be_read_any_more(incident_id))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(
+            _the_keyboard_is_on(THE_WORDS_FOR_ONE_IT_CANNOT_READ)
+        )
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("prepared", [NOTHING_TAKEN_AWAY, WITHOUT_MOVE_BEFORE],
+                         ids=["chrome", "a-browser-without-move-before"])
+def test_a_poll_with_a_new_step_leaves_a_note_as_far_as_it_was_typed(prepared: str,
+                                                                     page: Page) -> None:
+    incident_id = _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.add_init_script(prepared)),
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: page.locator(THE_NOTE).press_sequentially(HALF_A_NOTE)),
+            calling(lambda: _a_step_recorded_on(incident_id))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _the_timeline_has_lines(1),
+            _the_note_says(HALF_A_NOTE),
+            _the_keyboard_is_on(THE_NOTE)
+        ))
+
+
+@pytest.mark.component
+def test_withdrawing_with_the_keyboard_leaves_it_on_the_heading(page: Page) -> None:
+    # The button goes with the incident it stopped. From nowhere, the next Tab
+    # starts the page over.
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: page.get_by_role("button", name=WITHDRAW).focus())
+        ) \
+        .when(
+            lambda: _after_the_key("Enter", page)
+        ) \
+        .then(all_of(
+            _it_says(THE_STATUS, IncidentStatus.WITHDRAWN),
+            _the_keyboard_is_on(THE_INCIDENT)
         ))
 
 
@@ -718,15 +915,24 @@ def _a_running_incident(*, opened_at: datetime | None = None) -> str:
         return incidents.create(conn, DONT_CARE_ALERT, at=opened_at or utc_now())
 
 
-def _a_step_recorded_on(incident_id: str, *, at: datetime | None = None) -> None:
+def _a_step_recorded_on(incident_id: str,
+                        *,
+                        at: datetime | None = None,
+                        onset: str = DONT_CARE_ONSET) -> None:
     with connect_from_env() as conn:
         events.record(conn, OnsetDetected(incident_id=incident_id, at=at or utc_now(),
-                                          onset=DONT_CARE_ONSET))
+                                          onset=onset))
 
 
 def _it_ends(incident_id: str) -> None:
     with connect_from_env() as conn:
         incidents.transition(conn, incident_id, IncidentStatus.MITIGATED, at=utc_now())
+
+
+def _it_cannot_be_read_any_more(incident_id: str) -> None:
+    """By hand, since the repository writes nothing it cannot read."""
+    with connect_from_env() as conn:
+        conn.execute("UPDATE incident SET alert_payload = '{}' WHERE id = %s", (incident_id,))
 
 
 def _say_yes(question: Dialog) -> None:
@@ -743,6 +949,11 @@ def _scrolled_to(down: int, page: Page) -> Page:
     page.evaluate("down => window.scrollTo(0, down)", down)
 
     return page
+
+
+def _scrolled_across(table: str, across: int, page: Page) -> None:
+    page.get_by_role("region", name=table).evaluate(
+        "(frame, across) => { frame.scrollLeft = across; }", across)
 
 
 def _after(how_long: timedelta, page: Page) -> Page:
@@ -792,6 +1003,14 @@ def _after_pressing(button: str, page: Page) -> Page:
     return _once_dealt_with(A_PRESS, page)
 
 
+def _after_the_key(key: str, page: Page) -> Page:
+    """The page once the key has pressed what has the focus, and that is answered."""
+    _noting_what_is_dealt_with(A_PRESS, page)
+    page.keyboard.press(key)
+
+    return _once_dealt_with(A_PRESS, page)
+
+
 def _having_pressed(button: str, page: Page) -> None:
     _noting_what_is_dealt_with(A_PRESS, page)
     page.get_by_role("button", name=button).click()
@@ -834,6 +1053,57 @@ def _the_button_is_off(name: str) -> Assertion[Page]:
 def _the_focus_is_on(expected: str) -> Assertion[Page]:
     def assertion(page: Page) -> bool:
         expect(page.get_by_text(expected)).to_be_focused()
+
+        return True
+
+    return assertion
+
+
+def _the_keyboard_is_on(expected: str) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        expect(page.locator(expected)).to_be_focused()
+
+        return True
+
+    return assertion
+
+
+def _the_note_says(expected: str) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        expect(page.locator(THE_NOTE)).to_have_value(expected)
+
+        return True
+
+    return assertion
+
+
+def _it_is_scrolled_across(table: str, expected: int) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        across = page.get_by_role("region", name=table).evaluate("frame => frame.scrollLeft")
+
+        if across != expected:
+            raise AssertionError(
+                f"Expected [{table}] to be scrolled [{expected}] pixels across, got [{across}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_incident_shown_is_no_longer(incident_id: str) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        expect(page.locator(".alert")).not_to_have_attribute("data-live-incident", incident_id)
+
+        return True
+
+    return assertion
+
+
+def _the_history_has_rows(expected: int) -> Assertion[Page]:
+    """So that a redraw that never came is not taken for one that kept the focus."""
+    def assertion(page: Page) -> bool:
+        expect(page.locator(".incidents .incident")).to_have_count(expected)
 
         return True
 

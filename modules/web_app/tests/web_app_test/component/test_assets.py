@@ -26,6 +26,7 @@ A_POSTMORTEM: Final = "/incidents/{}/postmortem"
 THE_STYLESHEET: Final = "/assets/page.css"
 THE_SCRIPT: Final = "/assets/page.js"
 HTMX: Final = "/assets/htmx.min.js"
+IDIOMORPH: Final = "/assets/idiomorph.min.js"
 THE_LOGO: Final = "/assets/argus.png"
 THE_TAB_ICON: Final = "/assets/favicon.svg"
 
@@ -48,14 +49,15 @@ def test_a_page_names_its_stylesheet_before_its_scripts_and_carries_neither(addr
         ) \
         .then(
             all_of(
-                _it_names_in_order([THE_STYLESHEET, HTMX, THE_SCRIPT]),
+                _it_names_in_order([THE_STYLESHEET, HTMX, IDIOMORPH, THE_SCRIPT]),
                 _it_carries_no_style_and_no_script
             )
         )
 
 
 @pytest.mark.component
-@pytest.mark.parametrize("address", [THE_STYLESHEET, THE_SCRIPT, HTMX, THE_LOGO, THE_TAB_ICON])
+@pytest.mark.parametrize("address", [THE_STYLESHEET, THE_SCRIPT, HTMX, IDIOMORPH, THE_LOGO,
+                                     THE_TAB_ICON])
 def test_a_browser_asks_before_it_uses_the_copy_it_kept(address: str) -> None:
     # Nothing in the address says which version is meant. A copy used without
     # asking would draw a newly deployed page with the stylesheet before it.

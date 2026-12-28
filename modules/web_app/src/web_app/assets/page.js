@@ -1,18 +1,27 @@
 // The page asks for the incident every two seconds, and almost every answer is
 // identical to what is already on screen - an investigation does something new
-// every few seconds at best. Swapping anyway replaces every element, and a
-// replaced element is a new element: a table being read jumps back to its
-// first row, a minute somebody followed a link to scrolls out of sight, and
-// the status badge starts its pulse over from the beginning.
+// every few seconds at best. So the fragment carries a version of what it says,
+// and a reply that says the same thing is not applied at all: the page does not
+// move unless the incident does.
 //
-// So the fragment carries a version of what it says, and a reply that says the
-// same thing is not swapped at all. That is the whole fix: the page stops
-// moving unless the incident does.
+// One that says something new changes only what differs. An element in both
+// stays the element it was, with how far across it was scrolled, the keyboard
+// on it and the words selected in it. Replaced, it would be a new one that has
+// none of them, every few seconds and under whoever is reading.
 //
 // Listeners go on `document` rather than `document.body`, because this runs in
 // the head where there is not a body yet - and a listener added to `null` is
 // the failure that made the two-second jump look unfixable.
 (function () {
+  // `hx-swap="morph:outerHTML"`, which each polled part asks for. Here rather
+  // than idiomorph's own extension for htmx, which its makers have deprecated.
+  htmx.defineExtension('morph', {
+    handleSwap: function (style, target, arrived) {
+      return style === 'morph:outerHTML' &&
+             Idiomorph.morph(target, arrived.children, {morphStyle: 'outerHTML'});
+    },
+  });
+
   var scrolled = {};
   var focused = null;
 
@@ -63,8 +72,15 @@
       return;
     }
 
-    // A real change, so the frames are about to be rebuilt: remember where the
-    // reader was in each, and whether they were following the end of it.
+    // Carried over by a browser without `moveBefore`, a control is put into the
+    // answer first, and what differs from it would be drawn anew: the note being
+    // typed among it. So that browser replaces the part whole.
+    if (event.detail.requestConfig.verb === 'get' && !document.body.moveBefore) {
+      event.detail.swapOverride = 'outerHTML';
+    }
+
+    // A real change, so a table may be about to grow: remember where the reader
+    // was in each, and whether they were following the end of it.
     // Keyed by name rather than by position, because the evidence tables
     // appear as the first metrics and the first logs arrive, and an index
     // would hand the logs the metrics' position.
@@ -82,18 +98,23 @@
     // A different incident is a different page: the tables are somebody else's
     // now, and putting the reader back where they were in the last one leaves
     // them halfway down an unrelated story. So the view starts over.
+    // What the redraw kept is taken back too: how far across a table was, and
+    // the keyboard, on a link that now leads into the other incident.
     if (theIncidentChanged()) {
       scrolled = {};
+      frames(function (frame) { frame.scrollLeft = 0; });
       window.scrollTo(0, 0);
       say('refusal', '');
+
+      if (document.activeElement.closest('[hx-get]')) { theHeading().focus(); }
     }
 
     frames(restore);
     elapse();
     announceTheStatus();
     dropWhatIsAnswered();
-    // A browser without `moveBefore` takes the focus from a control the redraw
-    // carried over as it was.
+    // A redraw may have taken away what had it, and a browser without
+    // `moveBefore` takes it from a control carried over as it was.
     giveTheFocusBackTo(focused);
   });
 
@@ -190,11 +211,19 @@
     return reply.status >= 200 && reply.status < 300;
   }
 
-  // Unless the reader has moved on to something else meanwhile.
+  // Unless the reader has moved on to something else meanwhile. To the heading
+  // where the control has gone or is switched off: what became of the press is
+  // said beside it, and from nowhere the next Tab starts the page over.
   function giveTheFocusBackTo(control) {
-    if (control && control.isConnected && document.activeElement === document.body) {
-      control.focus();
-    }
+    if (!control || document.activeElement !== document.body) { return; }
+
+    var gone = !control.isConnected || control.disabled;
+
+    (gone ? theHeading() : control).focus();
+  }
+
+  function theHeading() {
+    return document.querySelector('h1');
   }
 
   function heard(answered) {
@@ -268,7 +297,7 @@
   function theStatusShown() {
     var badge = document.querySelector('#now .status, #walk .status');
 
-    return badge && document.querySelector('h1').textContent.trim() + ': ' + badge.textContent;
+    return badge && theHeading().textContent.trim() + ': ' + badge.textContent;
   }
 
   // The incident the page is showing, and null on a page that shows none. Only
@@ -434,10 +463,9 @@
   // A table in a frame has a heading of its own that sticks, as tall as its
   // longest column name wraps to: three lines, for the metrics on a small screen.
   //
-  // Written on the table and not on its frame: the frame keeps its id from one
-  // redraw to the next, and a moment after one htmx puts the style of whatever
-  // did back to what was sent. A table whose rows changed has a new id, and one
-  // whose rows did not is carried over with its style.
+  // A redraw takes it off the timeline's table, along with everything else the
+  // page was not sent, so it is measured again after each. A table of the
+  // evidence is carried over with it, or is a new one where its rows changed.
   function fitTheHeadings() {
     document.querySelectorAll('.scroll > table').forEach(function (table) {
       table.style.setProperty(

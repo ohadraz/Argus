@@ -1,11 +1,10 @@
 """When a page that asks every two seconds redraws, and what it keeps when it does.
 
-A redraw replaces every element, and takes the reader's focus, their selection
-and the row they followed a link to with it. So a polled page carries a version
-of what it says, and the page's script skips a reply at the version
-already on screen. These hold the two halves of that: the version stands still
-while nothing happens, and moves when something does. A redraw that does come
-keeps what it can, and what it keeps is told by its id.
+A polled page carries a version of what it says, and the page's script skips a
+reply at the version already on screen. These hold the two halves of that: the
+version stands still while nothing happens, and moves when something does. A
+redraw that does come changes only what differs, and carries each table of the
+evidence over whole, which is told by its id.
 """
 
 from __future__ import annotations
