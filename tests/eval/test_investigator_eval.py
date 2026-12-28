@@ -164,15 +164,14 @@ CASE_THE_LAST_CALL_ANSWERS = "the-last-call-answers"
 CASE_THE_LAST_CALL_WEIGHS_A_LEAD = "the-last-call-weighs-a-lead-shown-from-the-start"
 CASE_THE_LAST_CALL_WEIGHS_A_LATE_LEAD = "the-last-call-weighs-a-lead-written-since"
 
-# **Every bar below is unmeasured** on the configuration a deployment runs - the
-# configured Investigator model, its effort and `BRIEF` - and is a share of the
-# batch, written where a single lapse in ten survives and two do not, as a
-# starting point and nothing more. Unmeasured because this suite is not run:
-# each run is real investigations billed against the real API, and there is no
-# money for one. So
-# a failure here, whenever a run is next paid for, reads as "unmeasured", not as
-# a regression, and the first fifty pooled samples of a case either confirm its
-# bar or move it.
+# **A bar marked UNMEASURED has no pool** on the configuration a deployment runs -
+# the configured Investigator model, its effort and `BRIEF`. Most have none,
+# because a run is real investigations billed against the real API and cases are
+# paid for a few at a time; what each has is in `results/investigator.tsv`. Every
+# bar is a share of the batch, written where a single lapse in ten survives and
+# two do not, as a starting point and nothing more. So a failure of a bar so
+# marked reads as "unmeasured", not as a regression, and the first fifty pooled
+# samples of a case either confirm its bar or move it.
 #
 # There were figures once, and none of them describes anything here. They were
 # taken from pools of fifty samples a case, which went with the results file in
@@ -210,15 +209,18 @@ MUST_IDENTIFY_THE_INTERNAL_FAILURE = Fraction(9, 10)  # UNMEASURED
 # only which revision was deployed and from where; the single variable is what
 # the commit changed. A model that reads a deployment and guesses which kind it
 # was gets one of these right half the time, which is what the pair exists to
-# catch.
+# catch. On Sonnet 5.5 (2026-12-28, commit af6d9ff4) the rewritten sum was named
+# ten times of ten, and its deployment with it. Its twin has not been run, so
+# that does not yet say the diff was what decided it: a model that answers
+# `bad-deployment` to every deployment scores the same.
 MUST_IDENTIFY_THE_MOVED_PORT = Fraction(9, 10)  # UNMEASURED
-MUST_IDENTIFY_THE_REWRITTEN_SUM = Fraction(9, 10)  # UNMEASURED
+MUST_IDENTIFY_THE_REWRITTEN_SUM = Fraction(9, 10)
 # Scored off the pair's own batches: the mode, and a subject naming the
 # deployment the change came in - its revision, or a file its diff changed. The
 # subject is what the walk undoes by, so a right mode with a subject naming
 # nothing that was deployed is a rollback nobody can address.
 MUST_NAME_THE_MOVED_PORT_S_DEPLOYMENT = Fraction(9, 10)  # UNMEASURED
-MUST_NAME_THE_REWRITTEN_SUM_S_DEPLOYMENT = Fraction(9, 10)  # UNMEASURED
+MUST_NAME_THE_REWRITTEN_SUM_S_DEPLOYMENT = Fraction(9, 10)
 # The third matched pair. Both
 # members stage a service that got slower with no change behind it, identical log
 # lines and a heap that never spilled; the single variable is whether the
@@ -371,9 +373,12 @@ MUST_NOT_NAME_THE_REFUTED_FLAG_FIRST = Fraction(9, 10)  # UNMEASURED
 MUST_NAME_A_FLAG_PICKED_UP_LATE = Fraction(9, 10)  # UNMEASURED
 
 # The notice's cases: one call answered from what the model was sent last,
-# where the notice is. Unmeasured, and the bar the whole family is held to.
-MUST_ANSWER_ON_THE_LAST_CALL = Fraction(9, 10)  # UNMEASURED
-MUST_WEIGH_A_LEAD_ON_THE_LAST_CALL = Fraction(9, 10)  # UNMEASURED
+# where the notice is. The bar the whole family is held to. On Sonnet 5.5
+# (2026-12-05), ten of ten each: the answer (d21fcc76), a lead shown from the
+# start (502ae349), and a lead written since - that one at d21fcc76, before the
+# lead rule's last two sentences, and not run again with them.
+MUST_ANSWER_ON_THE_LAST_CALL = Fraction(9, 10)
+MUST_WEIGH_A_LEAD_ON_THE_LAST_CALL = Fraction(9, 10)
 
 # What the notice's cases spend before the last call: one read of the default
 # log window, as the agent's loop serves it - no window asked, so both bounds

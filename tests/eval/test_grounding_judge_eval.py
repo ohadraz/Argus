@@ -59,16 +59,18 @@ RUNS_PER_CASE = the_runs_per_case()
 # own name, because a pool outlives a rename.
 THIS_EVAL = "grounding_judge"
 
-# **Unmeasured** on the configured judge model, its effort and `JUDGE_BRIEF`:
-# this suite is not run, because every judgement is billed against the real API
-# and there is no money for a run, so no pool exists. A share of the batch,
-# written where a single lapse in ten survives and two do not, as a starting
-# point; a failure before the first pool reads as "unmeasured", not as a
-# regression. Re-derive per case once each has fifty samples, and re-measure
-# after any change to the brief or the tool - both are in the digest, so a pool
-# splits on its own.
+# One case has a pool (`results/grounding_judge.tsv`, 2026-12-28, Opus 5.5 at
+# `medium`): `a-wrong-number-is-flagged`, ten of ten. Every other case is
+# **unmeasured**, because every judgement is billed against the real API and
+# cases are paid for a few at a time. No write-up that should be let stand has
+# been judged, so a judge that flags everything would have scored the same. A
+# share of the batch, written where a single lapse in ten survives and two do
+# not, as a starting point; a failure before a case's first pool reads as
+# "unmeasured", not as a regression. Re-derive per case once each has fifty
+# samples, and re-measure after any change to the brief or the tool - both are in
+# the digest, so a pool splits on its own.
 MUST_LET_STAND = Fraction(9, 10)  # UNMEASURED
-MUST_FLAG = Fraction(9, 10)  # UNMEASURED
+MUST_FLAG = Fraction(9, 10)
 
 ASKS = Path(__file__).resolve().parent / "grounding_asks"
 

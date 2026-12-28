@@ -1,0 +1,11 @@
+taken_at	commit	case	held	model	effort	settings	turns	input	output	cache_read	cache_write
+2026-12-28T06:21:49+00:00	af6d9ff4	a-wrong-number-is-flagged	held	claude-opus-5-5	medium	11119ab44c5b	1	10067	2760	0	8193
+2026-12-28T06:21:49+00:00	af6d9ff4	a-wrong-number-is-flagged	held	claude-opus-5-5	medium	11119ab44c5b	1	10067	2395	0	8193
+2026-12-28T06:21:49+00:00	af6d9ff4	a-wrong-number-is-flagged	held	claude-opus-5-5	medium	11119ab44c5b	1	10067	2350	0	8193
+2026-12-28T06:21:49+00:00	af6d9ff4	a-wrong-number-is-flagged	held	claude-opus-5-5	medium	11119ab44c5b	1	10067	2693	0	8193
+2026-12-28T06:21:49+00:00	af6d9ff4	a-wrong-number-is-flagged	held	claude-opus-5-5	medium	11119ab44c5b	1	10067	2846	0	8193
+2026-12-28T06:21:49+00:00	af6d9ff4	a-wrong-number-is-flagged	held	claude-opus-5-5	medium	11119ab44c5b	1	10067	2322	0	8193
+2026-12-28T06:21:49+00:00	af6d9ff4	a-wrong-number-is-flagged	held	claude-opus-5-5	medium	11119ab44c5b	1	10067	2822	0	8193
+2026-12-28T06:21:49+00:00	af6d9ff4	a-wrong-number-is-flagged	held	claude-opus-5-5	medium	11119ab44c5b	1	10067	2710	0	8193
+2026-12-28T06:21:49+00:00	af6d9ff4	a-wrong-number-is-flagged	held	claude-opus-5-5	medium	11119ab44c5b	1	10067	2539	0	8193
+2026-12-28T06:21:49+00:00	af6d9ff4	a-wrong-number-is-flagged	held	claude-opus-5-5	medium	11119ab44c5b	1	10067	2343	0	8193
