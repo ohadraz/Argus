@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+from typing import Any
 from urllib.parse import urlencode
 
 import pytest
@@ -28,6 +29,7 @@ from push_source.github import (
     AFTER_FIELD,
     CONTENT_TYPE_HEADER,
     FORM_CONTENT_TYPE,
+    FULL_NAME_FIELD,
     REF_FIELD,
     REPOSITORY_FIELD,
     SIGNATURE_HEADER,
@@ -39,6 +41,9 @@ from push_source_test.framework.github_world import as_github_sends, as_github_s
 THE_REPOSITORY = "ohadraz/Argus-Demo-Target-App"
 THE_REF = "refs/heads/main"
 THE_COMMIT_PUSHED = "77296acf1d2b4e5a6c7d8e9f0a1b2c3d4e5f6a7b"
+# What a delivery naming no ref moved.
+NO_BRANCH = ""
+SOME_NUMBER = 7
 THE_PUSH = Pushed(repository=THE_REPOSITORY, ref=THE_REF, after=THE_COMMIT_PUSHED)
 
 SOME_SECRET = "a-webhook-secret"
@@ -206,6 +211,52 @@ def test_a_signed_push_that_is_not_utf_8_is_unreadable_without_what_it_held() ->
             the_error_mentioned("UnicodeDecodeError:"),
             the_error_left_out(some_held_words)
         ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("instead", [
+    pytest.param({REPOSITORY_FIELD: None}, id="a-null-repository"),
+    pytest.param({REPOSITORY_FIELD: [THE_REPOSITORY]}, id="a-repository-that-is-a-list"),
+    pytest.param({REPOSITORY_FIELD: {}}, id="a-repository-with-no-name"),
+    pytest.param({REPOSITORY_FIELD: {FULL_NAME_FIELD: None}}, id="a-repository-named-null"),
+    pytest.param({REF_FIELD: None}, id="a-null-ref"),
+    pytest.param({AFTER_FIELD: SOME_NUMBER}, id="a-commit-that-is-no-text")
+])
+def test_a_signed_push_holding_no_text_where_it_is_read_is_unreadable(
+    instead: dict[str, Any]
+) -> None:
+    # Turned into text, a null is the word `None`: a repository like any other,
+    # which nobody declared, and the push dropped as somebody else's.
+    a_push = json.dumps({
+        REF_FIELD: THE_REF,
+        AFTER_FIELD: THE_COMMIT_PUSHED,
+        REPOSITORY_FIELD: {FULL_NAME_FIELD: THE_REPOSITORY},
+        **instead
+    }).encode()
+
+    Scenario() \
+        .when(attempting(lambda: GitHubPushes(SOME_SECRET).parse_delivery(
+            a_push, as_github_signs(a_push, SOME_SECRET)
+        ))) \
+        .then(an_error_was_raised(PushUnreadable))
+
+
+@pytest.mark.unit
+def test_a_signed_delivery_naming_a_commit_and_no_ref_is_a_push_to_no_branch() -> None:
+    # GitHub's `pull_request` event for a branch that moved is one, where a webhook is
+    # subscribed to more than pushes. It is no broken push to refuse, and it still says
+    # whose repository it is, so a webhook pointed at the wrong deployment is noticed.
+    a_moved_pull_request = json.dumps({
+        AFTER_FIELD: THE_COMMIT_PUSHED,
+        REPOSITORY_FIELD: {FULL_NAME_FIELD: THE_REPOSITORY}
+    }).encode()
+
+    Scenario() \
+        .when(lambda: GitHubPushes(SOME_SECRET).parse_delivery(
+            a_moved_pull_request, as_github_signs(a_moved_pull_request, SOME_SECRET)
+        )) \
+        .then(the_answer_was(Pushed(repository=THE_REPOSITORY, ref=NO_BRANCH,
+                                    after=THE_COMMIT_PUSHED)))
 
 
 @pytest.mark.unit

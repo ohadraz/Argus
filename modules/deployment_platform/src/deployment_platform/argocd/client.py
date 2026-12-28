@@ -23,6 +23,7 @@ import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any, Final, assert_never
+from urllib.parse import quote
 
 import httpx2
 from core import (
@@ -493,8 +494,11 @@ class _OneServer[S: ArgoCdServerSettings]:
         are the same outage seen at different hops, `504` is it seen through a
         proxy that waited, and which arrives is a fact about how the platform is
         fronted.
+
+        The application's name is quoted whole: a `#`, `?` or `/` left in it would
+        ask of another application, or of none.
         """
-        path = route.format(application=application)
+        path = route.format(application=quote(application, safe=""))
 
         try:
             response = self._client.request(method, path, params=params, json=body)

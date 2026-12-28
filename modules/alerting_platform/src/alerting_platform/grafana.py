@@ -43,6 +43,7 @@ import re
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any, Final, Protocol
+from urllib.parse import quote
 
 import httpx2
 from core import (
@@ -518,14 +519,19 @@ def the_evaluation_of(rule: str, *, service: str, fetch: FetchFromGrafana) -> Ru
 
     Where it measured nothing of the service the rest is said all the same: Grafana
     drops an instance just when its incident is over, and how the rule reads is
-    asked for then."""
+    asked for then.
+
+    The group's name is quoted whole, since whoever made the group chose it: a `#`,
+    `?` or `/` left in it would ask for another group, or for none. Grafana matches
+    a route before it decodes the parts of it, so an encoded `/` stays in the name."""
     definition = fetch(RULE_DEFINITION_PATH.format(rule=rule))
     read = _read_as(_RuleDefinition, definition, rule, "definition")
 
     try:
         group = _read_as(
             _RuleGroup,
-            fetch(RULE_GROUP_PATH.format(folder=read.folder_uid, group=read.rule_group)),
+            fetch(RULE_GROUP_PATH.format(folder=read.folder_uid,
+                                         group=quote(read.rule_group, safe=""))),
             rule,
             "group"
         )

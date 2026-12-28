@@ -18,7 +18,7 @@ from collections.abc import Mapping
 from typing import Any, Final
 from urllib.parse import parse_qs
 
-from core import AdapterSettings, said_with_its_type
+from core import AdapterSettings, said_with_its_type, text_under
 from signed_delivery import is_the_signature, the_header
 
 from push_source.failures import PushUnreadable, PushUnverified
@@ -33,6 +33,9 @@ REF_FIELD: Final = "ref"
 AFTER_FIELD: Final = "after"
 REPOSITORY_FIELD: Final = "repository"
 FULL_NAME_FIELD: Final = "full_name"
+
+# The ref of a delivery that names none: no branch is called it.
+_NO_BRANCH: Final = ""
 
 # The header the delivery is signed in, and how that signature is spelled.
 SIGNATURE_HEADER: Final = "X-Hub-Signature-256"
@@ -83,18 +86,20 @@ class GitHubPushes:
 
         Read as either content type GitHub sends. A verified delivery that is
         still no push - no text, no JSON, no object, a form with no payload,
-        a repository that is no object - is `PushUnreadable`, saying what was
-        wrong as the error that found it."""
+        a repository's name that is missing, or a ref, a commit or a name that is
+        no text - is `PushUnreadable`, saying what was wrong as the error that
+        found it."""
         _verified(body, the_header(headers, SIGNATURE_HEADER), self._webhook_secret)
 
         # `ValueError` for bytes that are no text or no JSON, `LookupError` for
-        # a form with no payload, `AttributeError` for JSON that is no object
-        # where one is read.
+        # a form with no payload or a field left off, `AttributeError` for JSON
+        # that is no object, `TypeError` for a repository that is none and for a
+        # field that holds no text.
         try:
             return _the_push_in(json.loads(
                 _the_payload_in(body, the_header(headers, CONTENT_TYPE_HEADER))
             ))
-        except (ValueError, LookupError, AttributeError) as unreadable:
+        except (ValueError, LookupError, AttributeError, TypeError) as unreadable:
             raise PushUnreadable(said_with_its_type(unreadable)) from unreadable
 
 
@@ -110,14 +115,19 @@ def _the_payload_in(body: bytes, content_type: str | None) -> str | bytes:
 
 
 def _the_push_in(push: Any) -> Pushed | None:
-    after = push.get(AFTER_FIELD)
+    """What a delivery says moved, or `None` for one naming no commit.
 
-    if after is None:
+    One naming a commit and no ref - a `pull_request` event for a branch that moved
+    is one - is a push to no branch, which nothing here is deployed from. Not `None`,
+    since it says whose repository it is: a webhook pointed at the wrong deployment is
+    found by that.
+    """
+    if push.get(AFTER_FIELD) is None:
         return None
 
-    return Pushed(repository=_the_repository_of(push),
-                  ref=str(push.get(REF_FIELD, "")),
-                  after=str(after))
+    return Pushed(repository=text_under(push[REPOSITORY_FIELD], FULL_NAME_FIELD),
+                  ref=text_under(push, REF_FIELD) if REF_FIELD in push else _NO_BRANCH,
+                  after=text_under(push, AFTER_FIELD))
 
 
 def _verified(body: bytes, signature: str | None, secret: str) -> None:
@@ -142,10 +152,3 @@ def _verified(body: bytes, signature: str | None, secret: str) -> None:
         raise PushUnverified(
             "the delivery is not signed with this deployment's webhook secret"
         )
-
-
-def _the_repository_of(push: dict[str, Any]) -> str:
-    """Which repository the delivery is about, as it names itself."""
-    repository = push.get(REPOSITORY_FIELD) or {}
-
-    return str(repository.get(FULL_NAME_FIELD, ""))

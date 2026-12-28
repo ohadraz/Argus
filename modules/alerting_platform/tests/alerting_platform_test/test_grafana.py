@@ -1017,6 +1017,27 @@ def test_no_credential_is_sent_where_none_is_configured() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("group", "in_the_address"), [
+    pytest.param("sev #1", "sev%20%231", id="a-hash"),
+    pytest.param("some / group", "some%20%2F%20group", id="a-slash"),
+    pytest.param("some?group", "some%3Fgroup", id="a-question-mark"),
+    pytest.param("100%25", "100%2525", id="what-looks-encoded-already")
+])
+def test_a_rule_s_group_is_asked_for_by_its_whole_name(group: str, in_the_address: str) -> None:
+    # A group is named by whoever made it. Put in the address as it is, all after
+    # a `#` is dropped and a `/` is another route, and the rule cannot be read.
+    Scenario() \
+        .given(
+            fetch := a_grafana_holding(state=FIRING, group=group,
+                                       group_in_the_address=in_the_address)
+        ) \
+        .when(
+            lambda: the_evaluation_of(SOME_RULE, service=SOME_SERVICE, fetch=fetch)
+        ) \
+        .then(_the_service_is(ServiceUnderRule.NOT_NORMAL))
+
+
+@pytest.mark.unit
 def test_the_platform_says_where_a_rule_stands_as_the_grafana_it_was_given_answers() -> None:
     # The port's question, put to the Grafana the deployment named, over HTTP.
     Scenario() \
@@ -1456,7 +1477,9 @@ def a_grafana_holding(state: str | None = INACTIVE,
                       dashboard: dict[str, Any] | None = None,
                       instances: tuple[object, ...] | None = (),
                       no_data_state: str | None = NO_DATA_IS_NO_DATA,
-                      defining: dict[str, object] | None = None) -> FetchFromGrafana:
+                      defining: dict[str, object] | None = None,
+                      group: str = SOME_GROUP,
+                      group_in_the_address: str = SOME_GROUP) -> FetchFromGrafana:
     """A Grafana answering the three reads for `SOME_RULE`, in its own shapes.
 
     Each answer is served at its own path alone, the group's at the folder and
@@ -1477,11 +1500,12 @@ def a_grafana_holding(state: str | None = INACTIVE,
     `instances` are listed under the rule, left out where there are none and null
     for `None`; `no_data_state` is what the definition says the rule does where its
     query finds nothing, or `None` where it does not say. `defining` is anything more
-    the definition says, by Grafana's own names.
+    the definition says, by Grafana's own names. `group` is the group the definition
+    names, and `group_in_the_address` that name as the address of the group spells it.
     """
     definition: dict[str, Any] = {
         FOLDER_UID: SOME_FOLDER,
-        RULE_GROUP: SOME_GROUP,
+        RULE_GROUP: group,
         DATA: list(steps) if steps is not None else [
             *(
                 {"refId": f"Q{index}", RELATIVE_TIME_RANGE: {FROM: seconds, "to": 0}}
@@ -1503,7 +1527,7 @@ def a_grafana_holding(state: str | None = INACTIVE,
     if linked_to is not None:
         definition[ANNOTATIONS] = {DASHBOARD_UID_ANNOTATION: linked_to[0],
                                    PANEL_ID_ANNOTATION: linked_to[1]}
-    group: dict[str, Any] = {INTERVAL: interval_seconds}
+    group_as_answered: dict[str, Any] = {INTERVAL: interval_seconds}
     own: list[dict[str, Any]] = (
         []
         if state is None
@@ -1524,12 +1548,13 @@ def a_grafana_holding(state: str | None = INACTIVE,
     rules = {DATA: {GROUPS: [{RULES: others}, {RULES: own}]}}
 
     if missing is not None:
-        for body in (definition, group, *own):
+        for body in (definition, group_as_answered, *own):
             body.pop(missing, None)
 
     answers = {
         RULE_DEFINITION_PATH.format(rule=SOME_RULE): definition,
-        RULE_GROUP_PATH.format(folder=SOME_FOLDER, group=SOME_GROUP): group,
+        RULE_GROUP_PATH.format(folder=SOME_FOLDER,
+                               group=group_in_the_address): group_as_answered,
         RULE_STATE_PATH.format(rule=SOME_RULE): rules
     }
 

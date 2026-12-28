@@ -641,6 +641,23 @@ def test_an_application_never_deployed_has_no_deployments() -> None:
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize(("named", "in_the_address"), [
+    pytest.param("some #1", "some%20%231", id="a-hash"),
+    pytest.param("some?application", "some%3Fapplication", id="a-question-mark"),
+    pytest.param("some/application", "some%2Fapplication", id="a-slash")
+])
+def test_an_application_is_asked_for_by_its_whole_name(named: str, in_the_address: str) -> None:
+    # Put in the address as it is, all after a `#` is dropped and a `/` is another
+    # route: what is asked is then another application, or none.
+    platform = _Platform()
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(attempting(lambda: argo_cd.deployments_of(named))) \
+        .then(lambda _: _the_last_request_named_the_application(platform, in_the_address))
+
+
+@pytest.mark.integration
 def test_a_deployment_naming_no_source_or_initiator_says_so() -> None:
     platform = _Platform().answering(GET, THE_APPLICATION, _ok(_an_application(
         history=[{"id": 3, "revision": "abc1234", "deployedAt": "2026-10-07T09:00:00Z"}]
@@ -2580,6 +2597,18 @@ def _a_sync_patch_setting_enabled_to(*, enabled: bool | None) -> dict[str, Any]:
         }),
         "patchType": "merge"
     }
+
+
+def _the_last_request_named_the_application(platform: _Platform, as_encoded: str) -> bool:
+    """The address as it left the process: read decoded, a `/` in a name is no
+    different from one between two parts of the route."""
+    asked = platform.asked[-1].url.raw_path.decode()
+    expected = f"/api/v1/applications/{as_encoded}"
+
+    if asked != expected:
+        raise AssertionError(f"Expected the platform asked for [{expected}], got [{asked}].")
+
+    return True
 
 
 def _the_last_request_was(platform: _Platform,

@@ -19,8 +19,9 @@ class Pushed:
 
     `repository` is the repository as the host names it (`owner/name`), `ref`
     the ref that moved, in full as git names it (`refs/heads/main`, never the
-    branch's name alone, so a tag of the same name is not taken for it), and
-    `after` the commit it points at now.
+    branch's name alone, so a tag of the same name is not taken for it) - empty for
+    a delivery that names a commit and no ref - and `after` the commit it points at
+    now.
     """
 
     repository: str
