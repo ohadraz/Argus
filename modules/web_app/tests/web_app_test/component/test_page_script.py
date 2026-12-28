@@ -11,7 +11,7 @@ for is answered here, by the application itself.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterator
+from collections.abc import Callable, Collection, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
@@ -146,6 +146,18 @@ NOT_CONFIRMED: Final = ("Argus did not confirm this. The status on this page wil
                         "was done.")
 
 
+def _it_is_not_there_any_more(incident_id: str) -> None:
+    """By hand, since nothing of Argus's deletes an incident."""
+    with connect_from_env() as conn:
+        conn.execute("DELETE FROM incident WHERE id = %s", (incident_id,))
+
+
+def _it_cannot_be_read_any_more(incident_id: str) -> None:
+    """By hand, since the repository writes nothing it cannot read."""
+    with connect_from_env() as conn:
+        conn.execute("UPDATE incident SET alert_payload = '{}' WHERE id = %s", (incident_id,))
+
+
 class _TheServer:
     """The application as the browser reaches it, until something goes wrong on
     the way there or back."""
@@ -155,7 +167,7 @@ class _TheServer:
         self._unanswered: Collection[str] = ()
         self._answers_lost: Collection[str] = ()
         self._in_front: str | None = None
-        self._refusal: str | None = None
+        self._refusals: dict[str, str] = {}
         self._answers_held: Collection[str] = ()
         self._held: list[Route] = []
 
@@ -175,7 +187,10 @@ class _TheServer:
             route.abort("connectionreset")
 
     def refuses_a_press_with(self, body: str) -> None:
-        self._refusal = body
+        self._refusals = {A_PRESS: body}
+
+    def refuses_a_poll_with(self, body: str) -> None:
+        self._refusals = {A_POLL: body}
 
     def is_behind(self, page: str) -> None:
         """Something else answers for it, whatever is asked, with a page of its own."""
@@ -195,9 +210,9 @@ class _TheServer:
             route.abort("connectionrefused")
             return
 
-        if self._refusal is not None and asked.method == A_PRESS:
+        if asked.method in self._refusals:
             route.fulfill(status=HTTPStatus.UNPROCESSABLE_ENTITY,
-                          content_type="application/json", body=self._refusal)
+                          content_type="application/json", body=self._refusals[asked.method])
             return
 
         answered = self._client.request(asked.method, asked.url, headers=asked.headers,
@@ -596,6 +611,57 @@ def test_a_server_that_stops_answering_is_said_on_the_page(address: str,
 
 
 @pytest.mark.component
+@pytest.mark.usefixtures("argus_clock")
+@pytest.mark.parametrize(("lost", "reason"), [
+    (_it_is_not_there_any_more, "no incident {}"),
+    (_it_cannot_be_read_any_more, "the record of incident {} cannot be read")
+], ids=["not-there-any-more", "not-readable-any-more"])
+def test_an_open_page_says_why_argus_can_no_longer_show_it(lost: Callable[[str], None],
+                                                           reason: str,
+                                                           page: Page) -> None:
+    # A tab left open from the last demo, say. Said as no answer, it sends
+    # somebody looking for a connection that works.
+    incident_id = _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(AN_INCIDENTS_PAGE.format(incident_id))),
+            calling(lambda: lost(incident_id))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(
+            _it_says(THE_CONNECTION_LINE,
+                     f"Argus can no longer show this: {reason.format(incident_id)}. "
+                     f"What is shown is from {A_MOMENT_ON_ARGUS_CLOCK:%H:%M:%S} UTC.")
+        )
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("answer", ["{}", "Internal Server Error"],
+                         ids=["none-given", "a-failure-nobody-foresaw"])
+def test_a_poll_refused_with_no_reason_is_said_as_one_not_answered(answer: str,
+                                                                   page: Page,
+                                                                   server: _TheServer) -> None:
+    # It may be over in a moment, so it is not said to be something Argus can no
+    # longer show.
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: server.refuses_a_poll_with(answer))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(
+            _it_is_said_to_be_out_of_date
+        )
+
+
+@pytest.mark.component
 def test_a_refused_press_is_said_on_the_page(page: Page) -> None:
     # Ended between the page opening and the press, with no poll in between to
     # take the button away.
@@ -981,12 +1047,6 @@ def _a_step_recorded_on(incident_id: str,
 def _it_ends(incident_id: str) -> None:
     with connect_from_env() as conn:
         incidents.transition(conn, incident_id, IncidentStatus.MITIGATED, at=utc_now())
-
-
-def _it_cannot_be_read_any_more(incident_id: str) -> None:
-    """By hand, since the repository writes nothing it cannot read."""
-    with connect_from_env() as conn:
-        conn.execute("UPDATE incident SET alert_payload = '{}' WHERE id = %s", (incident_id,))
 
 
 def _say_yes(question: Dialog) -> None:

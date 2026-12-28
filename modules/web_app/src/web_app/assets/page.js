@@ -143,7 +143,7 @@
 
     if (event.detail.requestConfig.verb === 'get') {
       reply.addEventListener('loadend', function () {
-        heard(wentThrough(reply) && theVersionIn(reply.responseText) !== null);
+        heard(wentThrough(reply) && theVersionIn(reply.responseText) !== null, reply);
       });
       return;
     }
@@ -226,13 +226,25 @@
     return document.querySelector('h1');
   }
 
-  function heard(answered) {
+  function heard(answered, reply) {
     if (answered) { answeredAt = now(); }
 
     document.documentElement.classList.toggle('stale', !answered);
+    say('connection', answered ? '' : whyItIsOutOfDate(reply));
+  }
+
+  // Argus answers with a reason where it has nothing to show any more: the
+  // incident is not there, or its record cannot be read. Said as no answer at
+  // all, it would send somebody looking for a connection that works.
+  function whyItIsOutOfDate(reply) {
+    var reason = theReasonIn(reply);
     // On Argus's clock, in UTC, as every other time on the page is.
-    say('connection', answered ? '' : 'This page has not been able to update since ' +
-        new Date(answeredAt).toISOString().slice(11, 19) + ' UTC. What it shows may be out of date.');
+    var since = new Date(answeredAt).toISOString().slice(11, 19) + ' UTC';
+
+    return reason === null
+      ? 'This page has not been able to update since ' + since +
+        '. What it shows may be out of date.'
+      : 'Argus can no longer show this: ' + reason + '. What is shown is from ' + since + '.';
   }
 
   // Only a 4xx is certainly "not done".
@@ -245,7 +257,7 @@
   // shows that incident and still asks.
   function whyNot(reply, about) {
     if (refusedOutright(reply)) {
-      return 'Not done: ' + theReasonIn(reply) + '.';
+      return 'Not done: ' + (theReasonIn(reply) || 'it was refused, with no reason given') + '.';
     }
 
     if (about !== showing) {
@@ -260,6 +272,7 @@
 
   // Only words are a reason: a request the framework refuses as malformed gives
   // a list in their place, and something in front of Argus may give anything.
+  // `null` where there is none.
   function theReasonIn(reply) {
     var reason = null;
 
@@ -267,7 +280,7 @@
       reason = JSON.parse(reply.responseText).detail;
     } catch (notArguss) { /* Not JSON, or JSON with nothing in it to ask. */ }
 
-    return typeof reason === 'string' ? reason : 'it was refused, with no reason given';
+    return typeof reason === 'string' ? reason : null;
   }
 
   // Written only when it changes, or a screen reader repeats it on every poll.

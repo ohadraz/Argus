@@ -101,6 +101,11 @@ Where the record of an incident cannot be read, its page, its walk, its postmort
 - **WHEN** an incident's page is opened and an event of it can be read by no release
 - **THEN** the response is 500 and says that the record of that incident cannot be read
 
+#### Scenario: The page is already open
+
+- **WHEN** the page of an incident is open, and Argus answers its poll that there is no such incident, or that its record cannot be read
+- **THEN** the page goes on showing what it has, and says that reason and since when, rather than that it has had no answer
+
 #### Scenario: The database does not answer
 
 - **WHEN** an incident's page is opened and the database does not answer
