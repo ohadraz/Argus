@@ -807,8 +807,8 @@ class _Investigating:
         was: the account and the next round are told it was.
         """
         self._dispatcher.settle(())
-        logger.info("investigation ran out of budget",
-                    extra={"bounds": [bound.value for bound in reached]})
+        logger.warning("investigation ran out of budget",
+                       extra={"bounds": [bound.value for bound in reached]})
 
         return Ended(self._ended(
             [_ran_out(self._alert, self._incident_id, self._earlier_candidates,
@@ -852,8 +852,8 @@ class _Investigating:
         # settle - the last turn settled its reads as it was answered.
         reached = self._spend.bounds_reached()
         with_time = [bound for bound in Bound if bound in reached or bound is Bound.TIME]
-        logger.info("investigation ran out of time while the model was asked",
-                    extra={"bounds": [bound.value for bound in with_time]})
+        logger.warning("investigation ran out of time while the model was asked",
+                       extra={"bounds": [bound.value for bound in with_time]})
 
         return self._ended(
             [_ran_out(self._alert, self._incident_id, self._earlier_candidates,

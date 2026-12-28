@@ -1070,7 +1070,7 @@ class _Writing:
                 # empty patch is, before it is believed: a rewrite that still
                 # trips the check is asked its question rather than sent back
                 # until the budget runs out and the fix with it.
-                logger.info("explanation speaks of code outside the patch as a group")
+                logger.warning("explanation speaks of code outside the patch as a group")
                 self._explanation_sent_back = True
                 self._given_a_call_past_the_bounds()
 
@@ -1088,7 +1088,7 @@ class _Writing:
             # judge's, and they name the tool, so what comes back is a
             # submission, files and all. It is not judged: it may change the
             # patch, and it is the one asked, opened and graded.
-            logger.info("explanation sent back by its judge")
+            logger.warning("explanation sent back by its judge")
             self._explanation_sent_back = True
             self._given_a_call_past_the_bounds()
 
@@ -1298,17 +1298,21 @@ class _Writing:
         return None if _reads_as(submitted, self._found_sound) else _Unread.SUBMITTED_AGAIN
 
     def ran_out(self) -> NoReturn:
-        raise self._not_answered(self._spend.bounds_reached())
+        reached = self._spend.bounds_reached()
+        logger.warning("fix ran out of budget",
+                       extra={"bounds": [bound.value for bound in reached]})
+
+        raise self._not_answered(reached)
 
     def out_of_time(self, out_of_time: OutOfTime, /) -> NoReturn:
         # The time named whether or not the budget has reached it yet: the call
         # was cut at the deadline, or a retry could not be waited for inside it.
         reached = self._spend.bounds_reached()
-        logger.warning("fix ran out of time while the model was asked")
+        with_time = [bound for bound in Bound if bound in reached or bound is Bound.TIME]
+        logger.warning("fix ran out of time while the model was asked",
+                       extra={"bounds": [bound.value for bound in with_time]})
 
-        raise self._not_answered(
-            [bound for bound in Bound if bound in reached or bound is Bound.TIME]
-        ) from out_of_time
+        raise self._not_answered(with_time) from out_of_time
 
     def _not_answered(self, reached: list[Bound]) -> FixNotAnswered:
         """Running out, said for where the conversation stood and which bounds

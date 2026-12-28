@@ -242,6 +242,9 @@ RAN_OUT_OF_TIME_BEFORE_SUBMITTING = (
     "the agent read until it ran out of time without submitting a fix"
 )
 NEVER_ANSWERED_FOR = "never said whether it needs code outside the repository"
+# How each bound is named to a reader, in the log as in the failure.
+THE_TOOL_CALL_BOUND = "tool calls"
+THE_TIME_BOUND = "time"
 
 # What a turn costs where the test is not about cost. Zero rather than a
 # plausible number, so a bound is only ever reached by a test that asked.
@@ -7766,9 +7769,6 @@ def test_a_submission_its_judge_sends_back_is_logged_as_the_judge_s(
     )
 
     Scenario() \
-        .given(
-            calling(lambda: caplog.set_level(logging.INFO))
-        ) \
         .when(
             lambda: _a_code_fix(
                 conversations=a_model.conversations,
@@ -7779,10 +7779,97 @@ def test_a_submission_its_judge_sends_back_is_logged_as_the_judge_s(
         ) \
         .then(
             all_of(
-                one_record_was_logged(caplog, "codefix_agent.proposing", logging.INFO,
+                one_record_was_logged(caplog, "codefix_agent.proposing", logging.WARNING,
                                       "explanation sent back by its judge"),
                 _nothing_was_logged_saying(
                     caplog, "explanation speaks of code outside the patch as a group")
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_submission_the_group_check_sends_back_is_logged_as_a_warning(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # A model's answer asked for again, as every other submission sent back is.
+    a_repo = a_repository(
+        holding=[SOME_PATH, SOME_READER, SOME_CHECKER],
+        whose_code_outside_is=CodeOutsideThePatch(uses=[SOME_USE], defined={}, gone={})
+    )
+    a_model = a_model_that(
+        submits_a_fix_touching(SOME_PATH, explanation=SOME_GROUP),
+        submits_a_fix_touching(SOME_PATH),
+        answers_it_works_on_its_own()
+    )
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                conversations=a_model.conversations,
+                **a_repo.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(
+            one_record_was_logged(caplog, "codefix_agent.proposing", logging.WARNING,
+                                  "explanation speaks of code outside the patch as a group")
+        )
+
+
+@pytest.mark.unit
+def test_a_fix_that_ran_out_between_two_turns_is_logged_with_the_bounds_it_reached(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # Which bound, because each is widened in a place of its own.
+    one_call = 1
+    a_model = a_model_that(asks_to_list_files())
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: _a_code_fix(
+                    **a_configuration(max_tool_calls=one_call),
+                    conversations=a_model.conversations
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+                )
+            )
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(FixNotAnswered),
+                one_record_was_logged(caplog, "codefix_agent.proposing", logging.WARNING,
+                                      "fix ran out of budget",
+                                      values={"bounds": [THE_TOOL_CALL_BOUND]})
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_fix_out_of_time_inside_a_call_is_logged_with_the_bounds_it_reached(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # The time, with no bound reached by the budget's own clock: the call was
+    # cut, or a retry could not be waited for.
+    a_model = a_model_that(OutOfTime(DONT_CARE_REASON))
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: _a_code_fix(
+                    conversations=a_model.conversations
+                ).propose_fix(
+                    DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+                )
+            )
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(FixNotAnswered),
+                one_record_was_logged(caplog, "codefix_agent.proposing", logging.WARNING,
+                                      "fix ran out of time while the model was asked",
+                                      values={"bounds": [THE_TIME_BOUND]})
             )
         )
 

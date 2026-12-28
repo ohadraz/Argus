@@ -5105,16 +5105,38 @@ def test_an_investigation_that_ran_out_is_logged_with_the_bounds_it_reached(
 
     Scenario() \
         .given(
-            calling(lambda: caplog.set_level(logging.INFO)),
             calling(investigation.metrics_showed(a_window_that_starts_calm()))
         ) \
         .when(
             lambda: investigation.investigate()
         ) \
         .then(
-            one_record_was_logged(caplog, THE_INVESTIGATION, logging.INFO,
+            one_record_was_logged(caplog, THE_INVESTIGATION, logging.WARNING,
                                   "investigation ran out of budget",
                                   values={"bounds": [THE_TOOL_CALL_BOUND]})
+        )
+
+
+@pytest.mark.unit
+def test_an_investigation_out_of_time_inside_a_call_is_logged_with_the_bound_as_a_warning(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # Cut short is cut short, between two turns or during one.
+    investigation = an_investigation(
+        a_model_that_says(OutOfTime(DONT_CARE_REASON)), budget=a_budget()
+    )
+
+    Scenario() \
+        .given(
+            calling(investigation.metrics_showed(a_window_that_starts_calm()))
+        ) \
+        .when(
+            lambda: investigation.investigate()
+        ) \
+        .then(
+            one_record_was_logged(caplog, THE_INVESTIGATION, logging.WARNING,
+                                  "investigation ran out of time while the model was asked",
+                                  values={"bounds": [THE_TIME_BOUND]})
         )
 
 
