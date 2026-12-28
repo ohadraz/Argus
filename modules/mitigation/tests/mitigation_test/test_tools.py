@@ -708,6 +708,83 @@ def test_a_setting_at_the_edge_of_its_bound_is_kept(field: str, at_its_edge: flo
         )
 
 
+@pytest.mark.unit
+def test_a_flag_is_in_force_at_once_unless_the_deployment_says_otherwise() -> None:
+    Scenario() \
+        .given() \
+        .when(
+            lambda: as_handed(MitigationSettings)()
+        ) \
+        .then(
+            _it_kept("mitigation_flag_in_force_after_seconds", 0.0)
+        )
+
+
+@pytest.mark.unit
+def test_a_flag_in_force_before_it_is_written_is_refused() -> None:
+    just_before = math.nextafter(0.0, -math.inf)
+
+    Scenario() \
+        .given(
+            just_before
+        ) \
+        .when(
+            attempting(lambda: as_handed(MitigationSettings)(
+                mitigation_flag_in_force_after_seconds=just_before
+            ))
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(ValidationError),
+                the_error_mentioned("mitigation_flag_in_force_after_seconds")
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_flag_may_take_as_long_as_a_change_is_waited_for() -> None:
+    as_long_as_a_change_is_waited_for = 200.0
+
+    Scenario() \
+        .given(
+            as_long_as_a_change_is_waited_for
+        ) \
+        .when(
+            lambda: as_handed(MitigationSettings)(
+                mitigation_verification_timeout_seconds=as_long_as_a_change_is_waited_for,
+                mitigation_flag_in_force_after_seconds=as_long_as_a_change_is_waited_for
+            )
+        ) \
+        .then(
+            _it_kept("mitigation_flag_in_force_after_seconds", as_long_as_a_change_is_waited_for)
+        )
+
+
+@pytest.mark.unit
+def test_a_flag_that_takes_longer_than_a_change_is_waited_for_is_refused() -> None:
+    # Every revert would be handed to a person as a change that never arrived.
+    as_long_as_a_change_is_waited_for = 200.0
+    longer = math.nextafter(as_long_as_a_change_is_waited_for, math.inf)
+
+    Scenario() \
+        .given(
+            longer
+        ) \
+        .when(
+            attempting(lambda: as_handed(MitigationSettings)(
+                mitigation_verification_timeout_seconds=as_long_as_a_change_is_waited_for,
+                mitigation_flag_in_force_after_seconds=longer
+            ))
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(ValidationError),
+                the_error_mentioned("mitigation_flag_in_force_after_seconds"),
+                the_error_mentioned("mitigation_verification_timeout_seconds")
+            )
+        )
+
+
 def _it_kept(field: str, expected: float) -> Assertion[MitigationSettings]:
     """That a setting came back as it was given.
 

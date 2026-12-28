@@ -72,7 +72,13 @@ from mitigation.actions import (
 from mitigation.attempt_ledger import AttemptLedger
 from mitigation.attempt_steps import AttemptAnswer, AttemptFor, Course, HandedOver, Reached
 from mitigation.attempting import Attempts
-from mitigation.kinds import Performed, arrival_of, performed_as_recorded, undo_change
+from mitigation.kinds import (
+    Performed,
+    arrival_of,
+    kind_of_where_a_flag_takes,
+    performed_as_recorded,
+    undo_change,
+)
 from mitigation.ports import (
     Resuming,
     SettleTheRefutation,
@@ -94,6 +100,7 @@ from mitigation.strategies import (
 )
 from mitigation.tools import (
     VERIFICATION_TIMEOUT_SECONDS,
+    Arrival,
     DeploymentsBetween,
     FlagChangesSince,
     MitigationSettings,
@@ -116,6 +123,7 @@ __all__ = [
     "REVERT_FEATURE_FLAG",
     "VERIFICATION_TIMEOUT_SECONDS",
     "Action",
+    "Arrival",
     "AttemptAnswer",
     "AttemptFor",
     "AttemptLedger",
@@ -157,6 +165,7 @@ __all__ = [
     "arrival_of",
     "fetch_recent_deployments",
     "fetch_recent_flag_changes",
+    "kind_of_where_a_flag_takes",
     "performed_as_recorded",
     "propose_action",
     "undo_change",

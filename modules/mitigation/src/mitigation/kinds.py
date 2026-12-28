@@ -24,10 +24,11 @@ from __future__ import annotations
 
 import logging
 from abc import ABC, abstractmethod
+from datetime import datetime, timedelta
 from functools import partial
 from typing import Any, NamedTuple, Protocol, assert_never
 
-from core import said_in_its_words
+from core import said_in_its_words, utc_now
 from core.replay import Replay, receipted
 from evidence_contract import flag_state_name
 from mitigation_contract import (
@@ -79,6 +80,7 @@ from mitigation.receipting import (
 )
 from mitigation.tools import (
     Arrival,
+    Clock,
     HasArrived,
     PerformingWrites,
     PuttingBack,
@@ -101,6 +103,7 @@ __all__ = [
     "UndoingKindOf",
     "arrival_of",
     "kind_of",
+    "kind_of_where_a_flag_takes",
     "kind_planning",
     "kind_undoing",
     "performed_as_recorded",
@@ -417,9 +420,18 @@ class _PutBackByOneTool[Act, Asked: BaseModel, Record: PlatformUndo, Answer: Put
 
 
 class RevertFeatureFlagKind(_LeavesAChange[RevertFeatureFlag, OnAFlag, FlagUndo]):
-    """Setting a flag to a state, and setting it back."""
+    """Setting a flag to a state, and setting it back.
+
+    `takes` is how long after its write a flag is in force on the service, and `now`
+    the clock that is counted on: nothing, for a service that reads its flags on every
+    request, and otherwise as long as the service holds what it read.
+    """
 
     its = FLAG_CHANGES
+
+    def __init__(self, takes: timedelta = timedelta(0), now: Clock = utc_now) -> None:
+        self._takes = takes
+        self._now = now
 
     def asks(self, action: RevertFeatureFlag, /) -> OnAFlag:
         return OnAFlag(flag=action.flag, enabled=action.enabled)
@@ -446,9 +458,20 @@ class RevertFeatureFlagKind(_LeavesAChange[RevertFeatureFlag, OnAFlag, FlagUndo]
         return f"set flag [{action.flag}] {flag_state_name(enabled=action.enabled)}"
 
     def arrival(self, action: RevertFeatureFlag, rollouts: RolloutReader, /) -> HasArrived:
-        """Nothing to wait for: the target service reads its flags fresh on every
-        request."""
-        return an_action_in_force_at_once
+        """Nothing to wait for where the service reads its flags fresh on every
+        request, and otherwise for as long as it holds them.
+
+        Counted from when the arrival is asked for, which follows the write. So a walk
+        resumed on a flag already written waits the whole of it again: later than it
+        had to, and never too early.
+        """
+        if not self._takes:
+            return an_action_in_force_at_once
+
+        return partial(self._how_the_flag_is_arriving, in_force_at=self._now() + self._takes)
+
+    def _how_the_flag_is_arriving(self, *, in_force_at: datetime) -> Arrival:
+        return Arrival.ARRIVED if self._now() >= in_force_at else Arrival.STILL_ARRIVING
 
     def undo(self, descriptor: FlagUndo, putting_back: PuttingBack, /) -> UndoAttempt:
         """Puts one flag back, where it is still Argus's to put back.
@@ -944,8 +967,9 @@ class PinToAcceleratorKind(
         return f"to holding its pods to [{descriptor.was_pinned_to}]"
 
 
-# One of each, and the only ones there are: a kind holds nothing, so every
-# action of a kind is taken by the same instance.
+# One of each: a kind holds nothing of an action, so every action of a kind is taken
+# by the same instance. A deployment whose service holds its flags has one more
+# (`kind_of_where_a_flag_takes`).
 _REVERT_FEATURE_FLAG = RevertFeatureFlagKind()
 _RESTART_SERVICE = RestartServiceKind()
 _ROLL_BACK_DEPLOYMENT = RollBackDeploymentKind()
@@ -979,6 +1003,15 @@ def kind_of(action: Action) -> ActionKind[Any, Any]:
             return _DISCARD_CACHE_ENTRIES
         case _:
             assert_never(action)
+
+
+def kind_of_where_a_flag_takes(takes: timedelta, *, now: Clock = utc_now) -> KindOf:
+    """`kind_of`, for a deployment whose service has a flag in force `takes` after it is
+    written: the flag's kind waits that long, and every other is `kind_of`'s own."""
+    a_flag_held = RevertFeatureFlagKind(takes, now)
+
+    return lambda action, /: (a_flag_held if isinstance(action, RevertFeatureFlag)
+                              else kind_of(action))
 
 
 def kind_planning(action: Action) -> UndoableKind[Any] | None:
@@ -1113,12 +1146,14 @@ def performed_as_recorded(action: Action,
 def arrival_of(action: Action,
                *,
                rollouts: RolloutReader,
-               replay: Replay) -> HasArrived:
+               replay: Replay,
+               kinds: KindOf = kind_of) -> HasArrived:
     """Which arrival this action has to wait for, chosen by what it changes.
 
     Five of the seven kinds have nothing to wait for, each for a reason of its
     own that comes to the same thing - every one of them says its reason on its
-    `arrival`. The two that change a Deployment's size or revision wait on
+    `arrival` - unless the service holds its flags for a while, which `kinds` is told
+    (`kind_of_where_a_flag_takes`). The two that change a Deployment's size or revision wait on
     different counts - the revision reaching every replica, and the replicas
     asked for existing - which is why this dispatches rather than handing one
     check to all seven. A single check would either make five actions wait for a
@@ -1133,7 +1168,7 @@ def arrival_of(action: Action,
     `replay` is the incident's receipts: each read of the rollout keeps one
     there.
     """
-    return kind_of(action).arrival(
+    return kinds(action).arrival(
         action, receipted(replay, ROLLOUT_PROGRESS_TOOL, rollouts, SERVICE_ARGUMENT)
     )
 

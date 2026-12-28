@@ -64,6 +64,7 @@ from mitigation import (
     arrival_of,
     fetch_recent_deployments,
     fetch_recent_flag_changes,
+    kind_of_where_a_flag_takes,
     undo_change,
 )
 from mitigation.autonomy import admit
@@ -541,6 +542,11 @@ def _the_mitigation(connections: Connections,
                     settings: Configuration) -> MitigationPorts:
     """The gate's policy, and the Mitigator's attempt at what it admits."""
     mitigation = settings.mitigation
+    # How long the service holds the flags it read, which nothing but this deployment
+    # can say.
+    kinds_waited_for = kind_of_where_a_flag_takes(
+        timedelta(seconds=mitigation.mitigation_flag_in_force_after_seconds)
+    )
     # One object for the live walk's taking and a resumed walk's reads, watch and
     # put-back alike: two copies of its bindings is how one came to be missing a
     # collaborator the other had.
@@ -557,7 +563,8 @@ def _the_mitigation(connections: Connections,
         # is a verdict about the wrong deployment. Over the read tier, since it
         # is a read.
         arrivals=lambda action, /, *, replay: arrival_of(
-            action, rollouts=read.get_rollout_progress, replay=replay
+            action, rollouts=read.get_rollout_progress, replay=replay,
+            kinds=kinds_waited_for
         ),
         # The tier itself, which every write that performs a mitigation, the plans
         # they are written from and the reads a resumed walk asks are all calls

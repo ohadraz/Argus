@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
 from enum import StrEnum
-from typing import Final, Protocol
+from typing import Final, Protocol, Self
 
 from anomaly import the_end_of_the_onset
 from core import DeclaredSettings, parse_iso, to_iso, utc_now
@@ -31,7 +31,7 @@ from mitigation_contract import (
     RestartedService,
     UndoDescriptor,
 )
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 # The tiers' names for the two histories a round reads its window from: the
 # write tier's flag history and the read tier's deploy history. Here beside the
@@ -68,10 +68,11 @@ class Arrival(StrEnum):
     channel precisely because a replica count and a timestamp cannot support it.
 
     Not every action has anything to wait for. A flag the provider has
-    acknowledged is in force on the next request, a restart answers with the new
-    process's start time and so has already happened, and an autoscaler's floor is
-    its own spec. Those arrive on acknowledgement, and `an_action_in_force_at_once`
-    is what says so.
+    acknowledged is in force on the next request, unless the deployment says its
+    service holds its flags for a while; a restart answers with the new process's
+    start time and so has already happened, and an autoscaler's floor is its own
+    spec. Those arrive on acknowledgement, and `an_action_in_force_at_once` is what
+    says so.
     """
 
     ARRIVED = "arrived"
@@ -96,11 +97,13 @@ def an_action_in_force_at_once() -> Arrival:
     """The arrival of a change that is in force as soon as it is acknowledged.
 
     A flag, a restart and an autoscaler floor are all of this kind, and for three
-    different reasons that come to the same thing: the target service reads its
-    flags fresh on every request, a restart is answered with the new process's
-    start time so the tier that performed it has already waited, and an
-    autoscaler's floor is a field on its own object rather than a state something
-    has to converge on.
+    different reasons that come to the same thing: a service that reads its flags
+    fresh on every request has one in force as it is written, a restart is answered
+    with the new process's start time so the tier that performed it has already
+    waited, and an autoscaler's floor is a field on its own object rather than a
+    state something has to converge on. A flag is of this kind only where
+    `mitigation_flag_in_force_after_seconds` is nothing, which it is unless a
+    deployment says otherwise.
 
     Named rather than written as a lambda at each call site, because "this action
     has nothing to wait for" is a claim about the action and deserves somewhere a
@@ -397,12 +400,34 @@ class MitigationSettings(DeclaredSettings):
     # candidates to spend its time on.
     mitigation_attempts_per_subject: int = Field(default=1, gt=0)
 
+    # How long after a flag is written it is in force on the service. Nothing for a
+    # service that reads its flags on every request; for one that holds what it read,
+    # as long as it holds it. The minutes in between are served under the old value,
+    # so a verdict read off them would put a right revert back.
+    mitigation_flag_in_force_after_seconds: float = Field(default=0.0, ge=0.0)
+
     # How many minutes after a minute ends the metrics source reports it. One for
     # a real Prometheus, which answers a minute once it is over; mitigation's
     # recovery wait is extended by it, or the wait ends before the minute that
     # decides it can be read. Zero where the source also reports the minute in
     # progress, as the Target Environment's stand-in does by default.
     metrics_reporting_lag_minutes: int = Field(default=1, ge=0)
+
+    @model_validator(mode="after")
+    def _a_flag_is_in_force_within_the_wait(self) -> Self:
+        """Refuses a flag that takes longer than a change is waited for: every
+        revert would be handed to a person as one that never arrived."""
+        if (self.mitigation_flag_in_force_after_seconds
+                > self.mitigation_verification_timeout_seconds):
+            raise ValueError(
+                f"mitigation_flag_in_force_after_seconds "
+                f"({self.mitigation_flag_in_force_after_seconds:g}) must be no longer than "
+                f"mitigation_verification_timeout_seconds "
+                f"({self.mitigation_verification_timeout_seconds:g}), which is how long a "
+                f"change is waited for"
+            )
+
+        return self
 
 
 class ArrivalFor(Protocol):

@@ -17,7 +17,7 @@ about; one with nothing of Argus's still in place is left as found.
 
 Waiting differs by kind too. Two kinds change a Deployment and have a count to
 wait on, and the two counts are different; the rest are in force once they are
-acknowledged.
+acknowledged, a flag for as long as its service holds none of what it reads.
 
 The five kinds that leave a change behind are planned before they are claimed:
 the write tier works out the change and when it read the state it worked it out
@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Protocol, cast
 from unittest.mock import MagicMock, call, create_autospec
 
@@ -64,13 +64,20 @@ from mitigation.kinds import (
     UndoableKind,
     arrival_of,
     kind_of,
+    kind_of_where_a_flag_takes,
     kind_undoing,
     performed_as_recorded,
     still_argus_s,
     undo_change,
 )
 from mitigation.receipting import FLAG_CHANGED_BY_OTHERS_TOOL, ROLLOUT_PROGRESS_TOOL
-from mitigation.tools import Arrival, PerformingWrites, PuttingBack, RolloutReader
+from mitigation.tools import (
+    Arrival,
+    PerformingWrites,
+    PuttingBack,
+    RolloutReader,
+    an_action_in_force_at_once,
+)
 from mitigation_contract import (
     ACCELERATOR_PINS,
     AUTOSCALER_PINS,
@@ -1298,6 +1305,78 @@ def test_an_action_arrives_as_its_own_kind_says() -> None:
         .then(_each_kind_waits_for({
             "a rollback": Arrival.STILL_ARRIVING,
             "a flag": Arrival.ARRIVED
+        }))
+
+
+@pytest.mark.unit
+def test_a_flag_is_in_force_at_once_where_its_service_holds_none() -> None:
+    # What a deployment that says nothing gets. The claim is that nothing is waited for
+    # at all, and not that a wait of no time ends at once.
+    no_time = timedelta(0)
+
+    Scenario() \
+        .given(
+            a_flags_kind := RevertFeatureFlagKind(no_time)
+        ) \
+        .when(
+            lambda: a_flags_kind.arrival(
+                an_action_setting(SOME_FLAG, enabled=True), _a_rollout_nobody_reads()
+            )
+        ) \
+        .then(
+            the_answer_was(an_action_in_force_at_once)
+        )
+
+
+@pytest.mark.unit
+def test_a_flag_its_service_holds_arrives_once_it_has_been_held_for_that_long() -> None:
+    # Until then the service serves the value Argus replaced, and a verdict read off
+    # those minutes puts a right revert back.
+    as_long_as_it_is_held = timedelta(minutes=2)
+    a_moment = timedelta(milliseconds=1)
+    each_reading_of_the_clock = iter([
+        ACTION_TIME,
+        ACTION_TIME,
+        ACTION_TIME + as_long_as_it_is_held - a_moment,
+        ACTION_TIME + as_long_as_it_is_held
+    ])
+
+    Scenario() \
+        .given(
+            has_arrived := RevertFeatureFlagKind(
+                as_long_as_it_is_held, lambda: next(each_reading_of_the_clock)
+            ).arrival(an_action_setting(SOME_FLAG, enabled=True), _a_rollout_nobody_reads())
+        ) \
+        .when(
+            lambda: [has_arrived(), has_arrived(), has_arrived()]
+        ) \
+        .then(
+            the_answer_was([Arrival.STILL_ARRIVING, Arrival.STILL_ARRIVING, Arrival.ARRIVED])
+        )
+
+
+@pytest.mark.unit
+def test_a_flag_and_no_other_kind_waits_as_long_as_the_deployment_says() -> None:
+    # How long is said once, where the walk is put together, before it is known which
+    # action it will take. A restart taken by the same walk is in force at once.
+    as_long_as_it_is_held = timedelta(minutes=2)
+    each_action: dict[str, Action] = {
+        "a flag": an_action_setting(SOME_FLAG, enabled=True),
+        "a restart": an_action_restarting(SOME_SERVICE)
+    }
+
+    Scenario() \
+        .given(
+            kinds := kind_of_where_a_flag_takes(as_long_as_it_is_held, now=lambda: ACTION_TIME)
+        ) \
+        .when(lambda: {
+            name: arrival_of(action, rollouts=_a_rollout_nobody_reads(),
+                             replay=receipts_nobody_reads(), kinds=kinds)()
+            for name, action in each_action.items()
+        }) \
+        .then(_each_kind_waits_for({
+            "a flag": Arrival.STILL_ARRIVING,
+            "a restart": Arrival.ARRIVED
         }))
 
 
@@ -3208,6 +3287,16 @@ def _a_rollout_reporting(wanted: int,
     rollouts.return_value = _a_rollout_of(
         wanted, serving, updated, unavailable=unavailable, paused=paused, failed=failed,
         awaiting_the_platform=awaiting_the_platform
+    )
+
+    return rollouts
+
+
+def _a_rollout_nobody_reads() -> MagicMock:
+    """A platform an arrival has no reason to ask, failing the case where it does."""
+    rollouts: MagicMock = create_autospec(
+        RolloutReader, instance=True,
+        side_effect=AssertionError("Expected no rollout to be read, and one was.")
     )
 
     return rollouts

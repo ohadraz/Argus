@@ -21,6 +21,7 @@ import logging
 from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import replace
+from datetime import timedelta
 from typing import Any, cast
 from unittest.mock import MagicMock, call, create_autospec, sentinel
 
@@ -60,7 +61,8 @@ from incident_memory import IncidentMemorySettings, RememberedIncident
 from incident_record import CHAT_RELAY
 from investigation_agent import Investigator
 from llm_anthropic import AnthropicProvider, context_window_of
-from mitigation import Attempts, Mitigator
+from mitigation import Arrival, Attempts, MitigationSettings, Mitigator
+from mitigation_contract import FlagUndo, RevertFeatureFlag
 from narration import ArgusAddressSettings
 from orchestrator import Collaborators
 from postgres import (
@@ -566,6 +568,35 @@ def test_the_investigation_and_an_attempt_at_a_mitigation_publish_where_the_walk
 
 
 @pytest.mark.unit
+def test_a_flag_the_walk_reverts_is_waited_for_as_long_as_the_deployment_says() -> None:
+    # An arrival built without the deployment's own answer has the type of this one
+    # and waits for nothing, so every verdict on a flag would be read off the minutes
+    # its service still served the value Argus replaced.
+    longer_than_this_case_runs = timedelta(minutes=2)
+    settings = replace(a_configuration(), mitigation=as_handed(MitigationSettings)(
+        mitigation_flag_in_force_after_seconds=longer_than_this_case_runs.total_seconds()
+    ))
+
+    Scenario() \
+        .given(
+            collaborators := against(connections_that_must_not_be_opened(),
+                                     a_read_tier_that_must_not_be_reached(),
+                                     _a_write_tier_that_must_not_be_reached(),
+                                     None,
+                                     Holding(),
+                                     settings=settings,
+                                     vendors=Vendors.read(as_handed),
+                                     models=_models_that_must_not_be_asked())
+        ) \
+        .when(
+            lambda: _the_mitigator_asked_by(_the_attempts_of(collaborators).take).arrivals(
+                _a_flag_reverted(), replay=_receipts_nobody_reads()
+            )()
+        ) \
+        .then(the_answer_was(Arrival.STILL_ARRIVING))
+
+
+@pytest.mark.unit
 def test_a_process_that_keeps_no_memory_says_so_when_it_starts(
     caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -717,6 +748,17 @@ def _the_attempts_of(collaborators: Collaborators) -> Attempts:
     """The Mitigator's attempts the walk was assembled with, as the root built
     them - the walk names only the port."""
     return cast(Attempts, collaborators.mitigation.attempts)
+
+
+def _a_flag_reverted() -> RevertFeatureFlag:
+    """An action of the one kind whose service may hold what it changes."""
+    dont_care_flag = "kuki-flag"
+
+    return RevertFeatureFlag(
+        flag=dont_care_flag,
+        enabled=False,
+        undo_descriptor=FlagUndo(flag=dont_care_flag, was_enabled=True)
+    )
 
 
 def _the_mitigator_asked_by(asking: object) -> Mitigator:
