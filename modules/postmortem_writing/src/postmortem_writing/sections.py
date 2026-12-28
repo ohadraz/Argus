@@ -298,8 +298,10 @@ def _the_rule_series_before_the_alert(measured: Measurements) -> RuleSeriesBefor
 def trigger_of(evidence: IncidentEvidence) -> Trigger | None:
     """The change the confirmed candidate blamed, dated where a change was read.
 
-    The latest change to that subject, because a flag toggled last week and
-    again this morning was triggered this morning. A change is to the subject
+    The latest change to that subject by the end of the onset, because a flag
+    toggled last week and again this morning was triggered this morning, and one
+    somebody switched back since was not triggered by that. The latest of all
+    where none came by then, or no onset was measured. A change is to the subject
     when it names the subject, or when it names a whole word of the state the
     candidate moved to: a deployment's subject is the investigation's wording
     about it, and the revision it blames is the state, not the subject - which
@@ -335,7 +337,8 @@ def trigger_of(evidence: IncidentEvidence) -> Trigger | None:
                       for position, change in enumerate(evidence.changes, start=1)
                       if change.reference == blamed.subject
                       or _a_word_of(blamed.to_state, change.reference)]
-    found = max(to_the_subject, key=lambda each: parse_iso(each[1].occurred_at), default=None)
+    found = max(_by_the_onset(to_the_subject, evidence) or to_the_subject,
+                key=lambda each: parse_iso(each[1].occurred_at), default=None)
     latest = found[1] if found is not None else None
 
     carrier = _the_deploy_that_carried(blamed, evidence) if latest is None else None

@@ -86,10 +86,12 @@ from postmortem_writing.sections import (
 )
 
 from postmortem_writing_test.framework.builders import (
+    A_MINUTE_BEFORE_THE_ONSET,
     ONSET,
     RECOVERED_AT,
     STARTED_AT,
     a_candidate,
+    a_change,
     a_measured_incident,
     a_resolution,
     a_timeline_entry,
@@ -305,6 +307,59 @@ def test_the_trigger_is_the_change_the_confirmed_candidate_blamed() -> None:
                                    changed_at=parse_iso(the_change),
                                    kind=ChangeKind.FLAG_TOGGLE,
                                    dated_by="P2"))
+        )
+
+
+@pytest.mark.unit
+def test_a_flag_somebody_put_back_after_the_onset_was_triggered_by_whoever_switched_it() -> None:
+    # Whoever switched the flag off ended the incident. Taken as the latest
+    # change to the flag, the page would name them, and that minute, as what
+    # set it off.
+    whoever_switched_it_on, whoever_put_it_back = "kuki", "buki"
+
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                onset_at=ONSET,
+                candidates=[a_candidate("dont care", subject=SOME_FLAG,
+                                        from_state="off", to_state="on",
+                                        tested=True, result=Verdict.CONFIRMED)],
+                changes=[a_change(SOME_FLAG, actor=whoever_switched_it_on),
+                         a_change(SOME_FLAG, actor=whoever_put_it_back,
+                                  occurred_at=to_iso(ONSET + timedelta(minutes=5)))])
+        ) \
+        .when(
+            lambda: trigger_of(evidence)
+        ) \
+        .then(
+            the_answer_was(Trigger(subject=SOME_FLAG,
+                                   from_state="off",
+                                   to_state="on",
+                                   changed_at=parse_iso(A_MINUTE_BEFORE_THE_ONSET),
+                                   kind=ChangeKind.FLAG_TOGGLE,
+                                   actor=whoever_switched_it_on,
+                                   dated_by="P1"))
+        )
+
+
+@pytest.mark.unit
+def test_a_trigger_changed_only_after_the_onset_is_the_latest_change_to_it() -> None:
+    # An onset is measured, and a minute early is ordinary. The cause was
+    # confirmed, so its change is still the one to show, dated as it was.
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                onset_at=ONSET,
+                candidates=[a_candidate("dont care", subject=SOME_FLAG,
+                                        tested=True, result=Verdict.CONFIRMED)],
+                changes=[a_change(SOME_FLAG, occurred_at=to_iso(ONSET + timedelta(minutes=2))),
+                         a_change(SOME_FLAG, occurred_at=to_iso(ONSET + timedelta(minutes=3)))])
+        ) \
+        .when(
+            lambda: getattr(trigger_of(evidence), "dated_by", None)
+        ) \
+        .then(
+            the_answer_was("P2")
         )
 
 
