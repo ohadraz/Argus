@@ -136,6 +136,7 @@ select = [
     "PTH", # flake8-use-PaTHlib (a path is a Path, not a string)
     "ERA", # ERAdicate (code left commented out)
     "PGH", # PyGrep-Hooks (a `type: ignore` that names no error)
+    "G",   # flake8-loGging-format (a log message is a fixed phrase, and its values are fields)
     "FBT"  # flake8-boolean-trap (a bool passed by position says nothing at the call)
 ]
 
