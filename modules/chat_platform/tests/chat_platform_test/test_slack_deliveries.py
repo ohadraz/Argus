@@ -51,12 +51,14 @@ from chat_platform.slack_deliveries import (
     CONFIRM_ACTION,
     EVENT,
     EVENT_CALLBACK,
+    FILE_SHARE,
     ID,
     MESSAGE_EVENT,
     PAYLOAD,
     SIGNATURE_HEADER,
     SUBTYPE,
     TEXT,
+    THREAD_BROADCAST,
     THREAD_TS,
     TS,
     TYPE,
@@ -104,6 +106,46 @@ def test_a_reply_in_a_thread_is_parsed_as_a_person_writing() -> None:
             person_id=SOME_PERSON,
             text=some_words
         )))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("subtype", [
+    pytest.param(THREAD_BROADCAST, id="also-sent-to-the-channel"),
+    pytest.param(FILE_SHARE, id="with-a-file")
+])
+def test_a_reply_slack_marks_as_more_than_a_reply_is_still_a_person_writing(
+    subtype: str
+) -> None:
+    # The two subtypes a person's own new words come under. "This is resolved" with
+    # the box ticked, or a graph beside it, says it as much as it does alone.
+    some_words = "this is resolved"
+    some_delivery = an_event({TYPE: MESSAGE_EVENT, SUBTYPE: subtype, CHANNEL: SOME_CHANNEL,
+                              USER: SOME_PERSON, TEXT: some_words, TS: SOME_REPLY,
+                              THREAD_TS: SOME_THREAD})
+
+    Scenario() \
+        .given(some_delivery) \
+        .when(lambda: parse_delivery(some_delivery, _signed(some_delivery), SOME_SECRET, NOW)) \
+        .then(_it_is_parsed_as(Written(
+            thread=a_chat_thread(THE_CHAT_PLATFORM, SOME_CHANNEL, SOME_THREAD),
+            message=a_chat_message(THE_CHAT_PLATFORM, SOME_CHANNEL, SOME_REPLY),
+            person_id=SOME_PERSON,
+            text=some_words
+        )))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("no_words", ["", "  \n"], ids=["empty", "blank"])
+def test_a_file_sent_with_no_words_is_irrelevant(no_words: str) -> None:
+    # There is nothing in it to understand, and a model would be paid to try.
+    some_delivery = an_event({TYPE: MESSAGE_EVENT, SUBTYPE: FILE_SHARE, CHANNEL: SOME_CHANNEL,
+                              USER: SOME_PERSON, TEXT: no_words, TS: SOME_REPLY,
+                              THREAD_TS: SOME_THREAD})
+
+    Scenario() \
+        .given(some_delivery) \
+        .when(lambda: parse_delivery(some_delivery, _signed(some_delivery), SOME_SECRET, NOW)) \
+        .then(_it_is_irrelevant())
 
 
 @pytest.mark.unit

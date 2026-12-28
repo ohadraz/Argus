@@ -77,6 +77,10 @@ TS: Final = "ts"
 THREAD_TS: Final = "thread_ts"
 BOT_ID: Final = "bot_id"
 SUBTYPE: Final = "subtype"
+# A reply also sent to the channel, and a message with a file: the two subtypes a
+# person's own new words come under.
+THREAD_BROADCAST: Final = "thread_broadcast"
+FILE_SHARE: Final = "file_share"
 
 # A button pressed: who pressed it, where, on which message, and which button.
 BLOCK_ACTIONS: Final = "block_actions"
@@ -97,6 +101,8 @@ CONFIRM_ACTION: Final = "confirm-offer"
 # recorded delivery stays correctly signed for ever, and only its age gives a
 # replay away.
 _LONGEST_BELIEVED: Final = timedelta(minutes=5)
+
+_A_PERSON_WRITES_UNDER: Final = frozenset({THREAD_BROADCAST, FILE_SHARE})
 
 
 def parse_delivery(body: bytes,
@@ -142,21 +148,26 @@ def _a_message(event: Mapping[str, Any]) -> Delivery:
     below, checked in this order:
 
     1. A message, and not any other event the app is subscribed to.
-    2. No subtype. Slack marks everything that is not a new message - an edit,
-       a deletion, a join, a bot's post - with one, and none of those is a
-       person telling Argus something new. An edit taken as new would offer to
-       resolve an incident twice for one sentence.
+    2. No subtype but the two a person's own new words come under: a reply also
+       sent to the channel, and a message with a file. Every other marks what is
+       not a person telling Argus something new - an edit, a deletion, a join, a
+       bot's post. An edit taken as new would offer to resolve an incident twice
+       for one sentence.
     3. Not a bot's. Argus's own replies arrive here too, and classifying its
        own offer is Argus talking to itself.
     4. A reply in a thread, and not the message that opened it. An incident is
        talked about in its own thread; a channel message is about no incident
        in particular, and the thread's first message is Argus opening it.
+    5. Not a file sent with no words: there is nothing in it to understand, and
+       a model would be paid to try.
     """
     if event.get(TYPE) != MESSAGE_EVENT:
         return Irrelevant(why=f"an event of type [{event.get(TYPE)}]")
 
-    if event.get(SUBTYPE):
-        return Irrelevant(why=f"a message of subtype [{event[SUBTYPE]}]")
+    subtype = event.get(SUBTYPE)
+
+    if subtype and subtype not in _A_PERSON_WRITES_UNDER:
+        return Irrelevant(why=f"a message of subtype [{subtype}]")
 
     if event.get(BOT_ID) or not event.get(USER):
         return Irrelevant(why="a message no person wrote")
@@ -168,12 +179,16 @@ def _a_message(event: Mapping[str, Any]) -> Delivery:
         return Irrelevant(why="a message in no thread")
 
     channel = text_under(event, CHANNEL)
+    text = as_plain_text(str(event.get(TEXT) or ""))
+
+    if subtype == FILE_SHARE and not text.strip():
+        return Irrelevant(why="a file with no words")
 
     return Written(
         thread=a_chat_thread(SLACK, channel, str(thread)),
         message=a_chat_message(SLACK, channel, ts),
         person_id=str(event[USER]),
-        text=as_plain_text(str(event.get(TEXT) or ""))
+        text=text
     )
 
 

@@ -8,9 +8,11 @@ TBD - created by archiving change slack-thread-resolution. Update Purpose after 
 The system SHALL accept Slack's message events at a signed endpoint and SHALL
 record each new reply a person writes in an incident's Slack thread on that
 incident, acknowledging within Slack's three seconds without a model call or a
-Slack read. It SHALL ignore a top-level message, a bot's message, an edit, a
-deletion, any other message subtype, and a reply in a thread no incident holds.
-A delivery Slack repeats SHALL be recorded once.
+Slack read. A reply also sent to the channel, and one with a file, SHALL be
+recorded as any other. It SHALL ignore a top-level message, a bot's message, an
+edit, a deletion, any other message subtype, a file sent with no words, and a
+reply in a thread no incident holds. A delivery Slack repeats SHALL be recorded
+once.
 
 #### Scenario: A reply in the thread is recorded
 
