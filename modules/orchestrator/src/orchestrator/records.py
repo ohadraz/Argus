@@ -19,6 +19,7 @@ around the graph is where a database is a fact of life.
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 
 from conversation_contract import ThreadMessage
@@ -50,6 +51,8 @@ from mitigation_contract import (
 from postgres import Connections, unit_of_work
 from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument
 from postmortem_writing import said_off_the_page
+
+logger = logging.getLogger(__name__)
 
 
 class Records:
@@ -206,6 +209,8 @@ class Records:
             the_walks_writes_on(work).postmortem(incident_id, document, at=written.at)
             publish_beside(work, written, self._publisher_for(work))
 
+        logger.info("postmortem written")
+
     def synopsis(self, incident_id: str, synopsis: ExecutiveSynopsisDocument, /) -> None:
         """Stores the executive synopsis, and says that there is one - or that
         it was given up, and why - in one write.
@@ -221,6 +226,12 @@ class Records:
         with unit_of_work(self._connections) as work:
             the_walks_writes_on(work).synopsis(incident_id, synopsis, at=said.at)
             publish_beside(work, said, self._publisher_for(work))
+
+        if synopsis.overview is not None:
+            logger.info("executive synopsis written")
+        else:
+            logger.info("executive synopsis withheld",
+                        extra={"why": synopsis.withheld_because})
 
     def memory(self, record: RememberedIncident, /) -> None:
         """Files what this incident tried, for long-term memory to be given.

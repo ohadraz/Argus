@@ -16,6 +16,7 @@ interrupted: the rows go and the line saying so is written in one write.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Final
@@ -27,6 +28,7 @@ from argus_testkit import (
     all_of,
     an_error_was_raised,
     attempting,
+    one_record_was_logged,
     the_answer_was,
 )
 from conversation_contract import Meaning, Standing, ThreadMessage, Weighing
@@ -71,6 +73,9 @@ from postmortem_writing import said_off_the_page
 from psycopg import Connection
 
 from orchestrator_test.framework.builders import a_determined_hypothesis, a_lead, reverting
+
+# The logger the door writes its lines on.
+THE_RECORDS = "orchestrator.records"
 
 DONT_CARE_ACTOR = Actor.MITIGATION
 DONT_CARE_ACTION: Final = REVERT_FEATURE_FLAG
@@ -366,8 +371,34 @@ def test_a_write_up_is_said_by_its_summary_as_it_reads_off_the_page_with_its_cau
 
 
 @pytest.mark.component
+def test_a_write_up_stored_is_logged(
+    a_clean_database: None, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Whoever follows a walk on the console sees it end, and without this line
+    # nothing there says that the document they are waiting for was written.
+    dont_care_cause = "A flag change turned off the fallback checkout relies on."
+
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
+
+    records = Records(connect_from_env, publisher_for=events_into_connection)
+    caplog.set_level(logging.INFO, logger=THE_RECORDS)
+
+    Scenario() \
+        .given(
+            a_document := _a_document_saying(dont_care_cause, dont_care_cause)
+        ) \
+        .when(
+            lambda: records.postmortem(incident_id, a_document)
+        ) \
+        .then(
+            one_record_was_logged(caplog, THE_RECORDS, logging.INFO, "postmortem written")
+        )
+
+
+@pytest.mark.component
 def test_a_synopsis_with_an_overview_is_stored_and_said_written(
-    a_clean_database: None
+    a_clean_database: None, caplog: pytest.LogCaptureFixture
 ) -> None:
     # Said with no word of it: the synopsis shows pay, and the timeline is for
     # everyone.
@@ -377,6 +408,7 @@ def test_a_synopsis_with_an_overview_is_stored_and_said_written(
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
 
     records = Records(connect_from_env, publisher_for=events_into_connection)
+    caplog.set_level(logging.INFO, logger=THE_RECORDS)
 
     Scenario() \
         .given(
@@ -387,13 +419,15 @@ def test_a_synopsis_with_an_overview_is_stored_and_said_written(
         ) \
         .then(all_of(
             _the_synopsis_stored_is(incident_id, a_synopsis),
-            _said_written_once(incident_id)
+            _said_written_once(incident_id),
+            one_record_was_logged(caplog, THE_RECORDS, logging.INFO,
+                                  "executive synopsis written")
         ))
 
 
 @pytest.mark.component
 def test_a_synopsis_given_up_is_stored_without_an_overview_and_said_withheld_with_why(
-    a_clean_database: None
+    a_clean_database: None, caplog: pytest.LogCaptureFixture
 ) -> None:
     # Nothing is sent for it, so the timeline is where anybody waiting for one
     # finds out why.
@@ -403,6 +437,7 @@ def test_a_synopsis_given_up_is_stored_without_an_overview_and_said_withheld_wit
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
 
     records = Records(connect_from_env, publisher_for=events_into_connection)
+    caplog.set_level(logging.INFO, logger=THE_RECORDS)
 
     Scenario() \
         .given(
@@ -413,7 +448,9 @@ def test_a_synopsis_given_up_is_stored_without_an_overview_and_said_withheld_wit
         ) \
         .then(all_of(
             _the_synopsis_stored_is(incident_id, a_synopsis),
-            _said_withheld_once_because(incident_id, some_reason)
+            _said_withheld_once_because(incident_id, some_reason),
+            one_record_was_logged(caplog, THE_RECORDS, logging.INFO,
+                                  "executive synopsis withheld", values={"why": some_reason})
         ))
 
 
