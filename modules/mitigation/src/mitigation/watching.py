@@ -596,6 +596,9 @@ class _Watching:
     # When a look last read the rule and found it measured nothing of the service, which
     # a wait that settles nothing says in place of a rule that could not be read.
     the_rule_measured_nothing_at: datetime | None = None
+    # What the rule last answered, and when the look that read it was asked for: what a
+    # wait whose last reads of the rule failed settles by.
+    the_rule_last_answered: tuple[datetime, AlertRuleStanding] | None = None
 
     @property
     def began(self) -> str | None:
@@ -818,6 +821,7 @@ class _Watching:
                 because=said_in_its_words(rule_unanswered)
             )
 
+        self.the_rule_last_answered = asked_at, standing
         evaluation = self.what_the_rule_says(standing)
 
         if evaluation is None:
@@ -959,26 +963,10 @@ class _Watching:
             if a_look_is_still_owed:
                 return None
 
-            # The metrics where no minute since the change was read, or where the rule
-            # was evaluated as late as its deadline waits for: what is missing then is
-            # a minute of the service.
-            the_rule_is_missing = (another_was_due
-                                   and bool(self.the_minutes_read_since_the_change))
-            logger.warning(
-                "nothing was measured after the deadline",
-                extra={_MISSING: _THE_RULE if the_rule_is_missing else _THE_METRICS}
-            )
-
-            return (
-                _NOT_KNOWN_TO_BE_REPORTING_WHEN_THE_RULE_FOUND_NO_DATA
-                if self.the_minutes_read_since_the_change else
-                _NO_MINUTE_SINCE_THE_CHANGE
-            )
+            return self.unconfirmed_to_the_end(evaluation)
 
         if another_was_due:
-            logger.warning("nothing was measured after the deadline",
-                           extra={_MISSING: _THE_RULE})
-            return _NOT_EVALUATED_BY_THE_DEADLINE
+            return self.not_evaluated_by_the_deadline()
 
         # Asked first: a minute was read by then, which the other says there was not.
         if self.finding_no_data_went_unconfirmed:
@@ -992,6 +980,64 @@ class _Watching:
             "the rule that fired was still firing when the time it "
             "allows ran out"
         )
+
+    def unconfirmed_to_the_end(self, evaluation: _AnEvaluationOfTheRule) -> Settled:
+        """What a rule that went quiet, last read by `evaluation`, settles where nothing was
+        read to confirm it with."""
+        # The metrics where no minute since the change was read, or where the rule
+        # was evaluated as late as its deadline waits for: what is missing then is
+        # a minute of the service.
+        another_was_due = evaluation.the_next_is_due_at <= self.deadline
+        the_rule_is_missing = another_was_due and bool(self.the_minutes_read_since_the_change)
+        logger.warning(
+            "nothing was measured after the deadline",
+            extra={_MISSING: _THE_RULE if the_rule_is_missing else _THE_METRICS}
+        )
+
+        return (
+            _NOT_KNOWN_TO_BE_REPORTING_WHEN_THE_RULE_FOUND_NO_DATA
+            if self.the_minutes_read_since_the_change else
+            _NO_MINUTE_SINCE_THE_CHANGE
+        )
+
+    def not_evaluated_by_the_deadline(self) -> Settled:
+        """What a rule still read by an evaluation before the one its deadline waits for
+        settles."""
+        logger.warning("nothing was measured after the deadline", extra={_MISSING: _THE_RULE})
+
+        return _NOT_EVALUATED_BY_THE_DEADLINE
+
+    def settled_by_the_rules_last_answer(self) -> Settled | None:
+        """What a wait whose last reads of the rule failed settles by what the rule answered
+        since the deadline: a person's to judge, in the words the same answer has where the
+        last read is it - or `None` where the rule answered at no such look, or its answer
+        does not say what was missing.
+
+        Never the deadline's own judgement: a quiet answer whose minute was read only after
+        it would be taken there for a rule still firing, and the change refuted."""
+        evaluation = self.the_rule_since_the_deadline()
+
+        if evaluation is None or evaluation.resolved:
+            return None
+
+        if evaluation.went_unconfirmed:
+            return self.unconfirmed_to_the_end(evaluation)
+
+        if (self.an_evaluation_since_the_change_was_read
+                and evaluation.the_next_is_due_at <= self.deadline):
+            return self.not_evaluated_by_the_deadline()
+
+        return None
+
+    def the_rule_since_the_deadline(self) -> _AnEvaluationOfTheRule | None:
+        """What the rule last answered at a look from the deadline on, held against every
+        minute read by now - `None` where it answered at none, or measured nothing."""
+        if self.the_rule_last_answered is None:
+            return None
+
+        answered_at, standing = self.the_rule_last_answered
+
+        return self.what_the_rule_says(standing) if answered_at >= self.deadline else None
 
     def a_look_is_still_owed_at(self, asked_at: datetime) -> bool:
         """Whether a look taken now may still be answered by a later one: a read may
@@ -1058,6 +1104,13 @@ class _Watching:
             )
 
         if not self.a_look_is_still_owed_at(asked_at):
+            # Asked first: a rule that answered since the deadline was read, and the
+            # read that failed last is not what was missing.
+            settled = self.settled_by_the_rules_last_answer()
+
+            if settled is not None:
+                return settled
+
             logger.warning("nothing was measured after the deadline",
                            extra={_MISSING: _THE_RULE})
 
