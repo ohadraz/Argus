@@ -306,6 +306,8 @@ ul { list-style: none; padding: 0; margin: 0; }
 
 nav { margin-left: auto; display: flex; gap: 22px; font-size: .8em;
       letter-spacing: .12em; text-transform: uppercase; }
+/* Tall enough to press on a phone, where the words alone are not. */
+nav a { line-height: 24px; }
 
 /* The one thing on the page that moves on its own, so it says so quietly
    rather than by animating - a demo screen that blinks pulls the eye away

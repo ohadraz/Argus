@@ -77,7 +77,7 @@
       {# Against the claim that cited it, never as a dump of its own: a reader
          matching evidence to claims by timestamp is investigating again. #}
       {% if candidate.evidence %}
-      <ul class="evidence">
+      <ul class="findings">
         {% for finding in candidate.evidence %}
         <li class="evidence-line">
           {{ finding.text | references([], candidate.links) }}
