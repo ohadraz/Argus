@@ -475,15 +475,19 @@ def test_a_contributing_factor_not_in_its_declared_shape_costs_only_itself() -> 
 
 
 @pytest.mark.unit
-def test_a_proposed_item_of_a_kind_nobody_declared_costs_only_itself() -> None:
-    # The four kinds are Google's, and a fifth is a proposal nobody can file.
+@pytest.mark.parametrize("no_declared_kind", ["vibes", ["prevent"], {"kind": "prevent"}],
+                         ids=["another-word", "a-list", "an-object"])
+def test_a_proposed_item_of_a_kind_nobody_declared_costs_only_itself(
+        no_declared_kind: object) -> None:
+    # The four kinds are Google's, and a fifth is a proposal nobody can file. So is
+    # a kind that is no word at all, which a model can send.
     Scenario() \
         .given(
             a_submission_proposing_two := {
                 ACTION_ITEMS_FIELD: [
                     {ITEM_FIELD: "add a test for an empty month",
                      ITEM_TYPE_FIELD: "prevent"},
-                    {ITEM_FIELD: "be more careful", ITEM_TYPE_FIELD: "vibes"}
+                    {ITEM_FIELD: "be more careful", ITEM_TYPE_FIELD: no_declared_kind}
                 ]
             }
         ) \

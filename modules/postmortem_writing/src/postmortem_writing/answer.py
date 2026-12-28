@@ -454,8 +454,8 @@ class SubmittedPostmortem(BaseModel):
     def _each_item_of_a_declared_kind(cls, value: Any) -> Any:
         """The proposals in words, each of one of the four kinds.
 
-        A kind nobody declared is a proposal nobody can file, and costs that
-        proposal alone.
+        A kind nobody declared, or one that is no word at all, is a proposal
+        nobody can file, and costs that proposal alone.
         """
         if not isinstance(value, list):
             return None
@@ -470,7 +470,8 @@ class SubmittedPostmortem(BaseModel):
             if isinstance(entry, SubmittedItem)
             or (isinstance(entry, dict)
                 and isinstance(entry.get(ITEM_FIELD), str)
-                and entry.get(ITEM_TYPE_FIELD) in kinds)
+                and isinstance(entry.get(ITEM_TYPE_FIELD), str)
+                and entry[ITEM_TYPE_FIELD] in kinds)
         ]
 
     @field_validator(LESSONS_FIELD, mode="before")

@@ -42,6 +42,9 @@ LOG_GROUP_PREFIX: Final = "G"
 # sixty-five thousand, for an incident reading a few dozen distinct messages.
 _DIGEST_LENGTH: Final = 4
 
+# What a `#` a message was logged with is written as in its group's key.
+_ITS_OWN: Final = "0"
+
 # Between the first minute of a span and its last where a day or more lies
 # between them. Spaced, so each end is a word of its own and the second is
 # read with the day said beside it.
@@ -192,8 +195,16 @@ def labels_reaching_into(log_lines: Sequence[str],
 
 
 def _key_of(message: str) -> str:
-    """What a group is keyed by: everything in the message but its numbers."""
-    return WHERE_IT_VARIED.join(A_NUMBER_LOGGED.split(message)[0::2])
+    """What a group is keyed by: everything in the message but its numbers, a
+    `#` standing for each.
+
+    A `#` of the message's own is written as a digit, which nothing else between
+    the numbers can be: taken for a number, it put two messages with different
+    counts of them in one group. The key alone - the message is said as logged.
+    """
+    between = A_NUMBER_LOGGED.split(message)[0::2]
+
+    return WHERE_IT_VARIED.join(part.replace(WHERE_IT_VARIED, _ITS_OWN) for part in between)
 
 
 def _label_for(key: str) -> str:

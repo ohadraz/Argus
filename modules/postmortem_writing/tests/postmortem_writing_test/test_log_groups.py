@@ -302,6 +302,31 @@ def test_two_messages_are_labelled_apart() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("with_its_own", "with_a_number"), [
+    ("WARN io-shop: order # is not in the basket", "WARN io-shop: order 5 is not in the basket"),
+    ("WARN io-shop: lane ## is closed", "WARN io-shop: lane 1#2 is closed"),
+    ("WARN io-shop: order #5 is late", "WARN io-shop: order 5# is late")
+], ids=["where-the-other-has-a-number", "two-where-the-other-has-one", "on-either-side-of-it"])
+def test_a_message_with_a_hash_of_its_own_is_another_message_than_one_with_a_number_there(
+        with_its_own: str, with_a_number: str) -> None:
+    # A hash is what a number that varied is said as. Taken for one, the two were
+    # one group holding a different count of numbers, and reading it raised - which
+    # cost the whole write-up. Each is said as it was logged, its own hash once.
+    Scenario() \
+        .given(
+            some_lines := [f"2026-10-11T23:37:00Z {with_a_number}",
+                           f"2026-10-11T23:38:00Z {with_its_own}"]
+        ) \
+        .when(
+            lambda: [group.text for group in grouped(some_lines, None, ONSET_DAY)]
+        ) \
+        .then(
+            the_answer_was([f"{with_a_number} - 1 occurrence in 1 minute, 23:37",
+                            f"{with_its_own} - 1 occurrence in 1 minute, 23:38"])
+        )
+
+
+@pytest.mark.unit
 def test_a_group_label_is_its_prefix_and_a_short_digest() -> None:
     # Short enough to cite, and shaped so the prose check reads it as a name.
     Scenario() \
