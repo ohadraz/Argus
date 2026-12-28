@@ -691,15 +691,16 @@ def why_nothing_was_proposed(hypothesis: Hypothesis | None,
     """Why no action was proposed for `hypothesis` - asked by the gate, of a
     candidate that reached it with none.
 
-    Three silences, each sent to a different reader. A mode Argus takes nothing
+    Four silences, each sent to a different reader. A mode Argus takes nothing
     for says why (`why_no_mitigation_answers`). A candidate that named the
     change it blames, answered by a mitigation that undoes a recorded change,
     with no such change in the record that was read, is left to a person: the
     candidate said what to undo, and nothing says which way to put it back.
+    One whose flag somebody has put back since the incident began has nothing
+    left to undo (`_has_been_put_back`).
     Everything else is the evidence not saying what to act on - no candidate,
-    no mode, a record nobody could read, a subject that is no change, a flag
-    somebody has put back since the incident began, or a file the diffs read
-    show changed where no one recorded deploy carried it.
+    no mode, a record nobody could read, a subject that is no change, or a file
+    the diffs read show changed where no one recorded deploy carried it.
 
     Read off the record rather than off which strategy proposed nothing: a
     subject the record holds, under a strategy that did not act on it, is no
@@ -713,9 +714,13 @@ def why_nothing_was_proposed(hypothesis: Hypothesis | None,
         return reason
 
     if (circumstances is not None
-            and REVERT_FEATURE_FLAG in strategies[hypothesis.failure_mode].action_types
-            and _names_a_change_nothing_recorded(hypothesis.subject, circumstances)):
-        return Refusal.NAMED_CHANGE_NOT_RECORDED
+            and REVERT_FEATURE_FLAG in strategies[hypothesis.failure_mode].action_types):
+        if _names_a_change_nothing_recorded(hypothesis.subject, circumstances):
+            return Refusal.NAMED_CHANGE_NOT_RECORDED
+
+        if _has_been_put_back(_the_changes_of(hypothesis.subject, circumstances),
+                              circumstances.onset):
+            return Refusal.FLAG_ALREADY_PUT_BACK
 
     return Refusal.NO_MITIGATION_PROPOSED
 
@@ -789,12 +794,17 @@ def _the_change_to_undo(subject: str | None,
     and its one change can be a flag the Investigator never saw - reverted, it
     would be Argus acting on a cause nobody weighed.
     """
-    changes = [change for change in circumstances.flag_changes if change.flag == subject]
+    changes = _the_changes_of(subject, circumstances)
 
     if not changes or _has_been_put_back(changes, circumstances.onset):
         return None
 
     return changes[-1]
+
+
+def _the_changes_of(flag: str | None, circumstances: Circumstances) -> list[FlagChange]:
+    """The recorded changes of the flag so named, oldest first."""
+    return [change for change in circumstances.flag_changes if change.flag == flag]
 
 
 def _has_been_put_back(changes: Sequence[FlagChange], onset: datetime | None) -> bool:

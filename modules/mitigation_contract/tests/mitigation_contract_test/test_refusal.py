@@ -20,6 +20,8 @@ from mitigation_contract import Refusal, why_it_was_refused
     (Refusal.NAMED_CHANGE_NOT_RECORDED,
      "the change the candidate names is not in the record of what changed, so undoing "
      "it is left to a person"),
+    (Refusal.FLAG_ALREADY_PUT_BACK,
+     "the flag was already put back, so there is nothing to undo"),
     (Refusal.SOMEBODY_ELSES_SERVICE,
      "the failure is in a service another company runs, and nothing Argus can do "
      "reaches it"),
@@ -41,9 +43,10 @@ from mitigation_contract import Refusal, why_it_was_refused
     (Refusal.SUBJECT_ALREADY_OPEN,
      "another change of Argus's to the same thing is in progress or may still be in "
      "place, so it was left alone")
-], ids=["no-mitigation-proposed", "named-change-not-recorded", "somebody-elses-service",
-        "would-undo-a-meant-change", "not-a-generic-mitigation", "already-tried-enough",
-        "outside-what-argus-may-touch", "nothing-could-confirm-it", "subject-already-open"])
+], ids=["no-mitigation-proposed", "named-change-not-recorded", "flag-already-put-back",
+        "somebody-elses-service", "would-undo-a-meant-change", "not-a-generic-mitigation",
+        "already-tried-enough", "outside-what-argus-may-touch", "nothing-could-confirm-it",
+        "subject-already-open"])
 def test_each_refusal_is_said_in_its_one_sentence(refusal: Refusal, said: str) -> None:
     # Every one the review can show names what it is about - "the candidate",
     # "the action that would test the candidate" - because a review's reason
@@ -51,11 +54,11 @@ def test_each_refusal_is_said_in_its_one_sentence(refusal: Refusal, said: str) -
     # cap is the exception: the review never shows it, and "would test" is
     # wrong of a candidate that was tested.
     #
-    # The two that reach the gate with no action say what was missing rather
-    # than that nothing was proposed. Told "no mitigation was proposed for the
-    # candidate" of a flag the provider had no record of changing, a write-up
-    # said Argus had no mitigation for a flag, asked for one to be built, and
-    # never told a person to switch the flag off.
+    # Those that reach the gate with no action say what was missing, or that
+    # nothing is left to undo, rather than that nothing was proposed. Told "no
+    # mitigation was proposed for the candidate" of a flag the provider had no
+    # record of changing, a write-up said Argus had no mitigation for a flag,
+    # asked for one to be built, and never told a person to switch the flag off.
     Scenario() \
         .given(refusal) \
         .when(lambda: why_it_was_refused(refusal)) \

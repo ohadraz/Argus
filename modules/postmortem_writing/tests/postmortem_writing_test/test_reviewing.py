@@ -869,6 +869,26 @@ def test_a_test_held_back_for_a_change_nothing_recorded_is_left_to_a_person() ->
 
 
 @pytest.mark.unit
+def test_a_test_with_nothing_left_to_undo_is_left_to_a_person() -> None:
+    # Somebody undid the change the leading candidate names before Argus could. The
+    # analysis named the right thing to undo, and did not fall short.
+    Scenario() \
+        .given(
+            a_document_whose_flag_was_put_back := _a_document(
+                hypotheses=[_a_row(WhatBecame(no_verdict=NoVerdict.NEVER_TRIED))],
+                resolution=[_a_refusal(Refusal.FLAG_ALREADY_PUT_BACK)])
+        ) \
+        .when(
+            lambda: review_of(a_document_whose_flag_was_put_back, faults=[],
+                              reaches_a_cause=True)
+        ) \
+        .then(
+            _says_because(ANALYSIS_COMPLETE, met=None,
+                          because=why_it_was_refused(Refusal.FLAG_ALREADY_PUT_BACK))
+        )
+
+
+@pytest.mark.unit
 def test_an_analysis_with_no_mitigation_proposed_is_still_not_complete() -> None:
     # Nothing proposed is evidence missing, not a boundary Argus held: the
     # analysis fell short.

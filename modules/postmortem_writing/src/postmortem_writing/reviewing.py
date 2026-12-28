@@ -141,13 +141,15 @@ def review_of(document: PostmortemDocument,
 # Argus's, each said in its own sentence - the refusals send a reader to
 # different people, and one sentence for all of them misstates most. A change
 # the candidate named and the record does not hold is one: the analysis said
-# what to undo, and undoing it without the record is a person's. Not
+# what to undo, and undoing it without the record is a person's. A flag somebody
+# put back first is another: Argus had nothing left to undo. Not
 # `NO_MITIGATION_PROPOSED`, which is evidence missing - an analysis short of
 # what it needed - nor `ALREADY_TRIED_ENOUGH`, which follows a test rather than
 # standing in for one. The claim's refusal is one too: another change of
 # Argus's to the subject may still stand, and Argus does not act beside it.
 _HELD_AT_A_BOUNDARY: Final = frozenset({
     Refusal.NAMED_CHANGE_NOT_RECORDED,
+    Refusal.FLAG_ALREADY_PUT_BACK,
     Refusal.WOULD_UNDO_A_MEANT_CHANGE,
     Refusal.NOT_A_GENERIC_MITIGATION,
     Refusal.OUTSIDE_WHAT_ARGUS_MAY_TOUCH,

@@ -401,6 +401,60 @@ def test_a_candidate_whose_evidence_said_nothing_to_act_on_is_said_so(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("mode", [FailureMode.FEATURE_FLAG_TOGGLE,
+                                  FailureMode.SILENT_DATA_CORRUPTION],
+                         ids=["a-flag-toggle", "damage-a-change-left"])
+def test_a_candidate_naming_a_flag_already_put_back_leaves_nothing_to_undo(
+        mode: FailureMode) -> None:
+    # The evidence did say what to act on, and somebody has acted on it. Said as
+    # evidence missing, a reader would go looking for a flag that is back as it was.
+    Scenario() \
+        .given(
+            naming_the_flag := a_hypothesis_blaming(mode, subject=DONT_CARE_FLAG)
+        ) \
+        .when(
+            lambda: why_nothing_was_proposed(naming_the_flag, _a_flag_put_back_since_the_onset())
+        ) \
+        .then(
+            _the_refusal_is(Refusal.FLAG_ALREADY_PUT_BACK)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("subject", [None, "another-flag"], ids=["nothing", "another-flag"])
+def test_a_flag_put_back_that_the_candidate_does_not_name_is_not_said_of_it(
+        subject: str | None) -> None:
+    Scenario() \
+        .given(
+            naming_something_else := a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE,
+                                                          subject=subject)
+        ) \
+        .when(
+            lambda: why_nothing_was_proposed(naming_something_else,
+                                             _a_flag_put_back_since_the_onset())
+        ) \
+        .then(
+            _the_refusal_is_not(Refusal.FLAG_ALREADY_PUT_BACK)
+        )
+
+
+@pytest.mark.unit
+def test_a_flag_put_back_is_not_said_of_a_mode_no_flag_is_reverted_for() -> None:
+    # What answers this mode is a restart, whatever a flag of that name did.
+    Scenario() \
+        .given(
+            naming_the_flag := a_hypothesis_blaming(FailureMode.INTERNAL_DEPENDENCY_FAILURE,
+                                                    subject=DONT_CARE_FLAG)
+        ) \
+        .when(
+            lambda: why_nothing_was_proposed(naming_the_flag, _a_flag_put_back_since_the_onset())
+        ) \
+        .then(
+            _the_refusal_is(Refusal.NO_MITIGATION_PROPOSED)
+        )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(("mode", "deploys"), [
     (FailureMode.FEATURE_FLAG_TOGGLE, [(SOME_REVISION, IN_THE_ONSET_S_MINUTE)]),
     (FailureMode.SILENT_DATA_CORRUPTION,
@@ -1358,6 +1412,27 @@ def _the_service_to_restart_is(service: str) -> Assertion[Action | None]:
                 f"Expected a restart of [{service}], "
                 f"got one of [{action.service}]."
             )
+
+        return True
+
+    return assertion
+
+
+def _a_flag_put_back_since_the_onset() -> Circumstances:
+    """The incident began as the flag was switched on, and somebody has switched it off
+    since."""
+    return Circumstances(
+        service=DONT_CARE_SERVICE,
+        flag_changes=[an_enabling_of(DONT_CARE_FLAG, at=IN_THE_ONSET_S_MINUTE),
+                      a_disabling_of(DONT_CARE_FLAG, at=AFTER_THE_ONSET)],
+        onset=THE_ONSET
+    )
+
+
+def _the_refusal_is_not(forbidden: Refusal) -> Assertion[Refusal | None]:
+    def assertion(refusal: Refusal | None) -> bool:
+        if refusal is forbidden:
+            raise AssertionError(f"Expected any refusal but [{forbidden}], and it was that.")
 
         return True
 

@@ -69,7 +69,7 @@ def tier_gate_node(
     could have written there: the node that takes the action asks the policy
     again, of the same action, alert and register, and is answered as this was.
 
-    Five of the eight rejections are recorded and the walk moves on, rather than
+    Six of the nine rejections are recorded and the walk moves on, rather than
     ending the incident. The gate is judging *this* action, and the explanations
     after it on the list may be answered by a mitigation that is admitted -
     stopping there would let one unauthorised proposal spend the whole of
@@ -84,7 +84,7 @@ def tier_gate_node(
     change somebody meant: the candidate in hand is the likeliest explanation
     still standing, and acting on a less likely one would be acting against it.
 
-    Those five refusals move the incident nowhere - a rejection is the end of
+    Those six refusals move the incident nowhere - a rejection is the end of
     this attempt, not of the incident, so the status is `mitigating` before and
     after. The three that stop do move it, because none is an attempt that
     failed but an ending: one leaves a recommendation and the other two a mode
@@ -225,7 +225,7 @@ def tier_gate_node(
         proposed_action=None,
         ending=Recommended(action=recommended) if recommended is not None else None,
         # Only where there is a recommendation, because only then does this
-        # return move the incident. The other five refusals that reach it end an
+        # return move the incident. The other six refusals that reach it end an
         # attempt and leave the status where it was, and the walk refuses a move
         # nothing accounts for - which is how this was found, one case after the
         # ending was written.

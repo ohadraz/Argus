@@ -32,7 +32,12 @@ from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_l
 from core.models import Alert, IncidentStatus
 from evidence_contract import FlagChange, Ownership, ServiceDependency
 from incident_events import ActionRecommended, ActionRefused, IncidentEvent, Publisher
-from investigation_contract import FailureMode, Hypothesis
+from investigation_contract import (
+    EstablishedOnset,
+    FailureMode,
+    HowTheMinuteIsKnown,
+    Hypothesis,
+)
 from mitigation import propose_action
 from mitigation.autonomy import admit
 from mitigation_contract import (
@@ -540,6 +545,40 @@ def test_a_candidate_naming_a_flag_the_provider_never_recorded_is_left_to_a_pers
             _the_refusal_was_published(Refusal.NAMED_CHANGE_NOT_RECORDED, published),
             _the_candidate_was_recorded_as_untried(
                 some_candidate, why_it_was_refused(Refusal.NAMED_CHANGE_NOT_RECORDED),
+                record_outcome)
+        ))
+
+
+@pytest.mark.unit
+def test_a_candidate_naming_a_flag_somebody_has_put_back_is_said_to_be_that(
+    record_outcome: MagicMock
+) -> None:
+    # The gate reads the incident's onset, which is what tells a flag put back from
+    # one that only moved twice.
+    published: list[IncidentEvent] = []
+    some_flag = "kuki-flag"
+    some_candidate = a_determined_hypothesis(a_new_id()).model_copy(
+        update={"subject": some_flag})
+
+    Scenario() \
+        .given(
+            a_gated_incident := _a_mitigating_incident(
+                about=some_candidate,
+                whose_onset_was="2026-09-22T09:15:00Z",
+                whose_flag_record_reads=[
+                    FlagChange(flag=some_flag, enabled=True, occurred_at="2026-09-22T09:15:00Z"),
+                    FlagChange(flag=some_flag, enabled=False, occurred_at="2026-09-22T09:20:00Z")
+                ]
+            )
+        ) \
+        .when(lambda: tier_gate_node(a_gated_incident,
+                                     record_outcome=record_outcome,
+                                     admit=_a_kind_argus_may_take(),
+                                     **_gated_with(publisher=published.append))) \
+        .then(all_of(
+            _the_refusal_was_published(Refusal.FLAG_ALREADY_PUT_BACK, published),
+            _the_candidate_was_recorded_as_untried(
+                some_candidate, why_it_was_refused(Refusal.FLAG_ALREADY_PUT_BACK),
                 record_outcome)
         ))
 
@@ -1075,7 +1114,8 @@ def _a_mitigating_incident(proposing: Action | None = None,
                            dated_by_the_alert: datetime | None = None,
                            *, whose_minutes_were_read: bool = True,
                            whose_mode_has_no_mitigation: bool = False,
-                           whose_flag_record_reads: list[FlagChange] | None = None
+                           whose_flag_record_reads: list[FlagChange] | None = None,
+                           whose_onset_was: str | None = None
                            ) -> IncidentState:
     some_incident_id = a_new_id()
     some_alert = Alert(
@@ -1092,7 +1132,12 @@ def _a_mitigating_incident(proposing: Action | None = None,
         evidence=RoundEvidence(dependencies=listing or [],
                                readings_cover_the_incident=whose_minutes_were_read,
                                flag_changes=whose_flag_record_reads),
-        history=WhatWasLearnt(attempts=already_tried or []),
+        history=WhatWasLearnt(
+            attempts=already_tried or [],
+            onset=(EstablishedOnset(minute=whose_onset_was,
+                                    how_known=HowTheMinuteIsKnown.MEASURED)
+                   if whose_onset_was is not None else None)
+        ),
         action=(ActionInFlight(proposed_action=proposing) if proposing is not None
                 else None),
         ending=NoMitigationForTheMode() if whose_mode_has_no_mitigation else None
