@@ -340,7 +340,8 @@ def unwind_incident(incident_id: str,
 
     Nor does one change whose row cannot be read. It is said as not
     established, once however many passes meet it, since nothing else would
-    tell anybody that it may still stand. Where a newer Argus wrote the row,
+    tell anybody that it may still stand - as a change nothing was kept to put
+    back is, whose row can be read. Where a newer Argus wrote the row,
     `NewerShape` is raised once every other change is dealt with: a worker of
     that release can put this one back, so the run is tried again, and what
     this pass settled the next passes over. Said by the first pass that meets
@@ -465,69 +466,83 @@ def _say_what_became_of_each(incident_id: str,
         if taken_action.undone in _SETTLED:
             continue
 
-        unaccounted = _a_change_nothing_was_kept_to_undo(taken_action)
-        if unaccounted is not None:
-            _said_in_the_log(unaccounted)
+        attempt = _what_is_said_of(taken_action, what_became_of)
+
+        if attempt is not None:
             record_undone(taken_action.id, ChangeUndone(
                 incident_id=incident_id,
-                subject=unaccounted.subject,
-                outcome=unaccounted.outcome,
-                detail=unaccounted.detail
-            ), reconciliation_put_back=unaccounted.reconciliation_put_back)
+                subject=attempt.subject,
+                outcome=attempt.outcome,
+                detail=attempt.detail
+            ), reconciliation_put_back=attempt.reconciliation_put_back)
 
-            continue
-
-        if isinstance(taken_action, UnreadableAction):
-            unread = _a_change_nobody_can_read(taken_action)
-
-            if unread is not None:
-                logger.error("change could not be put back: its record cannot be read",
-                             extra={"subject": unread.subject,
-                                    "why": taken_action.unreadable.why})
-
-                if taken_action.undone is not Undone.NOT_ESTABLISHED:
-                    record_undone(taken_action.id, ChangeUndone(
-                        incident_id=incident_id,
-                        subject=unread.subject,
-                        outcome=unread.outcome,
-                        detail=unread.detail
-                    ), reconciliation_put_back=unread.reconciliation_put_back)
-
-            if _a_newer_argus_may_put_it_back(taken_action):
-                written_by_a_newer_argus.append(
-                    f"[{taken_action.subject or ''}]: {taken_action.unreadable.why}"
-                )
-
-            continue
-
-        way_back = _the_way_back(taken_action)
-
-        if way_back is None:
-            if _changed_something_and_owed_nothing_back(taken_action):
-                removed = ("what it removed" if taken_action.its_change_was_made()
-                           else "what it may have removed")
-                record_undone(taken_action.id, ChangeUndone(
-                    incident_id=incident_id,
-                    subject=taken_action.subject or "",
-                    outcome=Undone.NO_UNDO_WAS_OWED,
-                    detail=(
-                        f"needed nothing put back: {removed} was derived "
-                        "from records it never touched, so there was nothing "
-                        "of Argus's to write back"
-                    )
-                ), reconciliation_put_back=None)
-
-            continue
-
-        attempt = what_became_of(taken_action, way_back)
-        record_undone(taken_action.id, ChangeUndone(
-            incident_id=incident_id,
-            subject=attempt.subject,
-            outcome=attempt.outcome,
-            detail=attempt.detail
-        ), reconciliation_put_back=attempt.reconciliation_put_back)
+        if (isinstance(taken_action, UnreadableAction)
+                and _a_newer_argus_may_put_it_back(taken_action)):
+            written_by_a_newer_argus.append(
+                f"[{taken_action.subject or ''}]: {taken_action.unreadable.why}"
+            )
 
     return written_by_a_newer_argus
+
+
+def _what_is_said_of(taken_action: TakenAction | UnreadableAction,
+                     what_became_of: _WhatBecameOf) -> UndoAttempt | None:
+    """What this pass has to say of one unsettled change - `None` where there is
+    nothing, or nothing an earlier pass has not said."""
+    beyond_this_release = _nobody_here_can_put_it_back(taken_action)
+
+    if beyond_this_release is not None:
+        # Once, however many passes meet it: its row keeps what the first said of it,
+        # and nothing has been done about it since.
+        return (None if taken_action.undone is Undone.NOT_ESTABLISHED
+                else beyond_this_release)
+
+    if isinstance(taken_action, UnreadableAction):
+        return None
+
+    way_back = _the_way_back(taken_action)
+
+    if way_back is not None:
+        return what_became_of(taken_action, way_back)
+
+    return (_nothing_was_owed_for(taken_action)
+            if _changed_something_and_owed_nothing_back(taken_action) else None)
+
+
+def _nobody_here_can_put_it_back(taken_action: TakenAction | UnreadableAction
+                                 ) -> UndoAttempt | None:
+    """What a change nothing was kept to undo, or whose row cannot be read, came
+    to - in the log on every pass - or `None` for any other."""
+    unaccounted = _a_change_nothing_was_kept_to_undo(taken_action)
+
+    if unaccounted is not None:
+        _said_in_the_log(unaccounted)
+        return unaccounted
+
+    if not isinstance(taken_action, UnreadableAction):
+        return None
+
+    unread = _a_change_nobody_can_read(taken_action)
+
+    if unread is not None:
+        logger.error("change could not be put back: its record cannot be read",
+                     extra={"subject": unread.subject, "why": taken_action.unreadable.why})
+
+    return unread
+
+
+def _nothing_was_owed_for(taken_action: TakenAction) -> UndoAttempt:
+    """What a change that owes nothing back came to: made, or perhaps made, with
+    nothing of Argus's to write back."""
+    removed = ("what it removed" if taken_action.its_change_was_made()
+               else "what it may have removed")
+
+    return UndoAttempt(
+        subject=taken_action.subject or "",
+        outcome=Undone.NO_UNDO_WAS_OWED,
+        detail=(f"needed nothing put back: {removed} was derived from records it never "
+                "touched, so there was nothing of Argus's to write back")
+    )
 
 
 def _said_in_the_log(attempt: UndoAttempt) -> None:
@@ -540,7 +555,8 @@ def _said_in_the_log(attempt: UndoAttempt) -> None:
     suspended stays suspended, and only a person can decide about that.
 
     A change asked after and found not to be there had nothing put back, and is
-    not logged as though it had."""
+    not logged as though it had. Nor is one somebody changed since, which is
+    settled and left as they set it."""
     if attempt.outcome is Undone.NOT_ESTABLISHED:
         logger.error("change could not be put back",
                      extra={"subject": attempt.subject, "detail": attempt.detail})
@@ -549,6 +565,9 @@ def _said_in_the_log(attempt: UndoAttempt) -> None:
                      extra={"subject": attempt.subject, "detail": attempt.detail})
     elif attempt.outcome is Undone.NO_UNDO_WAS_OWED:
         logger.info("change not found, so nothing was put back",
+                    extra={"subject": attempt.subject, "detail": attempt.detail})
+    elif attempt.outcome is Undone.LEFT_AS_FOUND:
+        logger.info("change left as found",
                     extra={"subject": attempt.subject, "detail": attempt.detail})
     else:
         logger.info("change put back",

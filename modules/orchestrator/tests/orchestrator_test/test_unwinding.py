@@ -73,6 +73,9 @@ _DONT_CARE_SERVICE = "dont-care-service"
 # Where the unwind's own lines are logged from.
 _THE_UNWIND = "orchestrator.unwinding"
 
+# What an undo says of a change it settled, whichever way.
+_HOW_IT_WAS_SETTLED = "is as the undo found it, or as it was before Argus"
+
 
 @pytest.fixture
 def undo() -> MagicMock:
@@ -249,6 +252,31 @@ def test_a_change_made_with_nothing_kept_to_undo_it_is_said(
                                   "change could not be put back",
                                   values={"subject": _DONT_CARE_FLAG, "detail": said})
         ))
+
+
+@pytest.mark.unit
+def test_a_change_with_nothing_kept_to_undo_it_is_said_once_however_many_passes_meet_it(
+    published: list[IncidentEvent]
+) -> None:
+    # A run that is tried again unwinds again, and nothing about this change is any
+    # different the second time: said by each pass, one change reads as several.
+    Scenario() \
+        .given(
+            the_change_as_the_first_pass_left_it := _a_taken_action_carrying(
+                None, progress=ActionProgress.PERFORMED, undone=Undone.NOT_ESTABLISHED)
+        ) \
+        .when(
+            lambda: unwind_incident(
+                _DONT_CARE_INCIDENT_ID,
+                taken_actions_of=_reading([the_change_as_the_first_pass_left_it]),
+                undo=_an_undo_never_asked(),
+                record_undone=_saying_into(published),
+                **_unwound_with()
+            )
+        ) \
+        .then(
+            _nothing_was_reported(published)
+        )
 
 
 @pytest.mark.unit
@@ -694,14 +722,20 @@ def test_a_restart_that_was_made_is_passed_over(published: list[IncidentEvent]) 
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("outcome", [Undone.RESTORED, Undone.LEFT_AS_FOUND])
-def test_a_change_settled_by_the_unwind_is_logged(
-    outcome: Undone, undo: MagicMock, caplog: pytest.LogCaptureFixture
+@pytest.mark.parametrize(("outcome", "line", "values"), [
+    (Undone.RESTORED, "change put back", {"outcome": Undone.RESTORED}),
+    (Undone.LEFT_AS_FOUND, "change left as found", {"detail": _HOW_IT_WAS_SETTLED})
+], ids=["put-back", "left-as-found"])
+def test_a_change_settled_by_the_unwind_is_logged_as_what_became_of_it(
+    outcome: Undone, line: str, values: dict[str, object],
+    undo: MagicMock, caplog: pytest.LogCaptureFixture
 ) -> None:
     # Put back, or left to whoever changed it since: either way settled, and
-    # what production was left in is on the record.
+    # what production was left in is on the record. The two leave it in different
+    # states, so one is never logged as the other.
     some_flag = "monthly-spend-feature"
-    undo.return_value = UndoAttempt(subject=some_flag, outcome=outcome, detail="dont care")
+    undo.return_value = UndoAttempt(subject=some_flag, outcome=outcome,
+                                    detail=_HOW_IT_WAS_SETTLED)
 
     Scenario() \
         .given(
@@ -719,8 +753,8 @@ def test_a_change_settled_by_the_unwind_is_logged(
             )
         ) \
         .then(
-            one_record_was_logged(caplog, _THE_UNWIND, logging.INFO, "change put back",
-                                  values={"subject": some_flag, "outcome": outcome})
+            one_record_was_logged(caplog, _THE_UNWIND, logging.INFO, line,
+                                  values={"subject": some_flag, **values})
         )
 
 
