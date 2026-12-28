@@ -35,12 +35,13 @@ liked least, which is rarely the part that was wrong.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import TypedDict, Unpack
 
 import pytest
 from agent_runtime import ToolCall, Turn
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
+from conversation_contract import ThreadMessage
 from fix_contract import CodeUse
 from grounded_writing import Figure
 from postmortem_contract import ActionItemType, Lessons
@@ -72,7 +73,6 @@ from postmortem_writing.answer import (
 from postmortem_writing.checking import (
     Given,
     faults_by_check,
-    faults_in,
     faults_in_the_turn,
     the_checks_of,
 )
@@ -3266,6 +3266,15 @@ def test_a_check_is_named_once_however_many_places_it_found_a_fault_in() -> None
         .then(
             the_answer_was(["factors_nothing_answers"])
         )
+
+
+def faults_in(answer: SubmittedPostmortem,
+              leads: Sequence[ThreadMessage] = (),
+              *,
+              given: Given) -> list[str]:
+    """Every fault of this answer, whichever check found it."""
+    return [fault for found in faults_by_check(answer, leads, given=given).values()
+            for fault in found]
 
 
 def _a_turn_calling(*tools: str) -> Turn:

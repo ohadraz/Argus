@@ -1205,10 +1205,12 @@ def still_argus_s(descriptor: DeploymentRollbackUndo,
     # rollback at its next pass, as it does over a patch kind's change: not
     # Argus's to watch any more, whoever turned it on.
     if syncing_now:
+        said = _in_words_where_said(found)
+
         return ChangeFound(
             still_argus_s=False,
             found=f"[{application}] is syncing itself again"
-                  f"{'' if isinstance(found, RollbackStanding) else f', and {_in_words(found)}'}"
+                  f"{'' if isinstance(said, RollbackStanding) else f', and {said}'}"
         )
 
     failed = _argus_s_failed_run(became.operations, _returned_to(refs, became.history))
@@ -1373,11 +1375,6 @@ class _ForItsImagesToSettle:
 
     standing: RollbackStanding
     revision: str
-
-
-def _in_words(found: str | _ArgusSAccountElsewhere) -> str:
-    """What was found, said."""
-    return found.said if isinstance(found, _ArgusSAccountElsewhere) else found
 
 
 def _stopped(phase: SyncPhase) -> str:

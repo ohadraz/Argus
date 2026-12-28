@@ -16,7 +16,6 @@ repository holds.
 from __future__ import annotations
 
 import base64
-import binascii
 import logging
 from typing import Any, Final
 
@@ -185,7 +184,7 @@ def _as_text(held: bytes, path: str) -> str:
     """The file's bytes as source, or the failure that they are not source."""
     try:
         return held.decode()
-    except (UnicodeDecodeError, binascii.Error) as error:
+    except UnicodeDecodeError as error:
         raise RepositoryUnreadable(
             f"[{path}] is not text and cannot be read as source: {error}"
         ) from error

@@ -175,10 +175,9 @@ def _the_queries_for(service: str, settings: PrometheusSettings) -> _Queries:
 _EVERY_SERIES: Final = _the_queries_over("")
 
 # What is asked where no label tells the services apart. Public because a stand-in
-# for Prometheus has to answer exactly these; `ANSWERED_WITHOUT_FAILING` is asked only
+# for Prometheus has to answer exactly these; `answered_without_failing` is asked only
 # where one of them went unanswered.
 QUERIES: Final[Mapping[str, str]] = _EVERY_SERIES.by_field
-ANSWERED_WITHOUT_FAILING: Final = _EVERY_SERIES.answered_without_failing
 
 # The fields a bucket cannot be without. The other three - the two limits and
 # the hit ratio - are absent from a service that sets no limit or keeps no

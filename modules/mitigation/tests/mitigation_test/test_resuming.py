@@ -15,6 +15,7 @@ the action, and this attempt's own plan or the refusal of it.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, timedelta
@@ -30,6 +31,7 @@ from argus_testkit import (
     an_error_was_raised,
     attempting,
     calling,
+    one_record_was_logged,
 )
 from core import RunLost, utc_now
 from core.models import AlarmClaim
@@ -2841,6 +2843,41 @@ def test_a_change_told_as_made_whose_read_failed_unexpectedly_is_handed_over_as_
             _the_claim_was_not_advanced(ledger),
             nothing_was_settled(ledger)
         ))
+
+
+@pytest.mark.unit
+def test_a_change_told_as_made_whose_read_failed_is_logged_with_its_hypothesis(
+    stand_ins: _StandInsWith,
+    estate: Resuming,
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # An incident is walked a hypothesis at a time, and the incident's id alone
+    # does not say whose change nobody could read.
+    Scenario() \
+        .given(
+            calling(lambda: caplog.set_level(logging.WARNING)),
+            an_earlier_claim := an_earlier_attempt_s_claim(
+                nothing_recorded=None,
+                progress=ActionProgress.PERFORMED, undo_descriptor=THE_WAY_BACK_THE_ROW_KEPT,
+                performed_at=SOME_MOMENT_IT_WAS_MADE),
+            calling(lambda: setattr(mocked(estate.still_argus_s), "side_effect",
+                                    RuntimeError(SOME_FINDING_ON_THE_ESTATE))),
+            an_attempt := a_resumed_attempt()
+        ) \
+        .when(lambda: the_earlier_attempt_resumed(
+            an_attempt,
+            an_earlier_claim,
+            _collaborators_for(an_attempt, **stand_ins()),
+            admission=_the_admission_of(an_attempt),
+            planned=DONT_CARE_PLAN,
+            refused=None
+        )) \
+        .then(
+            one_record_was_logged(caplog, "mitigation.resuming", logging.WARNING,
+                                  "whether a resumed change still stands could not be read",
+                                  values={"hypothesis_id": an_attempt.hypothesis.id},
+                                  failure=RuntimeError)
+        )
 
 
 @pytest.mark.unit

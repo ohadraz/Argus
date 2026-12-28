@@ -468,7 +468,7 @@ def _whether_it_still_stands(attempt: AttemptFor,
         return resumption.estate.still_argus_s(planned, descriptor, replay=resumption.replay)
     except Exception as error:
         logger.warning("whether a resumed change still stands could not be read",
-                       exc_info=True)
+                       exc_info=True, extra={"hypothesis_id": attempt.hypothesis.id})
 
         return ChangeFound(still_argus_s=None, found=said_in_its_words(error))
 

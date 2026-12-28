@@ -17,7 +17,6 @@ A pure rule about which paths are the service's own is a line and belongs in
 
 from __future__ import annotations
 
-import binascii
 import io
 import tarfile
 from collections.abc import Callable
@@ -103,5 +102,5 @@ def _the_text_in(archive: tarfile.TarFile, member: tarfile.TarInfo) -> str | Non
 
     try:
         return held.read().decode()
-    except (UnicodeDecodeError, binascii.Error):
+    except UnicodeDecodeError:
         return None

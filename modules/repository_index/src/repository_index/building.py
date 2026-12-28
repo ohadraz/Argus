@@ -276,7 +276,7 @@ def _bring_one_file_up_to_date(path: str,
     held = ids_held_for(store, path)
     wanted = _the_passages_of(path, source, settings, service_source_paths, fits)
 
-    _put_in_what_is_missing(wanted, held, settings, store, embed)
+    _put_in_what_is_missing(wanted, held, store, embed)
     forget(store, [one for one in held if one not in {candidate.id for candidate in wanted}])
 
 
@@ -307,7 +307,6 @@ def _the_passages_of(path: str,
 
 def _put_in_what_is_missing(wanted: list[Candidate],
                             held: set[str],
-                            settings: IndexSettings,
                             store: VectorIndex,
                             embed: Embedder) -> None:
     """Embeds and stores the passages the store does not already hold.

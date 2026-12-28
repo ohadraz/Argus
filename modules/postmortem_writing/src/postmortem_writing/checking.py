@@ -292,21 +292,12 @@ class Given(BaseModel):
     shown: str = ""
 
 
-def faults_in(answer: SubmittedPostmortem,
-              leads: Sequence[ThreadMessage] = (),
-              *,
-              given: Given) -> list[str]:
-    """Everything about this answer that has to be put right, or nothing."""
-    return [fault for found in faults_by_check(answer, leads, given=given).values()
-            for fault in found]
-
-
 def faults_by_check(answer: SubmittedPostmortem,
                     leads: Sequence[ThreadMessage] = (),
                     *,
                     given: Given) -> dict[str, list[str]]:
-    """What `faults_in` finds, under the check that found it and the place it
-    is in - only those that found something.
+    """Everything about this answer that has to be put right, under the check
+    that found it and the place it is in - only those that found something.
 
     By the check and its place rather than by its words: a fault quotes the
     answer, so one the model was told of and wrote again in other words is a
