@@ -669,104 +669,165 @@ class _Investigating:
         )
 
     def on_turn(self, turn: Turn, /) -> Ended[Findings] | list[Exchange]:
-        shown, weighed = self._shown, self._weighed
+        """What one turn comes to: the findings, where it gave an answer that
+        stands or the bounds were reached, and otherwise what the model is told
+        next."""
         # Read before the answer, because it decides whether refusing one can
         # lead anywhere: past the last turn there is no turn to weigh a lead in,
         # and a refusal there throws away the answer and weighs nothing.
         reached = self._spend.bounds_reached()
 
         # Weighed before the answer is read, so a turn that weighs and answers
-        # together is answered with its weighings counted. Only this turn's
-        # count: a weighing made a turn before the answer is one the answer
-        # can have moved on from, and the person who wrote the lead is told
-        # its reason beside that answer.
-        weighing_calls = the_calls(turn, WEIGH_TOOL)
-        weighings = [_weigh(call, shown, weighed) for call in weighing_calls]
-        weighed_beside = {call.arguments.get(LEAD_ARG)
-                          for call, weighing in zip(weighing_calls, weighings, strict=True)
-                          if not weighing.failed}
-        answerings = the_calls(turn, ANSWER_TOOL)
-        answering = answerings[0] if answerings else None
-        # Two answers do not say which is the answer, so a turn giving more than
-        # one is sent back while a turn remains - and on the last, the first is
-        # taken, as the postmortem's reader takes it for an attempt with no
-        # second after it.
-        given = (None if answering is None
-                 else _given_more_than_once(answerings) if len(answerings) > 1 and not reached
-                 else _the_answer_in(answering, self._incident_id, self._earlier_candidates,
-                                     self._most_candidates))
-        # Which check has the answer sent back, where one does. On the last turn
-        # nothing is sent back: what could not be read ends the investigation.
-        refused_by = given.check if isinstance(given, _NoAnswer) and not reached else None
-        answered = (_and_weighed_beside_the_next(given.told, shown)
-                    if isinstance(given, _NoAnswer) else given)
-        # Every answer after the first is answered too, whatever the first comes
-        # to: a call left without a result is a request the API refuses.
-        also_answering = [_not_the_one_read(call) for call in answerings[1:]]
-        unweighed = [label for label, _lead in labelled(shown) if label not in weighed_beside]
-
-        if answered is None:
-            weighings = [_kept_until_the_answer(weighing) for weighing in weighings]
-
-        # Only an answer the model gave can be sent back, and each refusal is
-        # addressed to the call it came in. The first check to refuse it is the
-        # one the model hears.
-        if answering is not None and isinstance(answered, list) and not reached:
-            for check in _ANSWER_CHECKS:
-                refused = check.refuses(answered, answering, unweighed)
-
-                if refused is not None:
-                    answered = (_and_weighed_beside_the_next(refused, shown)
-                                if check.told_to_weigh_beside_the_next else refused)
-                    refused_by = check.name
-                    break
-
-        if refused_by is not None:
-            logger.warning("investigation answer rejected", extra={"check": refused_by})
-            self._rejected(_THE_ANSWER, [refused_by])
+        # together is answered with its weighings counted.
+        weighings, weighed_beside = self._weighed_in(turn)
+        answered = self._answered_in(turn, weighed_beside, on_the_last_turn=bool(reached))
 
         if isinstance(answered, list):
-            for candidate in answered:
-                say_formed(self._narrator, candidate)
-
-            # Only the weighings made beside it. Past the last turn an answer
-            # is taken without one, and the lead goes back unweighed rather
-            # than with a reason never weighed against that answer.
-            return Ended(self._ended(
-                answered,
-                {label: weighing for label, weighing in weighed.items()
-                 if label in weighed_beside}
-            ))
+            return self._ended_with(answered, weighed_beside)
 
         reads = [self._dispatcher.hold(call) for call in turn.tool_calls
                  if call.name not in (ANSWER_TOOL, WEIGH_TOOL)]
-        results = [
-            *([answered] if answered is not None else []),
-            *also_answering,
-            *weighings,
-            *reads
-        ]
 
         if reached:
-            # Settled as read, as every read past the bounds always was: the run
-            # ends here, and what it read is what the account and the next
-            # round are told it read.
-            self._dispatcher.settle(())
-            logger.info("investigation ran out of budget",
-                        extra={"bounds": [bound.value for bound in reached]})
+            return self._ended_by_the_budget(reached)
 
-            return Ended(self._ended(
-                [_ran_out(self._alert, self._incident_id, self._earlier_candidates,
-                          reached, self._narrator)],
-                weighed
-            ))
+        # Every answer after the first is answered too, whatever the first comes
+        # to: a call left without a result is a request the API refuses.
+        also_answering = [_not_the_one_read(call) for call in the_calls(turn, ANSWER_TOOL)[1:]]
+        results = ([*map(_kept_until_the_answer, weighings), *reads] if answered is None
+                   else [answered, *also_answering, *weighings, *reads])
 
+        return self._told_next(turn, results, reads)
+
+    def _weighed_in(self, turn: Turn) -> tuple[list[ToolResult], set[object]]:
+        """What each weighing in a turn is told, and the labels of the leads it
+        weighed.
+
+        Only this turn's: a weighing made a turn before the answer is one the
+        answer can have moved on from, and the person who wrote the lead is told
+        its reason beside that answer.
+        """
+        calls = the_calls(turn, WEIGH_TOOL)
+        weighings = [_weigh(call, self._shown, self._weighed) for call in calls]
+
+        return weighings, {call.arguments.get(LEAD_ARG)
+                           for call, weighing in zip(calls, weighings, strict=True)
+                           if not weighing.failed}
+
+    def _answered_in(self,
+                     turn: Turn,
+                     weighed_beside: set[object],
+                     *, on_the_last_turn: bool) -> list[Hypothesis] | ToolResult | None:
+        """The candidates of the answer a turn gave, where it stands; what the
+        model is told of it, where it does not; `None` where the turn gave none.
+
+        Two answers do not say which is the answer, so a turn giving more than
+        one is sent back while a turn remains. On the last turn nothing is sent
+        back: the first is taken, as the postmortem's reader takes it for an
+        attempt with no second after it, and held to no check - and one that
+        could not be read ends the investigation, told to nobody.
+        """
+        answerings = the_calls(turn, ANSWER_TOOL)
+
+        if not answerings:
+            return None
+
+        answering = answerings[0]
+
+        if on_the_last_turn:
+            taken = self._read(answering)
+
+            return taken.told if isinstance(taken, _NoAnswer) else taken
+
+        given = (_given_more_than_once(answerings) if len(answerings) > 1
+                 else self._read(answering))
+
+        if isinstance(given, _NoAnswer):
+            return self._sent_back(given.check,
+                                   _and_weighed_beside_the_next(given.told, self._shown))
+
+        return self._held_to_the_checks(given, answering, weighed_beside)
+
+    def _read(self, answering: ToolCall) -> list[Hypothesis] | _NoAnswer:
+        """The candidates in an answer's call, or why there are none to read."""
+        return _the_answer_in(answering, self._incident_id, self._earlier_candidates,
+                              self._most_candidates)
+
+    def _held_to_the_checks(self,
+                            answered: list[Hypothesis],
+                            answering: ToolCall,
+                            weighed_beside: set[object]) -> list[Hypothesis] | ToolResult:
+        """The candidates, where every check lets them through, or what the
+        model is told by the first to refuse them - the only one it hears."""
+        unweighed = [label for label, _lead in labelled(self._shown)
+                     if label not in weighed_beside]
+
+        for check in _ANSWER_CHECKS:
+            refused = check.refuses(answered, answering, unweighed)
+
+            if refused is not None:
+                return self._sent_back(
+                    check.name,
+                    _and_weighed_beside_the_next(refused, self._shown)
+                    if check.told_to_weigh_beside_the_next else refused
+                )
+
+        return answered
+
+    def _sent_back(self, check: str, told: ToolResult) -> ToolResult:
+        """What the model is told of an answer `check` refused, logged and
+        counted against the check."""
+        logger.warning("investigation answer rejected", extra={"check": check})
+        self._rejected(_THE_ANSWER, [check])
+
+        return told
+
+    def _ended_with(self,
+                    answered: list[Hypothesis],
+                    weighed_beside: set[object]) -> Ended[Findings]:
+        """The end an answer that stands comes to, each candidate said as formed.
+
+        With only the weighings made beside it. Past the last turn an answer is
+        taken without one, and the lead goes back unweighed rather than with a
+        reason never weighed against that answer.
+        """
+        for candidate in answered:
+            say_formed(self._narrator, candidate)
+
+        return Ended(self._ended(
+            answered,
+            {label: weighing for label, weighing in self._weighed.items()
+             if label in weighed_beside}
+        ))
+
+    def _ended_by_the_budget(self, reached: list[Bound]) -> Ended[Findings]:
+        """The end of a turn past the bounds that gave no answer to take.
+
+        What it read is settled as read, as every read past the bounds always
+        was: the account and the next round are told it was.
+        """
+        self._dispatcher.settle(())
+        logger.info("investigation ran out of budget",
+                    extra={"bounds": [bound.value for bound in reached]})
+
+        return Ended(self._ended(
+            [_ran_out(self._alert, self._incident_id, self._earlier_candidates,
+                      reached, self._narrator)],
+            self._weighed
+        ))
+
+    def _told_next(self,
+                   turn: Turn,
+                   results: list[ToolResult],
+                   reads: list[ToolResult]) -> list[Exchange]:
+        """What the model is told after a turn that ended nothing: its results,
+        the leads people wrote since, and the notice of its last turn."""
         # Asked before every turn, as `still_wanted` is: a person writes while
         # the model reads, and what they wrote rides on the next result rather
         # than waiting for an investigation there may never be.
-        written_since = not_yet_shown(self._leads(), shown)
-        first_new = len(shown) + 1
-        self._shown = [*shown, *written_since]
+        written_since = not_yet_shown(self._leads(), self._shown)
+        first_new = len(self._shown) + 1
+        self._shown = [*self._shown, *written_since]
 
         # Only the reads are weighed: the answers sent back and the weighings
         # are the loop's own words, the leads people wrote since are theirs,
