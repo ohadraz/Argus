@@ -5,7 +5,7 @@ cross, which reads as failed - until a person meets it.
 
 from __future__ import annotations
 
-from typing import Final
+from typing import Final, Literal
 
 from postmortem_contract import PostmortemDocument
 from pydantic import BaseModel, ConfigDict
@@ -15,6 +15,9 @@ from postmortem_rendering.lines import Line, Role, Run
 _TICK: Final = "✓"
 _CROSS: Final = "✗"
 _OPEN: Final = "○"
+
+# Whether a check is met, or left for a person to.
+type Met = Literal["yes", "no", "left"]
 
 # What a check left to people means, as its row says it.
 _FOR_A_PERSON: Final = "for a person"
@@ -33,7 +36,7 @@ class ReviewRow(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     criterion: str
-    met: str
+    met: Met
     mark: str
     meaning: str
     because: Line | None

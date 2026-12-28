@@ -25,7 +25,7 @@ postmortem's: its masthead, and how each of its sections is set.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Final
 
 from fpdf.fonts import FontFace
@@ -76,7 +76,7 @@ from postmortem_rendering.pdf_text import (
 )
 from postmortem_rendering.pdf_tiles import tiles
 from postmortem_rendering.rendering import RenderedPostmortem
-from postmortem_rendering.review import ReviewRow
+from postmortem_rendering.review import Met, ReviewRow
 from postmortem_rendering.section_keys import SectionKey
 
 # A label's type size in points, the mock's pixel size at 96 to the inch.
@@ -84,6 +84,11 @@ _LABEL_PT: Final = 7.9
 
 _RED: Final = (179, 38, 30)
 _GREEN: Final = (46, 125, 79)
+
+# The colour a check's own words are in, by whether it is met.
+_MARKED_IN: Final[Mapping[Met, tuple[int, int, int]]] = {
+    "yes": _GREEN, "no": _RED, "left": MUTED
+}
 
 _MARKER: Final = FontFace(family=MONO, emphasis="BOLD", size_pt=TINY_PT, color=_RED)
 _UNOWNED: Final = FontFace(family=BODY, emphasis="BOLD", color=_RED)
@@ -640,7 +645,7 @@ def _a_review_row(pdf: Sheet, row: ReviewRow) -> None:
     pdf.cell(40, LINE, row.meaning, align="R")
     pdf.set_xy(SIDE, y)
     pdf.set_font(FALLBACK, "B", TEXT_PT)
-    pdf.set_text_color(*{"yes": _GREEN, "left": MUTED}.get(row.met, _RED))
+    pdf.set_text_color(*_MARKED_IN[row.met])
     pdf.cell(5, LINE, row.mark)
     pdf.set_font(BODY, "", TEXT_PT)
     pdf.set_text_color(*INK)

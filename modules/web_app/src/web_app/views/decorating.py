@@ -12,32 +12,50 @@ knows an event from another.
 
 from __future__ import annotations
 
+from typing import Final
+
+from incident_events import (
+    ActionTaken,
+    AnchoredOnTheAlarm,
+    OnsetDetected,
+    StatusChanged,
+    VerdictReached,
+)
 from mitigation_contract import an_incident_said_short
 from narration import NarrationLine
 from pydantic import BaseModel
 
+# The kinds of line the page adds something to: each the event's own, read off
+# its type rather than spelled a second time, so one renamed takes its badge or
+# its link with it.
+_STATUS_CHANGED: Final[str] = StatusChanged.model_fields["kind"].default
+_VERDICT_REACHED: Final[str] = VerdictReached.model_fields["kind"].default
+_ONSET_DETECTED: Final[str] = OnsetDetected.model_fields["kind"].default
+_ANCHORED_ON_THE_ALARM: Final[str] = AnchoredOnTheAlarm.model_fields["kind"].default
+_ACTION_TAKEN: Final[str] = ActionTaken.model_fields["kind"].default
+
 # How a marked word is dressed, by the kind of line it appears on. A status
 # wears the badge the header gives it and a verdict wears red or green; every
 # other marked word is a plain emphasis and wants no class at all.
-_DRESSED_AS = {
-    "status-changed": "moved-to",
-    "verdict-reached": "verdict"
+_DRESSED_AS: Final = {
+    _STATUS_CHANGED: "moved-to",
+    _VERDICT_REACHED: "verdict"
 }
 
 # What a link beside a line says, by the kind of line. A link points at a row
 # or it does not exist: "show the metrics" beside a line that just read the
 # metrics takes a reader to a table they were going to scroll to anyway.
-_POINTS_AT = {
-    "onset-detected": "show the minute",
-    "anchored-on-the-alarm": "show the minute",
-    "action-taken": "the change it reverted"
+_POINTS_AT: Final = {
+    _ONSET_DETECTED: "show the minute",
+    _ANCHORED_ON_THE_ALARM: "show the minute",
+    _ACTION_TAKEN: "the change it reverted"
 }
 
 # Which table a kind's row lives in, on the page below the account.
-_ANCHORS = {
-    "onset-detected": "minute",
-    "anchored-on-the-alarm": "minute",
-    "action-taken": "flag"
+_ANCHORS: Final = {
+    _ONSET_DETECTED: "minute",
+    _ANCHORED_ON_THE_ALARM: "minute",
+    _ACTION_TAKEN: "flag"
 }
 
 
@@ -178,7 +196,7 @@ def _the_row_named_by(line: NarrationLine) -> str:
     word a reader scans for. Two fields because they are two different things,
     and neither exists to be linked.
     """
-    if line.kind in ("onset-detected", "anchored-on-the-alarm"):
+    if line.kind in (_ONSET_DETECTED, _ANCHORED_ON_THE_ALARM):
         return line.names_minute
 
     return line.emphasis

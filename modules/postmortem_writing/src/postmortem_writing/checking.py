@@ -66,6 +66,7 @@ from grounded_writing import (
     units_against_their_figures,
     workings_that_make_no_sense,
 )
+from incident_events import AnchoredOnTheAlarm, OnsetDetected
 from narration import A_REVISION, the_revision_named
 from postmortem_contract import TimelineEntry
 from pydantic import BaseModel
@@ -213,9 +214,13 @@ _A_TIMED_ITEM_S_OPENINGS: Final = frozenset({"The", "A", "An", "Argus"})
 # still open the item with who did it.
 _A_WORD_S_TAIL: Final = re.compile(r"(?:['’]s)?\W*$")
 
-# The kinds of the timeline's two lines that date the incident (`incident_events`):
-# by what the metrics or the alert show, or by the alarm where neither does.
-_DATING_THE_INCIDENT: Final = frozenset({"onset-detected", "anchored-on-the-alarm"})
+# The kinds of the timeline's two lines that date the incident, each read off its
+# event's type: by what the metrics or the alert show, or by the alarm where
+# neither does.
+_DATING_THE_INCIDENT: Final[frozenset[str]] = frozenset({
+    OnsetDetected.model_fields["kind"].default,
+    AnchoredOnTheAlarm.model_fields["kind"].default
+})
 
 
 class Given(BaseModel):
