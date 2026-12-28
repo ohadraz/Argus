@@ -31,7 +31,7 @@ class EvidenceWindows(DeclaredSettings):
     # into a full-log dump.
     log_max_window_minutes: int = Field(default=180)
 
-    # Metrics are pre-aggregated - one minute is four numbers - so the summary
+    # Metrics are pre-aggregated - one minute is one row - so the summary
     # is fetched at one fixed, wide span rather than iterating. Expected to be
     # wider than the log ceiling: seeing an onset Argus cannot afford to read
     # logs for is a useful answer ("onset predates my log budget"), where not

@@ -310,8 +310,8 @@ class ActionRecommended(Event):
     inaction, and no next step - which is worse than escalating, because
     escalation at least announces that a person is needed.
 
-    Its own event rather than a field on `ActionRefused`, because five of the
-    six refusals have nothing to recommend: they reject the action itself, and
+    Its own event rather than a field on `ActionRefused`, because most
+    refusals have nothing to recommend: they reject the action itself, and
     a reader told to go and do the thing Argus was stopped from doing would be
     told to cross the boundary Argus just held.
 

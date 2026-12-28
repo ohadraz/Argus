@@ -108,7 +108,7 @@ def resolve_metrics_window(alert_time: str | None = None,
 
     One fixed, wide span rather than something that narrows and widens:
     metrics are what locate the onset, so a narrow metrics window can hide the
-    very thing the loop is looking for, and at four numbers a minute there is
+    very thing the loop is looking for, and at one row a minute there is
     no reason to be stingy (spec §16). Its ceiling is its own span, not the
     log ceiling - a span the log phase would refuse is ordinary here.
     """

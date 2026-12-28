@@ -1067,10 +1067,10 @@ class _Writing:
 
             if group is not None:
                 # Sent back before it is asked anything, with what the code
-                # outside the patch does said by the code itself - once, as an
-                # empty patch is, before it is believed: a rewrite that still
-                # trips the check is asked its question rather than sent back
-                # until the budget runs out and the fix with it.
+                # outside the patch does said by the code itself - and only
+                # once, where an empty patch is sent back every time: a rewrite
+                # that still trips the check is asked its question rather than
+                # sent back until the budget runs out and the fix with it.
                 logger.warning("explanation speaks of code outside the patch as a group")
                 self._explanation_sent_back = True
                 self._given_a_call_past_the_bounds()
@@ -1587,8 +1587,8 @@ def _the_verdict_in(turn: Turn) -> SubmittedFix | None:
     is not a second type - it is that reaching this no longer depends on
     reading a patch that turned out to be empty.
 
-    Believed the first time, unlike an empty patch. Only this tool means this,
-    so there is no other reading to rule out.
+    Believed as it arrives, where an empty patch never is. Only this tool means
+    this, so there is no other reading to rule out.
     """
     reporting = the_call(turn, REPORT_TOOL_NAME)
 

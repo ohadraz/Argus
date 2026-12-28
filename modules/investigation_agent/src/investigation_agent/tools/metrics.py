@@ -69,7 +69,7 @@ def read_metrics(call: ToolCall,
     own words.
 
     A second identical read is refused like any other: the span is fixed, so
-    asking again returns the same four numbers a minute at the same cost.
+    asking again returns the same row a minute at the same cost.
     """
     reading = Reading(RetrievalChannel.METRICS, window_start=alert_time)
     if was_already_read(reading, already_read):

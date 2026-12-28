@@ -5,12 +5,12 @@ action, and the only one that adds something rather than restoring something.
 Everything above the port sees an application name going in and a record of what
 changed coming back.
 
-Shaped like Argo CD's own scaling, which is not an endpoint of its own: `scale` is
-a built-in resource action for `apps/Deployment`, the same route the restart goes
-through. So this adapter learns one more action rather than a second platform,
-where patching Kubernetes' own scale subresource would have put a Kubernetes
-client in an adapter that has needed only Argo CD. How it is asked is the
-client's (`client.ArgoCdClient`).
+A merge patch of the Deployment's count through Argo CD's own resource route, with
+Argus's mark beside it. Not the `scale` action Argo CD builds in, which writes the
+count and nothing else, so a count made through it could not say whose it was; and
+not Kubernetes' own scale subresource, which would have put a Kubernetes client in
+an adapter that has needed only Argo CD. How it is asked is the client's
+(`client.ArgoCdClient`).
 
 The count is the platform's to tell and Argus's to derive (`policy`). The repository
 says what the deployment is asked to converge on and the platform says what it is
@@ -32,7 +32,7 @@ Several asks rather than one, because the platform's own rules make it so. The
 reconciliation is suspended before the count is written - Argo CD puts a live
 replica count straight back at its next sync, so a scale-out taken under automated
 sync is a mitigation with a timer on it and a service that returns to saturation
-at a moment nothing in the record explains. Only then is the action run.
+at a moment nothing in the record explains. Only then is the count written.
 
 Reconciliation is one instance of a general rule and not the rule itself:
 **anything that re-derives the state a mitigation just set has to be suspended or

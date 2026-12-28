@@ -56,7 +56,7 @@ class NarrationLine(BaseModel):
     what this system is.
 
     The evidence a line read travels on it - the retrieval knows what came back
-    - while the page lays those out in tables of their own. `links_to_minute`
+    - while the page lays those out in tables of their own. `names_minute`
     is how the two are joined: the line naming a minute points at that minute's
     row rather than making a reader find it.
 

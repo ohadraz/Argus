@@ -303,9 +303,9 @@ _AN_ACTION_WAS_TAKEN: Final = _Published(ActionTaken)
 _AN_ACTION_WAS_REFUSED: Final = _Published(ActionRefused)
 # The action Argus worked out and declined to take. Beside the refusal rather
 # than folded into it, because a walk can refuse and have nothing to hand on:
-# five of the six refusals reject the action itself, and only this one leaves
-# somebody something to do. A recording held to the refusal alone would accept a
-# walk that stopped for one of the other five.
+# most refusals reject the action itself, and only this one leaves somebody
+# something to do. A recording held to the refusal alone would accept a walk
+# that stopped for one of the others.
 _AN_ACTION_WAS_RECOMMENDED: Final = _Published(ActionRecommended)
 # The recommendation, held to its kind. Silent corruption's action follows the
 # change recorded at the onset, so a walk that recommended putting a flag back

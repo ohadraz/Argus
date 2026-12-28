@@ -378,7 +378,7 @@ def _when_it_came_back(account: list[IncidentEvent]) -> datetime | None:
     ended on, which is the last.
 
     Never a person's report, which is carried apart
-    (`_when_a_person_said_it_was_over`): the document searches the series from
+    (`_the_resolution`): the document searches the series from
     this minute for where the service was back to normal, and a report is not
     a minute to search from.
 

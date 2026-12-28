@@ -64,11 +64,11 @@ def fetch_deploys(
     the one behind the port today, takes no time parameters at all - it answers
     with an application's entire revision history.
 
-    The history itself comes from `the_revisions_deployed`, which is the same
-    read without the window. Two functions rather than one with an optional
-    window: a channel asking about a stretch of time and a channel asking what
-    one deployment replaced are different questions, and a defaulted window is
-    how the second one silently becomes the first.
+    The history itself comes from `_the_history_of`, as `the_revisions_deployed`
+    has it, which is the same read without the window. Two functions rather
+    than one with an optional window: a channel asking about a stretch of time
+    and a channel asking what one deployment replaced are different questions,
+    and a defaulted window is how the second one silently becomes the first.
 
     `excluding_argus_s_own` leaves out the deployments the platform says Argus
     started - its own rollbacks - which a caller deciding what to undo must not

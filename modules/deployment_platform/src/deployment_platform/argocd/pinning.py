@@ -8,13 +8,11 @@ left running, with nowhere left to scale down to. Nothing is removed, nothing is
 deleted, and the ceiling a human declared is never moved - which is what keeps
 this reversible, and what makes the thing to put back one number.
 
-Not a resource action, which is what separates it from the scale-out beside it.
-Argo CD registers Lua for `scale` on `apps/Deployment` and registers nothing for
-an autoscaler, so a floor is written by patching the resource itself. How is the
-client's (`client.ArgoCdClient`).
+Written as the scale-out beside it is: a merge patch of the resource itself, with
+Argus's mark beside the floor. How is the client's (`client.ArgoCdClient`).
 
-Where the autoscaler is is discovered rather than configured, which is the other
-thing that separates this from the restart and the scale-out. Both of those
+Where the autoscaler is is discovered rather than configured, which is what
+separates this from the restart and the scale-out. Both of those
 address a resource whose name the caller already knows. An autoscaler's is not
 knowable that way - it is named by whoever wrote the chart, and it need not be
 named after the deployment it scales - and the platform already publishes the

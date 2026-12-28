@@ -55,7 +55,7 @@ logger = logging.getLogger(__name__)
 
 # How often the service is re-read while waiting for it to answer an action.
 # Metrics are aggregated per minute, so a tighter interval only re-reads the
-# same four numbers; a looser one spends the verification budget waiting.
+# same minutes; a looser one spends the verification budget waiting.
 _SECONDS_BETWEEN_METRIC_READS = 10.0
 
 # What a wait that measured nothing was missing, in its log line: a minute of the

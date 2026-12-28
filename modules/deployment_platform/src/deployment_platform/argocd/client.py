@@ -233,7 +233,7 @@ class ArgoCdServerSettings(AdapterSettings):
     # dependency.
     argocd_resource_tree_path: str = "/argocd/{application}/resource-tree"
     # Which namespace the application's own Deployment lives in: the one its
-    # rollout is read from, and the one a scale-out is run against. Its own
+    # rollout is read from, and the one a scale-out is written to. Its own
     # setting rather than the restart's reused: a restart may be addressed at a
     # dependency in somebody else's namespace, where a scale-out only ever
     # reaches the deployment Argus was paged about.
@@ -264,7 +264,7 @@ class ArgoCdSettings(ArgoCdServerSettings):
     tier's reads go under the credential that makes its writes.
 
     The two namespaces are the restart's and the scale-out's, each addressing the
-    Deployment its action is run against. The autoscaler has none, because its
+    Deployment its change is made to. The autoscaler has none, because its
     address is read from the tree rather than configured.
     """
 
@@ -272,13 +272,12 @@ class ArgoCdSettings(ArgoCdServerSettings):
     # real server would reject as meaningless. The demo's stand-in answers
     # reads without one and refuses a rollback that carries no token it issued.
     argocd_auth_token: str = ""
-    # Where a resource action is run. A real Argo CD's is
+    # Where a resource action is run, which is what a restart is and no other
+    # change here: a scale-out and a pin patch the resource. A real Argo CD's is
     # `/api/v1/applications/{application}/resource/actions/v2` - v2 rather than
     # the original, which takes the same fields as query parameters and is
-    # deprecated since Argo CD 3.1. One setting for every action rather than one
-    # per action, because it is one endpoint: `restart` and `scale` are both
-    # built-in resource actions for a Deployment, dispatched by the name in the
-    # body.
+    # deprecated since Argo CD 3.1. Named for the endpoint rather than for the
+    # restart, because the action is told apart by the name in the body.
     argocd_resource_action_path: str = "/argocd/{application}/resource/actions/v2"
     # Where a rollback is asked for. A real Argo CD's is
     # `/api/v1/applications/{application}/rollback`.
@@ -441,7 +440,7 @@ class _OneServer[S: ArgoCdServerSettings]:
         """The application's own Deployment, as the resource route selects it.
 
         The scale-out's namespace, because it is the same Deployment a resize is
-        run against.
+        written to.
         """
         return {
             "resourceName": application,
