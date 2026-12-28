@@ -276,7 +276,10 @@ def _a_withdrawn_incident_whose_worker_went(estate: _Estate,
             before_it_went(planned)
 
     with connect_from_env() as conn:
-        assert incidents.withdraw(conn, incident_id, at=utc_now())
+        if not incidents.withdraw(conn, incident_id, at=utc_now()):
+            raise AssertionError(
+                f"Expected incident [{incident_id}] to be withdrawn, and it was already over."
+            )
 
     return incident_id
 
@@ -288,13 +291,24 @@ def _nothing_was_written(dont_care_planned: Planned[Any]) -> None:
 def _argus_s_scale_out_stands(estate: _Estate) -> None:
     """That the case is about a change that landed: without it, an estate nobody
     touched would pass for one put back."""
-    assert estate.application.replicas > SOME_COUNT
-    assert not estate.application.syncs_itself
+    replicas, syncs_itself = estate.application.replicas, estate.application.syncs_itself
+
+    if replicas <= SOME_COUNT or syncs_itself:
+        raise AssertionError(
+            f"Expected Argus's scale-out to stand before the next worker looks, more than "
+            f"[{SOME_COUNT}] replicas asked for and no syncing by itself, got [{replicas}] "
+            f"replicas and syncing by itself [{syncs_itself}]."
+        )
 
 
 def _argus_s_switch_stands(estate: _Estate) -> None:
     """That the flag is off before the next worker looks, for the same reason."""
-    assert estate.provider.state_of(SOME_FLAG) is False
+    state = estate.provider.state_of(SOME_FLAG)
+
+    if state is not False:
+        raise AssertionError(
+            f"Expected flag [{SOME_FLAG}] to be off before the next worker looks, got [{state}]."
+        )
 
 
 def _the_next_worker_takes_a_run(estate: _Estate) -> bool:
