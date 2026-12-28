@@ -16,7 +16,7 @@ from typing import Final
 import httpx2
 from argus_testkit import as_handed
 from fastapi.testclient import TestClient
-from flag_provider.unleash import UnleashFrontendSettings, UnleashSettings
+from flag_provider.unleash import UnleashSettings
 from flag_provider_double import ProviderState
 from unleash_double import HeldByUnleash, serving
 
@@ -28,7 +28,7 @@ _PROJECT: Final = "default"
 
 
 def unleash_settings(state: ProviderState, argus_actor: str | None) -> UnleashSettings:
-    """The write adapter's settings, addressing this stand-in in the seed's
+    """The adapter's settings, addressing this stand-in in the seed's
     environment, and recognising `argus_actor` as Argus's - none, where it is
     `None`. Every field named, so a developer's own environment reaches no
     case."""
@@ -42,21 +42,9 @@ def unleash_settings(state: ProviderState, argus_actor: str | None) -> UnleashSe
     )
 
 
-def unleash_frontend_settings() -> UnleashFrontendSettings:
-    """The read adapter's settings, addressing this stand-in."""
-    return as_handed(UnleashFrontendSettings)(base_url=_BASE_URL, frontend_token=_FRONTEND_TOKEN)
-
-
-def unleash_holding(state: ProviderState,
-                    *,
-                    clock: Callable[[], datetime],
-                    unreachable: bool = False) -> httpx2.MockTransport:
-    """The transport to a server of its own holding `state`, its clock standing
-    at what `clock` says now.
-
-    `unreachable` is a server nothing reaches: every request fails as a refused
-    connection, before a byte of it was sent.
-    """
+def held_by_unleash(state: ProviderState, *, clock: Callable[[], datetime]) -> HeldByUnleash:
+    """What a server of its own holds where the provider holds `state`, its clock
+    standing at what `clock` says now."""
     held = HeldByUnleash(environment=state.environment, project=_PROJECT,
                          signed_in_as=state.signed_in_as, now=clock(),
                          evaluation_follows=state.evaluation_follows)
@@ -67,6 +55,15 @@ def unleash_holding(state: ProviderState,
     for toggle in state.history:
         held.record(toggle.flag, enabled=toggle.enabled, at=toggle.occurred_at, by=toggle.actor)
 
+    return held
+
+
+def unleash_holding(held: HeldByUnleash, *, unreachable: bool = False) -> httpx2.MockTransport:
+    """The transport to the server holding `held`.
+
+    `unreachable` is a server nothing reaches: every request fails as a refused
+    connection, before a byte of it was sent.
+    """
     app = TestClient(serving(held), base_url=_BASE_URL)
 
     def answered(request: httpx2.Request) -> httpx2.Response:

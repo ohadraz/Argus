@@ -13,11 +13,10 @@ name it are the ones that have to.
 from __future__ import annotations
 
 from flag_provider.failures import FlagProviderError, FlagProviderUnavailable, FlagWriteFailed
-from flag_provider.port import FlagProviderReads, FlagProviderWrites
+from flag_provider.port import FlagProviderWrites
 
 __all__ = [
     "FlagProviderError",
-    "FlagProviderReads",
     "FlagProviderUnavailable",
     "FlagProviderWrites",
     "FlagWriteFailed"

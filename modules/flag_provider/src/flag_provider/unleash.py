@@ -7,16 +7,13 @@ port asks for what it wants and gets Argus's own values back.
 
 Two credentials, and they are not interchangeable. The evaluation (frontend)
 token can say which flags are on and cannot change one; the admin token changes a
-flag and is the only one the provider serves its event log to. So there are two
-adapters. `Unleash` holds both and is the write tier's. `UnleashFrontend` holds
-the first alone: it is what `Unleash` confirms a write through, and what any
-process that may not write would be handed - its settings have no field to put
-the second in, so such a process is incapable of mutation rather than merely
-disinclined (spec §13). The read tier is handed neither: it answers nothing about
+flag and is the only one the provider serves its event log to. The adapter holds
+both and is the write tier's: the first is what a write is confirmed under, as the
+service sees it. The read tier is handed neither, since it answers nothing about
 flags.
 
 Four surfaces, failing differently. Evaluation says which flags are on now, and
-an outage there must never read as "none is". The admin read of one flag says
+an outage there must never read as the flag being off. The admin read of one flag says
 what the provider itself holds for it, dated by the provider's own clock - which
 is what a change is planned over, since evaluation is a cache and says nothing of
 when. The event log says what changed, in which direction and by whom - which
@@ -126,37 +123,18 @@ _SECONDS_BETWEEN_ATTEMPTS: Final = 0.2
 Sleeper = Callable[[float], None]
 
 
-class UnleashFrontendSettings(AdapterSettings):
-    """What it takes to ask the provider which flags are on.
-
-    The evaluation credential and where to send it, and deliberately nothing
-    more. The admin credential is absent because there is no field here to put
-    it in: whoever holds these alone is incapable of mutation rather than
-    disinclined (spec §13), and a type that cannot name that credential is how it
-    stays true on the day somebody puts one in the environment.
-
-    Read from the variables a deployment always set - `UNLEASH_BASE_URL`,
-    `UNLEASH_FRONTEND_TOKEN` - under the provider's own prefix, on the base
-    every vendor's settings share (`.env`, the rest ignored, frozen). The
-    defaults are the Target Environment's provider.
-    """
-
-    model_config = SettingsConfigDict(env_prefix="UNLEASH_")
-
-    base_url: str = Field(default="http://localhost:4242")
-    # Scoped to one environment by the provider, so the environment is the
-    # token's rather than a parameter: a caller cannot ask about one it was not
-    # given access to.
-    frontend_token: str = Field(default="default:production.argus-demo-frontend-token")
-
-
-class UnleashSettings(UnleashFrontendSettings):
+class UnleashSettings(AdapterSettings):
     """What the write tier is allowed to know, which is both credentials and
     where a change is addressed.
 
+    Read from the variables a deployment sets under the provider's own prefix, on
+    the base every vendor's settings share (`.env`, the rest ignored, frozen). The
+    defaults are the Target Environment's provider.
+
     The admin token changes a flag and reads the event log; the evaluation token
-    confirms a change became visible. Empty by default, so a misconfigured write
-    server fails loudly rather than silently authenticating as nobody.
+    confirms a change became visible. The admin token is empty by default, so a
+    misconfigured write server fails loudly rather than silently authenticating
+    as nobody.
 
     `project` and `environment` are where the admin API addresses a flag, and
     the environment is also the one whose changes the history reports: one
@@ -170,62 +148,29 @@ class UnleashSettings(UnleashFrontendSettings):
     share one credential, and then no change is said to be Argus's own or not.
     """
 
+    model_config = SettingsConfigDict(env_prefix="UNLEASH_")
+
+    base_url: str = Field(default="http://localhost:4242")
+    # Scoped to one environment by the provider, so the environment is the
+    # token's rather than a parameter: evaluation cannot be asked about one it was
+    # not given access to.
+    frontend_token: str = Field(default="default:production.argus-demo-frontend-token")
     admin_token: str = Field(default="")
     project: str = Field(default="default")
     environment: str = Field(default="production")
     actor: str = Field(default="Argus")
 
 
-class UnleashFrontend:
-    """The reads port, answered by one Unleash under the evaluation credential.
-
-    A class because every request shares one configured client. `transport` is
-    where a test puts the provider; left out, requests go over the network.
-    """
-
-    def __init__(self,
-                 settings: UnleashFrontendSettings,
-                 transport: httpx2.BaseTransport | None = None) -> None:
-        self._base_url = settings.base_url
-        self._client = _a_client(settings.base_url, settings.frontend_token, transport)
-
-    def enabled(self) -> list[str]:
-        """The flags evaluating true now, in the order the provider lists them.
-
-        Any failure to get an answer - unreachable host, error status, unreadable
-        body - becomes `FlagProviderUnavailable`. None of them may become
-        "nothing is enabled".
-        """
-        the_evaluation_unreadable = (
-            f"could not read flag state from [{self._base_url}{EVALUATION_PATH}]"
-        )
-
-        try:
-            answered = self._evaluation()
-        except Exception as error:
-            raise FlagProviderUnavailable(
-                f"{the_evaluation_unreadable}: {_said_of(error)}"
-            ) from error
-
-        with _in_a_shape_this_reads(the_evaluation_unreadable):
-            return _the_enabled_in(answered.json())
-
-    def _evaluation(self) -> httpx2.Response:
-        """The provider's evaluation answer, not yet read, failing as it failed.
-
-        Read by the write adapter beside it too, which confirms its own writes by
-        this read and has to say what went wrong in the provider's words rather
-        than in an outage's.
-        """
-        return self._client.get(EVALUATION_PATH).raise_for_status()
-
-
 class Unleash:
-    """Both flag ports and the audit, answered by one Unleash server.
+    """The flag port, answered by one Unleash server.
 
     Holds the admin credential, for the write, the admin read and the event log,
     and the evaluation credential, for confirming a write as the service sees it
     - the evaluation the Target Service reads is answered to that credential.
+
+    A class because every request under one credential shares one configured
+    client. `transport` is where a test puts the provider; left out, requests go
+    over the network.
     """
 
     def __init__(self,
@@ -233,13 +178,9 @@ class Unleash:
                  transport: httpx2.BaseTransport | None = None,
                  sleep: Sleeper = time.sleep) -> None:
         self._settings = settings
-        self._frontend = UnleashFrontend(settings, transport)
+        self._frontend = _a_client(settings.base_url, settings.frontend_token, transport)
         self._admin = _a_client(settings.base_url, settings.admin_token, transport)
         self._sleep = sleep
-
-    def enabled(self) -> list[str]:
-        """The flags evaluating true now, read as the read tier reads them."""
-        return self._frontend.enabled()
 
     def state_of(self, flag: str, /) -> FlagState:
         """Whether `flag` is on in the configured environment, as the admin API
@@ -448,7 +389,7 @@ class Unleash:
 
         for attempt in range(_EVALUATION_ATTEMPTS):
             try:
-                answered = self._frontend._evaluation()
+                answered = self._frontend.get(EVALUATION_PATH).raise_for_status()
             except Exception as error:
                 raise FlagWriteFailed(f"{unconfirmed}: {_said_of(error)}",
                                       left_behind=undo) from error

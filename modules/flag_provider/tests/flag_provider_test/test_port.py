@@ -1,7 +1,7 @@
 """The feature-flag provider's port, as every adapter of it answers.
 
 What the port promises, asked of each adapter over one seed: the Unleash
-adapters against `unleash_double` served in-process
+adapter against `unleash_double` served in-process
 (`framework.unleash_in_process`), and the in-memory double
 (`flag_provider_double`). A promise one of them keeps and the
 other does not fails here, so the double cannot drift from the port, and the
@@ -9,13 +9,15 @@ port names nothing only Unleash's wire could answer.
 
 The promises and nothing beyond them. Nothing of the port lands after its
 answer - a write returns only once evaluation agrees with it - so every effect
-is read straight after the call that made it. How each answer travels is
+is read straight after the call that made it. What evaluates is no question of
+the port's, so a case about it asks what stands in for the provider. How each answer travels is
 `test_unleash.py`'s.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
@@ -32,17 +34,16 @@ from argus_testkit import (
 from core import to_iso
 from evidence_contract import FlagChange
 from flag_provider import (
-    FlagProviderReads,
     FlagProviderUnavailable,
     FlagProviderWrites,
     FlagWriteFailed,
 )
-from flag_provider.unleash import Unleash, UnleashFrontend
+from flag_provider.unleash import Unleash
 from flag_provider_double import InMemoryFlagProvider, ProviderState, RecordedToggle
 from mitigation_contract import FlagState, FlagUndo
 
 from flag_provider_test.framework import (
-    unleash_frontend_settings,
+    held_by_unleash,
     unleash_holding,
     unleash_settings,
 )
@@ -95,13 +96,16 @@ class _StandsUp(Protocol):
         ...
 
 
-class _StandsUpReads(Protocol):
-    def __call__(self,
-                 state: ProviderState,
-                 *,
-                 argus_actor: str | None = ...,
-                 clock: Callable[[], datetime] = ...,
-                 unreachable: bool = ...) -> FlagProviderReads:
+@dataclass(frozen=True)
+class _Watched:
+    """A provider, and what its stand-in says evaluates."""
+
+    provider: FlagProviderWrites
+    evaluating: Callable[[], list[str]]
+
+
+class _StandsUpWatched(Protocol):
+    def __call__(self, state: ProviderState) -> _Watched:
         ...
 
 
@@ -109,7 +113,7 @@ def _in_memory(state: ProviderState,
                *,
                argus_actor: str | None = THE_NAME_ARGUS_WRITES_UNDER,
                clock: Callable[[], datetime] = lambda: SOME_MOMENT,
-               unreachable: bool = False) -> FlagProviderWrites:
+               unreachable: bool = False) -> InMemoryFlagProvider:
     return InMemoryFlagProvider(state, argus_actor=argus_actor, clock=clock,
                                 unreachable=unreachable)
 
@@ -118,21 +122,26 @@ def _unleash(state: ProviderState,
              *,
              argus_actor: str | None = THE_NAME_ARGUS_WRITES_UNDER,
              clock: Callable[[], datetime] = lambda: SOME_MOMENT,
-             unreachable: bool = False) -> FlagProviderWrites:
+             unreachable: bool = False) -> Unleash:
     return Unleash(unleash_settings(state, argus_actor),
-                   transport=unleash_holding(state, clock=clock, unreachable=unreachable),
+                   transport=unleash_holding(held_by_unleash(state, clock=clock),
+                                             unreachable=unreachable),
                    sleep=dont_care_sleep)
 
 
-def _unleash_frontend(state: ProviderState,
-                      *,
-                      argus_actor: str | None = THE_NAME_ARGUS_WRITES_UNDER,
-                      clock: Callable[[], datetime] = lambda: SOME_MOMENT,
-                      unreachable: bool = False) -> FlagProviderReads:
-    """The read tier's adapter, which knows no name of Argus's to recognise."""
-    return UnleashFrontend(unleash_frontend_settings(),
-                           transport=unleash_holding(state, clock=clock,
-                                                     unreachable=unreachable))
+def _in_memory_watched(state: ProviderState) -> _Watched:
+    provider = _in_memory(state)
+
+    return _Watched(provider, provider.evaluating)
+
+
+def _unleash_watched(state: ProviderState) -> _Watched:
+    held = held_by_unleash(state, clock=lambda: SOME_MOMENT)
+
+    return _Watched(Unleash(unleash_settings(state, THE_NAME_ARGUS_WRITES_UNDER),
+                            transport=unleash_holding(held),
+                            sleep=dont_care_sleep),
+                    held.evaluating)
 
 
 EVERY_ADAPTER = pytest.mark.parametrize("stand_up", [
@@ -140,10 +149,9 @@ EVERY_ADAPTER = pytest.mark.parametrize("stand_up", [
     pytest.param(_unleash, id="unleash")
 ])
 
-EVERY_READS_ADAPTER = pytest.mark.parametrize("stand_up", [
-    pytest.param(_in_memory, id="in-memory"),
-    pytest.param(_unleash, id="unleash"),
-    pytest.param(_unleash_frontend, id="unleash-frontend")
+EVERY_ADAPTER_WATCHED = pytest.mark.parametrize("stand_up", [
+    pytest.param(_in_memory_watched, id="in-memory"),
+    pytest.param(_unleash_watched, id="unleash")
 ])
 
 # Both directions a flag is set in, each from the state it is not in.
@@ -151,32 +159,6 @@ EVERY_DIRECTION = pytest.mark.parametrize("enabled", [
     pytest.param(True, id="on"),
     pytest.param(False, id="off")
 ])
-
-
-@pytest.mark.integration
-@EVERY_READS_ADAPTER
-def test_the_flags_on_are_those_evaluating_true_in_the_order_the_provider_lists_them(
-    stand_up: _StandsUpReads
-) -> None:
-    # Not alphabetical, so an adapter that sorted would be caught; one flag
-    # off between them, so one that read every flag as on would be.
-    Scenario() \
-        .given(provider := stand_up(_a_provider_holding(
-            (SOME_OTHER_FLAG, True), (A_FLAG_THAT_IS_OFF, False), (SOME_FLAG, True)
-        ))) \
-        .when(lambda: provider.enabled()) \
-        .then(the_answer_was([SOME_OTHER_FLAG, SOME_FLAG]))
-
-
-@pytest.mark.integration
-@EVERY_READS_ADAPTER
-def test_a_provider_nothing_reaches_is_unavailable_rather_than_nothing_on(
-    stand_up: _StandsUpReads
-) -> None:
-    Scenario() \
-        .given(provider := stand_up(_a_provider_holding((SOME_FLAG, True)), unreachable=True)) \
-        .when(attempting(lambda: provider.enabled())) \
-        .then(an_error_was_raised(FlagProviderUnavailable))
 
 
 @pytest.mark.integration
@@ -208,18 +190,20 @@ def test_a_flags_state_the_provider_cannot_give_is_unavailable(
 
 
 @pytest.mark.integration
-@EVERY_ADAPTER
+@EVERY_ADAPTER_WATCHED
 @EVERY_DIRECTION
-def test_a_set_answers_with_what_restores_the_flag_and_both_reads_then_agree_with_it(
-    stand_up: _StandsUp, *, enabled: bool
+def test_a_set_answers_with_what_restores_the_flag_once_it_is_held_and_evaluates_as_set(
+    stand_up: _StandsUpWatched, *, enabled: bool
 ) -> None:
     def set_then_read() -> tuple[FlagUndo, bool, bool]:
-        undo = provider.set(SOME_FLAG, enabled=enabled)
+        undo = watched.provider.set(SOME_FLAG, enabled=enabled)
 
-        return (undo, SOME_FLAG in provider.enabled(), provider.state_of(SOME_FLAG).enabled)
+        return (undo,
+                SOME_FLAG in watched.evaluating(),
+                watched.provider.state_of(SOME_FLAG).enabled)
 
     Scenario() \
-        .given(provider := stand_up(_a_provider_holding((SOME_FLAG, not enabled)))) \
+        .given(watched := stand_up(_a_provider_holding((SOME_FLAG, not enabled)))) \
         .when(set_then_read) \
         .then(the_answer_was((
             FlagUndo(flag=SOME_FLAG, was_enabled=not enabled, environment=SOME_ENVIRONMENT,
@@ -246,19 +230,19 @@ def test_a_set_the_provider_never_took_is_known_not_applied_and_left_nothing(
 
 
 @pytest.mark.integration
-@EVERY_ADAPTER
+@EVERY_ADAPTER_WATCHED
 def test_a_set_taken_and_never_evaluated_carries_what_puts_it_back(
-    stand_up: _StandsUp
+    stand_up: _StandsUpWatched
 ) -> None:
     # The provider holds the new state, and evaluation still says the old one.
     def set_then_read() -> tuple[Exception | None, bool, list[str]]:
-        failure = attempting(lambda: provider.set(SOME_FLAG, enabled=False))()
+        failure = attempting(lambda: watched.provider.set(SOME_FLAG, enabled=False))()
 
-        return (failure, provider.state_of(SOME_FLAG).enabled, provider.enabled())
+        return (failure, watched.provider.state_of(SOME_FLAG).enabled, watched.evaluating())
 
     Scenario() \
-        .given(provider := stand_up(_a_provider_holding((SOME_FLAG, True),
-                                                        evaluation_follows=False))) \
+        .given(watched := stand_up(_a_provider_holding((SOME_FLAG, True),
+                                                       evaluation_follows=False))) \
         .when(set_then_read) \
         .then(all_of(
             lambda read: _it_failed_the_write(known_not_applied=False, left_behind=FlagUndo(

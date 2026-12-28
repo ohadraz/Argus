@@ -7,7 +7,7 @@ two credentials, how each answer is read, and which failures mean the provider
 could not be asked at all.
 
 Four surfaces, and they fail differently. Evaluation says which flags are on now,
-and an outage there must never read as "none is". The admin read of one flag says
+and an outage there must never read as the flag being off. The admin read of one flag says
 what the provider itself holds for it, dated by the provider's own clock - which
 is what a change is planned over, since evaluation is a cache and says nothing of
 when. The event log says what changed, in which direction and by whom - which
@@ -52,12 +52,7 @@ from argus_testkit import (
 from core import AUTHORIZATION_HEADER, to_iso
 from evidence_contract import FlagChange, flag_state_name
 from flag_provider import FlagProviderUnavailable, FlagWriteFailed
-from flag_provider.unleash import (
-    Unleash,
-    UnleashFrontend,
-    UnleashFrontendSettings,
-    UnleashSettings,
-)
+from flag_provider.unleash import Unleash, UnleashSettings
 from mitigation_contract import FlagState, FlagUndo
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
@@ -335,42 +330,9 @@ def _unleash_over(provider: _Provider,
     )
 
 
-def _frontend_over(provider: _Provider) -> UnleashFrontend:
-    return UnleashFrontend(
-        as_handed(UnleashFrontendSettings)(base_url=DONT_CARE_BASE_URL,
-                                           frontend_token=SOME_FRONTEND_TOKEN),
-        transport=httpx2.MockTransport(provider)
-    )
-
-
 # ---------------------------------------------------------------------------
 # Credentials
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.integration
-def test_the_frontend_asks_with_the_evaluation_credential() -> None:
-    # The read tier holds the evaluation token and no other. If this call ever
-    # started authenticating with something that could change a flag, the tier
-    # split would be a comment rather than a property of the process.
-    provider = _Provider().answering(GET, THE_EVALUATION, _evaluating())
-
-    Scenario() \
-        .given(frontend := _frontend_over(provider)) \
-        .when(lambda: frontend.enabled()) \
-        .then(lambda _: _every_request_to_carried(
-            provider, GET, THE_EVALUATION, SOME_FRONTEND_TOKEN
-        ))
-
-
-@pytest.mark.unit
-def test_the_frontend_settings_have_nowhere_to_put_the_admin_credential() -> None:
-    # The read tier is incapable of mutation rather than disinclined (spec §13),
-    # and a type that cannot name the credential is how it stays true on the day
-    # somebody puts one in the environment.
-    Scenario() \
-        .when(lambda: set(UnleashFrontendSettings.model_fields)) \
-        .then(the_answer_was({"base_url", "frontend_token"}))
 
 
 @pytest.mark.integration
@@ -432,138 +394,6 @@ def test_a_flags_state_is_read_with_the_admin_credential() -> None:
         .when(lambda: unleash.state_of(SOME_FLAG)) \
         .then(lambda _: _every_request_to_carried(
             provider, GET, _the_feature(SOME_FLAG), SOME_ADMIN_TOKEN
-        ))
-
-
-# ---------------------------------------------------------------------------
-# Evaluation
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.integration
-def test_an_enabled_flag_is_reported() -> None:
-    provider = _Provider().answering(GET, THE_EVALUATION, _evaluating(SOME_FLAG))
-
-    Scenario() \
-        .given(frontend := _frontend_over(provider)) \
-        .when(lambda: frontend.enabled()) \
-        .then(the_answer_was([SOME_FLAG]))
-
-
-@pytest.mark.integration
-def test_every_enabled_flag_is_reported_in_the_order_the_provider_lists_them() -> None:
-    # Not alphabetical, so an adapter that sorted would be caught.
-    provider = _Provider().answering(
-        GET, THE_EVALUATION, _evaluating(SOME_OTHER_FLAG, SOME_FLAG)
-    )
-
-    Scenario() \
-        .given(frontend := _frontend_over(provider)) \
-        .when(lambda: frontend.enabled()) \
-        .then(the_answer_was([SOME_OTHER_FLAG, SOME_FLAG]))
-
-
-@pytest.mark.integration
-def test_a_flag_the_provider_does_not_mention_is_not_enabled() -> None:
-    # The provider answers with the flags that evaluate true; one that is off is
-    # absent rather than present and false. A reader that looked for
-    # `enabled: false` would find nothing and report every flag as on.
-    provider = _Provider().answering(GET, THE_EVALUATION, _evaluating())
-
-    Scenario() \
-        .given(frontend := _frontend_over(provider)) \
-        .when(lambda: frontend.enabled()) \
-        .then(the_answer_was([]))
-
-
-@pytest.mark.integration
-def test_a_flag_reported_as_not_enabled_is_not_reported() -> None:
-    # Honoured where it appears: a provider that started reporting disabled
-    # toggles would otherwise have every one of them read as on - a healthy
-    # environment turned into a flag Mitigation reverts.
-    provider = _Provider().answering(
-        GET, THE_EVALUATION, _evaluating_toggles(_a_toggle(SOME_FLAG, enabled=False))
-    )
-
-    Scenario() \
-        .given(frontend := _frontend_over(provider)) \
-        .when(lambda: frontend.enabled()) \
-        .then(the_answer_was([]))
-
-
-@pytest.mark.integration
-def test_a_flag_reported_without_saying_whether_it_is_enabled_is_reported() -> None:
-    # Being in the answer is what says a flag is on. One that had to say so as
-    # well would be read as off wherever the provider left the field out.
-    provider = _Provider().answering(
-        GET, THE_EVALUATION,
-        _evaluating_toggles(_without(_a_toggle(SOME_FLAG), missing="enabled"))
-    )
-
-    Scenario() \
-        .given(frontend := _frontend_over(provider)) \
-        .when(lambda: frontend.enabled()) \
-        .then(the_answer_was([SOME_FLAG]))
-
-
-@pytest.mark.integration
-def test_the_write_adapter_reads_what_is_enabled_as_the_frontend_does() -> None:
-    # It is a reads port too, and confirms its own writes by the same reading.
-    provider = _Provider().answering(GET, THE_EVALUATION, _evaluating(SOME_FLAG))
-
-    Scenario() \
-        .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.enabled()) \
-        .then(all_of(
-            the_answer_was([SOME_FLAG]),
-            lambda _: _every_request_to_carried(
-                provider, GET, THE_EVALUATION, SOME_FRONTEND_TOKEN
-            )
-        ))
-
-
-@pytest.mark.integration
-@pytest.mark.parametrize(
-    "answer",
-    [
-        _failing_with(httpx2.ConnectError(REFUSED)),
-        _answering_status(401),
-        _answering_status(503),
-        _answering_text("<html>login</html>"),
-        _evaluating_toggles(_without(_a_toggle(SOME_FLAG), "name")),
-        _answering_json({"toggles": ["dont-care"]}),
-        _answering_json({})
-    ],
-    ids=["unreachable", "refused the credential", "down", "not json", "a toggle with no name",
-         "a toggle that is no object", "no list of toggles"]
-)
-def test_a_provider_that_could_not_be_asked_is_unavailable_rather_than_nothing_enabled(
-    answer: _Answer
-) -> None:
-    # "Could not ask" and "nothing is on" are opposite facts. Mitigation reads
-    # this to decide which flag to revert; an outage reported as an empty list
-    # would look like an environment with no flag to revert at all.
-    provider = _Provider().answering(GET, THE_EVALUATION, answer)
-
-    Scenario() \
-        .given(frontend := _frontend_over(provider)) \
-        .when(attempting(lambda: frontend.enabled())) \
-        .then(an_error_was_raised(FlagProviderUnavailable))
-
-
-@pytest.mark.integration
-def test_an_unavailable_provider_says_where_it_was_asked() -> None:
-    # Today's words, kept: they are what a walk's record says of the outage.
-    provider = _Provider().answering(
-        GET, THE_EVALUATION, _failing_with(httpx2.ConnectError(REFUSED))
-    )
-
-    Scenario() \
-        .given(frontend := _frontend_over(provider)) \
-        .when(attempting(lambda: frontend.enabled())) \
-        .then(_it_said(
-            f"could not read flag state from [{DONT_CARE_BASE_URL}{THE_EVALUATION}]: "
-            f"{REFUSED}"
         ))
 
 
@@ -776,6 +606,37 @@ def test_setting_a_flag_on_returns_only_once_it_evaluates_on() -> None:
 
 
 @pytest.mark.integration
+def test_a_flag_reported_as_not_enabled_is_seen_to_be_off() -> None:
+    # Off is said by a flag's absence, and honoured where it is said outright: a
+    # provider that started reporting disabled toggles would otherwise have every
+    # one of them read as on, and no flag could be switched off.
+    provider = _Provider() \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=False), _accepting()) \
+        .answering(GET, THE_EVALUATION,
+                   _evaluating_toggles(_a_toggle(SOME_FLAG, enabled=False)))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(lambda: unleash.set(SOME_FLAG, enabled=False)) \
+        .then(lambda _: _evaluation_was_read(provider, times=1))
+
+
+@pytest.mark.integration
+def test_a_flag_reported_without_saying_whether_it_is_enabled_is_seen_to_be_on() -> None:
+    # Being in the answer is what says a flag is on. One that had to say so as
+    # well would be read as off wherever the provider left the field out.
+    provider = _Provider() \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=True), _accepting()) \
+        .answering(GET, THE_EVALUATION,
+                   _evaluating_toggles(_without(_a_toggle(SOME_FLAG), missing="enabled")))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(lambda: unleash.set(SOME_FLAG, enabled=True)) \
+        .then(lambda _: _evaluation_was_read(provider, times=1))
+
+
+@pytest.mark.integration
 def test_a_flag_not_yet_evaluating_as_set_is_waited_for_between_one_look_and_the_next() -> None:
     # Without a wait every look is spent in the moment the provider has not yet
     # caught up in, and a write that took is reported as one that did not. None
@@ -974,13 +835,18 @@ def test_a_write_accepted_and_then_unconfirmable_carries_what_puts_it_back() -> 
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize(("answer", "missing"), [
-    pytest.param(_evaluating_toggles(_without(_a_toggle(SOME_FLAG), "name")), "name",
-                 id="a toggle with no name"),
-    pytest.param(_answering_json({}), "toggles", id="no list of toggles")
+@pytest.mark.parametrize(("answer", "failed_as"), [
+    pytest.param(_evaluating_toggles(_without(_a_toggle(SOME_FLAG), "name")),
+                 f"{KeyError.__name__}: 'name'", id="a toggle with no name"),
+    pytest.param(_answering_json({}), f"{KeyError.__name__}: 'toggles'",
+                 id="no list of toggles"),
+    pytest.param(_answering_json({"toggles": ["dont-care"]}), f"{AttributeError.__name__}: ",
+                 id="a toggle that is no object"),
+    pytest.param(_answering_text("<html>login</html>"), f"{json.JSONDecodeError.__name__}: ",
+                 id="not json")
 ])
 def test_a_write_confirmed_by_an_answer_this_cannot_read_carries_what_puts_it_back(
-    answer: _Answer, missing: str
+    answer: _Answer, failed_as: str
 ) -> None:
     # The same change taken, and the evaluation answered in a shape this cannot
     # read - said with the type of what failed, since the key alone says
@@ -998,9 +864,9 @@ def test_a_write_confirmed_by_an_answer_this_cannot_read_carries_what_puts_it_ba
                 flag=SOME_FLAG, was_enabled=True, environment=SOME_ENVIRONMENT,
                 written_at=None
             )),
-            _it_said(
+            _it_began(
                 f"could not confirm flag [{SOME_FLAG}] is {flag_state_name(enabled=False)}: "
-                f"an answer in a shape this cannot read: {KeyError.__name__}: {missing!r}"
+                f"an answer in a shape this cannot read: {failed_as}"
             )
         ))
 
@@ -1584,18 +1450,15 @@ def test_the_provider_is_configured_by_the_variables_a_deployment_sets(tmp_path:
 
     Scenario() \
         .given(an_env_file) \
-        .when(lambda: (_settings_read_from(an_env_file).model_dump(),
-                       _frontend_settings_read_from(an_env_file).model_dump())) \
-        .then(the_answer_was((
+        .when(lambda: _settings_read_from(an_env_file).model_dump()) \
+        .then(the_answer_was(
             as_handed(UnleashSettings)(base_url=some_base_url,
                                        frontend_token=some_frontend_token,
                                        admin_token=some_admin_token,
                                        project=some_project,
                                        environment=some_environment,
-                                       actor=some_actor).model_dump(),
-            as_handed(UnleashFrontendSettings)(base_url=some_base_url,
-                                               frontend_token=some_frontend_token).model_dump()
-        )))
+                                       actor=some_actor).model_dump()
+        ))
 
 
 @pytest.mark.unit
@@ -1610,22 +1473,15 @@ def test_an_unconfigured_provider_is_the_demos() -> None:
     the_demos_evaluation_token = "default:production.argus-demo-frontend-token"
 
     Scenario() \
-        .when(lambda: (UnleashSettings.model_construct().model_dump(),
-                       UnleashFrontendSettings.model_construct().model_dump())) \
-        .then(the_answer_was((
-            {
-                "base_url": the_demos_provider,
-                "frontend_token": the_demos_evaluation_token,
-                "admin_token": "",
-                "project": "default",
-                "environment": "production",
-                "actor": "Argus"
-            },
-            {
-                "base_url": the_demos_provider,
-                "frontend_token": the_demos_evaluation_token
-            }
-        )))
+        .when(lambda: UnleashSettings.model_construct().model_dump()) \
+        .then(the_answer_was({
+            "base_url": the_demos_provider,
+            "frontend_token": the_demos_evaluation_token,
+            "admin_token": "",
+            "project": "default",
+            "environment": "production",
+            "actor": "Argus"
+        }))
 
 
 # ---------------------------------------------------------------------------
@@ -1638,12 +1494,9 @@ def test_an_unconfigured_provider_is_the_demos() -> None:
 # ---------------------------------------------------------------------------
 
 
-# The three reads, each by the route it asks and the words its failure begins
+# The two reads, each by the route it asks and the words its failure begins
 # with.
 THE_READS = [
-    pytest.param(THE_EVALUATION, lambda unleash: unleash.enabled(),
-                 f"could not read flag state from [{DONT_CARE_BASE_URL}{THE_EVALUATION}]",
-                 id="the-evaluation"),
     pytest.param(_the_feature(SOME_FLAG), lambda unleash: unleash.state_of(SOME_FLAG),
                  f"could not read flag [{SOME_FLAG}] at "
                  f"[{DONT_CARE_BASE_URL}{_the_feature(SOME_FLAG)}]",
@@ -1715,6 +1568,21 @@ def test_a_write_whose_confirming_was_answered_an_error_status_is_said_as_unleas
         .then(_it_said(
             f"could not confirm flag [{SOME_FLAG}] is {flag_state_name(enabled=False)}: "
             f"Unleash answered 500 Internal Server Error"
+        ))
+
+
+@pytest.mark.integration
+def test_a_write_whose_confirming_failed_with_no_words_is_said_by_its_type() -> None:
+    provider = _Provider() \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=False), _accepting()) \
+        .answering(GET, THE_EVALUATION, _failing_with(httpx2.PoolTimeout("")))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(attempting(lambda: unleash.set(SOME_FLAG, enabled=False))) \
+        .then(_it_said(
+            f"could not confirm flag [{SOME_FLAG}] is {flag_state_name(enabled=False)}: "
+            f"{httpx2.PoolTimeout.__name__}"
         ))
 
 
@@ -1943,27 +1811,6 @@ def _settings_read_from(env_file: Path) -> UnleashSettings:
     """The provider's settings as read from `env_file` alone - everything else
     inherited, and nothing from the environment the suite runs in."""
     class ReadFromThatFile(UnleashSettings):
-        model_config = SettingsConfigDict(env_file=env_file)
-
-        @classmethod
-        def settings_customise_sources(cls,
-                                       settings_cls: type[BaseSettings],
-                                       init_settings: PydanticBaseSettingsSource,
-                                       env_settings: PydanticBaseSettingsSource,
-                                       dotenv_settings: PydanticBaseSettingsSource,
-                                       file_secret_settings: PydanticBaseSettingsSource
-                                       ) -> tuple[PydanticBaseSettingsSource, ...]:
-            """What is handed over and what the file says, and never the
-            process's own environment, which would outrank the file."""
-            return init_settings, dotenv_settings
-
-    return ReadFromThatFile()
-
-
-def _frontend_settings_read_from(env_file: Path) -> UnleashFrontendSettings:
-    """The frontend's settings as read from `env_file` alone - everything else
-    inherited, and nothing from the environment the suite runs in."""
-    class ReadFromThatFile(UnleashFrontendSettings):
         model_config = SettingsConfigDict(env_file=env_file)
 
         @classmethod

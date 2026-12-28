@@ -180,16 +180,11 @@ def test_a_plan_is_dated_by_the_providers_own_time_for_the_read() -> None:
 
 
 @pytest.mark.unit
-def test_a_plan_reads_the_flag_through_the_admin_api_and_not_the_evaluation() -> None:
-    # Evaluation is cached and says only which flags are on; the admin read is
-    # the provider's own record of the flag.
+def test_a_plan_reads_the_flag_it_was_asked_about() -> None:
     Scenario() \
         .given(flags := _a_provider_reading(enabled=DONT_CARE_ENABLED)) \
         .when(lambda: plan_flag(SOME_FLAG, enabled=not DONT_CARE_ENABLED, flags=flags)) \
-        .then(all_of(
-            _the_admin_read_was_asked_for(flags, SOME_FLAG),
-            _the_evaluation_was_never_read(flags)
-        ))
+        .then(_the_admin_read_was_asked_for(flags, SOME_FLAG))
 
 
 @pytest.mark.unit
@@ -496,16 +491,6 @@ def test_the_history_is_read_once_from_the_plans_read_and_before_the_write() -> 
 
 
 @pytest.mark.unit
-def test_a_change_is_never_made_over_the_evaluation() -> None:
-    # Evaluation says what a flag is, never whose it is.
-    Scenario() \
-        .given(flags := _a_provider_whose_history_since_the_plan_is(NOTHING_CHANGED)) \
-        .when(lambda: set_flag(_a_plan(SOME_FLAG, was_enabled=SOME_STATE_FOUND),
-                               enabled=THE_STATE_ASKED_FOR, flags=flags)) \
-        .then(_the_evaluation_was_never_read(flags))
-
-
-@pytest.mark.unit
 def test_a_write_the_provider_never_took_is_refused_as_having_changed_nothing() -> None:
     # Nothing was sent, or what was sent was refused: the flag is as it was, and
     # the refusal says so.
@@ -754,19 +739,6 @@ def _the_history_was_read_once_before_the_write(flags: Mock,
             raise AssertionError(
                 f"Expected the provider's history read once, since [{since}], and nothing "
                 f"else asked before the write, and it was asked {asked}"
-            )
-
-        return True
-
-    return assertion
-
-
-def _the_evaluation_was_never_read(flags: Mock) -> Assertion[object]:
-    def assertion(dont_care_answer: object) -> bool:
-        if flags.enabled.called:
-            raise AssertionError(
-                f"Expected the evaluation never read, and it was read "
-                f"[{flags.enabled.call_count}] times."
             )
 
         return True

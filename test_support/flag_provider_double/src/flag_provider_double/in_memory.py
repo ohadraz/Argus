@@ -1,14 +1,14 @@
-"""Every flag-provider port, answered from memory.
+"""The flag provider's port, answered from memory.
 
 Built from a `ProviderState` and changed by every write, so a write is read back
 as the provider would read it back. Everything it says is what the port
-promises and the port's suite pins over both adapters - so what Unleash does
+promises and the port's suite pins over both its adapters - so what Unleash does
 that the port does not promise, it does not do either: it says every moment it
 answers with to the second, as Unleash's `Date` header does, and tells Argus's
 own changes from anybody's as the Unleash adapter does.
 
 Two things held apart, as the port holds them apart: what the provider holds,
-which `state_of` reads, and what evaluates, which `enabled` reads. A write
+which `state_of` reads, and what evaluates, which only the suite asks. A write
 changes the first at once and, unless the seed says evaluation never follows,
 the second with it - so the wait the Unleash adapter makes for evaluation to
 agree is over before it starts.
@@ -54,9 +54,9 @@ class InMemoryFlagProvider:
         self._clock = clock
         self._unreachable = unreachable
 
-    def enabled(self) -> list[str]:
-        self._reached()
-
+    def evaluating(self) -> list[str]:
+        """The flags the service would be told are on, in the order they are held -
+        no question of the port's, but what a suite sees a write reach."""
         return [flag for flag, on in self._evaluating.items() if on]
 
     def state_of(self, flag: str, /) -> FlagState:

@@ -913,8 +913,6 @@ EVERY_WRITE_SIDE = [
 EVERY_READ_SIDE = [
     pytest.param("deployment_platform.argocd", "ArgoCdReads", id="argo-cd"),
     pytest.param("deployment_platform.argocd", "ArgoCdReadSettings", id="argo-cd-settings"),
-    pytest.param("flag_provider.unleash", "UnleashFrontend", id="unleash"),
-    pytest.param("flag_provider.unleash", "UnleashFrontendSettings", id="unleash-settings"),
     pytest.param("code_host.github", "GitHubReads", id="github"),
     pytest.param("code_host.github", "GitHubReadSettings", id="github-settings")
 ]

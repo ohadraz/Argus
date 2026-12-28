@@ -1,12 +1,10 @@
 """What Argus asks of whatever serves and records its feature flags.
 
-Split where the MCP servers are split (spec §12.1): a port that can only read
-which flags are on, and one that can also change a flag, read what the provider
-holds for one, and read the provider's history of changes - the last two because
-the provider serves them to the credential that can change a flag and to no
-other. The write server is handed the second. The read server answers nothing
-about flags and is handed neither; one that did would be handed the first, so a
-change typed there would not type-check.
+One port, the write tier's (spec §12.1): changing a flag, reading what the
+provider holds for one, and reading its history of changes - the last two beside
+the first because the provider serves them to the credential that can change a
+flag and to no other. The read tier answers nothing about flags, so there is no
+port for it to be handed.
 
 Every operation is named for what Argus wants rather than for the route that
 answers it, and every answer is Argus's own value. Nothing here is a URL, a token
@@ -20,19 +18,6 @@ from typing import Protocol
 
 from evidence_contract import FlagChange
 from mitigation_contract import FlagState, FlagUndo
-
-
-class FlagProviderReads(Protocol):
-    """Which flags are on, and nothing that changes one.
-
-    A failure raises `FlagProviderUnavailable`, never an empty answer: an
-    outage read as "nothing is enabled" is an environment with no flag to
-    revert.
-    """
-
-    def enabled(self) -> list[str]:
-        """The flags evaluating true now, in the order the provider lists them."""
-        ...
 
 
 class FlagAudit(Protocol):
@@ -55,8 +40,8 @@ class FlagAudit(Protocol):
         ...
 
 
-class FlagProviderWrites(FlagProviderReads, FlagAudit, Protocol):
-    """What changing a flag can ask, beside everything reading and the audit can."""
+class FlagProviderWrites(FlagAudit, Protocol):
+    """What changing a flag can ask, beside everything the audit can."""
 
     def state_of(self, flag: str, /) -> FlagState:
         """Whether `flag` is on, as the provider itself holds it, dated by the
