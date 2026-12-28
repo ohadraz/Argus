@@ -13,12 +13,12 @@ from collections.abc import Callable, Mapping, Sequence
 
 from core.models import IncidentStatus
 from core.stored import RowUnreadable
+from incident_events import IncidentEvent
 from incident_record import CurrentIncidentUnreadable, incident_reads_on, incidents_on_show_on
 from narration import ShownRevision
 from postgres import UnitOfWork
 from postmortem_rendering import (
     RenderedPostmortem,
-    ReportedResolution,
     SynopsisLines,
     render,
     the_reported_resolution,
@@ -29,11 +29,9 @@ from web_app.views import (
     IncidentDetail,
     IncidentSummary,
     LiveIncident,
-    Story,
     build_incident_detail,
     build_incident_summary,
     build_live_incident,
-    build_story,
 )
 
 
@@ -43,8 +41,20 @@ def read_history(work: UnitOfWork) -> list[IncidentSummary]:
             for incident in incidents_on_show_on(work).recent()]
 
 
+def read_account(work: UnitOfWork, incident_id: str) -> list[IncidentEvent]:
+    """Everything one incident's account says, in the order it was said.
+
+    Read once for a page and handed to each part of it that speaks from it: the
+    account is the longest thing a page reads, and its walk's asks again every two
+    seconds. Empty for an incident that recorded nothing, which is a real answer,
+    and for one there is not.
+    """
+    return incident_reads_on(work).account(incident_id)
+
+
 def read_incident(work: UnitOfWork,
                   incident_id: str,
+                  account: Sequence[IncidentEvent],
                   minutes: Sequence[str] = (),
                   logged: Sequence[str] = (),
                   revisions: Mapping[str, ShownRevision] | None = None
@@ -56,9 +66,10 @@ def read_incident(work: UnitOfWork,
 
     A read for each rather than one join, because each is a repository's own
     question and the join belongs to the view, which is where the answers are
-    arranged for somebody to look at. `minutes` and `logged` are the rows the
-    page beside the walk holds, for its findings to lead to, and `revisions`
-    the revisions it names short, for its candidates to say alike.
+    arranged for somebody to look at. `account` is the page's one reading of it,
+    `minutes` and `logged` the rows the page beside the walk holds, for its
+    findings to lead to, and `revisions` the revisions it names short, for its
+    candidates to say alike.
     """
     reads = incident_reads_on(work)
     incident = reads.incident(incident_id)
@@ -69,7 +80,7 @@ def read_incident(work: UnitOfWork,
         incident,
         candidates=reads.candidates(incident_id),
         attempts=reads.actions(incident_id),
-        account=reads.account(incident_id),
+        account=account,
         minutes=minutes,
         logged=logged,
         revisions=revisions or {},
@@ -104,18 +115,9 @@ def read_live_incident(work: UnitOfWork) -> LiveIncident | None:
     return build_live_incident(incident, account, still_at_work=still_at_work)
 
 
-def read_story(work: UnitOfWork, incident_id: str) -> Story:
-    """One incident's account of its own work: what it did, and what it read.
-
-    Empty for an incident that recorded nothing, which is a real answer: an
-    incident from before the stream existed, or one that escalated before
-    anything looked at it.
-    """
-    return build_story(incident_reads_on(work).account(incident_id))
-
-
 def read_postmortem(work: UnitOfWork,
                     incident: IncidentDetail,
+                    account: Sequence[IncidentEvent],
                     address_of: Callable[[str], str]) -> RenderedPostmortem | None:
     """The postmortem as it is read, where one has been written.
 
@@ -123,12 +125,11 @@ def read_postmortem(work: UnitOfWork,
     PDF are handed the same document. `address_of` gives an incident's page by
     its full address, which only the request knows.
     """
-    reads = incident_reads_on(work)
-    postmortem = reads.postmortem(incident.id)
+    postmortem = incident_reads_on(work).postmortem(incident.id)
     if postmortem is None:
         return None
 
-    return render(postmortem, incident.alert, reads.account(incident.id), address_of)
+    return render(postmortem, incident.alert, account, address_of)
 
 
 def a_postmortem_may_come(incident: IncidentDetail) -> bool:
@@ -144,6 +145,7 @@ def a_postmortem_may_come(incident: IncidentDetail) -> bool:
 
 def read_synopsis(work: UnitOfWork,
                   incident: IncidentDetail,
+                  account: Sequence[IncidentEvent],
                   postmortem_at: str) -> SynopsisLines | None:
     """The executive synopsis as it is read, where one was written and not
     given up - and so sent. `postmortem_at` is the full postmortem's address,
@@ -155,10 +157,5 @@ def read_synopsis(work: UnitOfWork,
         return None
 
     return the_synopsis(synopsis, postmortem, incident.alert,
-                        the_reported_resolution(reads.account(incident.id)),
+                        the_reported_resolution(account),
                         postmortem_at)
-
-
-def read_resolution(work: UnitOfWork, incident_id: str) -> ReportedResolution | None:
-    """Who resolved the incident, where a person did."""
-    return the_reported_resolution(incident_reads_on(work).account(incident_id))

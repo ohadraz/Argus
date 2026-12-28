@@ -9,7 +9,7 @@ this course project (spec §14), wherever this application is opened to.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from http import HTTPStatus
 from pathlib import Path
@@ -26,6 +26,7 @@ from fastapi import APIRouter, Depends, FastAPI, Form, HTTPException, Request, R
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import HTMLResponse, PlainTextResponse
 from fastapi.templating import Jinja2Templates
+from incident_events import IncidentEvent
 from incident_record import (
     CurrentIncidentUnreadable,
     EndedAsSaid,
@@ -43,6 +44,7 @@ from postmortem_rendering import (
     on_the_clock,
     synopsis_as_pdf,
     the_person_who_resolved,
+    the_reported_resolution,
 )
 from starlette.exceptions import HTTPException as AnyHTTPException
 
@@ -51,7 +53,14 @@ from web_app.alerts import hear_alerts_from
 from web_app.assets_served import FreshAssets
 from web_app.formatting import from_markdown, marked_up, with_references
 from web_app.serving import EndingAtAPersonsWord, connections_of, holding_a_pool
-from web_app.views import IncidentDetail, LiveIncident, Story, a_version_of, the_rows_held
+from web_app.views import (
+    IncidentDetail,
+    LiveIncident,
+    Story,
+    a_version_of,
+    build_story,
+    the_rows_held,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -404,8 +413,9 @@ def _the_walk_in(template: str,
     the poll swaps in. One context for both, so what the page says its poll says
     too. Answers 404 for an incident Argus does not have."""
     with connections() as work, _said_where_unreadable(incident_id):
-        story = reads.read_story(work, incident_id)
-        incident = _an_incident_or_404(work, incident_id, beside=story)
+        account = reads.read_account(work, incident_id)
+        story = build_story(account)
+        incident = _an_incident_or_404(work, incident_id, account, beside=story)
 
     return templates.TemplateResponse(
         request,
@@ -433,9 +443,11 @@ def postmortem_page(request: Request,
     the incident is part of what a reader of its write-up is owed.
     """
     with connections() as work, _said_where_unreadable(incident_id):
-        incident = _an_incident_or_404(work, incident_id)
-        postmortem = reads.read_postmortem(work, incident, _the_address_of(request))
-        resolution = reads.read_resolution(work, incident_id)
+        account = reads.read_account(work, incident_id)
+        incident = _an_incident_or_404(work, incident_id, account)
+        postmortem = reads.read_postmortem(work, incident, account, _the_address_of(request))
+
+    resolution = the_reported_resolution(account)
 
     # Where nothing has been written, the page still names the incident and who
     # ended it, in the words the document would have used.
@@ -464,8 +476,9 @@ def postmortem_pdf(request: Request,
     nothing to send.
     """
     with connections() as work, _said_where_unreadable(incident_id):
-        incident = _an_incident_or_404(work, incident_id)
-        postmortem = reads.read_postmortem(work, incident, _the_address_of(request))
+        account = reads.read_account(work, incident_id)
+        incident = _an_incident_or_404(work, incident_id, account)
+        postmortem = reads.read_postmortem(work, incident, account, _the_address_of(request))
 
     if postmortem is None:
         raise HTTPException(status_code=404, detail=f"incident {incident_id} has no postmortem")
@@ -488,9 +501,11 @@ def synopsis_pdf(request: Request,
     where it was given up and nothing was sent.
     """
     with connections() as work, _said_where_unreadable(incident_id):
-        incident = _an_incident_or_404(work, incident_id)
+        account = reads.read_account(work, incident_id)
+        incident = _an_incident_or_404(work, incident_id, account)
         synopsis = reads.read_synopsis(
-            work, incident, str(request.url_for("postmortem_page", incident_id=incident_id)))
+            work, incident, account,
+            str(request.url_for("postmortem_page", incident_id=incident_id)))
 
     if synopsis is None:
         raise HTTPException(status_code=404,
@@ -529,17 +544,19 @@ def _said_where_unreadable(incident_id: str) -> Iterator[None]:
 
 def _an_incident_or_404(work: UnitOfWork,
                         incident_id: str,
+                        account: Sequence[IncidentEvent],
                         beside: Story | None = None) -> IncidentDetail:
     """The incident, or the answer that there is no such incident.
 
     A 404 rather than an empty page: an id that never existed has no walk to be
     empty, and rendering one for it invents a record.
 
-    `beside` is the story shown on the same page, whose minutes and log lines
-    the walk's findings lead to, and whose revisions its candidates say alike.
+    `account` is what the page read of it, and `beside` the story shown on the same
+    page, whose minutes and log lines the walk's findings lead to, and whose
+    revisions its candidates say alike.
     """
     held = the_rows_held(beside.metrics, beside.logs, beside.flag_changes) if beside else None
-    incident = reads.read_incident(work, incident_id,
+    incident = reads.read_incident(work, incident_id, account,
                                    minutes=held.minutes if held else (),
                                    logged=held.logged if held else (),
                                    revisions=beside.revisions if beside else None)
