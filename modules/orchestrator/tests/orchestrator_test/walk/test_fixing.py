@@ -241,6 +241,50 @@ def test_what_a_later_try_may_get_past_is_said_as_a_failed_fix_on_the_last_one(
 
 
 @pytest.mark.unit
+@WHAT_A_LATER_TRY_MAY_PASS
+def test_a_claim_a_later_try_may_get_past_is_not_said_as_a_failed_fix(
+    stopped_by: Exception
+) -> None:
+    # The fix is written, and only its claim failed. Code-Fix says that as a fix it
+    # could not propose, with what stopped it as the cause - and said here as a
+    # refusal, a database away for a moment would cost the incident a finished patch.
+    Scenario() \
+        .given(
+            an_incident_being_fixed := _an_incident_in(IncidentStatus.FIXING),
+            an_agent_whose_claim_failed := _an_agent_whose_claim_failed(stopped_by)
+        ) \
+        .when(attempting(
+            lambda: codefix_node(an_incident_being_fixed, an_agent_whose_claim_failed,
+                                 **_run_with())
+        )) \
+        .then(
+            an_error_was_raised(type(stopped_by))
+        )
+
+
+@pytest.mark.unit
+@WHAT_A_LATER_TRY_MAY_PASS
+def test_a_claim_a_later_try_may_get_past_is_said_as_a_failed_fix_on_the_last_one(
+    stopped_by: Exception
+) -> None:
+    # As with any other failure on the last try: nothing is left to wait for, and
+    # raised here it would cost the incident its write-up too.
+    Scenario() \
+        .given(
+            an_incident_being_fixed := _an_incident_in(IncidentStatus.FIXING),
+            an_agent_whose_claim_failed := _an_agent_whose_claim_failed(stopped_by)
+        ) \
+        .when(
+            lambda: codefix_node(an_incident_being_fixed, an_agent_whose_claim_failed,
+                                 **_run_with(last_try=lambda: True))
+        ) \
+        .then(all_of(
+            the_updates_carry("fix_found", expected=False),
+            _the_narration_mentions(str(stopped_by))
+        ))
+
+
+@pytest.mark.unit
 def test_a_proposal_that_could_not_be_made_says_so_rather_than_saying_none_was_found() -> None:
     # The two are different things to the person who reads them. "No fix was
     # found" is a verdict on the code; "the fix could not be pushed" is a thing
@@ -1359,6 +1403,19 @@ def _an_agent_that_fails(failure: BaseException) -> ProposeFix:
         raise failure
 
     return propose
+
+
+def _an_agent_whose_claim_failed(stopped_by: Exception) -> ProposeFix:
+    """An agent that wrote a fix and could not claim it: what it raises is its own
+    failure, and what stopped the claim is the cause of it."""
+    not_proposed = FixNotProposed(
+        str(stopped_by),
+        reading=ProposedFix(pull_request=None, explanation="dont-care-explanation"),
+        branch=None
+    )
+    not_proposed.__cause__ = stopped_by
+
+    return _an_agent_that_fails(not_proposed)
 
 
 def a_pull_request(url: str = "https://github.invalid/dont-care/dont-care/pull/1"

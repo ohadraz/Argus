@@ -203,6 +203,16 @@ def codefix_node(state: IncidentState,
         # refusal kept: what Code-Fix said of the code, and the branch the fix
         # sits on where that write landed - both went with the failure once,
         # when GitHub answered a pull request 500.
+        #
+        # But a claim a later try may get past refused nothing: a database away for a
+        # moment, or a claim a newer Argus wrote. Code-Fix wraps what stopped it as it
+        # wraps a refusal, so what is asked is the cause, and it is raised for the
+        # reason the broad clause below raises any other such failure.
+        cause = error.__cause__
+
+        if isinstance(cause, A_LATER_TRY_MAY_PASS) and not last_try():
+            raise cause from cause.__cause__
+
         logger.warning("fix could not be proposed", exc_info=True)
 
         return _said(
