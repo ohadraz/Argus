@@ -435,8 +435,9 @@ class MarkedChange[Record: (ReplicaUndo, AutoscalerUndo, AcceleratorPinUndo), An
 
         if asked_for is None:
             kind.logger.error(
-                f"{words.put_back_of} not restored: whose change it is cannot be told",
-                extra={"application": application, "missing": words.record_field}
+                "change not restored: whose it is cannot be told",
+                extra={"application": application, "put_back_of": words.put_back_of,
+                       "missing": words.record_field}
             )
             return self._nothing_established(application)
 
@@ -449,8 +450,9 @@ class MarkedChange[Record: (ReplicaUndo, AutoscalerUndo, AcceleratorPinUndo), An
             return self._left_as_somebody_set_it(place.taken_away, record)
 
         if place.says_nothing:
-            kind.logger.info(f"{words.put_back_of} left to its autoscaler", extra={
+            kind.logger.info("change left to its autoscaler", extra={
                 "application": application,
+                "put_back_of": words.put_back_of,
                 "autoscaler": None if place.autoscaler is None else place.autoscaler.name
             })
             return self._with_the_sync_put_back(record, mark, half=True,
@@ -706,17 +708,21 @@ class MarkedChange[Record: (ReplicaUndo, AutoscalerUndo, AcceleratorPinUndo), An
         words, logger = self._kind.words, self._kind.logger
 
         if answer.left_because is not None:
-            logger.warning(f"{words.put_back_of} left as somebody set it", extra={
+            logger.warning("change left as somebody set it", extra={
                 "application": application,
+                "put_back_of": words.put_back_of,
                 "found": answer.left_because,
                 "reconciliation_still_suspended": answer.reconciliation_still_suspended
             })
         elif answer.its_own_half_put_back and answer.reconciliation_put_back:
-            logger.info(f"{words.put_back_of} restored", extra={"application": application})
+            logger.info("change restored", extra={
+                "application": application, "put_back_of": words.put_back_of
+            })
         else:
-            logger.warning(f"{words.put_back_of} not fully restored", extra={
+            logger.warning("change not fully restored", extra={
                 "application": application,
-                f"{words.half}_put_back": answer.its_own_half_put_back,
+                "put_back_of": words.put_back_of,
+                "its_own_half_put_back": answer.its_own_half_put_back,
                 "reconciliation_put_back": answer.reconciliation_put_back
             })
 

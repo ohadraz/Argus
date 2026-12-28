@@ -1241,8 +1241,9 @@ def test_a_complete_restore_is_logged(caplog: pytest.LogCaptureFixture) -> None:
         .when(lambda: restore_accelerator_pin(descriptor, platform, SOME_MARK)) \
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.INFO,
-                                  "accelerator pin restored",
-                                  values={"application": SOME_APPLICATION})
+                                  "change restored",
+                                  values={"application": SOME_APPLICATION,
+                                          "put_back_of": "accelerator pin"})
         )
 
 
@@ -1260,9 +1261,10 @@ def test_a_restore_that_only_managed_the_pin_is_logged_as_a_warning(
         .when(lambda: restore_accelerator_pin(descriptor, platform, SOME_MARK)) \
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.WARNING,
-                                  "accelerator pin not fully restored",
+                                  "change not fully restored",
                                   values={"application": SOME_APPLICATION,
-                                          "pin_put_back": True,
+                                          "put_back_of": "accelerator pin",
+                                          "its_own_half_put_back": True,
                                           "reconciliation_put_back": False})
         )
 
