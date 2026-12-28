@@ -85,6 +85,42 @@ def test_a_list_naming_two_pieces_outside_the_patch_is_its_paragraph_whole() -> 
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("some_line_after", ["", "\nNeither was run."],
+                         ids=["the-list-ends-the-paragraph", "a-line-follows-the-list"])
+def test_a_bullet_no_sentence_leads_into_is_read_as_a_sentence_is(some_line_after: str) -> None:
+    some_list = (
+        "- The month is left unmoved.\n"
+        f"- {SUMMARY} and {RECONCILIATION} keep trusting the stored figure."
+        f"{some_line_after}"
+    )
+
+    Scenario() \
+        .when(
+            lambda: the_group_outside(f"The fix changes {LEDGER}.\n\n{some_list}",
+                                      SOME_PATCH, SOME_LISTING, SOME_DEFINED)
+        ) \
+        .then(
+            the_answer_was(some_list)
+        )
+
+
+@pytest.mark.unit
+def test_bullets_no_sentence_leads_into_are_not_one_list() -> None:
+    # Nothing says one thing of both: each bullet names one piece, as two
+    # sentences would, and a line after them does not join them.
+    Scenario() \
+        .when(
+            lambda: the_group_outside(f"- {SUMMARY} divides it.\n"
+                                      f"- {RECONCILIATION} compares it.\n"
+                                      "Neither was run.",
+                                      SOME_PATCH, SOME_LISTING, SOME_DEFINED)
+        ) \
+        .then(
+            the_answer_was(None)
+        )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("explanation", [
     f"The scrape names `metrics`, but {VALUES} names the port `http-metrics`.",
     f"Its callers in {SUMMARY} need no change.",

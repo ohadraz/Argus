@@ -73,8 +73,8 @@ def the_group_outside(explanation: str,
 
 
 def _groups_in(paragraph: str) -> list[str]:
-    """Each sentence of a paragraph alone, and each list whole with the sentence
-    that leads it into its bullets."""
+    """Each sentence of a paragraph alone, and each list as `_the_list` answers
+    it."""
     found: list[str] = []
     lead: str | None = None
     bullets: list[str] = []
@@ -84,20 +84,23 @@ def _groups_in(paragraph: str) -> list[str]:
             bullets.append(line.strip())
             continue
 
-        if lead is not None and bullets:
-            found.append("\n".join([lead, *bullets]))
+        found.extend(_the_list(lead, bullets))
 
         sentences = [sentence for sentence in _A_SENTENCE_END.split(line.strip()) if sentence]
         found.extend(sentences)
         lead = sentences[-1] if sentences and sentences[-1].rstrip().endswith(":") else None
         bullets = []
 
-    if lead is not None and bullets:
-        found.append("\n".join([lead, *bullets]))
-    else:
-        found.extend(bullets)
+    return [*found, *_the_list(lead, bullets)]
 
-    return found
+
+def _the_list(lead: str | None, bullets: list[str]) -> list[str]:
+    """`bullets` as one text with the sentence that leads into them, or each
+    alone where none does. Nothing where there are none."""
+    if lead is None or not bullets:
+        return bullets
+
+    return ["\n".join([lead, *bullets])]
 
 
 def _pieces_in(text: str,
