@@ -9,3 +9,13 @@ taken_at	commit	case	held	model	effort	settings	turns	input	output	cache_read	ca
 2026-12-28T06:21:49+00:00	af6d9ff4	a-wrong-number-is-flagged	held	claude-opus-5-5	medium	11119ab44c5b	1	10067	2710	0	8193
 2026-12-28T06:21:49+00:00	af6d9ff4	a-wrong-number-is-flagged	held	claude-opus-5-5	medium	11119ab44c5b	1	10067	2539	0	8193
 2026-12-28T06:21:49+00:00	af6d9ff4	a-wrong-number-is-flagged	held	claude-opus-5-5	medium	11119ab44c5b	1	10067	2343	0	8193
+2026-12-28T06:45:09+00:00	54fbfe6f+9e2291b7f2b2	a-slow-canary-write-up-is-let-stand	held	claude-opus-5-5	medium	11119ab44c5b	1	8459	2557	0	6938
+2026-12-28T06:45:09+00:00	54fbfe6f+9e2291b7f2b2	a-slow-canary-write-up-is-let-stand	held	claude-opus-5-5	medium	11119ab44c5b	1	8459	2371	0	6938
+2026-12-28T06:45:09+00:00	54fbfe6f+9e2291b7f2b2	a-slow-canary-write-up-is-let-stand	held	claude-opus-5-5	medium	11119ab44c5b	1	8459	2261	0	6938
+2026-12-28T06:45:09+00:00	54fbfe6f+9e2291b7f2b2	a-slow-canary-write-up-is-let-stand	held	claude-opus-5-5	medium	11119ab44c5b	1	8459	2442	0	6938
+2026-12-28T06:45:09+00:00	54fbfe6f+9e2291b7f2b2	a-slow-canary-write-up-is-let-stand	held	claude-opus-5-5	medium	11119ab44c5b	1	8459	2726	0	6938
+2026-12-28T06:45:09+00:00	54fbfe6f+9e2291b7f2b2	a-slow-canary-write-up-is-let-stand	held	claude-opus-5-5	medium	11119ab44c5b	1	8459	2423	0	6938
+2026-12-28T06:45:09+00:00	54fbfe6f+9e2291b7f2b2	a-slow-canary-write-up-is-let-stand	held	claude-opus-5-5	medium	11119ab44c5b	1	8459	2410	0	6938
+2026-12-28T06:45:09+00:00	54fbfe6f+9e2291b7f2b2	a-slow-canary-write-up-is-let-stand	held	claude-opus-5-5	medium	11119ab44c5b	1	8459	2482	0	6938
+2026-12-28T06:45:09+00:00	54fbfe6f+9e2291b7f2b2	a-slow-canary-write-up-is-let-stand	held	claude-opus-5-5	medium	11119ab44c5b	1	8459	2634	0	6938
+2026-12-28T06:45:09+00:00	54fbfe6f+9e2291b7f2b2	a-slow-canary-write-up-is-let-stand	held	claude-opus-5-5	medium	11119ab44c5b	1	8459	2503	0	6938

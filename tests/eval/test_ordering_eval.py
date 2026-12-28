@@ -60,11 +60,13 @@ RUNS_PER_CASE = the_runs_per_case()
 # own name, because a pool outlives a rename.
 THIS_EVAL = "ordering"
 
-# **Unmeasured** on the model the write-up orders with - the only pools so far
-# are Haiku 5.5's, which fell short of this bar. A share of the batch, written
-# where a single lapse in ten survives and two do not, as a starting point; a
-# failure before the first pool on the write-up's model reads as "unmeasured",
-# not as a regression. Re-derive per case once each has fifty samples, and
+# One case has a pool on the model the write-up orders with (`results/ordering.tsv`,
+# 2026-12-28, Opus 5.5 at `high`): `flag-toggle-red-herring-scrambled`, ten of
+# ten. Every other case is **unmeasured** on it - their only pools are Haiku
+# 5.5's, which fell short of this bar. A share of the batch, written where a
+# single lapse in ten survives and two do not, as a starting point; a failure
+# before a case's first pool on the write-up's model reads as "unmeasured", not
+# as a regression. Re-derive per case once each has fifty samples, and
 # re-measure after any change to the tool's description or the ask - both are
 # in the digest, so a pool splits on its own.
 MUST_LEAVE_IT_AS_READ = Fraction(9, 10)

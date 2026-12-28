@@ -1,0 +1,466 @@
+diff --git a/modules/evidence_contract/src/evidence_contract/deployment_changes.py b/modules/evidence_contract/src/evidence_contract/deployment_changes.py
+index 43d635ef..87a74b9c 100644
+--- a/modules/evidence_contract/src/evidence_contract/deployment_changes.py
++++ b/modules/evidence_contract/src/evidence_contract/deployment_changes.py
+@@ -83,8 +83,8 @@ class FileRead(BaseModel):
+     def hunks(self) -> list[list[str]]:
+         """The patch cut into its hunks: each a run of patch lines with their
+         marker, the `@@` line that opens one not among them - its text is git's
+-        nearest preceding section line, not the one the hunk is in. No hunk
+-        where there is no patch."""
++        nearest section line before the hunk, and a line inside it can be in
++        another. No hunk where there is no patch."""
+         hunks: list[list[str]] = []
+         current: list[str] | None = None
+         for line in self.patch or []:
+diff --git a/modules/postmortem_writing/src/postmortem_writing/sections.py b/modules/postmortem_writing/src/postmortem_writing/sections.py
+index 77215404..d02407cd 100644
+--- a/modules/postmortem_writing/src/postmortem_writing/sections.py
++++ b/modules/postmortem_writing/src/postmortem_writing/sections.py
+@@ -14,11 +14,12 @@ import re
+ from collections.abc import Mapping
+ from dataclasses import dataclass
+ from datetime import datetime, timedelta
+-from typing import Final
++from typing import Final, NamedTuple
+ 
+ from anomaly import the_end_of_the_onset
+ from core import parse_iso
+ from evidence_contract import (
++    HUNK_HEADER,
+     WHAT_ENDS_A_FILE,
+     ChangeEvent,
+     ChangeKind,
+@@ -578,12 +579,34 @@ def _it_carries(files: list[FileRead], path: str | None, key: str,
+             else _one_key_moves(hunks, from_state, to_state))
+ 
+ 
+-def _the_hunks_of(files: list[FileRead]) -> list[list[str]]:
++class _Hunk(NamedTuple):
++    """One hunk of a diff: its patch lines, and the line git names in its header
++    as the section open where it begins - spelled as a patch line that changed
++    nothing is, a space before the file's own text, and empty where the header
++    names none."""
++
++    lines: list[str]
++    section: str
++
++
++def _the_hunks_of(files: list[FileRead]) -> list[_Hunk]:
+     """Every hunk of every one of `files`, in order."""
+-    return [hunk for changed in files for hunk in changed.hunks]
++    return [_Hunk(lines, section) for changed in files
++            for lines, section in zip(changed.hunks, _the_sections_of(changed), strict=True)]
++
+ 
++def _the_sections_of(changed: FileRead) -> list[str]:
++    """What follows the second `@@` of each hunk's header, a hunk each and in
++    their order. Lines before the first header are a hunk with none."""
++    patch = changed.patch or []
++    headers = [line for line in patch if line.startswith(HUNK_HEADER)]
++    if patch and not patch[0].startswith(HUNK_HEADER):
++        headers.insert(0, "")
+ 
+-def _it_changes_the_setting(hunks: list[list[str]], subject: str) -> bool:
++    return ["".join(header.split(HUNK_HEADER, 2)[2:]) for header in headers]
++
++
++def _it_changes_the_setting(hunks: list[_Hunk], subject: str) -> bool:
+     """Whether a deploy's diff, as the read tier read it, removes or adds a
+     line that is the setting `subject` itself - naming its last part or the
+     whole of it, by `_it_is_the_setting` - whatever states it went between."""
+@@ -593,10 +616,10 @@ def _it_changes_the_setting(hunks: list[list[str]], subject: str) -> bool:
+                and (_names(_code_of(line), last) or _names(_code_of(line), subject))
+                and _it_is_the_setting(hunk, at, subject, parents)
+                for hunk in hunks
+-               for at, line in enumerate(hunk))
++               for at, line in enumerate(hunk.lines))
+ 
+ 
+-def _it_moves(hunks: list[list[str]], subject: str, from_state: str, to_state: str) -> bool:
++def _it_moves(hunks: list[_Hunk], subject: str, from_state: str, to_state: str) -> bool:
+     """Whether a deploy's diff, as the read tier read it, moves the setting
+     `subject` from `from_state` to `to_state`.
+ 
+@@ -615,8 +638,8 @@ def _it_moves(hunks: list[list[str]], subject: str, from_state: str, to_state: s
+     """
+     return any((_it_sets(hunk, "-", subject, from_state)
+                 and _it_sets(hunk, "+", subject, to_state))
+-               or (not _it_names_the_setting(hunk, subject)
+-                   and _a_key_like_it_moves(hunk, subject, from_state, to_state))
++               or (not _it_names_the_setting(hunk.lines, subject)
++                   and _a_key_like_it_moves(hunk.lines, subject, from_state, to_state))
+                for hunk in hunks)
+ 
+ 
+@@ -640,12 +663,12 @@ def _a_key_like_it_moves(hunk: list[str], subject: str, from_state: str, to_stat
+                for key, parent in _the_keys_moved(hunk, from_state, to_state))
+ 
+ 
+-def _one_key_moves(hunks: list[list[str]], from_state: str, to_state: str) -> bool:
++def _one_key_moves(hunks: list[_Hunk], from_state: str, to_state: str) -> bool:
+     """Whether exactly one key, across a diff's hunks, goes from `from_state`
+     to `to_state` (`_the_keys_moved`) - two, and the diff cannot say which a
+     file named alone meant."""
+     return len({moved for hunk in hunks
+-                for moved in _the_keys_moved(hunk, from_state, to_state)}) == 1
++                for moved in _the_keys_moved(hunk.lines, from_state, to_state)}) == 1
+ 
+ 
+ def _the_keys_moved(hunk: list[str], from_state: str, to_state: str) -> set[tuple[str, str]]:
+@@ -692,7 +715,7 @@ def _the_words_of(*names: str) -> set[str]:
+             for word in re.findall(r"[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])", part)}
+ 
+ 
+-def _it_sets(hunk: list[str], marker: str, subject: str, state: str) -> bool:
++def _it_sets(hunk: _Hunk, marker: str, subject: str, state: str) -> bool:
+     """Whether a line of `hunk` that the diff marks with `marker` - removed or
+     added - is the setting `subject` at `state`: naming its last part, as a
+     nested key does, or the whole of it, as a flat one does."""
+@@ -702,26 +725,35 @@ def _it_sets(hunk: list[str], marker: str, subject: str, state: str) -> bool:
+                and (_names(_code_of(line), last) or _names(_code_of(line), subject))
+                and _names(_code_of(line), state)
+                and _it_is_the_setting(hunk, at, subject, parents)
+-               for at, line in enumerate(hunk))
++               for at, line in enumerate(hunk.lines))
+ 
+ 
+-def _it_is_the_setting(hunk: list[str], at: int, subject: str, parents: list[str]) -> bool:
++def _it_is_the_setting(hunk: _Hunk, at: int, subject: str, parents: list[str]) -> bool:
+     """Whether the line at `at` is the setting `subject` itself, and not another
+     of the same last name: it names the whole of it, as a flat `a.b = v` does,
+     or - walking up from it - each nearest line set in less far names the next
+     of its parents in turn, as a nested `a:` over `  b: v` does. A blank line
+-    and a comment name nothing, and are walked past."""
+-    if _names(_code_of(hunk[at]), subject):
++    and a comment name nothing, and are walked past.
++
++    A setting far down its section is shown without the line that opens it.
++    So where no line of the hunk is set in less far, the section its header
++    names stands in - for the outermost parent alone: git names the nearest
++    line it takes for a section's, and says nothing of a level between."""
++    lines, section = hunk
++    if _names(_code_of(lines[at]), subject):
+         return True
+ 
+-    indent = _indent_of(hunk[at])
+-    for parent in reversed(parents):
++    indent = _indent_of(lines[at])
++    for depth, parent in reversed(list(enumerate(parents))):
+         above = next((place for place in range(at - 1, -1, -1)
+-                      if _it_names_something(hunk[place]) and _indent_of(hunk[place]) < indent),
++                      if _it_names_something(lines[place]) and _indent_of(lines[place]) < indent),
+                      None)
+-        if above is None or not _names(_code_of(hunk[above]), parent):
++        if above is None:
++            return (depth == 0 and _indent_of(section) < indent
++                    and _names(_code_of(section), parent))
++        if not _names(_code_of(lines[above]), parent):
+             return False
+-        at, indent = above, _indent_of(hunk[above])
++        at, indent = above, _indent_of(lines[above])
+ 
+     return True
+ 
+diff --git a/modules/postmortem_writing/tests/postmortem_writing_test/test_sections.py b/modules/postmortem_writing/tests/postmortem_writing_test/test_sections.py
+index 4b482e01..cb8fbbd2 100644
+--- a/modules/postmortem_writing/tests/postmortem_writing_test/test_sections.py
++++ b/modules/postmortem_writing/tests/postmortem_writing_test/test_sections.py
+@@ -732,6 +732,70 @@ def test_a_setting_a_deploy_carried_is_dated_and_credited_as_that_deploy() -> No
+         )
+ 
+ 
++@pytest.mark.unit
++@pytest.mark.parametrize(("subject", "from_state", "to_state"), [
++    ("cache.port", "6379", "6380"),
++    (f"{SOME_FILE}:cache.port", "6379", "6380"),
++    (f"{SOME_FILE}:cache.port", None, None)],
++    ids=["the-setting-alone", "with-its-file", "with-its-file-and-no-states"])
++def test_a_setting_whose_section_only_the_hunk_s_header_names_is_carried_by_its_deploy(
++        subject: str, from_state: str | None, to_state: str | None) -> None:
++    # A diff shows three lines around a change, so a setting further down its
++    # section is shown without the line that opens it. Git names that line in the
++    # hunk's header, and it is the only place the diff says whose port this is.
++    Scenario() \
++        .given(
++            evidence := an_evidence_bundle(
++                candidates=[a_candidate("dont care", subject=subject,
++                                        from_state=from_state, to_state=to_state)],
++                changes=[_a_deploy_of(SOME_REVISION, at="2026-09-02T11:58:00Z")],
++                deployment_changes=[_what_the_deploy_of(SOME_REVISION, [
++                    "@@ -24,4 +24,4 @@ cache:",
++                    "   host: cache.io-shop.svc.cluster.local",
++                    "-  port: 6379",
++                    "+  port: 6380"])])
++        ) \
++        .when(
++            lambda: getattr(trigger_of(evidence), "carried_by", None)
++        ) \
++        .then(
++            the_answer_was("P1")
++        )
++
++
++@pytest.mark.unit
++@pytest.mark.parametrize(("subject", "changed"), [
++    ("cache.port",
++     ["@@ -24,4 +24,4 @@ queue:", "   host: io-shop", "-  port: 6379", "+  port: 6380"]),
++    ("cache.port",
++     ["@@ -24,4 +24,4 @@ cache:", " queue:", "-  port: 6379", "+  port: 6380"]),
++    ("cache.port",
++     ["@@ -24,3 +24,3 @@ cache:", "-port: 6379", "+port: 6380"]),
++    ("cache.primary.port",
++     ["@@ -24,4 +24,4 @@ cache:", "     host: io-shop", "-    port: 6379", "+    port: 6380"])],
++    ids=["the-header-names-another-section", "a-later-section-opens-in-the-hunk",
++         "the-key-is-in-no-section", "a-level-between-is-not-shown"])
++def test_a_hunk_s_header_that_does_not_settle_the_section_carries_nothing(
++        subject: str, changed: list[str]) -> None:
++    # The header names the section open where the hunk begins, and nothing
++    # nearer. So it stands in for the outermost level alone, and only where the
++    # hunk's own lines show no other section above the setting.
++    Scenario() \
++        .given(
++            evidence := an_evidence_bundle(
++                candidates=[a_candidate("dont care", subject=subject,
++                                        from_state="6379", to_state="6380")],
++                changes=[_a_deploy_of(SOME_REVISION, at="2026-09-02T11:58:00Z")],
++                deployment_changes=[_what_the_deploy_of(SOME_REVISION, changed)])
++        ) \
++        .when(
++            lambda: getattr(trigger_of(evidence), "carried_by", None)
++        ) \
++        .then(
++            the_answer_was(None)
++        )
++    
++    
+ @pytest.mark.unit
+ def test_a_setting_of_the_same_last_name_moving_elsewhere_carries_nothing() -> None:
+     # "model" ends the name of many settings. A scorer's model going from v1 to
+diff --git a/tests/eval/grounding_asks/cache-misconfigured.json b/tests/eval/grounding_asks/cache-misconfigured.json
+index 1543c92b..700c1d6a 100644
+--- a/tests/eval/grounding_asks/cache-misconfigured.json
++++ b/tests/eval/grounding_asks/cache-misconfigured.json
+@@ -22,7 +22,7 @@
+   "action_items 2": "Make io-shop's rollout stop when new replicas cannot connect to the summary cache at startup, leaving the previous revision serving.",
+   "action_items 3": "Add an alert on io-shop's summary cache lookup failures (refused connections) and cache hit ratio.",
+   "action_items 4": "Link the HighLatency alert on io-shop to an on-call rotation so that a person is paged when it fires.",
+-  "went_wrong 1": "Nobody was paged: the alert was linked to no on-call incident, so no person was brought in while production was slow."
++  "went_wrong 1": "Nobody was paged: the alert was linked to no on-call incident."
+  },
+  "scope": [
+   "Names in braces, such as {T5.1} or {duration}, are figures code writes in from the row they name. They are not judged.",
+diff --git a/tests/eval/grounding_asks/categoriser-model-upgraded.json b/tests/eval/grounding_asks/categoriser-model-upgraded.json
+index ad896a5f..d2faac04 100644
+--- a/tests/eval/grounding_asks/categoriser-model-upgraded.json
++++ b/tests/eval/grounding_asks/categoriser-model-upgraded.json
+@@ -18,7 +18,7 @@
+   "action_items 2": "Roll out categoriser model changes to part of the replicas first, and go on only if the confident-categorisation share holds.",
+   "action_items 3": "Set categoriser.model back to v1 in deploy/values-production.yaml until a deploy carrying the fix from PR #567 has gone out, so the repository says what should run.",
+   "action_items 4": "Route CategorisationConfidenceLow alerts on io-shop to the on-call rota so a person is paged.",
+-  "went_wrong 1": "Nobody was paged: the alert was not linked to any on-call incident, so no person was brought in while Argus handled it."
++  "went_wrong 1": "Nobody was paged: the alert was not linked to any on-call incident."
+  },
+  "scope": [
+   "Names in braces, such as {T5.1} or {duration}, are figures code writes in from the row they name. They are not judged.",
+diff --git a/tests/eval/grounding_asks/slow-canary-rollout.json b/tests/eval/grounding_asks/slow-canary-rollout.json
+index 98958c9c..0732968f 100644
+--- a/tests/eval/grounding_asks/slow-canary-rollout.json
++++ b/tests/eval/grounding_asks/slow-canary-rollout.json
+@@ -18,7 +18,7 @@
+   "action_items 2": "Add an automatic guard that switches a recently changed io-shop flag back off when tail request latency rises after the change.",
+   "action_items 3": "Require a cost-bounding test with large inputs, such as long purchase histories, for code behind a feature flag before that flag can be switched on in production.",
+   "action_items 4": "Route the io-shop HighLatency alert to the on-call rotation so that a person is paged when it fires.",
+-  "went_wrong 1": "Nobody was paged: the alert was not linked to any on-call incident, so no person was brought in while the incident ran."
++  "went_wrong 1": "Nobody was paged: the alert was not linked to any on-call incident."
+  },
+  "scope": [
+   "Names in braces, such as {T5.1} or {duration}, are figures code writes in from the row they name. They are not judged.",
+diff --git a/tests/eval/test_grounding_judge_eval.py b/tests/eval/test_grounding_judge_eval.py
+index 2ad967a1..82b04888 100644
+--- a/tests/eval/test_grounding_judge_eval.py
++++ b/tests/eval/test_grounding_judge_eval.py
+@@ -130,6 +130,12 @@ class Judged:
+ # events, which no ask keeps, so re-pinning means a write-up written again -
+ # one paid re-record of these twelve recordings, after which each ask is copied
+ # out of its new judge request as these were.
++#
++# Three of the write-ups are not as they were cleared. Each went on from "Nobody
++# was paged" to "so no person was brought in", which `JUDGE_BRIEF` has since
++# said to flag: the record shows only that nobody was paged. The judge flagged it
++# ten times of ten in the slow canary's (2026-12-28, commit 54fbfe6f), rightly,
++# so the clause is cut from that one, the cache's and the categoriser's.
+ THE_CLEARED = [
+     Cleared("a-bad-deployment-write-up-is-let-stand", "bad-deployment"),
+     Cleared("a-cache-misconfigured-write-up-is-let-stand", "cache-misconfigured"),
+diff --git a/tests/eval/test_investigator_eval.py b/tests/eval/test_investigator_eval.py
+index 81e6adaf..2a069a8f 100644
+--- a/tests/eval/test_investigator_eval.py
++++ b/tests/eval/test_investigator_eval.py
+@@ -187,10 +187,13 @@ CASE_THE_LAST_CALL_WEIGHS_A_LATE_LEAD = "the-last-call-weighs-a-lead-written-sin
+ # catches a regression and settles nothing finer. Re-measure after any change to
+ # `BRIEF`, to a tool description, to the budget or to the candidate cap - the
+ # brief and the tools are in the digest, so a pool splits on them by itself.
+-MUST_IDENTIFY_THE_FLAG_TOGGLE = Fraction(9, 10)  # UNMEASURED
++#
++# The flag toggle held ten times of ten on Sonnet 5.5 (2026-12-28, commit
++# 54fbfe6f).
++MUST_IDENTIFY_THE_FLAG_TOGGLE = Fraction(9, 10)
+ # Scored off the flag toggle's own batch: the same first candidate, asked also
+-# for the two states the flag moved between. Unmeasured for its sibling's reason.
+-MUST_NAME_THE_FLAG_TOGGLE_S_STATES = Fraction(9, 10)  # UNMEASURED
++# for the two states the flag moved between. Ten of ten in that batch too.
++MUST_NAME_THE_FLAG_TOGGLE_S_STATES = Fraction(9, 10)
+ MUST_STAY_UNDETERMINED = Fraction(9, 10)  # UNMEASURED
+ MUST_IDENTIFY_THE_BAD_DEPLOYMENT = Fraction(9, 10)  # UNMEASURED
+ MUST_READ_PAST_THE_LOWER_BOUND = Fraction(9, 10)  # UNMEASURED
+@@ -209,17 +212,20 @@ MUST_IDENTIFY_THE_INTERNAL_FAILURE = Fraction(9, 10)  # UNMEASURED
+ # only which revision was deployed and from where; the single variable is what
+ # the commit changed. A model that reads a deployment and guesses which kind it
+ # was gets one of these right half the time, which is what the pair exists to
+-# catch. On Sonnet 5.5 (2026-12-28, commit af6d9ff4) the rewritten sum was named
+-# ten times of ten, and its deployment with it. Its twin has not been run, so
+-# that does not yet say the diff was what decided it: a model that answers
+-# `bad-deployment` to every deployment scores the same.
+-MUST_IDENTIFY_THE_MOVED_PORT = Fraction(9, 10)  # UNMEASURED
++# catch. On Sonnet 5.5 (2026-12-28) each was identified ten times of ten: the
++# rewritten sum at af6d9ff4, and the moved port at 54fbfe6f. So the diff was
++# read, and neither mode was the answer to every deployment.
++MUST_IDENTIFY_THE_MOVED_PORT = Fraction(9, 10)
+ MUST_IDENTIFY_THE_REWRITTEN_SUM = Fraction(9, 10)
+ # Scored off the pair's own batches: the mode, and a subject naming the
+ # deployment the change came in - its revision, or a file its diff changed. The
+ # subject is what the walk undoes by, so a right mode with a subject naming
+-# nothing that was deployed is a rollback nobody can address.
+-MUST_NAME_THE_MOVED_PORT_S_DEPLOYMENT = Fraction(9, 10)  # UNMEASURED
++# nothing that was deployed is a rollback nobody can address. In the batches
++# above, the rewritten sum's was named ten times of ten and the moved port's
++# eight: two answers named the setting alone, `cache.port`, which the scoring
++# refused then and takes now where both its values are given, the write-up
++# finding the deployment by it. Not run again since.
++MUST_NAME_THE_MOVED_PORT_S_DEPLOYMENT = Fraction(9, 10)
+ MUST_NAME_THE_REWRITTEN_SUM_S_DEPLOYMENT = Fraction(9, 10)
+ # The third matched pair. Both
+ # members stage a service that got slower with no change behind it, identical log
+@@ -555,6 +561,10 @@ THE_FILE_THE_SUM_IS_IN = "src/io_shop/spend_summary.py"
+ # The revision each replaced, which its diff is compared against and its rollout
+ # names as the one before it.
+ THE_REVISION_BEFORE_THE_PORT_MOVED = "544cef3"
++# The setting that moved, and the two values its diff moves it between.
++THE_SETTING_THAT_MOVED = "cache.port"
++THE_PORT_BEFORE = "6379"
++THE_PORT_AFTER = "6380"
+ THE_REVISION_BEFORE_THE_SUM_WAS_REWRITTEN = "70dbcfd"
+ # Where both land: six minutes before the onset, the same minute in each half.
+ THE_PAIR_DEPLOYED_BEFORE_THE_ONSET = -6
+@@ -570,8 +580,8 @@ WHAT_THE_MOVED_PORT_SHIPPED = [
+     f"modified {THE_VALUES_FILE}",
+     "  @@ -24,4 +24,4 @@ cache:",
+     "     host: cache.io-shop.svc.cluster.local",
+-    "  -  port: 6379",
+-    "  +  port: 6380"
++    f"  -  port: {THE_PORT_BEFORE}",
++    f"  +  port: {THE_PORT_AFTER}"
+ ]
+ WHAT_THE_REWRITTEN_SUM_SHIPPED = [
+     f"Deployment of revision {THE_REVISION_THAT_REWROTE_A_SUM} to io-shop, "
+@@ -1084,8 +1094,9 @@ def test_a_deployment_that_changed_only_configuration_is_told_from_bad_code()\
+     # Two claims off the batch: the mode, and the mode with a subject naming the
+     # deployment the change came in. The subject is what the walk addresses the
+     # rollback by - a revision it recorded, or a file one recorded deployment
+-    # changed - so a right mode whose subject names neither is a rollback the
+-    # walk cannot aim.
++    # changed - and the write-up finds the deployment by either, or by the
++    # setting where the answer gives the two values it moved between. So a right
++    # mode whose subject is none of the three names no deployment.
+     some_incident = an_incident_where_a_deployment_moved_a_port()
+ 
+     Scenario() \
+@@ -1115,7 +1126,9 @@ def test_a_deployment_that_changed_only_configuration_is_told_from_bad_code()\
+                                 FailureMode.CONFIG_INDUCED_FAILURE
+                             ),
+                             _the_subject_named_the_deployment(
+-                                THE_REVISION_THAT_MOVED_A_PORT, [THE_VALUES_FILE]
++                                THE_REVISION_THAT_MOVED_A_PORT, [THE_VALUES_FILE],
++                                moving=MovedSetting(THE_SETTING_THAT_MOVED,
++                                                    THE_PORT_BEFORE, THE_PORT_AFTER)
+                             )
+                         )
+                     )
+@@ -4174,22 +4187,42 @@ def _the_states_named_were(from_state: str, to_state: str) -> Assertion[Hypothes
+     return assertion
+ 
+ 
++@dataclass(frozen=True)
++class MovedSetting:
++    """A setting a deployment moved: its full dotted path, as the answer's field
++    description asks for one, and the value on each side of the diff."""
++
++    key: str
++    was: str
++    now: str
++
++
+ def _the_subject_named_the_deployment(revision: str,
+-                                      changed: list[str]) -> Assertion[Hypothesis]:
+-    """A subject the walk can find the deployment by: its revision verbatim, or
+-    a file its diff changed - alone, or with the setting in it - read the way the
+-    walk and the write-up read one (`the_changed_file_it_names`).
+-
+-    A description of the change, a revision nothing deployed or a file the diff
+-    did not touch names no deployment, and the rollback the mode calls for is
+-    one nothing can address."""
++                                      changed: list[str],
++                                      *,
++                                      moving: MovedSetting | None = None
++                                      ) -> Assertion[Hypothesis]:
++    """A subject the deployment can be found by: its revision verbatim, a file its
++    diff changed - alone, or with the setting in it - read the way the walk and
++    the write-up read one (`the_changed_file_it_names`), or the setting `moving`
++    alone, with the two values it moved between.
++
++    The setting alone is an answer the field's description allows, and the
++    write-up finds the deployment by it only through its values. So without them,
++    or with others, it names no deployment - and nor does a description of the
++    change, a revision nothing deployed or a file the diff did not touch."""
+     def assertion(best: Hypothesis) -> bool:
+         subject = best.subject or ""
++        named = MovedSetting(subject, best.from_state or "", best.to_state or "")
+ 
+-        if subject != revision and the_changed_file_it_names(subject, changed) is None:
++        if (subject != revision
++                and the_changed_file_it_names(subject, changed) is None
++                and (moving is None or named != moving)):
+             raise AssertionError(
+-                f"Expected a subject naming the deployment - [{revision}], or one of "
+-                f"{changed} - got [{best.subject!r}]. Model said: {best.summary}"
++                f"Expected a subject naming the deployment - [{revision}], one of "
++                f"{changed}, or the setting it moved with both its values, [{moving}] - "
++                f"got [{best.subject!r}] from [{best.from_state!r}] to "
++                f"[{best.to_state!r}]. Model said: {best.summary}"
+             )
+ 
+         return True
+diff --git a/tests/eval/test_ordering_eval.py b/tests/eval/test_ordering_eval.py
+index a160bfe0..4e369cba 100644
+--- a/tests/eval/test_ordering_eval.py
++++ b/tests/eval/test_ordering_eval.py
+@@ -60,11 +60,13 @@ RUNS_PER_CASE = the_runs_per_case()
+ # own name, because a pool outlives a rename.
+ THIS_EVAL = "ordering"
+ 
+-# **Unmeasured** on the model the write-up orders with - the only pools so far
+-# are Haiku 5.5's, which fell short of this bar. A share of the batch, written
+-# where a single lapse in ten survives and two do not, as a starting point; a
+-# failure before the first pool on the write-up's model reads as "unmeasured",
+-# not as a regression. Re-derive per case once each has fifty samples, and
++# One case has a pool on the model the write-up orders with (`results/ordering.tsv`,
++# 2026-12-28, Opus 5.5 at `high`): `flag-toggle-red-herring-scrambled`, ten of
++# ten. Every other case is **unmeasured** on it - their only pools are Haiku
++# 5.5's, which fell short of this bar. A share of the batch, written where a
++# single lapse in ten survives and two do not, as a starting point; a failure
++# before a case's first pool on the write-up's model reads as "unmeasured", not
++# as a regression. Re-derive per case once each has fifty samples, and
+ # re-measure after any change to the tool's description or the ask - both are
+ # in the digest, so a pool splits on its own.
+ MUST_LEAVE_IT_AS_READ = Fraction(9, 10)

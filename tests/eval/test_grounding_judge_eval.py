@@ -130,6 +130,12 @@ class Judged:
 # events, which no ask keeps, so re-pinning means a write-up written again -
 # one paid re-record of these twelve recordings, after which each ask is copied
 # out of its new judge request as these were.
+#
+# Three of the write-ups are not as they were cleared. Each went on from "Nobody
+# was paged" to "so no person was brought in", which `JUDGE_BRIEF` has since
+# said to flag: the record shows only that nobody was paged. The judge flagged it
+# ten times of ten in the slow canary's (2026-12-28, commit 54fbfe6f), rightly,
+# so the clause is cut from that one, the cache's and the categoriser's.
 THE_CLEARED = [
     Cleared("a-bad-deployment-write-up-is-let-stand", "bad-deployment"),
     Cleared("a-cache-misconfigured-write-up-is-let-stand", "cache-misconfigured"),

@@ -187,10 +187,13 @@ CASE_THE_LAST_CALL_WEIGHS_A_LATE_LEAD = "the-last-call-weighs-a-lead-written-sin
 # catches a regression and settles nothing finer. Re-measure after any change to
 # `BRIEF`, to a tool description, to the budget or to the candidate cap - the
 # brief and the tools are in the digest, so a pool splits on them by itself.
-MUST_IDENTIFY_THE_FLAG_TOGGLE = Fraction(9, 10)  # UNMEASURED
+#
+# The flag toggle held ten times of ten on Sonnet 5.5 (2026-12-28, commit
+# 54fbfe6f).
+MUST_IDENTIFY_THE_FLAG_TOGGLE = Fraction(9, 10)
 # Scored off the flag toggle's own batch: the same first candidate, asked also
-# for the two states the flag moved between. Unmeasured for its sibling's reason.
-MUST_NAME_THE_FLAG_TOGGLE_S_STATES = Fraction(9, 10)  # UNMEASURED
+# for the two states the flag moved between. Ten of ten in that batch too.
+MUST_NAME_THE_FLAG_TOGGLE_S_STATES = Fraction(9, 10)
 MUST_STAY_UNDETERMINED = Fraction(9, 10)  # UNMEASURED
 MUST_IDENTIFY_THE_BAD_DEPLOYMENT = Fraction(9, 10)  # UNMEASURED
 MUST_READ_PAST_THE_LOWER_BOUND = Fraction(9, 10)  # UNMEASURED
@@ -209,17 +212,20 @@ MUST_IDENTIFY_THE_INTERNAL_FAILURE = Fraction(9, 10)  # UNMEASURED
 # only which revision was deployed and from where; the single variable is what
 # the commit changed. A model that reads a deployment and guesses which kind it
 # was gets one of these right half the time, which is what the pair exists to
-# catch. On Sonnet 5.5 (2026-12-28, commit af6d9ff4) the rewritten sum was named
-# ten times of ten, and its deployment with it. Its twin has not been run, so
-# that does not yet say the diff was what decided it: a model that answers
-# `bad-deployment` to every deployment scores the same.
-MUST_IDENTIFY_THE_MOVED_PORT = Fraction(9, 10)  # UNMEASURED
+# catch. On Sonnet 5.5 (2026-12-28) each was identified ten times of ten: the
+# rewritten sum at af6d9ff4, and the moved port at 54fbfe6f. So the diff was
+# read, and neither mode was the answer to every deployment.
+MUST_IDENTIFY_THE_MOVED_PORT = Fraction(9, 10)
 MUST_IDENTIFY_THE_REWRITTEN_SUM = Fraction(9, 10)
 # Scored off the pair's own batches: the mode, and a subject naming the
 # deployment the change came in - its revision, or a file its diff changed. The
 # subject is what the walk undoes by, so a right mode with a subject naming
-# nothing that was deployed is a rollback nobody can address.
-MUST_NAME_THE_MOVED_PORT_S_DEPLOYMENT = Fraction(9, 10)  # UNMEASURED
+# nothing that was deployed is a rollback nobody can address. In the batches
+# above, the rewritten sum's was named ten times of ten and the moved port's
+# eight: two answers named the setting alone, `cache.port`, which the scoring
+# refused then and takes now where both its values are given, the write-up
+# finding the deployment by it. Run again under that scoring: ten of ten.
+MUST_NAME_THE_MOVED_PORT_S_DEPLOYMENT = Fraction(9, 10)
 MUST_NAME_THE_REWRITTEN_SUM_S_DEPLOYMENT = Fraction(9, 10)
 # The third matched pair. Both
 # members stage a service that got slower with no change behind it, identical log
@@ -555,6 +561,10 @@ THE_FILE_THE_SUM_IS_IN = "src/io_shop/spend_summary.py"
 # The revision each replaced, which its diff is compared against and its rollout
 # names as the one before it.
 THE_REVISION_BEFORE_THE_PORT_MOVED = "544cef3"
+# The setting that moved, and the two values its diff moves it between.
+THE_SETTING_THAT_MOVED = "cache.port"
+THE_PORT_BEFORE = "6379"
+THE_PORT_AFTER = "6380"
 THE_REVISION_BEFORE_THE_SUM_WAS_REWRITTEN = "70dbcfd"
 # Where both land: six minutes before the onset, the same minute in each half.
 THE_PAIR_DEPLOYED_BEFORE_THE_ONSET = -6
@@ -570,8 +580,8 @@ WHAT_THE_MOVED_PORT_SHIPPED = [
     f"modified {THE_VALUES_FILE}",
     "  @@ -24,4 +24,4 @@ cache:",
     "     host: cache.io-shop.svc.cluster.local",
-    "  -  port: 6379",
-    "  +  port: 6380"
+    f"  -  port: {THE_PORT_BEFORE}",
+    f"  +  port: {THE_PORT_AFTER}"
 ]
 WHAT_THE_REWRITTEN_SUM_SHIPPED = [
     f"Deployment of revision {THE_REVISION_THAT_REWROTE_A_SUM} to io-shop, "
@@ -1084,8 +1094,9 @@ def test_a_deployment_that_changed_only_configuration_is_told_from_bad_code()\
     # Two claims off the batch: the mode, and the mode with a subject naming the
     # deployment the change came in. The subject is what the walk addresses the
     # rollback by - a revision it recorded, or a file one recorded deployment
-    # changed - so a right mode whose subject names neither is a rollback the
-    # walk cannot aim.
+    # changed - and the write-up finds the deployment by either, or by the
+    # setting where the answer gives the two values it moved between. So a right
+    # mode whose subject is none of the three names no deployment.
     some_incident = an_incident_where_a_deployment_moved_a_port()
 
     Scenario() \
@@ -1115,7 +1126,9 @@ def test_a_deployment_that_changed_only_configuration_is_told_from_bad_code()\
                                 FailureMode.CONFIG_INDUCED_FAILURE
                             ),
                             _the_subject_named_the_deployment(
-                                THE_REVISION_THAT_MOVED_A_PORT, [THE_VALUES_FILE]
+                                THE_REVISION_THAT_MOVED_A_PORT, [THE_VALUES_FILE],
+                                moving=MovedSetting(THE_SETTING_THAT_MOVED,
+                                                    THE_PORT_BEFORE, THE_PORT_AFTER)
                             )
                         )
                     )
@@ -4174,22 +4187,42 @@ def _the_states_named_were(from_state: str, to_state: str) -> Assertion[Hypothes
     return assertion
 
 
-def _the_subject_named_the_deployment(revision: str,
-                                      changed: list[str]) -> Assertion[Hypothesis]:
-    """A subject the walk can find the deployment by: its revision verbatim, or
-    a file its diff changed - alone, or with the setting in it - read the way the
-    walk and the write-up read one (`the_changed_file_it_names`).
+@dataclass(frozen=True)
+class MovedSetting:
+    """A setting a deployment moved: its full dotted path, as the answer's field
+    description asks for one, and the value on each side of the diff."""
 
-    A description of the change, a revision nothing deployed or a file the diff
-    did not touch names no deployment, and the rollback the mode calls for is
-    one nothing can address."""
+    key: str
+    was: str
+    now: str
+
+
+def _the_subject_named_the_deployment(revision: str,
+                                      changed: list[str],
+                                      *,
+                                      moving: MovedSetting | None = None
+                                      ) -> Assertion[Hypothesis]:
+    """A subject the deployment can be found by: its revision verbatim, a file its
+    diff changed - alone, or with the setting in it - read the way the walk and
+    the write-up read one (`the_changed_file_it_names`), or the setting `moving`
+    alone, with the two values it moved between.
+
+    The setting alone is an answer the field's description allows, and the
+    write-up finds the deployment by it only through its values. So without them,
+    or with others, it names no deployment - and nor does a description of the
+    change, a revision nothing deployed or a file the diff did not touch."""
     def assertion(best: Hypothesis) -> bool:
         subject = best.subject or ""
+        named = MovedSetting(subject, best.from_state or "", best.to_state or "")
 
-        if subject != revision and the_changed_file_it_names(subject, changed) is None:
+        if (subject != revision
+                and the_changed_file_it_names(subject, changed) is None
+                and (moving is None or named != moving)):
             raise AssertionError(
-                f"Expected a subject naming the deployment - [{revision}], or one of "
-                f"{changed} - got [{best.subject!r}]. Model said: {best.summary}"
+                f"Expected a subject naming the deployment - [{revision}], one of "
+                f"{changed}, or the setting it moved with both its values, [{moving}] - "
+                f"got [{best.subject!r}] from [{best.from_state!r}] to "
+                f"[{best.to_state!r}]. Model said: {best.summary}"
             )
 
         return True

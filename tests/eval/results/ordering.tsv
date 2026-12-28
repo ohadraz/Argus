@@ -239,3 +239,13 @@ taken_at	commit	case	held	model	effort	settings	turns	input	output	cache_read	ca
 2026-12-05T09:57:46+00:00	fcaabf75	half-finished-rollout-scrambled	missed	claude-haiku-5-5	medium	c441142bb401	1	861	582	0	857
 2026-12-05T09:57:46+00:00	fcaabf75	half-finished-rollout-scrambled	held	claude-haiku-5-5	medium	c441142bb401	1	861	781	0	857
 2026-12-05T09:57:46+00:00	fcaabf75	half-finished-rollout-scrambled	missed	claude-haiku-5-5	medium	c441142bb401	1	861	722	0	857
+2026-12-28T06:26:59+00:00	54fbfe6f	flag-toggle-red-herring-scrambled	held	claude-opus-5-5	high	da1e10a7be17	1	1405	233	0	1401
+2026-12-28T06:26:59+00:00	54fbfe6f	flag-toggle-red-herring-scrambled	held	claude-opus-5-5	high	da1e10a7be17	1	1405	178	0	1401
+2026-12-28T06:26:59+00:00	54fbfe6f	flag-toggle-red-herring-scrambled	held	claude-opus-5-5	high	da1e10a7be17	1	1405	167	0	1401
+2026-12-28T06:26:59+00:00	54fbfe6f	flag-toggle-red-herring-scrambled	held	claude-opus-5-5	high	da1e10a7be17	1	1405	176	0	1401
+2026-12-28T06:26:59+00:00	54fbfe6f	flag-toggle-red-herring-scrambled	held	claude-opus-5-5	high	da1e10a7be17	1	1405	204	0	1401
+2026-12-28T06:26:59+00:00	54fbfe6f	flag-toggle-red-herring-scrambled	held	claude-opus-5-5	high	da1e10a7be17	1	1405	174	0	1401
+2026-12-28T06:26:59+00:00	54fbfe6f	flag-toggle-red-herring-scrambled	held	claude-opus-5-5	high	da1e10a7be17	1	1405	134	0	1401
+2026-12-28T06:26:59+00:00	54fbfe6f	flag-toggle-red-herring-scrambled	held	claude-opus-5-5	high	da1e10a7be17	1	1405	177	0	1401
+2026-12-28T06:26:59+00:00	54fbfe6f	flag-toggle-red-herring-scrambled	held	claude-opus-5-5	high	da1e10a7be17	1	1405	173	0	1401
+2026-12-28T06:26:59+00:00	54fbfe6f	flag-toggle-red-herring-scrambled	held	claude-opus-5-5	high	da1e10a7be17	1	1405	182	0	1401

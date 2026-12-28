@@ -1,0 +1,126 @@
+diff --git a/tests/eval/grounding_asks/cache-misconfigured.json b/tests/eval/grounding_asks/cache-misconfigured.json
+index 1543c92b..700c1d6a 100644
+--- a/tests/eval/grounding_asks/cache-misconfigured.json
++++ b/tests/eval/grounding_asks/cache-misconfigured.json
+@@ -22,7 +22,7 @@
+   "action_items 2": "Make io-shop's rollout stop when new replicas cannot connect to the summary cache at startup, leaving the previous revision serving.",
+   "action_items 3": "Add an alert on io-shop's summary cache lookup failures (refused connections) and cache hit ratio.",
+   "action_items 4": "Link the HighLatency alert on io-shop to an on-call rotation so that a person is paged when it fires.",
+-  "went_wrong 1": "Nobody was paged: the alert was linked to no on-call incident, so no person was brought in while production was slow."
++  "went_wrong 1": "Nobody was paged: the alert was linked to no on-call incident."
+  },
+  "scope": [
+   "Names in braces, such as {T5.1} or {duration}, are figures code writes in from the row they name. They are not judged.",
+diff --git a/tests/eval/grounding_asks/categoriser-model-upgraded.json b/tests/eval/grounding_asks/categoriser-model-upgraded.json
+index ad896a5f..d2faac04 100644
+--- a/tests/eval/grounding_asks/categoriser-model-upgraded.json
++++ b/tests/eval/grounding_asks/categoriser-model-upgraded.json
+@@ -18,7 +18,7 @@
+   "action_items 2": "Roll out categoriser model changes to part of the replicas first, and go on only if the confident-categorisation share holds.",
+   "action_items 3": "Set categoriser.model back to v1 in deploy/values-production.yaml until a deploy carrying the fix from PR #567 has gone out, so the repository says what should run.",
+   "action_items 4": "Route CategorisationConfidenceLow alerts on io-shop to the on-call rota so a person is paged.",
+-  "went_wrong 1": "Nobody was paged: the alert was not linked to any on-call incident, so no person was brought in while Argus handled it."
++  "went_wrong 1": "Nobody was paged: the alert was not linked to any on-call incident."
+  },
+  "scope": [
+   "Names in braces, such as {T5.1} or {duration}, are figures code writes in from the row they name. They are not judged.",
+diff --git a/tests/eval/grounding_asks/slow-canary-rollout.json b/tests/eval/grounding_asks/slow-canary-rollout.json
+index 98958c9c..0732968f 100644
+--- a/tests/eval/grounding_asks/slow-canary-rollout.json
++++ b/tests/eval/grounding_asks/slow-canary-rollout.json
+@@ -18,7 +18,7 @@
+   "action_items 2": "Add an automatic guard that switches a recently changed io-shop flag back off when tail request latency rises after the change.",
+   "action_items 3": "Require a cost-bounding test with large inputs, such as long purchase histories, for code behind a feature flag before that flag can be switched on in production.",
+   "action_items 4": "Route the io-shop HighLatency alert to the on-call rotation so that a person is paged when it fires.",
+-  "went_wrong 1": "Nobody was paged: the alert was not linked to any on-call incident, so no person was brought in while the incident ran."
++  "went_wrong 1": "Nobody was paged: the alert was not linked to any on-call incident."
+  },
+  "scope": [
+   "Names in braces, such as {T5.1} or {duration}, are figures code writes in from the row they name. They are not judged.",
+diff --git a/tests/eval/test_grounding_judge_eval.py b/tests/eval/test_grounding_judge_eval.py
+index 2ad967a1..82b04888 100644
+--- a/tests/eval/test_grounding_judge_eval.py
++++ b/tests/eval/test_grounding_judge_eval.py
+@@ -130,6 +130,12 @@ class Judged:
+ # events, which no ask keeps, so re-pinning means a write-up written again -
+ # one paid re-record of these twelve recordings, after which each ask is copied
+ # out of its new judge request as these were.
++#
++# Three of the write-ups are not as they were cleared. Each went on from "Nobody
++# was paged" to "so no person was brought in", which `JUDGE_BRIEF` has since
++# said to flag: the record shows only that nobody was paged. The judge flagged it
++# ten times of ten in the slow canary's (2026-12-28, commit 54fbfe6f), rightly,
++# so the clause is cut from that one, the cache's and the categoriser's.
+ THE_CLEARED = [
+     Cleared("a-bad-deployment-write-up-is-let-stand", "bad-deployment"),
+     Cleared("a-cache-misconfigured-write-up-is-let-stand", "cache-misconfigured"),
+diff --git a/tests/eval/test_investigator_eval.py b/tests/eval/test_investigator_eval.py
+index 81e6adaf..5df251de 100644
+--- a/tests/eval/test_investigator_eval.py
++++ b/tests/eval/test_investigator_eval.py
+@@ -187,10 +187,13 @@ CASE_THE_LAST_CALL_WEIGHS_A_LATE_LEAD = "the-last-call-weighs-a-lead-written-sin
+ # catches a regression and settles nothing finer. Re-measure after any change to
+ # `BRIEF`, to a tool description, to the budget or to the candidate cap - the
+ # brief and the tools are in the digest, so a pool splits on them by itself.
+-MUST_IDENTIFY_THE_FLAG_TOGGLE = Fraction(9, 10)  # UNMEASURED
++#
++# The flag toggle held ten times of ten on Sonnet 5.5 (2026-12-28, commit
++# 54fbfe6f).
++MUST_IDENTIFY_THE_FLAG_TOGGLE = Fraction(9, 10)
+ # Scored off the flag toggle's own batch: the same first candidate, asked also
+-# for the two states the flag moved between. Unmeasured for its sibling's reason.
+-MUST_NAME_THE_FLAG_TOGGLE_S_STATES = Fraction(9, 10)  # UNMEASURED
++# for the two states the flag moved between. Ten of ten in that batch too.
++MUST_NAME_THE_FLAG_TOGGLE_S_STATES = Fraction(9, 10)
+ MUST_STAY_UNDETERMINED = Fraction(9, 10)  # UNMEASURED
+ MUST_IDENTIFY_THE_BAD_DEPLOYMENT = Fraction(9, 10)  # UNMEASURED
+ MUST_READ_PAST_THE_LOWER_BOUND = Fraction(9, 10)  # UNMEASURED
+@@ -209,17 +212,18 @@ MUST_IDENTIFY_THE_INTERNAL_FAILURE = Fraction(9, 10)  # UNMEASURED
+ # only which revision was deployed and from where; the single variable is what
+ # the commit changed. A model that reads a deployment and guesses which kind it
+ # was gets one of these right half the time, which is what the pair exists to
+-# catch. On Sonnet 5.5 (2026-12-28, commit af6d9ff4) the rewritten sum was named
+-# ten times of ten, and its deployment with it. Its twin has not been run, so
+-# that does not yet say the diff was what decided it: a model that answers
+-# `bad-deployment` to every deployment scores the same.
+-MUST_IDENTIFY_THE_MOVED_PORT = Fraction(9, 10)  # UNMEASURED
++# catch. On Sonnet 5.5 (2026-12-28) each was identified ten times of ten: the
++# rewritten sum at af6d9ff4, and the moved port at 54fbfe6f. So the diff was
++# read, and neither mode was the answer to every deployment.
++MUST_IDENTIFY_THE_MOVED_PORT = Fraction(9, 10)
+ MUST_IDENTIFY_THE_REWRITTEN_SUM = Fraction(9, 10)
+ # Scored off the pair's own batches: the mode, and a subject naming the
+ # deployment the change came in - its revision, or a file its diff changed. The
+ # subject is what the walk undoes by, so a right mode with a subject naming
+-# nothing that was deployed is a rollback nobody can address.
+-MUST_NAME_THE_MOVED_PORT_S_DEPLOYMENT = Fraction(9, 10)  # UNMEASURED
++# nothing that was deployed is a rollback nobody can address. In the batches
++# above, the rewritten sum's was named ten times of ten and the moved port's
++# eight: two answers named the setting alone, `cache.port`, which misses the bar.
++MUST_NAME_THE_MOVED_PORT_S_DEPLOYMENT = Fraction(9, 10)
+ MUST_NAME_THE_REWRITTEN_SUM_S_DEPLOYMENT = Fraction(9, 10)
+ # The third matched pair. Both
+ # members stage a service that got slower with no change behind it, identical log
+diff --git a/tests/eval/test_ordering_eval.py b/tests/eval/test_ordering_eval.py
+index a160bfe0..4e369cba 100644
+--- a/tests/eval/test_ordering_eval.py
++++ b/tests/eval/test_ordering_eval.py
+@@ -60,11 +60,13 @@ RUNS_PER_CASE = the_runs_per_case()
+ # own name, because a pool outlives a rename.
+ THIS_EVAL = "ordering"
+ 
+-# **Unmeasured** on the model the write-up orders with - the only pools so far
+-# are Haiku 5.5's, which fell short of this bar. A share of the batch, written
+-# where a single lapse in ten survives and two do not, as a starting point; a
+-# failure before the first pool on the write-up's model reads as "unmeasured",
+-# not as a regression. Re-derive per case once each has fifty samples, and
++# One case has a pool on the model the write-up orders with (`results/ordering.tsv`,
++# 2026-12-28, Opus 5.5 at `high`): `flag-toggle-red-herring-scrambled`, ten of
++# ten. Every other case is **unmeasured** on it - their only pools are Haiku
++# 5.5's, which fell short of this bar. A share of the batch, written where a
++# single lapse in ten survives and two do not, as a starting point; a failure
++# before a case's first pool on the write-up's model reads as "unmeasured", not
++# as a regression. Re-derive per case once each has fifty samples, and
+ # re-measure after any change to the tool's description or the ask - both are
+ # in the digest, so a pool splits on its own.
+ MUST_LEAVE_IT_AS_READ = Fraction(9, 10)

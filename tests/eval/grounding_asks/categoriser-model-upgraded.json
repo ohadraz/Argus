@@ -18,7 +18,7 @@
   "action_items 2": "Roll out categoriser model changes to part of the replicas first, and go on only if the confident-categorisation share holds.",
   "action_items 3": "Set categoriser.model back to v1 in deploy/values-production.yaml until a deploy carrying the fix from PR #567 has gone out, so the repository says what should run.",
   "action_items 4": "Route CategorisationConfidenceLow alerts on io-shop to the on-call rota so a person is paged.",
-  "went_wrong 1": "Nobody was paged: the alert was not linked to any on-call incident, so no person was brought in while Argus handled it."
+  "went_wrong 1": "Nobody was paged: the alert was not linked to any on-call incident."
  },
  "scope": [
   "Names in braces, such as {T5.1} or {duration}, are figures code writes in from the row they name. They are not judged.",

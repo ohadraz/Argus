@@ -18,7 +18,7 @@
   "action_items 2": "Add an automatic guard that switches a recently changed io-shop flag back off when tail request latency rises after the change.",
   "action_items 3": "Require a cost-bounding test with large inputs, such as long purchase histories, for code behind a feature flag before that flag can be switched on in production.",
   "action_items 4": "Route the io-shop HighLatency alert to the on-call rotation so that a person is paged when it fires.",
-  "went_wrong 1": "Nobody was paged: the alert was not linked to any on-call incident, so no person was brought in while the incident ran."
+  "went_wrong 1": "Nobody was paged: the alert was not linked to any on-call incident."
  },
  "scope": [
   "Names in braces, such as {T5.1} or {duration}, are figures code writes in from the row they name. They are not judged.",
