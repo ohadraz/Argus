@@ -1,15 +1,16 @@
 """The marks saying which commit each build of the index describes.
 
-Two tables. Where the repository is - the commit the last push reported - is
+Two tables. The commit the last push reported, until a pass has reached it, is
 one row per repository, because it does not depend on how anybody indexes it.
 Which commit the stored passages describe is one row per repository and recipe
 (`built_with`), because each recipe is a collection of its own and a mark
 shared between two would describe one of them wrongly. The difference between
-the two commits is the work list, the retry, and what a reader is told when
-what it searched is not what is running.
+where the repository is - the commit a push reported, or the branch's head where
+none is waiting - and what the passages describe is the work list, the retry, and
+what a reader is told when what it searched is not what is running.
 
 Nothing here counts attempts or records that work is owed. A pass that failed
-leaves the two commits differing, so the next pass finds the same work waiting
+leaves that difference where it was, so the next pass finds the same work waiting
 without anybody having written down that it does - which is why there is no
 attempt column, no backoff and no queue of unprocessed notifications. The state
 is the goal, not the history of trying to reach it.
@@ -33,10 +34,10 @@ class RepositoryIndex(BaseModel):
 
     Both commits are optional and mean different absences. No `indexed_sha` is
     an index this recipe has never built - a backfill, into a collection of its
-    own. No `pending_sha` is a repository nothing has reported a push for yet,
-    which is the ordinary state of a first deployment and means the catch-up
-    pass must ask the provider for the deployed branch's head rather than wait
-    to be told.
+    own. No `pending_sha` is a repository with no push waiting to be caught up
+    with - none was ever reported, or a pass has reached the last one - which is
+    the ordinary state, and means the catch-up pass must ask the provider for the
+    deployed branch's head rather than wait to be told.
     """
 
     repository: str
@@ -107,6 +108,32 @@ def record_pushed(work: UnitOfWork,
             INSERT INTO repository_index (repository, pending_sha)
             VALUES (%s, %s)
             ON CONFLICT (repository) DO UPDATE SET pending_sha = EXCLUDED.pending_sha
+            """,
+            (repository, sha)
+        )
+
+    conn.commit()
+
+
+def forget_pushed(work: UnitOfWork,
+                  repository: str,
+                  sha: str) -> None:
+    """Forgets that `sha` was pushed, for a pass that has reached it.
+
+    Kept, it would answer for where the repository is on every later pass, and the
+    provider would never be asked again: a push whose delivery was lost would leave
+    the index behind until another one arrived.
+
+    That commit alone. A push reported while the pass ran is another commit, and is
+    the next pass's to reach.
+    """
+    conn = driver_of(work)
+
+    with conn.cursor() as cursor:
+        cursor.execute(
+            """
+            UPDATE repository_index SET pending_sha = NULL
+            WHERE repository = %s AND pending_sha = %s
             """,
             (repository, sha)
         )

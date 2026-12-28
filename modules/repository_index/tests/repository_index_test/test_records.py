@@ -21,7 +21,13 @@ from __future__ import annotations
 import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
-from repository_index.records import RepositoryIndex, get, record_indexed, record_pushed
+from repository_index.records import (
+    RepositoryIndex,
+    forget_pushed,
+    get,
+    record_indexed,
+    record_pushed,
+)
 
 SOME_REPOSITORY = "owner/some-service"
 ANOTHER_REPOSITORY = "owner/another-service"
@@ -200,6 +206,53 @@ def test_one_repositorys_mark_is_not_anothers(
     Scenario() \
         .when(lambda: get(records, ANOTHER_REPOSITORY, SOME_RECIPE)) \
         .then(_the_pending_commit_is(A_LATER_SHA))
+
+
+@pytest.mark.integration
+def test_a_push_a_pass_has_reached_is_forgotten(records: psycopg.Connection) -> None:
+    # Kept, it would answer for where the repository is on every later pass, and
+    # a push whose delivery was lost would go unseen until another arrived.
+    record_pushed(records, SOME_REPOSITORY, SOME_SHA)
+
+    Scenario() \
+        .when(lambda: _forgotten_then_read(records, SOME_REPOSITORY, SOME_SHA)) \
+        .then(_the_pending_commit_is(None))
+
+
+@pytest.mark.integration
+def test_a_push_reported_since_is_not_forgotten_with_the_one_reached(
+    records: psycopg.Connection
+) -> None:
+    # The pass reached the first and was told of the second while it worked. That
+    # one is the next pass's.
+    record_pushed(records, SOME_REPOSITORY, SOME_SHA)
+    record_pushed(records, SOME_REPOSITORY, A_LATER_SHA)
+
+    Scenario() \
+        .when(lambda: _forgotten_then_read(records, SOME_REPOSITORY, SOME_SHA)) \
+        .then(_the_pending_commit_is(A_LATER_SHA))
+
+
+@pytest.mark.integration
+def test_a_push_to_another_repository_is_not_forgotten(
+    records: psycopg.Connection
+) -> None:
+    record_pushed(records, SOME_REPOSITORY, SOME_SHA)
+    record_pushed(records, ANOTHER_REPOSITORY, SOME_SHA)
+    forget_pushed(records, SOME_REPOSITORY, SOME_SHA)
+
+    Scenario() \
+        .when(lambda: get(records, ANOTHER_REPOSITORY, SOME_RECIPE)) \
+        .then(_the_pending_commit_is(SOME_SHA))
+
+
+def _forgotten_then_read(conn: psycopg.Connection,
+                         repository: str,
+                         sha: str) -> RepositoryIndex | None:
+    """Forgets the push, then reads the row back as one subject to assert on."""
+    forget_pushed(conn, repository, sha)
+
+    return get(conn, repository, SOME_RECIPE)
 
 
 def _recorded_then_read(conn: psycopg.Connection,

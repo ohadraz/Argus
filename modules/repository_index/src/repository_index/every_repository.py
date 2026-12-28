@@ -85,12 +85,13 @@ def _catch_up_on(repository: TargetRepository,
     built_with = settings.recipe(repository)
 
     with connections() as work:
+        on_record = records.get(work, repository=repository.name, built_with=built_with)
+
         catch_up(
             repository,
-            # A lambda rather than a `partial`: mypy checks the call a lambda makes,
+            # Lambdas rather than `partial`s: mypy checks the call a lambda makes,
             # and says nothing of a `partial` that leaves an argument out.
-            recorded=lambda: records.get(work, repository=repository.name,
-                                         built_with=built_with),
+            recorded=lambda: on_record,
             head_of=lambda branch: code.head_of(branch, repository=repository.name),
             changed_between=lambda base, head: code.paths_changed_between(
                 base, head, repository=repository.name
@@ -107,3 +108,8 @@ def _catch_up_on(repository: TargetRepository,
                 paths=paths
             )
         )
+
+        # Reached, by this pass or an earlier one: from here the branch is asked
+        # about, so the next push is found whether or not its delivery arrives.
+        if on_record is not None and on_record.pending_sha is not None:
+            records.forget_pushed(work, repository.name, on_record.pending_sha)

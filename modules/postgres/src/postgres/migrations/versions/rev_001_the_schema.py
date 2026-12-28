@@ -840,14 +840,15 @@ CREATE TABLE IF NOT EXISTS repository_index (
     -- deployment configures. One row per repository: where the repository is
     -- does not depend on how anybody indexes it.
     repository TEXT PRIMARY KEY,
-    -- The commit the repository is at, as the last push reported it. Null
-    -- before anything has reported one, which is the ordinary state of a first
-    -- deployment: the catch-up pass asks the provider for the deployed
-    -- branch's head rather than waiting to be told.
+    -- The commit the last push reported, until a catch-up pass has reached it.
+    -- Null where no push is waiting, which is the ordinary state: the pass asks
+    -- the provider for the deployed branch's head rather than waiting to be
+    -- told, so a push whose delivery was lost costs one interval.
     --
-    -- The difference between this and a build's `indexed_sha` is the whole
-    -- mechanism - the work list, the retry and what a reader is told when what
-    -- it searched is not what is running. Nothing counts attempts, because a
+    -- The difference between where the repository is - this commit, or the
+    -- branch's head where none is waiting - and a build's `indexed_sha` is the
+    -- whole mechanism: the work list, the retry and what a reader is told when
+    -- what it searched is not what is running. Nothing counts attempts, because a
     -- pass that failed leaves the difference where it was and the next pass
     -- finds the same work waiting.
     pending_sha TEXT
@@ -1142,7 +1143,7 @@ GRANT INSERT ON incident_event, replay_log TO @@INTENT_READER@@;
 GRANT SELECT, UPDATE ON incident_memory TO @@DELIVERER@@;
 GRANT SELECT, INSERT, UPDATE ON incident_memory_delivery TO @@DELIVERER@@;
 
-GRANT SELECT, INSERT ON repository_index TO @@INDEXER@@;
+GRANT SELECT, INSERT, UPDATE (pending_sha) ON repository_index TO @@INDEXER@@;
 GRANT SELECT, INSERT, UPDATE ON repository_index_build TO @@INDEXER@@;
 
 -- The numbers an event and a replayed call are filed under.

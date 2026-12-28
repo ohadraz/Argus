@@ -14,6 +14,7 @@ load a model.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 from unittest.mock import create_autospec
 
@@ -22,10 +23,11 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, attempting, calling
 from code_host import CodeHostReads, RepositoryUnreadable
 from core.embedding import Embedder
-from postgres import connect_from_env
+from postgres import ProcessRole, connect_from_env
+from psycopg import sql
 from qdrant_client import QdrantClient
 from repository_index import catch_up_every, nearest
-from repository_index.records import get
+from repository_index.records import get, record_pushed
 from target_repository import TargetRepository
 from vector_store_qdrant import QdrantSearch
 from vector_store_qdrant.indexing import QdrantIndex
@@ -37,6 +39,7 @@ from repository_index_test.framework.builders import (
 )
 
 SOME_SHA = "9abaec7"
+A_LATER_SHA = "cbe7bc3"
 SOME_BRANCH = "main"
 A_BRANCH_NOBODY_CAN_READ = "a-branch-nobody-can-read"
 
@@ -134,8 +137,93 @@ def test_one_that_had_nothing_to_do_is_not_among_those_that_failed(
         )
 
 
-def _a_pass_over(repositories: tuple[TargetRepository, ...], client: QdrantClient) -> None:
-    """One pass, its stores opened as the catch-up loop's root opens them."""
+@pytest.mark.component
+def test_a_push_nobody_reported_is_caught_up_with_after_one_that_was(
+    client: QdrantClient, records: psycopg.Connection
+) -> None:
+    # A delivery can be lost, and it costs one pass's delay: once the reported
+    # commit is reached, the branch itself is asked about again.
+    record_pushed(records, SHOP.name, SOME_SHA)
+
+    Scenario() \
+        .given(calling(lambda: _a_pass_over((SHOP,), client,
+                                            code=_a_code_host(head=SOME_SHA)))) \
+        .when(lambda: _a_pass_over((SHOP,), client, code=_a_code_host(head=A_LATER_SHA))) \
+        .then(_the_mark_of(SHOP, records, is_at=A_LATER_SHA))
+
+
+@pytest.mark.component
+def test_a_push_to_a_repository_holding_two_services_is_caught_up_with_for_both(
+    client: QdrantClient, records: psycopg.Connection
+) -> None:
+    # The push is on the repository's one row, and the first service's pass
+    # reaches it. The second is brought to it all the same.
+    record_pushed(records, SHOP.name, SOME_SHA)
+
+    Scenario() \
+        .when(lambda: _a_pass_over((SHOP, PAYMENTS), client,
+                                   code=_a_code_host(head=SOME_SHA))) \
+        .then(
+            all_of(
+                _the_mark_of(SHOP, records, is_at=SOME_SHA),
+                _the_mark_of(PAYMENTS, records, is_at=SOME_SHA),
+                _the_push_waiting_for(SHOP, records, is_of=None)
+            )
+        )
+
+
+@pytest.mark.component
+def test_a_push_reported_during_a_pass_is_still_there_after_it(
+    client: QdrantClient, records: psycopg.Connection
+) -> None:
+    record_pushed(records, SHOP.name, SOME_SHA)
+
+    def another_push_is_reported() -> None:
+        with connect_from_env() as webhooks:
+            record_pushed(webhooks, SHOP.name, A_LATER_SHA)
+
+    Scenario() \
+        .when(
+            lambda: _a_pass_over((SHOP,), client,
+                                 code=_a_code_host(meanwhile=another_push_is_reported))
+        ) \
+        .then(
+            all_of(
+                _the_mark_of(SHOP, records, is_at=SOME_SHA),
+                _the_push_waiting_for(SHOP, records, is_of=A_LATER_SHA)
+            )
+        )
+
+
+@pytest.mark.component
+def test_a_push_is_kept_where_the_pass_that_was_to_reach_it_failed(
+    client: QdrantClient, records: psycopg.Connection
+) -> None:
+    record_pushed(records, SHOP.name, SOME_SHA)
+
+    def the_code_host_goes_away() -> None:
+        raise RepositoryUnreadable("dont-care")
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: _a_pass_over((SHOP,), client,
+                                     code=_a_code_host(meanwhile=the_code_host_goes_away))
+            )
+        ) \
+        .then(
+            all_of(
+                _one_failure_alone_was_raised(RepositoryUnreadable),
+                _the_push_waiting_for(SHOP, records, is_of=SOME_SHA)
+            )
+        )
+
+
+def _a_pass_over(repositories: tuple[TargetRepository, ...],
+                 client: QdrantClient,
+                 code: Any = None) -> None:
+    """One pass, its stores opened as the catch-up loop's root opens them, and
+    allowed on the database what the loop's own role is."""
     settings = some_build_settings()
 
     catch_up_every(
@@ -143,26 +231,48 @@ def _a_pass_over(repositories: tuple[TargetRepository, ...], client: QdrantClien
         settings=settings,
         stores=settings.opened_for_each(repositories,
                                         lambda collection: QdrantIndex(client, collection)),
-        connections=connect_from_env,
-        code=_a_code_host(),
+        connections=_as_the_indexer,
+        code=code if code is not None else _a_code_host(),
         embed=_an_embedder(),
         fits=everything_fits(),
         out_of_reach=()
     )
 
 
-def _a_code_host() -> Any:
-    """The code host's reads port, over one repository's source at `SOME_SHA`, and
-    out of reach of whoever asks about `A_BRANCH_NOBODY_CAN_READ`."""
+def _as_the_indexer() -> psycopg.Connection:
+    """The suite's own connection, under the role the catch-up loop logs in as, so a
+    pass that needs a grant the role was never given fails here."""
+    conn = connect_from_env()
+    conn.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(ProcessRole.INDEXER.value)))
+    conn.commit()
+
+    return conn
+
+
+def _a_code_host(head: str = SOME_SHA,
+                 meanwhile: Callable[[], None] = lambda: None) -> Any:
+    """The code host's reads port, over one repository whose branches are at `head`,
+    and out of reach of whoever asks about `A_BRANCH_NOBODY_CAN_READ`.
+
+    `meanwhile` is what happens while a pass works: it is called as the source is
+    read, after the pass has settled which commit it is for.
+    """
     def the_head_of(branch: str, /, **dont_care: object) -> str:
         if branch == A_BRANCH_NOBODY_CAN_READ:
             raise RepositoryUnreadable("dont-care")
 
-        return SOME_SHA
+        return head
+
+    def the_source_at(*dont_care: object, **dont_care_either: object) -> dict[str, str]:
+        meanwhile()
+
+        return THE_SOURCE
 
     code = create_autospec(CodeHostReads, instance=True)
     code.head_of.side_effect = the_head_of
-    code.source_at.return_value = THE_SOURCE
+    code.source_at.side_effect = the_source_at
+    # It cannot say, so each pass considers the whole repository.
+    code.paths_changed_between.return_value = None
 
     return code
 
@@ -236,6 +346,24 @@ def _the_mark_of(repository: TargetRepository,
             raise AssertionError(
                 f"Expected [{repository.name}], of [{repository.source_paths}], recorded as "
                 f"indexed at [{is_at}], and the mark reads [{indexed}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_push_waiting_for(repository: TargetRepository,
+                          records: psycopg.Connection,
+                          is_of: str | None) -> Assertion[object]:
+    def assertion(_: object) -> bool:
+        recorded = get(records, repository.name, some_build_settings().recipe(repository))
+        waiting = recorded.pending_sha if recorded is not None else None
+
+        if waiting != is_of:
+            raise AssertionError(
+                f"Expected a push of [{is_of}] to be waiting for [{repository.name}], and "
+                f"the one waiting is of [{waiting}]."
             )
 
         return True

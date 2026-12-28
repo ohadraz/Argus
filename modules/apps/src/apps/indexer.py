@@ -234,9 +234,9 @@ def keep_catching_up(pass_once: Callable[[], bool],
                      pause: float,
                      sleep: Callable[[float], None] = time.sleep) -> NoReturn:
     """Catches up for as long as the process lives, on a timer rather than when
-    told: a push only ever shortens the wait. The database, the vector store and
-    the code host out of reach are waited out, and nothing else is: a credential
-    the host refuses is refused on every pass."""
+    told: a push only ever saves the question of where the branch is. The
+    database, the vector store and the code host out of reach are waited out, and
+    nothing else is: a credential the host refuses is refused on every pass."""
     pass_forever(pass_once, called="catching up", pause=pause, transient=_OUT_OF_REACH,
                  sleep=sleep)
 

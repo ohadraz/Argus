@@ -121,10 +121,11 @@ def _where_the_repository_is(on_record: RepositoryIndex | None,
                              head_of: BranchHead) -> str:
     """The commit the index is meant to describe.
 
-    What a push reported, where one was, and otherwise what the provider says.
-    Asking costs a call and is the only thing that makes a missed delivery a
-    delay rather than an index that is never built - and a pass that asked
-    even when it had been told would make the notification decorative.
+    What a push reported, where one no pass has reached yet did, and otherwise
+    what the provider says. Asking costs a call and is the only thing that makes
+    a missed delivery a delay rather than an index that is never built - and a
+    pass that asked even when it had been told would make the notification
+    decorative.
     """
     if on_record is not None and on_record.pending_sha is not None:
         return on_record.pending_sha
