@@ -29,6 +29,7 @@ import httpx2
 from core import (
     AUTHORIZATION_HEADER,
     BEARER_SCHEME,
+    UNREADABLE,
     AdapterSettings,
     parse_iso,
     said_in_its_words,
@@ -1372,7 +1373,7 @@ def _parsed[T](read: Callable[[], T], what: str) -> T:
             f"{where_out_of_shape(error, 'answer')}",
             known_not_applied=True
         ) from error
-    except (KeyError, ValueError) as error:
+    except UNREADABLE as error:
         raise DeploymentPlatformRefused(
             f"{what} does not say what was asked: {said_with_its_type(error)}",
             known_not_applied=True

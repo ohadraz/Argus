@@ -392,6 +392,8 @@ def test_a_base_url_that_is_no_url_is_a_source_that_could_not_be_read() -> None:
 @pytest.mark.parametrize("answer", [
     # Each a callable, since the builders it is written with are defined below.
     pytest.param(lambda: b"not json", id="not-json"),
+    # Lists inside lists, past what the parser follows, which it says by no `ValueError`.
+    pytest.param(lambda: b"[" * 100_000, id="nested-too-deep-to-parse"),
     pytest.param(lambda: _as_json(["some", "list"]), id="a-list"),
     pytest.param(lambda: _as_json({GROUPS: "some text"}), id="groups-not-a-list-of-objects"),
     # BambooHR says of none of the three lists that it may be left off. Read as

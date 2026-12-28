@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import Any, Final
 
 import httpx2
-from core import AdapterSettings, parse_iso, said_in_its_words, said_with_its_type
+from core import UNREADABLE, AdapterSettings, parse_iso, said_in_its_words, said_with_its_type
 from evidence_contract import LogEntry
 from http_applying import the_status_said
 
@@ -92,7 +92,7 @@ def target_service_logs(settings: TargetServiceLogSettings,
 
         try:
             body = response.json()
-        except ValueError as failure:
+        except UNREADABLE as failure:
             raise LogSourceUnavailable(
                 f"the logs at [{url}] are not a list of lines: {said_with_its_type(failure)}"
             ) from failure

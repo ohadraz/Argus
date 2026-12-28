@@ -185,20 +185,27 @@ def test_an_entry_that_cannot_be_read_is_said_by_the_registers_own_field(
 
 
 @pytest.mark.unit
-def test_a_body_that_is_not_json_is_said_to_be_no_listing() -> None:
+@pytest.mark.parametrize(("body", "kind"), [
+    pytest.param("<html>login</html>", "JSONDecodeError", id="a-page"),
+    # Lists inside lists, past what the parser follows, which it says by no `ValueError`.
+    pytest.param("[" * 100_000, "RecursionError", id="nested-too-deep-to-parse")
+])
+def test_a_body_that_is_not_json_is_said_to_be_no_listing(
+    body: str, kind: str
+) -> None:
     # A login page answered 200. The register was read; what it said is no
     # listing.
     Scenario() \
         .given(register := TargetServiceRegister(
             _some_registry_settings(),
             get=lambda url, **dont_care: httpx2.Response(
-                HTTPStatus.OK, text="<html>login</html>", request=httpx2.Request("GET", url)
+                HTTPStatus.OK, text=body, request=httpx2.Request("GET", url)
             )
         )) \
         .when(attempting(lambda: register.dependencies_of(SOME_SERVICE))) \
         .then(all_of(
             an_error_was_raised(ServiceRegisterUnavailable),
-            the_error_mentioned("answered no listing: JSONDecodeError: ")
+            the_error_mentioned(f"answered no listing: {kind}: ")
         ))
 
 

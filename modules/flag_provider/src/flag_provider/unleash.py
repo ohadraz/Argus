@@ -40,6 +40,7 @@ from typing import Any, Final
 import httpx2
 from core import (
     AUTHORIZATION_HEADER,
+    UNREADABLE,
     AdapterSettings,
     parse_iso,
     said_in_its_words,
@@ -107,16 +108,6 @@ EVENT_CREATED_BY: Final = "createdBy"
 # tokens issued - left evaluation where it was, and so is not a change to undo.
 ENABLED_EVENT: Final = "feature-environment-enabled"
 DISABLED_EVENT: Final = "feature-environment-disabled"
-
-# What reading an answer in a shape other than the ones above raises: a body that
-# is no JSON, or one nested past what the parser follows, a field missing, a
-# value of another kind than the field holds, a moment that is no moment, a count
-# no whole number holds - JSON's `1e999` reads as infinity, which `int` refuses
-# with an `OverflowError`. Each is
-# `FlagProviderUnavailable` - never a raw error, which every caller of a read
-# lets through, past the answer each has for a provider nobody could read.
-_A_SHAPE_THIS_CANNOT_READ: Final = (AttributeError, LookupError, TypeError, ValueError,
-                                    ArithmeticError, RecursionError)
 
 # The method the admin write is made with, as the classification of its
 # failure is asked about it.
@@ -464,7 +455,7 @@ class Unleash:
 
             try:
                 evaluating = flag in _the_enabled_in(answered.json())
-            except _A_SHAPE_THIS_CANNOT_READ as error:
+            except UNREADABLE as error:
                 raise FlagWriteFailed(_said_unreadable(unconfirmed, error),
                                       left_behind=undo) from error
 
@@ -565,7 +556,7 @@ def _in_a_shape_this_reads(unreadable: str) -> Iterator[None]:
     """
     try:
         yield
-    except _A_SHAPE_THIS_CANNOT_READ as error:
+    except UNREADABLE as error:
         raise FlagProviderUnavailable(_said_unreadable(unreadable, error)) from error
 
 

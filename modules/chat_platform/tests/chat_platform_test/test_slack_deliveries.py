@@ -454,7 +454,8 @@ def test_a_press_on_a_message_in_no_thread_is_irrelevant() -> None:
     pytest.param(an_event({TYPE: MESSAGE_EVENT, CHANNEL: SOME_CHANNEL, USER: SOME_PERSON,
                            THREAD_TS: SOME_THREAD}), id="a-reply-with-no-id"),
     pytest.param(an_event({TYPE: MESSAGE_EVENT, USER: SOME_PERSON, TS: SOME_REPLY,
-                           THREAD_TS: SOME_THREAD}), id="a-reply-in-no-channel")
+                           THREAD_TS: SOME_THREAD}), id="a-reply-in-no-channel"),
+    pytest.param(b"[" * 100_000, id="nested-deeper-than-python-reads")
 ])
 def test_an_event_slack_signed_in_none_of_its_shapes_is_unreadable(some_delivery: bytes) -> None:
     # Signed, so Slack's own input and not a forgery; answered as unreadable

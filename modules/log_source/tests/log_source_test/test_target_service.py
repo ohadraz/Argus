@@ -120,21 +120,28 @@ def test_a_body_that_is_not_a_list_of_lines_is_unavailable_not_lines(some_body: 
 
 
 @pytest.mark.unit
-def test_a_body_that_is_not_json_is_said_to_be_no_list_of_lines() -> None:
+@pytest.mark.parametrize(("body", "kind"), [
+    pytest.param("<html>login</html>", "JSONDecodeError", id="a-page"),
+    # Lists inside lists, past what the parser follows, which it says by no `ValueError`.
+    pytest.param("[" * 100_000, "RecursionError", id="nested-too-deep-to-parse")
+])
+def test_a_body_that_is_not_json_is_said_to_be_no_list_of_lines(
+    body: str, kind: str
+) -> None:
     # A login page answered 200. The service was reached; what it said is no
     # lines.
     Scenario() \
         .given(fetch := target_service_logs(
             _some_settings(),
             get=lambda url, **dont_care: httpx2.Response(
-                HTTPStatus.OK, text="<html>login</html>", request=httpx2.Request("GET", url)
+                HTTPStatus.OK, text=body, request=httpx2.Request("GET", url)
             ),
             written_by=SOME_SERVICE
         )) \
         .when(attempting(lambda: fetch(SOME_SERVICE, SOME_START, SOME_END))) \
         .then(all_of(
             an_error_was_raised(LogSourceUnavailable),
-            the_error_mentioned("are not a list of lines: JSONDecodeError: ")
+            the_error_mentioned(f"are not a list of lines: {kind}: ")
         ))
 
 

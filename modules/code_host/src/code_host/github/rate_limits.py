@@ -23,6 +23,7 @@ from http import HTTPStatus
 from typing import Any, Final
 
 import httpx2
+from core import UNREADABLE
 
 logger = logging.getLogger(__name__)
 
@@ -224,7 +225,7 @@ def _the_message_of(answered: httpx2.Response) -> str:
     GitHub refuses in - which a proxy's page, for one, is not."""
     try:
         body: Any = answered.json()
-    except ValueError:
+    except UNREADABLE:
         return ""
 
     return str(body.get(MESSAGE_FIELD, "")) if isinstance(body, dict) else ""

@@ -19,7 +19,7 @@ import json
 from collections.abc import Mapping
 from typing import Any, Final
 
-from core import said_with_its_type, text_under
+from core import UNREADABLE, said_with_its_type, text_under
 from signed_delivery import is_the_signature, the_header
 
 from oncall_source.port import (
@@ -77,11 +77,11 @@ def parse_delivery(body: bytes, headers: Mapping[str, str], secret: str) -> Deli
     """
     _verify(body, headers, secret)
 
-    # `AttributeError` too: an event or a reason that is no object meets `.get`
-    # on something that has none.
+    # An event or a reason that is no object is among these: it meets `.get` on
+    # something that has none.
     try:
         return _what_it_says(body)
-    except (AttributeError, LookupError, TypeError, ValueError) as unreadable:
+    except UNREADABLE as unreadable:
         raise OnCallDeliveryUnreadable(said_with_its_type(unreadable)) from unreadable
 
 

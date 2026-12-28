@@ -26,7 +26,7 @@ from datetime import datetime
 from http import HTTPStatus
 from typing import Any, Final
 
-from core import parse_iso, said_with_its_type, where_out_of_shape
+from core import UNREADABLE, parse_iso, said_with_its_type, where_out_of_shape
 from core.models import Lifespan
 from pagerduty import Error as PagerDutyError
 from pagerduty import RestApiV2Client
@@ -124,15 +124,6 @@ EVERY_DATE: Final = "all"
 NOTES_ON_AN_INCIDENT: Final = "/incidents/{incident_id}/notes"
 CONTENT: Final = "content"
 RESOLUTION_NOTE_PREFIX: Final = "Resolution Note: "
-
-# What reading an answer in a shape other than the ones above raises: a field
-# missing, a value of another kind than the field holds, a moment that is no
-# moment. Where an answer is read, each is `OnCallPlatformUnavailable` - never a raw
-# error, which no caller catches: reading an incident, it fails the postmortem's
-# step and with it the whole write-up, and reading what a person's resolution
-# needs, it answers the platform's delivery with a fault of Argus's own. Where
-# only a person's title is read, each is a title nobody knows (`_title_held_by`).
-_A_SHAPE_THIS_CANNOT_READ: Final = (AttributeError, LookupError, TypeError, ValueError)
 
 
 class _PagerDutysShape(BaseModel):
@@ -389,7 +380,7 @@ def _in_a_shape_this_reads(what: str, one: str) -> Iterator[None]:
             f"the on-call provider reported {what} in a shape this cannot read: at "
             f"{where_out_of_shape(error, one)}"
         ) from error
-    except _A_SHAPE_THIS_CANNOT_READ as error:
+    except UNREADABLE as error:
         raise OnCallPlatformUnavailable(
             f"the on-call provider reported {what} in a shape this cannot read: "
             f"{said_with_its_type(error)}"
@@ -542,7 +533,7 @@ def _title_held_by(responder_id: str, client: RestApiV2Client) -> str | None:
         # A `ValidationError` is a `ValueError`, so a person out of shape is
         # among the shapes this cannot read.
         title = _User.model_validate(user).job_title
-    except (PagerDutyError, *_A_SHAPE_THIS_CANNOT_READ):
+    except (PagerDutyError, *UNREADABLE):
         logger.warning("job title unreadable", exc_info=True,
                        extra={"responder_id": responder_id})
         return None

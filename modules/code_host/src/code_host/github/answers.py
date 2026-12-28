@@ -9,17 +9,12 @@ words are only the key it missed, so `'sha'` alone says nothing of what happened
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, Final
+from typing import Any
 
-from core import said_in_its_words, said_with_its_type, text_under, where_out_of_shape
+from core import UNREADABLE, said_in_its_words, said_with_its_type, text_under, where_out_of_shape
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from code_host.failures import RepositoryUnreadable
-
-# What reading an answer in a shape other than the documented one raises: no JSON,
-# a field missing, a value of another kind than the field holds.
-_A_SHAPE_THIS_CANNOT_READ: Final = (AttributeError, LookupError, TypeError, ValueError,
-                                    ArithmeticError)
 
 
 class GitHubsShape(BaseModel):
@@ -40,7 +35,7 @@ def what_went_wrong(error: BaseException) -> str:
         return ("GitHub's answer is not in the shape it documents at "
                 f"{where_out_of_shape(error, 'answer')}")
 
-    if isinstance(error, _A_SHAPE_THIS_CANNOT_READ):
+    if isinstance(error, UNREADABLE):
         return said_with_its_type(error)
 
     return said_in_its_words(error)

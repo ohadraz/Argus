@@ -25,7 +25,7 @@ from datetime import datetime, timedelta
 from typing import Any, Final
 from urllib.parse import parse_qs
 
-from core import said_with_its_type, text_under
+from core import UNREADABLE, said_with_its_type, text_under
 from core.models import a_chat_message, a_chat_thread
 from signed_delivery import is_the_signature, the_header
 
@@ -119,11 +119,11 @@ def parse_delivery(body: bytes,
     """
     _verify(body, headers, secret, now)
 
-    # `AttributeError` too: an envelope, an event or an action that is no
-    # object meets `.get` on something that has none.
+    # An envelope, an event or an action that is no object is among these: it
+    # meets `.get` on something that has none.
     try:
         return _what_it_says(body, headers)
-    except (AttributeError, LookupError, TypeError, ValueError) as unreadable:
+    except UNREADABLE as unreadable:
         raise ChatDeliveryUnreadable(said_with_its_type(unreadable)) from unreadable
 
 

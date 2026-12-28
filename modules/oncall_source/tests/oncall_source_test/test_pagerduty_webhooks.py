@@ -274,7 +274,8 @@ def _an_envelope_of(event: Any) -> bytes:
                                   DATA: {ID: SOME_INCIDENT,
                                          RESOLVE_REASON: {TYPE: MERGE_RESOLVE_REASON,
                                                           INCIDENT: {}}}}),
-                 id="a-merge-naming-no-target")
+                 id="a-merge-naming-no-target"),
+    pytest.param(b"[" * 100_000, id="nested-deeper-than-python-reads")
 ])
 def test_a_delivery_pagerduty_signed_in_none_of_its_shapes_is_unreadable(
     some_delivery: bytes

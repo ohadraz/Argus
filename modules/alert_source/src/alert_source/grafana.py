@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from typing import Any, Final
 from urllib.parse import urlsplit
 
-from core import AdapterSettings, utc_now
+from core import UNREADABLE, AdapterSettings, utc_now
 from core.models import ALERT_FIRING, NOTIFICATION_KEY, AlarmClaim, Alert, Reference
 from pydantic import ValidationError
 from signed_delivery import is_the_signature, the_header
@@ -265,9 +265,9 @@ def _said_as_unreadable() -> Iterator[None]:
         raise AlertUnreadable(
             f"a notification is [{not_text.encoding}] text: {not_text.reason}"
         ) from not_text
-    # `AttributeError` too: alerts that are a string, or a list of strings,
-    # meet `.get` on something that is no object.
-    except (AttributeError, LookupError, TypeError, ValueError) as unreadable:
+    # Alerts that are a string, or a list of strings, are among these: they meet
+    # `.get` on something that is no object.
+    except UNREADABLE as unreadable:
         raise AlertUnreadable(repr(unreadable)) from unreadable
 
 

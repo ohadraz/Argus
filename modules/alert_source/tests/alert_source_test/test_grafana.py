@@ -234,9 +234,10 @@ def test_a_delivery_of_resolutions_alone_is_read_as_only_resolved() -> None:
     b"[]",
     json.dumps({ALERTS: [{STATUS: FIRING}]}).encode(),
     json.dumps({ALERTS: FIRING}).encode(),
-    json.dumps({ALERTS: [FIRING]}).encode()
+    json.dumps({ALERTS: [FIRING]}).encode(),
+    b"[" * 100_000
 ], ids=["not-json", "not-an-object", "an-alert-naming-no-service", "alerts-that-are-a-string",
-        "alerts-that-are-not-objects"])
+        "alerts-that-are-not-objects", "nested-deeper-than-python-reads"])
 def test_a_delivery_not_in_grafana_s_shape_is_unreadable(body: bytes) -> None:
     # The sender's input rather than a fault here: refused, and said why.
     Scenario() \

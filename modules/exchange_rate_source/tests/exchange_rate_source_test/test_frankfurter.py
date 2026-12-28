@@ -222,6 +222,8 @@ def test_the_latest_table_is_asked_for_at_the_providers_own_path() -> None:
     pytest.param(lambda: _as_json({"detail": "not what you asked for"}),
                  id="a-body-missing-its-fields"),
     pytest.param(lambda: b"not json", id="not-json"),
+    # Lists inside lists, past what the parser follows, which it says by no `ValueError`.
+    pytest.param(lambda: b"[" * 100_000, id="nested-too-deep-to-parse"),
     pytest.param(lambda: _as_json(["some", "list"]), id="a-list"),
     pytest.param(lambda: _as_json({**_a_table(), RATES: ["some", "list"]}),
                  id="rates-not-an-object"),

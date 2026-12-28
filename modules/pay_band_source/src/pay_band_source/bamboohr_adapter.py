@@ -31,7 +31,7 @@ from decimal import Decimal
 from typing import Any, Final
 
 import httpx2
-from core import said_in_its_words, said_with_its_type
+from core import UNREADABLE, said_in_its_words, said_with_its_type
 from http_applying import the_status_said
 
 from pay_band_source.bamboohr_settings import BambooHrSettings
@@ -78,14 +78,6 @@ COMPENSATION_TYPE: Final = "compensationType"
 SALARY: Final = "Salary"
 HOURLY: Final = "Hourly"
 
-# What reading an answer in a shape other than the one above raises: a body that is
-# no JSON, a field missing, a value of another kind than the field holds, a figure that is no
-# number. Each is the source answering something this cannot read, which is
-# `PayBandSourceUnavailable` - never a raw error out of the middle of the reading,
-# which every caller lets through to fail the whole write-up.
-_A_SHAPE_THIS_CANNOT_READ: Final = (AttributeError, LookupError, TypeError, ValueError,
-                                    ArithmeticError)
-
 
 def pay_bands(settings: BambooHrSettings,
               *,
@@ -124,7 +116,7 @@ def pay_bands(settings: BambooHrSettings,
 
     try:
         return _as_bands_by_title(answered.json(), working_hours_a_year)
-    except _A_SHAPE_THIS_CANNOT_READ as error:
+    except UNREADABLE as error:
         raise PayBandSourceUnavailable(
             f"the HR source answered in a shape this cannot read: "
             f"{said_with_its_type(error)}"

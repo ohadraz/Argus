@@ -20,7 +20,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
 import httpx2
-from core import said_in_its_words, said_with_its_type, to_iso
+from core import UNREADABLE, said_in_its_words, said_with_its_type, to_iso
 from evidence_contract import RULE_READING_FIELD, MetricBucket, RuleReading, RuleSeries, SeriesQuery
 
 from metrics_source.port import (
@@ -61,16 +61,11 @@ VALUES: Final = "values"
 ERROR_TYPE: Final = "errorType"
 ERROR: Final = "error"
 
-# What reading an answer in a shape other than the one above raises: no JSON, a
-# field missing, a value of another kind than the field holds, a reading that
-# is no number, and a number past what a float or a date holds - JSON's `1e999`
-# reads as infinity, which `datetime.fromtimestamp` refuses with an
-# `OverflowError`, as it refuses a time past the C library's calendar with an
-# `OSError`. Each is `MetricsSourceUnavailable`, said as Prometheus's answer: raw, it
-# would reach whoever asked said by its type alone, naming no Prometheus, and a
-# rule's query read so would cost the whole window rather than its own series.
-_A_SHAPE_THIS_CANNOT_READ: Final = (AttributeError, LookupError, TypeError, ValueError,
-                                    ArithmeticError, OSError)
+# What reading one of its answers in another shape raises, and an `OSError`, which
+# `datetime.fromtimestamp` refuses a time past the C library's calendar with. Each is
+# `MetricsSourceUnavailable`: raw, a rule's query read so would cost the whole window
+# rather than its own series.
+_A_SHAPE_THIS_CANNOT_READ: Final = (*UNREADABLE, OSError)
 
 _A_MINUTE: Final = timedelta(minutes=1)
 
@@ -506,7 +501,7 @@ def _the_reason_in(response: httpx2.Response) -> str:
         envelope = response.json()
 
         return f"{envelope[ERROR_TYPE]}: {envelope[ERROR]}"
-    except (ValueError, KeyError, TypeError):
+    except UNREADABLE:
         return response.text
 
 

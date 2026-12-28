@@ -18,7 +18,7 @@ from collections.abc import Mapping
 from typing import Any, Final
 from urllib.parse import parse_qs
 
-from core import AdapterSettings, said_with_its_type, text_under
+from core import UNREADABLE, AdapterSettings, said_with_its_type, text_under
 from signed_delivery import is_the_signature, the_header
 
 from push_source.failures import PushUnreadable, PushUnverified
@@ -91,15 +91,13 @@ class GitHubPushes:
         found it."""
         _verified(body, the_header(headers, SIGNATURE_HEADER), self._webhook_secret)
 
-        # `ValueError` for bytes that are no text or no JSON, `LookupError` for
-        # a form with no payload or a field left off, `AttributeError` for JSON
-        # that is no object, `TypeError` for a repository that is none and for a
-        # field that holds no text.
+        # Bytes that are no text or no JSON, a form with no payload, a field left
+        # off or holding no text, and JSON or a repository that is no object.
         try:
             return _the_push_in(json.loads(
                 _the_payload_in(body, the_header(headers, CONTENT_TYPE_HEADER))
             ))
-        except (ValueError, LookupError, AttributeError, TypeError) as unreadable:
+        except UNREADABLE as unreadable:
             raise PushUnreadable(said_with_its_type(unreadable)) from unreadable
 
 

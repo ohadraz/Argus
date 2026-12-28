@@ -16,7 +16,7 @@ from typing import Any, Final, Protocol
 from urllib.parse import quote
 
 import httpx2
-from core import AdapterSettings, said_in_its_words, said_with_its_type, text_under
+from core import UNREADABLE, AdapterSettings, said_in_its_words, said_with_its_type, text_under
 from evidence_contract import ServiceDependency
 from http_applying import the_status_said
 
@@ -53,10 +53,6 @@ OWNER_FIELD: Final = "owner"
 OWNERSHIP_FIELD: Final = "ownership"
 
 REQUEST_TIMEOUT_SECONDS = 10.0
-
-# What reading a body that is not a listing raises, whichever way it is not one:
-# a field missing, a value of another type or shape, a model refusing a value.
-_NOT_A_LISTING: Final = (AttributeError, LookupError, TypeError, ValueError, ArithmeticError)
 
 
 class TargetServiceRegisterSettings(AdapterSettings):
@@ -148,7 +144,7 @@ def fetch_registered_service(
 
     try:
         body = response.json()
-    except ValueError as error:
+    except UNREADABLE as error:
         raise ServiceRegisterUnavailable(
             f"the service register at [{url}] answered no listing: {said_with_its_type(error)}"
         ) from error
@@ -200,7 +196,7 @@ def what_a_service_depends_on(service: str,
             raise TypeError(f"the dependencies are not a list: {listed!r:.200}")
 
         return [_a_dependency_from(entry) for entry in listed]
-    except _NOT_A_LISTING as error:
+    except UNREADABLE as error:
         raise ServiceRegisterUnavailable(
             f"the service register's answer for [{service}] is not a listing: "
             f"{said_with_its_type(error)}"

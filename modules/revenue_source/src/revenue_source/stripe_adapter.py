@@ -21,7 +21,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any, Final
 
-from core import text_under
+from core import UNREADABLE, text_under
 from stripe import HTTPClient, RequestsClient, StripeClient, StripeError
 
 from revenue_source.port import Charge, RevenueSourceUnavailable
@@ -69,14 +69,6 @@ AMOUNT_REFUNDED: Final = "amount_refunded"
 # not (JPY has none, KWD three) would need the provider's own table rather
 # than a second guess here.
 MINOR_UNITS_IN_A_MAJOR_ONE: Final = Decimal(100)
-
-# What reading a charge in a shape other than the one above raises: a field
-# missing, a value of another kind than the field holds, an amount that is no
-# number. Each is `RevenueSourceUnavailable` - never a raw error out of the middle of
-# the listing, which every caller lets through to fail the whole write-up.
-# Pydantic's refusal of a `Charge` is a `ValueError`, and so among them.
-_A_SHAPE_THIS_CANNOT_READ: Final = (AttributeError, LookupError, TypeError, ValueError,
-                                    ArithmeticError)
 
 # The most charges to ask for at once. Stripe's own maximum; fewer would mean
 # more round trips for the same window and no other difference.
@@ -205,7 +197,7 @@ def _a_charge_read_from(reported: Mapping[str, Any]) -> Charge:
     """
     try:
         return _as_a_charge(reported)
-    except _A_SHAPE_THIS_CANNOT_READ as error:
+    except UNREADABLE as error:
         raise RevenueSourceUnavailable(
             f"the payment provider reported a charge in a shape this cannot "
             f"read: {error!r}"

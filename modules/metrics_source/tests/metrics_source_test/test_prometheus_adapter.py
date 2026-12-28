@@ -173,6 +173,8 @@ def _one_sample_at(at: str) -> dict[str, str]:
 # built with - `text=` or `json=`.
 SHAPES_THIS_CANNOT_READ = [
     pytest.param(AS_A_PAGE, id="not json"),
+    # Lists inside lists, past what the parser follows, which it says by no `ValueError`.
+    pytest.param({"text": "[" * 100_000}, id="nested too deep to parse"),
     pytest.param({"json": {STATUS: SUCCESS}}, id="no data"),
     pytest.param({"json": {STATUS: SUCCESS,
                            DATA: {RESULT_TYPE: MATRIX, RESULT: [{METRIC: {}, VALUES: ["1"]}]}}},

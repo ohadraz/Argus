@@ -196,6 +196,17 @@ def test_a_signed_form_carrying_no_payload_is_unreadable() -> None:
 
 
 @pytest.mark.unit
+def test_a_signed_push_nested_deeper_than_python_reads_is_unreadable() -> None:
+    some_delivery = b"[" * 100_000
+
+    Scenario() \
+        .when(attempting(lambda: GitHubPushes(SOME_SECRET).parse_delivery(
+            some_delivery, as_github_signs(some_delivery, SOME_SECRET)
+        ))) \
+        .then(an_error_was_raised(PushUnreadable))
+
+
+@pytest.mark.unit
 def test_a_signed_push_that_is_not_utf_8_is_unreadable_without_what_it_held() -> None:
     # The refusal is logged and answered with. By its `repr`, a failed decoding
     # holds every byte it was given.

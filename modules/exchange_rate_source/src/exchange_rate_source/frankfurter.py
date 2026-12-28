@@ -23,7 +23,7 @@ from decimal import Decimal
 from typing import Any, Final
 
 import httpx2
-from core import AdapterSettings, said_in_its_words, said_with_its_type
+from core import UNREADABLE, AdapterSettings, said_in_its_words, said_with_its_type
 from http_applying import the_status_said
 from incident_cost import PublishedRates
 
@@ -57,13 +57,6 @@ PUBLISHED_ON: Final = "date"
 # our own: asking for "today" on a Sunday answers nothing, where asking for the
 # latest answers Friday's - which is what the ECB means by the current rate.
 THE_LATEST_RATES: Final = "/v1/latest"
-
-# What reading a body in a shape other than the one above raises: not JSON, a
-# field missing, a value of another kind than the field holds, a rate that is no
-# number. Each is `ExchangeRateSourceUnavailable` - never a raw error out of the middle of
-# the reading, which every caller lets through to fail the whole write-up.
-_A_SHAPE_THIS_CANNOT_READ: Final = (AttributeError, LookupError, TypeError, ValueError,
-                                    ArithmeticError)
 
 # Long enough for a provider having a slow morning, short enough that a
 # postmortem is not held open by one. A table that does not arrive is not a
@@ -106,7 +99,7 @@ def rates_published_for(base: str,
 
     try:
         return _the_table_in(answered.json(), asked_for=base)
-    except _A_SHAPE_THIS_CANNOT_READ as error:
+    except UNREADABLE as error:
         raise ExchangeRateSourceUnavailable(
             f"the exchange rate provider answered in a shape this cannot "
             f"read: {said_with_its_type(error)}"

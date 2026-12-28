@@ -2600,13 +2600,16 @@ def test_a_platform_rejecting_the_request_refused_it(status: int) -> None:
 
 
 @pytest.mark.integration
-def test_an_answer_that_is_not_json_is_refused_not_unreachable() -> None:
+@pytest.mark.parametrize("body", [
+    pytest.param("<html>login</html>", id="a-page"),
+    # Lists inside lists, past what the parser follows, which it says by no `ValueError`.
+    pytest.param("[" * 100_000, id="nested-too-deep-to-parse")
+])
+def test_an_answer_that_is_not_json_is_refused_not_unreachable(body: str) -> None:
     # A bug of Argus's own reading an answer it did not expect is the failure
     # worth guarding: read as unreachability it would pass over five actions
     # because a parse went wrong here.
-    platform = _Platform().answering(
-        GET, THE_APPLICATION, httpx2.Response(200, text="<html>login</html>")
-    )
+    platform = _Platform().answering(GET, THE_APPLICATION, httpx2.Response(200, text=body))
 
     Scenario() \
         .given(argo_cd := _argo_cd_over(platform)) \

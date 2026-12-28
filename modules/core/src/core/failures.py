@@ -1,8 +1,21 @@
-"""How a failure is said, in a way that is never empty."""
+"""How a failure is said, in a way that is never empty, and what reading somebody
+else's answer fails with where it is in no shape its reader knows."""
 
 from __future__ import annotations
 
+from typing import Final
+
 from pydantic import ValidationError
+
+# What reading somebody else's answer raises where it is in another shape than its
+# reader expects: a body that is no JSON, or one nested past what the parser follows,
+# a field missing, a value of another kind than the field holds, a moment that is no
+# moment, and a number no whole one holds - JSON's `1e999` reads as infinity, which
+# `int` refuses with an `OverflowError`. An adapter that reads an answer says each as
+# its port's own failure: raw, it goes past the answer every caller has for a source
+# nobody could read. A model's refusal of a value is a `ValueError`, and so among them.
+UNREADABLE: Final = (AttributeError, LookupError, TypeError, ValueError, ArithmeticError,
+                     RecursionError)
 
 
 def said_in_its_words(failure: BaseException) -> str:

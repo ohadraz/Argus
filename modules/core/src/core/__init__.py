@@ -26,7 +26,12 @@ beside it. A bare `record` in the kernel's namespace would say nothing.
 from core.answers import text_under
 from core.clock import Clock, the_clock_named_by
 from core.config import AdapterSettings, DeclaredSettings, TelemetrySettings
-from core.failures import said_in_its_words, said_with_its_type, where_out_of_shape
+from core.failures import (
+    UNREADABLE,
+    said_in_its_words,
+    said_with_its_type,
+    where_out_of_shape,
+)
 from core.fencing import Fence, Holding, RunLost
 from core.http_credentials import AUTHORIZATION_HEADER, BASIC_SCHEME, BEARER_SCHEME
 from core.ids import UuidStr, new_id
@@ -51,6 +56,7 @@ __all__ = [
     "Holding",
     "RunLost",
     "TelemetrySettings",
+    "UNREADABLE",
     "UuidStr",
     "in_real_time",
     "new_id",
