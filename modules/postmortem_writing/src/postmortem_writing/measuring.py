@@ -45,7 +45,7 @@ from typing import NamedTuple
 
 from anomaly import AnomalyThresholds, find_back_to_normal, find_recovery
 from core import parse_iso, to_iso
-from evidence_contract import MetricBucket, SeriesQuery, Unit
+from evidence_contract import AlertRuleStanding, MetricBucket, SeriesQuery, Unit
 from incident_cost import RateTable, estimate_loss
 from pydantic import BaseModel, Field
 
@@ -71,6 +71,44 @@ from postmortem_writing.estimate import (
 )
 from postmortem_writing.evidence import IncidentEvidence
 from postmortem_writing.sources import EngagementAnswer, NotPaged, Sources
+
+
+class WatchedSeries(BaseModel):
+    """The series an alert rule's condition is evaluated over."""
+
+    # The query is what names it: the alert's words are its condition. `None`
+    # where no one series could be followed in the rule.
+    query: SeriesQuery | None = None
+    # Read off the rule's panel or its metric's name, and `None` where neither
+    # said one.
+    unit: Unit | None = None
+    # Whether it is the very query the error rate is read by: then what the rule
+    # watched is the error rate, already said as one.
+    is_the_error_rate: bool = False
+    # Whether it is one of the queries a latency is read by: then what the rule
+    # watched is how long requests took, already said at its levels.
+    is_a_latency: bool = False
+
+
+class PagingRule(BaseModel):
+    """The rule that paged, as it is defined: when it fires, and what it watches.
+    What its series did is read off the minutes, and is the incident's."""
+
+    # How long it waits with its condition holding before it fires - part of the
+    # time from the onset to the alert.
+    waits: timedelta
+    # How far back its condition looks - "no sample for 5m" holds only once five
+    # minutes have passed with none - which is part of the time from an onset to
+    # its alert, as the wait is. Nothing for a check that looks back over no
+    # range.
+    looks_back: timedelta
+    # How often it is evaluated: a condition that comes to hold between two
+    # evaluations is seen at the second, so up to this much of the time to the
+    # alert is the rule not having looked yet.
+    evaluated_every: timedelta
+    # Always said, and empty where the rule names no series that could be
+    # followed: a rule watches something, known or not.
+    watches: WatchedSeries
 
 
 class Measurements(BaseModel):
@@ -166,31 +204,16 @@ class Measurements(BaseModel):
     # credited with bringing it back - so the action did not. Attribution, said
     # rather than hidden by ending the incident at the action.
     back_before_the_action: bool = False
-    # How long the paging rule waits with its condition holding before it
-    # fires - part of the time from the onset to the alert. `None` where no rule
-    # paged, or where its wait could not be read, which `rule_wait_unread` says:
-    # a rule nobody could read is not one that fires at once.
-    rule_waits: timedelta | None = None
-    rule_wait_unread: bool = False
+    # The rule that paged, and `None` where none did or it could not be read,
+    # which `rule_unread` says: a rule nobody could read is not one that fires
+    # at once.
+    rule: PagingRule | None = None
+    rule_unread: bool = False
     # Whether the rule's series was past its line in every minute its wait
     # reaches back to before the onset (`rule_held_before_the_onset`), and
-    # `None` where that could not be read - or there was no onset or wait to
+    # `None` where that could not be read - or there was no onset or rule to
     # read it for.
     rule_held_before_the_onset: bool | None = None
-    # The query of the series the paging rule watches, which is what names the
-    # series: the alert's words are its condition. `None` where no rule paged,
-    # where the rule could not be read, or where no one series could be
-    # followed in it.
-    rule_series_query: SeriesQuery | None = None
-    # The unit that series is in - read off the rule's panel or its metric's
-    # name - and `None` where neither said one.
-    rule_series_unit: Unit | None = None
-    # Whether that series is the very query the error rate is read by: then what
-    # the rule watched is the error rate, already said as one.
-    rule_series_is_the_error_rate: bool = False
-    # Whether that series is one of the queries a latency is read by: then what
-    # the rule watched is how long requests took, already said at its levels.
-    rule_series_is_a_latency: bool = False
     # How long requests took at each quantile, over the same stretch as the
     # error rate - empty where either side of it carried no minute. Told to the
     # model where nothing else it is given says what the people using the
@@ -200,21 +223,12 @@ class Measurements(BaseModel):
     # the same stretch, and `None` where either side of it carried no minute.
     # Told to the model where the cause confirmed is the load.
     demand: DemandLevels | None = None
-    # How far back the paging rule's condition looks - "no sample for 5m" holds
-    # only once five minutes have passed with none - which is part of the time
-    # from an onset to its alert, as the wait is. Nothing for a check that looks
-    # back over no range, and `None` where no rule paged or it went unread.
-    rule_looks_back: timedelta | None = None
-    # How often the paging rule is evaluated: a condition that comes to hold
-    # between two evaluations is seen at the second, so up to this much of the
-    # time to the alert is the rule not having looked yet. `None` where no rule
-    # paged or it went unread.
-    rule_evaluated_every: timedelta | None = None
     # The first minute from the onset to the alert in which the rule's series
     # was past its line - where the time to the alert is weighed from, since a
     # fault that grows reaches the line after the onset - and whether any minute
     # there carried the line at all (`rule_line_read`), which tells a line never
-    # passed from one never read. `None` and `False` without an onset.
+    # passed from one never read. `None` and `False` without an onset. Read off
+    # the minutes, as `rule_series` is, so said of a rule that went unread too.
     rule_past_its_line_at: datetime | None = None
     rule_line_read: bool = False
     # What the paging rule's series read over the minutes the rule looked at
@@ -223,6 +237,12 @@ class Measurements(BaseModel):
     # ending, where no rule paged or it went unread, or where no minute there
     # carried the series.
     rule_series_before_the_alert: RuleSeriesSpan | None = None
+
+    @property
+    def rule_watches(self) -> WatchedSeries:
+        """The series the paging rule watches - nothing known of it where the
+        rule went unread, though the minutes may carry its readings."""
+        return self.rule.watches if self.rule is not None else WatchedSeries()
 
 
 def measure(evidence: IncidentEvidence, sources: Sources) -> Measurements:
@@ -299,7 +319,6 @@ def measure(evidence: IncidentEvidence, sources: Sources) -> Measurements:
     engaged = sources.engagement(evidence.incident_id)
     alert_rule = (sources.alert_rule(evidence.rule, service=evidence.service)
                   if evidence.rule is not None else None)
-    waits = alert_rule.pending_seconds if alert_rule is not None else None
 
     return Measurements(
         duration_in_hours=duration,
@@ -340,24 +359,15 @@ def measure(evidence: IncidentEvidence, sources: Sources) -> Measurements:
         # Over the same stretch as the error rate, for the same reason.
         rule_series=rule_series_over(metrics, began, found_back),
         error_rates_unmeasured=why_no_error_rates(metrics, began, found_back),
-        rule_waits=timedelta(seconds=waits) if waits is not None else None,
-        rule_looks_back=(timedelta(seconds=alert_rule.range_seconds)
-                         if alert_rule is not None else None),
-        rule_evaluated_every=(timedelta(seconds=alert_rule.interval_seconds)
-                              if alert_rule is not None else None),
-        rule_wait_unread=evidence.rule is not None and waits is None,
-        rule_series_query=alert_rule.series_query if alert_rule is not None else None,
-        rule_series_unit=alert_rule.series_unit if alert_rule is not None else None,
-        rule_series_is_the_error_rate=(alert_rule is not None
-                                       and alert_rule.series_is_the_error_rate),
-        rule_series_is_a_latency=alert_rule is not None and alert_rule.series_is_a_latency,
+        rule=_the_paging_rule(alert_rule) if alert_rule is not None else None,
+        rule_unread=evidence.rule is not None and alert_rule is None,
         # Over the same stretch as the error rate, for the same reason.
         latency=latency_over(metrics, began, found_back),
         demand=demand_over(metrics, began, found_back),
         rule_held_before_the_onset=(
             rule_held_before_the_onset(metrics, evidence.onset_at, evidence.alerted_at,
-                                       timedelta(seconds=waits))
-            if evidence.onset_at is not None and waits is not None else None),
+                                       timedelta(seconds=alert_rule.pending_seconds))
+            if evidence.onset_at is not None and alert_rule is not None else None),
         rule_past_its_line_at=(
             first_minute_past_its_line(metrics, evidence.onset_at, evidence.alerted_at)
             if evidence.onset_at is not None else None),
@@ -368,6 +378,19 @@ def measure(evidence: IncidentEvidence, sources: Sources) -> Measurements:
                                timedelta(seconds=alert_rule.pending_seconds
                                          + alert_rule.range_seconds))
             if evidence.disproven and alert_rule is not None else None)
+    )
+
+
+def _the_paging_rule(alert_rule: AlertRuleStanding) -> PagingRule:
+    """The rule that paged, as whoever evaluates it defines it."""
+    return PagingRule(
+        waits=timedelta(seconds=alert_rule.pending_seconds),
+        looks_back=timedelta(seconds=alert_rule.range_seconds),
+        evaluated_every=timedelta(seconds=alert_rule.interval_seconds),
+        watches=WatchedSeries(query=alert_rule.series_query,
+                              unit=alert_rule.series_unit,
+                              is_the_error_rate=alert_rule.series_is_the_error_rate,
+                              is_a_latency=alert_rule.series_is_a_latency)
     )
 
 

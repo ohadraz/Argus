@@ -266,9 +266,9 @@ def impact_of(measured: Measurements,
                                                   at_its_worst=series.at_its_worst,
                                                   worse_when=series.worse_when,
                                                   line=series.line,
-                                                  unit=measured.rule_series_unit,
+                                                  unit=measured.rule_watches.unit,
                                                   is_the_error_rate=(
-                                                      measured.rule_series_is_the_error_rate))
+                                                      measured.rule_watches.is_the_error_rate))
                   if series is not None and series.got_worse else None,
                   latency_harm=[LatencyHarm(quantile=latency.quantile,
                                             before=latency.baseline,
@@ -291,8 +291,8 @@ def _the_rule_series_before_the_alert(measured: Measurements) -> RuleSeriesBefor
                                     first_minute=read.first_minute,
                                     last_minute=read.last_minute,
                                     line=read.line,
-                                    unit=measured.rule_series_unit,
-                                    is_the_error_rate=measured.rule_series_is_the_error_rate)
+                                    unit=measured.rule_watches.unit,
+                                    is_the_error_rate=measured.rule_watches.is_the_error_rate)
 
 
 def trigger_of(evidence: IncidentEvidence) -> Trigger | None:

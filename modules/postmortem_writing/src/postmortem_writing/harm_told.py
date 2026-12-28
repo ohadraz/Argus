@@ -96,10 +96,10 @@ def the_harm_told(evidence: IncidentEvidence, measured: Measurements) -> list[st
                                   figures=figures),
         *([_NOTHING_TO_LOOK_BACK_FROM]
           if _nothing_was_looked_back_from(evidence, measured) else []),
-        *_what_the_rules_series_did(measured.rule_series, measured.rule_series_query,
-                                    measured.rule_series_unit, evidence,
+        *_what_the_rules_series_did(measured.rule_series, measured.rule_watches.query,
+                                    measured.rule_watches.unit, evidence,
                                     measured.error_rates, figures,
-                                    is_the_error_rate=measured.rule_series_is_the_error_rate,
+                                    is_the_error_rate=measured.rule_watches.is_the_error_rate,
                                     latency_told=bool(latency_told)),
         *_how_long_requests_took(latency_told, figures,
                                  the_series_is_the_harm=_the_series_is_the_harm(measured)),
@@ -371,7 +371,7 @@ def _the_series_is_the_harm(measured: Measurements) -> bool:
     levels = measured.rule_series
 
     return levels is not None and _is_the_harm(
-        levels, measured.error_rates, is_the_error_rate=measured.rule_series_is_the_error_rate)
+        levels, measured.error_rates, is_the_error_rate=measured.rule_watches.is_the_error_rate)
 
 
 def _is_the_harm(levels: RuleSeriesLevels, rates: ErrorRates | None,

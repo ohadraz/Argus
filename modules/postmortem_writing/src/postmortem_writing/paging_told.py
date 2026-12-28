@@ -31,7 +31,7 @@ from postmortem_writing.figures import (
     the_post_beside_nobody_paged,
     what_came_after_the_wait,
 )
-from postmortem_writing.measuring import Measurements
+from postmortem_writing.measuring import Measurements, PagingRule
 from postmortem_writing.sources import EngagementAnswer, NotPaged
 
 
@@ -108,23 +108,23 @@ def _how_long_the_rule_waits(evidence: IncidentEvidence,
     the rule's series shows no start to weigh from, that, and no lag after
     the wait: from the onset there, it is the fault's own growth.
     """
-    if measured.rule_wait_unread:
+    if measured.rule_unread:
         return ["How long the alert rule waits before it fires could not be read."]
 
-    if measured.rule_waits is None:
+    if measured.rule is None:
         return []
 
     lesson = the_detection_lesson(evidence, measured)
     no_start = no_start_from_the_line(evidence, measured)
 
-    if not measured.rule_waits:
+    if not measured.rule.waits:
         rule = "The alert rule fires as soon as its condition holds."
         if lesson is not None:
             return [f"{rule} {_the_lesson_said(lesson, figures)}"]
 
         against = (_NO_START_SAID[no_start] if no_start is not None
                    else _the_alert_against_no_wait(evidence, measured, figures))
-        return [f"{rule}{against}{_the_condition_s_window(measured, figures)}"]
+        return [f"{rule}{against}{_the_condition_s_window(measured.rule, measured, figures)}"]
 
     if lesson is not None:
         return [f"The alert rule waits {figure_named(RULE_WAITS_FIGURE, figures)} with its "
@@ -139,7 +139,7 @@ def _how_long_the_rule_waits(evidence: IncidentEvidence,
 
     return [f"The alert rule waits {figure_named(RULE_WAITS_FIGURE, figures)} with its "
             f"condition holding before it fires{timed}.{against}"
-            f"{_the_condition_s_window(measured, figures)}"]
+            f"{_the_condition_s_window(measured.rule, measured, figures)}"]
 
 
 # What is said in place of how the alert came against its rule's wait, where
@@ -188,7 +188,8 @@ def _the_alert_against_no_wait(evidence: IncidentEvidence,
             f"onset.")
 
 
-def _the_condition_s_window(measured: Measurements,
+def _the_condition_s_window(rule: PagingRule,
+                            measured: Measurements,
                             figures: Mapping[str, Figure]) -> str:
     """How far back the rule's condition looks, as a sentence to follow the
     wait's own - or nothing, for a check that looks back over no range.
@@ -200,7 +201,7 @@ def _the_condition_s_window(measured: Measurements,
     alarm, or one nothing dated - there was no measured onset to fill it from,
     and the look-back is said as the rule's alone.
     """
-    if not measured.rule_looks_back:
+    if not rule.looks_back:
         return ""
 
     looks_back = f" Its condition looks back over {figure_named(RULE_LOOKS_BACK_FIGURE, figures)}"

@@ -262,8 +262,9 @@ def figures_of(evidence: IncidentEvidence, measured: Measurements) -> dict[str, 
 
     # A wait of nothing is said in words - the rule fires as soon as its
     # condition holds - and a span of no time is no figure to work with.
-    if measured.rule_waits:
-        figures[RULE_WAITS_FIGURE] = _a_span(measured.rule_waits / timedelta(hours=1))
+    rule = measured.rule
+    if rule is not None and rule.waits:
+        figures[RULE_WAITS_FIGURE] = _a_span(rule.waits / timedelta(hours=1))
 
     # Where the page weighs detection, the brief says the page's own lesson,
     # and each span it names is a figure - and nothing it does not name: from
@@ -277,9 +278,8 @@ def figures_of(evidence: IncidentEvidence, measured: Measurements) -> dict[str, 
         # How much of the time from the onset to the alert can be the
         # condition's own window filling - nothing named for a check that
         # looks back over no range, as a wait of nothing is said in words.
-        if measured.rule_looks_back:
-            figures[RULE_LOOKS_BACK_FIGURE] = _a_span(
-                measured.rule_looks_back / timedelta(hours=1))
+        if rule is not None and rule.looks_back:
+            figures[RULE_LOOKS_BACK_FIGURE] = _a_span(rule.looks_back / timedelta(hours=1))
 
         # Only from a minute up: a measured onset is a whole minute, so less
         # than one after the wait is inside what the onset can tell, and a
@@ -292,7 +292,7 @@ def figures_of(evidence: IncidentEvidence, measured: Measurements) -> dict[str, 
         after_the_wait = what_came_after_the_wait(evidence, measured)
         if (after_the_wait is not None and after_the_wait >= A_MINUTE
                 and no_start_from_the_line(evidence, measured) is None):
-            name = (AFTER_THE_WAIT_FIGURE if measured.rule_waits
+            name = (AFTER_THE_WAIT_FIGURE if rule is not None and rule.waits
                     else ALERTED_AFTER_THE_ONSET_FIGURE)
             figures[name] = _a_span(after_the_wait / timedelta(hours=1))
 
@@ -320,8 +320,8 @@ def figures_of(evidence: IncidentEvidence, measured: Measurements) -> dict[str, 
 
     levels = measured.rule_series
     if levels is not None:
-        unit = measured.rule_series_unit
-        the_error_rate = measured.rule_series_is_the_error_rate
+        unit = measured.rule_watches.unit
+        the_error_rate = measured.rule_watches.is_the_error_rate
         figures[SERIES_BEFORE_FIGURE] = _a_level(levels.baseline, unit,
                                                  is_the_error_rate=the_error_rate)
         figures[SERIES_WHILE_BROKEN_FIGURE] = _a_level(levels.while_broken, unit,
@@ -379,7 +379,7 @@ def the_latency_told(evidence: IncidentEvidence,
     """
     rates = measured.error_rates
 
-    if (evidence.disproven or measured.rule_series_is_a_latency
+    if (evidence.disproven or measured.rule_watches.is_a_latency
             or (rates is not None and rates.a_rise_was_measured)):
         return []
 
@@ -467,10 +467,10 @@ def what_came_after_the_wait(evidence: IncidentEvidence,
     One working for the figure and the brief's sentence alike, so the two
     never say different things of the same alert.
     """
-    if measured.onset_at is None or measured.rule_waits is None:
+    if measured.onset_at is None or measured.rule is None:
         return None
 
-    return evidence.alerted_at - measured.onset_at - measured.rule_waits
+    return evidence.alerted_at - measured.onset_at - measured.rule.waits
 
 
 def the_alerts_figures(finding: str, day: date) -> dict[str, Figure]:

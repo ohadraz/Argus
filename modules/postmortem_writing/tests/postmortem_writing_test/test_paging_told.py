@@ -29,6 +29,7 @@ from postmortem_writing_test.framework.builders import (
     STARTED_AT,
     a_measured_incident,
     an_evidence_bundle,
+    an_incident_dated_by_its_alert_alone,
 )
 from postmortem_writing_test.framework.telling import does_not_say, says, says_on_one_line
 
@@ -139,7 +140,8 @@ def test_a_rule_that_waits_for_nothing_is_told_how_long_after_the_onset_its_aler
     # left 5m 53s from the onset to the alert unweighed.
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(alerted_at=ONSET + timedelta(minutes=5, seconds=53)),
+            evidence := an_incident_dated_by_its_alert_alone(
+                alerted_at=ONSET + timedelta(minutes=5, seconds=53)),
             measured := a_measured_incident(onset_at=ONSET, rule_waits=timedelta())
         ) \
         .when(
@@ -162,11 +164,12 @@ def test_the_model_is_told_how_far_back_the_rule_s_condition_looks(
     # how much in the alert's words and subtract it.
     Scenario() \
         .given(
+            evidence := an_incident_dated_by_its_alert_alone(),
             measured := a_measured_incident(rule_waits=rule_waits,
                                             rule_looks_back=timedelta(minutes=5))
         ) \
         .when(
-            lambda: the_paging_told(an_evidence_bundle(), measured)
+            lambda: the_paging_told(evidence, measured)
         ) \
         .then(
             says_on_one_line("Its condition looks back over", f"{{{RULE_LOOKS_BACK_FIGURE}}}",
@@ -195,7 +198,8 @@ def test_an_alert_under_a_minute_after_the_onset_of_a_rule_that_waits_for_nothin
     # it can tell. Named, they read as a lag.
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(alerted_at=ONSET + timedelta(seconds=40)),
+            evidence := an_incident_dated_by_its_alert_alone(
+                alerted_at=ONSET + timedelta(seconds=40)),
             measured := a_measured_incident(onset_at=ONSET, rule_waits=timedelta())
         ) \
         .when(
@@ -229,7 +233,8 @@ def test_the_model_is_told_how_long_the_alert_came_after_its_rule_s_wait() -> No
     # never shown.
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(alerted_at=ONSET + timedelta(minutes=6, seconds=30)),
+            evidence := an_incident_dated_by_its_alert_alone(
+                alerted_at=ONSET + timedelta(minutes=6, seconds=30)),
             measured := a_measured_incident(onset_at=ONSET, rule_waits=timedelta(minutes=5))
         ) \
         .when(
@@ -247,7 +252,8 @@ def test_an_alert_under_a_minute_after_its_rule_s_wait_is_told_as_coming_when_it
     # what it can tell. Named, they read as a lag.
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(alerted_at=ONSET + timedelta(minutes=5, seconds=16)),
+            evidence := an_incident_dated_by_its_alert_alone(
+                alerted_at=ONSET + timedelta(minutes=5, seconds=16)),
             measured := a_measured_incident(onset_at=ONSET, rule_waits=timedelta(minutes=5))
         ) \
         .when(

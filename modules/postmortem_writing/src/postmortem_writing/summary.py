@@ -299,7 +299,7 @@ def _how_bad(measured: Measurements,
 
     levels = measured.rule_series
     if (levels is not None and levels.got_worse and rates is not None
-            and measured.rule_series_is_the_error_rate):
+            and measured.rule_watches.is_the_error_rate):
         if rose:
             said.append(f"At its worst, {written(ERRORS_AT_WORST_FIGURE)} failed.")
     elif levels is not None and levels.got_worse:

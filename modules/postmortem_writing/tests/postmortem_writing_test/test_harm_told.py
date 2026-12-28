@@ -18,6 +18,7 @@ from postmortem_writing.answer import LOGS_SHOW_SERVING_AS_BEFORE_FIELD
 from postmortem_writing.estimate import ErrorRates, LatencyLevels, RuleSeriesLevels, Unmeasured
 from postmortem_writing.figures import CUSTOMER_LOSS_FIGURE
 from postmortem_writing.harm_told import the_harm_told
+from postmortem_writing.measuring import PagingRule, WatchedSeries
 
 from postmortem_writing_test.framework.builders import (
     ONSET,
@@ -508,7 +509,11 @@ def test_the_rules_series_is_named_by_its_query_as_written() -> None:
         ) \
         .when(
             lambda: the_harm_told(evidence, a_measured_incident(rule_series=SOME_RULE_SERIES)
-                                  .model_copy(update={"rule_series_query": some_query}))
+                                  .model_copy(update={"rule": PagingRule(
+                                      waits=timedelta(0),
+                                      looks_back=timedelta(0),
+                                      evaluated_every=timedelta(minutes=1),
+                                      watches=WatchedSeries(query=some_query))}))
           ) \
           .then(
               says_on_one_line(f"The series behind the alert, `{some_query}`",

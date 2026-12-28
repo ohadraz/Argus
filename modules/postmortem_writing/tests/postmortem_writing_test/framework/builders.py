@@ -96,7 +96,7 @@ from postmortem_writing.estimate import (
     RuleSeriesLevels,
     RuleSeriesSpan,
 )
-from postmortem_writing.measuring import Measurements
+from postmortem_writing.measuring import Measurements, PagingRule, WatchedSeries
 from postmortem_writing.sources import (
     AlertRule,
     Engagement,
@@ -156,6 +156,7 @@ DONT_CARE_ENGAGED_MINUTES = 25
 DONT_CARE_RESPONDERS = 2
 DONT_CARE_WORKING_YEAR = 2080.0
 DONT_CARE_REPORTING_LAG_MINUTES = 0
+DONT_CARE_EVALUATION_INTERVAL = timedelta(minutes=1)
 DONT_CARE_RATE_DATE = date(2026, 9, 2)
 DONT_CARE_BASELINE_ERROR_RATE = 0.02
 DONT_CARE_ERROR_RATE_DURING_THE_INCIDENT = 0.30
@@ -455,6 +456,16 @@ def an_action(action: str,
                         put_back=put_back)
 
 
+def an_incident_dated_by_its_alert_alone(alerted_at: datetime | None = None) -> IncidentEvidence:
+    """An incident whose onset is the alert's own word and nobody else's.
+
+    The check that raised it found the fault on its own schedule, so the page
+    draws no lesson on detection - and what is said of the alert against its
+    rule's wait is said without one."""
+    return an_evidence_bundle(onset_at=ONSET, onset_stated_by_the_alert=ONSET,
+                              alerted_at=alerted_at)
+
+
 def a_resolution(at: datetime,
                  by: str = "dont care",
                  line: int | None = None) -> ResolutionRecord:
@@ -527,6 +538,13 @@ def a_measured_incident(duration_in_hours: float = DONT_CARE_DURATION_IN_HOURS,
     latency, which is an incident whose metrics carried no quantile. Nor any
     demand, which is an incident with no minute read before it began.
     """
+    watches = WatchedSeries(unit=rule_series_unit,
+                            is_the_error_rate=rule_series_is_the_error_rate,
+                            is_a_latency=rule_series_is_a_latency)
+    a_rule_was_read = (watches != WatchedSeries()
+                       or any(said is not None for said in (
+                           rule_waits, rule_looks_back, rule_evaluated_every)))
+
     return Measurements(
         duration_in_hours=duration_in_hours,
         back_to_normal_at=back_to_normal_at,
@@ -545,16 +563,17 @@ def a_measured_incident(duration_in_hours: float = DONT_CARE_DURATION_IN_HOURS,
         metrics_resumed_at=metrics_resumed_at,
         rule_series=rule_series,
         back_before_the_action=back_before_the_action,
-        rule_waits=rule_waits,
-        rule_wait_unread=rule_wait_unread,
+        rule=PagingRule(
+            waits=rule_waits if rule_waits is not None else timedelta(0),
+            looks_back=rule_looks_back if rule_looks_back is not None else timedelta(0),
+            evaluated_every=(rule_evaluated_every if rule_evaluated_every is not None
+                             else DONT_CARE_EVALUATION_INTERVAL),
+            watches=watches
+        ) if a_rule_was_read else None,
+        rule_unread=rule_wait_unread,
         rule_held_before_the_onset=rule_held_before_the_onset,
-        rule_series_unit=rule_series_unit,
-        rule_series_is_the_error_rate=rule_series_is_the_error_rate,
-        rule_series_is_a_latency=rule_series_is_a_latency,
         latency=latency if latency is not None else [],
         demand=demand,
-        rule_looks_back=rule_looks_back,
-        rule_evaluated_every=rule_evaluated_every,
         rule_past_its_line_at=rule_past_its_line_at,
         rule_line_read=rule_line_read,
         rule_series_before_the_alert=rule_series_before_the_alert

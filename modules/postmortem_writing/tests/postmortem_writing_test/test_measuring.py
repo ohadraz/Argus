@@ -1331,7 +1331,7 @@ def test_the_query_of_the_rules_series_is_read_off_the_rule_that_paged() -> None
         ) \
         .when(
             lambda: measure(evidence, some_sources(
-                alert_rule=an_alert_rule(300, series_query=some_query))).rule_series_query
+                alert_rule=an_alert_rule(300, series_query=some_query))).rule_watches.query
         ) \
         .then(
             the_answer_was(some_query)
@@ -1348,7 +1348,7 @@ def test_the_unit_of_the_rules_series_is_read_off_the_rule_that_paged() -> None:
         ) \
         .when(
             lambda: measure(evidence, some_sources(
-                alert_rule=an_alert_rule(300, series_unit=Unit.MILLISECONDS))).rule_series_unit
+                alert_rule=an_alert_rule(300, series_unit=Unit.MILLISECONDS))).rule_watches.unit
         ) \
         .then(
             the_answer_was(Unit.MILLISECONDS)
@@ -1365,7 +1365,7 @@ def test_whether_the_rules_series_is_the_error_rate_is_read_off_the_rule_that_pa
         .when(
             lambda: measure(evidence, some_sources(
                 alert_rule=an_alert_rule(300, series_is_the_error_rate=True))
-            ).rule_series_is_the_error_rate
+            ).rule_watches.is_the_error_rate
         ) \
         .then(
             the_answer_was(expected=True)
@@ -1382,7 +1382,7 @@ def test_whether_the_rules_series_is_a_latency_is_read_off_the_rule_that_paged()
         .when(
             lambda: measure(evidence, some_sources(
                 alert_rule=an_alert_rule(300, series_is_a_latency=True))
-            ).rule_series_is_a_latency
+            ).rule_watches.is_a_latency
         ) \
         .then(
             the_answer_was(expected=True)
@@ -1948,10 +1948,12 @@ def _the_rules_series_was(expected: RuleSeriesLevels) -> Assertion[Measurements]
 def _the_rule_waits(expected: timedelta | None) -> Assertion[Measurements]:
     """How long the paging rule waits, as read - and read, not unread."""
     def assertion(measured: Measurements) -> bool:
-        if measured.rule_waits != expected or measured.rule_wait_unread:
+        waits = measured.rule.waits if measured.rule is not None else None
+
+        if waits != expected or measured.rule_unread:
             raise AssertionError(
                 f"Expected the rule to wait [{expected}], read, got "
-                f"[{measured.rule_waits}], unread [{measured.rule_wait_unread}].")
+                f"[{waits}], unread [{measured.rule_unread}].")
 
         return True
 
@@ -1960,10 +1962,12 @@ def _the_rule_waits(expected: timedelta | None) -> Assertion[Measurements]:
 
 def _the_rule_looks_back(expected: timedelta | None) -> Assertion[Measurements]:
     def assertion(measured: Measurements) -> bool:
-        if measured.rule_looks_back != expected:
+        looks_back = measured.rule.looks_back if measured.rule is not None else None
+
+        if looks_back != expected:
             raise AssertionError(
                 f"Expected the rule's condition to look back over [{expected}], got "
-                f"[{measured.rule_looks_back}].")
+                f"[{looks_back}].")
 
         return True
 
@@ -1986,10 +1990,12 @@ def _the_rules_series_passed_its_line(at: datetime | None, *,
 
 def _the_rule_is_evaluated_every(expected: timedelta | None) -> Assertion[Measurements]:
     def assertion(measured: Measurements) -> bool:
-        if measured.rule_evaluated_every != expected:
+        evaluated_every = measured.rule.evaluated_every if measured.rule is not None else None
+
+        if evaluated_every != expected:
             raise AssertionError(
                 f"Expected the rule to be evaluated every [{expected}], got "
-                f"[{measured.rule_evaluated_every}].")
+                f"[{evaluated_every}].")
 
         return True
 
@@ -1998,10 +2004,10 @@ def _the_rule_is_evaluated_every(expected: timedelta | None) -> Assertion[Measur
 
 def _the_rule_wait_was_unread() -> Assertion[Measurements]:
     def assertion(measured: Measurements) -> bool:
-        if measured.rule_waits is not None or not measured.rule_wait_unread:
+        if measured.rule is not None or not measured.rule_unread:
             raise AssertionError(
                 f"Expected how long the rule waits to be unread, got "
-                f"[{measured.rule_waits}], unread [{measured.rule_wait_unread}].")
+                f"[{measured.rule}], unread [{measured.rule_unread}].")
 
         return True
 

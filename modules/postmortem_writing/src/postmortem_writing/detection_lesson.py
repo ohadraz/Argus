@@ -50,15 +50,15 @@ def no_start_from_the_line(evidence: IncidentEvidence,
     sooner after the onset than the wait, or before it, which is said as that
     from either start.
     """
-    if (measured.onset_at is None or measured.rule_waits is None
+    if (measured.onset_at is None or measured.rule is None
             or not measured.rule_line_read
-            or evidence.alerted_at - measured.onset_at < measured.rule_waits):
+            or evidence.alerted_at - measured.onset_at < measured.rule.waits):
         return None
 
     if measured.rule_past_its_line_at is None:
         return NoStartFromTheLine.NEVER_PAST
 
-    if evidence.alerted_at - measured.rule_past_its_line_at < measured.rule_waits:
+    if evidence.alerted_at - measured.rule_past_its_line_at < measured.rule.waits:
         return NoStartFromTheLine.PAST_TOO_LATE
 
     return None
@@ -85,9 +85,7 @@ def the_detection_lesson(evidence: IncidentEvidence,
     """
     dated_only_by_the_alert = (measured.onset_at == evidence.onset_stated_by_the_alert
                                and measured.metrics_stopped_at is None)
-    if (measured.onset_at is None or dated_only_by_the_alert
-            or measured.rule_waits is None
-            or measured.rule_looks_back is None or measured.rule_evaluated_every is None):
+    if measured.onset_at is None or dated_only_by_the_alert or measured.rule is None:
         return None
 
     if measured.rule_line_read:
@@ -105,15 +103,15 @@ def the_detection_lesson(evidence: IncidentEvidence,
         measured_from = (DetectionMeasuredFrom.METRICS_STOPPED
                          if measured.metrics_stopped_at is not None
                          else DetectionMeasuredFrom.ONSET)
-        looks_back = measured.rule_looks_back
+        looks_back = measured.rule.looks_back
 
     gap = evidence.alerted_at - began
-    if gap < measured.rule_waits:
+    if gap < measured.rule.waits:
         return None
 
     return DetectionLesson(gap=gap,
                            measured_from=measured_from,
-                           rule_waits=measured.rule_waits,
+                           rule_waits=measured.rule.waits,
                            rule_looks_back=looks_back,
-                           rule_evaluated_every=measured.rule_evaluated_every,
+                           rule_evaluated_every=measured.rule.evaluated_every,
                            scraping_and_storing=SCRAPING_AND_STORING)

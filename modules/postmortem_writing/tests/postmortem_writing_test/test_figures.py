@@ -83,6 +83,7 @@ from postmortem_writing_test.framework.builders import (
     a_measured_incident,
     an_action,
     an_evidence_bundle,
+    an_incident_dated_by_its_alert_alone,
 )
 
 # The chat platform's name, as its adapter gives it - what a reader is
@@ -900,7 +901,8 @@ def test_how_long_the_alert_came_after_its_rule_s_wait_is_named_from_a_minute_up
     # the two figures it would have to work from take two operations.
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(alerted_at=ONSET + timedelta(minutes=6, seconds=30)),
+            evidence := an_incident_dated_by_its_alert_alone(
+                alerted_at=ONSET + timedelta(minutes=6, seconds=30)),
             measured := a_measured_incident(onset_at=ONSET, rule_waits=timedelta(minutes=5))
         ) \
         .when(
@@ -924,7 +926,8 @@ def test_a_rule_that_waits_for_nothing_still_names_how_long_after_the_onset_it_c
     # is not there.
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(alerted_at=ONSET + timedelta(minutes=5, seconds=53)),
+            evidence := an_incident_dated_by_its_alert_alone(
+                alerted_at=ONSET + timedelta(minutes=5, seconds=53)),
             measured := a_measured_incident(onset_at=ONSET, rule_waits=timedelta(0))
         ) \
         .when(
