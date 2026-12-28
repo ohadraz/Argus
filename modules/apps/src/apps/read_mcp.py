@@ -9,6 +9,7 @@ serves them.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Final
 
@@ -102,6 +103,38 @@ def what_a_series_measures_at(settings: PrometheusSettings) -> SeriesClassifier:
     return classify
 
 
+@dataclass(frozen=True)
+class DeclaredForTheTier:
+    """What a deployment declares that this tier may be refused for: its services,
+    the sources that read them, and the index searched by meaning."""
+
+    repository: RepositorySettings
+    logs: TargetServiceLogSettings
+    prometheus: PrometheusSettings
+    index: IndexSettings
+
+
+def fit_to_start_on(declared: DeclaredForTheTier) -> DeclaredForTheTier:
+    """`declared` as it was handed over, once every start-up check has passed it.
+
+    Refused where it declares several services that a source here would read as one
+    (`each_service_read_alone`), and where it searches by meaning with another
+    embedding model than its floor was measured for (`the_floor_is_its_models`).
+
+    Handed back rather than only looked at, so that `main` has its settings from
+    here: a check it did not ask for would leave it with none.
+    """
+    each_service_read_alone(declared.repository,
+                            declared.logs.why_it_tells_no_services_apart,
+                            declared.prometheus.why_it_tells_no_services_apart)
+
+    if declared.repository.code_search.keeps_an_index:
+        the_floor_is_its_models(declared.index, model="repository_index_embedding_model",
+                                floor="repository_index_similarity_floor")
+
+    return declared
+
+
 def main() -> None:
     """The process: the environment read where it starts, then serve until killed.
 
@@ -118,27 +151,19 @@ def main() -> None:
     capable of writing (§13). A database out of reach is waited for, and nothing is
     served until it answers.
 
-    A deployment declaring several services that a source here would read as one is
-    refused before anything is opened (`each_service_read_alone`), and so is one that
-    searches by meaning with another embedding model than its floor was measured for.
+    A deployment this tier may not start on is refused before anything is opened
+    (`fit_to_start_on`).
 
     Its telemetry is started first and closed last, so what it collected in its
     final seconds is on disk.
     """
 
     the_clock()
-    repository_settings = RepositorySettings()
-    logs = TargetServiceLogSettings()
-    prometheus = PrometheusSettings()
-    each_service_read_alone(repository_settings, logs.why_it_tells_no_services_apart,
-                            prometheus.why_it_tells_no_services_apart)
-    the_one_service = the_one_service_declared(repository_settings)
-    index = IndexSettings()
-
-    if repository_settings.code_search.keeps_an_index:
-        the_floor_is_its_models(index, model="repository_index_embedding_model",
-                                floor="repository_index_similarity_floor")
-
+    declared = fit_to_start_on(DeclaredForTheTier(repository=RepositorySettings(),
+                                                  logs=TargetServiceLogSettings(),
+                                                  prometheus=PrometheusSettings(),
+                                                  index=IndexSettings()))
+    the_one_service = the_one_service_declared(declared.repository)
     database = DatabaseSettings()
 
     with (
@@ -152,8 +177,8 @@ def main() -> None:
         # the catch-up loop fills, which pairs a repository with its collection the
         # same way, from the same settings. Each opens on first use, so a tier that
         # never searches by meaning - or offers no such tool - reaches no store.
-        searches = index.opened_for_each(
-            repository_settings.repositories,
+        searches = declared.index.opened_for_each(
+            declared.repository.repositories,
             lambda collection: a_search_opened_on_first_use(store, collection=collection)
         )
 
@@ -164,8 +189,8 @@ def main() -> None:
             # The service's logs, built here for the same reason and handed on
             # as their port, so no tool names the address they are read from. What is
             # at that address is one service's, and the declaration says whose.
-            target_service_logs(logs, written_by=the_one_service),
-            the_minutes_at(prometheus, reported_by=the_one_service),
+            target_service_logs(declared.logs, written_by=the_one_service),
+            the_minutes_at(declared.prometheus, reported_by=the_one_service),
             # The deployment platform's adapter, built here for the same reason
             # and handed on as its reads port - the read tier's own, holding the
             # read credential alone, since its settings have nowhere to put the
@@ -181,22 +206,22 @@ def main() -> None:
             TargetServiceRegister(TargetServiceRegisterSettings()),
             # The repository that holds a service, as this deployment declares it,
             # and which ways code is searched.
-            repository_settings.of,
-            repository_settings.code_search,
-            index,
+            declared.repository.of,
+            declared.repository.code_search,
+            declared.index,
             # Where a repository's passages are searched, handed on as the port,
             # which can only search.
             lambda searched: searches[searched],
             # The model a question is embedded with, handed on as the port - the
             # one the index was built with. It loads on first use, so a tier that
             # never searches by meaning loads no model.
-            the_embedder_for(index.repository_index_embedding_model),
+            the_embedder_for(declared.index.repository_index_embedding_model),
             # The alerting platform's adapter, built here for the same reason and
             # handed on as its port, and the metrics adapter's account of what a
             # rule's series measures beside it - the one adapter that may read a
             # query.
             Grafana(GrafanaSettings()),
-            what_a_series_measures_at(prometheus),
+            what_a_series_measures_at(declared.prometheus),
             pool.connection
         ).serve()
 

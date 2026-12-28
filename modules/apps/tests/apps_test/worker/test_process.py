@@ -1,4 +1,5 @@
-"""What the worker's process waits out, and what it ends of.
+"""What the worker's process may not be started on, what it waits out, and what it
+ends of.
 
 How a run is taken, walked and settled is `orchestrator.worker`'s, and tested
 there; how often a pass is made is `background_loop`'s.
@@ -6,19 +7,28 @@ there; how often a pass is made is `background_loop`'s.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
-from apps.worker.process import keep_taking_runs
+from apps.worker.assembling import Configuration, Vendors
+from apps.worker.process import fit_to_start_on, keep_taking_runs
 from argus_testkit import (
     Kept,
     Scenario,
     all_of,
     an_error_was_raised,
+    as_handed,
     attempting,
     dont_care_sleep,
+    the_answer_was,
+    the_error_mentioned,
     these_were_collected,
 )
+from incident_memory import IncidentMemorySettings
+from llm_anthropic import context_window_of
 from postgres import StoreError
 
+from apps_test.framework.assembling import a_configuration
 from apps_test.framework.passes import (
     A_REFUSAL,
     MORE_THAN_THE_TRIES,
@@ -26,6 +36,64 @@ from apps_test.framework.passes import (
     TheCaseIsOver,
     passes_that_fail_with,
 )
+
+ANOTHER_EMBEDDING_MODEL = "kuki/another-embedding-model"
+
+
+def _remembering(*, searching: bool) -> Configuration:
+    """The process's settings, with memory on or off and embedded with another model
+    than its floor was measured for."""
+    return replace(a_configuration(), memory=as_handed(IncidentMemorySettings)(
+        incident_memory_enabled=searching,
+        incident_memory_embedding_model=ANOTHER_EMBEDDING_MODEL
+    ))
+
+
+@pytest.mark.unit
+def test_the_worker_is_refused_a_token_bound_past_its_model_s_window() -> None:
+    # Which bounds are refused is `test_assembling`'s. This holds that the start asks.
+    vendors = Vendors.read(as_handed)
+    the_model = vendors.model_settings.investigation_model
+    as_read = a_configuration()
+    settings = replace(as_read, investigation=as_read.investigation.model_copy(
+        update={"investigation_max_tokens": context_window_of(the_model)}))
+
+    Scenario() \
+        .given(settings) \
+        .when(attempting(lambda: fit_to_start_on(settings, vendors))) \
+        .then(all_of(
+            an_error_was_raised(ValueError),
+            the_error_mentioned(the_model)
+        ))
+
+
+@pytest.mark.unit
+def test_the_worker_is_refused_a_memory_searched_under_another_model_s_floor() -> None:
+    # Which floors are refused is `test_floors`'s. This holds that the start asks.
+    settings = _remembering(searching=True)
+
+    Scenario() \
+        .given(settings) \
+        .when(attempting(lambda: fit_to_start_on(settings, Vendors.read(as_handed)))) \
+        .then(all_of(
+            an_error_was_raised(ValueError),
+            the_error_mentioned(f"[{ANOTHER_EMBEDDING_MODEL}]")
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("settings", [
+    pytest.param(a_configuration(), id="as-declared"),
+    # It searches none, so there is no floor for the model to be held to.
+    pytest.param(_remembering(searching=False), id="another-model-and-no-memory")
+])
+def test_what_the_worker_may_start_on_is_handed_back(settings: Configuration) -> None:
+    vendors = Vendors.read(as_handed)
+
+    Scenario() \
+        .given(settings) \
+        .when(lambda: fit_to_start_on(settings, vendors)) \
+        .then(the_answer_was((settings, vendors)))
 
 
 @pytest.mark.unit

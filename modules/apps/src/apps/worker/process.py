@@ -48,6 +48,25 @@ from apps.worker.assembling import (
 _SERVICE: Final = "argus-worker"
 
 
+def fit_to_start_on(settings: Configuration, vendors: Vendors) -> tuple[Configuration, Vendors]:
+    """Both as they were handed over, once every start-up check has passed them.
+
+    Refused where an agent's token bound reaches past its model's window
+    (`bounds_within_their_windows`), and where memory is searched with another
+    embedding model than its floor was measured for (`the_floor_is_its_models`).
+
+    Handed back rather than only looked at, so that `main` has its settings from
+    here: a check it did not ask for would leave it with none.
+    """
+    bounds_within_their_windows(settings.investigation, settings.fixes, vendors.model_settings)
+
+    if settings.memory.incident_memory_enabled:
+        the_floor_is_its_models(settings.memory, model="incident_memory_embedding_model",
+                                floor="incident_memory_similarity_floor")
+
+    return settings, vendors
+
+
 def main() -> None:
     """The process itself: a pool, three sessions, then take runs until killed.
 
@@ -83,14 +102,7 @@ def main() -> None:
     """
 
     the_clock()
-    settings = Configuration.read()
-    vendors = Vendors.read()
-    bounds_within_their_windows(settings.investigation, settings.fixes, vendors.model_settings)
-
-    if settings.memory.incident_memory_enabled:
-        the_floor_is_its_models(settings.memory, model="incident_memory_embedding_model",
-                                floor="incident_memory_similarity_floor")
-
+    settings, vendors = fit_to_start_on(Configuration.read(), Vendors.read())
     runs = RunSettings()
     database = DatabaseSettings()
     holding = Holding()
