@@ -152,28 +152,33 @@ def commit_to_new_branch(branch: str,
     it; found at any other, it is work nobody reviewed as this fix, and the
     branch is refused and left as it is.
     """
-    def again[T](step: Callable[[], T], landed: Callable[[], T | None] | None) -> T:
-        return with_retries(step, retries=settings.github_write_retries,
+    def again[T](step: Callable[[], T],
+                 asked_for: str,
+                 landed: Callable[[], T | None] | None) -> T:
+        return with_retries(step, asked_for=f"{asked_for} in [{repository}]",
+                            retries=settings.github_write_retries,
                             wait_ms=settings.github_write_retry_wait_ms,
                             landed=landed, sleep=sleep)
 
     base_tree = again(lambda: _tree_of(base_commit, settings, get, repository=repository),
-                      landed=None)
+                      asked_for=f"the tree of [{base_commit}]", landed=None)
 
     tree = again(lambda: _write_tree(files, base_tree, settings, post, repository=repository),
-                 landed=None)
+                 asked_for="a new tree", landed=None)
     commit = again(lambda: _write_commit(tree, base_commit, message, settings, post,
                                          repository=repository),
-                   landed=None)
+                   asked_for="a new commit", landed=None)
 
     try:
         on = again(lambda: _create_branch(branch, commit, settings, post, repository=repository),
+                   asked_for=f"the branch [{branch}]",
                    landed=lambda: _the_branch_holding(branch, tree, settings, get,
                                                       repository=repository))
     except TakenByOtherWork as taken:
         raise BranchNotWritten(str(taken)) from taken
 
-    logger.info("branch written", extra={"branch": branch, "commit": on})
+    logger.info("branch written",
+                extra={"repository": repository, "branch": branch, "commit": on})
 
     return branch
 

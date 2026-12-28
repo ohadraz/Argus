@@ -80,6 +80,8 @@ OTHER_WORK_UNDER_THE_NAME = (
 TREES = "/git/trees"
 COMMITS = "/git/commits"
 REFS = "/git/refs"
+# Where the base's commit is read, for the tree it points at.
+COMMITS_READ = f"{COMMITS}/{SOME_BASE_COMMIT}"
 
 # What GitHub says refusing a request to create a branch that already exists -
 # whose status is the framework's, shared with the retry's suite.
@@ -493,6 +495,44 @@ def test_a_write_github_failed_for_a_moment_is_made_on_the_next_try() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("failing", "asked_for"), [
+    pytest.param(COMMITS_READ, f"the tree of [{SOME_BASE_COMMIT}] in [{DONT_CARE_REPOSITORY}]",
+                 id="the-base-tree"),
+    pytest.param(TREES, f"a new tree in [{DONT_CARE_REPOSITORY}]", id="a-tree"),
+    pytest.param(COMMITS, f"a new commit in [{DONT_CARE_REPOSITORY}]", id="a-commit"),
+    pytest.param(REFS, f"the branch [{DONT_CARE_BRANCH}] in [{DONT_CARE_REPOSITORY}]",
+                 id="the-branch")
+])
+def test_a_request_made_again_is_logged_saying_which_it_was_and_of_which_repository(
+    failing: str,
+    asked_for: str,
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    repository = a_repository_holding(SOME_BASE_COMMIT)
+    repository.get.side_effect = _failing_once(failing, status_code=502,
+                                               answering=_reading(SOME_BASE_COMMIT))
+    repository.post.side_effect = _failing_once(failing, status_code=502)
+
+    Scenario() \
+        .when(lambda: commit_to_new_branch(
+            branch=DONT_CARE_BRANCH,
+            base_commit=SOME_BASE_COMMIT,
+            files=DONT_CARE_FILES,
+            message=DONT_CARE_MESSAGE,
+            settings=some_repository_settings(retries=SOME_RETRIES),
+            get=repository.get,
+            post=repository.post,
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
+        )) \
+        .then(
+            one_record_was_logged(caplog, "code_host.github.retries", logging.WARNING,
+                                  "request to GitHub failed, trying again",
+                                  values={"asked_for": asked_for})
+        )
+
+
+@pytest.mark.unit
 def test_a_branch_github_created_while_answering_500_is_not_created_again() -> None:
     # A 500 can come back for a ref the server created. Asked for again, it is
     # refused as one that already exists - so the branch is looked for first,
@@ -586,7 +626,8 @@ def test_a_branch_an_earlier_asking_wrote_is_logged_as_written_at_that_asking_s_
         .then(
             one_record_was_logged(caplog, "code_host.github.branching", logging.INFO,
                                   "branch written",
-                                  values={"branch": some_branch,
+                                  values={"repository": DONT_CARE_REPOSITORY,
+                                          "branch": some_branch,
                                           "commit": SOME_EARLIER_COMMIT})
         )
 
@@ -714,7 +755,8 @@ def test_a_branch_written_is_logged(caplog: pytest.LogCaptureFixture) -> None:
         .then(
             one_record_was_logged(caplog, "code_host.github.branching", logging.INFO,
                                   "branch written",
-                                  values={"branch": some_branch,
+                                  values={"repository": DONT_CARE_REPOSITORY,
+                                          "branch": some_branch,
                                           "commit": SOME_WRITTEN_COMMIT})
         )
 
@@ -1126,10 +1168,13 @@ def _refused_as_existing_and_found_already(repository: _Repository,
                                                               base_moved_to=base_moved_to)
 
 
-def _failing_once(endpoint: str, *, status_code: int) -> _Answering:
-    """A repository whose first write to the endpoint named fails, and which
-    answers every write after it."""
-    answering = _writing()
+def _failing_once(endpoint: str,
+                  *,
+                  status_code: int,
+                  answering: _Answering | None = None) -> _Answering:
+    """A repository whose first request to the endpoint named fails, and which
+    answers every other as `answering` does - a write, where that is not said."""
+    answering = answering or _writing()
     failed: list[str] = []
 
     def answer(url: str, **called: Any) -> httpx2.Response:

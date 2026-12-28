@@ -59,12 +59,15 @@ class TakenByOtherWork(Exception):
 
 def with_retries[T](attempt: Callable[[], T],
                     *,
+                    asked_for: str,
                     retries: int,
                     wait_ms: int,
                     landed: Callable[[], T | None] | None,
                     sleep: Sleep = time.sleep) -> T:
     """What `attempt` answers, made again up to `retries` times - tries after
     the first - where GitHub failed it for a moment, `wait_ms` before each.
+    `asked_for` is what the request is for, naming its repository: it is how a
+    line about a request that failed says which one it was.
 
     `landed` is asked before each try whether the write is already there - the
     first included, with no wait before it, since nothing has failed yet - and
@@ -79,7 +82,7 @@ def with_retries[T](attempt: Callable[[], T],
     where that look finds nothing - and `TakenByOtherWork` where a look raised
     it.
     """
-    if (found := _what_landed(landed)) is not None:
+    if (found := _what_landed(landed, asked_for)) is not None:
         return found
 
     for tries_left in range(retries, -1, -1):
@@ -87,17 +90,19 @@ def with_retries[T](attempt: Callable[[], T],
             return attempt()
         except Exception as error:
             if not tries_left or not _a_passing_fault(error):
-                if (found := _what_landed(landed)) is not None:
+                if (found := _what_landed(landed, asked_for)) is not None:
                     return found
 
                 raise
 
-            logger.warning("write to GitHub failed, trying again",
-                           extra={"failure": said_of(error), "tries_left": tries_left})
+            logger.warning("request to GitHub failed, trying again",
+                           extra={"asked_for": asked_for,
+                                  "failure": said_of(error),
+                                  "tries_left": tries_left})
 
         sleep(wait_ms / _MILLISECONDS_IN_A_SECOND)
 
-        if (found := _what_landed(landed)) is not None:
+        if (found := _what_landed(landed, asked_for)) is not None:
             return found
 
     raise AssertionError("Unreachable: the last try returns or raises.")
@@ -134,7 +139,7 @@ def _a_passing_fault(error: BaseException | None) -> bool:
     return isinstance(error, httpx2.TransportError) or _a_passing_fault(error.__cause__)
 
 
-def _what_landed[T](landed: Callable[[], T | None] | None) -> T | None:
+def _what_landed[T](landed: Callable[[], T | None] | None, asked_for: str) -> T | None:
     if landed is None:
         return None
 
@@ -143,6 +148,7 @@ def _what_landed[T](landed: Callable[[], T | None] | None) -> T | None:
     except TakenByOtherWork:
         raise
     except Exception:
-        logger.warning("could not look for a write GitHub may have carried out", exc_info=True)
+        logger.warning("could not look for a write GitHub may have carried out",
+                       exc_info=True, extra={"asked_for": asked_for})
 
         return None

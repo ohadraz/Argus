@@ -407,6 +407,36 @@ def test_a_pull_request_github_failed_to_open_for_a_moment_is_opened_on_the_next
 
 
 @pytest.mark.unit
+def test_a_pull_request_asked_for_again_is_logged_naming_its_branch_and_repository(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    repository = a_repository_that_opens_pull_requests()
+    repository.post.side_effect = [_github_failed(500), repository.post.return_value]
+    repository.get.return_value = _the_pull_requests_open([])
+
+    Scenario() \
+        .when(lambda: open_pull_request(
+            head_branch=DONT_CARE_BRANCH,
+            base_branch=DONT_CARE_BASE,
+            title=DONT_CARE_TITLE,
+            body=DONT_CARE_BODY,
+            settings=some_repository_settings(retries=SOME_RETRIES),
+            post=repository.post,
+            get=repository.get,
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
+        )) \
+        .then(
+            one_record_was_logged(
+                caplog, "code_host.github.retries", logging.WARNING,
+                "request to GitHub failed, trying again",
+                values={"asked_for": f"a pull request from [{DONT_CARE_BRANCH}] in "
+                                     f"[{DONT_CARE_REPOSITORY}]"}
+            )
+        )
+
+
+@pytest.mark.unit
 def test_a_pull_request_opened_despite_a_500_is_read_back_rather_than_opened_again() -> None:
     # A 500 can come back for a request the server carried out. Asked for
     # again, the pull request is refused as one that already exists - so what

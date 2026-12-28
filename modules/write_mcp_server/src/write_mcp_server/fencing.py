@@ -59,7 +59,7 @@ from contextlib import (
 from typing import Any, Final
 
 from anyio import CancelScope, to_thread
-from core import Fence
+from core import Fence, said_in_its_words
 from incident_record import ChangeInFlight, run_queue_on
 from mcp.server.mcpserver import Context
 from mcp.types import CallToolResult, InputRequiredResult
@@ -230,7 +230,7 @@ class FencedMCPServer(TracedMCPServer):
             except Exception as unasked:
                 raise ChangeRefused(a_refusal_saying_what_it_left(
                     f"whether run [{held.run_id}] is still held for [{name}] could not be "
-                    f"asked: {unasked}",
+                    f"asked: {said_in_its_words(unasked)}",
                     left_behind=None
                 )) from unasked
 

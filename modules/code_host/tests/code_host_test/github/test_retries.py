@@ -19,6 +19,7 @@ is raised as it came.
 
 from __future__ import annotations
 
+import logging
 import time
 from typing import Any
 from unittest.mock import call, create_autospec
@@ -31,6 +32,7 @@ from argus_testkit.assertions import (
     an_error_was_raised,
     the_answer_was,
 )
+from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting
 from code_host.github.retries import TakenByOtherWork, said_of, with_retries
 
@@ -38,6 +40,9 @@ from code_host_test.framework.github import A_BRANCH_THAT_EXISTS_STATUS
 
 SOME_ANSWER = "some answer"
 SOME_LANDED_ANSWER = "some answer that landed"
+# What a request asks for, said by whoever makes it and naming the repository.
+SOME_ASKED_FOR = "a tree in [some-owner/some-repository]"
+DONT_CARE_ASKED_FOR = "dont care"
 DONT_CARE_WAIT_MS = 0
 # Retries - tries after the first - where how many matters to the case, and
 # where it does not.
@@ -65,7 +70,8 @@ def test_a_write_github_failed_for_a_moment_is_made_again(failure: Any) -> None:
     write = _a_write(*some_answers)
 
     Scenario() \
-        .when(lambda: with_retries(write.attempt, retries=SOME_RETRIES,
+        .when(lambda: with_retries(write.attempt, asked_for=DONT_CARE_ASKED_FOR,
+                                   retries=SOME_RETRIES,
                                    wait_ms=DONT_CARE_WAIT_MS, sleep=write.sleep, landed=None)) \
         .then(
             all_of(
@@ -76,13 +82,50 @@ def test_a_write_github_failed_for_a_moment_is_made_again(failure: Any) -> None:
 
 
 @pytest.mark.unit
+def test_a_request_made_again_is_logged_saying_what_was_asked_for(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    write = _a_write(_github_answered(500), SOME_ANSWER)
+
+    Scenario() \
+        .when(lambda: with_retries(write.attempt, asked_for=SOME_ASKED_FOR,
+                                   retries=SOME_RETRIES, wait_ms=DONT_CARE_WAIT_MS,
+                                   sleep=write.sleep, landed=None)) \
+        .then(
+            one_record_was_logged(caplog, "code_host.github.retries", logging.WARNING,
+                                  "request to GitHub failed, trying again",
+                                  values={"asked_for": SOME_ASKED_FOR,
+                                          "tries_left": SOME_RETRIES})
+        )
+
+
+@pytest.mark.unit
+def test_a_write_that_could_not_be_looked_for_is_logged_saying_what_was_asked_for(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    write = _a_write(SOME_ANSWER)
+
+    Scenario() \
+        .when(lambda: with_retries(write.attempt, asked_for=SOME_ASKED_FOR,
+                                   retries=DONT_CARE_RETRIES, wait_ms=DONT_CARE_WAIT_MS,
+                                   sleep=write.sleep, landed=_a_look_that_fails())) \
+        .then(
+            one_record_was_logged(caplog, "code_host.github.retries", logging.WARNING,
+                                  "could not look for a write GitHub may have carried out",
+                                  values={"asked_for": SOME_ASKED_FOR},
+                                  failure=httpx2.ConnectError)
+        )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("status_code", [403, 404, 422])
 def test_a_write_the_repository_refused_is_made_once(status_code: int) -> None:
     # Asked again, a refusal is refused again - however many retries there are.
     write = _a_write(_github_answered(status_code), SOME_ANSWER)
 
     Scenario() \
-        .when(attempting(lambda: with_retries(write.attempt, retries=SOME_RETRIES,
+        .when(attempting(lambda: with_retries(write.attempt, asked_for=DONT_CARE_ASKED_FOR,
+                                              retries=SOME_RETRIES,
                                               wait_ms=DONT_CARE_WAIT_MS, sleep=write.sleep,
                                               landed=None))) \
         .then(
@@ -108,7 +151,8 @@ def test_a_write_put_off_over_a_rate_limit_is_made_once(status_code: int,
     write = _a_write(_github_answered(status_code, headers), SOME_ANSWER)
 
     Scenario() \
-        .when(attempting(lambda: with_retries(write.attempt, retries=SOME_RETRIES,
+        .when(attempting(lambda: with_retries(write.attempt, asked_for=DONT_CARE_ASKED_FOR,
+                                              retries=SOME_RETRIES,
                                               wait_ms=DONT_CARE_WAIT_MS, sleep=write.sleep,
                                               landed=None))) \
         .then(
@@ -127,7 +171,8 @@ def test_a_write_github_keeps_failing_is_made_once_more_per_retry_and_fails_as_g
     write = _a_write(*[_github_answered(500)] * (SOME_RETRIES + 2))
 
     Scenario() \
-        .when(attempting(lambda: with_retries(write.attempt, retries=SOME_RETRIES,
+        .when(attempting(lambda: with_retries(write.attempt, asked_for=DONT_CARE_ASKED_FOR,
+                                              retries=SOME_RETRIES,
                                               wait_ms=DONT_CARE_WAIT_MS, sleep=write.sleep,
                                               landed=None))) \
         .then(
@@ -143,7 +188,8 @@ def test_a_write_with_no_retries_configured_is_made_once() -> None:
     write = _a_write(_github_answered(500), SOME_ANSWER)
 
     Scenario() \
-        .when(attempting(lambda: with_retries(write.attempt, retries=0,
+        .when(attempting(lambda: with_retries(write.attempt, asked_for=DONT_CARE_ASKED_FOR,
+                                              retries=0,
                                               wait_ms=DONT_CARE_WAIT_MS, sleep=write.sleep,
                                               landed=None))) \
         .then(
@@ -159,7 +205,8 @@ def test_each_retry_waits_the_time_configured_before_it() -> None:
     write = _a_write(*[_github_answered(500)] * (SOME_RETRIES + 1))
 
     Scenario() \
-        .when(attempting(lambda: with_retries(write.attempt, retries=SOME_RETRIES,
+        .when(attempting(lambda: with_retries(write.attempt, asked_for=DONT_CARE_ASKED_FOR,
+                                              retries=SOME_RETRIES,
                                               wait_ms=SOME_WAIT_MS, sleep=write.sleep,
                                               landed=None))) \
         .then(
@@ -172,7 +219,8 @@ def test_a_write_that_landed_despite_failing_is_not_made_again() -> None:
     write = _a_write(_github_answered(500), SOME_ANSWER)
 
     Scenario() \
-        .when(lambda: with_retries(write.attempt, retries=SOME_RETRIES,
+        .when(lambda: with_retries(write.attempt, asked_for=DONT_CARE_ASKED_FOR,
+                                   retries=SOME_RETRIES,
                                    wait_ms=DONT_CARE_WAIT_MS,
                                    landed=_found_once_made(write, SOME_LANDED_ANSWER),
                                    sleep=write.sleep)) \
@@ -193,7 +241,8 @@ def test_a_write_already_there_before_it_was_first_made_is_not_made() -> None:
     write = _a_write(SOME_ANSWER)
 
     Scenario() \
-        .when(lambda: with_retries(write.attempt, retries=DONT_CARE_RETRIES,
+        .when(lambda: with_retries(write.attempt, asked_for=DONT_CARE_ASKED_FOR,
+                                   retries=DONT_CARE_RETRIES,
                                    wait_ms=DONT_CARE_WAIT_MS,
                                    landed=_found(SOME_LANDED_ANSWER), sleep=write.sleep)) \
         .then(
@@ -212,7 +261,8 @@ def test_a_write_not_there_before_it_was_first_made_is_made_without_waiting() ->
     write = _a_write(SOME_ANSWER)
 
     Scenario() \
-        .when(lambda: with_retries(write.attempt, retries=DONT_CARE_RETRIES,
+        .when(lambda: with_retries(write.attempt, asked_for=DONT_CARE_ASKED_FOR,
+                                   retries=DONT_CARE_RETRIES,
                                    wait_ms=SOME_WAIT_MS,
                                    landed=_found(None), sleep=write.sleep)) \
         .then(
@@ -231,7 +281,8 @@ def test_a_write_that_could_not_be_looked_for_before_it_was_first_made_is_made()
     write = _a_write(SOME_ANSWER)
 
     Scenario() \
-        .when(lambda: with_retries(write.attempt, retries=DONT_CARE_RETRIES,
+        .when(lambda: with_retries(write.attempt, asked_for=DONT_CARE_ASKED_FOR,
+                                   retries=DONT_CARE_RETRIES,
                                    wait_ms=DONT_CARE_WAIT_MS,
                                    landed=_a_look_that_fails(), sleep=write.sleep)) \
         .then(
@@ -248,7 +299,8 @@ def test_a_write_not_found_to_have_landed_is_made_again() -> None:
     write = _a_write(*some_answers)
 
     Scenario() \
-        .when(lambda: with_retries(write.attempt, retries=SOME_RETRIES,
+        .when(lambda: with_retries(write.attempt, asked_for=DONT_CARE_ASKED_FOR,
+                                   retries=SOME_RETRIES,
                                    wait_ms=DONT_CARE_WAIT_MS,
                                    landed=lambda: None, sleep=write.sleep)) \
         .then(
@@ -268,7 +320,8 @@ def test_a_write_that_could_not_be_looked_for_is_made_again() -> None:
     write = _a_write(*some_answers)
 
     Scenario() \
-        .when(lambda: with_retries(write.attempt, retries=SOME_RETRIES,
+        .when(lambda: with_retries(write.attempt, asked_for=DONT_CARE_ASKED_FOR,
+                                   retries=SOME_RETRIES,
                                    wait_ms=DONT_CARE_WAIT_MS,
                                    landed=_a_look_that_fails(), sleep=write.sleep)) \
         .then(
@@ -288,7 +341,8 @@ def test_a_refused_write_found_by_the_look_after_it_is_answered_as_made() -> Non
     write = _a_write(_github_answered(A_BRANCH_THAT_EXISTS_STATUS))
 
     Scenario() \
-        .when(lambda: with_retries(write.attempt, retries=DONT_CARE_RETRIES,
+        .when(lambda: with_retries(write.attempt, asked_for=DONT_CARE_ASKED_FOR,
+                                   retries=DONT_CARE_RETRIES,
                                    wait_ms=DONT_CARE_WAIT_MS,
                                    landed=_found_once_made(write, SOME_LANDED_ANSWER),
                                    sleep=write.sleep)) \
@@ -308,7 +362,8 @@ def test_a_last_try_github_failed_that_landed_is_answered_as_made() -> None:
     write = _a_write(*[_github_answered(500)] * (SOME_RETRIES + 1))
 
     Scenario() \
-        .when(lambda: with_retries(write.attempt, retries=SOME_RETRIES,
+        .when(lambda: with_retries(write.attempt, asked_for=DONT_CARE_ASKED_FOR,
+                                   retries=SOME_RETRIES,
                                    wait_ms=DONT_CARE_WAIT_MS,
                                    landed=_found_once_made(write, SOME_LANDED_ANSWER,
                                                            times=SOME_RETRIES + 1),
@@ -335,7 +390,8 @@ def test_a_place_taken_by_other_work_is_raised_as_the_look_found_it(
 
     Scenario() \
         .when(attempting(lambda: with_retries(
-            write.attempt, retries=DONT_CARE_RETRIES, wait_ms=DONT_CARE_WAIT_MS,
+            write.attempt, asked_for=DONT_CARE_ASKED_FOR,
+            retries=DONT_CARE_RETRIES, wait_ms=DONT_CARE_WAIT_MS,
             landed=_taken_by_other_work_once_made(write, times=made_before_it_is_found),
             sleep=write.sleep
         ))) \

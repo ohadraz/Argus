@@ -103,7 +103,8 @@ def list_repository_files(ref: str,
         ) from error
 
     if truncated:
-        logger.warning("repository listing truncated", extra={"ref": ref})
+        logger.warning("repository listing truncated",
+                       extra={"repository": repository, "ref": ref})
 
         raise RepositoryUnreadable(
             f"[{repository}] at [{ref}] is too large to list: the "

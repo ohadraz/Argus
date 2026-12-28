@@ -212,7 +212,8 @@ def test_a_listing_the_repository_could_not_finish_is_logged_as_a_warning(
         .then(
             one_record_was_logged(caplog, "code_host.github.listing", logging.WARNING,
                                   "repository listing truncated",
-                                  values={"ref": DONT_CARE_REF})
+                                  values={"repository": DONT_CARE_REPOSITORY,
+                                          "ref": DONT_CARE_REF})
         )
 
 

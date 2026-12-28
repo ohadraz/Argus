@@ -73,16 +73,17 @@ def put_in_order(llm: LLMClient, chain: Sequence[SubmittedStep]) -> list[Submitt
     could not be reached for now, or the API rejected the request.
 
     Those three are caught: the write-up is kept by then, and an order not
-    suggested is no reason to lose it. A rejection is logged as an error all
-    the same, as the write-up's own is: it is a request built wrong, or in a
-    replay a recording that no longer matches.
+    suggested is no reason to lose it. No answer and no model are logged as a
+    warning. A rejection is logged as an error, as the write-up's own is: it is
+    a request built wrong, or in a replay a recording that no longer matches.
     """
     if len(chain) < _SHORTEST_TO_ORDER:
         return list(chain)
 
     try:
         answered = llm.converse(ordering_asked(chain), [ORDER_CHAIN])
-    except (ModelDidNotAnswer, ModelUnavailable):
+    except (ModelDidNotAnswer, ModelUnavailable) as unanswered:
+        logger.warning("causal chain left unordered", extra={"failure": str(unanswered)})
         return list(chain)
     except RequestRejected as rejected:
         logger.error("causal chain left unordered", extra={"failure": str(rejected)})

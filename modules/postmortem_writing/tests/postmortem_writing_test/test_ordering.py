@@ -161,12 +161,15 @@ def test_a_chain_long_enough_is_put_in_the_order_the_model_gives() -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("failure", [ModelRefused("dont care"), ModelUnavailable("dont care")],
+@pytest.mark.parametrize("failure", [ModelRefused("the model declined"),
+                                     ModelUnavailable("the model is overloaded")],
                          ids=["refused", "unavailable-for-now"])
-def test_a_model_that_gives_no_order_leaves_the_chain_as_written(failure: Exception) -> None:
+def test_a_model_that_gives_no_order_leaves_the_chain_as_written_and_is_logged_as_a_warning(
+        failure: Exception, caplog: pytest.LogCaptureFixture) -> None:
     # The write-up is accepted by then; an order is a suggestion about it, and
     # a model that declined to make one, or could not be reached to, is no
-    # reason to lose it.
+    # reason to lose it - but a chain nobody ordered reads as one that was,
+    # unless it is said.
     Scenario() \
         .given(
             a_model_failing := _a_model_failing_with(failure)
@@ -175,7 +178,12 @@ def test_a_model_that_gives_no_order_leaves_the_chain_as_written(failure: Except
             lambda: put_in_order(a_model_failing, SOME_CHAIN)
         ) \
         .then(
-            the_answer_was(SOME_CHAIN)
+            all_of(
+                the_answer_was(SOME_CHAIN),
+                one_record_was_logged(caplog, "postmortem_writing.ordering", logging.WARNING,
+                                      "causal chain left unordered",
+                                      {"failure": str(failure)})
+            )
         )
 
 

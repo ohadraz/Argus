@@ -52,6 +52,9 @@ from write_mcp_server.fencing import FencedMCPServer, HoldForAChange, holds_in_t
 
 from write_mcp_server_test.framework.marks import marked_are
 
+# What a database out of reach is said with.
+SOME_OUTAGE = "connection refused"
+
 SOME_FENCE = Fence(run_id="6f1c1d2e-0000-4000-8000-000000000001", epoch=3)
 A_LATER_CLAIM_OF_THE_RUN = Fence(run_id=SOME_FENCE.run_id, epoch=SOME_FENCE.epoch + 1)
 ANOTHER_RUN_S_FENCE = Fence(run_id="6f1c1d2e-0000-4000-8000-000000000002", epoch=1)
@@ -164,6 +167,31 @@ def test_a_change_whose_run_could_not_be_checked_is_refused_but_not_as_a_lost_ru
             _refused_as(ChangeRefusalKind.LEFT_BEHIND_KNOWN),
             _the_change_was_made(made, times=0)
         ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("unasked", "said"), [
+    pytest.param(TimeoutError(), "TimeoutError", id="no-words"),
+    pytest.param(ConnectionError(SOME_OUTAGE), SOME_OUTAGE, id="words-of-its-own")
+])
+def test_a_change_whose_run_could_not_be_checked_is_refused_saying_what_stopped_it(
+    unasked: Exception, said: str
+) -> None:
+    # A timeout raised bare has no words, and the refusal then stopped at its own
+    # colon. One that has words is said by them alone.
+    dont_care_made: list[str] = []
+
+    Scenario() \
+        .given(
+            server := _a_tier_making(dont_care_made, _a_hold_that_cannot_be_had(unasked))
+        ) \
+        .when(
+            lambda: _asked(server, "make_a_change", _sent(SOME_FENCE))
+        ) \
+        .then(
+            _the_refusal_said(f"whether run [{SOME_FENCE.run_id}] is still held for "
+                              f"[make_a_change] could not be asked: {said}")
+        )
 
 
 @pytest.mark.unit
@@ -788,10 +816,14 @@ def _a_hold_only_its_exit_lets_go(made: list[str]) -> HoldForAChange:
     return lambda dont_care_fence: _LetGoByItsExit(made)
 
 
-def _a_hold_that_cannot_be_had() -> HoldForAChange:
+def _a_hold_that_cannot_be_had(unasked: Exception | None = None) -> HoldForAChange:
+    """A run nobody could be asked about, for `unasked` - or, where which failure
+    it was does not matter, for one of any kind."""
+    dont_care_failure = RuntimeError("the database is not answering")
+
     @contextmanager
     def hold(dont_care_fence: Fence) -> Generator[bool]:
-        raise RuntimeError("the database is not answering")
+        raise unasked or dont_care_failure
 
     return hold
 
@@ -960,6 +992,18 @@ def _refused(*, as_a_lost_run: bool) -> Assertion[CallToolResult]:
                 f"lost run, got a [{kind}] refusal saying [{_the_words_of(result)}] (an "
                 f"error: {result.is_error})."
             )
+
+        return True
+
+    return assertion
+
+
+def _the_refusal_said(expected: str) -> Assertion[CallToolResult]:
+    def assertion(result: CallToolResult) -> bool:
+        said = _the_words_of(result)
+
+        if said != expected:
+            raise AssertionError(f"Expected the refusal to say [{expected}], got [{said}].")
 
         return True
 

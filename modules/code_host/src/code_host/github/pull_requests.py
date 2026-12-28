@@ -112,6 +112,7 @@ def open_pull_request(head_branch: str,
     try:
         opened = with_retries(
             asked,
+            asked_for=f"a pull request from [{head_branch}] in [{repository}]",
             retries=settings.github_write_retries,
             wait_ms=settings.github_write_retry_wait_ms,
             landed=lambda: _the_one_open(head_branch, base_branch, url, settings, get,
