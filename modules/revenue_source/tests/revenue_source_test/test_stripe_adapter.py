@@ -363,6 +363,23 @@ def test_the_sdk_is_handed_the_http_client_this_closes() -> None:
         .then(_the_sdk_was_handed(http_client, handed))
 
 
+@pytest.mark.unit
+def test_a_provider_that_does_not_answer_is_waited_for_ten_seconds() -> None:
+    # A document being written waits on it, and a figure it can report as absent is
+    # not worth the 80 seconds the SDK waits when nobody says otherwise.
+    Scenario() \
+        .given(
+            handed := Kept[object]()
+        ) \
+        .when(
+            lambda: list(charges_between(
+                SOME_WINDOW_START, SOME_WINDOW_END,
+                settings=_settings_with(api_key=DONT_CARE_KEY),
+                client_of=_a_provider_recording_its_http_client_into(handed)))
+        ) \
+        .then(_a_request_sent_through_it_waits(handed, seconds=10.0))
+
+
 def _settings_with(api_key: str) -> StripeSettings:
     """The settings these tests hand the reader, built from values.
 
@@ -428,6 +445,28 @@ def _the_sdk_was_handed(expected: object, handed: Kept[object]) -> Assertion[Any
             raise AssertionError(
                 f"Expected the SDK's client to be built on the HTTP client this "
                 f"closes, and it was built on [{handed.only()!r}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _a_request_sent_through_it_waits(handed: Kept[object], seconds: float) -> Assertion[Any]:
+    """How long the HTTP client the SDK was handed waits for an answer, read off a
+    request it sends: the client keeps the figure to itself, and hands it to the
+    `requests` library it holds, stood in for here."""
+    def assertion(_: Any) -> bool:
+        http_client: Any = handed.only()
+        session = Mock()
+        http_client.requests = Mock(Session=Mock(return_value=session))
+        http_client.request("get", "https://dont-care.test", headers={})
+        waited = session.request.call_args.kwargs["timeout"]
+
+        if waited != seconds:
+            raise AssertionError(
+                f"Expected a request to wait [{seconds}] seconds for an answer, and it "
+                f"waits [{waited}]."
             )
 
         return True

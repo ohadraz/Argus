@@ -22,6 +22,7 @@ import logging
 import traceback
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
+from http import HTTPStatus
 from typing import Any
 from unittest.mock import Mock
 
@@ -811,6 +812,31 @@ def _its_logged_chain_left_out(held: str) -> Assertion[Any]:
 
 
 @pytest.mark.unit
+def test_a_provider_that_does_not_answer_is_given_up_on_soon() -> None:
+    # A document being written and a webhook's thread both wait on it. Left to the
+    # SDK's own patience, a silent provider holds either for minutes, and one that
+    # limits the rate holds it for as long as it goes on limiting.
+    Scenario() \
+        .given(
+            built := Kept[RestApiV2Client](),
+            a_provider := _the_sdk_answering_every_page_with(
+                {_the_wrapper_of(ALERTS_OF_AN_INCIDENT): [], MORE: False}
+            )
+        ) \
+        .when(
+            lambda: keys_of(SOME_INCIDENT,
+                            settings=_settings_with(api_key="dont care"),
+                            client_of=_keeping_what_it_builds(a_provider, built))
+        ) \
+        .then(
+            _its_patience_is(built,
+                             seconds_a_request=10.0,
+                             tries_again_unanswered=1,
+                             tries_again_by_status={HTTPStatus.TOO_MANY_REQUESTS: 1})
+        )
+
+
+@pytest.mark.unit
 def test_without_a_credential_there_is_no_platform() -> None:
     # PagerDuty is optional. A deployment that holds no key has no on-call
     # platform at all - which is how "no platform" reaches every caller - and
@@ -932,6 +958,40 @@ def _the_sdk_answering_every_page_with(page: Mapping[str, Any]) -> Any:
         return RestApiV2Client(api_key, transport=httpx2.MockTransport(answer), **settings)
 
     return client_of
+
+
+def _keeping_what_it_builds(client_of: Any, built: Kept[RestApiV2Client]) -> Any:
+    """`client_of`, with each client it builds kept to be looked at afterwards."""
+    def keeping(*args: Any, **settings: Any) -> RestApiV2Client:
+        client: RestApiV2Client = client_of(*args, **settings)
+        built.take(client)
+
+        return client
+
+    return keeping
+
+
+def _its_patience_is(built: Kept[RestApiV2Client],
+                     *,
+                     seconds_a_request: float,
+                     tries_again_unanswered: int,
+                     tries_again_by_status: Mapping[int, int]) -> Assertion[object]:
+    """How long the SDK waits for one answer and how often it asks again, read off
+    the client it was told on: waiting any of it out would take the time itself."""
+    expected = {"timeout": seconds_a_request,
+                "max_network_attempts": tries_again_unanswered,
+                "retry": dict(tries_again_by_status)}
+
+    def assertion(_: object) -> bool:
+        client = built.only()
+        held = {name: getattr(client, name) for name in expected}
+
+        if held != expected:
+            raise AssertionError(f"Expected the client to be built with {expected}, got {held}")
+
+        return True
+
+    return assertion
 
 
 def _the_wrapper_of(listing: str) -> str:

@@ -38,6 +38,11 @@ type ClientOf = Callable[..., StripeClient]
 # builds keeps its connections open for a next request nothing here will make.
 type HttpClientOf = Callable[[], HTTPClient]
 
+# How long one request waits for an answer. Set because the SDK's own wait is 80
+# seconds, while a postmortem is being written: a document that waits that long for
+# a figure it can report as absent is worse than one without it.
+_REQUEST_TIMEOUT_SECONDS: Final = 10.0
+
 # Stripe's own query vocabulary. `created` bounds the window, and `gte`/`lte`
 # make it inclusive at both ends - what a window between two instants means
 # everywhere else in Argus.
@@ -79,11 +84,16 @@ A_FULL_PAGE: Final = 100
 _THE_API_ADDRESS: Final = "api"
 
 
+def _an_http_client() -> HTTPClient:
+    """The SDK's own HTTP client, waiting no longer than this module does."""
+    return RequestsClient(timeout=_REQUEST_TIMEOUT_SECONDS)
+
+
 def charges_between(started_at: datetime,
                     ended_at: datetime,
                     settings: StripeSettings,
                     client_of: ClientOf = StripeClient,
-                    http_client_of: HttpClientOf = RequestsClient) -> Iterable[Charge]:
+                    http_client_of: HttpClientOf = _an_http_client) -> Iterable[Charge]:
     """Every charge the provider recorded in the window, newest first.
 
     The provider's own order, not a choice made here: Stripe lists charges with

@@ -23,6 +23,7 @@ import logging
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import datetime
+from http import HTTPStatus
 from typing import Any, Final
 
 from core import parse_iso, said_with_its_type, where_out_of_shape
@@ -47,6 +48,14 @@ logger = logging.getLogger(__name__)
 # resolution came from, and the source its incidents are filed under among an
 # incident's references. Changing its spelling orphans every one already filed.
 PAGERDUTY: Final = "PagerDuty"
+
+# How long one request waits for an answer, and how often one that got none, or was
+# told to slow down, is sent again. Set because the SDK's own patience is a minute a
+# request, three more tries, and a rate limit asked again without end - while a
+# postmortem is being written, or in the thread a webhook is answered from. A figure
+# that can be reported as absent is not worth that wait.
+_REQUEST_TIMEOUT_SECONDS: Final = 10
+_TRIES_AGAIN: Final = 1
 
 # How a client is built. Injected rather than constructed outright so that a
 # test can assert the case that matters most here - that a deployment holding
@@ -404,14 +413,20 @@ def _a_client(settings: PagerDutySettings, client_of: ClientOf) -> Iterator[Rest
 
 
 def _the_client(settings: PagerDutySettings, client_of: ClientOf) -> RestApiV2Client:
-    """A client aimed where the settings say, holding their credential."""
-    return client_of(
+    """A client aimed where the settings say, holding their credential, and no more
+    patient than the reader waiting on it."""
+    client = client_of(
         settings.pagerduty_api_key,
         verify=settings.pagerduty_verify_tls,
         **({"base_url": settings.pagerduty_base_url}
            if settings.pagerduty_base_url
            else {})
     )
+    client.timeout = _REQUEST_TIMEOUT_SECONDS
+    client.max_network_attempts = _TRIES_AGAIN
+    client.retry = {HTTPStatus.TOO_MANY_REQUESTS: _TRIES_AGAIN}
+
+    return client
 
 
 def _read(client: RestApiV2Client, path: str, **request: Any) -> Any:
