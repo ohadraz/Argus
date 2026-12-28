@@ -21,15 +21,12 @@ import logging
 from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import replace
-from decimal import Decimal
-from functools import partial
 from typing import Any, cast
 from unittest.mock import MagicMock, call, create_autospec, sentinel
 
 import psycopg
 import pytest
 from agent_runtime import Conversations, LLMClient, ModelPolicy, ModelProvider, Reasoning
-from anomaly import AnomalyThresholds
 from apps.worker.assembling import (
     Configuration,
     Models,
@@ -39,7 +36,6 @@ from apps.worker.assembling import (
     bounds_within_their_windows,
     the_models_for,
     the_pools_for,
-    the_sources_for,
     the_store_for,
 )
 from argus_testkit import (
@@ -56,13 +52,6 @@ from argus_testkit import (
     the_error_mentioned,
     these_were_collected,
 )
-from bamboohr_double import (
-    HOURLY,
-    Level,
-    a_document_as_bamboohr_writes,
-    a_level_as_bamboohr_writes,
-    serving,
-)
 from codefix_agent import CodeFix, explanation_judge_policy
 from core import DeclaredSettings, Fence, Holding
 from core.replay import Recorder, Replay
@@ -73,8 +62,7 @@ from investigation_agent import Investigator
 from llm_anthropic import AnthropicProvider, context_window_of
 from mitigation import Attempts, Mitigator
 from narration import ArgusAddressSettings
-from orchestrator import Collaborators, CostSettings
-from pay_band_source.bamboohr_settings import BambooHrSettings
+from orchestrator import Collaborators
 from postgres import (
     Connections,
     DatabaseSettings,
@@ -83,21 +71,20 @@ from postgres import (
 )
 from postmortem_writing import PostmortemWriter, judge_policy, postmortem_policy
 from read_mcp_client import ReadTier
-from serving_testkit import served
-from target_repository import RepositorySettings
 from write_mcp_client import WriteTier
 
+from apps_test.framework.assembling import (
+    a_configuration,
+    a_read_tier_that_must_not_be_reached,
+    a_tier_refusing_every_question,
+    connections_that_must_not_be_opened,
+)
 from apps_test.framework.passes import THE_DATABASE_OUT_OF_REACH
 
 # One window of one service, which nothing here reads.
 SOME_SERVICE = "io-shop"
 SOME_WINDOW_START = "2026-08-29T20:00:00Z"
 SOME_WINDOW_END = "2026-08-29T22:15:00Z"
-
-# What a postmortem's metrics are judged by, which no case here reads.
-DONT_CARE_THRESHOLDS = AnomalyThresholds(deviations_from_baseline=3.0,
-                                         persistence_minutes=3,
-                                         recovery_fraction_of_the_rise=0.5)
 
 # How long a start waits between asks, where no case waits.
 DONT_CARE_PAUSE = 2.5
@@ -136,13 +123,13 @@ def test_assembling_the_collaborators_opens_no_connection() -> None:
     # No vector store, for the same reason: what a process opened is handed in,
     # so assembling with none is assembling with nothing to reach.
     Scenario() \
-        .given(no_connections := _connections_that_must_not_be_opened()) \
+        .given(no_connections := connections_that_must_not_be_opened()) \
         .when(lambda: against(no_connections,
-                              _a_read_tier_that_must_not_be_reached(),
+                              a_read_tier_that_must_not_be_reached(),
                               _a_write_tier_that_must_not_be_reached(),
                               None,
                               Holding(),
-                              settings=_a_configuration(),
+                              settings=a_configuration(),
                               vendors=Vendors.read(as_handed),
                               models=_models_that_must_not_be_asked())) \
         .then(_every_collaborator_was_supplied())
@@ -162,8 +149,8 @@ def test_the_investigators_change_channel_asks_each_tier_for_the_history_it_keep
         ) \
         .when(
             lambda: _the_changes_read_through(
-                against(_connections_that_must_not_be_opened(), read, write,
-                        None, Holding(), settings=_a_configuration(),
+                against(connections_that_must_not_be_opened(), read, write,
+                        None, Holding(), settings=a_configuration(),
                         vendors=Vendors.read(as_handed), models=_models_that_must_not_be_asked())
             )
         ) \
@@ -180,15 +167,15 @@ def test_the_postmortem_is_written_by_a_model_given_its_brief() -> None:
     # would write every postmortem from the incident alone. The write-up would
     # still arrive in the right shape and read well, which is why nothing
     # downstream of here would notice.
-    settings = _a_configuration()
+    settings = a_configuration()
     vendors = Vendors.read(as_handed)
 
     Scenario() \
         .given(models := _models_building_a_client_each()) \
         .when(
             lambda: _the_client_the_postmortem_is_written_by(
-                against(_connections_that_must_not_be_opened(),
-                        _a_read_tier_that_must_not_be_reached(),
+                against(connections_that_must_not_be_opened(),
+                        a_read_tier_that_must_not_be_reached(),
                         _a_write_tier_that_must_not_be_reached(),
                         None,
                         Holding(),
@@ -210,15 +197,15 @@ def test_the_synopsis_is_written_under_a_policy_of_its_own() -> None:
     # Its model and effort are the postmortem's, and the two policies are bound
     # side by side - so one handed the other's differs in the brief alone, and
     # would ask for a whole postmortem where a paragraph is wanted.
-    settings = _a_configuration()
+    settings = a_configuration()
     vendors = Vendors.read(as_handed)
 
     Scenario() \
         .given(models := _models_building_a_client_each()) \
         .when(
             lambda: _the_client_the_synopsis_is_written_by(
-                against(_connections_that_must_not_be_opened(),
-                        _a_read_tier_that_must_not_be_reached(),
+                against(connections_that_must_not_be_opened(),
+                        a_read_tier_that_must_not_be_reached(),
                         _a_write_tier_that_must_not_be_reached(),
                         None,
                         Holding(),
@@ -251,8 +238,8 @@ def test_both_writers_are_read_by_the_grounding_judge_under_the_judges_model_and
         .when(
             lambda: _the_client_judging_what_is_written_by(
                 writer,
-                against(_connections_that_must_not_be_opened(),
-                        _a_read_tier_that_must_not_be_reached(),
+                against(connections_that_must_not_be_opened(),
+                        a_read_tier_that_must_not_be_reached(),
                         _a_write_tier_that_must_not_be_reached(),
                         None,
                         Holding(),
@@ -285,8 +272,8 @@ def test_code_fix_s_explanation_is_judged_through_the_agents_provider_under_its_
         .given(models := _models_building_a_client_each()) \
         .when(
             lambda: _the_judge_of_code_fix_s_explanation(
-                against(_connections_that_must_not_be_opened(),
-                        _a_read_tier_that_must_not_be_reached(),
+                against(connections_that_must_not_be_opened(),
+                        a_read_tier_that_must_not_be_reached(),
                         _a_write_tier_that_must_not_be_reached(),
                         None,
                         Holding(),
@@ -310,13 +297,13 @@ def test_the_agents_leave_their_receipts_where_the_walk_does() -> None:
     # the walk read, as one incident's receipts. An agent built with a recorder
     # of its own has the type this one has, and its receipts are found by nobody.
     Scenario() \
-        .given(no_connections := _connections_that_must_not_be_opened()) \
+        .given(no_connections := connections_that_must_not_be_opened()) \
         .when(lambda: against(no_connections,
-                              _a_read_tier_that_must_not_be_reached(),
+                              a_read_tier_that_must_not_be_reached(),
                               _a_write_tier_that_must_not_be_reached(),
                               None,
                               Holding(),
-                              settings=_a_configuration(),
+                              settings=a_configuration(),
                               vendors=Vendors.read(as_handed),
                               models=_models_that_must_not_be_asked())) \
         .then(
@@ -337,12 +324,12 @@ def test_the_walk_and_both_writers_are_told_of_the_last_try_by_the_claim_the_pro
 
     Scenario() \
         .given(
-            collaborators := against(_connections_that_must_not_be_opened(),
-                                     _a_read_tier_that_must_not_be_reached(),
+            collaborators := against(connections_that_must_not_be_opened(),
+                                     a_read_tier_that_must_not_be_reached(),
                                      _a_write_tier_that_must_not_be_reached(),
                                      None,
                                      holding,
-                                     settings=_a_configuration(),
+                                     settings=a_configuration(),
                                      vendors=Vendors.read(as_handed),
                                      models=_models_that_must_not_be_asked())
         ) \
@@ -369,11 +356,11 @@ def test_the_postmortem_waits_for_the_chat_relay_before_it_reads_the_incident() 
         .given(
             collaborators := against(
                 _connections_answering_once_then_refusing(asked_about, _TheDatabaseWasReached()),
-                _a_read_tier_that_must_not_be_reached(),
+                a_read_tier_that_must_not_be_reached(),
                 _a_write_tier_that_must_not_be_reached(),
                 None,
                 Holding(),
-                settings=_a_configuration(),
+                settings=a_configuration(),
                 vendors=Vendors.read(as_handed),
                 models=_models_that_must_not_be_asked())
         ) \
@@ -386,48 +373,20 @@ def test_the_postmortem_waits_for_the_chat_relay_before_it_reads_the_incident() 
         ))
 
 
-@pytest.mark.component
-def test_an_hour_s_pay_becomes_a_year_s_by_the_working_year_the_response_is_priced_with() -> None:
-    # The response is priced by dividing a band by this year. A band multiplied by
-    # any other would cost an hour of the title's time something nobody is paid.
-    some_title = "Contract Engineer"
-    some_pay_an_hour = 50
-    some_working_year = 1_800.0
-    settings = replace(_a_configuration(),
-                       costs=as_handed(CostSettings)(working_hours_a_year=some_working_year))
-
-    with _an_hr_source_paying(some_title, an_hour=some_pay_an_hour) as where_it_is_served:
-        Scenario() \
-            .given(
-                sources := the_sources_for(settings,
-                                           _vendors_reading_pay_from(where_it_is_served),
-                                           _connections_that_must_not_be_opened(),
-                                           _a_read_tier_that_must_not_be_reached(),
-                                           DONT_CARE_THRESHOLDS)
-            ) \
-            .when(
-                lambda: (sources.money.bands() or {})[some_title].midpoint
-                / Decimal(sources.money.working_hours_a_year)
-            ) \
-            .then(
-                the_answer_was(Decimal(some_pay_an_hour))
-            )
-
-
 @pytest.mark.unit
 def test_the_synopsis_sends_its_reader_to_the_incident_s_page_where_argus_is_reached() -> None:
     # The address and the incident are text alike, so a page's address put together
     # the wrong way round has the type of the right one - and every synopsis would
     # send its reader to a page that is not there.
     where_argus_is_reached = "https://argus.invalid"
-    settings = replace(_a_configuration(),
+    settings = replace(a_configuration(),
                        address=as_handed(ArgusAddressSettings)(
                            argus_base_url=where_argus_is_reached))
 
     Scenario() \
         .given(
-            collaborators := against(_connections_that_must_not_be_opened(),
-                                     _a_read_tier_that_must_not_be_reached(),
+            collaborators := against(connections_that_must_not_be_opened(),
+                                     a_read_tier_that_must_not_be_reached(),
                                      _a_write_tier_that_must_not_be_reached(),
                                      None,
                                      Holding(),
@@ -457,12 +416,12 @@ def test_every_agent_is_answered_by_the_provider_the_process_chose(agent: str) -
         .when(
             lambda: _what_answers(
                 agent,
-                against(_connections_that_must_not_be_opened(),
-                        _a_read_tier_that_must_not_be_reached(),
+                against(connections_that_must_not_be_opened(),
+                        a_read_tier_that_must_not_be_reached(),
                         _a_write_tier_that_must_not_be_reached(),
                         None,
                         Holding(),
-                        settings=_a_configuration(),
+                        settings=a_configuration(),
                         vendors=Vendors.read(as_handed),
                         models=models)
             )
@@ -499,11 +458,11 @@ def test_a_process_that_searches_no_memory_still_files_what_was_tried() -> None:
     Scenario() \
         .given(
             collaborators := against(_connections_that_refuse_with(_TheDatabaseWasReached()),
-                                     _a_read_tier_that_must_not_be_reached(),
+                                     a_read_tier_that_must_not_be_reached(),
                                      _a_write_tier_that_must_not_be_reached(),
                                      None,
                                      Holding(),
-                                     settings=_a_configuration(),
+                                     settings=a_configuration(),
                                      vendors=Vendors.read(as_handed),
                                      models=_models_that_must_not_be_asked())
         ) \
@@ -520,12 +479,12 @@ def test_the_action_a_walk_acts_for_is_held_by_the_process_holding_its_run() -> 
 
     Scenario() \
         .given(
-            collaborators := against(_connections_that_must_not_be_opened(),
-                                     _a_read_tier_that_must_not_be_reached(),
+            collaborators := against(connections_that_must_not_be_opened(),
+                                     a_read_tier_that_must_not_be_reached(),
                                      _a_write_tier_that_must_not_be_reached(),
                                      None,
                                      holding,
-                                     settings=_a_configuration(),
+                                     settings=a_configuration(),
                                      vendors=Vendors.read(as_handed),
                                      models=_models_that_must_not_be_asked())
         ) \
@@ -594,13 +553,13 @@ def test_the_investigation_and_an_attempt_at_a_mitigation_publish_where_the_walk
     # Investigator before either, could tell its part of the incident somewhere
     # the rest of the account is not.
     Scenario() \
-        .given(no_connections := _connections_that_must_not_be_opened()) \
+        .given(no_connections := connections_that_must_not_be_opened()) \
         .when(lambda: against(no_connections,
-                              _a_read_tier_that_must_not_be_reached(),
+                              a_read_tier_that_must_not_be_reached(),
                               _a_write_tier_that_must_not_be_reached(),
                               None,
                               Holding(),
-                              settings=_a_configuration(),
+                              settings=a_configuration(),
                               vendors=Vendors.read(as_handed),
                               models=_models_that_must_not_be_asked())) \
         .then(_every_part_publishes_where_the_walk_does())
@@ -642,7 +601,7 @@ def test_a_token_bound_reaching_past_its_models_window_is_refused_as_the_process
     # place a deployment would learn it is a request refused mid-incident.
     models = Vendors.read(as_handed).model_settings
     the_model = getattr(models, model)
-    as_read = _a_configuration()
+    as_read = a_configuration()
     settings = replace(as_read, **{
         declared_by: getattr(as_read, declared_by).model_copy(
             update={bound: context_window_of(the_model)})
@@ -665,7 +624,7 @@ def test_the_token_bounds_a_deployment_is_given_by_default_fit_their_models_wind
     # The other half: a check that refused the bounds and models a deployment
     # ships with would stop every worker from starting, for nothing anybody set.
     # The declared defaults, as each class reads them when handed nothing.
-    as_read = _a_configuration()
+    as_read = a_configuration()
     investigation_by_default = as_read.investigation
     fixes_by_default = as_read.fixes
     models_by_default = Vendors.read(as_handed).model_settings
@@ -691,23 +650,6 @@ def _nothing_was_refused() -> Assertion[Exception | None]:
     return assertion
 
 
-def _a_configuration() -> Configuration:
-    """The process's settings as each module declares them, for a deployment that
-    declares no repository."""
-    return Configuration.read(_declaring_no_repository)
-
-
-def _declaring_no_repository[S: DeclaredSettings](settings_class: type[S]) -> type[S]:
-    """Each class reading what it is handed alone (`as_handed`), and the repositories
-    handed as none: that is the one field here with no default to be read as."""
-    handed = as_handed(settings_class)
-
-    if settings_class is RepositorySettings:
-        return cast(type[S], partial(cast(Any, handed), target_repositories=()))
-
-    return handed
-
-
 def _vendors_reaching_two_addresses() -> Vendors:
     """The process's vendors' settings, with the agents' model and the
     grounding judge's at two different addresses."""
@@ -719,37 +661,10 @@ def _vendors_reaching_two_addresses() -> Vendors:
     }))
 
 
-def _vendors_reading_pay_from(where_it_is_served: str) -> Vendors:
-    """The process's vendors' settings, with an HR source served there and a
-    credential for it."""
-    dont_care_key = "some-hr-key"
-
-    return replace(Vendors.read(as_handed), pay_bands=as_handed(BambooHrSettings)(
-        hr_api_key=dont_care_key,
-        hr_base_url=where_it_is_served
-    ))
-
-
-def _an_hr_source_paying(title: str, *, an_hour: int) -> AbstractContextManager[str]:
-    """Where BambooHR answers, on loopback, with one level paid by the hour and
-    one title on it. Served because the root binds the adapter to its vendor's
-    settings alone, so an address is the only way in."""
-    return served(serving(a_document_as_bamboohr_writes([
-        a_level_as_bamboohr_writes(Level(
-            minimum=an_hour,
-            midpoint=an_hour,
-            maximum=an_hour,
-            currency_code="USD",
-            job_titles=(title,),
-            compensation_type=HOURLY
-        ))
-    ])))
-
-
 def _settings_with_the_judges_effort_alone() -> Configuration:
     """The process's settings, with the judges asked at an effort no other
     agent is asked at - whichever module declares each effort."""
-    settings = _a_configuration()
+    settings = a_configuration()
 
     return replace(settings, **{
         part.name: _with_the_judges_effort_alone(getattr(settings, part.name))
@@ -887,35 +802,12 @@ def _it_was_opened_once_over(opener: Any, database: DatabaseSettings,
     return assertion
 
 
-def _a_read_tier_that_must_not_be_reached() -> ReadTier:
-    """The read tier, every question to which fails.
-
-    The parallel of the connections above, and it holds for the same reason:
-    assembling binds the tier's reads and asks none of them, so anything that
-    asked one would fail here rather than quietly be answered.
-    """
-    tier: ReadTier = _a_tier_refusing_every_question(ReadTier)
-
-    return tier
-
-
 def _a_write_tier_that_must_not_be_reached() -> WriteTier:
     """The write tier, every question to which fails, for the read tier's
     reason."""
-    tier: WriteTier = _a_tier_refusing_every_question(WriteTier)
+    tier: WriteTier = a_tier_refusing_every_question(WriteTier)
 
     return tier
-
-
-def _a_tier_refusing_every_question(tier: type[object]) -> Any:
-    stood_in = create_autospec(tier, instance=True)
-
-    for name in dir(tier):
-        if not name.startswith("_") and callable(getattr(tier, name)):
-            getattr(stood_in, name).side_effect = AssertionError(
-                f"Assembling must not ask the tier [{name}].")
-
-    return stood_in
 
 
 def _a_read_tier_answering_nothing_changed() -> Any:
@@ -952,15 +844,6 @@ def _the_tier_was_asked_only(tier: Any, history: str) -> Assertion[None]:
         return True
 
     return assertion
-
-
-def _connections_that_must_not_be_opened() -> Connections:
-    @contextmanager
-    def no_connections() -> Generator[psycopg.Connection]:
-        raise AssertionError("Assembling must not open a connection.")
-        yield  # unreachable, and what makes this a generator
-
-    return no_connections
 
 
 class _TheDatabaseWasReached(Exception):
