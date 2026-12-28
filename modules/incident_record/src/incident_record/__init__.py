@@ -22,7 +22,8 @@ terms. The decisions a door asks before that are the record's too, so every
 process that hears from a tool asks them alike: `incidents_a_page_is_about` is
 which incidents an on-call page is about, `the_incident_of_thread` which
 incident a chat thread is, and `accept_offer` whether a press of an offer's
-button is accepted.
+button is accepted. `pages_about_an_incident` asks the first the other way
+round, for a write-up of who responded.
 
 What the record holds is reached by role, never by table. A reader of one
 incident holds `IncidentReads`, the pages choosing which incidents to show hold
@@ -105,7 +106,12 @@ from incident_record.incidents_on_show import IncidentsOnShow, incidents_on_show
 from incident_record.ingesting import ingest_a_message
 from incident_record.intake import start_incident
 from incident_record.no_longer_open import NoLongerOpen
-from incident_record.on_call_pages import ReadPagesLife, incidents_a_page_is_about
+from incident_record.on_call_pages import (
+    ReadPagesLife,
+    ReadPagesUnder,
+    incidents_a_page_is_about,
+    pages_about_an_incident,
+)
 from incident_record.publishing import (
     PublisherFor,
     acknowledge_alert,
@@ -156,6 +162,7 @@ __all__ = [
     "PublisherFor",
     "RatesCache",
     "ReadPagesLife",
+    "ReadPagesUnder",
     "Refused",
     "Run",
     "RunQueue",
@@ -183,6 +190,7 @@ __all__ = [
     "ingest_a_message",
     "inside_the_incidents_trace",
     "NO_TRACE_CONTEXT",
+    "pages_about_an_incident",
     "place_for",
     "publish_beside",
     "rates_cache_on",

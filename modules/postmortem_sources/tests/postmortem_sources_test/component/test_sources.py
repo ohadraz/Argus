@@ -63,7 +63,6 @@ SOME_KEY = "61118811129051d2ae8f1e4a0e1ba2b37f38f44a73bf44cb0b29ce81df1f57d3"
 
 SOME_BEGINNING = datetime(2026, 10, 9, 14, 0, tzinfo=UTC)
 SOME_ENDING = SOME_BEGINNING + timedelta(hours=1)
-A_DAY = timedelta(days=1)
 
 # In the currency a deployment reports in where it names none.
 SOME_RATES = PublishedRates(base="usd", on=date(2026, 11, 20), per_unit={"eur": Decimal("0.92")})
@@ -161,31 +160,6 @@ def test_engagement_finds_the_platform_incident_by_the_monitors_key_and_links_it
 
 
 @pytest.mark.component
-def test_of_the_pages_under_the_key_the_one_open_during_the_incident_is_its_own(
-    a_clean_database: None
-) -> None:
-    # The alert fired last week too, under the same key, and that page closed
-    # when its alert stopped. Last week's minutes are last week's incident's.
-    incident_id = _an_incident_known_as(
-        Reference(source="grafana", kind=NOTIFICATION_KEY, value=SOME_KEY)
-    )
-    began = _the_start_of(incident_id)
-    platform = _a_platform_holding(SOME_PLATFORM_INCIDENT, acknowledged_after=timedelta(minutes=20))
-    platform.incidents_for.return_value = [
-        _a_page(SOME_OTHER_PLATFORM_INCIDENT, opened_at=began - 7 * A_DAY,
-                resolved_at=began - 6 * A_DAY),
-        _a_page(SOME_PLATFORM_INCIDENT, opened_at=began, resolved_at=None)
-    ]
-
-    Scenario() \
-        .when(lambda: _the_sources_over(platform).engagement(incident_id)) \
-        .then(all_of(
-            _the_platform_was_asked_about(platform, SOME_PLATFORM_INCIDENT),
-            _it_is_now_known_as(incident_id, SOME_PLATFORM_INCIDENT)
-        ))
-
-
-@pytest.mark.component
 def test_an_incident_two_pages_under_its_key_were_open_for_cannot_say(
     a_clean_database: None, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -211,27 +185,6 @@ def test_an_incident_two_pages_under_its_key_were_open_for_cannot_say(
             one_record_was_logged(caplog, "postmortem_sources.sources", logging.WARNING,
                                   "several on-call incidents match")
         ))
-
-
-@pytest.mark.component
-def test_pages_under_the_key_that_closed_before_the_incident_began_were_not_its_page(
-    a_clean_database: None
-) -> None:
-    # Only last week's firing paged anybody. This incident was not paged for,
-    # and last week's page is not evidence that it was.
-    incident_id = _an_incident_known_as(
-        Reference(source="grafana", kind=NOTIFICATION_KEY, value=SOME_KEY)
-    )
-    began = _the_start_of(incident_id)
-    platform = _a_platform_holding(SOME_PLATFORM_INCIDENT, acknowledged_after=timedelta(minutes=20))
-    platform.incidents_for.return_value = [
-        _a_page(SOME_PLATFORM_INCIDENT, opened_at=began - 7 * A_DAY,
-                resolved_at=began - 6 * A_DAY)
-    ]
-
-    Scenario() \
-        .when(lambda: _the_sources_over(platform).engagement(incident_id)) \
-        .then(_the_answer_is(NotPaged()))
 
 
 @pytest.mark.component

@@ -1,4 +1,5 @@
-"""Which Argus incidents an on-call platform's page is about.
+"""Which Argus incidents an on-call platform's page is about, and which of the
+platform's pages are about one incident.
 
 Those an earlier read already linked to the page, and those holding one of the
 keys its senders stamped on it that were going on while it was open. A key does
@@ -14,27 +15,45 @@ incident holds a key to weigh against it: most pages are about incidents Argus
 never opened, and a platform that cannot say must not fail a match the link
 alone settled.
 
+Asked the other way round, of an incident being written up, a page already
+linked is the whole answer. Only without one are the pages under its keys read,
+and time tells them apart again.
+
 The names are stood in for, because their rows are asserted against a real
 database in their own suite. What belongs here is the decision made on them.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from unittest.mock import Mock, create_autospec
+from unittest.mock import Mock, call, create_autospec
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
-from core.models import NOTIFICATION_KEY, ON_CALL_INCIDENT, IncidentStatus, Lifespan
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    the_answer_was,
+)
+from core.models import NOTIFICATION_KEY, ON_CALL_INCIDENT, IncidentStatus, Lifespan, Reference
 from incident_record import (
     IncidentNames,
+    IncidentReads,
     IncidentStanding,
     ReadPagesLife,
+    ReadPagesUnder,
     incidents_a_page_is_about,
+    pages_about_an_incident,
 )
 
+# The on-call platform's name, as its adapter gives it.
+SOME_PLATFORM = "PagerDuty"
 SOME_PAGE = "Q2FJZEW25HFSAW"
+SOME_OTHER_PAGE = "Q0N5RRK7RT1Q46"
 SOME_ARGUS_INCIDENT = "4c1e2a50-0000-4000-8000-000000000001"
 SOME_OTHER_ARGUS_INCIDENT = "4c1e2a50-0000-4000-8000-000000000002"
 SOME_KEY = "61118811129051d2ae8f1e4a0e1ba2b37f38f44a73bf44cb0b29ce81df1f57d3"
@@ -45,12 +64,17 @@ THE_PAGE_OPENED = datetime(2026, 10, 14, 16, 0, tzinfo=UTC)
 THE_PAGE_RESOLVED = THE_PAGE_OPENED + timedelta(minutes=40)
 THE_PAGES_LIFE = Lifespan(began_at=THE_PAGE_OPENED, ended_at=THE_PAGE_RESOLVED)
 A_MINUTE = timedelta(minutes=1)
+A_DAY = timedelta(days=1)
 
 NO_KEYS: list[str] = []
 
 
 class _TheLifeUnreadable(Exception):
     """The platform failing to say when its page was open."""
+
+
+class _ThePagesUnreadable(Exception):
+    """The platform failing to say which pages it holds under a key."""
 
 
 @pytest.mark.unit
@@ -196,6 +220,233 @@ def test_a_failing_read_of_the_pages_life_is_raised() -> None:
         .when(attempting(lambda: incidents_a_page_is_about(names, SOME_PAGE, [SOME_KEY],
                                                            the_pages_life))) \
         .then(an_error_was_raised(_TheLifeUnreadable))
+
+
+@pytest.mark.unit
+def test_a_page_already_linked_to_the_incident_is_the_answer_and_the_platform_is_not_asked(
+) -> None:
+    # Another page is open under the same key, and could only turn the one answer
+    # an earlier match settled into two nobody can tell apart.
+    pages_under = _a_platform_holding({SOME_OTHER_PAGE: THE_PAGES_LIFE})
+
+    Scenario() \
+        .given(names := _names_of_the_incident(pages=[SOME_PAGE], keys=[SOME_KEY])) \
+        .when(lambda: pages_about_an_incident(names, _reads_of_an_incident_during_the_page(),
+                                              SOME_ARGUS_INCIDENT,
+                                              platform=SOME_PLATFORM,
+                                              pages_under=pages_under)) \
+        .then(all_of(
+            the_answer_was([SOME_PAGE]),
+            _the_platform_was_asked_for(pages_under, []),
+            _the_incident_was_linked_to(names, [])
+        ))
+
+
+@pytest.mark.unit
+def test_the_one_page_open_under_the_incidents_key_is_about_it_and_is_linked() -> None:
+    # Linked, so that the next question goes straight to it, and so that a second
+    # incident the page stays open for is counted as sharing it.
+    pages_under = _a_platform_holding({SOME_PAGE: THE_PAGES_LIFE})
+
+    Scenario() \
+        .given(names := _names_of_the_incident(pages=[], keys=[SOME_KEY])) \
+        .when(lambda: pages_about_an_incident(names, _reads_of_an_incident_during_the_page(),
+                                              SOME_ARGUS_INCIDENT,
+                                              platform=SOME_PLATFORM,
+                                              pages_under=pages_under)) \
+        .then(all_of(
+            the_answer_was([SOME_PAGE]),
+            _the_platform_was_asked_for(pages_under, [[SOME_KEY]]),
+            _the_incident_was_linked_to(names, [
+                Reference(source=SOME_PLATFORM, kind=ON_CALL_INCIDENT, value=SOME_PAGE)
+            ])
+        ))
+
+
+@pytest.mark.unit
+def test_of_the_pages_under_the_key_the_one_open_during_the_incident_is_about_it() -> None:
+    # The alert fired last week too, under the same key, and that page closed
+    # when its alert stopped. Last week's minutes are last week's incident's.
+    pages_under = _a_platform_holding({SOME_OTHER_PAGE: _a_life_last_week(),
+                                       SOME_PAGE: THE_PAGES_LIFE})
+
+    Scenario() \
+        .given(names := _names_of_the_incident(pages=[], keys=[SOME_KEY])) \
+        .when(lambda: pages_about_an_incident(names, _reads_of_an_incident_during_the_page(),
+                                              SOME_ARGUS_INCIDENT,
+                                              platform=SOME_PLATFORM,
+                                              pages_under=pages_under)) \
+        .then(all_of(
+            the_answer_was([SOME_PAGE]),
+            _the_incident_was_linked_to(names, [
+                Reference(source=SOME_PLATFORM, kind=ON_CALL_INCIDENT, value=SOME_PAGE)
+            ])
+        ))
+
+
+@pytest.mark.unit
+def test_two_pages_open_during_the_incident_are_both_answered_and_neither_is_linked() -> None:
+    # Nothing here can say which of the two was opened for this incident, and a
+    # link to either would be read ever after as somebody having said so.
+    pages_under = _a_platform_holding({SOME_PAGE: THE_PAGES_LIFE,
+                                       SOME_OTHER_PAGE: THE_PAGES_LIFE})
+
+    Scenario() \
+        .given(names := _names_of_the_incident(pages=[], keys=[SOME_KEY])) \
+        .when(lambda: pages_about_an_incident(names, _reads_of_an_incident_during_the_page(),
+                                              SOME_ARGUS_INCIDENT,
+                                              platform=SOME_PLATFORM,
+                                              pages_under=pages_under)) \
+        .then(all_of(
+            the_answer_was([SOME_PAGE, SOME_OTHER_PAGE]),
+            _the_incident_was_linked_to(names, [])
+        ))
+
+
+@pytest.mark.unit
+def test_a_page_that_closed_before_the_incident_began_is_not_about_it() -> None:
+    # Only last week's firing paged anybody. This incident was not paged for,
+    # and last week's page is not evidence that it was.
+    pages_under = _a_platform_holding({SOME_PAGE: _a_life_last_week()})
+
+    Scenario() \
+        .given(names := _names_of_the_incident(pages=[], keys=[SOME_KEY])) \
+        .when(lambda: pages_about_an_incident(names, _reads_of_an_incident_during_the_page(),
+                                              SOME_ARGUS_INCIDENT,
+                                              platform=SOME_PLATFORM,
+                                              pages_under=pages_under)) \
+        .then(all_of(
+            the_answer_was([]),
+            _the_incident_was_linked_to(names, [])
+        ))
+
+
+@pytest.mark.unit
+def test_an_incident_no_monitor_paged_for_under_a_key_is_behind_no_page() -> None:
+    # Nothing to ask the platform by: every page it holds would be somebody
+    # else's.
+    pages_under = _a_platform_holding({SOME_PAGE: THE_PAGES_LIFE})
+
+    Scenario() \
+        .given(names := _names_of_the_incident(pages=[], keys=NO_KEYS)) \
+        .when(lambda: pages_about_an_incident(names, _reads_of_an_incident_during_the_page(),
+                                              SOME_ARGUS_INCIDENT,
+                                              platform=SOME_PLATFORM,
+                                              pages_under=pages_under)) \
+        .then(all_of(
+            the_answer_was([]),
+            _the_platform_was_asked_for(pages_under, [])
+        ))
+
+
+@pytest.mark.unit
+def test_an_incident_that_is_not_there_is_behind_no_page() -> None:
+    # Nothing says when it was going on, so no page can be said to have been open
+    # while it was - and a key alone names no incident.
+    pages_under = _a_platform_holding({SOME_PAGE: THE_PAGES_LIFE})
+
+    Scenario() \
+        .given(names := _names_of_the_incident(pages=[], keys=[SOME_KEY])) \
+        .when(lambda: pages_about_an_incident(names, _reads_of_no_incident(),
+                                              SOME_ARGUS_INCIDENT,
+                                              platform=SOME_PLATFORM,
+                                              pages_under=pages_under)) \
+        .then(all_of(
+            the_answer_was([]),
+            _the_platform_was_asked_for(pages_under, []),
+            _the_incident_was_linked_to(names, [])
+        ))
+
+
+@pytest.mark.unit
+def test_a_failing_read_of_the_pages_under_a_key_is_raised() -> None:
+    # Raised rather than answered with none: no page and nobody able to say are
+    # two different things to whoever writes the incident up.
+    pages_under = create_autospec(ReadPagesUnder, instance=True,
+                                  side_effect=_ThePagesUnreadable("unreachable"))
+
+    Scenario() \
+        .given(names := _names_of_the_incident(pages=[], keys=[SOME_KEY])) \
+        .when(attempting(
+            lambda: pages_about_an_incident(names, _reads_of_an_incident_during_the_page(),
+                                            SOME_ARGUS_INCIDENT,
+                                            platform=SOME_PLATFORM,
+                                            pages_under=pages_under)
+        )) \
+        .then(an_error_was_raised(_ThePagesUnreadable))
+
+
+def _names_of_the_incident(*, pages: list[str], keys: list[str]) -> Any:
+    """What `SOME_ARGUS_INCIDENT` is known by: the pages linked to it, and the
+    keys its monitor paged under."""
+    known_by = {ON_CALL_INCIDENT: pages, NOTIFICATION_KEY: keys}
+    names = create_autospec(IncidentNames, instance=True)
+    names.values_for.side_effect = lambda incident_id, kind: (
+        known_by[kind] if incident_id == SOME_ARGUS_INCIDENT else []
+    )
+
+    return names
+
+
+def _reads_of_an_incident_during_the_page() -> Any:
+    """The record, holding `SOME_ARGUS_INCIDENT` as it stood while the page was
+    open, and no other incident."""
+    reads = create_autospec(IncidentReads, instance=True)
+    reads.standing.side_effect = lambda incident_id: (
+        _an_incident_during_the_page() if incident_id == SOME_ARGUS_INCIDENT else None
+    )
+
+    return reads
+
+
+def _reads_of_no_incident() -> Any:
+    """The record, holding no incident at all."""
+    reads = create_autospec(IncidentReads, instance=True)
+    reads.standing.return_value = None
+
+    return reads
+
+
+def _a_platform_holding(pages: Mapping[str, Lifespan]) -> Mock:
+    """The platform's pages under whichever keys it is asked for, counting each
+    time it is asked."""
+    pages_under: Mock = create_autospec(ReadPagesUnder, instance=True, return_value=pages)
+
+    return pages_under
+
+
+def _a_life_last_week() -> Lifespan:
+    """When a page an earlier firing opened was open: over long before
+    `SOME_ARGUS_INCIDENT` began."""
+    return Lifespan(began_at=THE_PAGE_OPENED - 7 * A_DAY,
+                    ended_at=THE_PAGE_RESOLVED - 7 * A_DAY)
+
+
+def _the_platform_was_asked_for(pages_under: Mock, keys: list[list[str]]) -> Assertion[object]:
+    """The keys the platform was asked for, one list for each time it was."""
+    def assertion(_: object) -> bool:
+        if pages_under.call_args_list != [call(asked) for asked in keys]:
+            raise AssertionError(
+                f"Expected the platform asked for its pages under {keys}, one list a time, "
+                f"got {pages_under.call_args_list}"
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_incident_was_linked_to(names: Any, links: list[Reference]) -> Assertion[object]:
+    def assertion(_: object) -> bool:
+        given = [(asked.args[0], list(asked.args[1])) for asked in names.give.call_args_list]
+        expected = [(SOME_ARGUS_INCIDENT, links)] if links else []
+
+        if given != expected:
+            raise AssertionError(f"Expected the incident given the names {expected}, got {given}")
+
+        return True
+
+    return assertion
 
 
 def _the_pages_life() -> Mock:

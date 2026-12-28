@@ -15,18 +15,24 @@ what reaches it admits the difference.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Protocol
 
 from anomaly import AnomalyThresholds
 from core import DeclaredSettings, to_iso
-from core.models import NOTIFICATION_KEY, ON_CALL_INCIDENT, Reference
+from core.models import ON_CALL_INCIDENT, Lifespan
 from evidence_contract import AlertRuleStanding, MetricBucket
 from exchange_rate_source import ExchangeRateSource
 from incident_cost import MoneySources, PayBand, PublishedRates, RateTable
-from incident_record import incident_names_on, incident_reads_on, rates_cache_on
+from incident_record import (
+    incident_names_on,
+    incident_names_over,
+    incident_reads_over,
+    pages_about_an_incident,
+    rates_cache_on,
+)
 from oncall_source import OnCallPlatform, OnCallPlatformUnavailable, engagement_with
 from pay_band_source import PayBandSource, PayBandSourceUnavailable
 from postgres import Connections
@@ -231,7 +237,7 @@ def _who_responded(incident_id: str,
         return None
 
     try:
-        platform_incidents = _the_platform_incidents_of(incident_id, platform, connections)
+        platform_incidents = _the_pages_of(incident_id, platform, connections)
     except OnCallPlatformUnavailable:
         logger.warning("engagement could not be read", exc_info=True)
 
@@ -284,42 +290,21 @@ def _the_others_paged_under(platform_incident: str,
     return len([incident for incident in linked if incident.id != incident_id])
 
 
-def _the_platform_incidents_of(incident_id: str,
-                               platform: OnCallPlatform,
-                               connections: Connections) -> list[str]:
-    """The platform's incidents this one may be: none, one, or - where
-    nothing can tell them apart - several.
+def _the_pages_of(incident_id: str,
+                  platform: OnCallPlatform,
+                  connections: Connections) -> list[str]:
+    """The platform's incidents this one may be: none, one, or - where nothing
+    can tell them apart - several. Which they are is the record's to say
+    (`pages_about_an_incident`); what the platform holds under a key is read
+    from it here."""
+    def pages_under(keys: Sequence[str], /) -> Mapping[str, Lifespan]:
+        return {paged.id: paged.lifespan for paged in platform.incidents_for(keys)}
 
-    The platform's ids where a person's resolution there already linked the
-    two. Otherwise the platform incidents carrying a key the monitor paged
-    under that were open while this incident was going on: a key is an alert
-    group's, and every firing of the group opened a page under it, so a page
-    that closed before this incident began was another firing's. One found is
-    recorded, so the next question goes straight to it; several are not, since
-    recording them would be choosing.
-    """
-    with connections() as work:
-        linked = incident_names_on(work).values_for(incident_id, ON_CALL_INCIDENT)
-        keys = incident_names_on(work).values_for(incident_id, NOTIFICATION_KEY)
-        incident = incident_reads_on(work).incident(incident_id)
-
-    if linked:
-        return linked
-
-    if not keys or incident is None:
-        return []
-
-    found = [paged.id for paged in platform.incidents_for(keys)
-             if paged.lifespan.overlaps(incident.lifespan)]
-
-    if len(found) == 1:
-        with connections() as work:
-            incident_names_on(work).give(incident_id, [
-                Reference(source=platform.name, kind=ON_CALL_INCIDENT, value=found[0])
-            ])
-            work.commit()
-
-    return found
+    return pages_about_an_incident(incident_names_over(connections),
+                                   incident_reads_over(connections),
+                                   incident_id,
+                                   platform=platform.name,
+                                   pages_under=pages_under)
 
 
 def _what_a_title_is_worth(*, read: PayBandSource) -> Mapping[str, PayBand] | None:
