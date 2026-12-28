@@ -153,13 +153,17 @@ def _as_bands_by_title(document: Any, working_hours_a_year: float) -> PayBandsBy
 
     Kept rather than overwritten: a title met again on a later level is the
     misconfiguration `pay_bands` names, and the first band stands.
+
+    A list the provider left off - the groups, a group's levels, a level's titles -
+    raises `KeyError`. The provider says of none of them that it may be left off,
+    and a missing one read as empty would say its titles have no band.
     """
     # How many of what each kind of level is paid by there are in a year.
     in_a_year = {SALARY: Decimal(1), HOURLY: Decimal(str(working_hours_a_year))}
     bands: dict[str, PayBand] = {}
 
-    for group in document.get(GROUPS, []):
-        for level in group.get(LEVELS, []):
+    for group in document[GROUPS]:
+        for level in group[LEVELS]:
             unpriced = [title for title in _titles_on(level) if title not in bands]
             band = _a_band(level, in_a_year) if unpriced else None
 
@@ -172,7 +176,7 @@ def _as_bands_by_title(document: Any, working_hours_a_year: float) -> PayBandsBy
 def _titles_on(level: dict[str, Any]) -> list[str]:
     return [
         title[JOB_TITLE]
-        for title in level.get(JOB_TITLES, [])
+        for title in level[JOB_TITLES]
         if title.get(JOB_TITLE)
     ]
 

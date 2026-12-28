@@ -585,10 +585,13 @@ def _the_enabled_in(evaluation: dict[str, Any]) -> list[str]:
     toggles explicitly would otherwise have every one of them read as on, which
     is the failure that turns a healthy environment into a flag Mitigation
     reverts.
+
+    An answer with no list of toggles raises `KeyError`: it says nothing of any
+    flag, and read as an empty one it would say every flag is off.
     """
     return [
         toggle[TOGGLE_NAME]
-        for toggle in evaluation.get(TOGGLES, [])
+        for toggle in evaluation[TOGGLES]
         if toggle.get(TOGGLE_ENABLED, True)
     ]
 

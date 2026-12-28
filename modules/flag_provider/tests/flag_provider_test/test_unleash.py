@@ -531,10 +531,11 @@ def test_the_write_adapter_reads_what_is_enabled_as_the_frontend_does() -> None:
         _answering_status(503),
         _answering_text("<html>login</html>"),
         _evaluating_toggles(_without(_a_toggle(SOME_FLAG), "name")),
-        _answering_json({"toggles": ["dont-care"]})
+        _answering_json({"toggles": ["dont-care"]}),
+        _answering_json({})
     ],
     ids=["unreachable", "refused the credential", "down", "not json", "a toggle with no name",
-         "a toggle that is no object"]
+         "a toggle that is no object", "no list of toggles"]
 )
 def test_a_provider_that_could_not_be_asked_is_unavailable_rather_than_nothing_enabled(
     answer: _Answer
@@ -973,15 +974,21 @@ def test_a_write_accepted_and_then_unconfirmable_carries_what_puts_it_back() -> 
 
 
 @pytest.mark.integration
-def test_a_write_confirmed_by_an_answer_this_cannot_read_carries_what_puts_it_back() -> None:
+@pytest.mark.parametrize(("answer", "missing"), [
+    pytest.param(_evaluating_toggles(_without(_a_toggle(SOME_FLAG), "name")), "name",
+                 id="a toggle with no name"),
+    pytest.param(_answering_json({}), "toggles", id="no list of toggles")
+])
+def test_a_write_confirmed_by_an_answer_this_cannot_read_carries_what_puts_it_back(
+    answer: _Answer, missing: str
+) -> None:
     # The same change taken, and the evaluation answered in a shape this cannot
     # read - said with the type of what failed, since the key alone says
-    # nothing of what went wrong.
-    missing = "name"
+    # nothing of what went wrong. An answer with no list says nothing of any
+    # flag, so it is no proof that this one is off.
     provider = _Provider() \
         .answering(POST, _the_toggle_of(SOME_FLAG, enabled=False), _accepting()) \
-        .answering(GET, THE_EVALUATION,
-                   _evaluating_toggles(_without(_a_toggle(SOME_FLAG), missing)))
+        .answering(GET, THE_EVALUATION, answer)
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \

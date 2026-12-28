@@ -41,6 +41,7 @@ from pay_band_source.bamboohr_adapter import (
     COMPENSATION_TYPE,
     CURRENCY_CODE,
     GROUPS,
+    JOB_TITLES,
     MAXIMUM,
     MIDPOINT,
     MINIMUM,
@@ -375,6 +376,12 @@ def test_a_base_url_that_is_no_url_is_a_source_that_could_not_be_read() -> None:
     pytest.param(lambda: b"not json", id="not-json"),
     pytest.param(lambda: _as_json(["some", "list"]), id="a-list"),
     pytest.param(lambda: _as_json({GROUPS: "some text"}), id="groups-not-a-list-of-objects"),
+    # BambooHR says of none of the three lists that it may be left off. Read as
+    # empty, a missing one would say its titles have no band.
+    pytest.param(lambda: _as_json({}), id="no-groups"),
+    pytest.param(lambda: _as_json({GROUPS: [{}]}), id="a-group-with-no-levels"),
+    pytest.param(lambda: _as_json(_a_group(_a_level_with(JOB_TITLES, removed=True))),
+                 id="a-level-with-no-titles"),
     pytest.param(lambda: _as_json(_a_group(_a_level_with(MINIMUM, removed=True))),
                  id="a-level-missing-a-figure"),
     pytest.param(lambda: _as_json(_a_group(_a_level_with(MIDPOINT, "some text"))),
