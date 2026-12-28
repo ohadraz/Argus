@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
 from typing import Final
@@ -38,6 +39,33 @@ logger = logging.getLogger(__name__)
 # Why a fix that was written is not kept, on the event and on the move alike.
 _HELPS_ONLY_WITH_CODE_OUTSIDE: Final = ("the fix Code-Fix wrote helps only once code outside "
                                         "the repository changes as well")
+
+
+@dataclass(frozen=True, kw_only=True)
+class _Account:
+    """What this step has to say of itself, each ending naming only what is its own:
+    the rest is a fix nobody found, wrote or read any code for.
+
+    `detail` is what the event carries and `reason` what the move does, because the
+    two are read after different words: "Could not propose a fix" is the event's
+    own sentence, and handed the move's reason as well it read "Could not propose a
+    fix - the fix could not be proposed: ...". So the event is handed what its
+    sentence leaves out, and the move the whole of why.
+
+    `read` is what Code-Fix answered, where it answered at all. `unproposed` is a fix
+    written and proposed nowhere, and `branch_written` the branch it is on - `None`
+    where it is on none.
+    """
+
+    outcome: FixOutcome
+    action: str
+    detail: str
+    reason: str
+    found: bool = False
+    proposal: OpenedPullRequest | None = None
+    read: ProposedFix | None = None
+    unproposed: bool = False
+    branch_written: str | None = None
 
 
 def codefix_node(state: IncidentState,
@@ -146,36 +174,24 @@ def codefix_node(state: IncidentState,
         # Nobody was asked anything, so nothing is said of the code and nothing of
         # a repository that refused. The event names the service, which is what
         # somebody has to declare a repository for, and the move says why.
-        return _said(
-            narrator,
-            found=False,
+        return _said(narrator, _Account(
             outcome=FixOutcome.NO_REPOSITORY,
-            proposal=None,
             action="no code fix looked for",
             detail=state.alert.service,
-            reason=str(error),
-            read=None,
-            unproposed=False,
-            branch_written=None
-        )
+            reason=str(error)
+        ))
     except FixNotAnswered as error:
         # Caught above the broad clause below, because it is the one failure
         # here that says nothing about the service. The agent read until its
         # turns ran out - a bound that was too small, or a cause too wide to
         # narrow from - and reporting that as "no fix was found" would be a
         # verdict on code nobody finished looking at.
-        return _said(
-            narrator,
-            found=False,
+        return _said(narrator, _Account(
             outcome=FixOutcome.NOT_ANSWERED,
-            proposal=None,
             action="no code-level fix was proposed",
             detail=str(error),
-            reason=_led_into("the agent did not finish looking", str(error)),
-            read=None,
-            unproposed=False,
-            branch_written=None
-        )
+            reason=_led_into("the agent did not finish looking", str(error))
+        ))
     except FixDeclined:
         # Above the broad clause for the same reason as the one above it,
         # and for a different failure: this one says nothing about the
@@ -185,18 +201,12 @@ def codefix_node(state: IncidentState,
         #
         # With no reason after it: a refusal comes with none, and the
         # sentence that it declined is the whole of what there is to say.
-        return _said(
-            narrator,
-            found=False,
+        return _said(narrator, _Account(
             outcome=FixOutcome.DECLINED,
-            proposal=None,
             action="no code-level fix was proposed",
             detail="",
-            reason="the model declined to write one",
-            read=None,
-            unproposed=False,
-            branch_written=None
-        )
+            reason="the model declined to write one"
+        ))
     except FixNotProposed as error:
         # A fix the model wrote that the repository would not take a proposal
         # of. Not possible, as any refusal is, and with what came before the
@@ -215,18 +225,15 @@ def codefix_node(state: IncidentState,
 
         logger.warning("fix could not be proposed", exc_info=True)
 
-        return _said(
-            narrator,
-            found=False,
+        return _said(narrator, _Account(
             outcome=FixOutcome.NOT_POSSIBLE,
-            proposal=None,
             action="no code-level fix could be proposed",
             detail=said_in_its_words(error),
             reason=_led_into("the fix could not be proposed", said_in_its_words(error)),
             read=error.reading,
             unproposed=True,
             branch_written=error.branch
-        )
+        ))
     except Exception as error:
         # Caught deliberately, and caught broadly. What opens a pull request is
         # a tool on another process, so what arrives here is whatever the
@@ -249,66 +256,47 @@ def codefix_node(state: IncidentState,
 
         logger.warning("fix could not be proposed", exc_info=True)
 
-        return _said(
-            narrator,
-            found=False,
+        return _said(narrator, _Account(
             outcome=FixOutcome.NOT_POSSIBLE,
-            proposal=None,
             action="no code-level fix could be proposed",
             detail=said_in_its_words(error),
-            reason=_led_into("the fix could not be proposed", said_in_its_words(error)),
-            read=None,
-            unproposed=False,
-            branch_written=None
-        )
+            reason=_led_into("the fix could not be proposed", said_in_its_words(error))
+        ))
 
     if proposed.needs_code_outside:
         # Written and not kept. Not "no fix found": the model found one and
         # said what else it needs, and that is what the explanation carries.
-        return _said(
-            narrator,
-            found=False,
+        return _said(narrator, _Account(
             outcome=FixOutcome.NOT_OPENED,
-            proposal=None,
             action="a code-level fix was written and not kept",
             detail=_HELPS_ONLY_WITH_CODE_OUTSIDE,
             reason=_HELPS_ONLY_WITH_CODE_OUTSIDE,
-            read=proposed,
-            unproposed=False,
-            branch_written=None
-        )
+            read=proposed
+        ))
 
     if proposed.pull_request is None:
         # The reason alone. The move it explains is the hand-over, and every
         # place that reads it - the move's line, the postmortem's "Ended by" -
         # has said a person has it before the reason starts.
-        return _said(
-            narrator,
-            found=False,
+        return _said(narrator, _Account(
             outcome=FixOutcome.NOT_WARRANTED,
-            proposal=None,
             action="no code-level fix found",
             detail="no code-level fix found",
             reason="no code-level fix found",
-            read=proposed,
-            unproposed=False,
-            branch_written=None
-        )
+            read=proposed
+        ))
 
     opened = f"a draft pull request is open at {proposed.pull_request.url}"
 
-    return _said(
-        narrator,
+    return _said(narrator, _Account(
         found=True,
         outcome=FixOutcome.PROPOSED,
         proposal=proposed.pull_request,
         action="a code-level fix was proposed",
         detail=opened,
         reason=opened,
-        read=proposed,
-        unproposed=False,
-        branch_written=None
-    )
+        read=proposed
+    ))
 
 
 def _what_was_running(state: IncidentState) -> str | None:
@@ -339,17 +327,7 @@ def _what_was_running(state: IncidentState) -> str | None:
     return max(before, key=lambda deploy: parse_iso(deploy.occurred_at)).reference
 
 
-def _said(narrator: Narrator,
-          *,
-          found: bool,
-          outcome: FixOutcome,
-          proposal: OpenedPullRequest | None,
-          action: str,
-          detail: str,
-          reason: str,
-          read: ProposedFix | None,
-          unproposed: bool,
-          branch_written: str | None) -> StateDelta:
+def _said(narrator: Narrator, account: _Account) -> StateDelta:
     """The one account of this step, published and handed up in one place -
     with what Code-Fix answered, where it answered at all: what it said of the
     code, the branch it read, and whether that held what ran. Taken off the
@@ -360,31 +338,24 @@ def _said(narrator: Narrator,
     does; the event is what says so when it does not. Written once so the two
     cannot disagree about what happened - which is the failure that would be
     hardest to see, because each would look right on its own.
-
-    `detail` is what the event carries and `reason` what the move does, because the
-    two are read after different words: "Could not propose a fix" is the event's
-    own sentence, and handed the move's reason as well it read "Could not propose a
-    fix - the fix could not be proposed: ...". So the event is handed what its
-    sentence leaves out, and the move the whole of why.
-
-    `unproposed` is a fix written and proposed nowhere, and `branch_written`
-    the branch it is on - `None` where it is on none.
     """
+    read, proposal = account.read, account.proposal
+
     narrator.say(FixAttempted, incident_id=narrator.incident_id,
-                 outcome=outcome, pull_request=proposal, detail=detail,
+                 outcome=account.outcome, pull_request=proposal, detail=account.detail,
                  explanation=read.explanation if read is not None else None,
                  branch_read=read.branch_read if read is not None else None,
                  holds_what_ran=read.holds_what_ran if read is not None else None,
                  as_it_ran=read.as_it_ran if read is not None else [],
                  uses_outside=read.uses_outside if read is not None else [],
-                 unproposed=unproposed, branch_written=branch_written)
+                 unproposed=account.unproposed, branch_written=account.branch_written)
     logger.info("fix attempted", extra={
-        "outcome": outcome, "pull_request": proposal.url if proposal is not None else None
+        "outcome": account.outcome, "pull_request": proposal.url if proposal is not None else None
     })
 
     return StateDelta(
-        fix_found=found,
-        narration=Narration(action=action, detail=reason)
+        fix_found=account.found,
+        narration=Narration(action=account.action, detail=account.reason)
     )
 
 
