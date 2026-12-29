@@ -5,8 +5,9 @@ Everything it says is what the ports promise and their suite pins over both
 adapters: the minutes a window holds, chronological, from the first to begin
 at or after its start to the one its end falls in; a rule's series read on the
 minutes it answers for, and left off - never refused - where it cannot be
-read; another service's window refused; and every query measuring something
-else, in no unit it can say, since it reads no query language at all.
+read; another service's window refused, and so is one where no minute is held in it
+or in the day it ends; and every query measuring something else, in no unit it can say,
+since it reads no query language at all.
 
 A seed no source could report is refused when the double is built, rather
 than answered: a figure that is no number (a source's NaN is no reading, and
@@ -20,18 +21,23 @@ import math
 from datetime import datetime, timedelta
 from typing import Final
 
-from core import parse_iso
+from core import parse_iso, to_iso
 from evidence_contract import MetricBucket, RuleReading, RuleSeries, SeriesQuery
 from metrics_source import Measure, MetricsSourceUnavailable, SeriesKind
 
 from metrics_source_double.state import MetricsState
 
 _A_MINUTE: Final = timedelta(minutes=1)
+_A_DAY: Final = timedelta(days=1)
 
 
 class InMemoryMetrics:
     """One service's metrics held in memory: called, a window's minutes; asked to
     `classify`, what a query measures.
+
+    `MetricsSourceUnavailable` where it holds no minute in the window or in the day
+    that ends with it: a service that was never there is not one that went quiet. A window
+    with no whole minute in it is answered with none, before that is asked.
 
     `unreachable` builds a source nothing reaches: every window is refused.
     Classifying reads no source, so it answers whatever `unreachable` says.
@@ -59,6 +65,15 @@ class InMemoryMetrics:
 
         first = _the_first_minute_at_or_after(started_at)
         last = _the_minute_of(ended_at)
+
+        if last < first:
+            return []
+
+        if not self._holds_a_minute_between(min(first, last - _A_DAY), last):
+            raise MetricsSourceUnavailable(
+                f"nothing is held of [{service}] in the day to [{to_iso(last + _A_MINUTE)}]"
+            )
+
         readings = self._series.get(rule_series.query, {}) if rule_series is not None else {}
 
         return [
@@ -66,6 +81,9 @@ class InMemoryMetrics:
             for bucket in self._minutes
             if first <= parse_iso(bucket.bucket_id) <= last
         ]
+
+    def _holds_a_minute_between(self, first: datetime, last: datetime) -> bool:
+        return any(first <= parse_iso(bucket.bucket_id) <= last for bucket in self._minutes)
 
     def classify(self, service: str, query: SeriesQuery, /) -> SeriesKind:
         """Something else, in no unit it can say: this source reads no query."""

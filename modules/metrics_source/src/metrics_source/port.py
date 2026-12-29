@@ -22,10 +22,11 @@ class MetricsSource(Protocol):
 
     A `Protocol` so that a test doubling it has something introspectable, and
     so that the read tier names the port rather than any vendor behind it.
-    Raises `MetricsSourceUnavailable` where the source cannot be read, or holds
-    another service's metrics with nothing to tell the two apart - an empty list
-    already means a window nobody heard from, and another service's minutes would
-    come back in the shape of a right answer. The rule's series is not part of
+    Raises `MetricsSourceUnavailable` where the source cannot be read, holds
+    another service's metrics with nothing to tell the two apart, or is asked for a
+    figure by a name it never had it under - an empty list already means a window
+    nobody heard from, and another service's minutes would come back in the shape of
+    a right answer. The rule's series is not part of
     that promise: a source that cannot read it leaves the readings off and
     serves the window.
     """

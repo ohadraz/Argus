@@ -70,6 +70,11 @@ _A_SHAPE_THIS_CANNOT_READ: Final = (*UNREADABLE, OSError)
 
 _A_MINUTE: Final = timedelta(minutes=1)
 
+# How far back a figure the window has no reading of is looked for. Longer than an
+# incident goes unnoticed, so that a service that is down, or whose metrics a deploy
+# renamed, is still told from one asked about by the wrong name.
+_A_DAY: Final = timedelta(days=1)
+
 # The bucket fields counted in whole numbers. Prometheus answers every value as
 # a float, so these are rounded on the way in.
 _WHOLE_NUMBERS: Final = frozenset({
@@ -182,6 +187,11 @@ _EVERY_BUCKET_NEEDS: Final = frozenset(QUERIES) - {
     "memory_limit_bytes", "cpu_limit_cores", "cache_hit_ratio"
 }
 
+# Those of them that were there at some time, whatever became of the service. The
+# error rate is not one: a service that has never failed has no series for it
+# (`_the_minutes_nothing_failed_in`).
+_EVERY_SERVICE_HAS_HAD: Final = _EVERY_BUCKET_NEEDS - {"error_rate"}
+
 
 def what_the_series_is(service: str,
                        query: SeriesQuery,
@@ -274,6 +284,12 @@ def buckets_between(service: str,
     Prometheus refuses, and the refusal would read as a source nobody could
     reach.
 
+    A figure every bucket needs and the window has no reading of is asked for once
+    more, over the day the window ends (`_refuse_figures_that_never_were`). One that
+    was never there is `MetricsSourceUnavailable`, naming its query: each of the
+    window's minutes lacks it, and dropped for that they would say that nobody heard
+    from a service that is up.
+
     `rule_series` is one more query, the paging rule's own, asked the same way
     and set on each minute it answers for - or, where it is a query a field was
     just read by, that field's readings. Where Prometheus refuses it, answers
@@ -308,6 +324,8 @@ def buckets_between(service: str,
         for minute, value in _samples_in(_asked(get, url, {QUERY: query, **window})):
             readings[minute][field] = value
 
+    _refuse_figures_that_never_were(get, url, last + _A_MINUTE, readings, queries, service)
+
     # Before the rule's readings, which are these fields' own where the rule's
     # query is one of theirs.
     for minute in _the_minutes_nothing_failed_in(get, url, window, readings, queries):
@@ -334,6 +352,53 @@ def buckets_between(service: str,
         # about.
         if readings[minute].keys() >= _EVERY_BUCKET_NEEDS
     ]
+
+
+def _refuse_figures_that_never_were(get: Get,
+                                    url: str,
+                                    until: datetime,
+                                    fields: Mapping[datetime, Mapping[str, float]],
+                                    queries: _Queries,
+                                    service: str) -> None:
+    """Raises `MetricsSourceUnavailable` where a figure every service has had is in
+    none of the minutes read, and was never there in the day before `until` either.
+
+    The window alone does not say which it is. An idle service answers its latency
+    with `NaN`, which is no reading; one that is down answers nothing; and one whose
+    metrics a deploy renamed has stopped answering under the old name. Each is asked
+    for by the right name, had its series that day, and is left for the window to say.
+
+    Asked by the figure's own query, so that what is tried is what was read by. A
+    latency is therefore looked for at its quantile, which a histogram has none of.
+    """
+    never_there = [
+        f"{field}, asked for by [{query}]"
+        for field, query in queries.by_field.items()
+        if field in _EVERY_SERVICE_HAS_HAD
+        and not any(field in reading for reading in fields.values())
+        and not _it_was_there(get, url, query, until)
+    ]
+
+    if never_there:
+        raise MetricsSourceUnavailable(
+            f"Prometheus had nothing for [{service}] in the day to [{to_iso(until)}] under: "
+            f"{'; '.join(never_there)}. It is named otherwise there, nothing reports it or "
+            f"has yet, or it is scraped too seldom for the range its query reads"
+        )
+
+
+def _it_was_there(get: Get, url: str, query: str, until: datetime) -> bool:
+    """Whether `query` was answered with anything in the day before `until`, a value
+    that is no number among it: a series says `NaN` only where there is a series."""
+    answer = _asked(get, url, {
+        QUERY: query,
+        START: str((until - _A_DAY).timestamp()),
+        END: str(until.timestamp()),
+        STEP: A_MINUTE_STEP
+    })
+
+    with _in_a_shape_this_reads():
+        return any(series[VALUES] for series in answer[DATA][RESULT])
 
 
 def _the_minutes_nothing_failed_in(get: Get,

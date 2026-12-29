@@ -42,6 +42,7 @@ from metrics_source_double import HeldSeries, InMemoryMetrics, MetricsState
 from metrics_source_test.framework import PrometheusWorld, prometheus_settings
 
 _A_MINUTE = timedelta(minutes=1)
+A_DAY = timedelta(days=1)
 
 SOME_SERVICE = "kukibuki-service"
 SOME_OTHER_SERVICE = "shuki-service"
@@ -170,10 +171,62 @@ def test_a_window_runs_from_the_first_minute_begun_in_it_to_the_one_it_ends_in(
 
 @pytest.mark.unit
 @EVERY_ADAPTER
-def test_a_window_nobody_heard_from_is_empty(stand_up: _StandsUp) -> None:
+@pytest.mark.parametrize("last_heard_from", [
+    pytest.param(MINUTES[1], id="minutes-before-it"),
+    pytest.param(MINUTES[4] - A_DAY, id="a-day-before-it-ended")
+])
+def test_a_window_nobody_heard_from_is_empty(stand_up: _StandsUp,
+                                             last_heard_from: datetime) -> None:
     Scenario() \
-        .given(source := stand_up(_a_source_holding(0, 1))) \
+        .given(source := stand_up(_a_source_last_heard_from_at(last_heard_from))) \
         .when(lambda: source(SOME_SERVICE, MINUTES[3], MINUTES[4], rule_series=None)) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+@EVERY_ADAPTER
+def test_a_source_that_held_nothing_in_the_day_is_unavailable_rather_than_empty(
+    stand_up: _StandsUp
+) -> None:
+    # Empty would say a service had gone quiet, of one nothing was ever read of:
+    # asked about by a name the source does not have it under.
+    a_minute_over_a_day_before = MINUTES[4] - A_DAY - _A_MINUTE
+
+    Scenario() \
+        .given(source := stand_up(_a_source_last_heard_from_at(a_minute_over_a_day_before))) \
+        .when(attempting(lambda: source(SOME_SERVICE, MINUTES[3], MINUTES[4],
+                                        rule_series=None))) \
+        .then(all_of(
+            an_error_was_raised(MetricsSourceUnavailable),
+            the_error_mentioned(SOME_SERVICE)
+        ))
+
+
+@pytest.mark.unit
+@EVERY_ADAPTER
+def test_a_minute_of_a_window_longer_than_the_day_is_read_however_early_in_it(
+    stand_up: _StandsUp
+) -> None:
+    # Nothing was held in the window's last day, and the window itself was answered.
+    two_days_before = MINUTES[4] - 2 * A_DAY
+
+    Scenario() \
+        .given(source := stand_up(_a_source_last_heard_from_at(two_days_before))) \
+        .when(lambda: source(SOME_SERVICE, two_days_before, MINUTES[4], rule_series=None)) \
+        .then(the_answer_was([
+            _a_minute(0).model_copy(update={"bucket_id": to_iso(two_days_before)})
+        ]))
+
+
+@pytest.mark.unit
+@EVERY_ADAPTER
+def test_a_window_with_no_whole_minute_is_empty_whatever_the_source_held(
+    stand_up: _StandsUp
+) -> None:
+    # No minute was asked about, so nothing is missing from the answer.
+    Scenario() \
+        .given(source := stand_up(_a_source_holding())) \
+        .when(lambda: source(SOME_SERVICE, MINUTES[2], MINUTES[0], rule_series=None)) \
         .then(the_answer_was([]))
 
 
@@ -306,3 +359,10 @@ def test_a_seed_no_source_could_report_is_refused(stand_up: _StandsUp,
 def _a_source_holding(*minutes: int) -> MetricsState:
     """A source reporting these minutes, in this order, and no series beyond."""
     return MetricsState(SOME_SERVICE, minutes=tuple(_a_minute(at) for at in minutes))
+
+
+def _a_source_last_heard_from_at(minute: datetime) -> MetricsState:
+    """A source whose one minute began at `minute`."""
+    return MetricsState(SOME_SERVICE, minutes=(
+        _a_minute(0).model_copy(update={"bucket_id": to_iso(minute)}),
+    ))

@@ -12,6 +12,9 @@ narrows every query to one of two is a claim about how Prometheus reads a matche
 beside those already there, so it is asked of the real one: the two do well and
 badly over the same minutes, and each has to come back as if it were alone.
 
+And the stand-in always has a minute to answer with, so a service that stopped, and
+one never watched, are asked about here too: the first is silence, the second is not.
+
 Written rather than scraped, because the case is hours of a service doing well
 and then failing. Prometheus's own `promtool` builds the blocks from it, inside
 the container that then serves them.
@@ -28,9 +31,19 @@ from uuid import uuid4
 
 import httpx2
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, as_handed
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    as_handed,
+    attempting,
+    the_answer_was,
+    the_error_mentioned,
+)
 from core import to_iso
 from evidence_contract import MetricBucket
+from metrics_source import MetricsSourceUnavailable
 from metrics_source.prometheus_adapter import buckets_between
 from metrics_source.prometheus_settings import PrometheusSettings
 
@@ -152,6 +165,44 @@ def test_each_of_two_services_reads_as_if_it_were_the_only_one(
             _the_minutes_read_were([*SOME_CALM_MINUTES, *THE_FAILING_MINUTES]),
             _the_error_rate_was_nought_in_exactly(minutes_with_no_failure),
             _every_minute_served(requests_per_scrape * (A_MINUTE // A_SCRAPE))
+        ))
+
+
+@pytest.mark.contract
+def test_a_service_that_stopped_answering_is_read_as_silent(
+    a_prometheus_holding_the_history: str
+) -> None:
+    # Past the last sample by more than Prometheus goes on answering a series that
+    # stopped, so the window has nothing and the day it ends has it all.
+    long_after_it_stopped = THE_HISTORY_ENDS + 10 * A_MINUTE
+
+    Scenario() \
+        .when(lambda: buckets_between(
+            SOME_SERVICE, long_after_it_stopped, long_after_it_stopped + 5 * A_MINUTE,
+            as_handed(PrometheusSettings)(prometheus_base_url=a_prometheus_holding_the_history),
+            rule_series=None, reported_by=SOME_SERVICE
+        )) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.contract
+def test_a_service_prometheus_never_heard_of_is_an_error_and_not_silence(
+    a_prometheus_watching_two_services: str
+) -> None:
+    a_service_it_does_not_watch = "bobi-service"
+
+    Scenario() \
+        .when(attempting(lambda: buckets_between(
+            a_service_it_does_not_watch, SOME_CALM_MINUTES[0], THE_FAILING_MINUTES[-1],
+            as_handed(PrometheusSettings)(
+                prometheus_base_url=a_prometheus_watching_two_services,
+                prometheus_service_label=THE_SERVICES_LABEL
+            ),
+            rule_series=None, reported_by=None
+        ))) \
+        .then(all_of(
+            an_error_was_raised(MetricsSourceUnavailable),
+            the_error_mentioned(a_service_it_does_not_watch)
         ))
 
 
