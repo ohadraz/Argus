@@ -271,6 +271,7 @@ def what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBuc
                                       sleep: Sleeper,
                                       still_wanted: StillWanted,
                                       settings: MitigationSettings,
+                                      reporting_lag_minutes: int,
                                       thresholds: AnomalyThresholds,
                                       action_type: ActionType,
                                       acted_from: datetime,
@@ -430,7 +431,7 @@ def what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBuc
         first_minute_begins=first_minute_begins,
         first_whole_minute=first_whole_minute,
         a_read_may_go_unanswered_for=a_read_may_go_unanswered_for,
-        reporting_lag_minutes=settings.metrics_reporting_lag_minutes,
+        reporting_lag_minutes=reporting_lag_minutes,
         watch_until=nothing_measured_by,
         judged_from=first_minute_begins
     )

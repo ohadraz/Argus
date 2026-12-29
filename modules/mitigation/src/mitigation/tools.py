@@ -356,14 +356,8 @@ class MitigationSettings(DeclaredSettings):
     How far back a window of recent changes reaches, how long it waits while
     nothing has been measured, and how often it may act on one subject. Not how
     long the service is watched for: that is measured off the window the service
-    answers with - plus `metrics_reporting_lag_minutes`, how long after a minute
-    ends the metrics source reports it, without which the wait ends before the
-    minute that decides it can be read.
-
-    Declared here because Mitigation is the reader the lag matters most to, and
-    the worker - the one process that reads any of these - installs this
-    package. The postmortem dates a recovery by the same lag, and is handed it
-    by the worker's root rather than declaring it again.
+    answers with, and how late the metrics source reports a minute
+    (`evidence_contract.EvidenceWindows`), which the worker's root hands over.
 
     Not whose a change was. The platform's and the provider's adapters say so on
     each change, since only they know the name Argus goes by there.
@@ -405,13 +399,6 @@ class MitigationSettings(DeclaredSettings):
     # as long as it holds it. The minutes in between are served under the old value,
     # so a verdict read off them would put a right revert back.
     mitigation_flag_in_force_after_seconds: float = Field(default=0.0, ge=0.0)
-
-    # How many minutes after a minute ends the metrics source reports it. One for
-    # a real Prometheus, which answers a minute once it is over; mitigation's
-    # recovery wait is extended by it, or the wait ends before the minute that
-    # decides it can be read. Zero where the source also reports the minute in
-    # progress, as the Target Environment's stand-in does by default.
-    metrics_reporting_lag_minutes: int = Field(default=1, ge=0)
 
     @model_validator(mode="after")
     def _a_flag_is_in_force_within_the_wait(self) -> Self:

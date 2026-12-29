@@ -81,6 +81,7 @@ from anthropic_double.recordings import (
 from codefix_agent import SUBMIT_FIX
 from core import to_iso, utc_now
 from core.models import IncidentStatus
+from evidence_contract import EvidenceWindows
 from executive_synopsis import OVERVIEW_TOOL_NAME
 from fix_contract import FixOutcome
 from incident_events import (
@@ -98,7 +99,6 @@ from incident_record.repository import runs, synopses
 from incident_record.repository.runs import RunState
 from investigation_agent import ANSWER_TOOL, InvestigationSettings
 from llm_anthropic import CONTENT_KEY, INPUT_KEY, NAME_KEY, TOOL_USE_TYPE, TYPE_FIELD
-from mitigation import MitigationSettings
 from mitigation_contract import ROLL_BACK_DEPLOYMENT, Verdict
 from postgres import DatabaseSettings
 from postmortem_writing import (
@@ -445,7 +445,7 @@ class _Recording(NamedTuple):
 # deadline Mitigation reads off the rule itself. Spelled here because a script
 # waiting for the walk has no rule in hand until the walk has read it.
 _THE_SUSTAINED_RULES_WAIT_SECONDS: Final = (
-    10 + 1 + MitigationSettings().metrics_reporting_lag_minutes
+    10 + 1 + EvidenceWindows().metrics_reporting_lag_minutes
 ) * 60
 # The longest walk the settings allow under that rule: every round tries every
 # candidate, each watched for that whole deadline - on the real clock, since a

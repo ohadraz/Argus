@@ -56,6 +56,7 @@ from argus_testkit import (
 from codefix_agent import CodeFix, explanation_judge_policy
 from core import DeclaredSettings, Fence, Holding
 from core.replay import Recorder, Replay
+from evidence_contract import EvidenceWindows
 from executive_synopsis import SynopsisWriter, synopsis_policy
 from incident_memory import IncidentMemorySettings, RememberedIncident
 from incident_record import CHAT_RELAY
@@ -594,6 +595,38 @@ def test_a_flag_the_walk_reverts_is_waited_for_as_long_as_the_deployment_says() 
             )()
         ) \
         .then(the_answer_was(Arrival.STILL_ARRIVING))
+
+
+@pytest.mark.unit
+def test_how_late_the_metrics_are_reported_is_one_figure_to_the_wait_and_the_write_up() -> None:
+    # Declared once, beside the windows, and handed to two parts as a number that any
+    # other number would pass for. A wait handed a shorter one ends before the minute
+    # that decides it can be read, and a right action is put back.
+    some_minutes_late = 7
+    settings = replace(a_configuration(), windows=as_handed(EvidenceWindows)(
+        metrics_reporting_lag_minutes=some_minutes_late
+    ))
+
+    Scenario() \
+        .given(
+            collaborators := against(connections_that_must_not_be_opened(),
+                                     a_read_tier_that_must_not_be_reached(),
+                                     _a_write_tier_that_must_not_be_reached(),
+                                     None,
+                                     Holding(),
+                                     settings=settings,
+                                     vendors=Vendors.read(as_handed),
+                                     models=_models_that_must_not_be_asked())
+        ) \
+        .when(lambda: {
+            "the wait": _the_mitigator_asked_by(
+                _the_attempts_of(collaborators).take).metrics_reporting_lag_minutes,
+            "the write-up": _the_postmortem_writer_asked_by(
+                collaborators.closing.write_postmortem).sources.metrics_reporting_lag_minutes
+        }) \
+        .then(
+            the_answer_was({"the wait": some_minutes_late, "the write-up": some_minutes_late})
+        )
 
 
 @pytest.mark.unit

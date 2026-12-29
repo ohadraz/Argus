@@ -552,6 +552,7 @@ def _the_mitigation(connections: Connections,
     # collaborator the other had.
     mitigator = Mitigator(
         settings=mitigation,
+        metrics_reporting_lag_minutes=settings.windows.metrics_reporting_lag_minutes,
         thresholds=thresholds,
         fetch_metrics=read.get_metrics_summary,
         # Where the alert rule that paged stands, which is what an action on a
@@ -770,9 +771,9 @@ def the_sources_for(settings: Configuration,
         metrics_between=read.get_metrics_summary,
         rule_as_defined=read.get_alert_rule,
         # The window the read tier serves, and how late the metrics source
-        # reports a minute - the evidence windows' and Mitigation's, handed on.
+        # reports a minute.
         metrics_window_minutes=settings.windows.metrics_window_minutes,
-        metrics_reporting_lag_minutes=settings.mitigation.metrics_reporting_lag_minutes,
+        metrics_reporting_lag_minutes=settings.windows.metrics_reporting_lag_minutes,
         # The worker reads the platform and never hears from it, so it holds
         # no webhook secret.
         oncall=the_oncall_platform_read(vendors.oncall),

@@ -125,8 +125,8 @@ def the_real_sources(settings: CostSettings,
     `settings` here is Argus's own: the currency it reports in and the working
     year. `metrics_window_minutes` is the widest window `metrics_between` serves, and
     `metrics_reporting_lag_minutes` how long after a minute ends the metrics
-    source reports it - each declared elsewhere (`evidence_contract.EvidenceWindows`,
-    `mitigation.MitigationSettings`) and handed in by the root.
+    source reports it - both declared in `evidence_contract.EvidenceWindows` and
+    handed in by the root.
 
     `metrics_between` and `rule_as_defined` are the two reads of the service a
     postmortem needs, and the root says who answers them: a postmortem's metrics

@@ -256,10 +256,15 @@ _MADE = "made"
 _LOOKED = "looked"
 
 
+# How late the metrics source reports, for the cases that never watch by it.
+DONT_CARE_REPORTING_LAG = 0
+
+
 class _Ports(TypedDict, total=False):
     """Any of what a Mitigator is built from, named by a case that means it."""
 
     settings: MitigationSettings
+    metrics_reporting_lag_minutes: int
     thresholds: AnomalyThresholds
     fetch_metrics: MetricsFetcher
     read_rule: RuleReader
@@ -280,6 +285,7 @@ def _a_mitigator(**instead: Unpack[_Ports]) -> Mitigator:
     `ACTION_TIME`, a sleeper that takes no time, and the kinds production has.
     Built afresh at each call, so no case hears another's."""
     built = Mitigator(settings=_some_mitigation_settings(), thresholds=_some_thresholds(),
+                      metrics_reporting_lag_minutes=DONT_CARE_REPORTING_LAG,
                       fetch_metrics=create_autospec(MetricsFetcher, instance=True,
                                                     return_value=[]),
                       read_rule=create_autospec(RuleReader, instance=True),
@@ -2283,8 +2289,7 @@ def _some_mitigation_settings() -> MitigationSettings:
     return as_handed(MitigationSettings)(
         mitigation_change_lookback_minutes=60,
         mitigation_verification_timeout_seconds=A_SHORT_WAIT_IN_SECONDS,
-        mitigation_attempts_per_subject=1,
-        metrics_reporting_lag_minutes=0
+        mitigation_attempts_per_subject=1
     )
 
 
@@ -2769,6 +2774,7 @@ def test_the_watch_is_handed_what_the_action_was_taken_with() -> None:
     some_now = a_clock_frozen_at(ACTION_TIME)
     some_sleep = dont_care_sleep
     some_settings = _some_mitigation_settings()
+    some_reporting_lag = 7
     some_thresholds = _some_thresholds()
     some_action = an_action_setting(DONT_CARE_FLAG, enabled=False)
     some_minute_it_began = a_measured_onset(THE_ONSET)
@@ -2781,6 +2787,7 @@ def test_the_watch_is_handed_what_the_action_was_taken_with() -> None:
         .when(
             lambda: _a_mitigator(
                 settings=some_settings,
+                metrics_reporting_lag_minutes=some_reporting_lag,
                 thresholds=some_thresholds,
                 now=some_now,
                 sleep=some_sleep,
@@ -2806,6 +2813,7 @@ def test_the_watch_is_handed_what_the_action_was_taken_with() -> None:
                                   sleep=some_sleep,
                                   still_wanted=some_question,
                                   settings=some_settings,
+                                  reporting_lag_minutes=some_reporting_lag,
                                   thresholds=some_thresholds,
                                   action_type=some_action.action_type,
                                   acted_from=_CLAIMED_AT,

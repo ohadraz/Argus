@@ -144,6 +144,7 @@ class WatchTheService(Protocol):
                  sleep: Sleeper,
                  still_wanted: StillWanted,
                  settings: MitigationSettings,
+                 reporting_lag_minutes: int,
                  thresholds: AnomalyThresholds,
                  action_type: ActionType,
                  acted_from: datetime,
@@ -231,6 +232,9 @@ class Mitigator:
     only to date the recovery, and to see that the service still reports. Without a
     rule the levels decide.
 
+    `metrics_reporting_lag_minutes` is how long after a minute ends the metrics source
+    reports it, which the wait is extended by.
+
     `arrivals` is the choosing of which arrival to wait for, per action.
 
     `writes` is what *performs* an action, with the plans its writes are made
@@ -259,6 +263,7 @@ class Mitigator:
     """
 
     settings: MitigationSettings
+    metrics_reporting_lag_minutes: int
     thresholds: AnomalyThresholds
     fetch_metrics: MetricsFetcher
     read_rule: RuleReader
@@ -491,7 +496,9 @@ class Mitigator:
             partial(fetch_metrics, service=waiting_on.service, rule=rule),
             self.arrivals(action, replay=replay),
             now=self.now, sleep=self.sleep, still_wanted=waiting_on.still_wanted,
-            settings=self.settings, thresholds=self.thresholds,
+            settings=self.settings,
+            reporting_lag_minutes=self.metrics_reporting_lag_minutes,
+            thresholds=self.thresholds,
             action_type=action.action_type, acted_from=acted_from,
             narrator=Narrator(waiting_on.incident_id, self.publisher),
             onset=waiting_on.onset,

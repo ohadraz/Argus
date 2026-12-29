@@ -24,6 +24,7 @@ from pydantic import ValidationError
 # The change lookback's bound as `EvidenceWindows` declares it, mirrored rather
 # than read off the field: where the line is drawn is the claim.
 THE_CHANGE_LOOKBACK_FLOOR = 0  # change_lookback_minutes: gt
+THE_REPORTING_LAG_FLOOR = 0  # metrics_reporting_lag_minutes: ge
 
 
 @pytest.mark.unit
@@ -190,6 +191,45 @@ def test_a_change_lookback_no_wider_than_the_log_ceiling_is_rejected() -> None:
                 an_error_was_raised(ValidationError),
                 the_error_mentioned("change_lookback_minutes")
             )
+        )
+
+
+@pytest.mark.unit
+def test_a_source_that_reports_a_minute_before_it_ends_is_refused() -> None:
+    # It would report a minute that has not happened.
+    below_nothing = THE_REPORTING_LAG_FLOOR - 1
+
+    Scenario() \
+        .given(
+            below_nothing
+        ) \
+        .when(
+            attempting(
+                lambda: as_handed(EvidenceWindows)(metrics_reporting_lag_minutes=below_nothing)
+            )
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(ValidationError),
+                the_error_mentioned("metrics_reporting_lag_minutes")
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_source_that_reports_the_minute_in_progress_is_kept() -> None:
+    # As the Target Environment's stand-in does.
+    Scenario() \
+        .given(
+            THE_REPORTING_LAG_FLOOR
+        ) \
+        .when(
+            lambda: as_handed(EvidenceWindows)(
+                metrics_reporting_lag_minutes=THE_REPORTING_LAG_FLOOR
+            )
+        ) \
+        .then(
+            _it_kept("metrics_reporting_lag_minutes", THE_REPORTING_LAG_FLOOR)
         )
 
 

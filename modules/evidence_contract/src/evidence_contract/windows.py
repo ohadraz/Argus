@@ -13,10 +13,12 @@ READ_TIER_NOTICE: Final = "WARN argus-read-mcp: "
 
 
 class EvidenceWindows(DeclaredSettings):
-    """How wide a window of evidence is, by default and at most.
+    """How wide a window of evidence is, by default and at most, and how late its
+    last minute is reported.
 
     The log windows a read derives for itself and the ceiling on any, the one
-    span metrics are summarised over, and how far back changes are looked for.
+    span metrics are summarised over with how long after a minute ends its source
+    reports it, and how far back changes are looked for.
     The read tier serves them and the Investigator asks for them, so they are
     the contract between the two, and the three relationships between them
     (`_windows_must_be_consistent`) are checked in one place, since no field can
@@ -37,6 +39,13 @@ class EvidenceWindows(DeclaredSettings):
     # logs for is a useful answer ("onset predates my log budget"), where not
     # seeing it at all is a silent miss.
     metrics_window_minutes: int = Field(default=360)
+
+    # How many minutes after a minute ends the metrics source reports it. One for a
+    # real Prometheus, which answers a minute once it is over. Zero where the source
+    # also reports the minute in progress, as the Target Environment's stand-in does
+    # by default. A wait for a minute that ends without it ends before that minute can
+    # be read, and a recovery is dated by it.
+    metrics_reporting_lag_minutes: int = Field(default=1, ge=0)
 
     # How far back to look for changes. Wide on purpose, and far wider than
     # any log window: a cause precedes its symptoms by an unbounded lag - a

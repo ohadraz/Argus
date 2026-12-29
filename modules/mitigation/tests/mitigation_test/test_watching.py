@@ -161,6 +161,11 @@ class _AReadThatFailed(Exception):
     """
 
 
+# A source that reports the minute in progress, which is what a case reads unless it
+# names another.
+_NOT_LATE = 0
+
+
 class _WatchedWith(TypedDict):
     """What the watch is handed in every case beside its readings, the action's
     arrival and the clock it reads by."""
@@ -168,6 +173,7 @@ class _WatchedWith(TypedDict):
     sleep: Sleeper
     still_wanted: StillWanted
     settings: MitigationSettings
+    reporting_lag_minutes: int
     thresholds: AnomalyThresholds
     action_type: ActionType
     acted_from: datetime
@@ -183,6 +189,7 @@ class _Instead(TypedDict, total=False):
     sleep: Sleeper
     still_wanted: StillWanted
     settings: MitigationSettings
+    reporting_lag_minutes: int
     thresholds: AnomalyThresholds
     action_type: ActionType
     acted_from: datetime
@@ -200,7 +207,8 @@ def _watched_with(**instead: Unpack[_Instead]) -> _WatchedWith:
     and named no rule and which nothing dated. A case names what it watches
     with instead."""
     built = _WatchedWith(sleep=dont_care_sleep, still_wanted=wanted_all_along(),
-                         settings=_some_mitigation_settings(), thresholds=_some_thresholds(),
+                         settings=_some_mitigation_settings(),
+                         reporting_lag_minutes=_NOT_LATE, thresholds=_some_thresholds(),
                          action_type=REVERT_FEATURE_FLAG, acted_from=_CLAIMED_AT,
                          narrator=Narrator(_SOME_INCIDENT_ID,
                                            create_autospec(Publisher, instance=True)),
@@ -933,9 +941,7 @@ def test_a_source_that_reports_a_minute_late_is_waited_for_a_minute_longer() -> 
                 _metrics_reading(the_service_never_recovers),
                 an_action_in_force_at_once,
                 **_watched_with(
-                    settings=_some_mitigation_settings(
-                        reporting_lag_minutes=a_source_a_minute_late
-                    ),
+                    reporting_lag_minutes=a_source_a_minute_late,
                     narrator=Narrator(_SOME_INCIDENT_ID, published.append)
                 ),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
@@ -2470,7 +2476,7 @@ def _a_watch_as_it_runs(service: _AServiceAsItRuns, **instead: Unpack[_Instead])
     """What the watch is handed to judge `service` for as long as it takes."""
     watched_with = _watched_with(
         sleep=service.sleep, acted_from=service.acted_at, incident_began=service.began,
-        settings=_some_mitigation_settings(reporting_lag_minutes=_A_MINUTE_LATE)
+        reporting_lag_minutes=_A_MINUTE_LATE
     )
     watched_with.update(instead)
 
@@ -3346,22 +3352,19 @@ def _the_last_look_saw_the_rows_back_at(published: list[IncidentEvent],
     return assertion
 
 
-def _some_mitigation_settings(reporting_lag_minutes: int = 0) -> MitigationSettings:
+def _some_mitigation_settings() -> MitigationSettings:
     """How Mitigation behaves, as this suite sets it.
 
     The lookback is named because the window tests turn on it; the wait is
     named because the expiry tests do. The cap is named only so that it is not
     read from the environment the suite runs in - how many attempts a subject
     is allowed is the gate's question, and nothing taken here ever asks it
-    twice. The
-    reporting lag is 0 unless a test names it: a source that reports the minute
-    in progress, which is what every other case here reads.
+    twice.
     """
     return as_handed(MitigationSettings)(
         mitigation_change_lookback_minutes=60,
         mitigation_verification_timeout_seconds=A_SHORT_WAIT_IN_SECONDS,
-        mitigation_attempts_per_subject=1,
-        metrics_reporting_lag_minutes=reporting_lag_minutes
+        mitigation_attempts_per_subject=1
     )
 
 
@@ -3618,7 +3621,7 @@ def test_the_wait_is_read_off_the_rule() -> None:
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
                 **_watched_with(
-                    settings=_some_mitigation_settings(reporting_lag_minutes=some_lag_minutes),
+                    reporting_lag_minutes=some_lag_minutes,
                     narrator=Narrator(_SOME_INCIDENT_ID, published.append),
                     read_the_rule=the_rule_still_fires
                 ),
@@ -4361,7 +4364,7 @@ def test_a_rule_that_found_no_data_confirms_beside_a_minute_it_could_have_read(
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
-                **_watched_with(settings=_some_mitigation_settings(reporting_lag_minutes),
+                **_watched_with(reporting_lag_minutes=reporting_lag_minutes,
                                 read_the_rule=the_rule_found_no_data),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
             )
@@ -4394,7 +4397,7 @@ def test_a_rule_that_found_no_data_confirms_nothing_beside_a_minute_it_could_not
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(settings=_some_mitigation_settings(reporting_lag_minutes),
+                **_watched_with(reporting_lag_minutes=reporting_lag_minutes,
                                 narrator=Narrator(_SOME_INCIDENT_ID, published.append),
                                 read_the_rule=the_rule_found_no_data),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
@@ -4534,7 +4537,7 @@ def test_a_rule_quiet_both_ways_and_firing_again_is_not_said_to_have_had_no_minu
             lambda: what_watching_the_service_settled(
                 its_minute_comes_late,
                 an_action_in_force_at_once,
-                **_watched_with(settings=_some_mitigation_settings(some_reporting_lag_minutes),
+                **_watched_with(reporting_lag_minutes=some_reporting_lag_minutes,
                                 read_the_rule=the_rule_fires_again),
                 now=a_clock_reading_at(ACTION_TIME, _seconds_to(normal_at),
                                        _seconds_to(found_no_data_at), _seconds_to(the_deadline))

@@ -573,7 +573,6 @@ def _some_mitigation_settings(
     return as_handed(MitigationSettings)(
         mitigation_change_lookback_minutes=int(lookback.total_seconds() // 60),
         mitigation_verification_timeout_seconds=a_wait_nothing_here_reaches,
-        metrics_reporting_lag_minutes=0,
         mitigation_attempts_per_subject=1
     )
 
@@ -641,7 +640,6 @@ def _it_returned_the_deployments(
 THE_LOOKBACK_FLOOR = 0  # mitigation_change_lookback_minutes: gt
 THE_VERIFICATION_TIMEOUT_FLOOR = 0.0  # mitigation_verification_timeout_seconds: gt
 THE_ATTEMPTS_FLOOR = 0  # mitigation_attempts_per_subject: gt
-THE_REPORTING_LAG_FLOOR = 0  # metrics_reporting_lag_minutes: ge
 
 
 @pytest.mark.unit
@@ -654,11 +652,7 @@ THE_REPORTING_LAG_FLOOR = 0  # metrics_reporting_lag_minutes: ge
                  id="a-wait-of-nothing"),
     # No attempt allowed on any subject is no mitigation at all.
     pytest.param("mitigation_attempts_per_subject", THE_ATTEMPTS_FLOOR,
-                 id="no-attempts-per-subject"),
-    # A source reporting a minute before it ends reports one that has not
-    # happened.
-    pytest.param("metrics_reporting_lag_minutes", THE_REPORTING_LAG_FLOOR - 1,
-                 id="a-lag-below-nothing")
+                 id="no-attempts-per-subject")
 ])
 def test_a_setting_beyond_its_bound_is_refused(field: str, beyond_its_bound: float) -> None:
     Scenario() \
@@ -686,11 +680,7 @@ def test_a_setting_beyond_its_bound_is_refused(field: str, beyond_its_bound: flo
                  math.nextafter(THE_VERIFICATION_TIMEOUT_FLOOR, math.inf),
                  id="the-shortest-wait"),
     pytest.param("mitigation_attempts_per_subject", THE_ATTEMPTS_FLOOR + 1,
-                 id="one-attempt-per-subject"),
-    # No lag: a source that reports the minute in progress, as the Target
-    # Environment's stand-in does.
-    pytest.param("metrics_reporting_lag_minutes", THE_REPORTING_LAG_FLOOR,
-                 id="no-lag")
+                 id="one-attempt-per-subject")
 ])
 def test_a_setting_at_the_edge_of_its_bound_is_kept(field: str, at_its_edge: float) -> None:
     # The boundary each refusal above is drawn at, from the side a deployment
