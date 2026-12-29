@@ -4533,7 +4533,7 @@ def test_an_allowance_for_a_default_no_port_gives_is_stale(source: tuple[str, ..
 
 # A root and a module where adapters are chosen, and a library neither of them is.
 A_ROOT = "apps.worker.assembling"
-A_LIBRARY = "orchestrator.walk.graph"
+A_MODULE_OF_THE_WALK = "orchestrator.walk.graph"
 
 
 @pytest.mark.unit
@@ -4588,8 +4588,9 @@ def test_a_partial_made_where_adapters_are_chosen_is_reported() -> None:
 @pytest.mark.unit
 def test_a_partial_made_in_a_library_passes() -> None:
     Scenario() \
-        .given(sources := {A_LIBRARY: _a_module_reading("from functools import partial",
-                                                        "step = partial(investigating, tier)")}) \
+        .given(sources := {A_MODULE_OF_THE_WALK: _a_module_reading(
+            "from functools import partial",
+            "step = partial(investigating, tier)")}) \
         .when(lambda: the_partials_made_in_a_root(sources)) \
         .then(the_answer_was([]))
 
