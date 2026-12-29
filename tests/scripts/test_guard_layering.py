@@ -1405,7 +1405,7 @@ RUN_SETTINGS = ("from core import DeclaredSettings",
                 "    run_attempts: int = 3")
 
 # The module the second declaration is in, for the cases where there is one.
-ANOTHER_MODULE = "mitigation.tools"
+ANOTHER_MODULE = "mitigation.settings"
 
 # The variable both declare, and the first declaration of it.
 RUN_ATTEMPTS = "RUN_ATTEMPTS"

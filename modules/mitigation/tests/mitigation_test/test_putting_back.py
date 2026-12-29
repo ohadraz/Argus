@@ -29,8 +29,8 @@ from mitigation import (
     Resuming,
     ports,
 )
+from mitigation.arriving import Arrival, PutBackArrivalFor
 from mitigation.autonomy import admit
-from mitigation.tools import Arrival, PutBackArrivalFor
 from mitigation_contract import (
     ActionProgress,
     AlreadyClaimed,

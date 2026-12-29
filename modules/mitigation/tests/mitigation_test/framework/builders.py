@@ -11,9 +11,10 @@ from core import to_iso_minute
 from evidence_contract import ChangeEvent, ChangeKind, FlagChange, MetricBucket
 from investigation_contract import FailureMode, Hypothesis
 from mitigation import Action, RevertFeatureFlag, StillWanted, UndoAttempt
+from mitigation.arriving import Arrival, HasArrived
 from mitigation.autonomy import Admitted, admit
 from mitigation.kinds import undo_change
-from mitigation.tools import Arrival, HasArrived, MetricsFetcher, PerformingWrites, PuttingBack
+from mitigation.tier_ports import MetricsFetcher, PerformingWrites, PuttingBack
 from mitigation.trying import UndoChange
 from mitigation_contract import (
     FLAG_CHANGES,

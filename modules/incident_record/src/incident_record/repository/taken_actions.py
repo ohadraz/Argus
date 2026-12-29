@@ -1,3 +1,11 @@
+"""An incident's actions, as rows: claimed, moved on step by step, settled, and read back.
+
+A claim is written before the action is made, so a worker that dies inside it leaves
+what the next one needs, and the database holds that one subject has one open change at
+a time. A row written by another release is brought up to the shape it is read in, or
+said to be unreadable rather than guessed at.
+"""
+
 from __future__ import annotations
 
 from collections.abc import Mapping

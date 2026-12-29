@@ -11,8 +11,7 @@ from typing import Final
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
-from mitigation.arriving import NotArrived, when_it_arrived
-from mitigation.tools import Arrival
+from mitigation.arriving import Arrival, NotArrived, when_it_arrived
 
 from mitigation_test.framework.builders import AClockSleptOn, an_arrival_answering
 

@@ -67,10 +67,10 @@ from mitigation import (
     Resuming,
     ports,
 )
+from mitigation.arriving import HasArrived, PutBackArrivalFor, an_action_in_force_at_once
 from mitigation.attempt_steps import AttemptCollaborators
 from mitigation.autonomy import Admitted
 from mitigation.resuming import ResumeTheAttempt
-from mitigation.tools import HasArrived, PutBackArrivalFor, an_action_in_force_at_once
 from mitigation_contract import (
     DEPLOYMENT_PLATFORM,
     FLAG_PROVIDER,

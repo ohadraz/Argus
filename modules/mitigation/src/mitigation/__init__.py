@@ -1,12 +1,11 @@
 """The Mitigator: what to do about a cause, and doing it (spec §7.3).
 
-Five modules carry the Mitigator behind one public name. `strategies.py` says which
-action answers which cause, `actions.py` chooses one without touching anything,
-`trying.py` performs one and acts on what the service did (`Mitigator`),
-`watching.py` waits to see what the service did, and `kinds.py` holds what
-differs between kinds of action - what each asks for, the words, the wait and
-the way back. The split follows §13's gate: the Orchestrator has to be able to
-reach the choice without reaching the write.
+Behind the Mitigator's one public name, `strategies.py` says which action answers which
+cause, `actions.py` chooses one without touching anything, `trying.py` performs one and
+acts on what the service did (`Mitigator`), `watching.py` waits to see what the service
+did, and `kinds.py` holds what differs between kinds of action - what each asks for, the
+words, the wait and the way back. The split follows §13's gate: the Orchestrator has to
+be able to reach the choice without reaching the write.
 
 Which kinds Argus may take unasked is the Mitigator's policy, kept apart from the
 rest of it. It lives in `mitigation.autonomy`, the policy the gate applies, and
@@ -40,14 +39,15 @@ outside names are offered here: `TakeAction`, `WhetherItWasMade`, `StillArgusS`,
 `unaccounted.py` puts back a change nobody can account for: it asks the estate
 whether the change was made before anything of it is put back.
 
-`accelerators.py` is what those five work with: which card a pin holds a
-deployment to. How Argus tells its own changes from everybody else's is not
-here: each change says, as the adapter that read it was able to tell.
+`accelerators.py` says which card a pin holds a deployment to, for `strategies.py`. How
+Argus tells its own changes from everybody else's is not here: each change says, as the
+adapter that read it was able to tell.
 
-`tools.py` is behind the same door rather than a module of its own to import.
-What a caller running the Mitigator has to supply - the settings it behaves
-by, the flag history it reads, whether the walk is still wanted - is named here;
-how those reach the provider is not, and stays inside.
+What a caller running the Mitigator has to supply is behind the same door, each in the
+module named for it: the settings it behaves by (`settings.py`), what was changed just
+before the incident (`recent_changes.py`) and what it asks of the two tiers
+(`tier_ports.py`). Whether the walk is still wanted is the kernel's to name
+(`core.still_wanted`).
 
 Every read it makes is a `Protocol` the read or write tier's own method
 satisfies, so a composition root binds `read.get_alert_rule` or
@@ -71,6 +71,7 @@ from mitigation.actions import (
     Verdict,
     propose_action,
 )
+from mitigation.arriving import Arrival
 from mitigation.attempt_ledger import AttemptLedger
 from mitigation.attempt_steps import AttemptAnswer, AttemptFor, Course, HandedOver, Reached
 from mitigation.attempting import Attempts
@@ -91,6 +92,13 @@ from mitigation.ports import (
     WatchWhatWasPerformed,
     WhetherItWasMade,
 )
+from mitigation.recent_changes import (
+    DeploymentsBetween,
+    FlagChangesSince,
+    fetch_recent_deployments,
+    fetch_recent_flag_changes,
+)
+from mitigation.settings import VERIFICATION_TIMEOUT_SECONDS, MitigationSettings
 from mitigation.strategies import (
     MitigationStrategy,
     PinToAcceleratorStrategy,
@@ -102,17 +110,7 @@ from mitigation.strategies import (
     why_no_mitigation_answers,
     why_nothing_was_proposed,
 )
-from mitigation.tools import (
-    VERIFICATION_TIMEOUT_SECONDS,
-    Arrival,
-    DeploymentsBetween,
-    FlagChangesSince,
-    MitigationSettings,
-    PerformingWrites,
-    PuttingBack,
-    fetch_recent_deployments,
-    fetch_recent_flag_changes,
-)
+from mitigation.tier_ports import PerformingWrites, PuttingBack
 from mitigation.trying import (
     ChangeMade,
     IncidentWaitedOn,

@@ -2,23 +2,123 @@
 
 A change made and a change put back are waited for alike, and each caller says what
 the ending means for it - `watching.py` for the change an attempt is judging,
-`putting_back.py` for a refuted one put back.
+`putting_back.py` for a refuted one put back. What a look answers (`Arrival`), and what
+is asked for one (`HasArrived`), are here too; which one a kind of action waits for is
+`kinds.py`'s to say.
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from datetime import datetime, timedelta
-from enum import Enum, auto
-from typing import Final
+from enum import Enum, StrEnum, auto
+from typing import Final, Protocol
 
 from core.still_wanted import StillWanted
+from mitigation_contract import Action, UndoDescriptor
 
-from mitigation.tools import Arrival, Clock, HasArrived, Sleeper
-
-__all__ = ["NotArrived", "when_it_arrived"]
+__all__ = [
+    "Arrival",
+    "ArrivalFor",
+    "Clock",
+    "HasArrived",
+    "NotArrived",
+    "PutBackArrivalFor",
+    "Sleeper",
+    "an_action_in_force_at_once",
+    "when_it_arrived"
+]
 
 logger = logging.getLogger(__name__)
+
+Clock = Callable[[], datetime]
+Sleeper = Callable[[float], None]
+
+
+class Arrival(StrEnum):
+    """Whether the change an action made has taken effect on the service yet.
+
+    Three answers because the wait has three ways out, and only one of them is a
+    duration anybody could have picked. `ARRIVED` says the change is in force and
+    the minutes from here describe it. `STILL_ARRIVING` says the platform is
+    working on it, so the minutes so far describe the code being replaced and
+    judging them would judge the wrong deployment. `WILL_NOT_ARRIVE` says the
+    platform has stopped - a rolling update it is holding, or a Deployment it
+    reports failed - so nothing is going to change by waiting longer.
+
+    That third answer is what ends the wait before the time it is given. A rollout
+    stopped part way never converges, so a loop holding only "arrived or not"
+    would spend the whole of that time to say what the platform said at the
+    start. A failed Deployment ends either wait; a pause ends only a rollback's,
+    because the platform goes on scaling a paused Deployment.
+
+    Whether the platform has looked at the change yet is asked first, because until
+    it has, everything else it reports is of the rollout before. Then the counts: a
+    rollout stopped *after* it finished has arrived, and neither state says anything
+    about a change already in force on every replica. Both are states the platform
+    reports, not lengths of time somebody judged, which is why they can be read here
+    at all - spec §16 keeps the "has this taken too long" judgement away from the
+    channel precisely because a replica count and a timestamp cannot support it.
+
+    Not every action has anything to wait for: each kind that has nothing says why on
+    its `arrival` (`kinds.py`). Those arrive on acknowledgement, and
+    `an_action_in_force_at_once` is what says so.
+    """
+
+    ARRIVED = "arrived"
+    STILL_ARRIVING = "still-arriving"
+    WILL_NOT_ARRIVE = "will-not-arrive"
+
+
+class HasArrived(Protocol):
+    """What the wait needs from whatever can say the change took effect.
+
+    A `Protocol` rather than a `Callable` alias for the reason the other seams
+    here are: a test stands one in, and a named port says what it is standing in
+    for. Nothing is passed - which change is being waited on was decided when the
+    action was performed, and a port that took the action again would let the two
+    disagree about what is being waited for.
+    """
+
+    def __call__(self) -> Arrival: ...
+
+
+def an_action_in_force_at_once() -> Arrival:
+    """The arrival of a change that is in force as soon as it is acknowledged.
+
+    Each kind of action that is one says why on its `arrival` (`kinds.py`), for a
+    reason of its own that comes to the same thing. A flag is of this kind only where
+    `mitigation_flag_in_force_after_seconds` is nothing, which it is unless a
+    deployment says otherwise.
+
+    Named rather than written as a lambda at each call site, because "this action
+    has nothing to wait for" is a claim about the action and deserves somewhere a
+    reader can find the argument for it.
+    """
+    return Arrival.ARRIVED
+
+
+class ArrivalFor(Protocol):
+    """Which arrival a given action has to wait for.
+
+    A seam of its own because the choice depends on the action and the binding
+    does not: a walk binds this once over its read tier, and the kind is only
+    known when an action is taken.
+    """
+
+    def __call__(self, action: Action, /) -> HasArrived: ...
+
+
+class PutBackArrivalFor(Protocol):
+    """Which arrival the put-back of a given change has to wait for.
+
+    `ArrivalFor`'s seam, asked with what put the change back rather than with the action
+    that made it: that is what a walk resumed on a settled claim still holds.
+    """
+
+    def __call__(self, descriptor: UndoDescriptor, /) -> HasArrived: ...
+
 
 # How often the platform is asked again while a change is on its way. A rollout takes
 # minutes, so a tighter interval learns nothing sooner that anybody would act on.

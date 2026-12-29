@@ -46,8 +46,8 @@ from investigation_contract import EstablishedOnset
 from mitigation_contract import RESTART_SERVICE, ActionType, the_kind
 
 from mitigation.actions import Verdict
-from mitigation.arriving import NotArrived, when_it_arrived
-from mitigation.tools import Clock, HasArrived, MitigationSettings, Sleeper
+from mitigation.arriving import Clock, HasArrived, NotArrived, Sleeper, when_it_arrived
+from mitigation.settings import MitigationSettings
 
 __all__ = ["Settled", "what_watching_the_service_settled"]
 

@@ -12,8 +12,7 @@ from typing import Final, assert_never
 
 from core.still_wanted import StillWanted
 
-from mitigation.arriving import NotArrived, when_it_arrived
-from mitigation.tools import Clock, HasArrived, Sleeper
+from mitigation.arriving import Clock, HasArrived, NotArrived, Sleeper, when_it_arrived
 
 __all__ = ["why_the_put_back_is_not_in_force"]
 

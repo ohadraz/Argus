@@ -1,3 +1,13 @@
+"""The kinds of action Argus may take, and what comes of one.
+
+Each kind is a type (`ActionKind`) that says what it changes, through which platform,
+and what it leaves to put back, so a reader asks the kind and keeps no table of its own.
+Around them are what the tiers answer with once an action is performed or put back, the
+verdict an attempt reaches, and what an action is known by when somebody asks whether it
+was done before (`ActionIdentity`). Which kinds Argus may take unasked is not here: that
+is the Mitigator's policy (`mitigation.autonomy`).
+"""
+
 from __future__ import annotations
 
 from abc import abstractmethod
