@@ -432,6 +432,8 @@ def test_a_failed_write_is_said_as_github_answered_it(failure: Any, said: str) -
     pytest.param(["not an object"], "", id="a-list"),
     pytest.param({"message": "Validation Failed", "errors": ["a bare sentence"]},
                  " - the repository said: Validation Failed", id="an-error-that-is-a-sentence"),
+    pytest.param({"message": "Validation Failed", "errors": 7},
+                 " - the repository said: Validation Failed", id="errors-that-are-a-number"),
     pytest.param({}, "", id="no-words")
 ])
 def test_an_answer_in_a_shape_nobody_expects_never_replaces_the_refusal(

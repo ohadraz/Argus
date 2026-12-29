@@ -27,9 +27,10 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable
-from typing import Final
+from typing import Any, Final
 
 import httpx2
+from core import UNREADABLE
 from http_applying import the_status_said
 
 from code_host.github.answers import what_went_wrong
@@ -139,27 +140,27 @@ def what_the_repository_said(error: Exception) -> str:
     the sentence worth reading is inside `errors`.
 
     Nothing to add where there is nothing to read - a transport error that never
-    reached a response, a body that is not JSON, a refusal with no words in it.
+    reached a response, a body that is not JSON, one in another shape, a refusal with
+    no words in it.
     This runs while an exception is already being raised, so it may not raise
     one of its own: a diagnostic that fails takes the original failure with it.
     """
-    response = getattr(error, "response", None)
-
-    if response is None:
+    if not isinstance(error, httpx2.HTTPStatusError):
         return ""
 
     try:
-        said = response.json()
-    except Exception:
+        said: Any = error.response.json()
+    except UNREADABLE:
         return ""
 
     if not isinstance(said, dict):
         return ""
 
+    problems = said.get(ERRORS_FIELD)
     words = [str(said[MESSAGE_FIELD])] if said.get(MESSAGE_FIELD) else []
     words += [
         str(problem[MESSAGE_FIELD])
-        for problem in said.get(ERRORS_FIELD) or []
+        for problem in (problems if isinstance(problems, list) else [])
         if isinstance(problem, dict) and problem.get(MESSAGE_FIELD)
     ]
 

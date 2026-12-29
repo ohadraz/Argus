@@ -21,7 +21,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any, Final
 
-from core import UNREADABLE, text_under
+from core import UNREADABLE, said_with_its_type, text_under
 from stripe import HTTPClient, RequestsClient, StripeClient, StripeError
 
 from revenue_source.port import Charge, RevenueSourceUnavailable
@@ -200,7 +200,7 @@ def _a_charge_read_from(reported: Mapping[str, Any]) -> Charge:
     except UNREADABLE as error:
         raise RevenueSourceUnavailable(
             f"the payment provider reported a charge in a shape this cannot "
-            f"read: {error!r}"
+            f"read: {said_with_its_type(error)}"
         ) from error
 
 
