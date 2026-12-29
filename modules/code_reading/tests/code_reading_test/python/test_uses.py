@@ -399,6 +399,10 @@ A_GUARDED_SUMMARY = (
     ("from shop.summary import average", "return average", "passes it on as a value"),
     ("from shop.summary import average", "FIGURES = {'average': average}",
      "passes it on as a value"),
+    ("from shop.summary import average", "figure = (by or average)(account, 3)",
+     "passes it on as a value"),
+    ("from shop.summary import average", "figure = priced(account, average if by else None)",
+     "passes it on as a value"),
     ("from shop.summary import average as avg", "figures = map(avg, accounts, counts)",
      "passes it on as a value by its other name, avg"),
     ("from shop import summary", "figures = map(summary.average, accounts, counts)",
@@ -408,7 +412,8 @@ A_GUARDED_SUMMARY = (
     ("import shop.summary as figures", 'work_out = getattr(figures, "average", None)',
      "reaches it by its name as text")
 ], ids=["called-by-another-name", "handed-to-a-map", "handed-by-keyword", "returned",
-        "kept-in-a-table", "handed-on-by-another-name", "handed-on-through-its-module",
+        "kept-in-a-table", "one-of-two-called", "handed-on-where-a-condition-says",
+        "handed-on-by-another-name", "handed-on-through-its-module",
         "reached-by-text", "reached-by-text-with-a-default"])
 def test_a_changed_function_used_without_a_call_of_its_name_is_said_as_what_is_done(
         some_import: str, some_line: str, does: str) -> None:
@@ -461,6 +466,95 @@ def test_another_of_a_changed_function_s_name_and_its_name_alone_are_no_use_of_i
             )
         ) \
         .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("some_line", [
+    "if average is None: pass",
+    "found = by is average",
+    "found = not average",
+    "if average: pass",
+    "while account and (by or average): pass",
+    "figure = 3 if average else 0",
+    "assert average",
+    "figures = [each for each in accounts if average]",
+    "match account:\n        case _ if average: pass"
+], ids=["compared", "compared-with", "negated", "an-if", "a-loop-by-one-of-three",
+        "a-choice-of-value", "an-assertion", "a-comprehension-s-if", "a-case-s-guard"])
+def test_a_changed_function_only_looked_at_is_not_used(some_line: str) -> None:
+    # Nobody is handed it, so a fix that changes what it takes breaks none of these.
+    Scenario() \
+        .when(
+            lambda: uses_outside(
+                {**THE_SHOP, PAGE: "from shop.summary import average\n\n\n"
+                                   f"def render(account, accounts, by):\n    {some_line}\n"},
+                {SUMMARY: A_GUARDED_SUMMARY},
+                _is_a_test
+            )
+        ) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+def test_a_changed_function_of_a_package_s_own_file_is_found_by_the_package_s_name() -> None:
+    some_package_s_file = "src/shop/summary/__init__.py"
+
+    Scenario() \
+        .when(
+            lambda: uses_outside(
+                {some_package_s_file: SUMMARY_DIVIDING_THE_MONTH,
+                 PAGE: "from shop.summary import average\n\nFIGURE = average(ACCOUNT, 3)\n"},
+                {some_package_s_file: A_GUARDED_SUMMARY},
+                _is_a_test
+            )
+        ) \
+        .then(
+            the_answer_was([Use(name="average", path=PAGE, line=3, function=None,
+                                does="calls it: FIGURE = average(ACCOUNT, 3)")])
+        )
+
+
+@pytest.mark.unit
+def test_a_changed_function_of_more_branches_than_python_calls_deep_is_followed() -> None:
+    # Each `elif` is a level deeper than the one before it, and the parser reads them all.
+    some_long_choice = "".join(f"    elif count == {n}:\n        return {n}\n"
+                               for n in range(1, 400))
+    a_long_average = ("def average(account, count):\n    if count == 0:\n        return 0\n"
+                      f"{some_long_choice}")
+
+    Scenario() \
+        .when(
+            lambda: uses_outside(
+                {SUMMARY: a_long_average,
+                 PAGE: "from shop.summary import average\n\nFIGURE = average(ACCOUNT, 3)\n"},
+                {SUMMARY: a_long_average.replace("return 399", "return 0")},
+                _is_a_test
+            )
+        ) \
+        .then(
+            the_answer_was([Use(name="average", path=PAGE, line=3, function=None,
+                                does="calls it: FIGURE = average(ACCOUNT, 3)")])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("no_line_s_end", ["\f", "\v", "\u2028"],
+                         ids=["a-form-feed", "a-vertical-tab", "a-line-separator"])
+def test_a_line_is_quoted_whole_past_what_ends_none_in_python(no_line_s_end: str) -> None:
+    Scenario() \
+        .when(
+            lambda: uses_outside(
+                {SUMMARY: SUMMARY_DIVIDING_THE_MONTH,
+                 PAGE: "from shop.summary import average\n"
+                       f"# The page.{no_line_s_end}\nFIGURE = average(ACCOUNT, 3)\n"},
+                {SUMMARY: A_GUARDED_SUMMARY},
+                _is_a_test
+            )
+        ) \
+        .then(
+            the_answer_was([Use(name="average", path=PAGE, line=3, function=None,
+                                does="calls it: FIGURE = average(ACCOUNT, 3)")])
+        )
 
 
 @pytest.mark.unit

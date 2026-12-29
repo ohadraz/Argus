@@ -123,6 +123,56 @@ def test_each_method_of_a_class_becomes_its_own_chunk() -> None:
 
 
 @pytest.mark.unit
+def test_a_class_inside_a_class_is_cut_into_its_own_methods() -> None:
+    the_class_line = 1
+    the_inner_class_line = 2
+    the_inner_method_s_first_line = 3
+    the_inner_method_s_last_line = 4
+    the_method_s_first_line = 5
+    the_method_s_last_line = 6
+
+    Scenario() \
+        .given(
+            some_source := "\n".join([
+                "class Summary:",                # 1 (`the_class_line`)
+                "    class Month:",              # 2 (`the_inner_class_line`)
+                "        def total(self):",      # 3 (`the_inner_method_s_first_line`)
+                "            return 0",          # 4 (`the_inner_method_s_last_line`)
+                "    def count(self) -> int:",   # 5 (`the_method_s_first_line`)
+                "        return 0"               # 6 (`the_method_s_last_line`)
+            ])
+        ) \
+        .when(lambda: chunks_of(
+            SOME_PATH, some_source,
+            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=everything_fits()
+        )) \
+        .then(
+            all_of(
+                _a_chunk_named("Summary", the_class_line, the_class_line),
+                _a_chunk_named("Summary.Month", the_inner_class_line, the_inner_class_line),
+                _a_chunk_named("Summary.Month.total", the_inner_method_s_first_line,
+                               the_inner_method_s_last_line),
+                _a_chunk_named("Summary.count", the_method_s_first_line, the_method_s_last_line),
+                _exactly_this_many_chunks(4)
+            )
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("no_line_s_end", ["\f", "\v", "\u2028"],
+                         ids=["a-form-feed", "a-vertical-tab", "a-line-separator"])
+def test_a_definition_is_cut_whole_past_what_ends_no_line_in_python(no_line_s_end: str) -> None:
+    some_function = "def summary() -> None:\n    return None"
+
+    Scenario() \
+        .when(lambda: chunks_of(
+            SOME_PATH, f"# The month.{no_line_s_end}\n{some_function}\n",
+            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=everything_fits()
+        )) \
+        .then(_a_chunk_containing(some_function))
+
+
+@pytest.mark.unit
 def test_what_is_left_at_module_level_is_a_chunk_of_its_own() -> None:
     # The imports and the constants. Dropping them loses the flag names and the
     # configuration a module is built from, which is often the very thing the

@@ -10,7 +10,7 @@ import ast
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, on_a_small_stack, the_answer_was
-from code_reading.python.reading import Read, read, where_it_starts
+from code_reading.python.reading import Read, read, the_lines_of, where_it_starts
 
 SOME_SOURCE = "def average(sales):\n    return sum(sales) // len(sales)\n"
 A_BYTE_ORDER_MARK = "\ufeff"
@@ -20,6 +20,22 @@ A_BYTE_ORDER_MARK = "\ufeff"
 # what the stack it runs on holds.
 NESTED_TOO_DEEP_FOR_THE_PARSER = f"total = {'-' * 10_000}1\n"
 NESTED_TOO_DEEP_FOR_ITS_TREE = f"total = {'+'.join('1' * 100_000)}\n"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("text", "lines"), [
+    ("a = 1\nb = 2\n", ["a = 1", "b = 2"]),
+    ("a = 1\nb = 2", ["a = 1", "b = 2"]),
+    ("a = 1\r\nb = 2\r\n", ["a = 1", "b = 2"]),
+    ("a = 1\r\r\nb = 2\r\r\n", ["a = 1", "", "b = 2", ""]),
+    ("a = 1\f\nb = '\v\u2028'\n", ["a = 1\f", "b = '\v\u2028'"]),
+    ("", [])
+], ids=["each-ended", "the-last-not-ended", "ended-for-windows", "ended-twice-over",
+        "with-what-ends-none", "none"])
+def test_a_text_s_lines_are_the_ones_the_parser_counts(text: str, lines: list[str]) -> None:
+    Scenario() \
+        .when(lambda: the_lines_of(text)) \
+        .then(the_answer_was(lines))
 
 
 @pytest.mark.unit

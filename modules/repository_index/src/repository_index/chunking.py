@@ -42,7 +42,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Final
 
-from code_reading import Definition, the_language_of
+from code_reading import Definition, the_language_of, the_lines_of
 from core.embedding import Fits
 
 logger = logging.getLogger(__name__)
@@ -118,7 +118,7 @@ def chunks_of(path: str,
     because they are two integers of the same type, and a call that swapped
     them would cut the whole repository wrong while reading perfectly.
     """
-    lines = source.splitlines()
+    lines = the_lines_of(source)
 
     if not lines:
         return []

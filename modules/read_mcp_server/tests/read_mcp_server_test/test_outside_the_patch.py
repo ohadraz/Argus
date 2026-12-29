@@ -151,12 +151,18 @@ def test_a_file_outside_the_patch_that_cannot_be_read_defines_nothing() -> None:
 
 
 @pytest.mark.unit
-def test_which_file_is_a_test_is_what_the_suite_says_its_files_are_named() -> None:
-    # The same change to the same file, in a repository whose suite is collected
-    # under another name: there it is no test, so what it writes is a field.
+@pytest.mark.parametrize(("the_naming", "used"), [
+    (PYTEST_S_NAMING, []),
+    (SuiteNaming(("check_*.py",)), ["month", "month"])
+], ids=["a-test-by-pytest-s-names", "no-test-by-another-suite-s"])
+def test_which_file_is_a_test_is_what_the_suite_says_its_files_are_named(
+    the_naming: SuiteNaming, used: list[str]
+) -> None:
+    # The same change to the same file. A test's keywords build its fixtures; in a
+    # repository whose suite is collected under another name it is no test, so what it
+    # writes is a field.
     some_accounts = "src/shop/accounts.py"
     some_file = "tests/shop/test_ledger.py"
-    another_naming = SuiteNaming(("check_*.py",))
 
     Scenario() \
         .when(
@@ -165,12 +171,10 @@ def test_which_file_is_a_test_is_what_the_suite_says_its_files_are_named() -> No
                  some_accounts: "class Account:\n    pass\n",
                  some_file: "def an_account():\n    return Account(owner='a')\n"},
                 {some_file: "def an_account():\n    return Account(owner='a', month=0)\n"},
-                another_naming
+                the_naming
             ).uses]
         ) \
-        .then(
-            the_answer_was(["month", "month"])
-        )
+        .then(the_answer_was(used))
 
 
 @pytest.mark.unit

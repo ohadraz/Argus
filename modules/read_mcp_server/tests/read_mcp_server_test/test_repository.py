@@ -156,6 +156,23 @@ def test_a_hit_says_where_in_the_file_it_is() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("no_line_s_end", ["\f", "\v", "\u2028"],
+                         ids=["a-form-feed", "a-vertical-tab", "a-line-separator"])
+def test_a_hit_is_numbered_as_the_passages_of_the_index_are(no_line_s_end: str) -> None:
+    # Both send the model to a line, so both count as the file's own parser does.
+    code = a_code_host_whose_source_is({
+        "src/io_shop/spend_summary.py": f"first{no_line_s_end}\nsecond\nthe flag is here\n"
+    })
+
+    Scenario() \
+        .when(
+            lambda: search_repository("the flag is here", DONT_CARE_REF, a_repository(),
+                                      code=code)
+        ) \
+        .then(_a_hit_reads("src/io_shop/spend_summary.py:3: the flag is here"))
+
+
+@pytest.mark.unit
 def test_a_search_that_matches_nothing_is_an_answer_and_not_a_failure() -> None:
     # Unlike a listing that came back short, "that string is not in this
     # repository" is a fact about the repository and a useful one: it is how

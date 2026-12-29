@@ -28,6 +28,7 @@ from code_reading.python.reading import (
     AFunction,
     Read,
     read,
+    the_lines_of,
     where_it_starts,
 )
 
@@ -161,15 +162,16 @@ class _Line(NamedTuple):
 def _lines_of(source: str) -> list[_Line]:
     """A file's lines. Which are comments, or a bare `...`, is the tokeniser's to say:
     a line of a string can open with a `#` too, or be three dots."""
+    # Cut once for both, so that a number means one line to each.
+    lines = the_lines_of(source)
     stand_for_code = {token.start[0]
-                      for token in tokenize.generate_tokens(io.StringIO(source).readline)
+                      for token in tokenize.generate_tokens(io.StringIO("\n".join(lines)).readline)
                       if (token.type == tokenize.COMMENT
                           and not token.line[:token.start[1]].strip())
                       or (token.string == _AN_ELLIPSIS and token.line.strip() == _AN_ELLIPSIS)}
 
-    # Cut where the tokeniser cuts, so that a number means one line to both.
     return [_Line(line.strip(), number in stand_for_code)
-            for number, line in enumerate(io.StringIO(source), start=1)]
+            for number, line in enumerate(lines, start=1)]
 
 
 def _lines_of_code(lines: Sequence[_Line]) -> int:

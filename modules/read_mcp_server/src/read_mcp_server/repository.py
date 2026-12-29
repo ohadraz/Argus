@@ -28,6 +28,7 @@ from itertools import islice
 from typing import Final
 
 from code_host import CodeHostReads
+from code_reading import the_lines_of
 from fix_contract import CodeOutsideThePatch, SourceSearched
 from target_repository import SuiteNaming, TargetRepository, belongs_to_the_service
 
@@ -124,7 +125,7 @@ def _the_lines_where(searched: Mapping[str, str], matches: Callable[[str], bool]
     one past what is worth answering with, which is enough to know there are more."""
     matching = (f"{path}:{number}: {line.strip()}"
                 for path, source in searched.items()
-                for number, line in enumerate(source.splitlines(), start=1)
+                for number, line in enumerate(the_lines_of(source), start=1)
                 if matches(line))
 
     return list(islice(matching, MOST_HITS_WORTH_ANSWERING + 1))

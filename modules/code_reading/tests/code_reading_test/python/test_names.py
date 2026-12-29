@@ -90,7 +90,8 @@ def test_a_name_the_file_binds_nowhere_is_left_out() -> None:
     "average = min\naverage(1)\n",
     "def average(row): ...\naverage(1)\n",
     "class average: ...\naverage(1)\n",
-    "for average in rows: ...\naverage(1)\n",
+    "class Page:\n    def average(self): ...\n    average = staticmethod(average)\n",
+    "def f():\n    average: int\n    average(1)\n",
     "with LOCK:\n    average = min\naverage(1)\n",
     "try:\n    g()\nexcept ValueError as average:\n    average(1)\n",
     "match ROW:\n    case average:\n        average(1)\n",
@@ -101,8 +102,8 @@ def test_a_name_the_file_binds_nowhere_is_left_out() -> None:
         "a-local-given-under-an-if", "a-lambda-s-parameter", "a-comprehension-s-name",
         "a-name-given-inside-a-comprehension", "a-parameter-of-the-function-around",
         "taken-over-at-the-top", "defined-again-at-the-top", "a-class-of-its-name",
-        "a-loop-at-the-top", "taken-over-under-a-with", "a-caught-error-at-the-top",
-        "a-case-at-the-top", "taken-over-before-a-function-runs"])
+        "what-a-class-already-has", "a-local-only-declared", "taken-over-under-a-with",
+        "a-caught-error-at-the-top", "a-case-at-the-top", "taken-over-before-a-function-runs"])
 def test_a_name_the_file_binds_again_is_its_own_and_not_the_import(its_reader: str) -> None:
     Scenario() \
         .when(lambda: _what_average_is_where_it_is_read_last(f"{AN_IMPORT}{its_reader}")) \
@@ -125,11 +126,20 @@ def test_a_name_the_file_binds_again_is_its_own_and_not_the_import(its_reader: s
     "def f():\n    global average\n    average(1)\n",
     "def f(average):\n    def g():\n        global average\n        average(1)\n",
     "with open('rows'):\n    average(1)\n",
-    "for row in rows:\n    average(row)\n"
+    "for row in rows:\n    average(row)\n",
+    "for average in average(1): ...\n",
+    "class Page:\n    average = average(1)\n",
+    "class Page:\n    average: float = average(1)\n",
+    "class Page:\n    @fixture(params=average(1))\n    def average(self): ...\n",
+    "average: float\naverage(1)\n",
+    "class Page:\n    average: float\n    total = average(1)\n"
 ], ids=["in-a-function", "a-parameter-elsewhere", "in-a-lambda", "in-a-comprehension",
         "what-a-comprehension-goes-over", "a-default", "a-decorator", "as-it-is-taken-over",
         "before-it-is-taken-over", "past-a-class-s-attribute", "in-a-class", "declared-global",
-        "global-past-a-parameter", "under-a-with", "in-a-loop"])
+        "global-past-a-parameter", "under-a-with", "in-a-loop", "what-a-loop-of-its-name-goes-over",
+        "a-class-s-attribute-of-its-name", "a-declared-attribute-of-its-name",
+        "what-decorates-a-method-of-its-name", "only-declared-again",
+        "an-attribute-only-declared"])
 def test_a_name_nothing_nearer_binds_is_the_import(its_reader: str) -> None:
     Scenario() \
         .when(lambda: _what_average_is_where_it_is_read_last(f"{AN_IMPORT}{its_reader}")) \
@@ -146,9 +156,13 @@ def test_a_name_nothing_nearer_binds_is_the_import(its_reader: str) -> None:
      "average(1)\n", (Imported("fast", "average"), AVERAGE)),
     (f"{AN_IMPORT}def f():\n    global average\n    average = min\naverage(1)\n",
      (AVERAGE, ITS_OWN)),
-    (f"{AN_IMPORT}match ROW:\n    case [average]: ...\naverage(1)\n", (AVERAGE, ITS_OWN))
+    (f"{AN_IMPORT}match ROW:\n    case [average]: ...\naverage(1)\n", (AVERAGE, ITS_OWN)),
+    (f"{AN_IMPORT}for average in rows: ...\naverage(1)\n", (AVERAGE, ITS_OWN)),
+    (f"{AN_IMPORT}class Page:\n    if FAST:\n        average = min\n    total = average(1)\n",
+     (ITS_OWN, AVERAGE))
 ], ids=["a-stand-in-where-the-import-fails", "an-import-under-an-if", "either-of-two-imports",
-        "taken-over-by-a-function-that-may-run", "taken-over-by-a-case-that-may-match"])
+        "taken-over-by-a-function-that-may-run", "taken-over-by-a-case-that-may-match",
+        "taken-over-by-a-loop-that-may-not-run", "taken-over-in-a-class-under-an-if"])
 def test_a_name_that_may_be_either_is_both(
     source: str, what_it_may_be: tuple[Imported | None, ...]
 ) -> None:

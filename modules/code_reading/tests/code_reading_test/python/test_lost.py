@@ -447,3 +447,19 @@ def test_a_file_that_cannot_be_read_is_not_said_to_have_lost_nothing(held: str, 
     Scenario() \
         .when(lambda: what_it_lost(LEDGER, held=held, sent=sent, is_a_test=False)) \
         .then(the_answer_was(None))
+
+
+@pytest.mark.unit
+def test_what_a_file_of_doubled_line_ends_lost_is_named() -> None:
+    # What an editor leaves that ends each line for Windows twice over, and Python reads.
+    a_doubled_end = "\r\r\n"
+    some_functions = "def record():\n    return 1\n\n\ndef refund():\n    return 2\n"
+
+    Scenario() \
+        .when(
+            lambda: what_it_lost("src/shop/ledger.py",
+                                 held=some_functions.replace("\n", a_doubled_end),
+                                 sent="def record():\n    return 1\n".replace("\n", a_doubled_end),
+                                 is_a_test=False)
+        ) \
+        .then(the_answer_was(["refund"]))

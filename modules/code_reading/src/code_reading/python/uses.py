@@ -16,15 +16,18 @@ A definition here is one another file can call: a module's own function, and a
 method of any of its classes. A function is found where a file uses what it imported
 for it (`names`), and each use is said as what it is: called, by its own name, by
 another the file gives it or through its module; passed on as a value, which whoever
-is handed it calls; or reached by its name as text, `getattr(stats, "average")`. A
-method is found where it is called through an object, and no other way: nothing in
-the text says whose `average` an object's is.
+is handed it calls; or reached by its name as text, `getattr(stats, "average")`. One
+only looked at, `if average is None`, is not used. A method is found where it is called
+through an object, and no other way: nothing in the text says whose `average` an
+object's is.
 
 What is not found, so that no row is no proof that nobody uses it: a name worked out
-when the code runs, `getattr(stats, name)`; a function a framework calls, since a
-rule for each framework is a task without an end; and one that reaches the file some
-other way than by the module defining it - `import *`, a package that imports it and
-is imported for it, or a dotted path, `import shop.stats` and then
+when the code runs, `getattr(stats, name)`; a name as text anywhere but in `getattr`, so
+neither `monkeypatch.setattr(stats, "average", ...)` nor `patch("shop.stats.average")`;
+a function called through something of its own, `average.delay(1)`; one a framework
+calls, since a rule for each framework is a task without an end; and one that reaches
+the file some other way than by the module defining it - `import *`, a package that
+imports it and is imported for it, or a dotted path, `import shop.stats` and then
 `shop.stats.average(...)`.
 """
 
@@ -37,10 +40,12 @@ from typing import Final, NamedTuple
 
 from code_reading.language import Use
 from code_reading.python.names import Imported, what_each_name_is
-from code_reading.python.reading import DEFINITIONS, FUNCTIONS, Read, read
+from code_reading.python.reading import DEFINITIONS, FUNCTIONS, Read, read, the_lines_of
 
 # What the name of a module's file ends in, which its importers leave out.
 _A_MODULE_S_ENDING: Final = ".py"
+# A package's own file, which its importers know by the package's name.
+_A_PACKAGE_S_FILE: Final = "__init__.py"
 
 # What an arithmetic line does with a value, said as the operation. An operator
 # not here is said as the line it sits in.
@@ -55,6 +60,9 @@ _VERBS: Final[dict[type[ast.operator], str]] = {
 # The calls that build a copy of an object, whose keywords are its fields as a
 # class's are.
 _BUILDS_A_COPY: Final = frozenset({"replace", "_replace"})
+
+# What goes one way or another by its `test`.
+_TURN_ON_A_TEST: Final = (ast.If, ast.While, ast.IfExp, ast.Assert)
 
 # The builtin that reaches a name by its text.
 _REACHES_BY_TEXT: Final = "getattr"
@@ -105,7 +113,7 @@ def _what_it_changes(source: Mapping[str, str],
             continue
 
         before = read(source.get(path, ""))
-        module = path.rsplit("/", 1)[-1].removesuffix(_A_MODULE_S_ENDING)
+        module = _what_its_importers_call(path)
 
         for are_methods, defined_now, defined_before in (
             (False, _module_functions(after), _module_functions(before)),
@@ -114,7 +122,7 @@ def _what_it_changes(source: Mapping[str, str],
             for name, function in defined_now.items():
                 was = defined_before.get(name)
 
-                if was is None or ast.dump(was) == ast.dump(function):
+                if was is None or _spelled(was) == _spelled(function):
                     continue
 
                 if are_methods:
@@ -137,6 +145,37 @@ def _what_it_changes(source: Mapping[str, str],
                 )
 
     return changes
+
+
+def _what_its_importers_call(path: str) -> str:
+    """The last part of the name a file is imported by."""
+    return path.removesuffix(f"/{_A_PACKAGE_S_FILE}").rpartition("/")[2].removesuffix(
+        _A_MODULE_S_ENDING
+    )
+
+
+def _spelled(tree: ast.AST) -> str:
+    """A tree as text, the same for two that say the same and different for any others.
+
+    `ast.dump` says as much and calls itself for each level, so three hundred `elif`s,
+    which the parser reads, are too deep for it."""
+    said: list[str] = []
+    to_say: list[object] = [tree]
+
+    while to_say:
+        each = to_say.pop()
+
+        if isinstance(each, ast.AST):
+            parts = [part for _, part in ast.iter_fields(each)]
+            said.append(type(each).__name__)
+            to_say.extend(reversed(parts))
+        elif isinstance(each, list):
+            said.append(f"[{len(each)}]")
+            to_say.extend(reversed(each))
+        else:
+            said.append(repr(each))
+
+    return " ".join(said)
 
 
 def _module_functions(file: Read | None) -> dict[str, ast.AST]:
@@ -195,8 +234,8 @@ def _fields_written_by(function: ast.AST,
             for target in targets:
                 if isinstance(target, ast.Attribute):
                     written[target.attr] = (
-                        ast.dump(node) if isinstance(node, ast.AugAssign)
-                        else f"{ast.dump(target)} = {_as_written(node.value, given)}"
+                        _spelled(node) if isinstance(node, ast.AugAssign)
+                        else f"{_spelled(target)} = {_as_written(node.value, given)}"
                     )
 
     return written
@@ -224,9 +263,9 @@ def _as_written(value: ast.expr, given: Mapping[str, Sequence[ast.AST]]) -> str:
     """A value as the tree spells it - and where it is a local's name, all the
     local is given in its place."""
     if isinstance(value, ast.Name) and value.id in given:
-        return " ".join(ast.dump(each) for each in given[value.id])
+        return " ".join(_spelled(each) for each in given[value.id])
 
-    return ast.dump(value)
+    return _spelled(value)
 
 
 def _uses_in(path: str, file: Read, changes: _Changes) -> Iterator[Use]:
@@ -235,7 +274,7 @@ def _uses_in(path: str, file: Read, changes: _Changes) -> Iterator[Use]:
     text, tree = file
     parents: Parents = {child: node for node in ast.walk(tree)
                         for child in ast.iter_child_nodes(node)}
-    lines = text.splitlines()
+    lines = the_lines_of(text)
     # However a file reaches a changed function, its text holds the function's own name.
     names = what_each_name_is(tree) if any(each.name in text for each in changes.functions) else {}
     returns = _what_each_one_line_function_returns(file)
@@ -263,8 +302,8 @@ def _how_a_changed_one_is_used(node: ast.expr,
     it - `None` where it uses none.
 
     A call is said at the call, and a function's name anywhere else hands it on. Not
-    where something of the function's own is read, `average.cache_clear()`: that is
-    no use of what it works out."""
+    where something of the function's own is read, `average.cache_clear()`, or where it
+    is only looked at, `by is average`: that is no use of what it works out."""
     if isinstance(node, ast.Call):
         if isinstance(node.func, ast.Attribute) and node.func.attr in changes.methods:
             return node.func.attr, "calls it"
@@ -279,12 +318,29 @@ def _how_a_changed_one_is_used(node: ast.expr,
 
     parent = parents.get(node)
 
-    if isinstance(parent, ast.Attribute) or (isinstance(parent, ast.Call) and parent.func is node):
+    if (isinstance(parent, ast.Attribute) or (isinstance(parent, ast.Call) and parent.func is node)
+            or _is_only_looked_at(node, parents)):
         return None
 
     decorates = isinstance(parent, DEFINITIONS) and node in parent.decorator_list
 
     return _said_of(node, "calls it" if decorates else "passes it on as a value", changes, names)
+
+
+def _is_only_looked_at(node: ast.expr, parents: Parents) -> bool:
+    """Whether what an expression is decides something and goes no further: it is
+    compared, negated, or what a condition turns on, `and` and `or` read through."""
+    looked_at: ast.AST = node
+    parent = parents.get(node)
+
+    while isinstance(parent, ast.BoolOp):
+        looked_at, parent = parent, parents.get(parent)
+
+    return (isinstance(parent, ast.Compare)
+            or (isinstance(parent, ast.UnaryOp) and isinstance(parent.op, ast.Not))
+            or (isinstance(parent, _TURN_ON_A_TEST) and parent.test is looked_at)
+            or (isinstance(parent, ast.comprehension) and looked_at in parent.ifs)
+            or (isinstance(parent, ast.match_case) and parent.guard is looked_at))
 
 
 def _said_of(expression: ast.expr,

@@ -2,10 +2,11 @@
 else the file binds, or nothing the file binds at all.
 
 A name is looked up as Python looks it up. The innermost function that binds it
-anywhere has it, a class's own names are seen only straight inside the class, and
-what a decorator, a default or an annotation says is read outside the function it
-belongs to. In one scope a later binding takes a name over for whatever follows it, and for a
-function defined there whichever comes first, since that runs later.
+anywhere has it, a class's own names are seen only straight inside the class and once
+the class has bound them, and what a decorator, a default or an annotation says is
+read outside the function it belongs to. In one scope a later binding takes a name
+over for whatever follows it, and for a function defined there whichever comes first,
+since that runs later.
 
 A binding that may not have run - one under an `if`, a `try` or a loop the reader is
 not in - takes nothing over, and the name may be either: `try: from stats import
@@ -15,6 +16,7 @@ average` with a stand-in under `except` is the import all the same.
 from __future__ import annotations
 
 import ast
+from bisect import bisect_right
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Final, NamedTuple
@@ -103,6 +105,10 @@ def what_each_name_is(tree: ast.Module) -> Mapping[ast.Name, tuple[Imported | No
         else:
             scope.bindings.setdefault(name, []).append(binding)
 
+    for scope in {module, *(scope for _, scope, _ in bound)}:
+        for bindings in scope.bindings.values():
+            bindings.sort(key=_where_it_holds_from)
+
     return {name: standing for name, place in reads
             if (standing := _what_it_may_be(name, place, module)) is not None}
 
@@ -170,10 +176,22 @@ def _inside(node: ast.AST, place: _Place) -> Iterator[tuple[ast.AST, _Place]]:
         # A comprehension hands it to the function around it.
         yield node.target, _Place(_the_first_that_keeps_names(scope), block, _the_end_of(node))
         yield node.value, here
+    elif isinstance(node, ast.AnnAssign) and node.value is None:
+        # `average: float` gives the name nothing, and only a function keeps it for its own.
+        if scope.runs_later or not isinstance(node.target, ast.Name):
+            yield node.target, _Place(scope, _Block(), _the_end_of(node))
+        yield node.annotation, here
     elif isinstance(node, ast.Assign | ast.AnnAssign | ast.AugAssign):
         targets = node.targets if isinstance(node, ast.Assign) else [node.target]
         yield from ((each, here._replace(binds_from=_the_end_of(node)) if each in targets else here)
                     for each in _children(node))
+    elif isinstance(node, ast.For | ast.AsyncFor):
+        # What it goes over is read first, and where that is empty nothing is bound.
+        within = _Place(scope, _Block(block))
+        yield node.target, within._replace(binds_from=_the_end_of(node.iter))
+        yield node.iter, here
+        yield from ((each, within) for each in node.body)
+        yield from ((each, _Place(scope, _Block(block))) for each in node.orelse)
     elif not isinstance(node, ast.arg):
         # An argument's annotation is read outside, with the rest its definition says.
         yield from _in_blocks(node, place)
@@ -239,6 +257,7 @@ def _what_it_may_be(name: ast.Name,
     """What one name read at `place` may be - `None` where no scope around it binds it."""
     scope: _Scope | None = place.scope
     runs_later = False
+    the_class_s: tuple[Imported | None, ...] = ()
 
     while scope is not None:
         if name.id in scope.left_to_the_module:
@@ -248,31 +267,43 @@ def _what_it_may_be(name: ast.Name,
         is_seen = not scope.is_a_class or scope is place.scope
 
         if is_seen and (bindings := scope.bindings.get(name.id)):
-            return _the_ones_standing(bindings, name, place.block, runs_later=runs_later)
+            standing, surely = _the_ones_standing(bindings, name, place.block,
+                                                  runs_later=runs_later)
+
+            if surely or not scope.is_a_class:
+                # One read before any of them is read again as its loop comes round.
+                return the_class_s + (standing or tuple(each.imported for each in bindings))
+
+            # Until the class has bound it, Python reads the one outside.
+            the_class_s = standing
 
         runs_later = runs_later or scope.runs_later
         scope = scope.around
 
-    return None
+    return the_class_s or None
 
 
 def _the_ones_standing(bindings: Sequence[_Binding],
                        name: ast.Name,
                        block: _Block,
                        *,
-                       runs_later: bool) -> tuple[Imported | None, ...]:
-    """The bindings a name may have where it is read: the last that surely ran, and
-    every one after it that may have."""
+                       runs_later: bool) -> tuple[tuple[Imported | None, ...], bool]:
+    """What a name may be where it is read, of `bindings` in the order they hold from:
+    the last that surely ran and every one after it that may have - and whether one
+    surely ran."""
     around = set(_the_blocks_around(block))
-    read_at = (name.lineno, name.col_offset)
-    in_order = sorted(bindings, key=lambda binding: binding.holds_from)
-    # One read before any of them is read again as its loop comes round.
-    reached = in_order if runs_later else (
-        [binding for binding in in_order if binding.holds_from <= read_at] or in_order
+    reached = len(bindings) if runs_later else bisect_right(
+        bindings, (name.lineno, name.col_offset), key=_where_it_holds_from
     )
-    last_sure = max((i for i, binding in enumerate(reached) if binding.block in around), default=0)
+    # From the last back: a name given a thousand times over is as quick to read as one.
+    last_sure = next((at for at in reversed(range(reached)) if bindings[at].block in around), None)
 
-    return tuple(binding.imported for binding in reached[last_sure:])
+    return (tuple(binding.imported for binding in bindings[last_sure or 0:reached]),
+            last_sure is not None)
+
+
+def _where_it_holds_from(binding: _Binding) -> _Position:
+    return binding.holds_from
 
 
 def _the_blocks_around(block: _Block | None) -> Iterator[_Block]:

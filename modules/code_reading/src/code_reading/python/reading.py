@@ -7,6 +7,7 @@ file: what one of them cannot read, none can.
 from __future__ import annotations
 
 import ast
+import io
 from typing import Final, NamedTuple
 
 # How a file some editors write opens: a mark that says how it is encoded and is no
@@ -41,6 +42,14 @@ def read(source: str) -> Read | None:
         return Read(text, ast.parse(text))
     except _CANNOT_BE_READ:
         return None
+
+
+def the_lines_of(text: str) -> list[str]:
+    """A text's lines as the parser counts them, each less its end.
+
+    `str.splitlines` counts others: a form feed between two functions ends a line
+    there and none here, so every number after it would name the wrong one."""
+    return [line.removesuffix("\n") for line in io.StringIO(text, newline=None)]
 
 
 def where_it_starts(definition: ADefinition) -> int:
