@@ -126,9 +126,11 @@ def test_bullets_no_sentence_leads_into_are_not_one_list() -> None:
     f"Its callers in {SUMMARY} need no change.",
     f"{LEDGER} writes the month again, and {SUMMARY} divides it.",
     "`record_purchase_deriving_the_month` and `reconcile_monthly_totals` disagree.",
-    f"{SUMMARY} divides it.\n\n{RECONCILIATION} compares it."
+    f"{SUMMARY} divides it.\n\n{RECONCILIATION} compares it.",
+    f"`purchase_ledger` writes the month again, and {SUMMARY} divides it."
 ], ids=["one-file-outside", "one-file-outside-again", "a-patch-file-and-one-outside",
-        "a-function-the-patch-defines-and-one-outside", "one-a-sentence"])
+        "a-function-the-patch-defines-and-one-outside", "one-a-sentence",
+        "a-patch-file-by-its-bare-name-and-one-outside"])
 def test_an_explanation_naming_at_most_one_piece_outside_the_patch_at_once_has_no_group(
         explanation: str) -> None:
     # The cause of a fix often lives outside it, and saying so names one piece.

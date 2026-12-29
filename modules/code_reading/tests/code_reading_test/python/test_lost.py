@@ -152,6 +152,23 @@ def test_a_name_a_replaced_file_still_binds_is_not_gone(still_there: str) -> Non
 
 
 @pytest.mark.unit
+def test_a_method_replaced_by_an_attribute_of_its_name_is_not_gone() -> None:
+    Scenario() \
+        .when(
+            lambda: what_it_lost(
+                LEDGER,
+                held="class Ledger:\n"
+                     "    def total(self):\n"
+                     "        return sum(self.prices)\n",
+                sent="class Ledger:\n"
+                     "    total = property(_the_total_of)\n",
+                is_a_test=False
+            )
+        ) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
 def test_an_import_a_module_no_longer_needs_is_not_something_it_defined() -> None:
     Scenario() \
         .when(
@@ -260,6 +277,22 @@ def test_a_function_sent_as_its_name_alone_has_lost_its_body(hollow: str) -> Non
 
 
 @pytest.mark.unit
+def test_a_function_whose_whole_body_is_a_call_has_a_body_to_lose() -> None:
+    # A test written as one chained call is such a function, and emptied it passes.
+    Scenario() \
+        .when(
+            lambda: what_it_lost(
+                "tests/shop/test_ledger.py",
+                held="def test_a_sale_is_recorded():\n"
+                     "    the_ledger().given(a_sale).then(it_is_recorded)\n",
+                sent="def test_a_sale_is_recorded():\n    ...\n",
+                is_a_test=True
+            )
+        ) \
+        .then(the_answer_was(["test_a_sale_is_recorded (its body)"]))
+
+
+@pytest.mark.unit
 def test_a_test_sent_as_its_name_alone_has_lost_its_body_whatever_the_count() -> None:
     # A test with no body passes, so an emptied one is worse than one left out -
     # and the file holds as many tests as it did.
@@ -328,10 +361,12 @@ def test_lines_left_out_where_a_comment_or_an_ellipsis_now_stands_are_named_by_w
     ("    total = 0\n    for sale in sales:\n        total += sale.price\n",
      "    prices: tuple[int, ...] = tuple(sale.price for sale in sales)\n"
      "    total = sum(prices)\n"),
-    ("}\n\n\nclass Sale:\n", "}\n# What the shop sold.\nclass Sale:\n")
+    ("}\n\n\nclass Sale:\n", "}\n# What the shop sold.\nclass Sale:\n"),
+    ("    total = 0\n    for sale in sales:\n        total += sale.price\n",
+     "    total = sum(sale.price for sale in sales)  # in cents\n")
 ], ids=["a-line-for-a-line-with-a-comment", "a-plain-removal", "a-comment-added",
         "a-fix-with-a-comment", "a-string-s-own-lines", "an-ellipsis-inside-a-line",
-        "a-comment-where-blank-lines-were"])
+        "a-comment-where-blank-lines-were", "fewer-lines-and-a-comment-at-the-end-of-one"])
 def test_a_change_that_leaves_nothing_out_has_lost_nothing(whole: str, sent: str) -> None:
     # Each sent back costs a turn, and an ordinary fix is commented.
     Scenario() \

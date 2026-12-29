@@ -3638,7 +3638,8 @@ def test_the_model_is_told_nothing_of_a_file_that_was_not_compared() -> None:
 
 @pytest.mark.unit
 def test_the_pull_request_does_not_call_code_nothing_outside_uses_unread() -> None:
-    # Read, and nothing found: another fact, and nothing for a reader to act on.
+    # Read, and nothing found: another fact, and nothing for a reader to act on. Every
+    # file was compared too, and a warning naming none would be read as one.
     repository = a_repository(
         whose_code_outside_is=CodeOutsideThePatch(uses=[], defined={}, gone={}, unread=[])
     )
@@ -3656,7 +3657,8 @@ def test_the_pull_request_does_not_call_code_nothing_outside_uses_unread() -> No
         .then(
             all_of(
                 _the_proposal_never_said(repository, WHAT_OUTSIDE_UNREAD_IS),
-                _the_proposal_never_said(repository, "How the code outside this patch uses")
+                _the_proposal_never_said(repository, "How the code outside this patch uses"),
+                _the_proposal_never_said(repository, "could not compare these files")
             )
         )
 

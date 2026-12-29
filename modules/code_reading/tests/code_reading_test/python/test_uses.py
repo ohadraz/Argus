@@ -876,6 +876,33 @@ def test_a_keyword_passed_to_a_class_the_source_defines_is_a_field() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("before", "after"), [
+    ("account._replace(total=price)", "account._replace(total=price, month=price)"),
+    ("dataclasses.replace(account, total=price)",
+     "dataclasses.replace(account, total=price, month=price)"),
+    ("models.Account(total=price)", "models.Account(total=price, month=price)")
+], ids=["a-named-tuple-s-own", "through-its-module", "a-class-through-its-module"])
+def test_a_field_written_by_a_call_made_through_a_dot_is_one_the_patch_writes(
+        before: str, after: str) -> None:
+    some_models = "src/shop/models.py"
+
+    Scenario() \
+        .when(
+            lambda: uses_outside(
+                {SUMMARY: SUMMARY_DIVIDING_THE_MONTH,
+                 some_models: "class Account:\n    pass\n",
+                 LEDGER: f"def record(account, price):\n    return {before}\n"},
+                {LEDGER: f"def record(account, price):\n    return {after}\n"},
+                _is_a_test
+            )
+        ) \
+        .then(
+            the_answer_was([Use(name="month", path=SUMMARY, line=2, function="average",
+                                does="divides with it: account.month // count")])
+        )
+
+
+@pytest.mark.unit
 def test_a_method_of_a_changed_functions_name_is_not_that_function() -> None:
     # `cache.average(...)` calls whatever the cache's `average` is; the changed
     # one is a function of a module, called by its name or through its module.
@@ -973,9 +1000,13 @@ def test_a_changed_method_called_through_an_object_is_called() -> None:
     ("show(account.month)", "passes it to show"),
     ("show(figure=account.month)", "passes it to show as figure"),
     ("account.month = 0", "sets it: account.month = 0"),
-    ("figure = account.month", "reads it: figure = account.month")
+    ("figure = account.month", "reads it: figure = account.month"),
+    ("return account.month % 100", "reads it: return account.month % 100"),
+    ("if ledger.bought(account) != account.month: pass",
+     "compares it with ledger.bought(account)")
 ], ids=["divides", "adds", "subtracts", "multiplies", "returns", "compares",
-        "compares-on-the-left", "passes", "passes-by-keyword", "sets", "reads"])
+        "compares-on-the-left", "passes", "passes-by-keyword", "sets", "reads",
+        "an-operator-with-no-word-for-it", "compares-with-a-method-s-answer"])
 def test_what_a_line_does_with_a_field_is_said_by_the_kind_of_expression_it_sits_in(
         statement: str, does: str) -> None:
     some_reader = "src/shop/reader.py"
