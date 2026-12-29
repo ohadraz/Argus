@@ -11,10 +11,10 @@ waiting, and a deliverer that was down catches up on everything it missed.
 One deliverer at a time. Two at once can leave the store holding an older
 record for good: one reads a version, the walk refiles, the other delivers the
 newer one, and the first then writes the older one over it - its mark, for a
-version already passed, changing nothing. So each pass is made holding a lock
-in the database on a connection of its own, and a second deliverer that finds
-it held waits for its next interval. Not a lock on the rows: that would make a
-walk refiling a record wait on the store.
+version already passed, changing nothing. So each pass is made alone
+(`postgres.alone`), on the connection that holds the lock, and a second
+deliverer that finds it held waits for its next interval. Not a lock on the
+rows: that would make a walk refiling a record wait on the store.
 
 The process itself - its pool, the store's adapter, the embedder - is built by
 its root, `apps.deliverer`, which repeats the pass: what `keeping` writes through
@@ -24,18 +24,14 @@ is the port, and nothing here names the vendor.
 from __future__ import annotations
 
 import logging
-from collections.abc import Generator
-from contextlib import contextmanager
 from typing import Final
 
 from core.telemetry import ARGUS_INCIDENT_ID
-from postgres import UnitOfWork
+from postgres import Alone, UnitOfWork, alone
 
 from incident_memory.filing import (
     UnreadableRecord,
     get_undelivered,
-    give_back_the_delivery,
-    hold_the_delivery,
     park,
     record_delivered,
 )
@@ -47,36 +43,6 @@ logger = logging.getLogger(__name__)
 # behind by a thousand incidents catches up a batch at a time, and a pass that
 # fails part of the way through loses at most this much work.
 A_BATCH: Final = 100
-
-
-@contextmanager
-def holding_the_delivery(work: UnitOfWork) -> Generator[bool]:
-    """Whether this connection holds the delivery for the block - and, if it
-    does, gives it back however the block ends.
-
-    For the session rather than a transaction, because the reads and marks
-    inside commit as they go and a transaction's lock would go with the first
-    of them. Asked for rather than waited on: a second deliverer has nothing to
-    do that the first is not already doing, and its next interval is soon.
-
-    A block that raised has what it left open rolled back before the lock is
-    given back. A statement the database refused aborts its transaction, and an
-    unlock asked inside one is refused too - which would say that refusal in
-    place of the error that ended the block, and leave the lock with a
-    connection that goes back to its pool and lives on. A session's lock
-    outlives a rollback, so nothing the block committed, and not the lock, is
-    lost by it.
-    """
-    ours = hold_the_delivery(work)
-
-    try:
-        yield ours
-    except BaseException:
-        work.rollback()
-        raise
-    finally:
-        if ours:
-            give_back_the_delivery(work)
 
 
 def deliver_on(work: UnitOfWork,
@@ -102,7 +68,7 @@ def deliver_on(work: UnitOfWork,
     every batch and fail it. Parked rather than marked, since the store never
     took it - and parked for this deliverer only, so the next one tries it.
     """
-    with holding_the_delivery(work) as ours:
+    with alone(work, Alone.DELIVERING) as ours:
         if not ours:
             return 0
 

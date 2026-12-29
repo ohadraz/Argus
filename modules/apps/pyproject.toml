@@ -149,6 +149,10 @@ dev = [
     "argus-apps[worker,web,webhooks,read_mcp,write_mcp,deliverer,indexer,relay,intent_reader,schema]",
     "argus-bamboohr_double",
     "argus-serving_testkit",
+    # The two passes made one at a time (`component/test_relay.py`,
+    # `component/test_indexer.py`) are asked of a real database and store.
+    "argus-postgres_testkit",
+    "argus-qdrant_testkit",
 ]
 
 
@@ -203,6 +207,8 @@ argus-narration = { workspace = true }
 argus-argus_testkit = { workspace = true }
 argus-bamboohr_double = { workspace = true }
 argus-serving_testkit = { workspace = true }
+argus-postgres_testkit = { workspace = true }
+argus-qdrant_testkit = { workspace = true }
 
 
 [build-system]

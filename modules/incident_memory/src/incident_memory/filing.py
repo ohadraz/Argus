@@ -32,7 +32,7 @@ starts, which may hold the step it needed, delivers it.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Final
+from typing import Any
 
 from core.stored import Shapes, Unreadable, up_to_date
 from postgres import UnitOfWork
@@ -41,11 +41,6 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
 from incident_memory.records import MEMORY_SHAPES, REMEMBERED_INCIDENT, RememberedIncident
-
-# The lock a delivery pass is made holding, as Postgres names an advisory lock:
-# a number of the application's choosing. Arbitrary, and fixed - every
-# deliverer has to ask for the same one.
-_THE_DELIVERY: Final = 7_111_002
 
 
 class Filed(BaseModel):
@@ -202,36 +197,6 @@ def record_delivered(work: UnitOfWork,
             (incident_id, embedded_with, version)
         )
 
-    conn.commit()
-
-
-def hold_the_delivery(work: UnitOfWork) -> bool:
-    """Whether this connection now holds the delivery (`delivering`).
-
-    Asked for rather than waited on, and for the session rather than a
-    transaction, because the reads and marks a pass makes commit as they go and
-    a transaction's lock would go with the first of them. Committed at once, so
-    nothing the pass does after it shares the asking's transaction.
-    """
-    conn = driver_of(work)
-
-    with conn.cursor() as cursor:
-        cursor.execute("SELECT pg_try_advisory_lock(%s)", (_THE_DELIVERY,))
-        held = cursor.fetchone()
-
-    conn.commit()
-
-    return held is not None and bool(held[0])
-
-
-def give_back_the_delivery(work: UnitOfWork) -> None:
-    """Gives back the delivery this connection holds.
-
-    Asked outside any transaction the database refused: an unlock asked inside
-    one is refused as well, so a caller ending in failure rolls back first.
-    """
-    conn = driver_of(work)
-    conn.execute("SELECT pg_advisory_unlock(%s)", (_THE_DELIVERY,))
     conn.commit()
 
 

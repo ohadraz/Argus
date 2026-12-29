@@ -6,11 +6,10 @@ a key would hold each other up for reasons neither could see. Every such space
 is a member here, side by side, so a new one is chosen next to the ones it must
 not collide with - and `unique` refuses one that does.
 
-One lock of Argus's is not here: the memory deliverer's, which takes the
-one-key form, a single 64-bit key (`incident_memory.delivering`). That package
-may not import this one, so it could not name its space here - and needs no
-name here, since Postgres tags a one-key lock and a two-key lock apart, and the
-two forms never meet whatever their numbers.
+The locks a background process makes its pass alone by are not here
+(`postgres.Alone`). They take the one-key form, a single 64-bit key, and Postgres
+tags a one-key lock and a two-key lock apart, so the two forms never meet
+whatever their numbers.
 """
 
 from __future__ import annotations

@@ -24,7 +24,14 @@ from communication import (
 from core import TelemetrySettings, the_clock
 from incident_record import CHAT_RELAY, events_since, place_for
 from narration import ArgusAddressSettings
-from postgres import Connections, DatabaseSettings, StoreUnavailable, open_pool
+from postgres import (
+    Alone,
+    Connections,
+    DatabaseSettings,
+    StoreUnavailable,
+    alone,
+    open_pool,
+)
 from telemetry import start_telemetry
 
 from apps.adapters.chat import (
@@ -98,7 +105,18 @@ def main() -> None:
                                                                      argus_at)
             )
 
-            keep_relaying(relay.say_what_is_new, pause=posts.pause)
+            keep_relaying(lambda: the_relays_pass(connections, relay.say_what_is_new),
+                          pause=posts.pause)
+
+
+def the_relays_pass(connections: Connections, say_what_is_new: Callable[[], bool]) -> bool:
+    """One pass, `say_what_is_new`, made by one relay at a time, or none where another
+    relay is making its own. Says whether to look again at once.
+
+    Two at once read the log from one place, and would post each line twice.
+    """
+    with connections() as held, alone(held, Alone.RELAYING) as ours:
+        return ours and say_what_is_new()
 
 
 def keep_relaying(pass_once: Callable[[], bool],

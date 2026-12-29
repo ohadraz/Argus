@@ -40,8 +40,9 @@ def advance(conn: psycopg.Connection, reader: str, seq: int) -> None:
     """Moves a reader on to the place it has now dealt with, and never back.
 
     Never back is the whole of the second clause. A batch delivered twice, or
-    two relays running under one name, would otherwise wind the place backwards
-    and say an hour of an incident over again. Delivery is at-least-once
+    a relay that lost its lock and went on beside the next (`postgres.alone`),
+    would otherwise wind the place backwards and say an hour of an incident over
+    again. Delivery is at-least-once
     because a silent miss is worse than a repeat - but a repeat this can
     prevent is one it should.
 

@@ -20,7 +20,16 @@ from background_loop import pass_forever
 from code_host import CodeHostUnavailable
 from core import TelemetrySettings, the_clock
 from core.vector_store import VectorStoreUnavailable, VectorStoreUnreachable
-from postgres import DatabaseSettings, Pool, StoreUnavailable, open_pool
+from postgres import (
+    Alone,
+    Connections,
+    DatabaseSettings,
+    Pool,
+    StoreUnavailable,
+    alone,
+    alone_in_turn,
+    open_pool,
+)
 from repository_index import IndexSettings, catch_up_every
 from target_repository import RepositorySettings
 from telemetry import start_telemetry
@@ -70,9 +79,10 @@ def main(argv: list[str] | None = None) -> None:
 
     A database out of reach, and a model that could not be downloaded, are waited
     for by the process that catches up until killed. The one pass waits for
-    nothing: it fails with its failure, and whoever asked for it is told. It fails
-    where any repository was not caught up, and a pass of the process that goes on
-    only where none was (`the_pass_over_all`).
+    nothing but its turn, where another process is making a pass: it fails with its
+    failure, and whoever asked for it is told. It fails where any repository was not
+    caught up, and a pass of the process that goes on only where none was
+    (`the_pass_over_all`).
     """
 
     the_clock()
@@ -136,17 +146,21 @@ def main(argv: list[str] | None = None) -> None:
             fits = the_fit_check_for(model)
 
             def catch_up_once() -> bool:
-                """One pass, over every repository."""
-                return the_pass_over_all(
-                    lambda: catch_up_every(repositories,
-                                           settings=index_settings,
-                                           stores=stores,
-                                           connections=pool.connection,
-                                           code=code,
-                                           embed=embed,
-                                           fits=fits,
-                                           out_of_reach=_OUT_OF_REACH),
-                    declared=len(repositories),
+                """One pass, over every repository, made alone."""
+                return the_indexers_pass(
+                    pool.connection,
+                    lambda: the_pass_over_all(
+                        lambda: catch_up_every(repositories,
+                                               settings=index_settings,
+                                               stores=stores,
+                                               connections=pool.connection,
+                                               code=code,
+                                               embed=embed,
+                                               fits=fits,
+                                               out_of_reach=_OUT_OF_REACH),
+                        declared=len(repositories),
+                        once=once
+                    ),
                     once=once
                 )
 
@@ -193,6 +207,29 @@ def the_pool_to_start_with(opens: Callable[[], Pool],
         return opens()
 
     return once_the_database_answers(opens, pause=pause, sleep=sleep)
+
+
+def the_indexers_pass(connections: Connections,
+                      pass_once: Callable[[], bool],
+                      *,
+                      once: bool) -> bool:
+    """One pass, `pass_once`, made by one process at a time, and what it said.
+
+    Two at once, at two commits, can leave passages of the older one in the index
+    for good: each forgets what its own comparison names, and nothing names what the
+    other wrote meanwhile.
+
+    In the process that goes on, no pass where another is making one: it looks again
+    after its pause. The one pass, `once`, waits its turn and is then made, since
+    whoever asked for it reads the index next.
+    """
+    with connections() as held:
+        if once:
+            with alone_in_turn(held, Alone.INDEXING):
+                return pass_once()
+
+        with alone(held, Alone.INDEXING) as ours:
+            return ours and pass_once()
 
 
 def the_pass_over_all(catch_up: Callable[[], None], *, declared: int, once: bool) -> bool:

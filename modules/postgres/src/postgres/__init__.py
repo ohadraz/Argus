@@ -36,8 +36,10 @@ from postgres.schema import (
 )
 from postgres.settings import DatabaseSettings
 from postgres.store import StoreError, StoreUnavailable, UnitOfWork
+from postgres.taking_turns import Alone, alone, alone_in_turn
 
 __all__ = [
+    "Alone",
     "CheckpointPool",
     "Connections",
     "DatabaseSettings",
@@ -49,6 +51,8 @@ __all__ = [
     "StoreError",
     "StoreUnavailable",
     "UnitOfWork",
+    "alone",
+    "alone_in_turn",
     "apply_schema",
     "at_one_moment",
     "atomic",

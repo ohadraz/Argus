@@ -571,11 +571,12 @@ def _remember_the_thread(connections: Connections,
                          message: str) -> None:
     """Records the conversation an incident was opened in, once and for good.
 
-    A second opening message - two relays at once, a pass repeated after a
-    crash - writes nothing and leaves the first thread standing, because the
-    incident record holds one thread per incident per channel. The duplicate
-    message is the price of at-least-once delivery; scattering the rest of the
-    incident into a conversation nobody is reading is not.
+    A second opening message - a pass repeated after a crash, or made by a relay
+    that lost its lock beside the next one's - writes nothing and leaves the
+    first thread standing, because the incident record holds one thread per
+    incident per channel. The duplicate message is the price of at-least-once
+    delivery; scattering the rest of the incident into a conversation nobody is
+    reading is not.
     """
     incident_names_over(connections).give(incident_id,
                                           [a_chat_thread(chat.name, channel, message)])

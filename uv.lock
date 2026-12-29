@@ -471,6 +471,8 @@ dev = [
     { name = "argus-apps", extra = ["deliverer", "indexer", "intent-reader", "read-mcp", "relay", "schema", "web", "webhooks", "worker", "write-mcp"] },
     { name = "argus-argus-testkit" },
     { name = "argus-bamboohr-double" },
+    { name = "argus-postgres-testkit" },
+    { name = "argus-qdrant-testkit" },
     { name = "argus-serving-testkit" },
 ]
 
@@ -570,6 +572,8 @@ dev = [
     { name = "argus-apps", extras = ["worker", "web", "webhooks", "read-mcp", "write-mcp", "deliverer", "indexer", "relay", "intent-reader", "schema"] },
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
     { name = "argus-bamboohr-double", editable = "test_support/bamboohr_double" },
+    { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
+    { name = "argus-qdrant-testkit", editable = "test_support/qdrant_testkit" },
     { name = "argus-serving-testkit", editable = "test_support/serving_testkit" },
 ]
 
