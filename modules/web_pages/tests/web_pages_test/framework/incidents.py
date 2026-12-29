@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Final
 
+import psycopg
 from core import to_iso, utc_now
 from core.models import Alert
 from evidence_contract import ChangeEvent, ChangeKind, FlagChange, MetricBucket
@@ -160,3 +161,10 @@ def a_running_incident() -> str:
     """An incident just opened and nothing done about it yet, as its id."""
     with connect_from_env() as conn:
         return incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
+
+
+def with_no_readable_alert(conn: psycopg.Connection, incident_id: str) -> None:
+    """An empty object where the incident's alert was, missing the service and the
+    name every alert has. By hand after the repository wrote it, since the
+    repository writes nothing it cannot read."""
+    conn.execute("UPDATE incident SET alert_payload = '{}' WHERE id = %s", (incident_id,))

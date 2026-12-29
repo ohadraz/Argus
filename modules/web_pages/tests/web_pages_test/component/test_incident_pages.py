@@ -18,7 +18,7 @@ from http import HTTPStatus as HttpStatus
 import httpx2
 import psycopg
 import pytest
-from argus_testkit import Assertion, Scenario, all_of
+from argus_testkit import Assertion, Scenario, all_of, calling
 from conversation_contract import Report, ReportChannel, Standing, Weighing
 from core import new_id, to_iso, utc_now
 from core.models import AlarmClaim, Alert, IncidentStatus, Reference
@@ -86,6 +86,7 @@ from web_pages_test.framework.assertions import (
     the_page_shows,
     the_response_was,
 )
+from web_pages_test.framework.incidents import with_no_readable_alert
 from web_pages_test.framework.reading import attribute, page_at
 
 # The chat platform's name, as its adapter gives it - what a reader is
@@ -214,6 +215,22 @@ def test_the_history_keeps_asking_for_more() -> None:
         ) \
         .then(
             the_page_keeps_asking()
+        )
+
+
+@pytest.mark.component
+def test_a_history_whose_only_incident_cannot_be_read_says_there_is_none_to_show() -> None:
+    # It leaves out what it cannot read, and the front page sends a reader here
+    # for exactly that incident: "nothing has happened" would not be true.
+    Scenario() \
+        .given(
+            calling(_an_incident_nobody_can_read)
+        ) \
+        .when(
+            lambda: page_at("/history")
+        ) \
+        .then(
+            the_page_says("There is no incident to show.")
         )
 
 
@@ -3471,6 +3488,11 @@ def test_an_alert_that_found_nothing_in_words_adds_nothing_to_the_impact() -> No
         .then(
             _the_page_does_not_read("What the alert found")
         )
+
+
+def _an_incident_nobody_can_read() -> None:
+    with connect_from_env() as conn:
+        with_no_readable_alert(conn, incidents.create(conn, DONT_CARE_ALERT, at=utc_now()))
 
 
 def _a_postmortem_recorded_for(conn: psycopg.Connection,

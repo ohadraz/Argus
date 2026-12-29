@@ -44,6 +44,7 @@ from web_pages_test.framework.incidents import (
     THE_MINUTE_AFTER,
     an_incident_waiting_for_a_worker,
     an_incident_with_every_table,
+    with_no_readable_alert,
 )
 
 DONT_CARE_ALERT: Final = Alert(service="dont-care-service", alert_name="DontCareAlert")
@@ -168,9 +169,8 @@ def _it_is_not_there_any_more(incident_id: str) -> None:
 
 
 def _it_cannot_be_read_any_more(incident_id: str) -> None:
-    """By hand, since the repository writes nothing it cannot read."""
     with connect_from_env() as conn:
-        conn.execute("UPDATE incident SET alert_payload = '{}' WHERE id = %s", (incident_id,))
+        with_no_readable_alert(conn, incident_id)
 
 
 class _TheServer:

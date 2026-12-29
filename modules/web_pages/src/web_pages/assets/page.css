@@ -8,7 +8,6 @@
      something opaque over what scrolls under them, and "whatever this
      browser calls dark" is not a colour they can be given. */
   --ground: #101319;
-  --ink:   #141a2c;
   --eye:   #6fb3c2;
   --gold:  #c9a227;
   --bad:   #c0392b;
@@ -308,6 +307,8 @@ nav { margin-left: auto; display: flex; gap: 22px; font-size: .8em;
       letter-spacing: .12em; text-transform: uppercase; }
 /* Tall enough to press on a phone, where the words alone are not. */
 nav a { line-height: 24px; }
+/* The page that is open does not look like somewhere to go. */
+nav a[aria-current] { color: inherit; text-decoration: none; }
 
 /* The one thing on the page that moves on its own, so it says so quietly
    rather than by animating - a demo screen that blinks pulls the eye away
@@ -342,7 +343,6 @@ nav a { line-height: 24px; }
                color: var(--gold); text-decoration: none;
                border: 1px solid var(--line); border-radius: 4px;
                padding: 1px 6px; }
-.incident-id a { color: inherit; text-decoration: none; }
 /* Shaped like the resolve button, and as quiet: something to press, beside
    a document that is the thing to read. */
 .download { margin: 8px 0 0; }
@@ -566,9 +566,6 @@ tbody th { text-align: left; font-weight: 400; }
 .logs-table .message { word-break: break-word; }
 .logs-table .warn  { color: var(--amber); }
 .logs-table .error { color: var(--bad-text); }
-
-.changes { margin: 6px 0 0; }
-.changes li { padding: 2px 0; }
 
 /* The candidates, best first, under the line that formed them. Each item
    carries its candidate's own number as its value, so the number a reader

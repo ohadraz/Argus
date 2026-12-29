@@ -41,6 +41,7 @@ from psycopg import sql
 from web_serving import connections_of
 
 from web_pages_test.framework.application import app
+from web_pages_test.framework.incidents import with_no_readable_alert
 
 SOME_ALERT: Final = Alert(service="some-service", alert_name="SomeAlert")
 
@@ -84,13 +85,6 @@ ITS_WALK: Final = "/incidents/{}/walk"
 ITS_POSTMORTEM: Final = "/incidents/{}/postmortem"
 ITS_POSTMORTEM_PDF: Final = "/incidents/{}/postmortem.pdf"
 ITS_SYNOPSIS_PDF: Final = "/incidents/{}/synopsis.pdf"
-
-
-def _with_no_readable_alert(conn: psycopg.Connection, incident_id: str) -> None:
-    """An empty object where the incident's alert was, missing the service and
-    the name every alert has. By hand after the repository wrote it, as each of
-    these is, since the repository writes nothing it cannot read."""
-    conn.execute("UPDATE incident SET alert_payload = '{}' WHERE id = %s", (incident_id,))
 
 
 def _with_an_alert_a_newer_argus_wrote(conn: psycopg.Connection, incident_id: str) -> None:
@@ -203,7 +197,7 @@ def test_there_is_no_incident_by_part_of_an_id(method: str, address: str) -> Non
 
 @pytest.mark.component
 @pytest.mark.parametrize("spoiled", [
-    _with_no_readable_alert, _with_an_alert_a_newer_argus_wrote,
+    with_no_readable_alert, _with_an_alert_a_newer_argus_wrote,
     _with_a_line_nobody_can_read, _with_a_line_a_newer_argus_wrote,
     _with_a_run_a_newer_argus_moved_on
 ], ids=["its-row", "its-row-newer", "a-line", "a-line-newer", "its-run-newer"])
@@ -237,7 +231,7 @@ def test_the_front_page_says_there_is_an_incident_it_cannot_read(
 
 @pytest.mark.component
 @pytest.mark.parametrize(("spoiled", "said", "failure"), [
-    (_with_no_readable_alert, "the record of incident {} cannot be read", RowUnreadable),
+    (with_no_readable_alert, "the record of incident {} cannot be read", RowUnreadable),
     (_with_an_alert_a_newer_argus_wrote,
      "the record of incident {} was written by a newer Argus than this one, "
      "which cannot read it", NewerShape)
