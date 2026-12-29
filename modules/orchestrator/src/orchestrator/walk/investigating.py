@@ -11,6 +11,8 @@ the provider rather than two.
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
 
@@ -31,9 +33,14 @@ from incident_events import (
     SimilarIncidentsRecalled,
     publish,
 )
-from incident_memory import demoting_what_was_refuted, what_it_looked_like
+from incident_memory import (
+    RememberedIncident,
+    demoting_what_was_refuted,
+    what_it_looked_like,
+)
 from incident_record import IsStillWanted
-from investigation_contract import Disproof, Hypothesis
+from investigation_contract import Disproof, Findings, Hypothesis
+from mitigation_contract import Circumstances, WhatWouldBeTried
 
 from orchestrator.walk.candidates import (
     the_circumstances,
@@ -53,9 +60,31 @@ from orchestrator.walk.ports import (
     RecordWeighing,
 )
 from orchestrator.walk.routes import ESCALATED_ROUTE, FIXING_ROUTE, MITIGATING_ROUTE
-from orchestrator.walk.state import Disproven, IncidentState, NothingWorthTrying
+from orchestrator.walk.state import (
+    Disproven,
+    IncidentState,
+    NothingWorthTrying,
+    RoundEvidence,
+    WhatWasLearnt,
+)
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, kw_only=True)
+class _ToTry:
+    """Which candidate the walk is handed, and what the round says of choosing it.
+
+    `index` is past the end where the list is spent, which is what says so: no
+    candidate is under test, and nothing this round found is left to try. `ending`
+    is set only where the round named nothing worth trying, and `hypothesis` is the
+    round's best answer in both.
+    """
+
+    hypothesis: Hypothesis
+    index: int
+    narration: Narration
+    ending: NothingWorthTrying | None = None
 
 
 def investigator_node(
@@ -133,185 +162,91 @@ def investigator_node(
         # resembling a service that was well.
         return _the_alarm_was_disproven(state, findings.disproof, publisher)
 
-    # The flag provider's account of what changed, read here rather than in
-    # the node that proposes an action. What memory compares is not a candidate
-    # but the action that answers it, and that question cannot be asked before
-    # the history is in hand - so it is read at the top of the round, once, and
-    # carried to everything in the round that needs it.
-    flag_changes = _what_the_provider_recorded(
-        state, readings_cover_the_incident=findings.readings_cover_the_incident,
-        fetch_flag_changes=fetch_flag_changes, publisher=publisher
-    )
-    # And the platform's account of what was deployed, over the same window: a
-    # mode that names the damage rather than the change is answered by undoing
-    # whichever of the two sits at the onset, so the two are read as one.
-    deployments = _what_the_platform_recorded(
-        state, readings_cover_the_incident=findings.readings_cover_the_incident,
-        fetch_deployments=fetch_deployments, publisher=publisher
-    )
-    # The estate this incident is allowed to reach into, read in the same
-    # breath. Nothing in this round uses it: it is read here because it is
-    # read *once*, and the node that needs it is a gate two steps away that
-    # must not have its answer depend on a document store being up at the
-    # instant it asks.
-    dependencies = _what_the_register_lists(state, fetch_dependencies, publisher)
+    read = _what_the_round_reads(state, findings, fetch_flag_changes, fetch_deployments,
+                                 fetch_dependencies, publisher)
+    recalled = _what_memory_holds(state, findings.candidates[0], recall_similar, publisher)
+
     # What each deployment looked into changed, this round's beside every earlier
     # round's - the first answer about a revision standing, since one deploy
-    # changed one thing.
+    # changed one thing. The onset stands from the first round that had one too.
     deployment_changes = {**findings.deployment_changes, **state.history.deployment_changes}
-    # What earlier incidents on this service looked like this one. Searched once
-    # per round rather than once per candidate: one search, and a deterministic
-    # order for everything below to reason from.
-    #
-    # The description is built from this round's best answer, because that is
-    # what this incident looks like as far as anyone knows yet - the alert's own
-    # words plus what the investigation just concluded.
-    #
-    # Held in a local rather than read inside the demotion, because two readers
-    # want it: what memory demotes, and the account of the search itself.
-    recalled = recall_similar(
-        what_it_looked_like(state.alert, findings.candidates[0]),
-        state.alert.service
+    onset = state.history.onset or findings.onset
+    # Built from what this round read and not from the state, which still holds
+    # the last round's until this step returns.
+    circumstances = the_circumstances(
+        state.alert, read.flag_changes, read.deployments, read.placement,
+        deployment_changes=deployment_changes, onset=onset
     )
 
-    # Said before anything is done with it, and said whether or not anything is.
-    # A reordering needs a candidate to move something behind, and how many
-    # candidates a round offers is the model's to decide - so a timeline carrying
-    # only the reordering is silent about memory on the walks where memory was
-    # read and did find something.
-    if recalled:
-        publish(
-            SimilarIncidentsRecalled(
-                incident_id=state.incident_id,
-                recalled=[RecalledIncident(incident_id=remembered.incident_id,
-                                           tried=remembered.tried)
-                          for remembered in recalled]
-            ),
-            publisher
-        )
+    in_order = _the_candidates_in_order(state, findings, circumstances, recalled, publisher)
+    to_try = _the_one_to_try(in_order, state.history)
 
-    # What memory makes of this round's candidates, before anything is chosen from
-    # them. The action that answers a candidate is what is matched, not the
-    # candidate's own prose - which is why the flag history had to be in hand
-    # before this point, and why the alert's keys go with it: the action for a
-    # divergence is addressed to entries only the evidence ever named, so a
-    # candidate asked without them is a candidate memory has nothing to
-    # recognise.
-    reordered = demoting_what_was_refuted(
-        what_each_would_do(
-            findings.candidates,
-            # The placement this round's investigation recorded, not the state's:
-            # the state still holds the last round's until this node returns.
-            the_circumstances(
-                state.alert, flag_changes, deployments, findings.placement,
-                deployment_changes=deployment_changes, onset=state.history.onset or findings.onset
-            ),
-            # The two facts the gate will read confirmability off. The second is
-            # this round's, since the state still holds the last round's until
-            # this node returns.
-            dated_by_the_alert=state.alert.stated_onset is not None,
-            readings_cover_the_incident=findings.readings_cover_the_incident
-        ),
-        recalled
-    )
-    candidates = [entry.candidate for entry in reordered.candidates]
-
-    if reordered.moved is not None and reordered.on_the_strength_of is not None:
-        publish(
-            CandidatesReordered(
-                incident_id=state.incident_id,
-                action_type=reordered.moved.action_type,
-                subject=reordered.moved.subject,
-                on_the_strength_of=reordered.on_the_strength_of
-            ),
-            publisher
-        )
-
-    # Routing reads the best answer, as it always has. The rest are what the
-    # walk moves on to when this one is refuted.
-    # The best answer this round has that the walk has not already disproved.
-    # On a first round that is simply the best answer; on a later one it matters,
-    # because a re-investigation is free to reach the same conclusion as the one
-    # that was just refuted, and acting on it again would take the same action
-    # over and over until the round budget ran out - a flag moved back and
-    # forth, or a service restarted once per round, which is the same loop
-    # wearing a different word.
-    next_up = the_next_worth_trying(reordered.candidates, state.history.attempts, start=0,
-                                    unreachable_platforms=state.history.unreachable_platforms)
-    hypothesis = next_up[1] if next_up is not None else candidates[0]
-    # A named cause is enough to start the walk. Confidence used to gate this,
-    # and gating it here was answering the wrong question: a mitigation that is
-    # taken alone, confirmed against the service and put back when it does not
-    # help costs two minutes, so what admits it is whether there is anything to
-    # try - not how sure the model is that this one is right. An ambiguous
-    # incident is exactly the case that produced middling confidence and no
-    # action at all, which is the case the walk exists for.
-    #
-    # Reported rather than acted on. That this round found nothing worth trying
-    # is what the investigation learned, and it is the one thing that tells an
-    # investigation with nothing to offer apart from a walk that has worked
-    # through everything it was offered - the two leave the same list behind.
-    #
-    # Asked with nothing tried and no platform down, because the question is what
-    # the round named and not what is left of it: a round whose every cause the
-    # walk has already tried is the second of those and not the first. It named
-    # causes; the walk has answered each of them already, so the list is spent -
-    # and a spent list goes where the walk sends one out of candidates, to a fix.
-    # Counted as finding nothing, it escalated past Code-Fix with "hypothesis
-    # formed" as the reason.
-    nothing_worth_trying = the_next_worth_trying(reordered.candidates, [], start=0,
-                                                 unreachable_platforms=()) is None
-    the_list_is_spent = next_up is None and not nothing_worth_trying
     # Every candidate, not only the one about to be tried. The incident's
     # record should say what was considered as well as what was acted on - a
     # runner-up that never reached the table is a finding a human picking the
     # incident up cannot see Argus ever having had.
+    candidates = [entry.candidate for entry in in_order]
     for candidate in candidates:
         record_hypothesis(candidate)
 
     return StateDelta(
-        hypothesis=hypothesis,
+        hypothesis=to_try.hypothesis,
         candidates=candidates,
-        # Past the end where the list is spent, which is what says so: no
-        # candidate is under test, and nothing this round found is left to try.
-        candidate_index=(next_up[0] if next_up is not None
-                         else len(candidates) if the_list_is_spent else 0),
-        # Carried on, including where it is `None`: the nodes after this one
-        # act on the same history this round was reasoned from, and a provider
-        # that could not be read has to reach them as that rather than as a
-        # history that happens to be empty.
-        flag_changes=flag_changes,
-        deployments=deployments,
-        # This round's placement, `None` included: every round re-reads, and a
-        # placement this round could not read must clear the last one rather
-        # than leave pods recorded against an earlier onset standing.
-        placement=findings.placement,
+        candidate_index=to_try.index,
+        # What this round read, `None` included: a history or a placement it
+        # could not read reaches the nodes after this one as unread, and clears
+        # what the last round read rather than leaving it standing.
+        flag_changes=read.flag_changes,
+        deployments=read.deployments,
+        placement=read.placement,
+        dependencies=read.dependencies,
+        readings_cover_the_incident=read.readings_cover_the_incident,
         deployment_changes=deployment_changes,
-        # Carried on for the gate, which is where it is finally asked a
-        # question. Empty where the register would not answer, deliberately
-        # indistinguishable from a register that listed nothing: both leave
-        # every mitigation addressed to the alerting service available and
-        # refuse everything aimed elsewhere.
-        dependencies=dependencies,
         # Everything read across this incident, not only this round's, so a
         # third round is told about the first as well as the second.
         already_read=[*state.history.already_read, *findings.already_read],
-        # This round's reading of the window, not the incident's accumulated one:
-        # every round re-reads, and what the gate needs to know is whether the
-        # evidence in front of the walk now says anything about the incident's own
-        # minutes.
-        readings_cover_the_incident=findings.readings_cover_the_incident,
-        onset=state.history.onset or findings.onset,
+        onset=onset,
         rounds=state.history.rounds + 1,
         # What this round was told had been tried, so the walk can tell whether
         # anything was refuted after it.
         attempts_handed=len(state.history.attempts),
         candidates_formed=state.history.candidates_formed + len(candidates),
-        ending=NothingWorthTrying() if nothing_worth_trying else None,
-        # The spent list in the walk's own words for one, since it is the same
-        # move for the same reason.
-        narration=(nothing_left_to_try(state.history.attempts) if the_list_is_spent
-                   else Narration(action=_what_the_investigation_did(hypothesis)))
+        ending=to_try.ending,
+        narration=to_try.narration
+    )
+
+
+def _what_the_round_reads(state: IncidentState,
+                          findings: Findings,
+                          fetch_flag_changes: FetchFlagChanges,
+                          fetch_deployments: FetchDeployments,
+                          fetch_dependencies: FetchDependencies,
+                          publisher: Publisher) -> RoundEvidence:
+    """What this round has to reason from beside what the investigation concluded:
+    both change histories and the register, with what `findings` recorded of the
+    pods and of the window.
+
+    Read here, once, and carried to everything that needs it. What memory
+    compares is not a candidate but the action that answers it, and that question
+    cannot be asked before the histories are in hand. The two are read over one
+    window because a mode that names the damage rather than the change is answered
+    by undoing whichever of them sits at the onset.
+
+    Nothing in this round uses the register. The gate does, two steps away, and
+    its answer must not depend on a document store being up at the instant it asks.
+    """
+    return RoundEvidence(
+        flag_changes=_what_the_provider_recorded(
+            state, readings_cover_the_incident=findings.readings_cover_the_incident,
+            fetch_flag_changes=fetch_flag_changes, publisher=publisher
+        ),
+        deployments=_what_the_platform_recorded(
+            state, readings_cover_the_incident=findings.readings_cover_the_incident,
+            fetch_deployments=fetch_deployments, publisher=publisher
+        ),
+        dependencies=_what_the_register_lists(state, fetch_dependencies, publisher),
+        placement=findings.placement,
+        readings_cover_the_incident=findings.readings_cover_the_incident
     )
 
 
@@ -476,6 +411,112 @@ def _what_the_register_lists(state: IncidentState,
         )
 
         return []
+
+
+def _what_memory_holds(state: IncidentState,
+                       best_answer: Hypothesis,
+                       recall_similar: RecallSimilar,
+                       publisher: Publisher) -> list[RememberedIncident]:
+    """The earlier incidents on this service that looked like this one, most alike
+    first, or none.
+
+    Searched once per round rather than once per candidate, and described by the
+    alert's own words with `best_answer`: what this incident looks like as far as
+    anyone knows yet.
+
+    Said whether or not anything is done with it. A reordering needs a candidate
+    to move something behind, and how many a round offers is the model's to decide
+    - so a timeline carrying only the reordering is silent about memory on the
+    walks where memory was read and did find something.
+    """
+    recalled = recall_similar(what_it_looked_like(state.alert, best_answer), state.alert.service)
+
+    if recalled:
+        publish(
+            SimilarIncidentsRecalled(
+                incident_id=state.incident_id,
+                recalled=[RecalledIncident(incident_id=remembered.incident_id,
+                                           tried=remembered.tried)
+                          for remembered in recalled]
+            ),
+            publisher
+        )
+
+    return recalled
+
+
+def _the_candidates_in_order(state: IncidentState,
+                             findings: Findings,
+                             circumstances: Circumstances | None,
+                             recalled: Sequence[RememberedIncident],
+                             publisher: Publisher) -> list[WhatWouldBeTried]:
+    """This round's candidates in the order to try them, each beside the action that
+    answers it: the model's order, with what memory saw refuted moved back, which is
+    said where it moved anything.
+
+    The action is what is matched and not the candidate's own prose, which is why
+    `circumstances` has to be in hand first.
+    """
+    reordered = demoting_what_was_refuted(
+        what_each_would_do(
+            findings.candidates,
+            circumstances,
+            # The two facts the gate will read confirmability off, the second as
+            # this round found it.
+            dated_by_the_alert=state.alert.stated_onset is not None,
+            readings_cover_the_incident=findings.readings_cover_the_incident
+        ),
+        recalled
+    )
+
+    if reordered.moved is not None and reordered.on_the_strength_of is not None:
+        publish(
+            CandidatesReordered(
+                incident_id=state.incident_id,
+                action_type=reordered.moved.action_type,
+                subject=reordered.moved.subject,
+                on_the_strength_of=reordered.on_the_strength_of
+            ),
+            publisher
+        )
+
+    return reordered.candidates
+
+
+def _the_one_to_try(in_order: Sequence[WhatWouldBeTried], history: WhatWasLearnt) -> _ToTry:
+    """The best answer this round has that the walk has not already disproved, or
+    what the round says where it has none.
+
+    A later round is free to reach the conclusion that was just refuted, and acting
+    on it again would take the same action over and over until the round budget ran
+    out.
+
+    A named cause is enough, however sure the model is of it. A mitigation taken
+    alone, confirmed against the service and put back when it does not help costs
+    two minutes, and an ambiguous incident is the case the walk exists for.
+
+    With nothing to try, a round that named no cause and one whose every cause was
+    tried before, or needs a platform that is down, are told apart here. The first
+    goes to a person. The second has spent the list, and goes where the walk sends
+    one out of candidates, to a fix, in the walk's own words for it.
+    """
+    next_up = the_next_worth_trying(in_order, history.attempts, start=0,
+                                    unreachable_platforms=history.unreachable_platforms)
+    if next_up is not None:
+        index, hypothesis = next_up
+
+        return _ToTry(hypothesis=hypothesis, index=index,
+                      narration=Narration(action=_what_the_investigation_did(hypothesis)))
+
+    best_answer = in_order[0].candidate
+    # Asked with nothing tried and no platform down, because the question is what
+    # the round named and not what is left of it.
+    if the_next_worth_trying(in_order, [], start=0, unreachable_platforms=()) is None:
+        return _ToTry(hypothesis=best_answer, index=0, ending=NothingWorthTrying(),
+                      narration=Narration(action=_what_the_investigation_did(best_answer)))
+
+    return _ToTry(hypothesis=best_answer, index=len(in_order),
+                  narration=nothing_left_to_try(history.attempts))
 
 
 def _the_alarm_was_disproven(state: IncidentState,
