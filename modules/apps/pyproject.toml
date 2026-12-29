@@ -149,6 +149,8 @@ dev = [
     # `test_module` resolves this module against its own declarations alone.
     "argus-apps[worker,web,webhooks,read_mcp,write_mcp,deliverer,indexer,relay,intent_reader,schema]",
     "argus-bamboohr_double",
+    # A day's published rates, as the rate source's port hands them over.
+    "argus-incident_cost",
     "argus-serving_testkit",
     # The two passes made one at a time (`component/test_relay.py`,
     # `component/test_indexer.py`) are asked of a real database and store.
@@ -167,6 +169,7 @@ argus-postgres = { workspace = true }
 argus-telemetry = { workspace = true }
 argus-agent_runtime = { workspace = true }
 argus-orchestrator = { workspace = true }
+argus-incident_cost = { workspace = true }
 argus-incident_events = { workspace = true }
 argus-incident_record = { workspace = true }
 argus-incident_memory = { workspace = true }

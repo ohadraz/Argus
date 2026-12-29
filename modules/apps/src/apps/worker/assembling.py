@@ -114,6 +114,13 @@ from apps.adapters.model_provider import (
 )
 from apps.adapters.oncall import OnCallSettings, the_oncall_platform_read
 from apps.starting.database import once_the_database_answers
+from apps.worker.lookups import (
+    Lookups,
+    bands_filed,
+    on_call_filed,
+    rates_filed,
+    takings_filed,
+)
 from apps.worker.tiers import fixes_over
 
 logger = logging.getLogger(__name__)
@@ -671,7 +678,11 @@ def _the_closing(connections: Connections,
     # Built once rather than per postmortem: which provider answers which
     # question is a fact about the deployment, and the only thing that differs
     # between two incidents is which incident is being written up.
-    sources = the_sources_for(settings, vendors, connections, read, thresholds)
+    #
+    # What they are asked is filed as every other call is, in the one log and for the
+    # incident whose run the process holds.
+    sources = the_sources_for(settings, vendors, connections, read, thresholds,
+                              Lookups(holding.current_incident, recorder))
     # Each policy built here, once, and not inside what builds a client under it:
     # one its own rules refuse is refused as the process starts, never in the
     # middle of an incident.
@@ -759,9 +770,11 @@ def the_sources_for(settings: Configuration,
                     vendors: Vendors,
                     connections: Connections,
                     read: ReadTier,
-                    thresholds: AnomalyThresholds) -> Sources:
+                    thresholds: AnomalyThresholds,
+                    lookups: Lookups) -> Sources:
     """Every source a postmortem reads, each answered by the provider this
-    deployment is configured for.
+    deployment is configured for, and each of the four the worker asks itself filed
+    through `lookups`. What the read tier answers is filed by its client.
 
     Each provider is handed only its own vendor's settings. A provider that
     never learns a credential's name cannot leak it into a postmortem, and one
@@ -781,15 +794,24 @@ def the_sources_for(settings: Configuration,
         metrics_reporting_lag_minutes=settings.windows.metrics_reporting_lag_minutes,
         # The worker reads the platform and never hears from it, so it holds
         # no webhook secret.
-        oncall=the_oncall_platform_read(vendors.oncall),
-        charges=lambda service, started_at, ended_at: charges_between(
-            service, started_at, ended_at, settings=vendors.revenue
+        oncall=on_call_filed(the_oncall_platform_read(vendors.oncall), lookups),
+        charges=takings_filed(
+            lambda service, started_at, ended_at: charges_between(
+                service, started_at, ended_at, settings=vendors.revenue
+            ),
+            lookups
         ),
-        published=lambda base: rates_published_for(base, settings=vendors.rates),
+        published=rates_filed(
+            lambda base: rates_published_for(base, settings=vendors.rates), lookups
+        ),
         # The working year the bands are divided by, handed to what turns a level
         # paid by the hour into a year: one figure, so the two cancel out.
-        bands=lambda: pay_bands(vendors.pay_bands,
-                                working_hours_a_year=settings.costs.working_hours_a_year)
+        bands=bands_filed(
+            lambda: pay_bands(vendors.pay_bands,
+                              working_hours_a_year=settings.costs.working_hours_a_year),
+            lookups,
+            working_hours_a_year=settings.costs.working_hours_a_year
+        )
     )
 
 

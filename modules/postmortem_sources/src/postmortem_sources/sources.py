@@ -15,7 +15,7 @@ what reaches it admits the difference.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Protocol
@@ -32,7 +32,12 @@ from incident_record import (
     incident_reads_over,
     pages_about_an_incident,
 )
-from oncall_source import OnCallPlatform, OnCallPlatformUnavailable, engagement_with
+from oncall_source import (
+    OnCallPlatformUnavailable,
+    PagedIncident,
+    ReportedIncident,
+    engagement_with,
+)
 from pay_band_source import PayBandSource, PayBandSourceUnavailable
 from postgres import Connections
 from postmortem_writing import EngagedResponder, EngagementAnswer, NotPaged, Sources
@@ -66,6 +71,23 @@ class RuleAsDefined(Protocol):
     """
 
     def __call__(self, rule: str, /, *, service: str) -> AlertRuleStanding: ...
+
+
+class OnCallReads(Protocol):
+    """The on-call platform, for what a postmortem asks of it: which of its incidents
+    are under a key, and one of them as it holds it. Every `OnCallPlatform` is one.
+
+    Both questions raise `OnCallPlatformUnavailable` where it cannot say.
+    """
+
+    @property
+    def name(self) -> str:
+        """The platform's name, which the record files its incidents under."""
+        ...
+
+    def incidents_for(self, keys: Iterable[str], /) -> list[PagedIncident]: ...
+
+    def reported_incident(self, platform_incident: str, /) -> ReportedIncident: ...
 
 
 class CostSettings(DeclaredSettings):
@@ -112,7 +134,7 @@ def the_real_sources(settings: CostSettings,
                      rule_as_defined: RuleAsDefined,
                      metrics_window_minutes: int,
                      metrics_reporting_lag_minutes: int,
-                     oncall: OnCallPlatform | None,
+                     oncall: OnCallReads | None,
                      charges: RevenueSource,
                      published: ExchangeRateSource,
                      bands: PayBandSource) -> Sources:
@@ -217,7 +239,7 @@ def _todays_rates(connections: Connections,
 
 def _who_responded(incident_id: str,
                    *,
-                   platform: OnCallPlatform | None,
+                   platform: OnCallReads | None,
                    connections: Connections) -> EngagementAnswer | NotPaged | None:
     """What human attention the incident took, read from the on-call platform.
 
@@ -293,7 +315,7 @@ def _the_others_paged_under(platform_incident: str,
 
 
 def _the_pages_of(incident_id: str,
-                  platform: OnCallPlatform,
+                  platform: OnCallReads,
                   connections: Connections) -> list[str]:
     """The platform's incidents this one may be: none, one, or - where nothing
     can tell them apart - several. Which they are is the record's to say

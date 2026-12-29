@@ -17,7 +17,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel
 
-from revenue_source.port import RevenueSource, RevenueSourceUnavailable
+from revenue_source.port import Charge, RevenueSource, RevenueSourceUnavailable
 
 logger = logging.getLogger(__name__)
 
@@ -65,13 +65,19 @@ def taken_between(service: str,
     # puts a week of a shop's charges back in memory with every suite green.
     try:
         for charge in charges(service, started_at, ended_at):
-            if not charge.succeeded:
-                continue
-
-            kept = charge.amount - charge.refunded
-            taken[charge.currency] = taken.get(charge.currency, Decimal(0)) + kept
+            add_to_the_takings(taken, charge)
     except RevenueSourceUnavailable:
         logger.warning("revenue provider unreadable", exc_info=True)
         return None
 
     return Takings(amounts=taken)
+
+
+def add_to_the_takings(taken: dict[str, Decimal], charge: Charge) -> None:
+    """Adds what the shop kept of `charge` to `taken`, under its currency: its amount
+    less what was refunded, and nothing where the money never arrived."""
+    if not charge.succeeded:
+        return
+
+    kept = charge.amount - charge.refunded
+    taken[charge.currency] = taken.get(charge.currency, Decimal(0)) + kept

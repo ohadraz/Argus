@@ -17,6 +17,7 @@ from revenue_source.port import (
 )
 from revenue_source.takings import (
     Takings,
+    add_to_the_takings,
     taken_between,
 )
 
@@ -25,5 +26,6 @@ __all__ = [
     "RevenueSource",
     "RevenueSourceUnavailable",
     "Takings",
+    "add_to_the_takings",
     "taken_between"
 ]

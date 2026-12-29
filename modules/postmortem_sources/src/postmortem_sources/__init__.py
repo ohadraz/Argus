@@ -13,9 +13,10 @@ nothing here itself.
 
 from __future__ import annotations
 
-from postmortem_sources.sources import CostSettings, the_real_sources
+from postmortem_sources.sources import CostSettings, OnCallReads, the_real_sources
 
 __all__ = [
     "CostSettings",
+    "OnCallReads",
     "the_real_sources"
 ]

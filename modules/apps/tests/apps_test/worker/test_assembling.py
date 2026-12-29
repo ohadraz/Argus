@@ -21,13 +21,14 @@ import logging
 from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import replace
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from unittest.mock import MagicMock, call, create_autospec, sentinel
 
 import psycopg
 import pytest
 from agent_runtime import Conversations, LLMClient, ModelPolicy, ModelProvider, Reasoning
+from apps.adapters.oncall import OnCallSettings
 from apps.worker.assembling import (
     Configuration,
     Models,
@@ -51,12 +52,14 @@ from argus_testkit import (
     one_record_was_logged,
     the_answer_was,
     the_error_mentioned,
+    the_same_error_reached_the_caller,
     these_were_collected,
 )
 from codefix_agent import CodeFix, explanation_judge_policy
-from core import DeclaredSettings, Fence, Holding
+from core import DeclaredSettings, Fence, Holding, RunLost
 from core.replay import Recorder, Replay
 from evidence_contract import EvidenceWindows
+from exchange_rate_source.frankfurter import FrankfurterSettings
 from executive_synopsis import SynopsisWriter, synopsis_policy
 from incident_memory import IncidentMemorySettings, RememberedIncident
 from incident_record import CHAT_RELAY
@@ -72,7 +75,7 @@ from postgres import (
     open_checkpoint_pool,
     open_pool,
 )
-from postmortem_writing import PostmortemWriter, judge_policy, postmortem_policy
+from postmortem_writing import PostmortemWriter, Sources, judge_policy, postmortem_policy
 from read_mcp_client import ReadTier
 from write_mcp_client import WriteTier
 
@@ -116,6 +119,28 @@ WHERE_THE_GROUNDING_JUDGE_IS_ANSWERED = "http://grounding-judge.invalid"
 THE_JUDGES_MODEL = "a-model-the-judges-alone-run-on"
 THE_JUDGES_EFFORT = Reasoning.HIGHEST
 EVERY_OTHER_EFFORT = Reasoning.LOW
+
+# An address with no host a name can spell, so a source asked there fails before any
+# network.
+AN_ADDRESS_NOBODY_CAN_DIAL = "https://.invalid"
+
+# A page of the on-call platform's this incident is linked to, so the platform is asked
+# about it and not for the pages under a key.
+SOME_PLATFORM_INCIDENT = "PT4KHLK"
+
+SOME_STRETCH = (datetime(2026, 8, 29, 20, 0, tzinfo=UTC), datetime(2026, 8, 29, 22, 15, tzinfo=UTC))
+
+# Each source the worker asks itself, as a write-up asks it, and what that is filed as.
+THE_SOURCES_ASKED = [
+    pytest.param(lambda sources: sources.money.revenue(SOME_SERVICE, *SOME_STRETCH),
+                 "revenue.takings", id="the-takings"),
+    pytest.param(lambda sources: sources.money.rates(), "exchange_rates.latest",
+                 id="the-exchange-rates"),
+    pytest.param(lambda sources: sources.money.bands(), "pay_bands.by_title",
+                 id="the-pay-bands"),
+    pytest.param(lambda sources: sources.engagement(SOME_INCIDENT_ID),
+                 "on_call.reported_incident", id="who-responded")
+]
 
 
 @pytest.mark.unit
@@ -329,6 +354,67 @@ def test_every_agent_files_its_model_s_calls_in_one_log() -> None:
         .then(
             _every_agent_s_recorder_is_the_same()
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("asking", "asked"), THE_SOURCES_ASKED)
+def test_each_source_the_worker_asks_for_a_write_up_files_what_came_of_it(
+    asking: Callable[[Sources], object], asked: str
+) -> None:
+    # Bound past what files it, a source answers all the same and nothing says that the
+    # log is short of it. Asked of sources that cannot be reached, which is filed too -
+    # and answered with nothing or with the failure, as each adapter has it.
+    filed: Kept[tuple[str, str, str]] = Kept()
+    holding = Holding()
+
+    Scenario() \
+        .given(
+            sources := _the_sources_of_a_worker_over(_a_record_filing_calls_into(filed), holding)
+        ) \
+        .when(attempting(lambda: _asked_while_holding(sources, asking, holding))) \
+        .then(these_were_collected(filed, [(SOME_INCIDENT_ID, "lookup", asked)]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("asking", "dont_care_asked"), THE_SOURCES_ASKED)
+def test_a_run_found_lost_as_a_source_s_answer_is_filed_is_no_missing_figure(
+    asking: Callable[[Sources], object], dont_care_asked: str
+) -> None:
+    # Every source answers a failure with "could not say", and the write-up goes on. A
+    # lost run is another worker's incident, and there is to be no write-up here.
+    the_run_lost = RunLost("another worker holds it")
+    holding = Holding()
+
+    def refused(dont_care_row: object) -> None:
+        raise the_run_lost
+
+    Scenario() \
+        .given(
+            sources := _the_sources_of_a_worker_over(_a_record_answering(refused), holding)
+        ) \
+        .when(attempting(lambda: _asked_while_holding(sources, asking, holding), even=RunLost)) \
+        .then(the_same_error_reached_the_caller(the_run_lost))
+
+
+@pytest.mark.unit
+def test_both_write_ups_ask_the_same_sources_of_money() -> None:
+    # The response is priced for the synopsis, by the bands: read through anything else
+    # they would be filed nowhere.
+    Scenario() \
+        .given(
+            collaborators := against(connections_that_must_not_be_opened(),
+                                     a_read_tier_that_must_not_be_reached(),
+                                     _a_write_tier_that_must_not_be_reached(),
+                                     None,
+                                     Holding(),
+                                     settings=a_configuration(),
+                                     vendors=Vendors.read(as_handed),
+                                     models=_models_that_must_not_be_asked())
+        ) \
+        .when(lambda: _the_synopsis_writer_asked_by(
+            collaborators.closing.write_synopsis).money) \
+        .then(_it_is_the_very(_the_postmortem_writer_asked_by(
+            collaborators.closing.write_postmortem).sources.money))
 
 
 @pytest.mark.unit
@@ -772,6 +858,35 @@ def _vendors_with_the_judges_model_alone() -> Vendors:
     }))
 
 
+def _the_sources_of_a_worker_over(connections: Connections, holding: Holding) -> Sources:
+    """What a write-up asks, as the worker assembles it over `connections`, with every
+    source at an address nobody can dial and a credential only where one is needed to
+    be asked at all."""
+    vendors = replace(
+        Vendors.read(as_handed),
+        oncall=as_handed(OnCallSettings)(pagerduty_api_key="dont-care-key",
+                                         pagerduty_base_url=AN_ADDRESS_NOBODY_CAN_DIAL),
+        rates=as_handed(FrankfurterSettings)(exchange_rate_base_url=AN_ADDRESS_NOBODY_CAN_DIAL)
+    )
+    collaborators = against(connections,
+                            a_read_tier_that_must_not_be_reached(),
+                            _a_write_tier_that_must_not_be_reached(),
+                            None,
+                            holding,
+                            settings=a_configuration(),
+                            vendors=vendors,
+                            models=_models_that_must_not_be_asked())
+
+    return _the_postmortem_writer_asked_by(collaborators.closing.write_postmortem).sources
+
+
+def _asked_while_holding(sources: Sources,
+                         asking: Callable[[Sources], object],
+                         holding: Holding) -> object:
+    with holding.of(SOME_FENCE, incident_id=SOME_INCIDENT_ID):
+        return asking(sources)
+
+
 def _the_action_held_while(collaborators: Collaborators,
                            action_id: str,
                            holding: Holding) -> str | None:
@@ -859,6 +974,17 @@ def _the_synopsis_writer_asked_by(asking: object) -> SynopsisWriter:
         raise AssertionError(f"Expected a method of a SynopsisWriter, got [{asking}].")
 
     return writer
+
+
+def _it_is_the_very(expected: object) -> Assertion[object]:
+    """Asserts that what came back is `expected` itself, and not one equal to it."""
+    def assertion(answered: object) -> bool:
+        if answered is not expected:
+            raise AssertionError(f"Expected the very [{expected}], got [{answered}].")
+
+        return True
+
+    return assertion
 
 
 def _what_is_held_inside(held: AbstractContextManager[Any]) -> Any:
@@ -1002,6 +1128,39 @@ def _connections_answering_once_then_refusing(asked_about: Kept[tuple[str, objec
             raise refusal
 
         yield still_to_open.pop()
+
+    return connections
+
+
+def _a_record_filing_calls_into(filed: Kept[tuple[str, str, str]]) -> Connections:
+    """A record keeping whose, of which kind and of what each call filed in it is."""
+    def keep(row: Any) -> None:
+        dont_care_id, incident_id, call_type, target, *dont_care_rest = row
+        filed.take((incident_id, str(call_type), target))
+
+    return _a_record_answering(keep)
+
+
+def _a_record_answering(filing: Callable[[Any], None]) -> Connections:
+    """A record that hands each call filed in it to `filing`, links the incident to the
+    one page, and holds nothing else."""
+    cursor: MagicMock = create_autospec(psycopg.Cursor, instance=True)
+    cursor.__enter__.return_value = cursor
+
+    def execute(statement: str, asked: Any) -> None:
+        if "INTO replay_log" in statement:
+            filing(asked)
+
+        cursor.fetchall.return_value = (
+            [(SOME_PLATFORM_INCIDENT,)] if "FROM incident_reference" in statement else [])
+
+    cursor.execute.side_effect = execute
+    connection: MagicMock = create_autospec(psycopg.Connection, instance=True)
+    connection.cursor.return_value = cursor
+
+    @contextmanager
+    def connections() -> Generator[psycopg.Connection]:
+        yield connection
 
     return connections
 

@@ -1,4 +1,4 @@
-"""Every external call, written down well enough to replay it (spec §4 principle 6).
+"""Every call a walk makes out of its process, written down (spec §4 principle 6).
 
 The three records Argus keeps are not the same record. The incident tables say
 what it *concluded* - which candidate was blamed, what was done, where the
@@ -13,7 +13,7 @@ without re-spending the tokens or re-hitting the systems that produced it. That
 is only possible if the entry stands in *for* the call rather than describing
 it, which is why the payloads are never summarised: stored whole, or - for a
 model call continuing the one before it - as the entry it continues and what it
-added (`the_transcript_of`).
+added (`the_transcript_of`). A lookup's answer alone may be summed (`CallType`).
 
 Shaped after `events.py` throughout, because the two solve the same problem:
 something must be written down about work that must not depend on the writing
@@ -54,32 +54,37 @@ ADDED_KEY: Final = "added"
 class CallType(StrEnum):
     """What kind of thing was called (spec §11.1's `call_type`).
 
-    Two, because there are two ways out of a conversation with a model: the
-    model answers, and a tool server does. They are distinguished rather than
-    merged because what it means to replay them differs - a model call is charged
-    for and is non-deterministic, a tool call is neither and is re-runnable
-    against a system that may have moved on.
+    Three, because there are three ways out of a walk: a model answers, a tool
+    server does, and a source the worker asks itself for a write-up does - the
+    on-call platform, the payments, the pay bands and the exchange rates. They
+    are distinguished rather than merged because what it means to replay them
+    differs. A model call is charged for and is non-deterministic, and a tool
+    call is neither and is re-runnable against a system that may have moved on.
+    A lookup is kept for the cost to be worked out from again, and may be
+    summed: a stretch's takings stand for its charges, which no replay can list.
 
-    What the worker asks a vendor itself for a write-up is no kind of its own,
-    and is not kept: the on-call platform, the payments, the pay bands and the
-    exchange rates.
+    A call that failed is kept where nothing else would say so: a model's, and a
+    source's. A tool's refusal is in what the model that asked was told next.
     """
 
     LLM = "llm"
     MCP = "mcp"
+    LOOKUP = "lookup"
 
 
 class ReplayEntry(BaseModel):
     """One call out of this process, and everything needed to stand in for it.
 
-    `request` and `response` are never summarised: stored whole, or - for a
-    model call continuing the one before it - as the entry it continues and the
-    exchanges it added, read back whole by `the_transcript_of`. A summary
+    `request` and `response` are never summarised, but for a lookup's answer:
+    stored whole, or - for a model call continuing the one before it - as the
+    entry it continues and the exchanges it added, read back whole by
+    `the_transcript_of`. A summary
     answers questions someone thought of when they wrote it; the point of this
     table is the question nobody thought of yet, asked months later against a
     run nobody wants to pay for twice.
 
-    `target` names what was called - the model id, or the tool - and is a plain
+    `target` names what was called - the model id, the tool, or the source by its
+    role and what it was asked - and is a plain
     string rather than an enum: what Argus can call is configuration, and a
     vocabulary here would need a migration every time a model is switched.
 
@@ -244,8 +249,8 @@ class Receipts:
         Replay(incident_id, self._recorder).record(
             call_type=CallType.MCP,
             target=tool,
-            request={"arguments": _as_recorded(arguments)},
-            response={"answer": _as_recorded(answer)}
+            request={"arguments": as_recorded(arguments)},
+            response={"answer": as_recorded(answer)}
         )
 
 
@@ -287,7 +292,7 @@ def _the_list_under(key: str, request: Mapping[str, JsonValue]) -> list[JsonValu
     return list(held)
 
 
-def _as_recorded(value: object) -> JsonValue:
+def as_recorded(value: object) -> JsonValue:
     """A value as the log holds it: its JSON, and its `repr` for anything with
     none - a receipt that could not be written would be a call costing the log
     a row for a reason nobody chose."""

@@ -358,9 +358,9 @@ CREATE INDEX IF NOT EXISTS incident_event_walk_step_idx
 -- Not incident state and not narration. The domain tables hold what Argus
 -- concluded and `incident_event` holds the account a human reads; this holds
 -- the calls themselves, at a granularity nobody reads for pleasure - one row
--- per model completion or tool call, with both payloads whole. That is what
--- lets the eval harness re-score a benchmark run offline instead of paying for
--- it twice.
+-- per model completion, tool call or lookup of a source, with both payloads
+-- whole but for a lookup's answer, which may be summed. That is what lets the
+-- eval harness re-score a benchmark run offline instead of paying for it twice.
 --
 -- `seq` for the same reason `incident_event` has one: two calls can share a
 -- timestamp to the microsecond, and the order they were made in is the only

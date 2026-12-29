@@ -12,10 +12,12 @@ from __future__ import annotations
 from contextlib import AbstractContextManager
 from dataclasses import replace
 from decimal import Decimal
+from unittest.mock import create_autospec
 
 import pytest
 from anomaly import AnomalyThresholds
 from apps.worker.assembling import Vendors, the_sources_for
+from apps.worker.lookups import Lookups
 from argus_testkit import Scenario, as_handed, the_answer_was
 from bamboohr_double import (
     HOURLY,
@@ -24,6 +26,7 @@ from bamboohr_double import (
     a_level_as_bamboohr_writes,
     serving,
 )
+from core.replay import Recorder
 from pay_band_source.bamboohr_settings import BambooHrSettings
 from postmortem_sources import CostSettings
 from serving_testkit import served
@@ -57,7 +60,8 @@ def test_an_hour_s_pay_becomes_a_year_s_by_the_working_year_the_response_is_pric
                                            _vendors_reading_pay_from(where_it_is_served),
                                            connections_that_must_not_be_opened(),
                                            a_read_tier_that_must_not_be_reached(),
-                                           DONT_CARE_THRESHOLDS)
+                                           DONT_CARE_THRESHOLDS,
+                                           _lookups_nobody_reads())
             ) \
             .when(
                 lambda: (sources.money.bands() or {})[some_title].midpoint
@@ -66,6 +70,11 @@ def test_an_hour_s_pay_becomes_a_year_s_by_the_working_year_the_response_is_pric
             .then(
                 the_answer_was(Decimal(some_pay_an_hour))
             )
+
+
+def _lookups_nobody_reads() -> Lookups:
+    """What files each lookup, for a process that holds no run."""
+    return Lookups(lambda: None, create_autospec(Recorder, instance=True))
 
 
 def _vendors_reading_pay_from(where_it_is_served: str) -> Vendors:

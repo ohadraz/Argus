@@ -3,7 +3,7 @@
 Usage:
   python -I -X utf8 tokens_of.py <capture case dir>
 
-Reads db/replay_log.json; a model call is any row whose call_type is not "mcp".
+Reads db/replay_log.json; a model call is a row whose call_type is "llm".
 Prints each call's usage and the total of the tokens it read and wrote.
 
 A turn's `input_tokens` is the whole prompt, and the two cache counts are parts
@@ -48,7 +48,7 @@ def main(argv: list[str]) -> None:
     calls = [
         (row, row.get("response") if isinstance(row.get("response"), dict) else {})
         for row in rows
-        if row.get("call_type") != "mcp"
+        if row.get("call_type") == "llm"
     ]
     older = any(holds_the_uncached_remainder(usage) for _, usage in calls)
     counted_keys = SUMMED_BEFORE if older else SUMMED_NOW
