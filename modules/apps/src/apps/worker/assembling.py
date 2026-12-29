@@ -749,7 +749,7 @@ def _the_walk(connections: Connections,
         ended_by_a_person=ended_by_a_person_via(connections),
         still_held=still_held_via(connections, holding),
         last_try=holding.on_its_last_try,
-        wait_for_people=waiting_for_people_via(connections, publisher),
+        wait_for_people=waiting_for_people_via(connections, events_into_connection),
         leads_of=records.leads,
         max_rounds=settings.investigation.investigation_max_rounds
     )

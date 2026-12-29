@@ -6,8 +6,9 @@ walk starts none. A step already running is not cut off; the wait is asked
 between steps, and this is what is asked.
 
 What is asked of is the incident's record of what people wrote, never the event
-log: an account that could hold a walk would be a participant. An expiry is
-kept on the record first and told after, for the same reason.
+log: an account that could hold a walk would be a participant. Which offers
+expire, and when, is decided here; that an expiry is kept and told in one
+commit is a claim about rows (`component/test_waiting`).
 
 The clock and the sleep are handed in, so every case here runs on a clock that
 moves only when the wait sleeps on it, and none of them waits on a real one.
@@ -25,7 +26,6 @@ from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_l
 from conversation_contract import Meaning, Offer, ThreadMessage
 from core import new_id
 from core.models import IncidentStatus, Reference
-from incident_events import OfferExpired
 from incident_record.ending import EndedByAPerson
 from incident_record.waiting import (
     HOW_LONG_A_PERSON_IS_WAITED_FOR,
@@ -44,9 +44,10 @@ ANOTHER_MESSAGE = Reference(source="some-chat", kind="chat-message", value="C1/1
 
 
 @dataclass(frozen=True)
-class _ExpiryKept:
-    """The record told an offer expired."""
+class _OfferExpired:
+    """An offer the wait expired, and the incident it was made in."""
 
+    incident_id: str
     message: Reference
 
 
@@ -155,7 +156,7 @@ def test_a_withdrawal_offer_nobody_pressed_expires_as_a_resolution_offer_does() 
             a_clock, happened
         )(some_incident)) \
         .then(all_of(
-            _these_were_expired(happened, [SOME_MESSAGE]),
+            _these_were_expired(happened, some_incident, [SOME_MESSAGE]),
             _the_clock_reads_no_earlier_than(a_clock,
                                              SOME_MOMENT + HOW_LONG_A_PERSON_IS_WAITED_FOR),
             the_walk_is_told_to_ask_again(expected=True)
@@ -211,7 +212,8 @@ def test_a_resolution_offer_on_a_mitigated_incident_is_still_waited_on() -> None
             _reading([_offered_on(some_incident, SOME_MESSAGE, at=SOME_MOMENT)]),
             a_clock, happened, status=IncidentStatus.MITIGATED
         )(some_incident)) \
-        .then(all_of(_it_waited(a_clock), _these_were_expired(happened, [SOME_MESSAGE])))
+        .then(all_of(_it_waited(a_clock),
+                     _these_were_expired(happened, some_incident, [SOME_MESSAGE])))
 
 
 @pytest.mark.unit
@@ -229,29 +231,11 @@ def test_an_offer_nobody_pressed_expires_once_the_person_has_had_long_enough() -
             a_clock, happened
         )(some_incident)) \
         .then(all_of(
-            _these_were_expired(happened, [SOME_MESSAGE]),
+            _these_were_expired(happened, some_incident, [SOME_MESSAGE]),
             _the_clock_reads_no_earlier_than(a_clock,
                                              SOME_MOMENT + HOW_LONG_A_PERSON_IS_WAITED_FOR),
             the_walk_is_told_to_ask_again(expected=True)
         ))
-
-
-@pytest.mark.unit
-def test_an_expiry_is_kept_before_it_is_told() -> None:
-    # What decides on an offer - this wait, the press - reads the record. Told
-    # first, the timeline could say an offer expired that a press could still
-    # confirm.
-    a_clock = AClock(SOME_MOMENT)
-    happened: list[object] = []
-    some_incident = new_id()
-
-    Scenario() \
-        .given(a_clock) \
-        .when(lambda: _a_wait(
-            _reading([_offered_on(some_incident, SOME_MESSAGE, at=SOME_MOMENT)]),
-            a_clock, happened
-        )(some_incident)) \
-        .then(_the_expiry_was_kept_before_it_was_told(happened))
 
 
 @pytest.mark.unit
@@ -274,7 +258,7 @@ def test_a_later_message_puts_every_offer_s_expiry_off() -> None:
             a_clock, happened
         )(some_incident)) \
         .then(all_of(
-            _these_were_expired(happened, [SOME_MESSAGE, ANOTHER_MESSAGE]),
+            _these_were_expired(happened, some_incident, [SOME_MESSAGE, ANOTHER_MESSAGE]),
             _the_clock_reads_no_earlier_than(
                 a_clock, the_last_message_at + HOW_LONG_A_PERSON_IS_WAITED_FOR)
         ))
@@ -406,12 +390,13 @@ def _a_wait(messages_of: Callable[[str], list[ThreadMessage]],
             ended_by_a_person: EndedByAPerson | None = None,
             status: IncidentStatus = IncidentStatus.INVESTIGATING) -> WaitForPeople:
     """The wait over these reads, on an incident Argus is still working on
-    unless `status` says otherwise, keeping and telling into `happened`."""
+    unless `status` says otherwise, noting each offer it expires in `happened`."""
     return waiting_for_people(messages_of,
                               ended_by_a_person or _ended_after(None, None),
                               lambda _incident_id: status,
-                              lambda message: happened.append(_ExpiryKept(message)),
-                              happened.append,
+                              lambda incident_id, message: happened.append(
+                                  _OfferExpired(incident_id, message)
+                              ),
                               now=clock.now,
                               sleep=clock.sleep)
 
@@ -527,32 +512,15 @@ def _nothing_was_expired(happened: list[object]) -> Assertion[object]:
 
 
 def _these_were_expired(happened: list[object],
+                        incident_id: str,
                         messages: list[Reference]) -> Assertion[object]:
-    """Each of these offers kept as expired and told as expired, and nothing
-    else kept or told."""
+    """Each of these offers expired once, in the incident it was made in, and
+    nothing else."""
     def assertion(_: object) -> bool:
-        kept = [entry.message for entry in happened if isinstance(entry, _ExpiryKept)]
-        told = [entry.message for entry in happened if isinstance(entry, OfferExpired)]
-        wanted = sorted(messages, key=str)
+        wanted = [_OfferExpired(incident_id, message) for message in messages]
 
-        if (len(kept) + len(told) != len(happened)
-                or sorted(kept, key=str) != wanted or sorted(told, key=str) != wanted):
-            raise AssertionError(
-                f"Expected the offers about {messages} kept and told as expired, got "
-                f"{happened}."
-            )
-
-        return True
-
-    return assertion
-
-
-def _the_expiry_was_kept_before_it_was_told(happened: list[object]) -> Assertion[object]:
-    def assertion(_: object) -> bool:
-        order = [type(entry).__name__ for entry in happened]
-
-        if order != [_ExpiryKept.__name__, OfferExpired.__name__]:
-            raise AssertionError(f"Expected the expiry kept, then told, got {order}.")
+        if sorted(happened, key=str) != sorted(wanted, key=str):
+            raise AssertionError(f"Expected these offers expired: {wanted}, got {happened}.")
 
         return True
 

@@ -9,8 +9,8 @@ finishes, and a press ends the walk wherever it is, as it always has.
 Beside the ending rather than in the graph, for the ending's reason: what is
 asked is a question about the incident record, and the walk only asks it. Of
 the record, never of the event log: an account that could hold a walk would be
-a participant (`incident_events`). So an expiry is kept on the record first,
-and told after.
+a participant (`incident_events`). So an expiry is kept on the record first
+and told after, in one commit.
 """
 
 from __future__ import annotations
@@ -23,11 +23,12 @@ from typing import Final, Protocol
 from conversation_contract import Meaning, ThreadMessage
 from core import sleep_on_the_clock, utc_now
 from core.models import IncidentStatus, Reference
-from incident_events import Narrator, OfferExpired, Publisher
+from incident_events import OfferExpired
 from postgres import Connections, unit_of_work
 from postgres.driver import driver_of
 
 from incident_record.ending import EndedByAPerson, ended_by_a_person_via
+from incident_record.publishing import PublisherFor, publish_beside
 from incident_record.repository import conversation, incidents
 
 logger = logging.getLogger(__name__)
@@ -79,12 +80,12 @@ def accepts_what_was_asked(status: IncidentStatus, meaning: Meaning) -> bool:
 def waiting_for_people(messages_of: Callable[[str], list[ThreadMessage]],
                        ended_by_a_person: EndedByAPerson,
                        status_of: Callable[[str], IncidentStatus],
-                       expire: Callable[[Reference], None],
-                       publisher: Publisher,
+                       expire: Callable[[str, Reference], None],
                        now: Callable[[], datetime] = utc_now,
                        sleep: Callable[[float], None] = sleep_on_the_clock) -> WaitForPeople:
     """The wait, over whatever reads what people wrote in an incident's thread,
-    its ending and its status, and whatever keeps an offer's expiry.
+    its ending and its status, and whatever keeps that an offer made in it has
+    expired and says so.
 
     A message is waited on until it is understood as asking for no ending, or
     for one the incident's status no longer accepts; until its offer has
@@ -121,7 +122,7 @@ def waiting_for_people(messages_of: Callable[[str], list[ThreadMessage]],
             latest = max(written.written_at for written in unanswered)
 
             if now() >= latest + HOW_LONG_A_PERSON_IS_WAITED_FOR:
-                _expire_the_offers(unanswered, expire, Narrator(incident_id, publisher))
+                _expire_the_offers(incident_id, unanswered, expire)
                 return True
 
             sleep(_A_LOOK)
@@ -130,20 +131,26 @@ def waiting_for_people(messages_of: Callable[[str], list[ThreadMessage]],
 
 
 def waiting_for_people_via(connections: Connections,
-                           publisher: Publisher,
+                           publisher_for: PublisherFor,
                            now: Callable[[], datetime] = utc_now,
                            sleep: Callable[[float], None] = sleep_on_the_clock) -> WaitForPeople:
-    """The real wait, bound to the connections that can answer it."""
+    """The real wait, bound to the connections that can answer it.
+
+    Each offer's expiry and the line telling of it are one unit of work: the
+    line is what takes the button off the chat message, and an expiry kept
+    alone is one no later wait would find to tell.
+    """
 
     def messages_of(incident_id: str) -> list[ThreadMessage]:
         with connections() as work:
             conn = driver_of(work)
             return conversation.get_all_by_incident(conn, incident_id)
 
-    def expire(message: Reference) -> None:
+    def expire(incident_id: str, message: Reference) -> None:
         with unit_of_work(connections) as work:
-            conn = driver_of(work)
-            conversation.expired(conn, message)
+            conversation.expired(driver_of(work), message)
+            publish_beside(work, OfferExpired(incident_id=incident_id, message=message),
+                           publisher_for(work))
 
     def status_of(incident_id: str) -> IncidentStatus:
         with connections() as work:
@@ -155,7 +162,7 @@ def waiting_for_people_via(connections: Connections,
         return incident.status if incident is not None else IncidentStatus.WITHDRAWN
 
     return waiting_for_people(messages_of, ended_by_a_person_via(connections), status_of,
-                              expire, publisher, now=now, sleep=sleep)
+                              expire, now=now, sleep=sleep)
 
 
 def _unanswered(written: list[ThreadMessage], status: IncidentStatus) -> list[ThreadMessage]:
@@ -171,17 +178,15 @@ def _unanswered(written: list[ThreadMessage], status: IncidentStatus) -> list[Th
             and not (message.offer is not None and message.offer.expired)]
 
 
-def _expire_the_offers(unanswered: list[ThreadMessage],
-                       expire: Callable[[Reference], None],
-                       narrator: Narrator) -> None:
-    """Keeps, then says, that each offer still standing has expired - one for
-    each unanswered message that was offered. A message never offered has
-    nothing to expire."""
+def _expire_the_offers(incident_id: str,
+                       unanswered: list[ThreadMessage],
+                       expire: Callable[[str, Reference], None]) -> None:
+    """Expires each offer still standing - one for each unanswered message that
+    was offered. A message never offered has nothing to expire."""
     expiring = [written.message for written in unanswered if written.offer is not None]
 
     if expiring:
         logger.info("offers not confirmed in time", extra={"offers": len(expiring)})
 
     for message in expiring:
-        expire(message)
-        narrator.say(OfferExpired, incident_id=narrator.incident_id, message=message)
+        expire(incident_id, message)
