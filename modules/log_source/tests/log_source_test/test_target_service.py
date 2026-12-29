@@ -32,6 +32,7 @@ from argus_testkit import (
 from evidence_contract import LogEntry
 from log_source import LogSource, LogSourceUnavailable
 from log_source.target_service import LOGS_PATH, TargetServiceLogSettings, target_service_logs
+from pydantic import ValidationError
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
 from log_source_test.framework.target_service_world import (
@@ -261,8 +262,7 @@ def test_an_address_no_declared_service_is_named_for_is_read_for_whoever_is_aske
 def test_the_service_is_configured_by_the_variable_a_deployment_sets(
     tmp_path: Path
 ) -> None:
-    # The name a deployment sets it by: renamed, that deployment silently
-    # falls back to the default.
+    # The name a deployment sets it by: renamed, that deployment does not start.
     some_url = "http://kuki.invalid:8181"
     an_env_file = tmp_path / ".env"
     an_env_file.write_text(f"TARGET_SERVICE_URL={some_url}\n", encoding="utf-8")
@@ -274,16 +274,20 @@ def test_the_service_is_configured_by_the_variable_a_deployment_sets(
 
 
 @pytest.mark.unit
-def test_an_unconfigured_service_is_the_demos() -> None:
-    # Spelled out, because a default derived from the declaration would agree
-    # with it whatever it said. Read off the declared default rather than off
-    # a `TargetServiceLogSettings()`, which would read the developer's own
-    # environment.
-    the_demos_service = "http://localhost:8080"
-
+@pytest.mark.parametrize("handed", [
+    pytest.param({}, id="left-out"),
+    pytest.param({"target_service_url": ""}, id="left-empty")
+])
+def test_a_service_nobody_said_the_address_of_is_refused(handed: dict[str, str]) -> None:
+    # Taken for the demo's, the process would start, and the first incident would
+    # be what found out.
     Scenario() \
-        .when(lambda: TargetServiceLogSettings.model_construct().model_dump()) \
-        .then(the_answer_was({"target_service_url": the_demos_service}))
+        .given(handed) \
+        .when(attempting(lambda: as_handed(TargetServiceLogSettings).model_validate(handed))) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            the_error_mentioned("target_service_url")
+        ))
 
 
 @pytest.mark.unit

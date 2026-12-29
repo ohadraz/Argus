@@ -3,7 +3,7 @@
 The address a deployment configures and the label that tells its services apart
 arrive intact, under the variables it sets them by. A composition root reads these
 settings at the top of a process, so a variable they do not declare is a process
-that reads metrics from the default rather than from where it was told. And a
+that does not start, or reads every service's metrics as one's. And a
 label no Prometheus could carry is refused there, rather than by every query.
 """
 
@@ -16,14 +16,18 @@ import pytest
 from argus_testkit import (
     Assertion,
     Scenario,
+    all_of,
     an_error_was_raised,
     as_handed,
     attempting,
     the_answer_was,
+    the_error_mentioned,
 )
 from metrics_source.prometheus_settings import PrometheusSettings
 from pydantic import ValidationError
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
+
+DONT_CARE_ADDRESS = "http://dont-care:9090"
 
 
 @pytest.mark.unit
@@ -46,11 +50,33 @@ def test_the_address_a_deployment_configures_is_the_one_the_source_is_given(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("handed", [
+    pytest.param({}, id="left-out"),
+    pytest.param({"prometheus_base_url": ""}, id="left-empty")
+])
+def test_metrics_nobody_said_the_address_of_are_refused(handed: dict[str, str]) -> None:
+    # Taken for the demo's, the process would start, and the first incident would
+    # be what found out.
+    Scenario() \
+        .given(
+            handed
+        ) \
+        .when(
+            attempting(lambda: as_handed(PrometheusSettings).model_validate(handed))
+        ) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            the_error_mentioned("prometheus_base_url")
+        ))
+
+
+@pytest.mark.unit
 def test_the_label_a_deployment_configures_is_the_one_the_source_is_given(
         tmp_path: Path) -> None:
     some_label = "namespace"
     an_env_file = tmp_path / ".env"
-    an_env_file.write_text(f"PROMETHEUS_SERVICE_LABEL={some_label}\n", encoding="utf-8")
+    an_env_file.write_text(f"PROMETHEUS_BASE_URL={DONT_CARE_ADDRESS}\n"
+                           f"PROMETHEUS_SERVICE_LABEL={some_label}\n", encoding="utf-8")
 
     Scenario() \
         .given(
@@ -66,11 +92,11 @@ def test_the_label_a_deployment_configures_is_the_one_the_source_is_given(
 
 @pytest.mark.unit
 def test_a_deployment_that_names_no_label_tells_no_services_apart() -> None:
-    # Read off the declared default rather than off a `PrometheusSettings()`,
-    # which would read the developer's own environment.
     Scenario() \
         .when(
-            lambda: PrometheusSettings.model_construct().prometheus_service_label
+            lambda: as_handed(PrometheusSettings)(
+                prometheus_base_url=DONT_CARE_ADDRESS
+            ).prometheus_service_label
         ) \
         .then(
             the_answer_was("")
@@ -90,6 +116,7 @@ def test_a_name_prometheus_gives_no_label_is_refused(a_name_no_label_has: str) -
     Scenario() \
         .when(
             attempting(lambda: as_handed(PrometheusSettings)(
+                prometheus_base_url=DONT_CARE_ADDRESS,
                 prometheus_service_label=a_name_no_label_has
             ))
         ) \
@@ -104,7 +131,10 @@ def test_metrics_with_no_label_are_said_to_tell_no_services_apart() -> None:
     the_variable_that_tells_them_apart = "PROMETHEUS_SERVICE_LABEL"
 
     Scenario() \
-        .given(settings := as_handed(PrometheusSettings)(prometheus_service_label="")) \
+        .given(
+            settings := as_handed(PrometheusSettings)(prometheus_base_url=DONT_CARE_ADDRESS,
+                                                      prometheus_service_label="")
+        ) \
         .when(lambda: settings.why_it_tells_no_services_apart) \
         .then(_it_says(the_variable_that_tells_them_apart))
 
@@ -113,7 +143,8 @@ def test_metrics_with_no_label_are_said_to_tell_no_services_apart() -> None:
 def test_a_label_leaves_nothing_to_say_against_several_services() -> None:
     Scenario() \
         .given(
-            settings := as_handed(PrometheusSettings)(prometheus_service_label="namespace")
+            settings := as_handed(PrometheusSettings)(prometheus_base_url=DONT_CARE_ADDRESS,
+                                                      prometheus_service_label="namespace")
         ) \
         .when(lambda: settings.why_it_tells_no_services_apart) \
         .then(the_answer_was(None))

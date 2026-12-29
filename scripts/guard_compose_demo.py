@@ -9,9 +9,10 @@ two lists are written separately, and nothing but this notices a process added
 to one and not the other - a demo that comes up healthy without it.
 
 It also asks the question that went wrong the first time a demo was walked: a
-setting whose default is an address on `localhost` is right on the host, where
-every party is published there, and wrong in a container, where `localhost` is
-the container itself. Every such setting has to be said again, by service name,
+setting whose default is an address on `localhost`, or that `.env.example` sets to
+one, is right on the host, where every party is published there, and wrong in a
+container, where `localhost` is the container itself: a container is handed `.env`
+too. Every such setting has to be said again, by service name,
 under `x-argus-addresses` in `compose/demo.yml`. The read tier's Grafana address
 was not, and every alert-rule read was refused while the stack looked healthy.
 
@@ -34,6 +35,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 NOXFILE = REPO_ROOT / "noxfile.py"
 DEMO_SERVICES = REPO_ROOT / "compose" / "demo.yml"
 SOURCES = REPO_ROOT / "modules"
+EXAMPLE_SETTINGS = REPO_ROOT / ".env.example"
 
 # Where `noxfile.py` lists the processes a host stack starts.
 LOCAL_SERVICES = "_LOCAL_SERVICES"
@@ -60,7 +62,10 @@ LEFT_ENDED: Mapping[str, str] = {
 ADDRESSES_ANCHOR = "x-argus-addresses:"
 AN_ADDRESS = re.compile(r"^  ([A-Z][A-Z0-9_]*):")
 
-# What makes a default an address only the host can use.
+# One setting of `.env.example` that is not commented out, and its value.
+A_SETTING = re.compile(r"^([A-Z][A-Z0-9_]*)=(.*)$")
+
+# What makes a value an address only the host can use.
 THE_HOST_ITSELF = ("localhost", "127.0.0.1")
 
 # How pydantic-settings is told a class's prefix and a field's own name.
@@ -178,6 +183,17 @@ def the_settings_defaulting_to_the_host(source_file: Path) -> list[tuple[str, in
     return found
 
 
+def the_settings_the_example_puts_on_the_host(example: str) -> list[tuple[str, int]]:
+    """Each setting `.env.example` sets to an address on `localhost`, with its line.
+    One that is commented out is a default, and read where it is declared."""
+    return [
+        (found.group(1), number)
+        for number, line in enumerate(example.splitlines(), start=1)
+        if (found := A_SETTING.match(line)) is not None
+        and any(host in found.group(2) for host in THE_HOST_ITSELF)
+    ]
+
+
 def _the_prefix_of(cls: ast.ClassDef) -> str:
     """The `env_prefix` a class's own `model_config` gives, or none."""
     for statement in cls.body:
@@ -225,12 +241,16 @@ def main() -> None:
     not_started_again = the_services_not_started_again(demo, started)
 
     set_there = the_addresses_compose_sets(demo)
-    missing_addresses = sorted(
-        f"{name}, defaulted at {source_file.relative_to(REPO_ROOT).as_posix()}:{lineno}"
-        for source_file in sorted(SOURCES.glob("*/src/**/*.py"))
-        for name, lineno in the_settings_defaulting_to_the_host(source_file)
-        if name not in set_there
-    )
+    missing_addresses = sorted([
+        *(f"{name}, defaulted at {source_file.relative_to(REPO_ROOT).as_posix()}:{lineno}"
+          for source_file in sorted(SOURCES.glob("*/src/**/*.py"))
+          for name, lineno in the_settings_defaulting_to_the_host(source_file)
+          if name not in set_there),
+        *(f"{name}, set at {EXAMPLE_SETTINGS.name}:{lineno}"
+          for name, lineno in the_settings_the_example_puts_on_the_host(
+              EXAMPLE_SETTINGS.read_text(encoding="utf-8"))
+          if name not in set_there)
+    ])
 
     if missing_processes:
         print(
@@ -242,7 +262,7 @@ def main() -> None:
 
     if missing_addresses:
         print(
-            f"Settings default to an address on the host itself and are not said again, by "
+            f"Settings are given an address on the host itself and are not said again, by "
             f"service name, under {ADDRESSES_ANCHOR} in {compose_label} - in a container "
             f"`localhost` is the container, and each would be asked there:\n"
             + "\n".join(f"  {missing}" for missing in missing_addresses),

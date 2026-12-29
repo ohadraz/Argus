@@ -124,11 +124,11 @@ class UnleashSettings(AdapterSettings):
     where a change is addressed.
 
     Read from the variables a deployment sets under the provider's own prefix, on
-    the base every vendor's settings share (`.env`, the rest ignored, frozen). The
-    defaults are the Target Environment's provider.
+    the base every vendor's settings share (`.env`, the rest ignored, frozen).
 
     The admin token changes a flag and reads the event log; the evaluation token
-    confirms a change became visible. The admin token is empty by default, so a
+    confirms a change became visible. The provider's address and the evaluation token
+    have to be said. The admin token is empty by default, so a
     misconfigured write server fails loudly rather than silently authenticating
     as nobody.
 
@@ -146,11 +146,11 @@ class UnleashSettings(AdapterSettings):
 
     model_config = SettingsConfigDict(env_prefix="UNLEASH_")
 
-    base_url: str = Field(default="http://localhost:4242")
+    base_url: str = Field(default=..., min_length=1)
     # Scoped to one environment by the provider, so the environment is the
     # token's rather than a parameter: evaluation cannot be asked about one it was
     # not given access to.
-    frontend_token: str = Field(default="default:production.argus-demo-frontend-token")
+    frontend_token: str = Field(default=..., min_length=1)
     admin_token: str = Field(default="")
     project: str = Field(default="default")
     environment: str = Field(default="production")

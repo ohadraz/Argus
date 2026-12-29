@@ -1005,9 +1005,10 @@ def guard_compose_demo(session: nox.Session) -> None:
     `uv run python -m nox -s guard_compose_demo`.
     Fails if the compose demos have fallen out of step with the stack this file
     runs on the host: a process `_LOCAL_SERVICES` starts that `compose/demo.yml`
-    has no service for, a setting whose default is an address on `localhost`
-    that the containers are not given by service name, or a process that is not
-    started again, so many times and no more, when it ends of a fault.
+    has no service for, a setting whose default, or whose value in `.env.example`,
+    is an address on `localhost` that the containers are not given by service name,
+    or a process that is not started again, so many times and no more, when it ends
+    of a fault.
 
     The second is the one that cost a walk. On the host every party is
     published on `localhost`, so a default there is right and nothing notices
@@ -1184,7 +1185,8 @@ def _contract_against(session: nox.Session,
             )
         session.run(
             "uv", "run", "python", "-m", "pytest", *_by_default(*tests), "-v",
-            *session.posargs, external=True, env=where_the_doubles_are
+            *session.posargs, external=True,
+            env={**_THE_TARGET_ENVIRONMENTS_ADDRESSES, **where_the_doubles_are}
         )
     finally:
         for double_process in double_processes:
@@ -1193,6 +1195,17 @@ def _contract_against(session: nox.Session,
             session.run(
                 "docker", "compose", *_CONTRACT_PROJECT, "down", "-v", external=True
             )
+
+
+# The write tier refuses to start until it is told where the flags and the platform
+# are, and the suite asks the tier started for it about neither: a case that does
+# starts one of its own. Addresses nothing can answer at, so none of it reaches a
+# stack that is up beside the suite.
+_NO_PROVIDER_AND_NO_PLATFORM: Final = {
+    "UNLEASH_BASE_URL": "http://no-flag-provider.invalid",
+    "UNLEASH_FRONTEND_TOKEN": "nothing-reads-this",
+    "ARGOCD_BASE_URL": "http://no-deployment-platform.invalid"
+}
 
 
 @_a_session()
@@ -1267,7 +1280,7 @@ def integration(session: nox.Session) -> None:
                     env=_THE_SCHEMA_MAY_BE_DESTROYED, external=True)
 
         services.append(_start_service(["-m", "apps.write_mcp"],
-                                       env=github_at_the_double))
+                                       env=_NO_PROVIDER_AND_NO_PLATFORM | github_at_the_double))
         _wait_for_http("write_mcp", f"http://{_LOOPBACK}:{write_mcp_port}/mcp", services[-1])
 
         session.run(
@@ -2336,23 +2349,35 @@ _THE_SIMULATED_SPEED: Final = "10"
 # quarter, measured on CI on 2026-12-21: a case past it is waiting on something,
 # and the shard it hangs in is killed by its timeout before pytest says what.
 _A_REPLAYED_CASE_HAS_STALLED_AFTER_SECONDS: Final = 375
+# Where each party the Target Environment stands in for answers, for a process on
+# this host. No adapter defaults to any of them, so whatever starts one is told -
+# and `compose/demo.yml` says the same by the service's name, for a container.
+_THE_TARGET_ENVIRONMENTS_ADDRESSES: Final = {
+    "TARGET_SERVICE_URL": "http://localhost:8080",
+    # Where the service's metrics are read from: the Target Service's own
+    # Prometheus stand-in, at Prometheus's paths under the shop's prefix.
+    "PROMETHEUS_BASE_URL": "http://localhost:8080/prometheus",
+    "GRAFANA_BASE_URL": "http://localhost:8080/grafana",
+    "ARGOCD_BASE_URL": "http://localhost:8080",
+    "SERVICE_REGISTRY_BASE_URL": "http://localhost:8080",
+    # What a responder's title is worth, read from the Target Service's own
+    # HR-shaped endpoint on the same terms as Stripe's.
+    "HR_BASE_URL": "http://localhost:8080/bamboohr",
+    "UNLEASH_BASE_URL": "http://localhost:4242"
+}
+
 # What every process of a stack started here shares - the services and the
 # pytest process asserting on them: the settings in `compose/stack.env`, and the
 # addresses, which are this world's and not compose's.
 _E2E_SETTINGS = {
     **_STACK_SETTINGS,
-    # Where the service's metrics are read from: the Target Service's own
-    # Prometheus stand-in, at Prometheus's paths under the shop's prefix.
-    "PROMETHEUS_BASE_URL": "http://localhost:8080/prometheus",
+    **_THE_TARGET_ENVIRONMENTS_ADDRESSES,
     "METRICS_REPORTING_LAG_MINUTES": _THE_REPORTING_LAG,
     "PROMETHEUS_REPORTING_LAG_MINUTES": _THE_REPORTING_LAG,
     # What the shop took, read from the Target Service's own Stripe-shaped
     # endpoint instead of from Stripe - the arrangement `e2e_replay` has with
     # the Anthropic double.
     "STRIPE_BASE_URL": "http://localhost:8080/stripe",
-    # What a responder's title is worth, read from the Target Service's own
-    # HR-shaped endpoint on the same terms as Stripe's.
-    "HR_BASE_URL": "http://localhost:8080/bamboohr",
     # What a currency is worth, read from the Target Service's own
     # Frankfurter-shaped endpoint. The last source that was still reaching a
     # live third party over the internet, and the only one that could fail a

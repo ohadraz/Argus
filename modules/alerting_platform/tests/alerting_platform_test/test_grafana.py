@@ -110,6 +110,7 @@ from evidence_contract import (
     Unit,
     WorseWhen,
 )
+from pydantic import ValidationError
 
 from alerting_platform_test.framework import FIRING, NO_DATA
 
@@ -1443,6 +1444,23 @@ def _its_logged_chain_left_out(held: str) -> Assertion[Exception | None]:
         return True
 
     return assertion
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("handed", [
+    pytest.param({}, id="left-out"),
+    pytest.param({"grafana_base_url": ""}, id="left-empty")
+])
+def test_a_grafana_nobody_said_the_address_of_is_refused(handed: dict[str, str]) -> None:
+    # Taken for the demo's, the process would start, and the first incident would
+    # be what found out.
+    Scenario() \
+        .given(handed) \
+        .when(attempting(lambda: as_handed(GrafanaSettings).model_validate(handed))) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            the_error_mentioned("grafana_base_url")
+        ))
 
 
 def a_settings(token: str = "") -> GrafanaSettings:

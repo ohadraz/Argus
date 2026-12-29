@@ -15,6 +15,7 @@ import httpx2
 from core import UNREADABLE, AdapterSettings, parse_iso, said_in_its_words, said_with_its_type
 from evidence_contract import LogEntry
 from http_applying import REQUEST_FAILED, the_status_said
+from pydantic import Field
 
 from log_source.port import LogSource, LogSourceUnavailable
 
@@ -38,7 +39,7 @@ class TargetServiceLogSettings(AdapterSettings):
     log served there is one service's, and nothing on the wire says whose.
     """
 
-    target_service_url: str = "http://localhost:8080"
+    target_service_url: str = Field(default=..., min_length=1)
 
     @property
     def why_it_tells_no_services_apart(self) -> str:

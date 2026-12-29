@@ -48,12 +48,14 @@ from argus_testkit import (
     dont_care_sleep,
     one_record_was_logged,
     the_answer_was,
+    the_error_mentioned,
 )
 from core import AUTHORIZATION_HEADER, to_iso
 from evidence_contract import FlagChange, flag_state_name
 from flag_provider import FlagProviderUnavailable, FlagWriteFailed
 from flag_provider.unleash import Unleash, UnleashSettings
 from mitigation_contract import FlagState, FlagUndo
+from pydantic import ValidationError
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
 DONT_CARE_BASE_URL = "http://flags.invalid"
@@ -1433,7 +1435,7 @@ def test_a_history_that_could_not_be_read_for_whether_anybody_else_changed_a_fla
 @pytest.mark.unit
 def test_the_provider_is_configured_by_the_variables_a_deployment_sets(tmp_path: Path) -> None:
     # The names a deployment sets them by: one renamed, that deployment
-    # silently falls back to its default.
+    # silently falls back to its default, or does not start.
     some_base_url = "http://kuki.invalid:4242"
     some_frontend_token = "default:staging.kuki-frontend-token"
     some_admin_token = "*:*.kuki-admin-token"
@@ -1467,27 +1469,50 @@ def test_the_one_project_is_said_to_tell_no_services_apart() -> None:
     # flag would be read as one of the first's. Named by the variable, which is what
     # whoever is refused a start looks for.
     Scenario() \
-        .given(settings := as_handed(UnleashSettings)()) \
+        .given(settings := as_handed(UnleashSettings)(
+            base_url=DONT_CARE_BASE_URL, frontend_token=SOME_FRONTEND_TOKEN
+        )) \
         .when(lambda: settings.why_it_tells_no_services_apart) \
         .then(_it_says("UNLEASH_PROJECT"))
 
 
 @pytest.mark.unit
-def test_an_unconfigured_provider_is_the_demos() -> None:
-    # Spelled out, because defaults derived from the declarations would agree
-    # with them whatever they said. Read off the declared defaults rather than
-    # off a `UnleashSettings()`, which would read the developer's own
-    # environment. The admin token is empty so a misconfigured write server
-    # fails loudly rather than authenticating as nobody; the actor is the name
-    # the Target Environment seeds.
-    the_demos_provider = "http://localhost:4242"
-    the_demos_evaluation_token = "default:production.argus-demo-frontend-token"
-
+@pytest.mark.parametrize(("handed", "not_said"), [
+    pytest.param({"frontend_token": SOME_FRONTEND_TOKEN}, "base_url", id="no-address"),
+    pytest.param({"base_url": "", "frontend_token": SOME_FRONTEND_TOKEN}, "base_url",
+                 id="an-empty-address"),
+    pytest.param({"base_url": DONT_CARE_BASE_URL}, "frontend_token", id="no-token"),
+    pytest.param({"base_url": DONT_CARE_BASE_URL, "frontend_token": ""}, "frontend_token",
+                 id="an-empty-token")
+])
+def test_a_provider_nobody_said_how_to_reach_is_refused(
+    handed: dict[str, str], not_said: str
+) -> None:
+    # Taken for the demo's, the process would start, and the first incident would
+    # be what found out.
     Scenario() \
-        .when(lambda: UnleashSettings.model_construct().model_dump()) \
+        .given(handed) \
+        .when(attempting(lambda: as_handed(UnleashSettings).model_validate(handed))) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            the_error_mentioned("UnleashSettings"),
+            the_error_mentioned(not_said)
+        ))
+
+
+@pytest.mark.unit
+def test_a_provider_said_only_how_to_reach_has_the_rest_as_the_demo_seeds_it() -> None:
+    # Spelled out, because defaults derived from the declarations would agree
+    # with them whatever they said. The admin token is empty so a misconfigured
+    # write server fails loudly rather than authenticating as nobody; the actor is
+    # the name the Target Environment seeds.
+    Scenario() \
+        .when(lambda: as_handed(UnleashSettings)(
+            base_url=DONT_CARE_BASE_URL, frontend_token=SOME_FRONTEND_TOKEN
+        ).model_dump()) \
         .then(the_answer_was({
-            "base_url": the_demos_provider,
-            "frontend_token": the_demos_evaluation_token,
+            "base_url": DONT_CARE_BASE_URL,
+            "frontend_token": SOME_FRONTEND_TOKEN,
             "admin_token": "",
             "project": "default",
             "environment": "production",

@@ -71,7 +71,11 @@ from read_mcp_server.alert_rules import how_the_rule_stands
 
 SOME_RULE = "some-rule"
 # The Prometheus the queries are read for watches one service, so none is named.
+# What a series measures is said without asking it.
 DONT_CARE_SERVICE = "dont-care-service"
+A_PROMETHEUS_WATCHING_ONE_SERVICE = as_handed(PrometheusSettings)(
+    prometheus_base_url="http://dont-care:9090"
+)
 DONT_CARE_EVALUATION = datetime(2026, 10, 6, 10, 20, tzinfo=UTC)
 
 # Where the faked Grafana answers, and the folder, group, dashboard and panel
@@ -132,7 +136,7 @@ def test_a_rule_whose_panel_shows_no_unit_reads_in_the_unit_its_metric_s_name_ca
 
 def _as_prometheus_says(service: str, query: SeriesQuery, /) -> SeriesKind:
     """What a series measures, by the adapter a deployment reads metrics through."""
-    return what_the_series_is(service, query, as_handed(PrometheusSettings)())
+    return what_the_series_is(service, query, A_PROMETHEUS_WATCHING_ONE_SERVICE)
 
 
 def a_grafana_settings() -> GrafanaSettings:

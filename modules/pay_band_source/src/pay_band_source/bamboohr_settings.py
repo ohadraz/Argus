@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from typing import Self
+
 from core import AdapterSettings
-from pydantic import Field
+from pydantic import Field, model_validator
 
 
 class BambooHrSettings(AdapterSettings):
@@ -23,10 +25,20 @@ class BambooHrSettings(AdapterSettings):
     # Empty by default, for the reason the on-call credential is: a cost nobody
     # can vouch for is worse than one the document says it could not obtain.
     hr_api_key: str = ""
-    # The Target Environment's HR-shaped endpoint by default, because that is
-    # what a demo has; a real deployment points this at its own account.
-    hr_base_url: str = "http://localhost:8080/bamboohr"
+    # Where the account the credential is of answers. Nothing by default, and
+    # required beside a credential alone: a deployment with no HR system names none.
+    hr_base_url: str = ""
     # Short on purpose: the bands are wanted while a postmortem is being
     # written, and a document that waits a minute for a figure it can
     # legitimately report as absent is worse than one without it.
     hr_timeout_seconds: float = Field(default=10.0, gt=0.0)
+
+    @model_validator(mode="after")
+    def _a_credential_has_somewhere_to_be_presented(self) -> Self:
+        """Refuses a credential with no address. Taken, every postmortem would say
+        the bands could not be read, as though the HR system had been down."""
+        if self.hr_api_key and not self.hr_base_url:
+            raise ValueError("HR_API_KEY is set and HR_BASE_URL is not, so there is nowhere to "
+                             "ask what a title is worth")
+
+        return self

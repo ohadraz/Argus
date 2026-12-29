@@ -135,4 +135,4 @@ uv run python -m nox -s schema              # applies the schema to a developmen
 
 ## Configuration
 
-Every setting Argus reads is listed in [`.env.example`](.env.example), each commented with its default; copy it to `.env` (gitignored) and fill in the secrets at the top. What each setting means is written beside its declaration, in the settings class of the package that reads it. The database defaults (`argus`/`argus` at `localhost:5432`) match the local `docker-compose.yml` Postgres service. Nothing sensitive is ever hardcoded.
+Every setting Argus reads is listed in [`.env.example`](.env.example), each commented out with its default, or set to the demo's value where it has none; copy it to `.env` (gitignored) and fill in the secrets at the top. What each setting means is written beside its declaration, in the settings class of the package that reads it. The database defaults (`argus`/`argus` at `localhost:5432`) match the local `docker-compose.yml` Postgres service. Nothing sensitive is ever hardcoded.

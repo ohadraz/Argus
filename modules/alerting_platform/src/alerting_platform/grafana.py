@@ -238,9 +238,9 @@ class GrafanaSettings(AdapterSettings):
     is what a mitigation on a series alert is judged by.
     """
 
-    # The demo Target Service stands in for Grafana under `/grafana`, so the
-    # default points at it; a real Grafana is its root URL and nothing else.
-    grafana_base_url: str = "http://localhost:8080/grafana"
+    # A real Grafana is its root URL and nothing else; the demo Target Service
+    # stands in for one under `/grafana`.
+    grafana_base_url: str = Field(default=..., min_length=1)
     # Empty means no credential is sent - the stand-in needs none, and a real
     # Grafana issues a service-account token for this.
     grafana_auth_token: str = ""

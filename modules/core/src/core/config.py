@@ -26,9 +26,13 @@ class DeclaredSettings(BaseSettings):
     class declares, and frozen: configuration is read at the top of a process,
     and a value that could be edited on the way down would be a second way to
     configure Argus.
+
+    A refusal names the field and never what was handed over: a class is handed the
+    whole of `.env`, so what it says would be other classes' credentials.
     """
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore", frozen=True)
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", frozen=True,
+                                      hide_input_in_errors=True)
 
 
 class AdapterSettings(DeclaredSettings):
@@ -44,6 +48,11 @@ class AdapterSettings(DeclaredSettings):
     is - a deployment configures `SLACK_BOT_TOKEN` whichever class declares it -
     unless the adapter's settings say a prefix of their own, as Unleash's do
     (`UNLEASH_BASE_URL` for `base_url`).
+
+    Where a vendor answers has no default, unless it is one address for everybody,
+    as GitHub's is: it is required (`Field(default=...)`, pydantic's word for it),
+    and a process nobody told refuses to start, rather than the first incident
+    finding out.
     """
 
 

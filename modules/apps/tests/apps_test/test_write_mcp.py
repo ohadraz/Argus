@@ -38,6 +38,10 @@ from apps_test.framework.repositories import SOME_OTHER_SERVICE, SOME_SERVICE, d
 # What asking answers where the schema is there.
 IT_ANSWERED = None
 
+# Where the flags are, which has to be said and which nothing here asks.
+DONT_CARE_FLAGS_URL = "http://dont-care:4242"
+DONT_CARE_FLAGS_TOKEN = "dont-care-token"
+
 # Which database is asked: any, since what asks it is stood in for.
 DONT_CARE_DATABASE = as_handed(DatabaseSettings)()
 
@@ -102,7 +106,10 @@ def _declared_for(*services: str) -> DeclaredForTheTier:
     """A deployment that declares these services, and everything else as it is by
     default."""
     return DeclaredForTheTier(repository=declaring(*services),
-                              flags=as_handed(UnleashSettings)(),
+                              flags=as_handed(UnleashSettings)(
+                                  base_url=DONT_CARE_FLAGS_URL,
+                                  frontend_token=DONT_CARE_FLAGS_TOKEN
+                              ),
                               cache=as_handed(RedisSettings)())
 
 

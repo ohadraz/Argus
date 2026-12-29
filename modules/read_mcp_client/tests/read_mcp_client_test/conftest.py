@@ -293,6 +293,7 @@ def a_read_server_for_every_test(postgres: None) -> Iterator[RunningReadServer]:
         with served(platform) as argo_cd_url:
             env["TELEMETRY_DIRECTORY"] = telemetry.name
             env["TARGET_SERVICE_URL"] = fake_target_service_url
+            env["SERVICE_REGISTRY_BASE_URL"] = fake_target_service_url
             env["ARGOCD_BASE_URL"] = argo_cd_url
             env["ARGOCD_APPLICATION_PATH"] = APPLICATION
             env["ARGOCD_RESOURCE_PATH"] = RESOURCE

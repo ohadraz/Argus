@@ -9,16 +9,22 @@ adapter's.
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from argus_testkit import (
     Assertion,
     Scenario,
+    all_of,
     an_error_was_raised,
     as_handed,
     attempting,
+    the_error_left_out,
+    the_error_mentioned,
 )
 from core.config import DeclaredSettings, TelemetrySettings
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
+from pydantic_settings import SettingsConfigDict
 
 
 @pytest.mark.unit
@@ -42,6 +48,37 @@ def test_declared_settings_cannot_be_edited_after_they_are_built() -> None:
         .then(
             an_error_was_raised(ValidationError)
         )
+
+
+@pytest.mark.unit
+def test_settings_refused_never_say_what_another_class_reads_from_the_same_file(
+    tmp_path: Path
+) -> None:
+    # A class is handed the whole of `.env`, and a process refused a start says why in
+    # its log, which more people read than hold the credential. A long value would be
+    # cut in its middle, so each part of it is looked for by itself.
+    the_parts_of_a_credential = ("kukibuki", "shukiduki", "bobidobi")
+    an_env_file = tmp_path / ".env"
+    an_env_file.write_text(f"A_VENDORS_TOKEN={'-'.join(the_parts_of_a_credential)}\n",
+                           encoding="utf-8")
+
+    class _SomeModulesSettings(DeclaredSettings):
+        model_config = SettingsConfigDict(env_file=an_env_file)
+
+        some_undeclared_setting: str = Field(default=...)
+
+    Scenario() \
+        .given(
+            an_env_file
+        ) \
+        .when(
+            attempting(lambda: _SomeModulesSettings())
+        ) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            the_error_mentioned("some_undeclared_setting"),
+            *(the_error_left_out(part) for part in the_parts_of_a_credential)
+        ))
 
 
 @pytest.mark.unit

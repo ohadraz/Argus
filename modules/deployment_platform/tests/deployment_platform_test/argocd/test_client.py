@@ -72,6 +72,7 @@ from deployment_platform.argocd.server import (
 )
 from deployment_platform.argocd.server import HistoryEntry as AnEntryRead
 from evidence_contract import PodPlacement, RolloutProgress
+from pydantic import ValidationError
 
 from deployment_platform_test.framework import (
     ApplicationState,
@@ -388,6 +389,26 @@ def _argo_cd_reads_over(platform: Any,
         _deployed_as(*declaring),
         transport=None if platform is None else httpx2.MockTransport(platform)
     )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("settings", [ArgoCdReadSettings, ArgoCdSettings])
+@pytest.mark.parametrize("handed", [
+    pytest.param({}, id="left-out"),
+    pytest.param({"argocd_base_url": ""}, id="left-empty")
+])
+def test_an_argo_cd_nobody_said_the_address_of_is_refused(
+    settings: type[ArgoCdReadSettings] | type[ArgoCdSettings], handed: dict[str, str]
+) -> None:
+    # Taken for the demo's, the process would start, and the first incident would
+    # be what found out.
+    Scenario() \
+        .given(handed) \
+        .when(attempting(lambda: as_handed(settings).model_validate(handed))) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            the_error_mentioned("argocd_base_url")
+        ))
 
 
 # Every read the read tier asks the platform.

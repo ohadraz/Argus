@@ -32,6 +32,7 @@ from argus_testkit import (
     the_error_mentioned,
 )
 from evidence_contract import Ownership, ServiceDependency
+from pydantic import ValidationError
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 from service_register import ServiceRegisterUnavailable
 from service_register.target_service import (
@@ -278,21 +279,35 @@ def test_the_register_is_configured_by_the_variables_a_deployment_sets(
 
 
 @pytest.mark.unit
-def test_an_unconfigured_register_is_the_demos() -> None:
-    # Spelled out, because defaults derived from the declarations would agree
-    # with them whatever they said. Read off the declared defaults rather than
-    # off a `TargetServiceRegisterSettings()`, which would read the
-    # developer's own environment. The demo Target Service stands in for the
-    # register, so its address is the shop's.
-    the_demos_register = "http://localhost:8080"
+@pytest.mark.parametrize("handed", [
+    pytest.param({}, id="left-out"),
+    pytest.param({"service_registry_base_url": ""}, id="left-empty")
+])
+def test_a_register_nobody_said_the_address_of_is_refused(handed: dict[str, str]) -> None:
+    # Taken for the demo's, the process would start, and the first incident would
+    # be what found out.
+    Scenario() \
+        .given(handed) \
+        .when(attempting(
+            lambda: as_handed(TargetServiceRegisterSettings).model_validate(handed)
+        )) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            the_error_mentioned("service_registry_base_url")
+        ))
+
+
+@pytest.mark.unit
+def test_a_register_said_only_the_address_of_is_asked_by_the_demos_route() -> None:
+    # Spelled out, because a default derived from the declaration would agree
+    # with it whatever it said.
     the_demos_route = "/registry/services/{service}"
 
     Scenario() \
-        .when(lambda: TargetServiceRegisterSettings.model_construct().model_dump()) \
-        .then(the_answer_was({
-            "service_registry_base_url": the_demos_register,
-            "service_registry_service_path": the_demos_route
-        }))
+        .when(lambda: as_handed(TargetServiceRegisterSettings)(
+            service_registry_base_url=SOME_BASE_URL
+        ).service_registry_service_path) \
+        .then(the_answer_was(the_demos_route))
 
 
 def _some_registry_settings() -> TargetServiceRegisterSettings:

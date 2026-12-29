@@ -29,6 +29,8 @@ from target_repository import CodeSearch, RepositorySettings
 
 from apps_test.framework.repositories import SOME_OTHER_SERVICE, SOME_SERVICE, declaring
 
+DONT_CARE_ADDRESS = "http://dont-care:8080"
+
 ANOTHER_EMBEDDING_MODEL = "kuki/another-embedding-model"
 
 
@@ -108,6 +110,10 @@ def _declared(repository: RepositorySettings,
     named = {} if embedded_with is None else {"repository_index_embedding_model": embedded_with}
 
     return DeclaredForTheTier(repository=repository,
-                              logs=as_handed(TargetServiceLogSettings)(),
-                              prometheus=as_handed(PrometheusSettings)(),
+                              logs=as_handed(TargetServiceLogSettings)(
+                                  target_service_url=DONT_CARE_ADDRESS
+                              ),
+                              prometheus=as_handed(PrometheusSettings)(
+                                  prometheus_base_url=DONT_CARE_ADDRESS
+                              ),
                               index=as_handed(IndexSettings).model_validate(named))

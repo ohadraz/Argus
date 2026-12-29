@@ -43,7 +43,7 @@ from core import (
 )
 from evidence_contract import PlatformSync, PodPlacement, RolloutProgress, RolloutStanding
 from http_applying import DATE_HEADER, known_not_applied, the_date_on
-from pydantic import JsonValue, ValidationError
+from pydantic import Field, JsonValue, ValidationError
 
 from deployment_platform.argocd.served import (
     ACCELERATOR_LABEL,
@@ -229,12 +229,12 @@ class ArgoCdServerSettings(AdapterSettings):
     real server's `/api/v1/applications/{application}` are one setting with two
     values; a path carrying no placeholder is formatted to itself.
 
-    The defaults are the demo Target Service, which stands in for a real Argo CD
-    server - but the adapter makes the request a real Argo CD answers, and
+    The routes default to the demo Target Service's, which stands in for a real
+    Argo CD server - but the adapter makes the request a real Argo CD answers, and
     pointing these at one is the only change needed.
     """
 
-    argocd_base_url: str = "http://localhost:8080"
+    argocd_base_url: str = Field(default=..., min_length=1)
     # The name the platform records Argus's own actions under - the account the
     # write tier's credential belongs to, which Argo CD writes on each history
     # entry as `initiatedBy.username`. The counterpart of the flag provider's

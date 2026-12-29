@@ -11,15 +11,14 @@ class PrometheusSettings(AdapterSettings):
 
     A base URL rather than a host, so that the path after it is always
     Prometheus's own: a real Prometheus at its root, or a stand-in mounted under
-    a prefix, are the same adapter aimed differently. The default is the Target
-    Environment's stand-in, mounted under the shop's prefix.
+    a prefix, are the same adapter aimed differently.
 
     A module of its own beside the adapter, as each source's settings are, so
     that the port names no vendor and a composition root naming what the source
     needs does not import the client that talks to it.
     """
 
-    prometheus_base_url: str = "http://localhost:8080/prometheus"
+    prometheus_base_url: str = Field(default=..., min_length=1)
 
     # The label whose value is a service's name on every series Argus reads. Every
     # exporter asked has to carry it, and not the service's own client alone: the
