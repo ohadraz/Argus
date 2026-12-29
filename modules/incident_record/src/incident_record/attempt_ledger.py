@@ -16,7 +16,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from incident_events import ActionRefused, ActionTaken, VerdictReached
+from incident_events import ActionRefused, VerdictReached
 from mitigation_contract import (
     ActionProgress,
     ActionType,
@@ -33,7 +33,7 @@ from postgres.driver import driver_of
 
 from incident_record.incident_reads import incident_reads_over
 from incident_record.publishing import PublisherFor, publish_beside
-from incident_record.repository import hypotheses, taken_actions
+from incident_record.repository import events, hypotheses, taken_actions
 
 
 class AttemptsOnRecord:
@@ -91,11 +91,13 @@ class AttemptsOnRecord:
         landed, and two lines would read as Argus acting twice. Keyed as the
         claim is - one candidate's on one incident - so a line of another
         candidate's, or of another incident's, is no line of this claim's.
-        """
-        told = self._reads.account(incident_id)
 
-        return any(isinstance(event, ActionTaken) and event.hypothesis_id == hypothesis_id
-                   for event in told)
+        That one line is asked for, and the account is not read: a line nobody
+        can read, about something else, would fail the run here, and a failed
+        run puts back a change that may be working.
+        """
+        with self._connections() as work:
+            return events.is_an_action_told_of(driver_of(work), incident_id, hypothesis_id)
 
     def claim(self,
               incident_id: str,

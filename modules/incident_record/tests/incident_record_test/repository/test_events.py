@@ -919,6 +919,48 @@ def test_an_account_with_a_line_that_cannot_be_read_is_not_read_in_part(
             .then(_exactly_this_was_raised(raised))
 
 
+@pytest.mark.integration
+@pytest.mark.parametrize(("rewritten", "told_of"), [
+    ("payload = '{}'", False),
+    ("payload = payload - 'action_type'", True)
+], ids=["the-candidate-is-gone", "something-else-is-gone"])
+def test_a_damaged_announcement_is_found_while_it_still_names_its_candidate(
+    rewritten: str, *, told_of: bool
+) -> None:
+    # Not found, a change is announced a second time - so a line that nobody can
+    # read is still an announcement for as long as it says of what.
+    dont_care_alert = Alert(service="io-shop", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
+        an_announcement = _an_action(incident_id)
+
+        Scenario() \
+            .given(
+                calling(lambda: _record(conn, an_announcement)),
+                calling(lambda: _rewritten(conn, an_announcement, rewritten))
+            ) \
+            .when(lambda: events.is_an_action_told_of(conn, incident_id, DONT_CARE_CANDIDATE)) \
+            .then(the_answer_was(told_of))
+
+
+@pytest.mark.integration
+def test_only_the_announcement_of_an_action_tells_of_one() -> None:
+    # A verdict names the candidate too, and is reached for an attempt that was
+    # refused before it changed anything.
+    dont_care_alert = Alert(service="io-shop", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
+        a_verdict = VerdictReached(incident_id=incident_id, hypothesis_id=DONT_CARE_CANDIDATE,
+                                   outcome=Verdict.REFUTED)
+
+        Scenario() \
+            .given(calling(lambda: _record(conn, a_verdict))) \
+            .when(lambda: events.is_an_action_told_of(conn, incident_id, DONT_CARE_CANDIDATE)) \
+            .then(the_answer_was(expected=False))
+
+
 def _exactly_this_was_raised(expected: type[RowUnreadable]) -> Assertion[Exception | None]:
     """That very class, since a row a newer release wrote is a kind of
     unreadable row and the two are acted on differently."""

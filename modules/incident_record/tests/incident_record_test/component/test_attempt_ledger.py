@@ -25,6 +25,7 @@ from incident_events import (
     ActionRefused,
     ActionTaken,
     IncidentEvent,
+    OnsetDetected,
     Publisher,
     VerdictReached,
 )
@@ -54,6 +55,7 @@ from incident_record_test.framework.builders import DONT_CARE_ALERT, an_incident
 
 DONT_CARE_ACTION: Final = REVERT_FEATURE_FLAG
 DONT_CARE_FLAG = "dont-care-flag"
+DONT_CARE_ONSET = "2026-11-18T13:00:00Z"
 DONT_CARE_UNDO_DESCRIPTOR = FlagUndo(flag=DONT_CARE_FLAG, was_enabled=True)
 # What the watch found that left a change owing its put-back, in its words.
 SOME_FINDING = "the rule that fired was still firing when the time it allows ran out"
@@ -782,6 +784,36 @@ def test_an_action_announced_for_a_candidate_is_on_file_for_that_candidate_alone
 
 
 @pytest.mark.component
+def test_an_action_announced_is_found_beside_a_line_nobody_can_read() -> None:
+    # Asked by a resumed attempt before it asks whether its change is still in
+    # place. Failing here fails the run, and a failed run puts back a change
+    # that may be working - for a line about something else.
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
+        a_candidate = _a_candidate_of(incident_id)
+        hypotheses.record(conn, a_candidate)
+        _record_a_line_nobody_can_read(conn, incident_id)
+        events.record(conn, ActionTaken(incident_id=incident_id,
+                                        hypothesis_id=a_candidate.id,
+                                        candidate_number=a_candidate.number,
+                                        action_type=DONT_CARE_ACTION,
+                                        subject=DONT_CARE_FLAG))
+
+    ledger = AttemptsOnRecord(connect_from_env, publisher_for=events_into_connection)
+
+    Scenario() \
+        .given(
+            a_candidate.id
+        ) \
+        .when(
+            lambda: ledger.action_announced(incident_id, a_candidate.id)
+        ) \
+        .then(
+            the_answer_was(expected=True)
+        )
+
+
+@pytest.mark.component
 def test_no_action_is_on_file_for_an_incident_that_announced_none() -> None:
     # Another incident's line naming the same candidate is no line of this
     # one's.
@@ -817,6 +849,15 @@ def _a_candidate_of(incident_id: str) -> Hypothesis:
                       failure_mode=FailureMode.FEATURE_FLAG_TOGGLE,
                       confidence=DONT_CARE_CONFIDENCE,
                       supporting_evidence=[])
+
+
+def _record_a_line_nobody_can_read(conn: psycopg.Connection, incident_id: str) -> None:
+    """A line of this incident's with nothing left of what it said, as a step
+    gone wrong would leave it, which the repository itself never writes."""
+    a_line = OnsetDetected(incident_id=incident_id, onset=DONT_CARE_ONSET)
+
+    events.record(conn, a_line)
+    conn.execute("UPDATE incident_event SET payload = '{}' WHERE id = %s", (a_line.id,))
 
 
 def _claimed_with_no_plan(conn: psycopg.Connection,

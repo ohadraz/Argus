@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Final
 
 import psycopg
 from core.stored import Shapes, Unreadable
@@ -8,10 +8,12 @@ from incident_events import (
     EVENT_SHAPES,
     KIND_KEPT_WHERE_IT_NAMES_A_MINUTE,
     KINDS_A_STEP_RUN_AGAIN_KEEPS,
+    ActionTaken,
     IncidentEvent,
     RecordedEvent,
     UnreadableEvent,
     parse_stored_event,
+    stored_kind_of,
 )
 from psycopg.types.json import Jsonb
 
@@ -25,8 +27,11 @@ from incident_record.walk_step import the_current_step
 __all__ = [
     "RecordedEvent", "UnreadableEvent", "count_by_step", "delete_by_step",
     "get_by_incident", "get_first_seq_of", "get_readable_by_incident", "get_since",
-    "record"
+    "is_an_action_told_of", "record"
 ]
+
+# What the line saying Argus made a change is stored under.
+_ACTION_TAKEN: Final = stored_kind_of(ActionTaken)
 
 
 def record(conn: psycopg.Connection, event: IncidentEvent) -> None:
@@ -233,6 +238,29 @@ def get_readable_by_incident(conn: psycopg.Connection,
             for seq, kind, shape, payload in rows)
 
     return [recorded.event for recorded in read if isinstance(recorded, RecordedEvent)]
+
+
+def is_an_action_told_of(conn: psycopg.Connection,
+                         incident_id: str,
+                         hypothesis_id: str) -> bool:
+    """Whether one incident's account holds the line saying an action was taken
+    for this candidate.
+
+    Asked of the row as it is stored, with no line brought up or read as an
+    event: whether a change was announced does not turn on another line, nor on
+    the rest of its own. So nothing here raises over a row nobody can read, and
+    an announcement damaged anywhere but in the candidate it names is found.
+    """
+    with conn.cursor() as cursor:
+        cursor.execute(
+            "SELECT EXISTS ("
+            "    SELECT 1 FROM incident_event "
+            "     WHERE incident_id = %s AND kind = %s AND payload ->> 'hypothesis_id' = %s)",
+            (incident_id, _ACTION_TAKEN, hypothesis_id)
+        )
+        row = cursor.fetchone()
+
+    return row is not None and bool(row[0])
 
 
 def get_first_seq_of(conn: psycopg.Connection, incident_id: str) -> int | None:
