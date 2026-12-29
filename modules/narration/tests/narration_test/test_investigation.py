@@ -26,6 +26,7 @@ from incident_events import (
     AlarmDisproven,
     AnchoredOnTheAlarm,
     ChangesRetrieved,
+    ChannelsUnread,
     DeploymentChangesRead,
     LogsRetrieved,
     MetricsRetrieved,
@@ -770,6 +771,25 @@ def test_an_empty_register_read_says_the_service_calls_nothing_it_knows_of() -> 
         .given(some_read) \
         .when(lambda: build_narration([some_read])) \
         .then(the_only_line_mentions("records nothing the service calls"))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("never_asked", "said"), [
+    pytest.param([RetrievalChannel.LOGS, RetrievalChannel.CHANGES],
+                 "Did not read logs, changes", id="two-never-asked"),
+    pytest.param([], "Read every channel available", id="every-one-asked")
+])
+def test_the_channels_an_investigation_never_asked_about_are_named(
+    never_asked: list[RetrievalChannel], said: str
+) -> None:
+    # A channel nobody asked for leaves the same gap on the page as one read and
+    # found empty.
+    some_account = ChannelsUnread(incident_id=new_id(), channels=never_asked)
+
+    Scenario() \
+        .given(some_account) \
+        .when(lambda: build_narration([some_account])) \
+        .then(the_only_line_says(said))
 
 
 @pytest.mark.unit

@@ -20,7 +20,7 @@ from unittest.mock import create_autospec
 import pytest
 from argus_testkit import Scenario, all_of
 from fastapi.testclient import TestClient
-from push_source import Pushed, PushSource, PushUnreadable
+from push_source import Pushed, PushSource, PushUnreadable, PushUnverified
 from web_deliveries.webhooks import push_sources_of
 
 from web_deliveries_test.framework.application import webhook_app
@@ -60,6 +60,17 @@ def test_the_source_is_handed_the_bytes_that_arrived_off_the_event_loop() -> Non
                 the_response_was(HttpStatus.ACCEPTED),
                 handed_off_the_event_loop(asked, some_body)
             ))
+
+
+@pytest.mark.component
+def test_a_delivery_that_fails_its_signature_is_refused_as_unauthorized() -> None:
+    a_source = create_autospec(PushSource, instance=True)
+    a_source.parse_delivery.side_effect = PushUnverified("dont-care")
+
+    with _the_sender_of_pushes_being(a_source), TestClient(webhook_app) as client:
+        Scenario() \
+            .when(lambda: client.post(PUSH_WEBHOOK, content=DONT_CARE_BODY)) \
+            .then(the_response_was(HttpStatus.UNAUTHORIZED))
 
 
 @pytest.mark.component

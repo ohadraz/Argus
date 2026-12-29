@@ -65,6 +65,7 @@ from mitigation.kinds import (
     arrival_of,
     kind_of,
     kind_of_where_a_flag_takes,
+    kind_planning,
     kind_undoing,
     performed_as_recorded,
     put_back_arrival_of,
@@ -612,6 +613,25 @@ def test_a_plan_refused_reaches_whoever_planned_it_as_the_tier_raised_it(
         )) \
         .then(
             the_same_error_reached_the_caller(exhausted)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("kind", "an_action", "dont_care_its", "dont_care_asked"),
+                         EVERY_KIND_OF_PLAN)
+def test_every_action_that_leaves_a_change_behind_is_planned_by_its_own_kind(
+    kind: UndoableKind[Any], an_action: Callable[[], Action],
+    dont_care_its: ChangeKind[Any, Any], dont_care_asked: object
+) -> None:
+    # Taken for one with nothing to plan, an action is claimed with no plan, and its write
+    # has nothing to compare the estate with.
+    Scenario() \
+        .given(action := an_action()) \
+        .when(
+            lambda: kind_planning(action)
+        ) \
+        .then(
+            _it_is_a(type(kind))
         )
 
 

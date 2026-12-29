@@ -632,6 +632,33 @@ def test_a_deploy_back_to_an_earlier_revision_says_it_went_back_and_what_it_took
 
 
 @pytest.mark.unit
+def test_a_deploy_from_another_line_that_brought_nothing_says_only_what_it_took_away(
+) -> None:
+    code = a_code_host_finding(
+        relation=Relation.DIVERGED,
+        merge_base=THE_MERGE_BASE,
+        taken_away=(a_changed_file(THE_CONFIGURATION_FILE, patch=THE_PORT_THAT_MOVED),)
+    )
+
+    Scenario() \
+        .when(
+            lambda: what_a_deployment_changed(
+                SOME_SERVICE,
+                THE_REVISION_DEPLOYED,
+                platform=an_application_deployed_twice(),
+                code=code,
+                repository=a_repository()
+            )
+        ) \
+        .then(all_of(
+            _the_answer_mentions(f"part at {THE_MERGE_BASE}. It took away what "
+                                 f"{THE_REVISION_DEPLOYED_BEFORE} had changed since then:"),
+            _the_answer_mentions(f"modified {THE_CONFIGURATION_FILE}"),
+            _the_answer_does_not_mention("brought what")
+        ))
+
+
+@pytest.mark.unit
 def test_a_deploy_from_another_line_says_what_it_brought_and_what_it_took_away() -> None:
     # Cut from before the revision that ran, it brings its own side and takes
     # the other's away - and said by its own side alone, it was half of what
