@@ -515,6 +515,45 @@ def test_a_changed_function_of_a_package_s_own_file_is_found_by_the_package_s_na
 
 
 @pytest.mark.unit
+def test_a_field_written_behind_more_paths_than_can_be_followed_is_found() -> None:
+    # Forty functions, each calling the next twice, are a million million ways from the
+    # first to the last, which is the one that writes the month.
+    the_last = 40
+    some_functions_calling_one_another = "".join(
+        f"def step_{n}(account, price):\n"
+        f"    step_{n + 1}(account, price)\n"
+        f"    return step_{n + 1}(account, price)\n\n\n"
+        for n in range(the_last)
+    )
+    the_last_writing_the_month = (
+        f"def step_{the_last}(account, price):\n"
+        f"    return replace(account, month=account.month + price)\n\n\n"
+    )
+    a_ledger_handing_the_work_on = (
+        "def record(account, price):\n"
+        "    return step_0(account, price)\n"
+    )
+
+    Scenario() \
+        .when(
+            lambda: uses_outside(
+                THE_SHOP,
+                {LEDGER: (f"{some_functions_calling_one_another}{the_last_writing_the_month}"
+                          f"{a_ledger_handing_the_work_on}")},
+                _is_a_test
+            )
+        ) \
+        .then(
+            the_answer_was([
+                Use(name="month", path=RECONCILIATION, line=2, function="reconcile",
+                    does="compares it with bought(account)"),
+                Use(name="month", path=SUMMARY, line=2, function="average",
+                    does="divides with it: account.month // count")
+            ])
+        )
+
+
+@pytest.mark.unit
 def test_a_changed_function_of_more_branches_than_python_calls_deep_is_followed() -> None:
     # Each `elif` is a level deeper than the one before it, and the parser reads them all.
     some_long_choice = "".join(f"    elif count == {n}:\n        return {n}\n"

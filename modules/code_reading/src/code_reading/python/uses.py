@@ -198,8 +198,7 @@ def _methods(file: Read | None) -> dict[str, ast.AST]:
 
 def _fields_written_by(function: ast.AST,
                        its_file: Mapping[str, ast.AST],
-                       classes: set[str],
-                       seen: frozenset[str] = frozenset()) -> dict[str, str]:
+                       classes: set[str]) -> dict[str, str]:
     """Each field a function writes - as a keyword to a call building an
     object, or an attribute it assigns - with what it writes there, as the tree
     spells it, and what every function of its own file it calls writes.
@@ -208,7 +207,43 @@ def _fields_written_by(function: ast.AST,
     source defines, or a copy of an object (`replace`). `key=` to `sorted` is
     no field of anything. And a function of its own file it hands the work to
     writes for it: a fix that made the changed function delegate wrote the
-    field all the same, one call down.
+    field all the same, one call down. Where two of them write one field, the
+    later is what is written: whoever hands the work on, over what it hands it to.
+    """
+    written: dict[str, str] = {}
+
+    for each in reversed(_with_what_it_calls(function, its_file)):
+        written |= _fields_it_writes_itself(each, classes)
+
+    return written
+
+
+def _with_what_it_calls(function: ast.AST, its_file: Mapping[str, ast.AST]) -> list[ast.AST]:
+    """The function and every function of its own file it hands work to, however many
+    calls down, each once: a caller before what it calls, and of two it calls the later
+    first.
+
+    Each once, because functions that call one another make as many paths as there are
+    ways through them, and what one writes is the same on every path."""
+    found: dict[ast.AST, None] = {}
+    to_follow = [function]
+
+    while to_follow:
+        each = to_follow.pop()
+
+        if each in found:
+            continue
+
+        found[each] = None
+        to_follow += [its_file[node.func.id] for node in ast.walk(each)
+                      if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                          and node.func.id in its_file)]
+
+    return list(found)
+
+
+def _fields_it_writes_itself(function: ast.AST, classes: set[str]) -> dict[str, str]:
+    """Each field a function writes in its own lines, with what it writes there.
 
     A field given a local is written as all the local is given: a fix that moves
     a value into a local to use it twice writes the same thing it wrote before,
@@ -217,12 +252,6 @@ def _fields_written_by(function: ast.AST,
     the field (`+=`), is its name."""
     given = _the_values_given_to(function)
     written: dict[str, str] = {}
-
-    for node in ast.walk(function):
-        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                and node.func.id in its_file and node.func.id not in seen):
-            written |= _fields_written_by(its_file[node.func.id], its_file, classes,
-                                          seen | {node.func.id})
 
     for node in ast.walk(function):
         if isinstance(node, ast.Call) and _called(node) in classes | _BUILDS_A_COPY:

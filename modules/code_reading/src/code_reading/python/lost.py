@@ -212,14 +212,9 @@ def _definitions_in(statements: Sequence[ast.stmt],
     """Each function and class `statements` define, with its name, a class before
     what its body defines - under an `if` or a `try` included. What a function defines
     inside itself is its body."""
-    for statement in statements:
+    for within_it, statement in _statements_of(statements, within):
         if isinstance(statement, DEFINITIONS):
-            yield f"{within}{statement.name}", statement
-
-            if isinstance(statement, ast.ClassDef):
-                yield from _definitions_in(statement.body, f"{within}{statement.name}.")
-        else:
-            yield from _definitions_in(_statements_inside(statement), within)
+            yield f"{within_it}{statement.name}", statement
 
 
 def _does_something(function: AFunction) -> bool:
@@ -240,32 +235,47 @@ def _tests_in(tree: ast.Module) -> list[str]:
 def _names_bound_in(statements: Sequence[ast.stmt],
                     *,
                     imports: bool,
-                    attributes: bool,
-                    within: str = "") -> Iterator[str]:
+                    attributes: bool) -> Iterator[str]:
     """Each name `statements` bind: a function, a class and what its body binds
     as `Class.name`, and a top-level name assigned. With `imports`, what an
     import binds too, and with `attributes`, what a class's body assigns.
 
     A name bound under an `if` or a `try` is bound: which branch runs is not
     something the text says."""
-    for statement in statements:
+    for within, statement in _statements_of(statements):
         if isinstance(statement, DEFINITIONS):
             yield f"{within}{statement.name}"
-
-            if isinstance(statement, ast.ClassDef):
-                yield from _names_bound_in(statement.body, imports=imports,
-                                           attributes=attributes,
-                                           within=f"{within}{statement.name}.")
         elif isinstance(statement, ast.Import | ast.ImportFrom):
             if imports:
                 yield from (f"{within}{alias.asname or alias.name.split('.')[0]}"
                             for alias in statement.names)
-        elif isinstance(statement, ast.Assign | ast.AnnAssign | ast.TypeAlias):
-            if attributes or not within:
-                yield from (f"{within}{name}" for name in _names_assigned_by(statement))
+        elif (isinstance(statement, ast.Assign | ast.AnnAssign | ast.TypeAlias)
+              and (attributes or not within)):
+            yield from (f"{within}{name}" for name in _names_assigned_by(statement))
+
+
+def _statements_of(statements: Sequence[ast.stmt],
+                   within: str = "") -> Iterator[tuple[str, ast.stmt]]:
+    """Each of `statements` and every statement inside it, in the order the text has
+    them, each with the class it is in as a name in it opens - "Ledger.", and nothing
+    outside any. What a function holds is its body, and is not walked.
+
+    With a stack of its own: each `elif` is a level deeper than the one before it, and
+    the parser reads more of them than Python calls deep."""
+    to_walk = [(within, statement) for statement in reversed(statements)]
+
+    while to_walk:
+        around, statement = to_walk.pop()
+        yield around, statement
+
+        if isinstance(statement, ast.ClassDef):
+            around, inside = f"{around}{statement.name}.", statement.body
+        elif isinstance(statement, FUNCTIONS):
+            continue
         else:
-            yield from _names_bound_in(_statements_inside(statement), imports=imports,
-                                       attributes=attributes, within=within)
+            inside = _statements_inside(statement)
+
+        to_walk += [(around, each) for each in reversed(inside)]
 
 
 def _names_assigned_by(statement: ast.Assign | ast.AnnAssign | ast.TypeAlias) -> list[str]:

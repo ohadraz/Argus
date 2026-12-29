@@ -463,3 +463,23 @@ def test_what_a_file_of_doubled_line_ends_lost_is_named() -> None:
                                  is_a_test=False)
         ) \
         .then(the_answer_was(["refund"]))
+
+
+@pytest.mark.unit
+def test_what_a_file_of_more_branches_than_python_calls_deep_lost_is_named() -> None:
+    # Each `elif` is a level deeper than the one before it, and the parser reads them all.
+    some_long_choice = "if RATE == 0:\n    NAME = 'none'\n" + "".join(
+        f"elif RATE == {n}:\n    NAME = '{n}'\n" for n in range(1, 1500)
+    )
+    the_last_branch = "else:\n    def refund():\n        return -1\n"
+
+    Scenario() \
+        .when(
+            lambda: what_it_lost(
+                LEDGER,
+                held=f"{some_long_choice}{the_last_branch}",
+                sent=some_long_choice,
+                is_a_test=False
+            )
+        ) \
+        .then(the_answer_was(["refund"]))
