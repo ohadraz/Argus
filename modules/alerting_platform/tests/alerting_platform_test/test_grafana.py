@@ -984,7 +984,11 @@ def test_grafana_out_of_reach_is_unreadable() -> None:
                 DONT_CARE_PATH, a_settings(), get=an_unreachable_get
             ))
         ) \
-        .then(an_error_was_raised(AlertRuleUnreadable))
+        .then(all_of(
+            an_error_was_raised(AlertRuleUnreadable),
+            the_error_mentioned(f"could not read [{SOME_BASE_URL}{DONT_CARE_PATH}]: "
+                                f"connection refused")
+        ))
 
 
 @pytest.mark.unit

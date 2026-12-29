@@ -350,7 +350,8 @@ def test_a_source_that_prices_nothing_is_not_a_source_that_could_not_be_read() -
                                          asking=_a_source_that_cannot_be_read()))
         ) \
         .then(all_of(
-            _the_source_said_it_could_not_be_read()
+            _the_source_said_it_could_not_be_read(),
+            the_error_mentioned("could not be read: nothing is listening")
         ))
 
 

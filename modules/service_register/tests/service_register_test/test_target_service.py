@@ -48,6 +48,7 @@ from service_register_test.framework.register_world import (
     a_listing_as_the_register_writes,
     a_register_answering,
     a_register_holding,
+    a_register_nothing_reaches,
     an_entry_as_the_register_writes,
 )
 
@@ -98,6 +99,18 @@ def test_a_register_answering_an_error_status_is_unavailable(an_error_status: HT
             the_error_mentioned(f"the Target Service answered {an_error_status.value} "
                                 f"{an_error_status.phrase}"),
             the_error_left_out("for url")
+        ))
+
+
+@pytest.mark.unit
+def test_a_register_nobody_answers_at_is_unavailable_and_says_why() -> None:
+    Scenario() \
+        .given(register := TargetServiceRegister(_some_registry_settings(),
+                                                 get=a_register_nothing_reaches())) \
+        .when(attempting(lambda: register.dependencies_of(SOME_SERVICE))) \
+        .then(all_of(
+            an_error_was_raised(ServiceRegisterUnavailable),
+            the_error_mentioned("]: connection refused")
         ))
 
 

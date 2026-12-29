@@ -37,6 +37,7 @@ from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, Settings
 from log_source_test.framework.target_service_world import (
     a_service_answering,
     a_service_holding,
+    a_service_nothing_reaches,
 )
 
 SOME_ADDRESS = "http://target.invalid"
@@ -90,6 +91,18 @@ def test_a_service_answering_an_error_status_is_unavailable_not_an_empty_log(
             the_error_mentioned(f"the Target Service answered {an_error_status.value} "
                                 f"{an_error_status.phrase}"),
             the_error_left_out("for url")
+        ))
+
+
+@pytest.mark.unit
+def test_a_service_nobody_answers_for_is_unavailable_and_says_why() -> None:
+    Scenario() \
+        .given(fetch := target_service_logs(_some_settings(), get=a_service_nothing_reaches(),
+                                            written_by=SOME_SERVICE)) \
+        .when(attempting(lambda: fetch(SOME_SERVICE, SOME_START, SOME_END))) \
+        .then(all_of(
+            an_error_was_raised(LogSourceUnavailable),
+            the_error_mentioned("could not be read: connection refused")
         ))
 
 
