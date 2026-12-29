@@ -22,7 +22,13 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Final, assert_never
 
-from incident_events import FixAttempted, HypothesisFormed, IncidentEvent, RecoveryChecked
+from incident_events import (
+    FixAttempted,
+    HypothesisFormed,
+    IncidentEvent,
+    RecoveryChecked,
+    stored_kind_of,
+)
 
 from narration.candidates import a_candidate_line, how_many_candidates
 from narration.conversation import ConversationEvent, said_of_conversation
@@ -35,8 +41,8 @@ from narration.memory import MemoryEvent, said_of_memory
 from narration.mitigation import MitigationEvent, said_of_mitigation
 from narration.write_up import WriteUpEvent, said_of_write_up
 
-_HYPOTHESIS_FORMED: Final[str] = HypothesisFormed.model_fields["kind"].default
-_RECOVERY_CHECKED: Final[str] = RecoveryChecked.model_fields["kind"].default
+_HYPOTHESIS_FORMED: Final[str] = stored_kind_of(HypothesisFormed)
+_RECOVERY_CHECKED: Final[str] = stored_kind_of(RecoveryChecked)
 
 
 def build_narration(events: Sequence[IncidentEvent]) -> list[NarrationLine]:

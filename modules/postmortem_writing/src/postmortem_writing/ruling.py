@@ -30,7 +30,7 @@ import re
 from collections.abc import Mapping
 from typing import Final
 
-from incident_events import ChangesRetrieved, RetrievalRequested
+from incident_events import ChangesRetrieved, RetrievalRequested, stored_kind_of
 from investigation_contract import RetrievalChannel
 from postmortem_contract import TimelineEntry
 
@@ -41,8 +41,8 @@ from postmortem_writing.answer import (
 from postmortem_writing.sections import said_as_a_clause
 
 # The kinds of line the pairing reads, each read off its event's type.
-_REQUESTED: Final[str] = RetrievalRequested.model_fields["kind"].default
-_CHANGES_READ: Final[str] = ChangesRetrieved.model_fields["kind"].default
+_REQUESTED: Final[str] = stored_kind_of(RetrievalRequested)
+_CHANGES_READ: Final[str] = stored_kind_of(ChangesRetrieved)
 
 
 def with_what_the_record_rules_out(answer: SubmittedPostmortem,

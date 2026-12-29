@@ -9,7 +9,13 @@ from __future__ import annotations
 
 from typing import Final
 
-from incident_events import AlarmDisproven, AwaitingRecovery, CandidateSelected, OfferExpired
+from incident_events import (
+    AlarmDisproven,
+    AwaitingRecovery,
+    CandidateSelected,
+    OfferExpired,
+    stored_kind_of,
+)
 from wording import as_a_sentence_goes_on
 
 # The lines written as no clause in the past, each beside the words a sentence
@@ -29,10 +35,10 @@ _FOUND_NOTHING_MATCHED: Final = "found nothing in the window that matched the al
 NOT_CONFIRMED_IN_TIME: Final = "not confirmed in time"
 THE_OFFER_RAN_OUT: Final = f"The offer was {NOT_CONFIRMED_IN_TIME} - carried on"
 _CARRIED_ON: Final = f"carried on - the offer was {NOT_CONFIRMED_IN_TIME}"
-_CANDIDATE_SELECTED: Final[str] = CandidateSelected.model_fields["kind"].default
-_AWAITING_RECOVERY: Final[str] = AwaitingRecovery.model_fields["kind"].default
-_ALARM_DISPROVEN: Final[str] = AlarmDisproven.model_fields["kind"].default
-_OFFER_EXPIRED: Final[str] = OfferExpired.model_fields["kind"].default
+_CANDIDATE_SELECTED: Final[str] = stored_kind_of(CandidateSelected)
+_AWAITING_RECOVERY: Final[str] = stored_kind_of(AwaitingRecovery)
+_ALARM_DISPROVEN: Final[str] = stored_kind_of(AlarmDisproven)
+_OFFER_EXPIRED: Final[str] = stored_kind_of(OfferExpired)
 
 
 def as_a_clause(kind: str | None, line: str) -> str:

@@ -58,6 +58,7 @@ from incident_events import (
     SimilarIncidentsRecalled,
     StatusChanged,
     WithdrawalOffered,
+    stored_kind_of,
     the_escalations,
     when_it_was_taken,
 )
@@ -110,9 +111,9 @@ from postmortem_writing.evidence import (
 
 # The kind a line telling a person's message carries: the event's own, read off
 # its type rather than spelled a second time.
-_PERSON_WROTE: Final[str] = PersonWrote.model_fields["kind"].default
+_PERSON_WROTE: Final[str] = stored_kind_of(PersonWrote)
 # And the kind a line saying an agent was called in carries.
-_AGENT_INVOKED: Final[str] = AgentInvoked.model_fields["kind"].default
+_AGENT_INVOKED: Final[str] = stored_kind_of(AgentInvoked)
 # What a person can mean that bears on the incident whatever else came of it:
 # it ends, or they take it over.
 _AN_ENDING: Final = (Meaning.RESOLVE, Meaning.WITHDRAW)

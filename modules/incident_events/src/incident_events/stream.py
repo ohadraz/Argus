@@ -26,6 +26,7 @@ from incident_events.conversation import (
     ResolutionOffered,
     WithdrawalOffered,
 )
+from incident_events.event import stored_kind_of
 from incident_events.fix import FixAttempted
 from incident_events.investigation import (
     AlarmDisproven,
@@ -132,7 +133,7 @@ _events = TypeAdapter[IncidentEvent](IncidentEvent)
 # the log is written and read with. The kinds are read off the union itself, so
 # the two cannot disagree and a kind added to it is named here with no steps.
 EVENT_SHAPES: Final = Shapes(upcasters={
-    member.model_fields["kind"].default: STEPS_TAKEN.get(member, ())
+    stored_kind_of(member): STEPS_TAKEN.get(member, ())
     for member in get_args(get_args(IncidentEvent.__value__)[0])
 })
 

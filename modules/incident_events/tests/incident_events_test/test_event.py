@@ -13,7 +13,13 @@ from typing import get_args
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
 from core import new_id
-from incident_events import Actor, AgentInvoked, IncidentEvent, LogsRetrieved
+from incident_events import (
+    Actor,
+    AgentInvoked,
+    IncidentEvent,
+    LogsRetrieved,
+    stored_kind_of,
+)
 
 from incident_events_test.framework.assertions import it_belongs_to
 from incident_events_test.framework.events import SOME_WINDOW_END, SOME_WINDOW_START
@@ -62,7 +68,7 @@ def test_every_kind_says_whether_its_line_may_support_a_rule_out() -> None:
     # say so is named here rather than quietly able to support nothing.
     Scenario() \
         .given(every_kind := get_args(get_args(IncidentEvent.__value__)[0])) \
-        .when(lambda: {kind.model_fields["kind"].default for kind in every_kind
+        .when(lambda: {stored_kind_of(kind) for kind in every_kind
                        if not kind.MAY_RULE_OUT}) \
         .then(_they_are(THE_KINDS_THAT_RULE_NOTHING_OUT))
 
@@ -79,6 +85,18 @@ def test_an_event_says_what_its_kind_says_of_a_rule_out(an_event: IncidentEvent,
         .given(an_event) \
         .when(lambda: an_event.may_rule_out) \
         .then(the_answer_was(may_rule_out))
+
+
+@pytest.mark.unit
+def test_a_kind_is_stored_under_the_word_its_events_carry() -> None:
+    # Asked of the type, where there is no event yet to read it from: the two say one
+    # word, or a line written under one is looked for under the other.
+    an_event = AgentInvoked(incident_id=new_id(), agent=Actor.INVESTIGATOR)
+
+    Scenario() \
+        .given(an_event) \
+        .when(lambda: stored_kind_of(AgentInvoked)) \
+        .then(the_answer_was(an_event.kind))
 
 
 def _it_is_stamped() -> Assertion[IncidentEvent]:

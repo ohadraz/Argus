@@ -20,6 +20,7 @@ from incident_events import (
     OnsetDetected,
     StatusChanged,
     VerdictReached,
+    stored_kind_of,
 )
 from mitigation_contract import an_incident_said_short
 from narration import NarrationLine
@@ -28,11 +29,11 @@ from pydantic import BaseModel
 # The kinds of line the page adds something to: each the event's own, read off
 # its type rather than spelled a second time, so one renamed takes its badge or
 # its link with it.
-_STATUS_CHANGED: Final[str] = StatusChanged.model_fields["kind"].default
-_VERDICT_REACHED: Final[str] = VerdictReached.model_fields["kind"].default
-_ONSET_DETECTED: Final[str] = OnsetDetected.model_fields["kind"].default
-_ANCHORED_ON_THE_ALARM: Final[str] = AnchoredOnTheAlarm.model_fields["kind"].default
-_ACTION_TAKEN: Final[str] = ActionTaken.model_fields["kind"].default
+_STATUS_CHANGED: Final[str] = stored_kind_of(StatusChanged)
+_VERDICT_REACHED: Final[str] = stored_kind_of(VerdictReached)
+_ONSET_DETECTED: Final[str] = stored_kind_of(OnsetDetected)
+_ANCHORED_ON_THE_ALARM: Final[str] = stored_kind_of(AnchoredOnTheAlarm)
+_ACTION_TAKEN: Final[str] = stored_kind_of(ActionTaken)
 
 # How a marked word is dressed, by the kind of line it appears on. A status
 # wears the badge the header gives it and a verdict wears red or green; every

@@ -13,7 +13,7 @@ from core import UuidStr
 from evidence_contract import FlagChange, RecordedPlacement, ServiceDependency
 from mitigation_contract import ActionType, Platform, Refusal, Undone, Verdict
 
-from incident_events.event import Event
+from incident_events.event import Event, stored_kind_of
 from incident_events.investigation import RetrievalUnanswered
 
 
@@ -416,11 +416,11 @@ class ChangeUndone(Event):
 # to them stands with them. Only an attempt says any of them, so every other
 # step is taken back whole.
 KINDS_A_STEP_RUN_AGAIN_KEEPS: Final[tuple[str, ...]] = tuple(
-    event.model_fields["kind"].default
+    stored_kind_of(event)
     for event in (ActionTaken, RecoveryChecked, VerdictReached)
 )
 
 # Kept as those are, but only where the line names the minute a verdict is
 # judged on: that is a look an attempt took and was not answered. An
 # investigation's read that went unanswered names none, and is asked again.
-KIND_KEPT_WHERE_IT_NAMES_A_MINUTE: Final[str] = RetrievalUnanswered.model_fields["kind"].default
+KIND_KEPT_WHERE_IT_NAMES_A_MINUTE: Final[str] = stored_kind_of(RetrievalUnanswered)

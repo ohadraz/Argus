@@ -67,7 +67,7 @@ from grounded_writing import (
     units_against_their_figures,
     workings_that_make_no_sense,
 )
-from incident_events import AnchoredOnTheAlarm, OnsetDetected
+from incident_events import AnchoredOnTheAlarm, OnsetDetected, stored_kind_of
 from postmortem_contract import TimelineEntry
 from pydantic import BaseModel
 from wording import A_REVISION, the_revision_named
@@ -219,8 +219,8 @@ _A_WORD_S_TAIL: Final = re.compile(r"(?:['’]s)?\W*$")
 # event's type: by what the metrics or the alert show, or by the alarm where
 # neither does.
 _DATING_THE_INCIDENT: Final[frozenset[str]] = frozenset({
-    OnsetDetected.model_fields["kind"].default,
-    AnchoredOnTheAlarm.model_fields["kind"].default
+    stored_kind_of(OnsetDetected),
+    stored_kind_of(AnchoredOnTheAlarm)
 })
 
 

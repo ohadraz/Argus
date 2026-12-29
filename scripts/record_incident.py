@@ -90,10 +90,12 @@ from incident_events import (
     ActionTaken,
     FixAttempted,
     HypothesisFormed,
+    IncidentEvent,
     LeadWeighed,
     PlatformUnavailable,
     SimilarIncidentsRecalled,
     VerdictReached,
+    stored_kind_of,
 )
 from incident_record.repository import runs, synopses
 from incident_record.repository.runs import RunState
@@ -107,7 +109,6 @@ from postmortem_writing import (
     WENT_WELL_FIELD,
     WRITE_UP_TOOLS,
 )
-from pydantic import BaseModel
 
 import tests.e2e.framework.argus as the_e2e_suites_names
 from scripts.hold_the_stack import wait_until_told_to_stop
@@ -263,7 +264,7 @@ class _Published(NamedTuple):
     the repository twenty-three times, proposed nothing, and stopped; which is not a
     recording of this incident, it is a recording of a budget running out.
     """
-    event: type[BaseModel]
+    event: type[IncidentEvent]
     saying: dict[str, object] | None = None
 
     @property
@@ -276,7 +277,7 @@ class _Published(NamedTuple):
         that passes because both halves were renamed and a check that fails
         because only one half was, and neither is worth the characters saved.
         """
-        return str(self.event.model_fields["kind"].default)
+        return stored_kind_of(self.event)
 
     def was_in(self, published: list[Any]) -> bool:
         """Whether the walk published this, saying what it had to say."""

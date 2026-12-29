@@ -1,7 +1,8 @@
 """What every event carries, whatever it is about.
 
-Internal to `incident_events`: each context's events are built on it, and a
-caller names the events, never the base.
+The base is internal to `incident_events`: each context's events are built on it, and a
+caller names the events, never the base. What is offered is the word a kind of event is
+stored under (`stored_kind_of`).
 """
 
 from __future__ import annotations
@@ -44,3 +45,14 @@ class Event(BaseModel):
         """Whether a line said from this event may be what a rule-out rests on -
         its kind's `MAY_RULE_OUT`, unless the kind says it depends on more."""
         return self.MAY_RULE_OUT
+
+
+def stored_kind_of(event: type[Event]) -> str:
+    """The word an event's kind is stored under, which is what a stored row is read
+    back by: "action-taken" of `ActionTaken`.
+
+    Read off the type, so that whoever tells one kind of line from another names the
+    event and never spells its word. Raises `KeyError` for a type that has none - the
+    base, which nothing is stored as.
+    """
+    return str(event.model_fields["kind"].default)

@@ -31,6 +31,7 @@ from incident_events.conversation import (
     WithdrawalOffered,
 )
 from incident_events.dating import when_it_was_taken
+from incident_events.event import stored_kind_of
 from incident_events.fix import FixAttempted
 from incident_events.investigation import (
     ASKING_THE_FLAG_PROVIDER,
@@ -159,6 +160,7 @@ __all__ = [
     "parse_event",
     "parse_stored_event",
     "publish",
+    "stored_kind_of",
     "the_escalations",
     "when_it_was_taken"
 ]
