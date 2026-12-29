@@ -54,11 +54,15 @@ ADDED_KEY: Final = "added"
 class CallType(StrEnum):
     """What kind of thing was called (spec §11.1's `call_type`).
 
-    Two, because there are two ways out of this process: a model answers, and a
-    tool server does. They are distinguished rather than merged because what it
-    means to replay them differs - a model call is charged for and is
-    non-deterministic, a tool call is neither and is re-runnable against a
-    system that may have moved on.
+    Two, because there are two ways out of a conversation with a model: the
+    model answers, and a tool server does. They are distinguished rather than
+    merged because what it means to replay them differs - a model call is charged
+    for and is non-deterministic, a tool call is neither and is re-runnable
+    against a system that may have moved on.
+
+    What the worker asks a vendor itself for a write-up is no kind of its own,
+    and is not kept: the on-call platform, the payments, the pay bands and the
+    exchange rates.
     """
 
     LLM = "llm"
