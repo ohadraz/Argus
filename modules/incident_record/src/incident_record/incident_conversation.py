@@ -55,6 +55,10 @@ class IncidentConversation(Protocol):
         is how its button is posted - leaves the message not understood, to be
         understood again. The line saying it was understood may fail alone, and
         costs the timeline that line.
+
+        Kept and published only by the write that found the message still waiting
+        to be understood, as an answer is: of two readers of one message, its
+        writer hears from the first alone.
         """
         ...
 
@@ -83,16 +87,28 @@ class IncidentConversation(Protocol):
         answered and due, oldest first."""
         ...
 
-    def understanding_put_off(self, message: Reference, until: datetime, /) -> int | None:
-        """Keeps that the message is not due before `until`, as a try at
-        understanding it begins, and says how many failures are counted against
-        it - or `None` where it is no longer waiting to be understood."""
+    def understanding_put_off(self,
+                              message: Reference,
+                              /,
+                              *,
+                              now: datetime,
+                              until: datetime) -> int | None:
+        """Claims a try at understanding the message, due at `now`, by keeping
+        that it is not due again before `until`, and says how many failures are
+        counted against it - or `None` where it is no longer waiting to be
+        understood, or another reader claimed the try first."""
         ...
 
-    def answer_put_off(self, question: Reference, until: datetime, /) -> int | None:
-        """Keeps that the question is not due before `until`, as a try at
-        answering it begins, and says how many failures are counted against it
-        - or `None` where it no longer awaits its answer."""
+    def answer_put_off(self,
+                       question: Reference,
+                       /,
+                       *,
+                       now: datetime,
+                       until: datetime) -> int | None:
+        """Claims a try at answering the question, due at `now`, by keeping
+        that it is not due again before `until`, and says how many failures are
+        counted against it - or `None` where it no longer awaits its answer, or
+        another reader claimed the try first."""
         ...
 
     def not_understood_yet(self,
@@ -132,7 +148,8 @@ class _OnAConnection:
                    *,
                    person_name: str | None,
                    offer: Offered | None) -> None:
-        conversation.understood(self._conn, understood.message, understood.meaning)
+        if not conversation.understood(self._conn, understood.message, understood.meaning):
+            return
 
         if person_name is not None:
             conversation.named(self._conn, understood.message, person_name)
@@ -162,11 +179,21 @@ class _OnAConnection:
     def awaiting_an_answer(self, now: datetime, limit: int, /) -> list[ThreadMessage]:
         return conversation.get_awaiting_an_answer(self._conn, now, limit)
 
-    def understanding_put_off(self, message: Reference, until: datetime, /) -> int | None:
-        return conversation.understanding_put_off(self._conn, message, until)
+    def understanding_put_off(self,
+                              message: Reference,
+                              /,
+                              *,
+                              now: datetime,
+                              until: datetime) -> int | None:
+        return conversation.understanding_put_off(self._conn, message, now=now, until=until)
 
-    def answer_put_off(self, question: Reference, until: datetime, /) -> int | None:
-        return conversation.answer_put_off(self._conn, question, until)
+    def answer_put_off(self,
+                       question: Reference,
+                       /,
+                       *,
+                       now: datetime,
+                       until: datetime) -> int | None:
+        return conversation.answer_put_off(self._conn, question, now=now, until=until)
 
     def not_understood_yet(self,
                            message: Reference,
@@ -223,13 +250,25 @@ class _OverConnections:
         with self._connections() as work:
             return incident_conversation_on(work).awaiting_an_answer(now, limit)
 
-    def understanding_put_off(self, message: Reference, until: datetime, /) -> int | None:
+    def understanding_put_off(self,
+                              message: Reference,
+                              /,
+                              *,
+                              now: datetime,
+                              until: datetime) -> int | None:
         with unit_of_work(self._connections) as work:
-            return incident_conversation_on(work).understanding_put_off(message, until)
+            return incident_conversation_on(work).understanding_put_off(message, now=now,
+                                                                        until=until)
 
-    def answer_put_off(self, question: Reference, until: datetime, /) -> int | None:
+    def answer_put_off(self,
+                       question: Reference,
+                       /,
+                       *,
+                       now: datetime,
+                       until: datetime) -> int | None:
         with unit_of_work(self._connections) as work:
-            return incident_conversation_on(work).answer_put_off(question, until)
+            return incident_conversation_on(work).answer_put_off(question, now=now,
+                                                                 until=until)
 
     def not_understood_yet(self,
                            message: Reference,

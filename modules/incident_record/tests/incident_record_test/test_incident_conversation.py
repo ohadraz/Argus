@@ -75,7 +75,8 @@ def test_a_message_put_off_is_not_one_to_understand_yet() -> None:
     conversation = incident_conversation_over(connect_from_env)
 
     Scenario() \
-        .when(lambda: conversation.understanding_put_off(SOME_MESSAGE, SOME_NOW + SOME_WHILE)) \
+        .when(lambda: conversation.understanding_put_off(SOME_MESSAGE, now=SOME_NOW,
+                                                         until=SOME_NOW + SOME_WHILE)) \
         .then(all_of(
             the_answer_was(0),
             _none_to_understand_at(SOME_NOW)
@@ -133,7 +134,8 @@ def test_a_question_put_off_is_not_one_to_answer_yet() -> None:
         .given(calling(lambda: conversation.understood(
             an_understanding_in(incident_id, Meaning.QUESTION),
             person_name=None, offer=None))) \
-        .when(lambda: conversation.answer_put_off(SOME_MESSAGE, SOME_NOW + SOME_WHILE)) \
+        .when(lambda: conversation.answer_put_off(SOME_MESSAGE, now=SOME_NOW,
+                                                  until=SOME_NOW + SOME_WHILE)) \
         .then(all_of(
             the_answer_was(0),
             nothing_awaits_an_answer()

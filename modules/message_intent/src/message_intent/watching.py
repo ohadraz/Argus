@@ -21,7 +21,8 @@ answers the chat platform within three seconds, which a model does not.
 
 The process - its pool, the model provider, the chat platform - is built by its
 root, `apps.intent_reader`, which hands them to `IntentReader` as ports and
-repeats its two looks.
+repeats its two looks. Two such processes share the work: each try is claimed on
+the record before a model is asked (`PutOff`).
 """
 
 from __future__ import annotations
@@ -52,6 +53,7 @@ from postgres import Connections
 from message_intent.answering import answer
 from message_intent.classifying import classify
 from message_intent.retrying import (
+    claimed_until,
     counted_in_answering,
     counted_in_understanding,
     counted_out,
@@ -83,16 +85,26 @@ type Understand = Callable[[ThreadMessage], None]
 type AwaitingAnAnswer = Callable[[datetime, int], list[ThreadMessage]]
 # Answering one question, and keeping that it was answered.
 type Answer = Callable[[ThreadMessage], None]
-# Keeping that a message is not due before a moment, as a try at it begins,
-# and saying how many failures are counted against it - or `None` where it is
-# no longer owed the try.
-type PutOff = Callable[[Reference, datetime], int | None]
 # Stopping trying at one message, and keeping what that leaves it as.
 type GiveUp = Callable[[ThreadMessage], None]
 # Whether a failure counts against what it was met in.
 type Counts = Callable[[BaseException], bool]
 # A client for one incident's calls, recording into that incident's replay log.
 type ModelFor = Callable[[Replay], LLMClient]
+
+
+class PutOff(Protocol):
+    """Claims a try at a message due at `now`, by keeping that it is not due
+    again before `until`, and says how many failures are counted against it - or
+    `None` where it is no longer owed the try, or another reader claimed it
+    first."""
+
+    def __call__(self,
+                 message: Reference,
+                 /,
+                 *,
+                 now: datetime,
+                 until: datetime) -> int | None: ...
 
 
 class KeepFailure(Protocol):
@@ -174,11 +186,12 @@ def _tried(owed: ThreadMessage,
     `failed_at` names what was being done where it is given up on.
 
     Put off first, and raised where that is refused, so doing it is never paid
-    for where what became of it could not be kept. One already counted out is
-    given up on without being done again: giving up on it was refused after its
-    last failure, and may be refused now."""
+    for where what became of it could not be kept, or by a reader another is
+    ahead of. One already counted out is given up on without being done again:
+    giving up on it was refused after its last failure, and may be refused now."""
     said = {ARGUS_INCIDENT_ID: owed.incident_id, "chat_message": owed.message.value}
-    counted = put_off(owed.message, tried_again_at(now()))
+    at = now()
+    counted = put_off(owed.message, now=at, until=claimed_until(at))
 
     if counted is None:
         return False

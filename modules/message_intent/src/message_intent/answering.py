@@ -21,7 +21,8 @@ An answer that cannot be used - prose, a blank, no label or one the timeline
 does not hold - is asked for once more, and after that there is none, for
 `classifying`'s reason: the intent reader takes every message in order. A model
 that declined, or ran out of room, is not asked again, for `classifying`'s
-reason too. What the person is then told is `understanding`'s to say.
+reason too, and none is waited for longer than `LONGEST_ASKED`. What the person
+is then told is `understanding`'s to say.
 """
 
 from __future__ import annotations
@@ -48,6 +49,8 @@ from agent_runtime import (
 from core import to_iso
 from narration import NarrationLine, said_in_full
 from wording import said_as_a_day, said_as_a_list, said_as_a_time
+
+from message_intent.retrying import LONGEST_ASKED
 
 # The tool's name and its fields, named once: the definition offered to the
 # model and the reading of its call both use them.
@@ -153,7 +156,8 @@ def answer(question: str,
            ask: AsksUntilAnswered[str] = ask_until_answered) -> str | None:
     """What is posted in answer to `question`, asked on `platform` - the chat
     platform's name, as its adapter gives it - from the incident's timeline, or
-    `None` where the model gave no usable answer.
+    `None` where the model gave no usable answer. Raises `OutOfTime` where it had
+    not answered in `LONGEST_ASKED`.
 
     `llm` is expected to be built under `answering_policy`, whose brief says
     what the answer may rest on.
@@ -162,7 +166,8 @@ def answer(question: str,
     this module's suite holds what it asks and how it reads an answer, and
     leaves the asking to its own."""
     return ask(llm, the_question_asked(question, story, platform), [SUBMIT_ANSWER],
-               partial(_the_answer_in, story), attempts=_ATTEMPTS)
+               partial(_the_answer_in, story), attempts=_ATTEMPTS,
+               within=LONGEST_ASKED.total_seconds())
 
 
 def the_question_asked(question: str,

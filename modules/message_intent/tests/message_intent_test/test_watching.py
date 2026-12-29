@@ -56,7 +56,12 @@ from core.models import IncidentStatus, Reference, a_chat_message
 from core.stored import NewerShape
 from core.telemetry import ARGUS_INCIDENT_ID
 from incident_record import IncidentReads, IncidentStanding
-from message_intent.retrying import LONGEST_TRIED, MOST_COUNTED_FAILURES, tried_again_at
+from message_intent.retrying import (
+    LONGEST_TRIED,
+    MOST_COUNTED_FAILURES,
+    claimed_until,
+    tried_again_at,
+)
 from message_intent.watching import (
     KeepFailure,
     PutOff,
@@ -307,13 +312,12 @@ def test_a_message_that_could_not_be_given_up_on_is_raised(look: _Look,
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("look", "dont_care_failing"), EACH_LOOK)
-def test_a_message_is_put_off_for_a_while_before_it_is_done(look: _Look,
-                                                            dont_care_failing: str) -> None:
+def test_a_message_is_claimed_before_it_is_done(look: _Look, dont_care_failing: str) -> None:
     written = _a_person_writing("some words")
     happened: list[object] = []
 
-    def put_off(message: Reference, until: datetime) -> int | None:
-        happened.append((message, until))
+    def put_off(message: Reference, /, *, now: datetime, until: datetime) -> int | None:
+        happened.append((message, now, until))
 
         return NONE_COUNTED
 
@@ -321,7 +325,8 @@ def test_a_message_is_put_off_for_a_while_before_it_is_done(look: _Look,
         .when(lambda: look(_found(written), put_off, happened.append,
                            _kept_into([], FAILED_ONCE), _dont_care_give_up,
                            now=_at_some_now)) \
-        .then(_this_happened(happened, [(written.message, tried_again_at(SOME_NOW)), written]))
+        .then(_this_happened(happened, [(written.message, SOME_NOW, claimed_until(SOME_NOW)),
+                                        written]))
 
 
 @pytest.mark.unit
@@ -332,7 +337,7 @@ def test_a_message_that_cannot_be_put_off_is_not_done_and_the_refusal_is_raised(
     # write is refused, the one that keeps the answer would be too.
     done: list[ThreadMessage] = []
 
-    def refused(message: Reference, until: datetime) -> int | None:
+    def refused(message: Reference, /, *, now: datetime, until: datetime) -> int | None:
         raise StoreError("the write was refused", sqlstate=None)
 
     Scenario() \
@@ -388,7 +393,8 @@ def test_a_message_one_failure_short_of_counted_out_is_done(look: _Look,
 @pytest.mark.parametrize(("look", "dont_care_failing"), EACH_LOOK)
 def test_a_message_no_longer_owed_anything_as_it_is_put_off_is_left_alone(
         look: _Look, dont_care_failing: str) -> None:
-    # Understood, or answered, by somebody else since the look found it.
+    # Understood, or answered, by somebody else since the look found it - or another
+    # reader is at it now.
     done: list[ThreadMessage] = []
     given_up_on: list[ThreadMessage] = []
 
@@ -520,7 +526,11 @@ def _the_store_refuses(_written: ThreadMessage) -> None:
     raise StoreError("the write was refused", sqlstate=None)
 
 
-def _nothing_counted(_message: Reference, _until: datetime) -> int | None:
+def _nothing_counted(_message: Reference,
+                     /,
+                     *,
+                     now: datetime,
+                     until: datetime) -> int | None:
     """The record, putting off a message nothing has failed at."""
     return NONE_COUNTED
 
@@ -528,7 +538,7 @@ def _nothing_counted(_message: Reference, _until: datetime) -> int | None:
 def _put_off_with(counted: int | None) -> PutOff:
     """The record, putting off whatever it is asked to and saying so many
     failures are `counted` against it - or `None`, that nothing is owed it."""
-    def put_off(_message: Reference, _until: datetime) -> int | None:
+    def put_off(_message: Reference, /, *, now: datetime, until: datetime) -> int | None:
         return counted
 
     return put_off

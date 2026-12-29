@@ -7,7 +7,7 @@ Argus deciding what they meant before asking.
 How it is asked - again where the answer cannot be used, and never more than
 the attempts it is given - is `agent_runtime.ask_until_answered`'s, and tested there.
 What is this module's is the question, the tool, the reading of an answer, and
-that it is asked twice: never more, because the intent reader takes every
+that it is asked twice, within one limit: never more, because the intent reader takes every
 message in order and a message that is never classified holds up every message
 behind it. What an unclassified message counts as, and who is told, is
 `understanding`'s to say: only it knows which incident and which message it
@@ -25,6 +25,7 @@ from argus_testkit import Kept, Scenario, the_answer_was
 from conversation_contract import Meaning
 from message_intent.classifying import classify
 from message_intent.prompting import MEANING_FIELD, SUBMIT_TOOL_NAME
+from message_intent.retrying import LONGEST_ASKED
 
 from message_intent_test.framework.assertions import (
     asked_through,
@@ -70,7 +71,7 @@ def test_no_meaning_found_leaves_the_message_unclassified() -> None:
 
 
 @pytest.mark.unit
-def test_the_model_is_asked_twice_at_most_and_through_the_model_given() -> None:
+def test_the_model_given_is_asked_twice_at_most_and_no_longer_than_a_claim_allows() -> None:
     asked: Kept[Asked[Meaning]] = Kept()
 
     Scenario() \
@@ -78,7 +79,8 @@ def test_the_model_is_asked_twice_at_most_and_through_the_model_given() -> None:
                an_asker := an_asking(answering=SOME_MEANING, keeping=asked)) \
         .when(lambda: classify(SOME_WORDS, some_model, platform=SOME_PLATFORM,
                                ask=an_asker)) \
-        .then(asked_through(asked, some_model, attempts=TWICE))
+        .then(asked_through(asked, some_model, attempts=TWICE,
+                            within=LONGEST_ASKED.total_seconds()))
 
 
 @pytest.mark.unit

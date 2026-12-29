@@ -2,8 +2,9 @@
 
 Both of the intent reader's questions are asked through `agent_runtime`'s
 `ask_until_answered`, handed in as a seam. What each suite holds is what it
-hands the asking - the model, the question, the tool, the reader and how many
-times - so the stand-in keeps exactly that, and answers as the case says.
+hands the asking - the model, the question, the tool, the reader, how many times
+and for how long - so the stand-in keeps exactly that, and answers as the case
+says.
 """
 
 from __future__ import annotations
@@ -23,15 +24,17 @@ class Asked[T](NamedTuple):
     tools: list[ToolDefinition]
     read: Callable[[Turn], T | None]
     attempts: int
+    within: float
 
 
 def an_asking[T](*, answering: T | None,
                  keeping: Kept[Asked[T]] | None = None) -> AsksUntilAnswered[T]:
     """An asking that keeps what it was handed and answers `answering`."""
     def ask(llm: LLMClient, transcript: Transcript, tools: list[ToolDefinition],
-            read: Callable[[Turn], T | None], /, *, attempts: int) -> T | None:
+            read: Callable[[Turn], T | None], /, *, attempts: int,
+            within: float) -> T | None:
         if keeping is not None:
-            keeping.take(Asked(llm, transcript, tools, read, attempts))
+            keeping.take(Asked(llm, transcript, tools, read, attempts, within))
 
         return answering
 

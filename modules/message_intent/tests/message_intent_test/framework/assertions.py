@@ -10,14 +10,16 @@ from message_intent_test.framework.builders import Asked
 
 
 def asked_through[T](asked: Kept[Asked[T]], model: LLMClient, *,
-                     attempts: int) -> Assertion[object]:
-    """That the asking was handed the model given, by identity, and `attempts`."""
+                     attempts: int, within: float) -> Assertion[object]:
+    """That the asking was handed the model given, by identity, `attempts`, and `within`
+    seconds for all of them."""
     def assertion(_: object) -> bool:
         handed = asked.only()
-        if handed.llm is not model or handed.attempts != attempts:
+        if (handed.llm is not model
+                or (handed.attempts, handed.within) != (attempts, within)):
             raise AssertionError(
-                f"Expected the asking handed the model given and {attempts} attempts; it was "
-                f"handed {handed.llm} and {handed.attempts}.")
+                f"Expected the asking handed the model given, {attempts} attempts and {within} "
+                f"seconds; it was handed {handed.llm}, {handed.attempts} and {handed.within}.")
 
         return True
 

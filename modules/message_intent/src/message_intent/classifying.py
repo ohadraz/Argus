@@ -7,7 +7,8 @@ asked for once more, and after that the message is left unclassified. So is one
 the model declined, or ran out of room answering, and that is not asked again: the
 same question is likely to end the same way. Never more than twice: the intent
 reader takes every message in order, and a message that is never classified holds
-up every message behind it.
+up every message behind it. And never for longer than `LONGEST_ASKED`, both times
+together: past it the failure is raised, and the message is tried again later.
 
 What an unclassified message counts as, and who is told, is `understanding`'s
 to say: only it knows which incident and which message it was.
@@ -26,6 +27,7 @@ from message_intent.prompting import (
     SUBMIT_TOOL_NAME,
     opening_ask,
 )
+from message_intent.retrying import LONGEST_ASKED
 
 # How many times the model is asked about one message, at most.
 _ATTEMPTS: Final = 2
@@ -38,13 +40,13 @@ def classify(words: str,
              ask: AsksUntilAnswered[Meaning] = ask_until_answered) -> Meaning | None:
     """What the person meant by `words`, written on `platform` - the chat
     platform's name, as its adapter gives it - or `None` where the model gave no
-    usable answer.
+    usable answer. Raises `OutOfTime` where it had not answered in `LONGEST_ASKED`.
 
     `ask` is how it is asked, again where an answer cannot be used: a seam, so
     this module's suite holds what it asks and how it reads an answer, and
     leaves the asking to its own."""
     return ask(llm, opening_ask(words, platform), [SUBMIT_MEANING], _the_meaning_in,
-               attempts=_ATTEMPTS)
+               attempts=_ATTEMPTS, within=LONGEST_ASKED.total_seconds())
 
 
 def _the_meaning_in(turn: Turn) -> Meaning | None:

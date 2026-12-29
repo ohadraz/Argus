@@ -32,18 +32,22 @@ _COLUMNS = ("incident_id, source, kind, value, person_id, person_name, text, wri
             "meaning, offered_ending, offer_expired, standing, standing_reason")
 
 # When to try a message again, kept as a try at it begins, on a message still
-# owed the try. It says nothing of a failure, there being none yet, and reads
-# back how many the message has counted against it.
+# owed the try and due to have it. Which is how a try is claimed: of two readers
+# that found one message, the second to write finds it no longer due, and changes
+# nothing. It says nothing of a failure, there being none yet, and reads back how
+# many the message has counted against it.
 _UNDERSTANDING_PUT_OFF: Final = (
     "UPDATE thread_message SET understanding_retry_at = %(until)s "
     " WHERE source = %(source)s AND kind = %(kind)s AND value = %(value)s "
     "   AND meaning IS NULL "
+    "   AND (understanding_retry_at IS NULL OR understanding_retry_at <= %(now)s) "
     "RETURNING understanding_failures"
 )
 _ANSWER_PUT_OFF: Final = (
     "UPDATE thread_message SET answer_retry_at = %(until)s "
     " WHERE source = %(source)s AND kind = %(kind)s AND value = %(value)s "
     "   AND answer_pending "
+    "   AND (answer_retry_at IS NULL OR answer_retry_at <= %(now)s) "
     "RETURNING answer_failures"
 )
 # A failure kept, on a message still owed what failed: a counted one adds to
@@ -94,20 +98,27 @@ def write(conn: psycopg.Connection, written: ThreadMessage) -> bool:
         return cursor.rowcount == 1
 
 
-def understood(conn: psycopg.Connection, message: Reference, meaning: Meaning) -> None:
+def understood(conn: psycopg.Connection, message: Reference, meaning: Meaning) -> bool:
     """Records what the message was understood to mean - and, for a question,
     that it awaits its answer, in the same write, so no question is ever kept
-    as understood with nothing left to say it is owed one.
+    as understood with nothing left to say it is owed one - and says whether
+    this was the write that recorded it.
+
+    Only a message nobody has understood yet is changed, so of two writes about
+    one message only the first says it did - and only that one may publish what
+    it meant, or its writer is made the same offer twice.
 
     Committing is the caller's, as in every repository here.
     """
     with conn.cursor() as cursor:
         cursor.execute(
             "UPDATE thread_message SET meaning = %s, answer_pending = %s "
-            " WHERE source = %s AND kind = %s AND value = %s",
+            " WHERE source = %s AND kind = %s AND value = %s AND meaning IS NULL",
             (meaning, meaning is Meaning.QUESTION,
              message.source, message.kind, message.value)
         )
+
+        return cursor.rowcount == 1
 
 
 def answered(conn: psycopg.Connection, message: Reference) -> bool:
@@ -130,24 +141,30 @@ def answered(conn: psycopg.Connection, message: Reference) -> bool:
 
 def understanding_put_off(conn: psycopg.Connection,
                           message: Reference,
+                          *,
+                          now: datetime,
                           until: datetime) -> int | None:
-    """Records that the message is not due to be understood before `until`,
-    and says how many failures are counted against it - or `None` where it is
-    no longer waiting to be understood.
+    """Records that the message, due to be understood at `now`, is not due
+    again before `until`, and says how many failures are counted against it - or
+    `None` where it is no longer waiting to be understood, or not due: another
+    reader has put it off, and the try is that one's.
 
     Not a failure: it neither counts nor starts the day a message is given up
     after.
     """
-    return _put_off(conn, message, _UNDERSTANDING_PUT_OFF, until)
+    return _put_off(conn, message, _UNDERSTANDING_PUT_OFF, now=now, until=until)
 
 
 def answer_put_off(conn: psycopg.Connection,
                    message: Reference,
+                   *,
+                   now: datetime,
                    until: datetime) -> int | None:
-    """Records that the question is not due to be answered before `until`, and
-    says how many failures are counted against it - or `None` where it no
-    longer awaits its answer. `understanding_put_off`, for answers."""
-    return _put_off(conn, message, _ANSWER_PUT_OFF, until)
+    """Records that the question, due to be answered at `now`, is not due again
+    before `until`, and says how many failures are counted against it - or
+    `None` where it no longer awaits its answer, or is not due.
+    `understanding_put_off`, for answers."""
+    return _put_off(conn, message, _ANSWER_PUT_OFF, now=now, until=until)
 
 
 def not_understood_yet(conn: psycopg.Connection,
@@ -315,12 +332,14 @@ def get_awaiting_an_answer(conn: psycopg.Connection,
 def _put_off(conn: psycopg.Connection,
              message: Reference,
              statement: LiteralString,
+             *,
+             now: datetime,
              until: datetime) -> int | None:
     """Puts a try off by `statement` - `_UNDERSTANDING_PUT_OFF` or
     `_ANSWER_PUT_OFF` - and reads back the failures counted, or `None` where
-    the message is no longer owed the try."""
+    the message is no longer owed the try, or not due to have it."""
     with conn.cursor() as cursor:
-        cursor.execute(statement, {"until": until,
+        cursor.execute(statement, {"now": now, "until": until,
                                    "source": message.source, "kind": message.kind,
                                    "value": message.value})
         row = cursor.fetchone()

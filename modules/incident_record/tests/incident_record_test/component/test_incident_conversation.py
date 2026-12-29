@@ -4,9 +4,9 @@ with the lines telling it.
 What a message was understood to mean, what its writer is called and the ending
 they were offered are kept together: an offer that could not be told leaves the
 message not understood, while a missing line saying it was understood costs
-that line. A question's answer is told in the write that says so - once,
-however often it is given, and not at all where that write fails. Built over
-connections, the role opens nothing until asked.
+that line. One understood twice is told once. A question's answer is told in
+the write that says so - once, however often it is given, and not at all where
+that write fails. Built over connections, the role opens nothing until asked.
 """
 
 from __future__ import annotations
@@ -121,6 +121,29 @@ def test_a_message_understood_that_could_not_be_told_keeps_its_meaning_and_its_o
             _these_are_to_be_understood([]),
             _the_message_is_kept_as(Meaning.RESOLVE, SOME_NAME, IncidentStatus.RESOLVED),
             _what_was_made_of_it_is_told_as(incident_id, [an_offer])
+        ))
+
+
+@pytest.mark.component
+def test_a_message_understood_twice_is_told_once_and_offered_one_ending() -> None:
+    # Two readers can understand one message, each with a meaning of its own. Only the
+    # write that found it still waiting tells it: its writer would otherwise be shown two
+    # buttons for one thing they said.
+    incident_id = an_incident_with_a_message()
+    conversation = incident_conversation_over(connect_from_env)
+    an_understanding = an_understanding_in(incident_id, Meaning.RESOLVE)
+    an_offer = _an_offer_in(incident_id, ResolutionOffered)
+    another_name = "Another Person"
+
+    Scenario() \
+        .given(calling(lambda: conversation.understood(an_understanding, person_name=SOME_NAME,
+                                                       offer=an_offer))) \
+        .when(lambda: conversation.understood(
+            an_understanding_in(incident_id, Meaning.WITHDRAW), person_name=another_name,
+            offer=_an_offer_in(incident_id, WithdrawalOffered))) \
+        .then(all_of(
+            _the_message_is_kept_as(Meaning.RESOLVE, SOME_NAME, IncidentStatus.RESOLVED),
+            _what_was_made_of_it_is_told_as(incident_id, [an_understanding, an_offer])
         ))
 
 

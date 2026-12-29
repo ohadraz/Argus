@@ -13,7 +13,7 @@ words, or Argus's own sentence where the model says the record is silent. How
 it is asked - again where the answer cannot be used, and never more than the
 attempts it is given - is `agent_runtime.ask_until_answered`'s, and tested there.
 What is this module's is the question, the brief, the tool, the reading of an
-answer, and that it is asked twice. What the person is told where there is no
+answer, and that it is asked twice, within one limit. What the person is told where there is no
 answer, and who else is, is `understanding`'s to say.
 """
 
@@ -41,6 +41,7 @@ from message_intent.answering import (
     answer,
     answering_policy,
 )
+from message_intent.retrying import LONGEST_ASKED
 from narration import CandidateLine, NarrationLine
 
 from message_intent_test.framework.assertions import (
@@ -116,7 +117,7 @@ def test_no_answer_found_leaves_the_question_unanswered() -> None:
 
 
 @pytest.mark.unit
-def test_the_model_is_asked_twice_at_most_and_through_the_model_given() -> None:
+def test_the_model_given_is_asked_twice_at_most_and_no_longer_than_a_claim_allows() -> None:
     asked: Kept[Asked[str]] = Kept()
 
     Scenario() \
@@ -124,7 +125,8 @@ def test_the_model_is_asked_twice_at_most_and_through_the_model_given() -> None:
                an_asker := an_asking(answering=SOME_ANSWER, keeping=asked)) \
         .when(lambda: answer(SOME_QUESTION, _a_timeline(), some_model,
                              platform=SOME_PLATFORM, ask=an_asker)) \
-        .then(asked_through(asked, some_model, attempts=TWICE))
+        .then(asked_through(asked, some_model, attempts=TWICE,
+                            within=LONGEST_ASKED.total_seconds()))
 
 
 @pytest.mark.unit

@@ -5,7 +5,8 @@ The intent reader asks two such questions - what a person meant, and the answer
 to what they asked - and each was its own copy of the same loop: ask, read the
 one tool the answer comes in, and ask the same thing again where the answer
 could not be used. What counts as usable is the caller's, so it is handed in.
-What a failure to answer is, and when to stop, is said once here.
+What a failure to answer is, and when to stop - after so many asks, or so long - is
+said once here.
 
 The same question each time, word for word: a retry that changed the asking
 would be a different question, and a recorded answer replayed against it would
@@ -13,6 +14,8 @@ no longer be the answer to what was asked.
 """
 
 from __future__ import annotations
+
+from collections.abc import Callable
 
 import pytest
 from agent_runtime import (
@@ -22,6 +25,7 @@ from agent_runtime import (
     ModelDidNotAnswer,
     ModelRefused,
     ModelUnavailable,
+    OutOfTime,
     ToolCall,
     ToolDefinition,
     Transcript,
@@ -38,6 +42,7 @@ from argus_testkit import (
     attempting,
     the_answer_was,
     the_same_error_reached_the_caller,
+    these_were_collected,
 )
 
 SOME_FIELD = "answer"
@@ -45,6 +50,8 @@ SOME_TOOL = ToolDefinition(name="submit_answer", description="Submit your answer
                            properties={SOME_FIELD: {"type": "string"}}, required=[SOME_FIELD])
 SOME_QUESTION: Transcript = [Ask(text="What did the person mean?")]
 SOME_ATTEMPTS = 2
+# How many seconds every ask may take together.
+SOME_LIMIT = 60.0
 SOME_ANSWER = "resolve"
 SOME_OTHER_ANSWER = "question"
 # An answer the model holds for an ask beyond the attempts, which it must never
@@ -59,7 +66,7 @@ def test_the_first_usable_answer_is_the_answer_and_nothing_more_is_asked() -> No
     Scenario() \
         .given(a_model := _a_model_answering(_an_answer(SOME_ANSWER))) \
         .when(lambda: ask_until_answered(a_model, SOME_QUESTION, [SOME_TOOL], _the_answer_in,
-                                         attempts=SOME_ATTEMPTS)) \
+                                         attempts=SOME_ATTEMPTS, within=SOME_LIMIT)) \
         .then(the_answer_was(SOME_ANSWER))
 
 
@@ -69,7 +76,7 @@ def test_an_unusable_answer_is_asked_for_again_and_the_next_usable_one_taken() -
         .given(a_model := _a_model_answering(_a_reply_in_prose(),
                                              _an_answer(SOME_OTHER_ANSWER))) \
         .when(lambda: ask_until_answered(a_model, SOME_QUESTION, [SOME_TOOL], _the_answer_in,
-                                         attempts=SOME_ATTEMPTS)) \
+                                         attempts=SOME_ATTEMPTS, within=SOME_LIMIT)) \
         .then(the_answer_was(SOME_OTHER_ANSWER))
 
 
@@ -88,7 +95,7 @@ def test_a_model_that_did_not_answer_is_not_asked_again(some_failure: ModelDidNo
         .given(a_model := _a_model_answering(some_failure,
                                              _an_answer(AN_ANSWER_NEVER_ASKED_FOR))) \
         .when(lambda: ask_until_answered(a_model, SOME_QUESTION, [SOME_TOOL], _the_answer_in,
-                                         attempts=SOME_ATTEMPTS)) \
+                                         attempts=SOME_ATTEMPTS, within=SOME_LIMIT)) \
         .then(the_answer_was(None))
 
 
@@ -101,7 +108,7 @@ def test_no_usable_answer_in_every_attempt_is_no_answer_and_no_more_is_asked() -
         .given(a_model := _a_model_answering(_a_reply_in_prose(), _a_reply_in_prose(),
                                              _an_answer(AN_ANSWER_NEVER_ASKED_FOR))) \
         .when(lambda: ask_until_answered(a_model, SOME_QUESTION, [SOME_TOOL], _the_answer_in,
-                                         attempts=SOME_ATTEMPTS)) \
+                                         attempts=SOME_ATTEMPTS, within=SOME_LIMIT)) \
         .then(the_answer_was(None))
 
 
@@ -114,23 +121,58 @@ def test_every_attempt_asks_the_same_question_with_the_same_tools() -> None:
         .given(a_model := _a_model_answering(_a_reply_in_prose(), _an_answer(SOME_ANSWER),
                                              asked=asked, offered=offered)) \
         .when(lambda: ask_until_answered(a_model, SOME_QUESTION, [SOME_TOOL], _the_answer_in,
-                                         attempts=SOME_ATTEMPTS)) \
+                                         attempts=SOME_ATTEMPTS, within=SOME_LIMIT)) \
         .then(all_of(_each_was(asked, SOME_QUESTION, times=SOME_ATTEMPTS),
                      _each_was(offered, [SOME_TOOL], times=SOME_ATTEMPTS)))
 
 
 @pytest.mark.unit
-def test_a_model_that_could_not_be_reached_is_not_asked_again() -> None:
-    # Unreachable is not unanswered: it is the provider, not the question, and
-    # it reaches the caller as it was raised.
-    dont_care_reason = "dont-care outage"
-    some_outage = ModelUnavailable(dont_care_reason)
+def test_every_ask_is_given_what_those_before_it_left_of_the_time() -> None:
+    # Given the whole limit each, two slow asks take twice as long as the caller said,
+    # and whatever it holds meanwhile is let go under it.
+    some_time_an_ask_takes = 25.0
+    given = Kept[float | None]()
+    a_clock = _AClock()
 
     Scenario() \
-        .given(a_model := _a_model_answering(some_outage, _an_answer(AN_ANSWER_NEVER_ASKED_FOR))) \
+        .given(a_model := _a_model_answering(
+            _a_reply_in_prose(), _an_answer(SOME_ANSWER), given=given,
+            meanwhile=lambda: a_clock.moves_on(some_time_an_ask_takes)
+        )) \
+        .when(lambda: ask_until_answered(a_model, SOME_QUESTION, [SOME_TOOL], _the_answer_in,
+                                         attempts=SOME_ATTEMPTS, within=SOME_LIMIT,
+                                         now=a_clock)) \
+        .then(these_were_collected(given, [SOME_LIMIT, SOME_LIMIT - some_time_an_ask_takes]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("some_failure", [
+    pytest.param(ModelUnavailable("dont-care outage"), id="it could not be reached"),
+    pytest.param(OutOfTime("dont-care limit"), id="its time was up")
+])
+def test_a_model_that_gave_no_turn_at_all_is_not_asked_again(some_failure: Exception) -> None:
+    # Not unanswered: it is the provider, not the question, and it reaches the caller as
+    # it was raised.
+    Scenario() \
+        .given(a_model := _a_model_answering(some_failure,
+                                             _an_answer(AN_ANSWER_NEVER_ASKED_FOR))) \
         .when(attempting(lambda: ask_until_answered(a_model, SOME_QUESTION, [SOME_TOOL],
-                                                    _the_answer_in, attempts=SOME_ATTEMPTS))) \
-        .then(the_same_error_reached_the_caller(some_outage))
+                                                    _the_answer_in, attempts=SOME_ATTEMPTS,
+                                                    within=SOME_LIMIT))) \
+        .then(the_same_error_reached_the_caller(some_failure))
+
+
+class _AClock:
+    """A clock that stands still until it is moved on."""
+
+    def __init__(self) -> None:
+        self._seconds = 0.0
+
+    def __call__(self) -> float:
+        return self._seconds
+
+    def moves_on(self, seconds: float) -> None:
+        self._seconds += seconds
 
 
 def _the_answer_in(turn: Turn) -> str | None:
@@ -142,10 +184,13 @@ def _the_answer_in(turn: Turn) -> str | None:
 
 def _a_model_answering(*answers: Turn | Exception,
                        asked: Kept[Transcript] | None = None,
-                       offered: Kept[list[ToolDefinition]] | None = None) -> LLMClient:
+                       offered: Kept[list[ToolDefinition]] | None = None,
+                       given: Kept[float | None] | None = None,
+                       meanwhile: Callable[[], None] = lambda: None) -> LLMClient:
     """Answers each call from the list in turn - raising where the answer is an
-    error - and keeps what it was asked. Asked more times than it has answers,
-    it fails the test rather than repeating its last one."""
+    error - and keeps what it was asked and the time it was `given`, `meanwhile`
+    happening while it answers. Asked more times than it has answers, it fails the
+    test rather than repeating its last one."""
     class InTurn:
         def __init__(self) -> None:
             self._remaining = list(answers)
@@ -159,10 +204,13 @@ def _a_model_answering(*answers: Turn | Exception,
                 asked.take(transcript)
             if offered is not None:
                 offered.take(tools)
+            if given is not None:
+                given.take(within)
 
             if not self._remaining:
                 raise AssertionError("The model was called more times than the test expected.")
 
+            meanwhile()
             answer = self._remaining.pop(0)
 
             if isinstance(answer, Exception):

@@ -9,7 +9,9 @@ owed its answer until one write says it was given - only one, so the person is
 told it once. And that a message the intent reader failed at waits its time
 before it is found again, holding back only what was written after it in its
 own incident, with how it failed so far read back from the write that kept it -
-and so does one only put off, as a try at it begins, which has not failed.
+and so does one only put off, as a try at it begins, which has not failed. And
+that where two readers are at one message, a try is one reader's, and one write
+alone says what the message meant.
 """
 
 from __future__ import annotations
@@ -117,6 +119,39 @@ def test_a_message_understood_is_found_with_what_it_meant() -> None:
             .then(_the_message_found_is(written.model_copy(update={
                 "meaning": Meaning.INFORMATION
             })))
+
+
+@pytest.mark.integration
+def test_the_first_write_of_a_meaning_says_it_wrote() -> None:
+    with connect_from_env() as conn:
+        some_incident = an_incident_created_for(conn, _an_alert())
+
+        Scenario() \
+            .given(calling(lambda: conversation.write(conn, _a_message_in(some_incident,
+                                                                          SOME_WORDS)))) \
+            .when(lambda: conversation.understood(conn, SOME_MESSAGE, Meaning.RESOLVE)) \
+            .then(_it_wrote(expected=True))
+
+
+@pytest.mark.integration
+def test_a_message_understood_again_says_it_wrote_nothing_and_keeps_the_first_meaning() -> None:
+    # Only the first write may publish what the message meant, or its writer is
+    # offered an ending twice - so the second has to know it is the second.
+    with connect_from_env() as conn:
+        some_incident = an_incident_created_for(conn, _an_alert())
+        written = _a_message_in(some_incident, SOME_WORDS)
+
+        Scenario() \
+            .given(
+                calling(lambda: conversation.write(conn, written)),
+                calling(lambda: conversation.understood(conn, SOME_MESSAGE, Meaning.RESOLVE))
+            ) \
+            .when(lambda: conversation.understood(conn, SOME_MESSAGE, Meaning.QUESTION)) \
+            .then(all_of(
+                _it_wrote(expected=False),
+                _the_record_holds(conn, written.model_copy(update={"meaning": Meaning.RESOLVE})),
+                _nothing_awaits_an_answer(conn)
+            ))
 
 
 @pytest.mark.integration
@@ -463,7 +498,8 @@ def test_a_message_put_off_is_not_found_before_its_time() -> None:
         Scenario() \
             .given(
                 calling(lambda: conversation.write(conn, written)),
-                calling(lambda: conversation.understanding_put_off(conn, SOME_MESSAGE, until))
+                calling(lambda: conversation.understanding_put_off(conn, SOME_MESSAGE,
+                                                                   now=SOME_NOW, until=until))
             ) \
             .when(lambda: (conversation.get_not_understood(conn, SOME_NOW, 10),
                            conversation.get_not_understood(conn, until, 10))) \
@@ -482,7 +518,8 @@ def test_a_message_put_off_has_not_failed() -> None:
             .given(
                 calling(lambda: conversation.write(conn, _a_message_in(some_incident,
                                                                        SOME_WORDS))),
-                calling(lambda: conversation.understanding_put_off(conn, SOME_MESSAGE, SOME_NOW))
+                calling(lambda: conversation.understanding_put_off(conn, SOME_MESSAGE,
+                                                                   now=SOME_NOW, until=SOME_NOW))
             ) \
             .when(lambda: conversation.not_understood_yet(
                 conn, SOME_MESSAGE, counted=True, now=its_first_failure,
@@ -503,8 +540,8 @@ def test_putting_a_message_off_says_how_many_failures_are_counted_against_it(
                 calling(lambda: conversation.write(conn, written)),
                 calling(lambda: _failed_to_understand(conn, written, times=failures))
             ) \
-            .when(lambda: conversation.understanding_put_off(conn, SOME_MESSAGE,
-                                                             SOME_NOW + SOME_WHILE)) \
+            .when(lambda: conversation.understanding_put_off(conn, SOME_MESSAGE, now=SOME_NOW,
+                                                             until=SOME_NOW + SOME_WHILE)) \
             .then(the_answer_was(failures))
 
 
@@ -519,9 +556,34 @@ def test_a_message_understood_meanwhile_is_not_put_off() -> None:
                                                                        SOME_WORDS))),
                 calling(lambda: conversation.understood(conn, SOME_MESSAGE, Meaning.OTHER))
             ) \
-            .when(lambda: conversation.understanding_put_off(conn, SOME_MESSAGE,
-                                                             SOME_NOW + SOME_WHILE)) \
+            .when(lambda: conversation.understanding_put_off(conn, SOME_MESSAGE, now=SOME_NOW,
+                                                             until=SOME_NOW + SOME_WHILE)) \
             .then(the_answer_was(None))
+
+
+@pytest.mark.integration
+def test_a_message_two_readers_found_is_the_first_one_s_to_try() -> None:
+    # Two copies of the intent reader run while one replaces the other, and both
+    # find it before either tries it. The second is told it is not its own, or
+    # the model is asked, and paid for, twice.
+    none_counted = 0
+
+    with connect_from_env() as conn:
+        some_incident = an_incident_created_for(conn, _an_alert())
+        until = SOME_NOW + SOME_WHILE
+
+        Scenario() \
+            .given(
+                calling(lambda: conversation.write(conn, _a_message_in(some_incident,
+                                                                       SOME_WORDS))),
+                calling(lambda: conversation.understanding_put_off(conn, SOME_MESSAGE,
+                                                                   now=SOME_NOW, until=until))
+            ) \
+            .when(lambda: (conversation.understanding_put_off(conn, SOME_MESSAGE, now=SOME_NOW,
+                                                              until=until),
+                           conversation.understanding_put_off(conn, SOME_MESSAGE, now=until,
+                                                              until=until + SOME_WHILE))) \
+            .then(the_answer_was((None, none_counted)))
 
 
 @pytest.mark.integration
@@ -535,7 +597,8 @@ def test_a_question_put_off_is_not_found_before_its_time() -> None:
             .given(
                 calling(lambda: conversation.write(conn, written)),
                 calling(lambda: _understood_as(conn, Meaning.QUESTION, written)),
-                calling(lambda: conversation.answer_put_off(conn, SOME_MESSAGE, until))
+                calling(lambda: conversation.answer_put_off(conn, SOME_MESSAGE,
+                                                            now=SOME_NOW, until=until))
             ) \
             .when(lambda: (conversation.get_awaiting_an_answer(conn, SOME_NOW, 10),
                            conversation.get_awaiting_an_answer(conn, until, 10))) \
@@ -555,7 +618,8 @@ def test_a_question_put_off_has_not_failed() -> None:
             .given(
                 calling(lambda: conversation.write(conn, written)),
                 calling(lambda: _understood_as(conn, Meaning.QUESTION, written)),
-                calling(lambda: conversation.answer_put_off(conn, SOME_MESSAGE, SOME_NOW))
+                calling(lambda: conversation.answer_put_off(conn, SOME_MESSAGE,
+                                                            now=SOME_NOW, until=SOME_NOW))
             ) \
             .when(lambda: conversation.not_answered_yet(
                 conn, SOME_MESSAGE, counted=True, now=its_first_failure,
@@ -577,8 +641,8 @@ def test_putting_a_question_off_says_how_many_failures_are_counted_against_it(
                 calling(lambda: _understood_as(conn, Meaning.QUESTION, written)),
                 calling(lambda: _failed_to_answer(conn, written, times=failures))
             ) \
-            .when(lambda: conversation.answer_put_off(conn, SOME_MESSAGE,
-                                                      SOME_NOW + SOME_WHILE)) \
+            .when(lambda: conversation.answer_put_off(conn, SOME_MESSAGE, now=SOME_NOW,
+                                                      until=SOME_NOW + SOME_WHILE)) \
             .then(the_answer_was(failures))
 
 
@@ -594,9 +658,34 @@ def test_a_question_answered_meanwhile_is_not_put_off() -> None:
                 calling(lambda: _understood_as(conn, Meaning.QUESTION, written)),
                 calling(lambda: conversation.answered(conn, SOME_MESSAGE))
             ) \
-            .when(lambda: conversation.answer_put_off(conn, SOME_MESSAGE,
-                                                      SOME_NOW + SOME_WHILE)) \
+            .when(lambda: conversation.answer_put_off(conn, SOME_MESSAGE, now=SOME_NOW,
+                                                      until=SOME_NOW + SOME_WHILE)) \
             .then(the_answer_was(None))
+
+
+@pytest.mark.integration
+def test_a_question_two_readers_found_is_the_first_one_s_to_try() -> None:
+    # Its answer is posted once whatever they do, and the model would be paid
+    # for two.
+    none_counted = 0
+
+    with connect_from_env() as conn:
+        some_incident = an_incident_created_for(conn, _an_alert())
+        written = _a_message_in(some_incident, SOME_WORDS)
+        until = SOME_NOW + SOME_WHILE
+
+        Scenario() \
+            .given(
+                calling(lambda: conversation.write(conn, written)),
+                calling(lambda: _understood_as(conn, Meaning.QUESTION, written)),
+                calling(lambda: conversation.answer_put_off(conn, SOME_MESSAGE,
+                                                            now=SOME_NOW, until=until))
+            ) \
+            .when(lambda: (conversation.answer_put_off(conn, SOME_MESSAGE, now=SOME_NOW,
+                                                       until=until),
+                           conversation.answer_put_off(conn, SOME_MESSAGE, now=until,
+                                                       until=until + SOME_WHILE))) \
+            .then(the_answer_was((None, none_counted)))
 
 
 @pytest.mark.integration
