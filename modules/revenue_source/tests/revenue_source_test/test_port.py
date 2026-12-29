@@ -35,7 +35,10 @@ from revenue_source.stripe_settings import StripeSettings
 from revenue_source_double import HeldCharge, InMemoryRevenue, RevenueState
 from stripe import RequestsClient, StripeClient
 
-from revenue_source_test.framework.stripe_world import StripeWorld
+from revenue_source_test.framework.stripe_world import THE_SERVICE_KEY, StripeWorld
+
+SOME_SERVICE = "io-shop"
+SOME_OTHER_SERVICE = "buki-service"
 
 SOME_CURRENCY = "usd"
 SOME_OTHER_CURRENCY = "eur"
@@ -99,7 +102,9 @@ def _stripe(state: RevenueState,
         charges_between,
         settings=as_handed(StripeSettings)(stripe_api_key=DONT_CARE_KEY,
                                            stripe_base_url=A_PORT_NOTHING_LISTENS_ON if unreachable
-                                           else stripe),
+                                           else stripe,
+                                           stripe_service_key=THE_SERVICE_KEY if state.told_apart
+                                           else ""),
         client_of=partial(StripeClient, max_network_retries=0) if unreachable else StripeClient,
         http_client_of=(lambda: RequestsClient(timeout=NOT_LONG)) if unreachable
         else RequestsClient
@@ -117,9 +122,10 @@ def _a_charge(at: datetime = SOME_MOMENT + AN_HOUR / 2,
               *,
               succeeded: bool = True,
               currency: str = SOME_CURRENCY,
-              refunded: Decimal = NOTHING) -> HeldCharge:
+              refunded: Decimal = NOTHING,
+              service: str | None = None) -> HeldCharge:
     return HeldCharge(at=at, succeeded=succeeded, currency=currency, amount=amount,
-                      refunded=refunded)
+                      refunded=refunded, service=service)
 
 
 def _the_nth_amount(n: int) -> Decimal:
@@ -131,7 +137,7 @@ def _the_nth_amount(n: int) -> Decimal:
 def _listed(charges: RevenueSource) -> Callable[[], list[Charge]]:
     """The window's listing, drawn whole - where either adapter fails, if it
     fails at all."""
-    return lambda: list(charges(THE_WINDOW_STARTS, THE_WINDOW_ENDS))
+    return lambda: list(charges(SOME_SERVICE, THE_WINDOW_STARTS, THE_WINDOW_ENDS))
 
 
 @pytest.mark.integration
@@ -170,7 +176,7 @@ def test_a_window_whose_ends_fall_inside_a_second_includes_the_charges_of_those_
             RevenueState(charges=(in_the_starting_second, in_the_ending_second)),
             stripe_world, stripe
         )) \
-        .when(lambda: list(charges(THE_WINDOW_STARTS + HALF_A_SECOND,
+        .when(lambda: list(charges(SOME_SERVICE, THE_WINDOW_STARTS + HALF_A_SECOND,
                                    THE_WINDOW_ENDS + HALF_A_SECOND))) \
         .then(_exactly(in_the_starting_second, in_the_ending_second))
 
@@ -218,6 +224,71 @@ def test_a_window_nothing_was_charged_in_lists_nothing(
         .given(charges := stand_up(RevenueState(charges=()), stripe_world, stripe)) \
         .when(_listed(charges)) \
         .then(the_answer_was([]))
+
+
+@pytest.mark.integration
+@EVERY_ADAPTER
+def test_another_service_s_charges_are_left_out_where_services_are_told_apart(
+    stand_up: _StandsUp, stripe_world: StripeWorld, stripe: str
+) -> None:
+    ours = _a_charge(service=SOME_SERVICE, amount=_the_nth_amount(1))
+    ours_that_failed = _a_charge(service=SOME_SERVICE, amount=_the_nth_amount(2), succeeded=False)
+    another_s = _a_charge(service=SOME_OTHER_SERVICE, amount=_the_nth_amount(3))
+
+    Scenario() \
+        .given(charges := stand_up(
+            RevenueState(charges=(ours, another_s, ours_that_failed), told_apart=True),
+            stripe_world, stripe
+        )) \
+        .when(_listed(charges)) \
+        .then(_exactly(ours, ours_that_failed))
+
+
+@pytest.mark.integration
+@EVERY_ADAPTER
+def test_money_that_arrived_and_is_nobody_s_to_say_whose_leaves_the_takings_unknown(
+    stand_up: _StandsUp, stripe_world: StripeWorld, stripe: str
+) -> None:
+    # Left out, the loss would be too small or too large by it, and nothing would say
+    # so.
+    ours = _a_charge(service=SOME_SERVICE)
+    nobody_s = _a_charge(service=None)
+
+    Scenario() \
+        .given(charges := stand_up(RevenueState(charges=(ours, nobody_s), told_apart=True),
+                                   stripe_world, stripe)) \
+        .when(attempting(_listed(charges))) \
+        .then(an_error_was_raised(RevenueSourceUnavailable))
+
+
+@pytest.mark.integration
+@EVERY_ADAPTER
+def test_a_charge_that_never_arrived_and_names_no_service_costs_the_takings_nothing(
+    stand_up: _StandsUp, stripe_world: StripeWorld, stripe: str
+) -> None:
+    ours = _a_charge(service=SOME_SERVICE)
+    nobody_s = _a_charge(service=None, succeeded=False)
+
+    Scenario() \
+        .given(charges := stand_up(RevenueState(charges=(ours, nobody_s), told_apart=True),
+                                   stripe_world, stripe)) \
+        .when(_listed(charges)) \
+        .then(_exactly(ours))
+
+
+@pytest.mark.integration
+@EVERY_ADAPTER
+def test_every_charge_is_the_one_service_s_where_services_are_not_told_apart(
+    stand_up: _StandsUp, stripe_world: StripeWorld, stripe: str
+) -> None:
+    nobody_s = _a_charge(service=None, amount=_the_nth_amount(1))
+    another_s = _a_charge(service=SOME_OTHER_SERVICE, amount=_the_nth_amount(2))
+
+    Scenario() \
+        .given(charges := stand_up(RevenueState(charges=(nobody_s, another_s)),
+                                   stripe_world, stripe)) \
+        .when(_listed(charges)) \
+        .then(_exactly(nobody_s, another_s))
 
 
 @pytest.mark.integration

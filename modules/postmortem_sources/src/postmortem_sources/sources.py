@@ -152,8 +152,8 @@ def the_real_sources(settings: CostSettings,
     return Sources(
         thresholds=thresholds,
         money=MoneySources(
-            revenue=lambda started_at, ended_at: _the_services_takings(
-                started_at, ended_at, charges=charges
+            revenue=lambda service, started_at, ended_at: _the_services_takings(
+                service, started_at, ended_at, charges=charges
             ),
             rates=lambda: _todays_rates(connections,
                                         base=settings.reporting_currency,
@@ -176,17 +176,19 @@ def the_real_sources(settings: CostSettings,
     )
 
 
-def _the_services_takings(started_at: datetime,
+def _the_services_takings(service: str,
+                          started_at: datetime,
                           ended_at: datetime,
                           *,
                           charges: RevenueSource) -> Mapping[str, Decimal] | None:
     """What the service took over the incident, read from the payment provider.
 
-    A provider that cannot be read - or a deployment holding no credential -
-    answers `None` rather than zero. The agent already knows what to do with an
-    unanswered question, and "the incident cost nothing" is not it.
+    A provider that cannot be read or cannot say whose money some of it is - or a
+    deployment holding no credential - answers `None` rather than zero. The agent
+    already knows what to do with an unanswered question, and "the incident cost
+    nothing" is not it.
     """
-    takings = taken_between(started_at, ended_at, charges=charges)
+    takings = taken_between(service, started_at, ended_at, charges=charges)
 
     return takings.amounts if takings is not None else None
 

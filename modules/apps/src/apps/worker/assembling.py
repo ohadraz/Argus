@@ -782,8 +782,9 @@ def the_sources_for(settings: Configuration,
         # The worker reads the platform and never hears from it, so it holds
         # no webhook secret.
         oncall=the_oncall_platform_read(vendors.oncall),
-        charges=lambda started_at, ended_at: charges_between(started_at, ended_at,
-                                                             settings=vendors.revenue),
+        charges=lambda service, started_at, ended_at: charges_between(
+            service, started_at, ended_at, settings=vendors.revenue
+        ),
         published=lambda base: rates_published_for(base, settings=vendors.rates),
         # The working year the bands are divided by, handed to what turns a level
         # paid by the hour into a year: one figure, so the two cancel out.

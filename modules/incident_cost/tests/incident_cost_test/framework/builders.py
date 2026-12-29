@@ -74,7 +74,8 @@ def revenue_that_was(per_hour: Mapping[str, float],
     unnamed by any test. From `until` onwards it takes one fixed sum, because
     that window is the incident and the incident happened once.
     """
-    def revenue_between(window_start: datetime,
+    def revenue_between(dont_care_service: str,
+                        window_start: datetime,
                         window_end: datetime) -> Mapping[str, Decimal] | None:
         if window_start >= until:
             return dict(and_then)
@@ -90,7 +91,8 @@ def revenue_that_was(per_hour: Mapping[str, float],
 def a_revenue_source_that_cannot_answer() -> Revenue:
     """A source that is reachable in the type and not in fact - `None` rather
     than an exception, since an unreadable source is an ordinary outcome."""
-    def revenue_between(dont_care_start: datetime,
+    def revenue_between(dont_care_service: str,
+                        dont_care_start: datetime,
                         dont_care_end: datetime) -> Mapping[str, Decimal] | None:
         return None
 
@@ -100,7 +102,8 @@ def a_revenue_source_that_cannot_answer() -> Revenue:
 def revenue_recording_the_windows_into(windows: Kept[tuple[datetime, datetime]]) -> Revenue:
     """A revenue source noting each window it was asked for, and answering
     that nothing was taken - what is asked of it is the question."""
-    def revenue_between(window_start: datetime,
+    def revenue_between(dont_care_service: str,
+                        window_start: datetime,
                         window_end: datetime) -> Mapping[str, Decimal] | None:
         windows.take((window_start, window_end))
 

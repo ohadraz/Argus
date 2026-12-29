@@ -17,17 +17,24 @@ from decimal import Decimal
 class HeldCharge:
     """One charge the provider recorded: when, whether the money arrived, and
     what it was for and had refunded off it, in major units of a currency
-    spelled as Argus spells one."""
+    spelled as Argus spells one. And which service took it, where it says."""
 
     at: datetime
     succeeded: bool
     currency: str
     amount: Decimal
     refunded: Decimal = Decimal(0)
+    service: str | None = None
 
 
 @dataclass(frozen=True)
 class RevenueState:
-    """Every charge the provider recorded, in the order it recorded them."""
+    """Every charge the provider recorded, in the order it recorded them.
+
+    `told_apart` is a provider asked for one service's: it leaves out the charges that
+    name another, and cannot answer over one that arrived and names none. Without it,
+    every charge is whichever service's it is asked about.
+    """
 
     charges: tuple[HeldCharge, ...]
+    told_apart: bool = False

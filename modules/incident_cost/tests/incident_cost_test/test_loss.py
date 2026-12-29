@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from argus_testkit import Assertion, Kept, Scenario, all_of
+from argus_testkit import Assertion, Kept, Scenario, all_of, these_were_collected
 from incident_cost.loss import LossEstimate, beyond_the_variation, estimate_loss
 from incident_cost.sources import Rates, RateTable, Revenue
 
@@ -35,6 +35,7 @@ from incident_cost_test.framework.builders import (
     some_money,
 )
 
+SOME_SERVICE = "io-shop"
 SOME_CALM_HOURLY_REVENUE = 1_200
 SOME_REVENUE_DURING_THE_INCIDENT = Decimal("100.00")
 DONT_CARE_RATE = Decimal("0.80")
@@ -113,7 +114,7 @@ def test_the_loss_is_what_the_calm_hour_predicted_less_what_came_in() -> None:
                 and_then={SOME_CURRENCY: SOME_REVENUE_DURING_THE_INCIDENT}))
         ) \
         .when(
-            lambda: estimate_loss(ONSET, ENDED_AT, money)
+            lambda: estimate_loss(SOME_SERVICE, ONSET, ENDED_AT, money)
         ) \
         .then(
             all_of(
@@ -135,7 +136,7 @@ def test_a_shortfall_within_what_the_shop_varies_by_on_its_own_is_no_loss() -> N
                                                        during=Decimal("1100.00")))
         ) \
         .when(
-            lambda: estimate_loss(ONSET, ENDED_AT, money)
+            lambda: estimate_loss(SOME_SERVICE, ONSET, ENDED_AT, money)
         ) \
         .then(
             all_of(
@@ -154,11 +155,23 @@ def test_a_shortfall_beyond_what_the_shop_varies_by_is_the_loss() -> None:
                                                        during=Decimal("100.00")))
         ) \
         .when(
-            lambda: estimate_loss(ONSET, ENDED_AT, money)
+            lambda: estimate_loss(SOME_SERVICE, ONSET, ENDED_AT, money)
         ) \
         .then(
             _the_loss_was(Decimal("1000.00"))
         )
+
+
+@pytest.mark.unit
+def test_every_stretch_of_takings_is_read_for_the_service_the_incident_is_on() -> None:
+    # Compared with another service's week before, the loss would be the difference
+    # between two shops.
+    services_asked_for: Kept[str] = Kept()
+
+    Scenario() \
+        .given(money := some_money(revenue=_noting_the_service_into(services_asked_for))) \
+        .when(lambda: estimate_loss(SOME_SERVICE, ONSET, ENDED_AT, money)) \
+        .then(these_were_collected(services_asked_for, [SOME_SERVICE] * 3))
 
 
 @pytest.mark.unit
@@ -176,7 +189,7 @@ def test_an_incident_with_no_onset_reads_no_takings() -> None:
                 rates=rates_recording_each_read_into(rate_tables_read, SOME_CURRENCY))
         ) \
         .when(
-            lambda: estimate_loss(None, ENDED_AT, money)
+            lambda: estimate_loss(SOME_SERVICE, None, ENDED_AT, money)
         ) \
         .then(all_of(
             _asked_for_the_takings_over([], windows_asked_for),
@@ -196,7 +209,7 @@ def test_a_revenue_source_that_cannot_be_read_costs_nothing_rather_than_zero() -
             money := some_money(revenue=a_revenue_source_that_cannot_answer())
         ) \
         .when(
-            lambda: estimate_loss(ONSET, ENDED_AT, money)
+            lambda: estimate_loss(SOME_SERVICE, ONSET, ENDED_AT, money)
         ) \
         .then(
             all_of(
@@ -230,7 +243,7 @@ def test_no_loss_is_claimed_where_one_stretch_of_takings_cannot_be_read(
             ))
         ) \
         .when(
-            lambda: estimate_loss(ONSET, ENDED_AT, money)
+            lambda: estimate_loss(SOME_SERVICE, ONSET, ENDED_AT, money)
         ) \
         .then(
             _nothing_was_costed()
@@ -269,7 +282,7 @@ def test_takings_abroad_are_converted_at_the_published_rate() -> None:
                                       base=SOME_CURRENCY))
         ) \
         .when(
-            lambda: estimate_loss(ONSET, ENDED_AT, money)
+            lambda: estimate_loss(SOME_SERVICE, ONSET, ENDED_AT, money)
         ) \
         .then(
             all_of(
@@ -312,7 +325,7 @@ def test_a_currency_the_table_has_no_rate_for_is_left_out_and_named() -> None:
                 }))
         ) \
         .when(
-            lambda: estimate_loss(ONSET, ENDED_AT, money)
+            lambda: estimate_loss(SOME_SERVICE, ONSET, ENDED_AT, money)
         ) \
         .then(
             all_of(
@@ -355,7 +368,7 @@ def test_rates_that_cannot_be_read_still_leave_the_takings_that_needed_no_rate()
                 rates=rates_that_cannot_be_read())
         ) \
         .when(
-            lambda: estimate_loss(ONSET, ENDED_AT, money)
+            lambda: estimate_loss(SOME_SERVICE, ONSET, ENDED_AT, money)
         ) \
         .then(
             all_of(
@@ -385,7 +398,7 @@ def test_rates_that_cannot_be_read_over_takings_all_abroad_leave_a_baseline_of_z
                 rates=rates_that_cannot_be_read())
         ) \
         .when(
-            lambda: estimate_loss(ONSET, ENDED_AT, money)
+            lambda: estimate_loss(SOME_SERVICE, ONSET, ENDED_AT, money)
         ) \
         .then(
             all_of(
@@ -421,7 +434,7 @@ def test_a_currency_with_no_rate_is_named_once_whichever_stretch_it_was_taken_in
             ))
         ) \
         .when(
-            lambda: estimate_loss(ONSET, ENDED_AT, money)
+            lambda: estimate_loss(SOME_SERVICE, ONSET, ENDED_AT, money)
         ) \
         .then(
             all_of(
@@ -452,7 +465,7 @@ def test_a_currency_converted_into_the_loss_is_named_once_whichever_stretch_it_w
                                       base=SOME_CURRENCY))
         ) \
         .when(
-            lambda: estimate_loss(ONSET, ENDED_AT, money)
+            lambda: estimate_loss(SOME_SERVICE, ONSET, ENDED_AT, money)
         ) \
         .then(
             _converted(SOME_OTHER_CURRENCY)
@@ -482,7 +495,7 @@ def test_the_currencies_of_the_hours_compared_with_are_named_first() -> None:
                                       base=SOME_CURRENCY))
         ) \
         .when(
-            lambda: estimate_loss(ONSET, ENDED_AT, money)
+            lambda: estimate_loss(SOME_SERVICE, ONSET, ENDED_AT, money)
         ) \
         .then(
             _converted(taken_a_week_before, taken_during, taken_two_weeks_before)
@@ -511,7 +524,7 @@ def test_money_no_rate_was_applied_to_is_not_named_as_converted(rates: Rates) ->
                 rates=rates)
         ) \
         .when(
-            lambda: estimate_loss(ONSET, ENDED_AT, money)
+            lambda: estimate_loss(SOME_SERVICE, ONSET, ENDED_AT, money)
         ) \
         .then(
             _converted()
@@ -532,7 +545,8 @@ def _a_shop_taking(two_weeks_before: Decimal, a_week_before: Decimal, during: De
     """Three stretches as long as an incident shorter than a week: the incident
     itself, the same hours a week before it, and the same hours a week before
     that - told apart by where each window starts."""
-    def revenue_between(window_start: datetime,
+    def revenue_between(dont_care_service: str,
+                        window_start: datetime,
                         dont_care_end: datetime) -> Mapping[str, Decimal] | None:
         if window_start >= ONSET:
             return {SOME_CURRENCY: during}
@@ -545,12 +559,24 @@ def _a_shop_taking(two_weeks_before: Decimal, a_week_before: Decimal, during: De
     return revenue_between
 
 
+def _noting_the_service_into(services: Kept[str]) -> Revenue:
+    def revenue_between(service: str,
+                        dont_care_start: datetime,
+                        dont_care_end: datetime) -> Mapping[str, Decimal] | None:
+        services.take(service)
+
+        return {}
+
+    return revenue_between
+
+
 def _unread_from(unread: datetime, taking: Revenue) -> Revenue:
     """`taking`, but for the one stretch that begins at `unread`, which the
     source could not answer for."""
-    def revenue_between(window_start: datetime,
+    def revenue_between(service: str,
+                        window_start: datetime,
                         window_end: datetime) -> Mapping[str, Decimal] | None:
-        return None if window_start == unread else taking(window_start, window_end)
+        return None if window_start == unread else taking(service, window_start, window_end)
 
     return revenue_between
 
@@ -567,9 +593,10 @@ def _a_shop_that_never_varies() -> Revenue:
 def _also_taking(currency: str, starts: list[datetime], taking: Revenue) -> Revenue:
     """`taking`, with money in `currency` beside it in each stretch that begins
     at one of `starts`."""
-    def revenue_between(window_start: datetime,
+    def revenue_between(service: str,
+                        window_start: datetime,
                         window_end: datetime) -> Mapping[str, Decimal] | None:
-        taken = taking(window_start, window_end)
+        taken = taking(service, window_start, window_end)
 
         if taken is None or window_start not in starts:
             return taken

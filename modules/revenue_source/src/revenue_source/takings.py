@@ -34,14 +34,16 @@ class Takings(BaseModel):
     amounts: dict[str, Decimal]
 
 
-def taken_between(started_at: datetime,
+def taken_between(service: str,
+                  started_at: datetime,
                   ended_at: datetime,
                   charges: RevenueSource) -> Takings | None:
-    """What the shop took between two instants, per currency.
+    """What `service` took between two instants, per currency.
 
-    `None` where the provider could not be read at all. That distinction is
-    the port's whole purpose: a payment provider that is down must not become
-    a postmortem reporting that the incident cost nothing.
+    `None` where the provider could not be read at all, or could not say whose some
+    of the money is. That distinction is the port's whole purpose: a payment
+    provider that is down must not become a postmortem reporting that the incident
+    cost nothing.
     """
     taken: dict[str, Decimal] = {}
 
@@ -62,7 +64,7 @@ def taken_between(started_at: datetime,
     # tested; this half is held by nothing but this comment, and undoing it
     # puts a week of a shop's charges back in memory with every suite green.
     try:
-        for charge in charges(started_at, ended_at):
+        for charge in charges(service, started_at, ended_at):
             if not charge.succeeded:
                 continue
 

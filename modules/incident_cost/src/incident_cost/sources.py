@@ -28,7 +28,7 @@ from pydantic import BaseModel
 
 
 class Revenue(Protocol):
-    """What the service took between two instants, per currency, or `None` if
+    """What a service took between two instants, per currency, or `None` if
     nobody could say.
 
     A mapping rather than an amount because a shop paid in two currencies has
@@ -38,6 +38,7 @@ class Revenue(Protocol):
     """
 
     def __call__(self,
+                 service: str,
                  started_at: datetime,
                  ended_at: datetime,
                  /) -> Mapping[str, Decimal] | None: ...

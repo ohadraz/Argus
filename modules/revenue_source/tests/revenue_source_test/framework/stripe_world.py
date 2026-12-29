@@ -10,7 +10,8 @@ How a seed is said: `GET /v1/charges` answers the charges created inside
 `created[gte]` and `created[lte]`, both inclusive, newest first, `limit` to a
 page, the page after `starting_after` where that is asked, in Stripe's list
 envelope. A charge's amounts are minor units, its status `succeeded` or
-`failed`, its `created` whole seconds. Any other path is a 404.
+`failed`, its `created` whole seconds, and its `metadata` its service, where it has
+one, under `THE_SERVICE_KEY`. Any other path is a 404.
 
 On HTTP/1.0, the handler's default: every answer closes its connection, so the
 server's close, which waits on every handler thread, waits on none held open
@@ -33,6 +34,7 @@ from revenue_source.stripe_adapter import (
     CREATED,
     CURRENCY,
     LIMIT,
+    METADATA,
     MINOR_UNITS_IN_A_MAJOR_ONE,
     STATUS,
     SUCCEEDED,
@@ -55,6 +57,9 @@ DATA: Final = "data"
 HAS_MORE: Final = "has_more"
 URL: Final = "url"
 STARTING_AFTER: Final = "starting_after"
+
+# The metadata key a seeded charge names its service under.
+THE_SERVICE_KEY: Final = "deployed_service"
 
 NOT_FOUND: Final = 404
 OK: Final = 200
@@ -143,9 +148,11 @@ def a_charge_as_stripe_writes(*,
                               amount: int,
                               refunded: int,
                               created: int = 0,
-                              charge_id: str = "ch_0") -> dict[str, Any]:
+                              charge_id: str = "ch_0",
+                              metadata: dict[str, str] | None = None) -> dict[str, Any]:
     """One charge as Stripe writes it, in Stripe's own terms: a status word,
-    amounts in minor units, a creation in whole seconds. The one writer of a
+    amounts in minor units, a creation in whole seconds, and metadata, which Stripe
+    writes empty on a charge nobody gave any. The one writer of a
     charge, which the stand-in and the wire suite both build through."""
     return {
         ID: charge_id,
@@ -154,7 +161,8 @@ def a_charge_as_stripe_writes(*,
         CURRENCY: currency,
         AMOUNT: amount,
         AMOUNT_REFUNDED: refunded,
-        CREATED: created
+        CREATED: created,
+        METADATA: metadata or {}
     }
 
 
@@ -165,5 +173,6 @@ def _as_stripe_writes(charge_id: str, charge: HeldCharge) -> dict[str, Any]:
         amount=int(charge.amount * MINOR_UNITS_IN_A_MAJOR_ONE),
         refunded=int(charge.refunded * MINOR_UNITS_IN_A_MAJOR_ONE),
         created=int(charge.at.timestamp()),
-        charge_id=charge_id
+        charge_id=charge_id,
+        metadata={THE_SERVICE_KEY: charge.service} if charge.service is not None else None
     )

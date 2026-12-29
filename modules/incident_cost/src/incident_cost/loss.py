@@ -76,10 +76,11 @@ class LossEstimate:
     currencies_left_out: list[str]
 
 
-def estimate_loss(onset_at: datetime | None,
+def estimate_loss(service: str,
+                  onset_at: datetime | None,
                   measured_until: datetime,
                   money: MoneySources) -> LossEstimate:
-    """Read the takings and the rates once, and count what they said.
+    """Read `service`'s takings and the rates once, and count what they said.
 
     Like with like: the incident from `onset_at` to `measured_until` against its
     own clock hours whole weeks earlier, so a shop's day and week cancel out -
@@ -103,9 +104,9 @@ def estimate_loss(onset_at: datetime | None,
 
     rates = money.rates()
     back = weeks_back_for(measured_until - onset_at)
-    taken_earlier = money.revenue(onset_at - 2 * back, measured_until - 2 * back)
-    taken_before = money.revenue(onset_at - back, measured_until - back)
-    taken_during = money.revenue(onset_at, measured_until)
+    taken_earlier = money.revenue(service, onset_at - 2 * back, measured_until - 2 * back)
+    taken_before = money.revenue(service, onset_at - back, measured_until - back)
+    taken_during = money.revenue(service, onset_at, measured_until)
     earlier_revenue, left_out_earlier = _as_one_figure(
         taken_earlier, rates, money.reporting_currency)
     baseline_revenue, left_out_before = _as_one_figure(

@@ -26,7 +26,14 @@ from math import isclose
 from unittest.mock import Mock, create_autospec
 
 import pytest
-from argus_testkit import Assertion, Kept, Scenario, all_of, the_answer_was
+from argus_testkit import (
+    Assertion,
+    Kept,
+    Scenario,
+    all_of,
+    the_answer_was,
+    these_were_collected,
+)
 from evidence_contract import MetricBucket, RuleLine, RuleReading, SeriesQuery, Unit
 from incident_cost import Revenue
 from mitigation_contract import Verdict
@@ -137,6 +144,24 @@ def test_takings_are_compared_at_the_incident_s_own_hours_whole_weeks_earlier(
                                          (ONSET, recovered)],
                                         windows_asked_for)
         )
+
+
+@pytest.mark.unit
+def test_the_takings_a_loss_is_worked_out_from_are_the_incident_s_service_s() -> None:
+    services_asked_for: Kept[str] = Kept()
+
+    def noting_the_service(service: str,
+                           dont_care_start: datetime,
+                           dont_care_end: datetime) -> Mapping[str, Decimal] | None:
+        services_asked_for.take(service)
+
+        return {}
+
+    Scenario() \
+        .given(evidence := an_evidence_bundle()) \
+        .when(lambda: measure(evidence, some_sources(metrics=metrics_that_recovered(),
+                                                     revenue=noting_the_service))) \
+        .then(these_were_collected(services_asked_for, [evidence.service] * 3))
 
 
 @pytest.mark.unit
@@ -2125,7 +2150,8 @@ def _revenue_recording_the_windows_into(
         windows: Kept[tuple[datetime, datetime]]) -> Revenue:
     """A revenue source noting each window it was asked for, and answering
     that nothing was taken - what is asked of it is the question."""
-    def revenue_between(window_start: datetime,
+    def revenue_between(dont_care_service: str,
+                        window_start: datetime,
                         window_end: datetime) -> Mapping[str, Decimal] | None:
         windows.take((window_start, window_end))
 

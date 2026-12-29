@@ -90,6 +90,9 @@ CONFIRM: Final = "confirm"
 # minute is one request.
 A_FULL_PAGE = 100
 
+# Whose charges are asked for, where every charge is one service's.
+DONT_CARE_SERVICE = "dont-care-service"
+
 # The smallest step a bound takes, and the one the stand-in did not keep to.
 A_SECOND = 1
 
@@ -116,7 +119,7 @@ def test_a_charge_the_stand_in_lists_reads_the_same_when_stripe_took_it() -> Non
             taken_at := _the_same_charge_was_taken_in_the_sandbox(the_charge)
         ) \
         .when(lambda: list(charges_between(
-            taken_at - A_MINUTE, taken_at + A_MINUTE,
+            DONT_CARE_SERVICE, taken_at - A_MINUTE, taken_at + A_MINUTE,
             as_handed(StripeSettings)(stripe_api_key=_the_sandbox_key(),
                                       stripe_base_url=STRIPE_ITSELF)
         ))) \
@@ -154,7 +157,7 @@ def _a_charge_the_stand_in_lists() -> Charge:
 
     now = datetime.now(UTC)
     charges = charges_between(
-        now - A_MINUTE, now,
+        DONT_CARE_SERVICE, now - A_MINUTE, now,
         as_handed(StripeSettings)(stripe_api_key=ANY_KEY_WILL_DO, stripe_base_url=THE_STAND_IN)
     )
     kept = next((charge for charge in charges if charge.succeeded and not charge.refunded), None)

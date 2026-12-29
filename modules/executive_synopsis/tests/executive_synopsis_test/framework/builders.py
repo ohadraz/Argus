@@ -41,7 +41,8 @@ def some_money(bands: PayBands | None = None,
     A test names only the source it is about and leaves the others alone, which
     is what makes the failure it describes attributable to the source it named.
     """
-    def no_revenue(dont_care_start: datetime,
+    def no_revenue(dont_care_service: str,
+                   dont_care_start: datetime,
                    dont_care_end: datetime) -> Mapping[str, Decimal] | None:
         return None
 

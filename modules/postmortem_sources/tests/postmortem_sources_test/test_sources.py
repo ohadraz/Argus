@@ -20,6 +20,7 @@ import math
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any, NoReturn
 from unittest.mock import Mock, call, create_autospec
 
@@ -49,6 +50,7 @@ from postmortem_sources.sources import (
 )
 from postmortem_writing import Sources
 from pydantic import ValidationError
+from revenue_source import Charge, RevenueSource
 
 DONT_CARE_START = datetime(2026, 9, 2, 11, 0, tzinfo=UTC)
 DONT_CARE_END = datetime(2026, 9, 2, 12, 30, tzinfo=UTC)
@@ -204,6 +206,22 @@ def test_metrics_one_window_of_which_cannot_be_read_are_none_read() -> None:
 
 
 @pytest.mark.unit
+def test_the_takings_are_the_ones_of_the_service_asked_about() -> None:
+    some_amount = Decimal("40.50")
+    charges = create_autospec(RevenueSource, instance=True, return_value=[
+        Charge(succeeded=True, currency="usd", amount=some_amount, refunded=Decimal(0))
+    ])
+
+    Scenario() \
+        .given(sources := _the_sources_over(charges=charges)) \
+        .when(lambda: sources.money.revenue(SOME_SERVICE, DONT_CARE_START, DONT_CARE_END)) \
+        .then(all_of(
+            the_answer_was({"usd": some_amount}),
+            _the_charges_were_asked_for(charges, SOME_SERVICE, DONT_CARE_START, DONT_CARE_END)
+        ))
+
+
+@pytest.mark.unit
 def test_pay_bands_that_cannot_be_read_are_logged_as_a_warning(
     caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -331,7 +349,8 @@ def test_the_shortest_working_year_above_none_is_kept() -> None:
 
 def _the_sources_over(*,
                       metrics_between: MetricsBetween | None = None,
-                      rule_as_defined: RuleAsDefined | None = None) -> Sources:
+                      rule_as_defined: RuleAsDefined | None = None,
+                      charges: RevenueSource | None = None) -> Sources:
     """Every source, over the one read of the service a case is about, and every
     other read one that must not be made."""
     return the_real_sources(
@@ -341,7 +360,7 @@ def _the_sources_over(*,
         metrics_window_minutes=SOME_SERVED_WINDOW_IN_MINUTES,
         metrics_reporting_lag_minutes=DONT_CARE_REPORTING_LAG_IN_MINUTES,
         oncall=None,
-        charges=_never_read("the payment provider"),
+        charges=charges or _never_read("the payment provider"),
         published=_never_read("the rate provider"),
         bands=_never_read("the HR source")
     )
@@ -372,6 +391,17 @@ def _never_read(source: str) -> Callable[..., NoReturn]:
         raise AssertionError(f"Expected nothing to be read from {source}.")
 
     return read
+
+
+def _the_charges_were_asked_for(charges: Mock, *expected: object) -> Assertion[object]:
+    def assertion(dont_care_takings: object) -> bool:
+        if charges.call_args_list != [call(*expected)]:
+            raise AssertionError(f"Expected the charges asked for once, with {expected}, and "
+                                 f"they were asked for {charges.call_args_list}.")
+
+        return True
+
+    return assertion
 
 
 def _metrics_answering_nothing() -> Mock:

@@ -3,25 +3,41 @@
 from __future__ import annotations
 
 import pytest
-from argus_testkit import Assertion, Scenario, as_handed
+from argus_testkit import Assertion, Scenario, all_of, as_handed, the_answer_was
 from revenue_source.stripe_settings import StripeSettings
 
 DONT_CARE_SERVICE = "dont-care-service"
+DONT_CARE_KEY = "sk_test_dont_care"
 
 
 @pytest.mark.unit
-def test_the_one_account_is_said_to_tell_no_services_apart() -> None:
-    # A charge names no service, so a second service's takings would be counted as the
-    # first's. Named by the variable, which is what whoever is refused a start looks for.
+def test_one_account_is_said_to_tell_no_services_apart() -> None:
+    # A second service's takings would be counted as the first's. Named by the
+    # variables, which are what whoever is refused a start looks for.
     Scenario() \
-        .given(settings := as_handed(StripeSettings)()) \
+        .given(settings := as_handed(StripeSettings)(stripe_api_key=DONT_CARE_KEY)) \
         .when(lambda: settings.why_it_tells_no_services_apart((DONT_CARE_SERVICE,))) \
-        .then(_it_says("STRIPE_API_KEY"))
+        .then(all_of(_it_says("STRIPE_API_KEY"), _it_says("STRIPE_SERVICE_KEY")))
 
 
-def _it_says(expected: str) -> Assertion[str]:
-    def assertion(said: str) -> bool:
-        if expected not in said:
+@pytest.mark.unit
+@pytest.mark.parametrize("settings", [
+    pytest.param(as_handed(StripeSettings)(stripe_api_key=DONT_CARE_KEY,
+                                           stripe_service_key="deployed_service"),
+                 id="each-charge-names-its-service"),
+    # Nothing is read, so nothing is mixed: the loss is said to be unknown.
+    pytest.param(as_handed(StripeSettings)(), id="no-account-to-read")
+])
+def test_takings_that_mix_no_services_are_said_to_mix_none(settings: StripeSettings) -> None:
+    Scenario() \
+        .given(settings) \
+        .when(lambda: settings.why_it_tells_no_services_apart((DONT_CARE_SERVICE,))) \
+        .then(the_answer_was(None))
+
+
+def _it_says(expected: str) -> Assertion[str | None]:
+    def assertion(said: str | None) -> bool:
+        if said is None or expected not in said:
             raise AssertionError(f"Expected [{expected}] said, got [{said}].")
 
         return True

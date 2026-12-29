@@ -11,14 +11,23 @@ adapter answers for them, not here.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
+from unittest.mock import Mock, call, create_autospec
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, one_record_was_logged
-from revenue_source import Charge, RevenueSourceUnavailable, taken_between
+from revenue_source import (
+    Charge,
+    RevenueSource,
+    RevenueSourceUnavailable,
+    Takings,
+    taken_between,
+)
+
+SOME_SERVICE = "io-shop"
 
 SOME_CURRENCY = "usd"
 SOME_OTHER_CURRENCY = "eur"
@@ -45,7 +54,7 @@ def test_what_was_taken_is_the_succeeded_charges_less_what_was_refunded() -> Non
             ]
         ) \
         .when(
-            lambda: taken_between(some_window_start, some_window_end,
+            lambda: taken_between(SOME_SERVICE, some_window_start, some_window_end,
                                   charges=_a_listing_of(*charges))
         ) \
         .then(
@@ -58,6 +67,20 @@ def test_what_was_taken_is_the_succeeded_charges_less_what_was_refunded() -> Non
                 _no_other_currency_was_reported()
             )
         )
+
+
+@pytest.mark.unit
+def test_the_provider_is_asked_for_the_service_s_charges_over_the_window() -> None:
+    some_window_start = datetime(2026, 9, 3, 12, 0, tzinfo=UTC)
+    some_window_end = some_window_start + timedelta(hours=1)
+
+    Scenario() \
+        .given(charges := create_autospec(RevenueSource, instance=True, return_value=[])) \
+        .when(
+            lambda: taken_between(SOME_SERVICE, some_window_start, some_window_end,
+                                  charges=charges)
+        ) \
+        .then(_it_was_asked_once(charges, SOME_SERVICE, some_window_start, some_window_end))
 
 
 @pytest.mark.unit
@@ -80,7 +103,7 @@ def test_money_the_shop_never_kept_is_not_revenue() -> None:
             ]
         ) \
         .when(
-            lambda: taken_between(some_window_start, some_window_end,
+            lambda: taken_between(SOME_SERVICE, some_window_start, some_window_end,
                                   charges=_a_listing_of(*charges))
         ) \
         .then(
@@ -104,7 +127,7 @@ def test_a_window_in_which_nothing_sold_is_not_the_same_as_no_answer() -> None:
             no_charges
         ) \
         .when(
-            lambda: taken_between(some_window_start, some_window_end,
+            lambda: taken_between(SOME_SERVICE, some_window_start, some_window_end,
                                   charges=_a_listing_of(*no_charges))
         ) \
         .then(
@@ -124,7 +147,7 @@ def test_a_provider_that_cannot_be_reached_answers_that_it_could_not_say() -> No
             a_provider_that_is_down := _a_listing_that_fails
         ) \
         .when(
-            lambda: taken_between(some_window_start, some_window_end,
+            lambda: taken_between(SOME_SERVICE, some_window_start, some_window_end,
                                   charges=a_provider_that_is_down())
         ) \
         .then(
@@ -153,7 +176,7 @@ def test_a_window_paid_in_two_currencies_reports_both_and_totals_neither() -> No
             ]
         ) \
         .when(
-            lambda: taken_between(some_window_start, some_window_end,
+            lambda: taken_between(SOME_SERVICE, some_window_start, some_window_end,
                                   charges=_a_listing_of(*charges))
         ) \
         .then(
@@ -177,7 +200,7 @@ def test_a_provider_that_cannot_be_reached_is_logged_as_a_warning(
 
     Scenario() \
         .when(
-            lambda: taken_between(some_window_start, some_window_end,
+            lambda: taken_between(SOME_SERVICE, some_window_start, some_window_end,
                                   charges=_a_listing_that_fails())
         ) \
         .then(
@@ -185,6 +208,17 @@ def test_a_provider_that_cannot_be_reached_is_logged_as_a_warning(
                                   "revenue provider unreadable",
                                   failure=RevenueSourceUnavailable)
         )
+
+
+def _it_was_asked_once(charges: Mock, *expected: object) -> Assertion[Takings | None]:
+    def assertion(dont_care_takings: Takings | None) -> bool:
+        if charges.call_args_list != [call(*expected)]:
+            raise AssertionError(f"Expected the provider asked once with {expected}, and it was "
+                                 f"asked {charges.call_args_list}.")
+
+        return True
+
+    return assertion
 
 
 def _the_currencies_reported_were(*expected: str) -> Assertion[Any]:
@@ -209,8 +243,10 @@ def _the_currencies_reported_were(*expected: str) -> Assertion[Any]:
     return assertion
 
 
-def _a_listing_that_fails() -> Callable[[datetime, datetime], Iterable[Charge]]:
-    def listing(dont_care_from: datetime, dont_care_until: datetime) -> Iterable[Charge]:
+def _a_listing_that_fails() -> RevenueSource:
+    def listing(dont_care_service: str,
+                dont_care_from: datetime,
+                dont_care_until: datetime) -> Iterable[Charge]:
         raise RevenueSourceUnavailable("the payment provider could not be reached")
 
     return listing
@@ -259,8 +295,10 @@ def _a_charge(of: Decimal,
                   refunded=refunded)
 
 
-def _a_listing_of(*charges: Charge) -> Callable[[datetime, datetime], Iterable[Charge]]:
-    def listing(dont_care_from: datetime, dont_care_until: datetime) -> Iterable[Charge]:
+def _a_listing_of(*charges: Charge) -> RevenueSource:
+    def listing(dont_care_service: str,
+                dont_care_from: datetime,
+                dont_care_until: datetime) -> Iterable[Charge]:
         return charges
 
     return listing

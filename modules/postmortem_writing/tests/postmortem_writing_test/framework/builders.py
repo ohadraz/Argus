@@ -670,7 +670,8 @@ def revenue_that_was(per_hour: Mapping[str, float],
     Two behaviours in one double because the port is asked twice, and the
     windows are what tell the calls apart.
     """
-    def revenue_between(window_start: datetime,
+    def revenue_between(dont_care_service: str,
+                        window_start: datetime,
                         window_end: datetime) -> Mapping[str, Decimal] | None:
         if window_start >= until:
             return dict(and_then)
@@ -690,7 +691,8 @@ def a_revenue_source_reporting(amount: float) -> Revenue:
     windows answer in proportion to their length, and no test asserting on a
     figure should be reading one out of this.
     """
-    def revenue_between(window_start: datetime,
+    def revenue_between(dont_care_service: str,
+                        window_start: datetime,
                         window_end: datetime) -> Mapping[str, Decimal] | None:
         return {SOME_CURRENCY: Decimal(amount * (window_end - window_start) / AN_HOUR)}
 
@@ -704,7 +706,8 @@ def a_revenue_source_that_cannot_answer() -> Revenue:
     outcome of writing a postmortem, not an error in writing one, and an
     incident does not go unrecorded because a payment API was down.
     """
-    def revenue_between(dont_care_start: datetime,
+    def revenue_between(dont_care_service: str,
+                        dont_care_start: datetime,
                         dont_care_end: datetime) -> Mapping[str, Decimal] | None:
         return None
 

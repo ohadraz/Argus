@@ -7,6 +7,7 @@ there; how often a pass is made is `background_loop`'s.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 
 import pytest
@@ -27,6 +28,7 @@ from argus_testkit import (
 from incident_memory import IncidentMemorySettings
 from llm_anthropic import context_window_of
 from postgres import StoreError
+from revenue_source.stripe_settings import StripeSettings
 
 from apps_test.framework.assembling import a_configuration
 from apps_test.framework.passes import (
@@ -47,6 +49,17 @@ def _remembering(*, searching: bool) -> Configuration:
     return replace(a_configuration(), memory=as_handed(IncidentMemorySettings)(
         incident_memory_enabled=searching,
         incident_memory_embedding_model=ANOTHER_EMBEDDING_MODEL
+    ))
+
+
+def _watching_two_services() -> Configuration:
+    return replace(a_configuration(), repository=declaring(SOME_SERVICE, SOME_OTHER_SERVICE))
+
+
+def _reading_an_account(service_key: str = "") -> Vendors:
+    """Every vendor as it is by default, but for a payment account that is read."""
+    return replace(Vendors.read(as_handed), revenue=as_handed(StripeSettings)(
+        stripe_api_key="sk_test_dont_care", stripe_service_key=service_key
     ))
 
 
@@ -86,12 +99,11 @@ def test_the_worker_is_refused_a_memory_searched_under_another_model_s_floor() -
 def test_the_worker_is_refused_several_services_whose_takings_are_one() -> None:
     # Which sources are refused is `test_services`'s. This holds that the start asks, and
     # of the takings a postmortem's loss is worked out from.
-    settings = replace(a_configuration(),
-                       repository=declaring(SOME_SERVICE, SOME_OTHER_SERVICE))
+    settings = _watching_two_services()
 
     Scenario() \
         .given(settings) \
-        .when(attempting(lambda: fit_to_start_on(settings, Vendors.read(as_handed)))) \
+        .when(attempting(lambda: fit_to_start_on(settings, _reading_an_account()))) \
         .then(all_of(
             an_error_was_raised(ValueError),
             the_error_mentioned("STRIPE_API_KEY")
@@ -113,6 +125,25 @@ def test_what_the_worker_may_start_on_is_handed_back(settings: Configuration) ->
         .given(settings) \
         .when(lambda: fit_to_start_on(settings, vendors)) \
         .then(the_answer_was((settings, vendors)))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("vendors", [
+    # No account is read, so the takings of no two services are added together, and a
+    # postmortem says its loss is unknown.
+    pytest.param(lambda: Vendors.read(as_handed), id="no-account"),
+    pytest.param(lambda: _reading_an_account(service_key="deployed_service"),
+                 id="charges-that-name-their-service")
+])
+def test_the_worker_starts_on_several_services_whose_takings_are_never_mixed(
+    vendors: Callable[[], Vendors]
+) -> None:
+    settings = _watching_two_services()
+
+    Scenario() \
+        .given(declared := vendors()) \
+        .when(lambda: fit_to_start_on(settings, declared)) \
+        .then(the_answer_was((settings, declared)))
 
 
 @pytest.mark.unit

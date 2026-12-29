@@ -61,8 +61,18 @@ class RevenueSource(Protocol):
     no vendor's object, and no mapping of its field names, reaches anything above
     the adapter that built it.
 
+    Asked for one service's charges, by the name its alerts call it. Where the
+    provider tells one service's from another's, another's are left out. Where it
+    does not, every charge is the one service's.
+
     Raises `RevenueSourceUnavailable` where the provider could not be read, at the call or
-    while the listing is drawn: an adapter may fetch it a page at a time.
+    while the listing is drawn: an adapter may fetch it a page at a time. And where it
+    tells services apart and money that arrived is nobody's to say whose: left out, it
+    would make the takings too small, and counted, too large.
     """
 
-    def __call__(self, started_at: datetime, ended_at: datetime, /) -> Iterable[Charge]: ...
+    def __call__(self,
+                 service: str,
+                 started_at: datetime,
+                 ended_at: datetime,
+                 /) -> Iterable[Charge]: ...

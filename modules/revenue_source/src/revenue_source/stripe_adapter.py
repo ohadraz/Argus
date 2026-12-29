@@ -63,6 +63,9 @@ SUCCEEDED: Final = "succeeded"
 CURRENCY: Final = "currency"
 AMOUNT: Final = "amount"
 AMOUNT_REFUNDED: Final = "amount_refunded"
+# What whoever took a charge wrote on it, by keys of their own: the only place a
+# charge can say which service it was taken by.
+METADATA: Final = "metadata"
 
 # Money is reported in the currency's minor unit - cents, agorot, pence. Every
 # currency this shop can be paid in has two decimal places; the ones that do
@@ -91,12 +94,16 @@ def _an_http_client() -> HTTPClient:
     return RequestsClient(timeout=_REQUEST_TIMEOUT_SECONDS)
 
 
-def charges_between(started_at: datetime,
+def charges_between(service: str,
+                    started_at: datetime,
                     ended_at: datetime,
                     settings: StripeSettings,
                     client_of: ClientOf = StripeClient,
                     http_client_of: HttpClientOf = _an_http_client) -> Iterable[Charge]:
-    """Every charge the provider recorded in the window, newest first.
+    """Every charge of `service`'s the provider recorded in the window, newest first:
+    the ones that name it under the metadata key `stripe_service_key`, and every
+    charge where that is empty. Told apart here, over the listing: Stripe's takes no
+    filter by metadata.
 
     The provider's own order, not a choice made here: Stripe lists charges with
     the most recent first, and every consumer above sums the whole window, so
@@ -121,10 +128,10 @@ def charges_between(started_at: datetime,
     fact about whether it arrived.
 
     Raises `RevenueSourceUnavailable` for anything the provider fails to answer, for
-    a charge in a shape this cannot read, and for a deployment holding no
-    credential at all. The distinction the caller needs is between "there were
-    no charges" and "nobody could say", and an exception is the only way a
-    listing can say the second.
+    a charge in a shape this cannot read, for a charge that succeeded and names no
+    service where the key is set, and for a deployment holding no credential at all.
+    The distinction the caller needs is between "there were no charges" and "nobody
+    could say", and an exception is the only way a listing can say the second.
     """
     # Eager, both of them, and that is why the paging sits in a function of its
     # own: a generator defers its whole body to the first draw, and a caller
@@ -147,13 +154,17 @@ def charges_between(started_at: datetime,
         http_client=http_client
     )
 
-    return _drawn_from(client, http_client, started_at, ended_at)
+    return _drawn_from(client, http_client, service, started_at, ended_at,
+                       service_key=settings.stripe_service_key)
 
 
 def _drawn_from(client: StripeClient,
                 http_client: HTTPClient,
+                service: str,
                 started_at: datetime,
-                ended_at: datetime) -> Iterator[Charge]:
+                ended_at: datetime,
+                *,
+                service_key: str) -> Iterator[Charge]:
     """The listing itself, one charge at a time, and the HTTP client closed
     once it is drawn to its end, fails, or is dropped.
 
@@ -180,11 +191,41 @@ def _drawn_from(client: StripeClient,
                     LIMIT: A_FULL_PAGE
                 }
             ).auto_paging_iter():
-                yield _a_charge_read_from(charge.to_dict())
+                reported = charge.to_dict()
+
+                if _is_of(service, reported, service_key):
+                    yield _a_charge_read_from(reported)
         except StripeError as error:
             raise RevenueSourceUnavailable(
                 f"the payment provider could not be read: {error}"
             ) from error
+
+
+def _is_of(service: str, reported: Mapping[str, Any], service_key: str) -> bool:
+    """Whether a charge is one of `service`'s: every one where no key is set.
+
+    Raises `RevenueSourceUnavailable` for a charge that succeeded and names no service.
+    One that did not is money the shop does not have, whoever it was charged by, so
+    it is left out and nothing depends on whose it was. Metadata is required as a
+    charge's other fields are: Stripe writes it empty where nobody gave any.
+    """
+    if not service_key:
+        return True
+
+    try:
+        named = reported[METADATA].get(service_key)
+        succeeded = reported[STATUS] == SUCCEEDED
+    except UNREADABLE as error:
+        raise _unreadable(error) from error
+
+    if not named and succeeded:
+        raise RevenueSourceUnavailable(
+            f"a charge that succeeded names no service under [{service_key}], the metadata "
+            f"key STRIPE_SERVICE_KEY says one is named by, so whose takings it is cannot be "
+            f"said"
+        )
+
+    return bool(named == service)
 
 
 def _a_charge_read_from(reported: Mapping[str, Any]) -> Charge:
@@ -198,10 +239,14 @@ def _a_charge_read_from(reported: Mapping[str, Any]) -> Charge:
     try:
         return _as_a_charge(reported)
     except UNREADABLE as error:
-        raise RevenueSourceUnavailable(
-            f"the payment provider reported a charge in a shape this cannot "
-            f"read: {said_with_its_type(error)}"
-        ) from error
+        raise _unreadable(error) from error
+
+
+def _unreadable(error: Exception) -> RevenueSourceUnavailable:
+    return RevenueSourceUnavailable(
+        f"the payment provider reported a charge in a shape this cannot "
+        f"read: {said_with_its_type(error)}"
+    )
 
 
 def _as_a_charge(reported: Mapping[str, Any]) -> Charge:

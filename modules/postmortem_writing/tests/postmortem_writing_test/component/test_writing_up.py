@@ -286,11 +286,13 @@ def _a_history_of(incident: IncidentSnapshot,
 
 def _a_revenue_source_noting(
     windows_asked_about: list[tuple[datetime, datetime]]
-) -> Callable[[datetime, datetime], Mapping[str, Decimal] | None]:
+) -> Callable[[str, datetime, datetime], Mapping[str, Decimal] | None]:
     """A revenue source that cannot answer, noting each window it was asked
     about on the way past - the evidence that it was this incident being
     measured."""
-    def revenue(started_at: datetime, ended_at: datetime) -> Mapping[str, Decimal] | None:
+    def revenue(dont_care_service: str,
+                started_at: datetime,
+                ended_at: datetime) -> Mapping[str, Decimal] | None:
         windows_asked_about.append((started_at, ended_at))
 
         return None

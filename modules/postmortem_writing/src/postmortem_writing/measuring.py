@@ -298,7 +298,7 @@ def measure(evidence: IncidentEvidence, sources: Sources) -> Measurements:
     duration = duration_in_hours(began, measured_until)
     # Over the same stretch, from the onset alone: no loss is counted from the
     # alert, so an incident with none reads no takings at all.
-    lost = estimate_loss(evidence.onset_at, measured_until, sources.money)
+    lost = estimate_loss(evidence.service, evidence.onset_at, measured_until, sources.money)
     engaged = sources.engagement(evidence.incident_id)
     alert_rule = (sources.alert_rule(evidence.rule, service=evidence.service)
                   if evidence.rule is not None else None)
