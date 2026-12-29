@@ -14,7 +14,7 @@ from abc import abstractmethod
 from enum import StrEnum
 from typing import Annotated, Any, ClassVar, Final, Literal, get_args, override
 
-from pydantic import BaseModel, Field, GetCoreSchemaHandler, ValidationError
+from pydantic import BaseModel, Field, GetCoreSchemaHandler, ValidationError, model_validator
 from pydantic_core import CoreSchema, core_schema
 
 from mitigation_contract.undo_descriptor import FlagUndo, UndoDescriptor
@@ -1148,21 +1148,22 @@ class Outcome(BaseModel):
     would put the distinction into a stored vocabulary and give
     `incident_memory` a value to order by, for a difference nobody branches on.
 
-    It defaults to true, which is the ordinary case: an action was taken and the
-    service was watched to a verdict afterwards. Only the paths that know they
-    judged nothing say so.
+    `judged`, `performed` and `left_behind_known` are said by every ending and
+    default to nothing: one that forgot would claim to have tested a cause
+    nobody tested, or to know an estate nobody asked. An outcome judged of an
+    action never performed is refused, since nothing was changed to judge.
     """
 
     verdict: Verdict
     detail: str
     undo_descriptor: UndoDescriptor | None = None
-    judged: bool = True
+    judged: bool
     # Whether the action was performed at all - false where the attempt ended
     # before the action itself was done, though it may have changed something
     # on the way. What says a candidate was tried where nothing was judged:
     # a person's ending stops a test before the write and during the wait
     # alike, and only the second tried the candidate.
-    performed: bool = True
+    performed: bool
     # Whether `undo_descriptor` is the whole of what the attempt left behind -
     # nothing, where it is `None`. True for a change made, whose descriptor is
     # the tier's own account of it, and for every ending before any change was
@@ -1170,9 +1171,6 @@ class Outcome(BaseModel):
     # say, or where what failed said nothing about the estate at all. What tells
     # a refusal that changed nothing from one nobody can account for, which the
     # verdict cannot: both escalate, and both are not performed.
-    #
-    # Required, where `judged` and `performed` default: a default of true would
-    # let a new ending claim to know the estate by forgetting to say.
     left_behind_known: bool
     # What the verification wait judged, apart from the sentence that says it:
     # the rule still firing, the service still at the incident's level, more of
@@ -1203,3 +1201,11 @@ class Outcome(BaseModel):
     # remains. `None` where no undo was attempted, for a kind that suspends no
     # reconciliation, and for an undo that raised.
     reconciliation_put_back: bool | None = None
+
+    @model_validator(mode="after")
+    def _judged_only_where_performed(self) -> Outcome:
+        """Judged only of an action that was performed."""
+        if self.judged and not self.performed:
+            raise ValueError("an outcome says its action was judged and never performed, and "
+                             "an action never performed changed nothing to judge")
+        return self

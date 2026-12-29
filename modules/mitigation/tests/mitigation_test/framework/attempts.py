@@ -305,7 +305,7 @@ def an_outcome(verdict: Verdict,
                undo_descriptor: UndoDescriptor | None = THE_WAY_BACK_THE_ROW_KEPT,
                undone: Undone | None = None) -> Outcome:
     return Outcome(verdict=verdict, detail="dont care", undo_descriptor=undo_descriptor,
-                   left_behind_known=True, undone=undone)
+                   judged=True, performed=True, left_behind_known=True, undone=undone)
 
 
 def mocked(port: object) -> MagicMock:

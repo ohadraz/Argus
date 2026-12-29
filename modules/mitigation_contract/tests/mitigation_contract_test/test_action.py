@@ -24,6 +24,9 @@ that verdict. A builder can, which is where this sort of value gets born and is
 the whole of the defect `subject` was: a shape production cannot produce, green
 in a test. So the type refuses it.
 
+What an outcome says of itself: whether its action was judged and whether it was
+performed, neither left out and never the first without the second.
+
 And the half of a put-back that is its kind's own - the revision, the count, the
 floor, the card - which every answer gives under one name beside its own, so that
 a reader need not know which kind it was.
@@ -36,6 +39,7 @@ from typing import Any, Final, get_args
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
+from argus_testkit.assertions import the_error_mentioned
 from mitigation_contract import (
     CACHE,
     DEPLOYMENT_PLATFORM,
@@ -58,6 +62,7 @@ from mitigation_contract import (
     DiscardCacheEntries,
     FlagUndo,
     Leaves,
+    Outcome,
     PinToAccelerator,
     PlatformChangeKind,
     PutBack,
@@ -228,6 +233,44 @@ def test_an_outcome_a_verdict_does_spell_is_refused() -> None:
             an_error_was_raised(ValueError),
             _it_complains_about(A_SPELLING_A_VERDICT_HAS)
         ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("unsaid", ["judged", "performed"])
+def test_an_outcome_leaving_out_whether_it_was_judged_or_performed_is_refused(
+        unsaid: str) -> None:
+    # Left out, either would have to be guessed, and a guess of true marks a
+    # cause nobody tested as tested - which long-term memory then learns as one
+    # ruled out.
+    everything_but_it = {fact: said for fact, said in _an_outcome_s_facts().items()
+                         if fact != unsaid}
+
+    Scenario() \
+        .given(everything_but_it) \
+        .when(attempting(lambda: Outcome.model_validate(everything_but_it))) \
+        .then(all_of(an_error_was_raised(ValidationError), the_error_mentioned(unsaid)))
+
+
+@pytest.mark.unit
+def test_an_outcome_judged_of_an_action_never_performed_is_refused() -> None:
+    # Nothing was changed, so there was nothing to judge.
+    judged_and_never_performed = _an_outcome_s_facts(judged=True, performed=False)
+
+    Scenario() \
+        .given(judged_and_never_performed) \
+        .when(attempting(lambda: Outcome.model_validate(judged_and_never_performed))) \
+        .then(an_error_was_raised(ValidationError))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("judged", "performed"), [(True, True), (False, True), (False, False)],
+                         ids=["judged", "performed-and-not-judged", "never-performed"])
+def test_an_outcome_says_whether_it_was_judged_and_performed_as_it_was_told(
+        *, judged: bool, performed: bool) -> None:
+    Scenario() \
+        .given(told := _an_outcome_s_facts(judged=judged, performed=performed)) \
+        .when(lambda: Outcome.model_validate(told)) \
+        .then(_it_says(judged=judged, performed=performed))
 
 
 @pytest.mark.unit
@@ -928,6 +971,30 @@ def _it_complains_about(spelling: str) -> Assertion[Exception | None]:
         if spelling not in str(error):
             raise AssertionError(
                 f"Expected the refusal to name [{spelling}], and it said: {error}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _an_outcome_s_facts(*, judged: bool = True, performed: bool = True) -> dict[str, object]:
+    """What an outcome is built from, by name, so that a case can leave one out."""
+    return {
+        "verdict": Verdict.ESCALATED,
+        "detail": "dont care",
+        "judged": judged,
+        "performed": performed,
+        "left_behind_known": True
+    }
+
+
+def _it_says(*, judged: bool, performed: bool) -> Assertion[Outcome]:
+    def assertion(outcome: Outcome) -> bool:
+        if (outcome.judged, outcome.performed) != (judged, performed):
+            raise AssertionError(
+                f"Expected an outcome saying judged={judged} and performed={performed}, and it "
+                f"says judged={outcome.judged} and performed={outcome.performed}."
             )
 
         return True

@@ -305,7 +305,8 @@ def _the_claim_settled_as(undone: Undone) -> ClaimedAction:
 
 def _an_outcome(verdict: Verdict, undone: Undone | None) -> Outcome:
     return Outcome(verdict=verdict, detail="dont care", because=SOME_FINDING,
-                   undo_descriptor=A_FLAG_PUT_BACK, left_behind_known=True, undone=undone)
+                   undo_descriptor=A_FLAG_PUT_BACK, judged=True, performed=True,
+                   left_behind_known=True, undone=undone)
 
 
 def _nothing_to_plan(*_: object, **__: object) -> None:

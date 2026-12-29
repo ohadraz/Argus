@@ -147,8 +147,9 @@ def _a_look_at_the_service(the_incident: IncidentState) -> RecoveryChecked:
 
 
 THE_REFUTATION: Final = Outcome(verdict=Verdict.REFUTED, detail=DONT_CARE_DETAIL,
-                                undo_descriptor=THE_WAY_BACK, left_behind_known=True,
-                                undone=Undone.RESTORED, undone_detail="was put back ON")
+                                undo_descriptor=THE_WAY_BACK, judged=True, performed=True,
+                                left_behind_known=True, undone=Undone.RESTORED,
+                                undone_detail="was put back ON")
 
 
 def _an_agent_putting_its_refuted_change_back(look: RecoveryChecked) -> MagicMock:

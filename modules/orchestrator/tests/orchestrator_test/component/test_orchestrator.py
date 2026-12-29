@@ -1552,6 +1552,8 @@ def _actions_that(*verdicts: Verdict) -> TakeAction:
         return Outcome(verdict=next(answers, last),
                        detail=dont_care_detail,
                        undo_descriptor=the_way_back,
+                       judged=True,
+                       performed=True,
                        left_behind_known=True)
 
     return take
@@ -1661,7 +1663,8 @@ def _a_resumption_nothing_reaches() -> Resuming:
 def _a_watch_that(verdict: Verdict) -> Callable[..., Outcome]:
     """A watch, or a put-back, that answers `verdict` whatever it is handed."""
     def watching(*dont_care_args: object, **dont_care_keywords: object) -> Outcome:
-        return Outcome(verdict=verdict, detail="dont care", left_behind_known=True)
+        return Outcome(verdict=verdict, detail="dont care", judged=True, performed=True,
+                       left_behind_known=True)
 
     return watching
 

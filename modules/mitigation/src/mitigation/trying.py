@@ -480,6 +480,8 @@ class Mitigator:
                 return Outcome(
                     verdict=Verdict.CONFIRMED,
                     left_behind_known=True,
+                    judged=True,
+                    performed=True,
                     because=settled.because,
                     # The reason the watching gave, rather than a sentence written
                     # here. One verdict is reached four ways that mean different
@@ -513,7 +515,8 @@ class Mitigator:
                     # this is the candidate's row: a hypothesis marked tested by a
                     # wait that took no reading is one a later incident is taught to
                     # try last.
-                    judged=False
+                    judged=False,
+                    performed=True
                 )
 
             # Left where it is, carrying what would put it back. Undoing it here
@@ -531,7 +534,8 @@ class Mitigator:
                     # recognise the word is what lets one fact decide the
                     # candidate's row instead of a list of verdicts that has to be
                     # kept in step with this one.
-                    judged=False
+                    judged=False,
+                    performed=True
                 )
 
             case Verdict.REFUTED:
@@ -578,6 +582,8 @@ class Mitigator:
             return Outcome(
                 verdict=Verdict.REFUTED,
                 left_behind_known=True,
+                judged=True,
+                performed=True,
                 because=because,
                 # No undo answered, so there is no subject of one to quote: the
                 # kind's words for the change already say what it was done to.
@@ -900,6 +906,8 @@ def _undone(performed: Performed,
         return Outcome(
             verdict=Verdict.REFUTED,
             left_behind_known=True,
+            judged=True,
+            performed=True,
             because=because,
             detail=(
                 f"{taken}, but {because}, and "
@@ -925,6 +933,8 @@ def _undone(performed: Performed,
             return Outcome(
                 verdict=Verdict.ESCALATED,
                 left_behind_known=True,
+                judged=True,
+                performed=True,
                 because=because,
                 detail=f"{taken}, but {because}, and [{attempt.subject}] {attempt.detail}",
                 undo_descriptor=undo_descriptor,
@@ -945,6 +955,8 @@ def _undone(performed: Performed,
             return Outcome(
                 verdict=Verdict.ESCALATED,
                 left_behind_known=True,
+                judged=True,
+                performed=True,
                 because=because,
                 detail=f"{taken}, but {because}, and [{attempt.subject}] {attempt.detail}",
                 undo_descriptor=undo_descriptor,
@@ -956,6 +968,8 @@ def _undone(performed: Performed,
             return Outcome(
                 verdict=Verdict.REFUTED,
                 left_behind_known=True,
+                judged=True,
+                performed=True,
                 because=because,
                 detail=f"{taken}, but {because}, and [{attempt.subject}] {attempt.detail}",
                 undo_descriptor=undo_descriptor,
@@ -977,6 +991,8 @@ def _undone(performed: Performed,
             return Outcome(
                 verdict=Verdict.REFUTED,
                 left_behind_known=True,
+                judged=True,
+                performed=True,
                 because=because,
                 detail=f"{taken}, but {because}, so {told}",
                 undo_descriptor=undo_descriptor,
@@ -997,6 +1013,8 @@ def _undone(performed: Performed,
             return Outcome(
                 verdict=Verdict.REFUTED,
                 left_behind_known=True,
+                judged=True,
+                performed=True,
                 because=because,
                 detail=(
                     f"{taken}, but {because}, and "

@@ -1950,7 +1950,7 @@ def _an_agent_that_tells_of_the_change(undo_descriptor: UndoDescriptor,
         change_made(undo_descriptor)
 
         return Outcome(verdict=verdict, detail="dont care", undo_descriptor=undo_descriptor,
-                       left_behind_known=True)
+                       judged=True, performed=True, left_behind_known=True)
 
     return cast(ports.TakeAction, take)
 
@@ -1969,7 +1969,7 @@ def _an_agent_that_owes_a_put_back(undo_descriptor: UndoDescriptor,
 
         return Outcome(verdict=Verdict.REFUTED, detail="dont care", because=because,
                        undo_descriptor=undo_descriptor, undone=Undone.RESTORED,
-                       left_behind_known=True)
+                       judged=True, performed=True, left_behind_known=True)
 
     return cast(ports.TakeAction, take)
 
