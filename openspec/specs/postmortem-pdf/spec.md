@@ -45,12 +45,16 @@ Every time in the PDF SHALL be in UTC and SHALL say so. Every address SHALL be
 written in full. Every amount SHALL be shown to two decimal places with its
 currency. Text in Latin, Greek or Cyrillic script, and the punctuation and
 symbols the page uses, SHALL be printed as written; a character no bundled font
-carries SHALL NOT fail the download.
+carries SHALL NOT fail the download. The file SHALL say that it is in English.
 
 #### Scenario: A time names its zone
 - **WHEN** a PDF is produced
 - **THEN** every time it states is followed by UTC, and no time is given on any
   other clock
+
+#### Scenario: The file is read aloud
+- **WHEN** a screen reader set to another language opens the PDF
+- **THEN** the file tells it that the text is in English
 
 #### Scenario: The proposed fix is written in full
 - **GIVEN** a postmortem with a draft pull request

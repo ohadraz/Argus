@@ -133,11 +133,14 @@ class Sheet(FPDF):
 
 def a_sheet(pdf: Sheet) -> Sheet:
     """`pdf` set up as every file Argus prints is: A4 with its margins, its
-    typefaces, Argus as its creator, and its first page begun."""
+    typefaces, Argus as its creator, English as its language, and its first page
+    begun."""
     pdf.set_margins(SIDE, TOP, SIDE)
     pdf.set_auto_page_break(auto=True, margin=20)
     with_the_typefaces(pdf)
     pdf.set_title(pdf.title_said)
+    # What a screen reader picks its voice by.
+    pdf.set_lang("en")
     pdf.set_creator("Argus")
     pdf.add_page()
 

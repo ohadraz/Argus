@@ -8,9 +8,12 @@ Each case prints a sheet and reads the file's text back, page by page.
 
 from __future__ import annotations
 
+import io
+
 import pytest
 from argus_testkit import Assertion, Scenario, calling
 from postmortem_rendering.pdf.pdf_sheet import SIDE, Sheet, a_sheet
+from pypdf import PdfReader
 
 from postmortem_rendering_test.framework.assertions import (
     everything_set_inside_the_margins,
@@ -75,6 +78,20 @@ def test_a_character_no_font_carries_does_not_stop_the_rest_being_printed() -> N
 
 
 @pytest.mark.unit
+def test_a_file_says_that_it_is_in_english() -> None:
+    # A screen reader set to another language reads it in the wrong voice otherwise.
+    Scenario() \
+        .given(
+            some_sheet := Sheet("dont care", "dont care", "dont care")
+        ) \
+        .when(
+            lambda: a_sheet(some_sheet)
+        ) \
+        .then(
+            on_paper(some_sheet, _it_is_in("en")))
+
+
+@pytest.mark.unit
 def test_every_page_says_which_page_of_how_many_it_is() -> None:
     Scenario() \
         .given(
@@ -103,6 +120,18 @@ def test_a_title_too_long_for_the_running_header_is_shortened_there() -> None:
         ) \
         .then(
             on_paper(some_sheet, _the_second_page_says("…", SOME_INCIDENT_ID)))
+
+
+def _it_is_in(language: str) -> Assertion[bytes]:
+    def assertion(pdf: bytes) -> bool:
+        said = PdfReader(io.BytesIO(pdf)).root_object.get("/Lang")
+
+        if said != language:
+            raise AssertionError(f"Expected the file to say it is in [{language}], got [{said}].")
+
+        return True
+
+    return assertion
 
 
 def _every_page_numbered() -> Assertion[bytes]:
