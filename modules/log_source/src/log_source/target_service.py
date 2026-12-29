@@ -14,7 +14,7 @@ from typing import Any, Final
 import httpx2
 from core import UNREADABLE, AdapterSettings, parse_iso, said_in_its_words, said_with_its_type
 from evidence_contract import LogEntry
-from http_applying import the_status_said
+from http_applying import REQUEST_FAILED, the_status_said
 
 from log_source.port import LogSource, LogSourceUnavailable
 
@@ -81,9 +81,7 @@ def target_service_logs(settings: TargetServiceLogSettings,
         try:
             response = get(url, timeout=LOGS_REQUEST_TIMEOUT_SECONDS)
             response.raise_for_status()
-        # `ValueError` too: a host no name can be spelled as fails to encode only
-        # as it is dialled.
-        except (httpx2.HTTPError, httpx2.InvalidURL, ValueError) as failure:
+        except REQUEST_FAILED as failure:
             said = the_status_said(failure, "the Target Service") or said_in_its_words(failure)
 
             raise LogSourceUnavailable(

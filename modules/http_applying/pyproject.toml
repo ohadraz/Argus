@@ -3,10 +3,10 @@ name = "argus-http_applying"
 version = "0.1.0"
 requires-python = ">=3.14"
 
-# What is read off an HTTP request the same way whichever vendor it was made to:
-# whether one that failed is known not to have been applied, the moment an answer
-# says it was given, read off its `Date`, and how a refusal is said by its status. A
-# package of its own rather than a door of the kernel's, so the kernel installs no
+# What is read off an HTTP request the same way whichever vendor it was made to: what
+# it fails with, whether one that failed is known not to have been applied, the moment
+# an answer says it was given, read off its `Date`, and how a refusal is said by its
+# status. A package of its own rather than a door of the kernel's, so the kernel installs no
 # HTTP client: the adapters that speak HTTP themselves take it, and nothing else.
 dependencies = [
     "httpx2",

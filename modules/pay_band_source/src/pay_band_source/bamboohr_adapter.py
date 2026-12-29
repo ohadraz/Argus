@@ -32,7 +32,7 @@ from typing import Any, Final
 
 import httpx2
 from core import UNREADABLE, said_in_its_words, said_with_its_type
-from http_applying import the_status_said
+from http_applying import REQUEST_FAILED, the_status_said
 
 from pay_band_source.bamboohr_settings import BambooHrSettings
 from pay_band_source.port import (
@@ -131,11 +131,7 @@ def _asked(settings: BambooHrSettings, asking: AskHrSource) -> httpx2.Response:
                         timeout=settings.hr_timeout_seconds)
 
         return answer.raise_for_status()
-    # `InvalidURL` too, since it is neither an `HTTPError` nor a `ValueError`:
-    # a base URL the client cannot parse is refused before anything is sent. And
-    # `ValueError`, for a host no name can be spelled as, which fails to encode
-    # only as it is dialled.
-    except (httpx2.HTTPError, httpx2.InvalidURL, ValueError) as error:
+    except REQUEST_FAILED as error:
         said = the_status_said(error, "BambooHR") or said_in_its_words(error)
 
         raise PayBandSourceUnavailable(

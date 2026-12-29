@@ -18,7 +18,7 @@ from urllib.parse import quote
 import httpx2
 from core import UNREADABLE, AdapterSettings, said_in_its_words, said_with_its_type, text_under
 from evidence_contract import ServiceDependency
-from http_applying import the_status_said
+from http_applying import REQUEST_FAILED, the_status_said
 
 from service_register.port import ServiceRegisterUnavailable
 
@@ -133,9 +133,7 @@ def fetch_registered_service(
     try:
         response = get(url, timeout=REQUEST_TIMEOUT_SECONDS)
         response.raise_for_status()
-    # `ValueError` too: a host no name can be spelled as fails to encode only as
-    # it is dialled.
-    except (httpx2.HTTPError, httpx2.InvalidURL, ValueError) as error:
+    except REQUEST_FAILED as error:
         said = the_status_said(error, "the Target Service") or said_in_its_words(error)
 
         raise ServiceRegisterUnavailable(

@@ -13,6 +13,7 @@ dependencies = [
 # that builds the adapter names this extra, as this package's own suite does.
 [project.optional-dependencies]
 prometheus = [
+    "argus-http_applying",
     "httpx2",
 ]
 
@@ -28,6 +29,7 @@ dev = [
 [tool.uv.sources]
 argus-core = { workspace = true }
 argus-evidence_contract = { workspace = true }
+argus-http_applying = { workspace = true }
 argus-argus_testkit = { workspace = true }
 argus-metrics_source_double = { workspace = true }
 

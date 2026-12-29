@@ -24,7 +24,7 @@ from typing import Any, Final
 
 import httpx2
 from core import UNREADABLE, AdapterSettings, said_in_its_words, said_with_its_type
-from http_applying import the_status_said
+from http_applying import REQUEST_FAILED, the_status_said
 from incident_cost import PublishedRates
 
 from exchange_rate_source.port import ExchangeRateSourceUnavailable
@@ -85,12 +85,7 @@ def rates_published_for(base: str,
             timeout=_A_PATIENT_WAIT
         )
         answered.raise_for_status()
-    # `InvalidURL` too, since it is no `HTTPError`: a base URL the client
-    # cannot parse is refused before anything is sent, and is as much a
-    # provider that could not be read as one that did not answer. And `ValueError`,
-    # for a host no name can be spelled as, which fails to encode only as it is
-    # dialled.
-    except (httpx2.HTTPError, httpx2.InvalidURL, ValueError) as error:
+    except REQUEST_FAILED as error:
         said = the_status_said(error, "Frankfurter") or said_in_its_words(error)
 
         raise ExchangeRateSourceUnavailable(
