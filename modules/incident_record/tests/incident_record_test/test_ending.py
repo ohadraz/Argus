@@ -244,7 +244,11 @@ def _the_run_taken_back(held: Fence) -> None:
     """Its lease already over, so the next worker to look takes it."""
     with connect_from_env() as conn:
         claimed = runs.claim(conn, "worker-that-came-after", A_GENEROUS_LEASE)
-        assert claimed is not None and claimed.id == held.run_id
+
+        if claimed is None or claimed.id != held.run_id:
+            raise AssertionError(
+                f"Expected the run [{held.run_id}] to be the one taken back, got {claimed}."
+            )
 
 
 def _asked_while_holding(holding: Holding, held: Fence, still_held: StillHeld) -> bool:

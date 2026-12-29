@@ -25,7 +25,7 @@ from core.models import Alert, IncidentStatus
 from core.stored import NewerShape
 from core.telemetry import ARGUS_INCIDENT_ID, ARGUS_RUN_ID
 from incident_events import ChangeUndone, StatusChanged
-from incident_record import EndedByAPerson, ended_by_a_person_via
+from incident_record import EndedByAPerson, Run, ended_by_a_person_via
 from incident_record.repository import events, hypotheses, incidents, runs, taken_actions
 from incident_record.repository.shapes import ALERT, RECORD_SHAPES
 from mitigation_contract import (
@@ -3477,9 +3477,20 @@ def _taken_back(conn: psycopg.Connection, incident_id: str, *, times: int) -> No
     """The incident's run claimed `times` times by workers that stopped and settled
     nothing: its next claim takes it back for the last of those times."""
     for _ in range(times):
-        claimed = runs.claim(conn, "worker-that-was-killed", A_LEASE_ALREADY_OVER)
-        assert claimed is not None and claimed.incident_id == incident_id
+        _claimed_by_a_worker_that_was_killed(conn, incident_id)
         conn.commit()
+
+
+def _claimed_by_a_worker_that_was_killed(conn: psycopg.Connection, incident_id: str) -> Run:
+    """The incident's run, claimed for a lease that is already over."""
+    claimed = runs.claim(conn, "worker-that-was-killed", A_LEASE_ALREADY_OVER)
+
+    if claimed is None or claimed.incident_id != incident_id:
+        raise AssertionError(
+            f"Expected the run of incident [{incident_id}] to be the one claimed, got {claimed}."
+        )
+
+    return claimed
 
 
 def _requeued_by_its_own_claims(conn: psycopg.Connection, *, times: int) -> None:
@@ -3488,7 +3499,13 @@ def _requeued_by_its_own_claims(conn: psycopg.Connection, *, times: int) -> None
     for _ in range(times):
         claimed = runs.claim(conn, "worker-whose-model-was-out-of-reach", A_GENEROUS_LEASE)
         assert claimed is not None
-        assert runs.try_again_later(conn, claimed, A_WAIT_ALREADY_OVER, though_withdrawn=False)
+
+        if not runs.try_again_later(conn, claimed, A_WAIT_ALREADY_OVER, though_withdrawn=False):
+            raise AssertionError(
+                f"Expected the claim to hold its run still and requeue it, and it had lost "
+                f"{claimed}."
+            )
+
         conn.commit()
 
 
@@ -3513,9 +3530,13 @@ def _failed_and_never_settled(incident_id: str, reason: str) -> None:
     """The incident's run claimed by a worker that kept why its walk failed, and
     stopped before it had settled."""
     with connect_from_env() as stopping:
-        claimed = runs.claim(stopping, "worker-that-was-killed", A_LEASE_ALREADY_OVER)
-        assert claimed is not None and claimed.incident_id == incident_id
-        assert runs.record_the_failure(stopping, claimed, reason)
+        claimed = _claimed_by_a_worker_that_was_killed(stopping, incident_id)
+
+        if not runs.record_the_failure(stopping, claimed, reason):
+            raise AssertionError(
+                f"Expected the claim to hold its run still and keep why its walk failed, and "
+                f"it had lost {claimed}."
+            )
 
 
 def _its_lease_ran_out(incident_id: str) -> None:
