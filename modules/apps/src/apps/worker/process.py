@@ -34,6 +34,7 @@ from write_mcp_client import write_mcp
 
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
 from apps.starting.floors import the_floor_is_its_models
+from apps.starting.services import each_service_read_alone
 from apps.worker.assembling import (
     Configuration,
     Vendors,
@@ -53,13 +54,15 @@ def fit_to_start_on(settings: Configuration, vendors: Vendors) -> tuple[Configur
     """Both as they were handed over, once every start-up check has passed them.
 
     Refused where an agent's token bound reaches past its model's window
-    (`bounds_within_their_windows`), and where memory is searched with another
-    embedding model than its floor was measured for (`the_floor_is_its_models`).
+    (`bounds_within_their_windows`), where several services are declared whose takings
+    are read as one (`each_service_read_alone`), and where memory is searched with
+    another embedding model than its floor was measured for (`the_floor_is_its_models`).
 
     Handed back rather than only looked at, so that `main` has its settings from
     here: a check it did not ask for would leave it with none.
     """
     bounds_within_their_windows(settings.investigation, settings.fixes, vendors.model_settings)
+    each_service_read_alone(settings.repository, vendors.revenue.why_it_tells_no_services_apart)
 
     if settings.memory.incident_memory_enabled:
         the_floor_is_its_models(settings.memory, model="incident_memory_embedding_model",

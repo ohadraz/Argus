@@ -30,3 +30,10 @@ class StripeSettings(AdapterSettings):
     # it: the seam sits below the SDK, so the vendor's request building, paging
     # and object model all still run.
     stripe_base_url: str = ""
+
+    @property
+    def why_it_tells_no_services_apart(self) -> str:
+        """Why this source takes several services for one, as whoever is refused a
+        start by it is told. Said whatever the credential: a charge names
+        no service."""
+        return "the account STRIPE_API_KEY reads holds every service's charges together"

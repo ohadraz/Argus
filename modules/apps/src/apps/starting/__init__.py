@@ -6,7 +6,8 @@ its own, and so is how long between two asks where it makes one pass after anoth
 the servers, which make none, share one pause.
 
 And refusing what no process should start with: a similarity floor measured for
-another embedding model than the one it would be used with (`floors`). And naming
+another embedding model than the one it would be used with (`floors`), and several
+services where a source it holds takes them for one (`services`). And naming
 what may be a mistake and may not: a service deployed that no repository is declared
 for (`deployed`).
 

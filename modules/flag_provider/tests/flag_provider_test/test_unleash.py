@@ -1462,6 +1462,17 @@ def test_the_provider_is_configured_by_the_variables_a_deployment_sets(tmp_path:
 
 
 @pytest.mark.unit
+def test_the_one_project_is_said_to_tell_no_services_apart() -> None:
+    # A change is reported with its flag and never with a service, so a second service's
+    # flag would be read as one of the first's. Named by the variable, which is what
+    # whoever is refused a start looks for.
+    Scenario() \
+        .given(settings := as_handed(UnleashSettings)()) \
+        .when(lambda: settings.why_it_tells_no_services_apart) \
+        .then(_it_says("UNLEASH_PROJECT"))
+
+
+@pytest.mark.unit
 def test_an_unconfigured_provider_is_the_demos() -> None:
     # Spelled out, because defaults derived from the declarations would agree
     # with them whatever they said. Read off the declared defaults rather than
@@ -1827,3 +1838,13 @@ def _settings_read_from(env_file: Path) -> UnleashSettings:
             return init_settings, dotenv_settings
 
     return ReadFromThatFile()
+
+
+def _it_says(expected: str) -> Assertion[str]:
+    def assertion(said: str) -> bool:
+        if expected not in said:
+            raise AssertionError(f"Expected [{expected}] said, got [{said}].")
+
+        return True
+
+    return assertion

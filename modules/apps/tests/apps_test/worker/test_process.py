@@ -36,6 +36,7 @@ from apps_test.framework.passes import (
     TheCaseIsOver,
     passes_that_fail_with,
 )
+from apps_test.framework.repositories import SOME_OTHER_SERVICE, SOME_SERVICE, declaring
 
 ANOTHER_EMBEDDING_MODEL = "kuki/another-embedding-model"
 
@@ -82,8 +83,26 @@ def test_the_worker_is_refused_a_memory_searched_under_another_model_s_floor() -
 
 
 @pytest.mark.unit
+def test_the_worker_is_refused_several_services_whose_takings_are_one() -> None:
+    # Which sources are refused is `test_services`'s. This holds that the start asks, and
+    # of the takings a postmortem's loss is worked out from.
+    settings = replace(a_configuration(),
+                       repository=declaring(SOME_SERVICE, SOME_OTHER_SERVICE))
+
+    Scenario() \
+        .given(settings) \
+        .when(attempting(lambda: fit_to_start_on(settings, Vendors.read(as_handed)))) \
+        .then(all_of(
+            an_error_was_raised(ValueError),
+            the_error_mentioned("STRIPE_API_KEY")
+        ))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("settings", [
     pytest.param(a_configuration(), id="as-declared"),
+    pytest.param(replace(a_configuration(), repository=declaring(SOME_SERVICE)),
+                 id="one-service"),
     # It searches none, so there is no floor for the model to be held to.
     pytest.param(_remembering(searching=False), id="another-model-and-no-memory")
 ])

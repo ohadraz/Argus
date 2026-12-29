@@ -156,6 +156,13 @@ class UnleashSettings(AdapterSettings):
     environment: str = Field(default="production")
     actor: str = Field(default="Argus")
 
+    @property
+    def why_it_tells_no_services_apart(self) -> str:
+        """Why this source takes several services for one, as whoever is refused a
+        start by it is told. Said whatever the project: a change is reported
+        with its flag, and never with a service."""
+        return "the flags in UNLEASH_PROJECT are not said to be any one service's"
+
 
 class Unleash:
     """The flag port, answered by one Unleash server.

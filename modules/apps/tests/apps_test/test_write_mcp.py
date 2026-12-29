@@ -1,4 +1,5 @@
-"""What the write tier's process waits out as it starts, and what it ends of.
+"""What the write tier's process may not be started on, what it waits out as it
+starts, and what it ends of.
 
 What the tier changes, and the hold a change is made under, are `write_mcp_server`'s
 and tested there; what is waited for is `apps.starting`'s.
@@ -10,7 +11,11 @@ from contextlib import AbstractContextManager
 from unittest.mock import Mock
 
 import pytest
-from apps.write_mcp import holds_once_the_database_answers
+from apps.write_mcp import (
+    DeclaredForTheTier,
+    fit_to_start_on,
+    holds_once_the_database_answers,
+)
 from argus_testkit import (
     Kept,
     Scenario,
@@ -19,17 +24,44 @@ from argus_testkit import (
     as_handed,
     attempting,
     nothing_was_collected,
+    the_answer_was,
+    the_error_mentioned,
     these_were_collected,
 )
+from cache_store.redis import RedisSettings
+from flag_provider.unleash import UnleashSettings
 from postgres import DatabaseSettings, SchemaNotApplied
 
 from apps_test.framework.passes import THE_DATABASE_OUT_OF_REACH
+from apps_test.framework.repositories import SOME_OTHER_SERVICE, SOME_SERVICE, declaring
 
 # What asking answers where the schema is there.
 IT_ANSWERED = None
 
 # Which database is asked: any, since what asks it is stood in for.
 DONT_CARE_DATABASE = as_handed(DatabaseSettings)()
+
+
+@pytest.mark.unit
+def test_the_tier_is_refused_several_services_whose_flags_and_cache_are_one() -> None:
+    # The rule is `test_services`'s. This one holds that the tier's start asks it, and
+    # of the flags and the cache it is about to change.
+    Scenario() \
+        .given(a_deployment := _declared_for(SOME_SERVICE, SOME_OTHER_SERVICE)) \
+        .when(attempting(lambda: fit_to_start_on(a_deployment))) \
+        .then(all_of(
+            an_error_was_raised(ValueError),
+            the_error_mentioned("UNLEASH_PROJECT"),
+            the_error_mentioned("CACHE_URL")
+        ))
+
+
+@pytest.mark.unit
+def test_what_the_tier_may_start_on_is_handed_back() -> None:
+    Scenario() \
+        .given(a_deployment := _declared_for(SOME_SERVICE)) \
+        .when(lambda: fit_to_start_on(a_deployment)) \
+        .then(the_answer_was(a_deployment))
 
 
 @pytest.mark.unit
@@ -64,6 +96,14 @@ def test_a_database_with_no_schema_ends_the_tier_as_it_starts() -> None:
             an_error_was_raised(SchemaNotApplied),
             nothing_was_collected(waited)
         ))
+
+
+def _declared_for(*services: str) -> DeclaredForTheTier:
+    """A deployment that declares these services, and everything else as it is by
+    default."""
+    return DeclaredForTheTier(repository=declaring(*services),
+                              flags=as_handed(UnleashSettings)(),
+                              cache=as_handed(RedisSettings)())
 
 
 def _opened(holds: AbstractContextManager[object]) -> None:

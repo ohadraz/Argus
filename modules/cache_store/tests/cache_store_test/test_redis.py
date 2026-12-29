@@ -272,6 +272,16 @@ def test_the_store_is_configured_by_the_variable_a_deployment_sets(tmp_path: Pat
 
 
 @pytest.mark.unit
+def test_the_one_store_is_said_to_tell_no_services_apart() -> None:
+    # A key names no service, so an entry discarded may be another service's. Named by
+    # the variable, which is what whoever is refused a start looks for.
+    Scenario() \
+        .given(settings := _some_settings()) \
+        .when(lambda: settings.why_it_tells_no_services_apart) \
+        .then(_it_says("CACHE_URL"))
+
+
+@pytest.mark.unit
 def test_an_unconfigured_store_is_the_demos() -> None:
     # Spelled out, because a default derived from the declaration would agree
     # with it whatever it said. Read off the declared default rather than off
@@ -421,3 +431,13 @@ def _settings_read_from(env_file: Path) -> RedisSettings:
             return init_settings, dotenv_settings
 
     return ReadFromThatFile()
+
+
+def _it_says(expected: str) -> Assertion[str]:
+    def assertion(said: str) -> bool:
+        if expected not in said:
+            raise AssertionError(f"Expected [{expected}] said, got [{said}].")
+
+        return True
+
+    return assertion

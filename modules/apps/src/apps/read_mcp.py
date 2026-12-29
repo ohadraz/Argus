@@ -27,7 +27,7 @@ from postgres import DatabaseSettings, open_pool
 from read_mcp_server import build_server
 from repository_index import IndexSettings
 from service_register.target_service import TargetServiceRegister, TargetServiceRegisterSettings
-from target_repository import DECLARED_IN, RepositorySettings
+from target_repository import RepositorySettings
 from telemetry import start_telemetry
 
 from apps.adapters.code_host import (
@@ -40,6 +40,7 @@ from apps.adapters.vector_search import VectorStoreSettings, a_search_opened_on_
 from apps.starting.database import BETWEEN_ASKS, once_the_database_answers
 from apps.starting.deployed import the_undeclared_named
 from apps.starting.floors import the_floor_is_its_models
+from apps.starting.services import each_service_read_alone
 
 # What this process is called in its telemetry, and the directory its runs are
 # written under.
@@ -56,28 +57,6 @@ def the_one_service_declared(settings: RepositorySettings) -> str | None:
     declared = [entry.service for entry in settings.target_repositories]
 
     return declared[0] if len(declared) == 1 else None
-
-
-def each_service_read_alone(settings: RepositorySettings, *mixed_by: str | None) -> None:
-    """Refuses to start where this deployment declares several services and a source
-    reads them as one.
-
-    `mixed_by` is what each source's own settings say of it: why it tells no services
-    apart, or `None` where it does. Raises `ValueError` naming the services and every
-    reason. Checked where the process starts: past it, an incident on one service
-    would be judged on another's log and on both services' errors added together,
-    each in the shape of a right answer.
-    """
-    declared = [entry.service for entry in settings.target_repositories]
-    reasons = [reason for reason in mixed_by if reason is not None]
-
-    if len(declared) > 1 and reasons:
-        raise ValueError(
-            f"{DECLARED_IN} declares several services "
-            f"({', '.join(f'[{service}]' for service in declared)}), and what is read of one "
-            f"would be read of all of them: {'; '.join(reasons)}. Declare one service, or "
-            "read each through a source that tells them apart."
-        )
 
 
 def the_minutes_at(settings: PrometheusSettings, *, reported_by: str | None) -> MetricsSource:

@@ -11,6 +11,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from contextlib import AbstractContextManager
+from dataclasses import dataclass
 from typing import Final
 
 from cache_store.redis import RedisSettings, RedisStore
@@ -28,10 +29,37 @@ from write_mcp_server import HoldForAChange, OpensHolds, build_server, holds_in_
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
 from apps.starting.database import BETWEEN_ASKS, once_the_database_answers
 from apps.starting.deployed import the_undeclared_named
+from apps.starting.services import each_service_read_alone
 
 # What this process is called in its telemetry, and the directory its runs are
 # written under.
 _SERVICE: Final = "argus-write-mcp"
+
+
+@dataclass(frozen=True)
+class DeclaredForTheTier:
+    """What a deployment declares that this tier may be refused for: its services, and
+    the flags and the cache it changes for them."""
+
+    repository: RepositorySettings
+    flags: UnleashSettings
+    cache: RedisSettings
+
+
+def fit_to_start_on(declared: DeclaredForTheTier) -> DeclaredForTheTier:
+    """`declared` as it was handed over, once its start-up check has passed it.
+
+    Refused where it declares several services whose flags or cache are taken for one
+    (`each_service_read_alone`).
+
+    Handed back rather than only looked at, so that `main` has its settings from
+    here: a check it did not ask for would leave it with none.
+    """
+    each_service_read_alone(declared.repository,
+                            declared.flags.why_it_tells_no_services_apart,
+                            declared.cache.why_it_tells_no_services_apart)
+
+    return declared
 
 
 def holds_once_the_database_answers(
@@ -68,37 +96,42 @@ def main(holds: OpensHolds = holds_once_the_database_answers) -> None:
     on disk. So are the holds a change is made under, which are the database's
     own runs: `holds` defaults to them, and a suite that serves the real tools
     over a run it stands in for hands its own.
+
+    A deployment this tier may not start on is refused before anything is opened
+    (`fit_to_start_on`).
     """
 
     the_clock()
+    declared = fit_to_start_on(DeclaredForTheTier(repository=RepositorySettings(),
+                                                  flags=UnleashSettings(),
+                                                  cache=RedisSettings()))
 
     with (
         start_telemetry(TelemetrySettings(), _SERVICE,
                         also=to_the_trace_backend(TraceBackendSettings())),
         holds(DatabaseSettings()) as hold_for_a_change
     ):
-        repository = RepositorySettings()
-        deployed = the_undeclared_named(DeployedServiceSettings(), beside=repository)
+        deployed = the_undeclared_named(DeployedServiceSettings(), beside=declared.repository)
 
         build_server(
             WriteMcpEndpoint(),
             # The flag provider's adapter, built here and nowhere else in this
             # tier and handed on as the writes port, for the platform's reason.
-            Unleash(UnleashSettings()),
+            Unleash(declared.flags),
             # The code host's adapter, built here for the same reason and handed
             # on as the writes port: it holds the credential that pushes, and no
             # tool names a route.
             GitHub(GitHubSettings()),
             # The repository that holds the service a fix is for, as this
             # deployment declares it.
-            repository.of,
+            declared.repository.of,
             # The adapter is built here and nowhere else in this tier, and handed
             # on as the writes port: no action names a route. How each service is
             # deployed is this deployment's to declare.
             ArgoCd(ArgoCdSettings(), deployed.of),
             # The cache store's adapter, built here for the same reason and
             # handed on as its port: no action names a command or a client.
-            RedisStore(RedisSettings()),
+            RedisStore(declared.cache),
             hold_for_a_change
         ).serve()
 
