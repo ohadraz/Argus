@@ -7,6 +7,7 @@ there is nothing to keep but the reason.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from typing import Any, Unpack
 from unittest.mock import Mock, call, create_autospec
@@ -33,6 +34,7 @@ from argus_testkit import (
     Scenario,
     all_of,
     attempting,
+    one_record_was_logged,
     the_same_error_reached_the_caller,
 )
 from executive_synopsis.synopsis_conversation import OVERVIEW_SCOPE, Overview, the_overview
@@ -355,7 +357,9 @@ def test_an_overview_refused_twice_is_given_up_saying_why(an_overview: str, quot
                                      AnswerTruncated(SOME_REASON),
                                      TurnPaused(SOME_REASON)],
                          ids=["refused", "truncated", "paused"])
-def test_a_model_that_does_not_answer_gives_the_overview_up(failure: Exception) -> None:
+def test_a_model_that_does_not_answer_gives_the_overview_up(
+    failure: Exception, caplog: pytest.LogCaptureFixture
+) -> None:
     # The incident is over and the postmortem written; an overview nobody could
     # get is no reason to fail the walk, and no reason to post anything either.
     Scenario() \
@@ -366,12 +370,17 @@ def test_a_model_that_does_not_answer_gives_the_overview_up(failure: Exception) 
             lambda: _the_overview_from(a_model)
         ) \
         .then(
-            _given_up_saying(f"the model did not answer: {SOME_REASON}")
+            all_of(
+                _given_up_saying(f"the model did not answer: {SOME_REASON}"),
+                _giving_it_up_was_logged(caplog, SOME_REASON)
+            )
         )
 
 
 @pytest.mark.unit
-def test_a_model_out_of_reach_on_the_run_s_last_try_gives_the_overview_up() -> None:
+def test_a_model_out_of_reach_on_the_run_s_last_try_gives_the_overview_up(
+    caplog: pytest.LogCaptureFixture
+) -> None:
     # No later try is coming to write it: the walk goes on without one.
     Scenario() \
         .given(
@@ -381,7 +390,10 @@ def test_a_model_out_of_reach_on_the_run_s_last_try_gives_the_overview_up() -> N
             lambda: _the_overview_from(a_model, outage_ends_it=True)
         ) \
         .then(
-            _given_up_saying(f"the model could not be reached: {SOME_REASON}")
+            all_of(
+                _given_up_saying(f"the model could not be reached: {SOME_REASON}"),
+                _giving_it_up_was_logged(caplog, SOME_REASON)
+            )
         )
 
 
@@ -555,6 +567,12 @@ def _kept(expected: str) -> Assertion[Overview]:
         return True
 
     return assertion
+
+
+def _giving_it_up_was_logged(captured: pytest.LogCaptureFixture, why: str) -> Assertion[Overview]:
+    return one_record_was_logged(captured, "executive_synopsis.synopsis_conversation",
+                                 logging.WARNING, "executive overview given up",
+                                 values={"failure": why})
 
 
 def _given_up_saying(quoted: str) -> Assertion[Overview]:

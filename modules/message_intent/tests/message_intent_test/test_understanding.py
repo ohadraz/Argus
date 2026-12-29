@@ -51,6 +51,7 @@ from argus_testkit import (
     a_factory_that_must_not_be_called,
     all_of,
     attempting,
+    calling,
     nothing_was_collected,
     one_record_was_logged,
     the_same_error_reached_the_caller,
@@ -109,6 +110,25 @@ def test_every_message_is_kept_with_what_it_was_classified_as(
                                  person_named=lambda _: SOME_NAME,
                                  record=_TheRecord(happened))) \
         .then(_it_was_classified_as(happened, meaning))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("meaning", list(Meaning))
+def test_a_message_understood_is_said_with_its_meaning(
+        meaning: Meaning, caplog: pytest.LogCaptureFixture) -> None:
+    some_message = _a_person_writing()
+
+    Scenario() \
+        .given(calling(lambda: caplog.set_level(logging.INFO))) \
+        .when(lambda: understand(some_message, meaning_of=lambda _: meaning,
+                                 status_of=lambda _: STILL_WORKED_ON,
+                                 person_named=lambda _: SOME_NAME,
+                                 record=_TheRecord([]))) \
+        .then(one_record_was_logged(caplog, "message_intent.understanding", logging.INFO,
+                                    "message understood",
+                                    values={ARGUS_INCIDENT_ID: some_message.incident_id,
+                                            "chat_message": some_message.message.value,
+                                            "meaning": meaning.value}))
 
 
 @pytest.mark.unit
@@ -357,6 +377,23 @@ def test_a_question_is_answered_whatever_the_incident_s_status(
                                       status_of=lambda _: status,
                                       record=_TheRecord(happened))) \
         .then(_it_was_answered(happened, SOME_ANSWER))
+
+
+@pytest.mark.unit
+def test_a_question_replied_to_is_said(caplog: pytest.LogCaptureFixture) -> None:
+    some_question = _a_person_writing()
+
+    Scenario() \
+        .given(calling(lambda: caplog.set_level(logging.INFO))) \
+        .when(lambda: answer_awaiting(some_question,
+                                      account_of=lambda _: DONT_CARE_ACCOUNT,
+                                      answer_of=lambda _question, _account: SOME_ANSWER,
+                                      status_of=lambda _: STILL_WORKED_ON,
+                                      record=_TheRecord([]))) \
+        .then(one_record_was_logged(caplog, "message_intent.understanding", logging.INFO,
+                                    "question replied to",
+                                    values={ARGUS_INCIDENT_ID: some_question.incident_id,
+                                            "chat_message": some_question.message.value}))
 
 
 @pytest.mark.unit

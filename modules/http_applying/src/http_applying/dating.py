@@ -14,7 +14,8 @@ from typing import Final
 
 import httpx2
 
-_DATE: Final = "Date"
+# The header that says when an answer was given.
+DATE_HEADER: Final = "Date"
 
 
 def the_date_on(answered: httpx2.Response) -> datetime | None:
@@ -27,7 +28,7 @@ def the_date_on(answered: httpx2.Response) -> datetime | None:
     read dated by nothing is refused - and only the second says the server
     answered wrongly.
     """
-    dated = answered.headers.get(_DATE)
+    dated = answered.headers.get(DATE_HEADER)
 
     if not dated:
         return None

@@ -127,6 +127,9 @@ def _given_back(conn: psycopg.Connection, which: Alone, *, ours: bool) -> Genera
             conn.rollback()
             _give_back(conn, which, ours=ours)
         except psycopg.Error:
+            # The pass's own failure is what is raised, so nobody hears this one.
+            logger.warning("a pass's turn could not be given back, so its connection is closed",
+                           exc_info=True, extra={"pass": which.name.lower()})
             conn.close()
 
         raise

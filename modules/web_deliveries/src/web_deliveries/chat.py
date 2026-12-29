@@ -119,6 +119,12 @@ def _ingest(written: Written, record: ChatRecord) -> None:
             ARGUS_INCIDENT_ID: incident_id,
             "chat_message": written.message.value
         })
+        return
+
+    logger.info("chat message ingested", extra={
+        ARGUS_INCIDENT_ID: incident_id,
+        "chat_message": written.message.value
+    })
 
 
 def _confirm(pressed: Pressed, platform: ChatPlatformReads, record: ChatRecord) -> None:

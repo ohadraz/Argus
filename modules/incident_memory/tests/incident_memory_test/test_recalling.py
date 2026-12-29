@@ -280,6 +280,33 @@ def test_a_search_the_store_failed_once_is_asked_again() -> None:
 
 
 @pytest.mark.unit
+def test_a_search_asked_again_is_logged_with_why_and_how_many_tries_are_left(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    some_attempts = 3
+    after_the_first = some_attempts - 1
+
+    Scenario() \
+        .given(
+            a_store := _a_store_answering(VectorStoreUnavailable(DONT_CARE_FAILURE),
+                                          _the_hits(a_remembered_incident()))
+        ) \
+        .when(
+            lambda: recalled(a_store, DONT_CARE_VECTOR,
+                             service=DONT_CARE_SERVICE, limit=DONT_CARE_LIMIT,
+                             floor=DONT_CARE_FLOOR, attempts=some_attempts,
+                             retry_seconds=DONT_CARE_RETRY_SECONDS,
+                             sleep=dont_care_sleep)
+        ) \
+        .then(
+            one_record_was_logged(caplog, "incident_memory.recalling", logging.WARNING,
+                                  "search of long-term memory failed, trying again",
+                                  values={"failure": DONT_CARE_FAILURE,
+                                          "tries_left": after_the_first})
+        )
+
+
+@pytest.mark.unit
 def test_a_search_the_store_keeps_failing_is_asked_as_often_as_configured_then_raises() -> None:
     # Asked again a few times, never forever: a store that is down stays down,
     # and the caller is the one who knows what to do without it.

@@ -3513,6 +3513,23 @@ def test_a_write_whose_answer_does_not_say_when_answers_with_no_moment(
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("date", [None, "not a moment"],
+                         ids=["no date", "a date that is not one"])
+def test_a_write_whose_answer_does_not_say_when_is_logged_as_a_warning(
+        date: str | None, caplog: pytest.LogCaptureFixture) -> None:
+    # Whoever later reads that this change could not be put back needs to know why, and
+    # the header nobody could read is the one thing that says.
+    platform = _Platform().answering(POST, THE_RESOURCE, _ok_dated(date))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(lambda: argo_cd.scale(SOME_APPLICATION, DONT_CARE_COUNT, SOME_MARK)) \
+        .then(one_record_was_logged(caplog, "deployment_platform.argocd.client",
+                                    logging.WARNING, "write answered undated",
+                                    values={"service": SOME_APPLICATION, "date": date}))
+
+
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "kind",
     [MarkedObject.APPLICATION, MarkedObject.DEPLOYMENT, MarkedObject.AUTOSCALER],

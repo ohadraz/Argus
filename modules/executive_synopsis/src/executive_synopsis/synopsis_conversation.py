@@ -137,11 +137,13 @@ def the_overview(llm: LLMClient,
         resubmitted = llm.converse(_asking_again(asked, submitted, faults),
                                    [SUBMIT_EXECUTIVE_OVERVIEW])
     except ModelDidNotAnswer as failure:
+        logger.warning("executive overview given up", extra={"failure": str(failure)})
         return Overview(text=None, withheld_because=f"the model did not answer: {failure}")
     except ModelUnavailable as unreachable:
         if not outage_ends_it:
             raise
 
+        logger.warning("executive overview given up", extra={"failure": str(unreachable)})
         return Overview(text=None,
                         withheld_because=f"the model could not be reached: {unreachable}")
     except RequestRejected as request_rejected:

@@ -42,7 +42,7 @@ from core import (
     where_out_of_shape,
 )
 from evidence_contract import PlatformSync, PodPlacement, RolloutProgress, RolloutStanding
-from http_applying import known_not_applied, the_date_on
+from http_applying import DATE_HEADER, known_not_applied, the_date_on
 from pydantic import JsonValue, ValidationError
 
 from deployment_platform.argocd.served import (
@@ -1069,7 +1069,8 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
             written_at = None
 
         if written_at is None:
-            logger.info("write answered undated", extra={"service": service})
+            logger.warning("write answered undated",
+                           extra={"service": service, "date": answered.headers.get(DATE_HEADER)})
 
         return written_at
 

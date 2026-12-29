@@ -24,6 +24,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Final
 
+from core import said_in_its_words
 from core.embedding import Embedder
 from core.stored import FIRST_SHAPE, Shapes, Unreadable, up_to_date
 from core.vector_store import Equals, VectorSearch, VectorStoreUnavailable
@@ -112,10 +113,14 @@ def recalled(store: VectorSearch,
 
     # Every attempt but the last may be asked again; the last one's failure is
     # the caller's, whatever it was.
-    for _ in range(attempts - 1):
+    for tries_left in reversed(range(1, attempts)):
         try:
             return searched()
-        except VectorStoreUnavailable:
+        except VectorStoreUnavailable as failure:
+            logger.warning("search of long-term memory failed, trying again", extra={
+                "failure": said_in_its_words(failure),
+                "tries_left": tries_left
+            })
             sleep(retry_seconds)
 
     return searched()

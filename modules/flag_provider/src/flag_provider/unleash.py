@@ -46,7 +46,7 @@ from core import (
     to_iso,
 )
 from evidence_contract import FlagChange, flag_state_name
-from http_applying import known_not_applied, the_date_on, the_status_said
+from http_applying import DATE_HEADER, known_not_applied, the_date_on, the_status_said
 from mitigation_contract import FlagState, FlagUndo
 from pydantic import Field
 from pydantic_settings import SettingsConfigDict
@@ -71,10 +71,6 @@ EQUALS_OPERATOR: Final = "IS:"
 # The largest page the event search serves. Asked for a larger one, it serves 50
 # and says nothing of it - which is why a short page never ends a read.
 EVENTS_PAGE_SIZE: Final = 1000
-
-# Where the provider's answer says when it was sent - for a write, when the write
-# was made; for the admin read of a flag, when the flag was as it says.
-DATE_HEADER: Final = "Date"
 
 # The admin read of one flag: its `featureSchema`, listing each environment the
 # flag can be used in and whether it is on there.

@@ -132,22 +132,20 @@ def understand(written: ThreadMessage,
 
     if meaning is Meaning.QUESTION:
         # Answered apart, once the walk is free to go on (`answer_awaiting`).
-        record.understood(understood, person_name=None, offer=None)
+        _kept_as_understood(understood, record)
 
         return
 
     if meaning is Meaning.INFORMATION:
         # A lead is reported in the postmortem, which owes its writer the line.
-        record.understood(understood,
-                          person_name=person_named(written.person_id),
-                          offer=None)
+        _kept_as_understood(understood, record, person_name=person_named(written.person_id))
 
         return
 
     offered = _the_offer_for(meaning)
 
     if offered is None or not _still_accepts(status_of(written.incident_id), meaning):
-        record.understood(understood, person_name=None, offer=None)
+        _kept_as_understood(understood, record)
 
         return
 
@@ -156,13 +154,27 @@ def understand(written: ThreadMessage,
     # costs the chat platform nothing.
     person_name = person_named(written.person_id)
 
-    record.understood(understood,
-                      person_name=person_name,
-                      offer=offered(incident_id=written.incident_id,
-                                    message=written.message,
-                                    person_id=written.person_id,
-                                    person_name=person_name,
-                                    said=written.text))
+    _kept_as_understood(understood, record,
+                        person_name=person_name,
+                        offer=offered(incident_id=written.incident_id,
+                                      message=written.message,
+                                      person_id=written.person_id,
+                                      person_name=person_name,
+                                      said=written.text))
+
+
+def _kept_as_understood(understood: MessageUnderstood,
+                        record: ConversationRecord,
+                        *,
+                        person_name: str | None = None,
+                        offer: Offered | None = None) -> None:
+    """Keeps what a message was understood to mean, and says so once it is kept."""
+    record.understood(understood, person_name=person_name, offer=offer)
+    logger.info("message understood", extra={
+        ARGUS_INCIDENT_ID: understood.incident_id,
+        "chat_message": understood.message.value,
+        "meaning": understood.meaning.value
+    })
 
 
 def give_up_understanding(written: ThreadMessage, *, record: ConversationRecord) -> None:
@@ -227,8 +239,14 @@ def answer_awaiting(question: ThreadMessage,
     cannot be found there is no record to answer from: nothing is said, and the
     question is answered all the same, so it is not asked again.
     """
-    record.answered(question.message,
-                    _the_answer_to(question, account_of, answer_of, status_of))
+    answer = _the_answer_to(question, account_of, answer_of, status_of)
+    record.answered(question.message, answer)
+
+    if answer is not None:
+        logger.info("question replied to", extra={
+            ARGUS_INCIDENT_ID: question.incident_id,
+            "chat_message": question.message.value
+        })
 
 
 def _the_answer_to(question: ThreadMessage,

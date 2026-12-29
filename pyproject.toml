@@ -594,14 +594,16 @@ forbidden_modules = ["*"]
 # table, written and read here.
 #
 # By module path: every side of it reaches the kernel through doors -
-# `core.models`, `core.embedding` - and never names it bare, but for its
-# settings, which are declared on the kernel's base (`core.DeclaredSettings`)
-# like every module's. The deliverer's process is its root's (`apps.deliverer`).
+# `core.models`, `core.embedding` - and names it bare for its settings, declared
+# on the kernel's base (`core.DeclaredSettings`) like every module's, and for how
+# recall says a failure (`core.said_in_its_words`).
+# The deliverer's process is its root's (`apps.deliverer`).
 #
 # And the database's front door, which is how those rows are reached: a unit
 # of work handed in, and the driver beneath it for `filing` alone.
 ignore_imports = [
     "incident_memory.** -> core.**",
+    "incident_memory.recalling -> core",
     "incident_memory.settings -> core",
     "incident_memory.** -> investigation_contract",
     "incident_memory.** -> mitigation_contract",

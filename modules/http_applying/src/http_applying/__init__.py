@@ -4,9 +4,10 @@ it was given, and how a refusal is said by its status."""
 
 from http_applying.answering import the_status_said
 from http_applying.applying import known_not_applied
-from http_applying.dating import the_date_on
+from http_applying.dating import DATE_HEADER, the_date_on
 
 __all__ = [
+    "DATE_HEADER",
     "known_not_applied",
     "the_date_on",
     "the_status_said"

@@ -117,9 +117,10 @@ def test_a_pass_that_failed_in_the_database_gives_its_turn_back_and_says_why(
 @pytest.mark.integration
 @pytest.mark.parametrize("hold", EACH_HOLD)
 def test_a_pass_that_failed_as_its_connection_was_lost_says_why_it_failed(
-        hold: _Hold, a_clean_database: None) -> None:
+        hold: _Hold, a_clean_database: None, caplog: pytest.LogCaptureFixture) -> None:
     # Giving the lock back fails too, and that failure says only that there was no
-    # connection: whoever reads it would not learn what went wrong in the pass.
+    # connection: whoever reads it would not learn what went wrong in the pass. So it is
+    # logged and not raised.
     some_failure = RuntimeError("the pass failed")
 
     def lost_and_then_failing(conn: psycopg.Connection) -> None:
@@ -131,6 +132,11 @@ def test_a_pass_that_failed_as_its_connection_was_lost_says_why_it_failed(
             .when(attempting(lambda: _a_pass(one, hold, doing=lost_and_then_failing))) \
             .then(all_of(
                 the_same_error_reached_the_caller(some_failure),
+                one_record_was_logged(
+                    caplog, "postgres.taking_turns", logging.WARNING,
+                    "a pass's turn could not be given back, so its connection is closed",
+                    values={"pass": SOME_PASS.name.lower()}, failure=psycopg.Error
+                ),
                 _it_becomes_free_for(another)
             ))
 

@@ -95,6 +95,22 @@ def test_a_person_writing_in_an_incidents_thread_is_ingested_on_that_incident() 
 
 
 @pytest.mark.unit
+def test_a_message_ingested_is_said(caplog: pytest.LogCaptureFixture) -> None:
+    platform = _a_platform(saying=Written(thread=SOME_THREAD, message=SOME_MESSAGE,
+                                          person_id=SOME_PERSON, text=SOME_WORDS))
+    record = _a_record(knowing={SOME_THREAD.value: SOME_ARGUS_INCIDENT})
+
+    Scenario() \
+        .given(calling(lambda: caplog.set_level(logging.INFO))) \
+        .when(lambda: receive_chat_delivery(DONT_CARE_BODY, DONT_CARE_HEADERS,
+                                            platform=platform, record=record)) \
+        .then(one_record_was_logged(caplog, "web_deliveries.chat", logging.INFO,
+                                    "chat message ingested",
+                                    values={ARGUS_INCIDENT_ID: SOME_ARGUS_INCIDENT,
+                                            "chat_message": SOME_MESSAGE.value}))
+
+
+@pytest.mark.unit
 def test_a_message_ingested_before_is_said(caplog: pytest.LogCaptureFixture) -> None:
     # The platform retries a delivery it thinks went unanswered. The record
     # knows the message already, and says so; this module only says it.
