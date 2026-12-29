@@ -26,7 +26,7 @@ from __future__ import annotations
 from typing import Final, assert_never
 
 from agent_runtime import ToolCall
-from evidence_contract import ChangeEvent, RolloutAccount, RolloutStanding
+from evidence_contract import ChangeEvent, RolloutAccount, RolloutProgress, RolloutStanding
 from incident_events import Narrator, RolloutRead
 
 from investigation_agent.retrieval import RolloutFetcher
@@ -124,10 +124,7 @@ def _not_looked_at_yet(service: str, account: RolloutAccount) -> list[str]:
     if account.progress.is_paused:
         said.append(_PAUSED)
 
-    if account.going_out is not None:
-        said.append(_the_latest_deployment(account.going_out))
-
-    return said
+    return [*said, *_the_latest_deployment(account.going_out)]
 
 
 def _nothing_running(service: str, account: RolloutAccount) -> list[str]:
@@ -143,24 +140,31 @@ def _nothing_running(service: str, account: RolloutAccount) -> list[str]:
         _the_size(progress.replicas_wanted)
     ]
 
-    if progress.replicas_unavailable:
-        said.append(_so_many_unavailable(progress.replicas_unavailable))
-
-    if progress.is_paused:
-        said.append(_PAUSED)
-
-    if account.going_out is not None:
-        said.append(_the_latest_deployment(account.going_out))
-
-    return said
+    return [*said, *_how_its_replicas_stand(progress),
+            *_the_latest_deployment(account.going_out)]
 
 
-def _the_latest_deployment(going_out: ChangeEvent) -> str:
-    """The history's latest deployment, where no replica is known to run it."""
-    return (
+def _how_its_replicas_stand(progress: RolloutProgress) -> list[str]:
+    """What the platform says of the replicas themselves, a line to each that is so:
+    that some are not available, and that nothing is converging them.
+
+    Not for a deployment the platform has yet to look at, whose counts are of the one
+    before it: that says no count.
+    """
+    return [
+        *([_so_many_unavailable(progress.replicas_unavailable)]
+          if progress.replicas_unavailable else []),
+        *([_PAUSED] if progress.is_paused else [])
+    ]
+
+
+def _the_latest_deployment(going_out: ChangeEvent | None) -> list[str]:
+    """The history's latest deployment, where no replica is known to run it - and
+    nothing where the history holds none."""
+    return [] if going_out is None else [
         f"The latest deployment in the history is of revision "
         f"[{going_out.reference}], deployed at {going_out.occurred_at}."
-    )
+    ]
 
 
 def _the_size(wanted: int) -> str:
@@ -267,11 +271,7 @@ def _still_converging(service: str, account: RolloutAccount) -> list[str]:
     if serving != wanted:
         said.append(_the_size(wanted))
 
-    if progress.replicas_unavailable:
-        said.append(_so_many_unavailable(progress.replicas_unavailable))
-
-    if progress.is_paused:
-        said.append(_PAUSED)
+    said += _how_its_replicas_stand(progress)
 
     if account.going_out is not None:
         said.append(
@@ -301,16 +301,8 @@ def _being_restarted(service: str, account: RolloutAccount) -> list[str]:
     if progress.replicas_serving != progress.replicas_wanted:
         said.append(_the_size(progress.replicas_wanted))
 
-    if progress.replicas_unavailable:
-        said.append(_so_many_unavailable(progress.replicas_unavailable))
-
-    if progress.is_paused:
-        said.append(_PAUSED)
-
-    if account.going_out is not None:
-        said.append(_the_latest_deployment(account.going_out))
-
-    return said
+    return [*said, *_how_its_replicas_stand(progress),
+            *_the_latest_deployment(account.going_out)]
 
 
 def _the_revision_going_out(going_out: ChangeEvent | None) -> str:
