@@ -35,6 +35,7 @@ from argus_testkit import (
     attempting,
     the_answer_was,
 )
+from core import parse_iso
 from deployment_platform import (
     Applied,
     ComparedRollout,
@@ -1303,7 +1304,7 @@ def _as_recorded(entry: HistoryEntry, *, made_by_argus: bool | None) -> Deployme
               else {"repoURL": entry.repo_url, "path": entry.path})
 
     return DeploymentRecord(revision=entry.revision,
-                            deployed_at=entry.deployed_at,
+                            deployed_at=parse_iso(entry.deployed_at),
                             applied=Applied(revision=entry.revision,
                                             source=json.dumps(source, sort_keys=True)),
                             repo_url=entry.repo_url,

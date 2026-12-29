@@ -44,7 +44,7 @@ from argus_testkit import (
     the_error_left_out,
     the_error_mentioned,
 )
-from core import AUTHORIZATION_HEADER, BEARER_SCHEME
+from core import AUTHORIZATION_HEADER, BEARER_SCHEME, parse_iso
 from deployment_platform import (
     Applied,
     ComparedRollout,
@@ -672,7 +672,7 @@ def test_an_applications_deployments_are_read_from_its_history() -> None:
         .then(the_answer_was([
             DeploymentRecord(
                 revision="26f1d7e",
-                deployed_at="2026-10-07T09:14:00Z",
+                deployed_at=datetime(2026, 10, 7, 9, 14, tzinfo=UTC),
                 applied=Applied(revision="26f1d7e",
                                 source=json.dumps(SOME_SOURCE, sort_keys=True)),
                 repo_url="https://github.com/kuki/configs",
@@ -701,6 +701,34 @@ def test_whether_argus_started_a_deployment_is_told_by_the_account_it_signs_in_a
         .given(argo_cd := _argo_cd_over(platform, argus=argus)) \
         .when(lambda: argo_cd.deployments_of(SOME_APPLICATION)[0].made_by_argus) \
         .then(the_answer_was(whether_it_was_argus))
+
+
+@pytest.mark.integration
+def test_a_deployment_s_moment_is_the_instant_whatever_zone_the_platform_wrote_it_in() -> None:
+    # The port gives a time, so no reader of it compares two spellings of one.
+    two_hours_ahead_of_utc = "2026-10-07T11:14:00+02:00"
+    platform = _Platform().answering(GET, THE_APPLICATION, _ok(_an_application(
+        history=[_a_history_entry(history_id=1, deployed_at=two_hours_ahead_of_utc)]
+    )))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(lambda: argo_cd.deployments_of(SOME_APPLICATION)[0].deployed_at) \
+        .then(the_answer_was(datetime(2026, 10, 7, 9, 14, tzinfo=UTC)))
+
+
+@pytest.mark.integration
+def test_a_history_with_a_moment_that_is_not_one_is_refused() -> None:
+    # An answer that does not say what was asked, as one out of shape is: the
+    # platform is well, and nothing is made up for the entry.
+    platform = _Platform().answering(GET, THE_APPLICATION, _ok(_an_application(
+        history=[_a_history_entry(history_id=1, deployed_at="the day before yesterday")]
+    )))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(attempting(lambda: argo_cd.deployments_of(SOME_APPLICATION))) \
+        .then(an_error_was_raised(DeploymentPlatformRefused))
 
 
 @pytest.mark.integration
@@ -762,7 +790,7 @@ def test_a_deployment_naming_no_source_or_initiator_says_so() -> None:
         .then(the_answer_was([
             DeploymentRecord(
                 revision="abc1234",
-                deployed_at="2026-10-07T09:00:00Z",
+                deployed_at=datetime(2026, 10, 7, 9, tzinfo=UTC),
                 applied=Applied(revision="abc1234", source=json.dumps({})),
                 repo_url=None,
                 path=None,
@@ -3926,7 +3954,7 @@ def test_a_finished_rollback_is_recorded_as_argus_s_and_runs_what_it_returned_to
         .when(rolled_back) \
         .then(the_answer_was((
             DeploymentRecord(revision=SOME_EARLIER_REVISION,
-                             deployed_at=THE_MOMENT_AS_RECORDED,
+                             deployed_at=parse_iso(THE_MOMENT_AS_RECORDED),
                              applied=WHAT_THE_EARLIER_ENTRY_APPLIED,
                              repo_url=SOME_REPOSITORY,
                              path=SOME_PATH,

@@ -36,6 +36,7 @@ from argus_testkit import (
     the_answer_was,
 )
 from code_host import CodeHostReads
+from core import parse_iso
 from deployment_platform import (
     Applied,
     ComparedRollout,
@@ -309,7 +310,7 @@ def deployed_twice() -> list[DeploymentRecord]:
 def _a_deployment_of(revision: str, at: str, source: str = THE_SOURCE) -> DeploymentRecord:
     return DeploymentRecord(
         revision=revision,
-        deployed_at=at,
+        deployed_at=parse_iso(at),
         applied=Applied(revision=revision, source=source),
         repo_url=None,
         path=None,

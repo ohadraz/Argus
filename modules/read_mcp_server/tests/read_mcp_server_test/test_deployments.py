@@ -43,6 +43,7 @@ from code_host import (
     RepositoryUnreadable,
     SourceDifference,
 )
+from core import parse_iso
 from deployment_platform import Applied, DeploymentPlatformReads, DeploymentRecord
 from evidence_contract import DeploymentChanges, DeploymentComparison
 from read_mcp_server.deployments import (
@@ -991,7 +992,7 @@ def _a_history_from(*deployed: tuple[str, str, str]) -> Any:
     platform.deployments_of.return_value = [
         DeploymentRecord(
             revision=revision,
-            deployed_at=moment,
+            deployed_at=parse_iso(moment),
             applied=Applied(revision=revision, source=source),
             repo_url=None,
             path=None,

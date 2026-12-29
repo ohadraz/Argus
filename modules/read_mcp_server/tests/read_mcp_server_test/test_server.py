@@ -654,7 +654,8 @@ def _a_platform_that_deployed(*revisions: str) -> Mock:
     oldest first."""
     platform: Mock = create_autospec(DeploymentPlatformReads, instance=True)
     platform.deployments_of.return_value = [
-        DeploymentRecord(revision=revision, deployed_at=f"2026-09-04T{hour:02}:00:00Z",
+        DeploymentRecord(revision=revision,
+                         deployed_at=datetime(2026, 9, 4, hour, tzinfo=UTC),
                          applied=Applied(revision=revision, source="the one source"),
                          repo_url=None, path=None, initiated_by=None)
         for hour, revision in enumerate(revisions, start=10)

@@ -8,6 +8,7 @@ and that a platform that did not answer is never "nothing was deployed".
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import timedelta
 from typing import Any
 from unittest.mock import create_autospec
@@ -423,6 +424,20 @@ def test_the_history_is_asked_of_the_application_named() -> None:
         .then(lambda _: _the_history_was_asked_of(platform, SOME_APPLICATION))
 
 
+@pytest.mark.unit
+def test_a_deploy_is_said_in_the_one_spelling_of_its_moment() -> None:
+    # What a model is sent, and what it is compared with, is UTC to the second
+    # whatever zone the platform's adapter read the moment in.
+    a_deployment = replace(a_deployment_of("9f4c1e7b", at=A_DEPLOY_MINUTE),
+                           deployed_at=parse_iso("2026-08-20T13:05:00+02:00"))
+
+    Scenario() \
+        .given(platform := _a_platform_that_recorded(a_deployment)) \
+        .when(lambda: the_revisions_deployed(SOME_APPLICATION, platform=platform,
+                                             code=a_code_host())) \
+        .then(_the_first_deploy_took_effect_at(A_DEPLOY_MINUTE))
+
+
 def a_while_before(moment: str) -> str:
     return to_iso(parse_iso(moment) - A_WHILE)
 
@@ -441,7 +456,7 @@ def a_deployment_of(revision: str,
                     ) -> DeploymentRecord:
     return DeploymentRecord(
         revision=revision,
-        deployed_at=at,
+        deployed_at=parse_iso(at),
         applied=Applied(revision=revision, source=source),
         repo_url=repo_url,
         path=path,

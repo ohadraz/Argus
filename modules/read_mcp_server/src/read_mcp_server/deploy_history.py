@@ -13,7 +13,7 @@ existed.
 from __future__ import annotations
 
 from code_host import CodeHostReads, owner_and_name
-from core import parse_iso
+from core import parse_iso, to_iso
 from deployment_platform import (
     DeploymentPlatformError,
     DeploymentPlatformReads,
@@ -97,7 +97,7 @@ def fetch_deploys(
     return [
         _a_deploy_from(record, code)
         for record in _the_history_of(application, platform=platform)
-        if window_opened <= parse_iso(record.deployed_at) <= window_closed
+        if window_opened <= record.deployed_at <= window_closed
         and not (excluding_argus_s_own and record.made_by_argus is True)
     ]
 
@@ -113,15 +113,16 @@ def _the_history_of(application: str,
             f"could not read deploy history for [{application}]: {error}"
         ) from error
 
-    return sorted(recorded, key=lambda record: parse_iso(record.deployed_at))
+    return sorted(recorded, key=lambda record: record.deployed_at)
 
 
 def _a_deploy_from(record: DeploymentRecord, code: CodeHostReads) -> ChangeEvent:
     """`deployed_at` anchors the event: a deploy is "at" the moment it landed,
-    which is the moment the symptoms could start."""
+    which is the moment the symptoms could start. Said in UTC to the second, as
+    every moment a model is sent is."""
     return ChangeEvent(
         kind=ChangeKind.DEPLOY,
-        occurred_at=record.deployed_at,
+        occurred_at=to_iso(record.deployed_at),
         reference=record.revision,
         summary=_what_it_shipped(record.revision, record.repo_url, record.path),
         actor=record.initiated_by,

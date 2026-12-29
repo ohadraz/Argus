@@ -359,11 +359,14 @@ class _OneServer[S: ArgoCdServerSettings]:
 
         `history` is `omitempty` in Argo CD's own type, so an application that has
         never deployed has no such key - an ordinary answer, not a malformed one.
+        An entry whose moment is no time is one: the history is refused.
         """
-        return [
-            _a_record_of(entry, self._settings.argocd_actor)
-            for entry in self._history_served(service, DeployedApplication[LandedFrom])
-        ]
+        served = self._history_served(service, DeployedApplication[LandedFrom])
+
+        return _parsed(
+            lambda: [_a_record_of(entry, self._settings.argocd_actor) for entry in served],
+            f"[{service}]'s deployment history"
+        )
 
     def _history_served[E: Landed](self,
                                    service: str,
@@ -1237,7 +1240,7 @@ def _a_record_of(entry: LandedFrom, argus: str) -> DeploymentRecord:
 
     return DeploymentRecord(
         revision=entry.revision,
-        deployed_at=entry.deployed_at,
+        deployed_at=parse_iso(entry.deployed_at),
         applied=_what_was_applied(entry.revision, entry.source),
         # Argo CD always writes a source, and one it does not know - an entry of
         # an application with several sources - as an empty address.

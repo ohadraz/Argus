@@ -75,9 +75,10 @@ class DeploymentRecord:
     its history is told it.
 
     `deployed_at` is when it landed, which is the moment its symptoms could
-    start. `applied` is what tells it from another deployment of the same
-    revision: a source edited at one commit is a deployment of its own. Where it
-    was synced from - the repository, the directory within it and the commit,
+    start - a time and never its spelling, which is the platform's. `applied` is
+    what tells it from another deployment of the same revision: a source edited at
+    one commit is a deployment of its own. Where it was synced from - the
+    repository, the directory within it and the commit,
     git's own address for a set of manifests - and who started it are `None`
     where the platform did not say. How the platform names the deployment is its
     adapter's alone: no reader asks for one by it.
@@ -88,7 +89,7 @@ class DeploymentRecord:
     """
 
     revision: str
-    deployed_at: str
+    deployed_at: datetime
     applied: Applied
     repo_url: str | None
     path: str | None
