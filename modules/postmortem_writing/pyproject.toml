@@ -8,6 +8,7 @@ dependencies = [
     # client, so the model vendor's SDK is the worker's to install.
     "argus-agent_runtime",
     "argus-anomaly",
+    "argus-change_attribution",
     "argus-core",
     "argus-conversation_contract",
     "argus-evidence_contract",
@@ -37,6 +38,7 @@ dev = [
 [tool.uv.sources]
 argus-agent_runtime = { workspace = true }
 argus-anomaly = { workspace = true }
+argus-change_attribution = { workspace = true }
 argus-core = { workspace = true }
 argus-conversation_contract = { workspace = true }
 argus-evidence_contract = { workspace = true }

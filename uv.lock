@@ -22,6 +22,7 @@ members = [
     "argus-bamboohr-double",
     "argus-cache-store",
     "argus-cache-store-double",
+    "argus-change-attribution",
     "argus-chat-platform",
     "argus-chat-platform-double",
     "argus-code-host",
@@ -676,6 +677,29 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "argus-cache-store", editable = "modules/cache_store" }]
+
+[[package]]
+name = "argus-change-attribution"
+version = "0.1.0"
+source = { editable = "modules/change_attribution" }
+dependencies = [
+    { name = "argus-core" },
+    { name = "argus-evidence-contract" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "argus-argus-testkit" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
 
 [[package]]
 name = "argus-chat-platform"
@@ -1738,6 +1762,7 @@ version = "0.1.0"
 source = { editable = "modules/mitigation" }
 dependencies = [
     { name = "argus-anomaly" },
+    { name = "argus-change-attribution" },
     { name = "argus-core" },
     { name = "argus-evidence-contract" },
     { name = "argus-incident-events" },
@@ -1753,6 +1778,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-anomaly", editable = "modules/anomaly" },
+    { name = "argus-change-attribution", editable = "modules/change_attribution" },
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
     { name = "argus-incident-events", editable = "modules/incident_events" },
@@ -2242,6 +2268,7 @@ source = { editable = "modules/postmortem_writing" }
 dependencies = [
     { name = "argus-agent-runtime" },
     { name = "argus-anomaly" },
+    { name = "argus-change-attribution" },
     { name = "argus-conversation-contract" },
     { name = "argus-core" },
     { name = "argus-evidence-contract" },
@@ -2266,6 +2293,7 @@ dev = [
 requires-dist = [
     { name = "argus-agent-runtime", editable = "modules/agent_runtime" },
     { name = "argus-anomaly", editable = "modules/anomaly" },
+    { name = "argus-change-attribution", editable = "modules/change_attribution" },
     { name = "argus-conversation-contract", editable = "modules/conversation_contract" },
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-evidence-contract", editable = "modules/evidence_contract" },

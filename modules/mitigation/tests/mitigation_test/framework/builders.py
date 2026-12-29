@@ -89,7 +89,9 @@ def a_plan_of[D](descriptor: D, since: datetime = PLANNED_AT) -> Planned[D]:
 
 def a_hypothesis_blaming(failure_mode: FailureMode,
                          subject: str | None = None,
-                         faulting_service: str | None = None) -> Hypothesis:
+                         faulting_service: str | None = None,
+                         *, from_state: str | None = None,
+                         to_state: str | None = None) -> Hypothesis:
     return Hypothesis(
         incident_id=DONT_CARE_INCIDENT_ID,
         summary=f"dont care - {failure_mode}",
@@ -97,7 +99,9 @@ def a_hypothesis_blaming(failure_mode: FailureMode,
         confidence=0.9,
         supporting_evidence=[],
         subject=subject,
-        faulting_service=faulting_service
+        faulting_service=faulting_service,
+        from_state=from_state,
+        to_state=to_state
     )
 
 

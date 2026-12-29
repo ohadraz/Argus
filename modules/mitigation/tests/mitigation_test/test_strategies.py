@@ -9,6 +9,7 @@ cannot earn its action a way past the gate by being registered.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -96,6 +97,12 @@ BEFORE_THE_ONSET = "2026-08-20T11:03:00Z"
 IN_THE_ONSET_S_MINUTE = "2026-08-20T11:05:30Z"
 AFTER_THE_ONSET = "2026-08-20T11:07:00Z"
 LATER_AFTER_THE_ONSET = "2026-08-20T11:09:00Z"
+
+# A file of settings a candidate can blame one of, that setting moving as it says,
+# and another setting of the file moving beside it.
+SOME_VALUES_FILE = "deploy/values-production.yaml"
+THE_PORT_MOVED = ["@@ -1,3 +1,3 @@", " cache:", "-  port: 6379", "+  port: 6380"]
+ANOTHER_SETTING_MOVED = ["@@ -1,3 +1,3 @@", " cache:", "-  ttl: 60", "+  ttl: 90"]
 
 
 @pytest.mark.unit
@@ -479,6 +486,28 @@ def test_a_candidate_naming_a_file_a_deploy_changed_names_no_change_the_record_l
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("subject", "from_state", "to_state", "deploys"), [
+    ("cache.port", "6379", "6380",
+     [(SOME_REVISION, IN_THE_ONSET_S_MINUTE), (ANOTHER_REVISION, IN_THE_ONSET_S_MINUTE)]),
+    ("cache.port", "6379", "6380", [(SOME_REVISION, AFTER_THE_ONSET)]),
+    ("the month total record_purchase keeps", ANOTHER_REVISION, SOME_REVISION,
+     [(SOME_REVISION, AFTER_THE_ONSET)])
+], ids=["a-setting-two-deploys-moved", "a-setting-moved-only-after-the-onset",
+        "a-revision-it-moved-to-deployed-after-the-onset"])
+def test_a_candidate_naming_what_a_recorded_deploy_did_names_no_change_the_record_lacks(
+        subject: str, from_state: str, to_state: str, deploys: list[tuple[str, str]]) -> None:
+    # The record holds the change, whichever deploy it was and whenever it came.
+    naming_it = a_hypothesis_blaming(FailureMode.SILENT_DATA_CORRUPTION, subject=subject,
+                                     from_state=from_state, to_state=to_state)
+
+    Scenario() \
+        .given(naming_it) \
+        .when(lambda: why_nothing_was_proposed(
+            naming_it, _a_round_whose_deploys_each_moved_the_port(deploys))) \
+        .then(_the_refusal_is(Refusal.NO_MITIGATION_PROPOSED))
+
+
+@pytest.mark.unit
 def test_a_mode_argus_takes_nothing_for_is_said_as_its_reason_whatever_it_names() -> None:
     # The mode's reason comes first: another company's outage is not Argus's
     # to undo, whether or not its candidate names something the record lacks.
@@ -741,7 +770,7 @@ def test_a_flag_the_corruption_names_wins_over_a_deployment_beside_it() -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("subject", [SOME_FILE, f"{SOME_FILE}:monthly_total"],
+@pytest.mark.parametrize("subject", [SOME_FILE, f"{SOME_FILE}:MONTHS_KEPT"],
                          ids=["the-file", "a-setting-in-it"])
 def test_corruption_naming_a_file_one_deploy_changed_is_answered_by_rolling_it_back(
         subject: str) -> None:
@@ -781,6 +810,120 @@ def test_corruption_naming_a_file_no_one_recorded_deploy_carried_proposes_nothin
             naming_the_file,
             _circumstances_where_the_file_was_changed_by(deploys, recorded=recorded)
         )) \
+        .then(nothing_was_proposed())
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("subject", "patches"), [
+    (f"{SOME_VALUES_FILE}:cache.port", [ANOTHER_SETTING_MOVED, THE_PORT_MOVED]),
+    (f"{SOME_VALUES_FILE}:cache.port", [THE_PORT_MOVED]),
+    ("cache.port", [THE_PORT_MOVED])
+], ids=["two-touched-the-file-and-one-moved-it", "one-moved-it", "one-moved-it-named-with-no-file"])
+def test_corruption_a_moved_setting_left_is_answered_by_rolling_its_one_deploy_back(
+        subject: str, patches: list[list[str]]) -> None:
+    # What carried a setting is the deploy whose diff moved it, and not every one
+    # that touched its file: told by the file, two deploys left nothing to
+    # recommend beside a write-up that named the one.
+    naming_the_setting = a_hypothesis_blaming(FailureMode.SILENT_DATA_CORRUPTION,
+                                              subject=subject,
+                                              from_state="6379", to_state="6380")
+
+    Scenario() \
+        .given(naming_the_setting) \
+        .when(lambda: propose_action(naming_the_setting, _a_round_whose_deploys_made(patches))) \
+        .then(_it_rolls_back(SOME_APPLICATION_THE_ALERT_NAMES))
+
+
+@pytest.mark.unit
+def test_corruption_naming_a_setting_its_file_s_one_deploy_left_alone_proposes_nothing() -> None:
+    # The deploy moved another setting of the same file. A rollback of it would
+    # undo a change nothing blamed.
+    naming_the_setting = a_hypothesis_blaming(FailureMode.SILENT_DATA_CORRUPTION,
+                                              subject=f"{SOME_VALUES_FILE}:cache.port",
+                                              from_state="6379", to_state="6380")
+
+    Scenario() \
+        .given(naming_the_setting) \
+        .when(lambda: propose_action(naming_the_setting,
+                                     _a_round_whose_deploys_made([ANOTHER_SETTING_MOVED]))) \
+        .then(nothing_was_proposed())
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("subject", [SOME_FILE, "the month total record_purchase keeps"],
+                         ids=["the-file-it-changed", "prose"])
+def test_corruption_that_moved_to_a_deployed_revision_is_answered_by_rolling_it_back(
+        subject: str) -> None:
+    # A candidate can word what went wrong and name the revision as the state it
+    # moved to. The write-up dates its trigger by that, and so is the action chosen.
+    naming_the_revision_it_moved_to = a_hypothesis_blaming(
+        FailureMode.SILENT_DATA_CORRUPTION, subject=subject,
+        from_state=ANOTHER_REVISION, to_state=SOME_REVISION
+    )
+
+    Scenario() \
+        .given(naming_the_revision_it_moved_to) \
+        .when(lambda: propose_action(
+            naming_the_revision_it_moved_to,
+            _circumstances_where_the_file_was_changed_by([(SOME_REVISION, IN_THE_ONSET_S_MINUTE)])
+        )) \
+        .then(_it_rolls_back(SOME_APPLICATION_THE_ALERT_NAMES))
+
+
+@pytest.mark.unit
+def test_corruption_that_moved_to_a_revision_deployed_since_the_onset_proposes_nothing() -> None:
+    # It went out after the damage began, so it did not begin it.
+    naming_the_revision_it_moved_to = a_hypothesis_blaming(
+        FailureMode.SILENT_DATA_CORRUPTION, subject="the month total record_purchase keeps",
+        from_state=ANOTHER_REVISION, to_state=SOME_REVISION
+    )
+
+    Scenario() \
+        .given(naming_the_revision_it_moved_to) \
+        .when(lambda: propose_action(
+            naming_the_revision_it_moved_to,
+            _circumstances_where_the_file_was_changed_by([(SOME_REVISION, AFTER_THE_ONSET)])
+        )) \
+        .then(nothing_was_proposed())
+
+
+@pytest.mark.unit
+def test_corruption_whose_subject_is_a_revision_is_rolled_back_whenever_it_was_deployed() -> None:
+    naming_the_revision = a_hypothesis_blaming(FailureMode.SILENT_DATA_CORRUPTION,
+                                               subject=SOME_REVISION)
+
+    Scenario() \
+        .given(naming_the_revision) \
+        .when(lambda: propose_action(
+            naming_the_revision,
+            _circumstances_where_the_file_was_changed_by([(SOME_REVISION, AFTER_THE_ONSET)])
+        )) \
+        .then(_it_rolls_back(SOME_APPLICATION_THE_ALERT_NAMES))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("from_state", "to_state"),
+                         [("off", "on"), (ANOTHER_REVISION, SOME_REVISION)],
+                         ids=["a-key-of-its-name-moved", "a-revision-in-the-state-it-moved-to"])
+def test_a_flag_put_back_is_no_reason_to_roll_a_deploy_back(from_state: str,
+                                                            to_state: str) -> None:
+    # The candidate named the flag, and somebody has undone it. A deploy that
+    # moved a key of the same name, or that the candidate's states mention, is
+    # not what it blamed.
+    naming_the_flag = a_hypothesis_blaming(FailureMode.SILENT_DATA_CORRUPTION,
+                                           subject=DONT_CARE_FLAG,
+                                           from_state=from_state, to_state=to_state)
+    a_key_of_its_name_moved = ["@@ -1,2 +1,2 @@",
+                               f"-{DONT_CARE_FLAG}: off", f"+{DONT_CARE_FLAG}: on"]
+    put_back = _a_flag_put_back_since_the_onset()
+    beside_a_deploy = replace(
+        _a_round_whose_deploys_made([a_key_of_its_name_moved]),
+        flag_changes=put_back.flag_changes, onset=put_back.onset
+    )
+
+    Scenario() \
+        .given(naming_the_flag, beside_a_deploy) \
+        .when(lambda: propose_action(naming_the_flag, beside_a_deploy)) \
         .then(nothing_was_proposed())
 
 
@@ -1343,10 +1486,12 @@ def _a_deploy_of(revision: str, at: str) -> ChangeEvent:
 
 def _a_diff_changing(path: str) -> DeploymentChanges:
     """What a deploy changed, as the read tier reads it: its header, then the
-    one file it changed."""
+    one file it changed, and the one setting in it that moved."""
     return DeploymentChanges(
         opening=["Deployment of revision dont-care to io-shop, compared against dont-care"],
-        sides=[Side(files=[FileRead(path=path, status=SOME_STATUS)])],
+        sides=[Side(files=[FileRead(path=path, status=SOME_STATUS,
+                                    patch=["@@ -1,1 +1,1 @@",
+                                           "-MONTHS_KEPT = 12", "+MONTHS_KEPT = 1"])])],
         lists_every_file=True
     )
 
@@ -1361,6 +1506,36 @@ def _circumstances_where_the_file_was_changed_by(deploys: list[tuple[str, str]],
         flag_changes=NO_FLAGS_CHANGED,
         deployments=[_a_deploy_of(revision, at) for revision, at in deploys] if recorded else [],
         deployment_changes={revision: _a_diff_changing(SOME_FILE) for revision, _ in deploys},
+        onset=THE_ONSET
+    )
+
+
+def _a_round_whose_deploys_made(patches: list[list[str]]) -> Circumstances:
+    """The alerting service's round, where a deploy made each of `patches` to the
+    values file, a revision each, by the end of the onset."""
+    revisions = [SOME_REVISION, ANOTHER_REVISION][:len(patches)]
+
+    return _a_round_of({revision: patch
+                        for revision, patch in zip(revisions, patches, strict=True)},
+                       [(revision, IN_THE_ONSET_S_MINUTE) for revision in revisions])
+
+
+def _a_round_whose_deploys_each_moved_the_port(deploys: list[tuple[str, str]]) -> Circumstances:
+    """The alerting service's round, where each of `deploys` - a revision, and when it
+    went out - moved the port in the values file."""
+    return _a_round_of({revision: THE_PORT_MOVED for revision, _ in deploys}, deploys)
+
+
+def _a_round_of(patches: dict[str, list[str]], deploys: list[tuple[str, str]]) -> Circumstances:
+    return Circumstances(
+        service=SOME_APPLICATION_THE_ALERT_NAMES,
+        flag_changes=NO_FLAGS_CHANGED,
+        deployments=[_a_deploy_of(revision, at) for revision, at in deploys],
+        deployment_changes={
+            revision: DeploymentChanges(sides=[Side(files=[
+                FileRead(path=SOME_VALUES_FILE, status=SOME_STATUS, patch=patch)])])
+            for revision, patch in patches.items()
+        },
         onset=THE_ONSET
     )
 

@@ -30,8 +30,9 @@ from datetime import datetime
 from typing import Protocol
 
 from anomaly import the_end_of_the_onset
+from change_attribution import names_the_change, the_deploys_that_carried
 from core import parse_iso
-from evidence_contract import FileRead, FlagChange, the_changed_file_it_names
+from evidence_contract import ChangeEvent, FlagChange, the_changed_file_it_names
 from investigation_contract import FailureMode, Hypothesis
 from mitigation_contract import (
     DISCARD_CACHE_ENTRIES,
@@ -458,10 +459,10 @@ class UndoTheRecordedChangeStrategy:
     The flag revert answers where a recorded change matches the flag the
     candidate named, and the rollback where it named a revision the platform
     recorded deploying - a subject names one or the other, never both. Or where
-    it named a file, or a setting in one, that one recorded deploy changed by
-    the end of the onset: what carried the file is the deploy whose diff names
-    it among those it changed, the rule the write-up names it by. The rollback
-    is addressed to the alerting service as every rollback is.
+    it named a setting, or a file, that one recorded deploy carried by the end of
+    the onset: which deploy carried it is `change_attribution`'s to say, and the
+    write-up asks it the same. The rollback is addressed to the alerting service
+    as every rollback is.
 
     Neither is a default. Where the candidate named no recorded change, nothing
     is proposed - even with one change in the record. The walk reads the
@@ -479,22 +480,26 @@ class UndoTheRecordedChangeStrategy:
                 hypothesis: Hypothesis,
                 circumstances: Circumstances) -> Action | None:
         """The flag revert where the candidate named a recorded flag change,
-        else the rollback where it named a recorded revision or a file one
-        recorded deploy carried, else `None`.
+        else the rollback where it named a recorded revision, or a setting or a
+        file one recorded deploy carried, else `None`.
 
-        Two deploys that carried the file, and the diffs cannot say which to
-        undo; one made after the onset did not begin the incident; and one
-        the platform did not record is not the deploy a rollback of the
-        service returns."""
+        Two deploys that carried it, and the diffs cannot say which to undo; one
+        made after the onset did not begin the incident; and one the platform did
+        not record is not the deploy a rollback of the service returns.
+
+        A flag somebody has put back is answered with nothing, whatever the deploys
+        did: it is what the candidate named, and it is undone."""
         flag_revert = RevertFeatureFlagStrategy().propose(hypothesis, circumstances)
 
         if flag_revert is not None:
             return flag_revert
 
-        if any(deployment.reference == hypothesis.subject
-               for deployment in circumstances.deployments) \
-                or len(_the_deploys_that_carried_the_file(hypothesis.subject,
-                                                          circumstances)) == 1:
+        if _has_been_put_back(_the_changes_of(hypothesis.subject, circumstances),
+                              circumstances.onset):
+            return None
+
+        if (_names_a_revision_to_roll_back(hypothesis, circumstances)
+                or len(_the_revisions_that_carried_it(hypothesis, circumstances)) == 1):
             return RollBackDeploymentStrategy().propose(hypothesis, circumstances)
 
         return None
@@ -705,7 +710,7 @@ def why_nothing_was_proposed(hypothesis: Hypothesis | None,
 
     if (circumstances is not None
             and REVERT_FEATURE_FLAG in strategies[hypothesis.failure_mode].action_types):
-        if _names_a_change_nothing_recorded(hypothesis.subject, circumstances):
+        if _names_a_change_nothing_recorded(hypothesis, circumstances):
             return Refusal.NAMED_CHANGE_NOT_RECORDED
 
         if _has_been_put_back(_the_changes_of(hypothesis.subject, circumstances),
@@ -715,56 +720,71 @@ def why_nothing_was_proposed(hypothesis: Hypothesis | None,
     return Refusal.NO_MITIGATION_PROPOSED
 
 
-def _names_a_change_nothing_recorded(subject: str | None, circumstances: Circumstances) -> bool:
-    """Whether `subject` names something, and no record read holds it - the
-    flag history, the deploy history, or a diff naming it among the files a
-    deploy changed."""
-    if subject is None:
+def _names_a_change_nothing_recorded(hypothesis: Hypothesis, circumstances: Circumstances) -> bool:
+    """Whether the candidate's subject names something, and no record read holds
+    it - the flag history, the deploy history, or a diff: naming it among the files
+    a deploy changed, or moving the setting it is. A deploy counts whenever it was
+    made, since the record holds one made too late to be to blame as well."""
+    if hypothesis.subject is None:
         return False
 
-    return (all(change.flag != subject for change in circumstances.flag_changes)
-            and all(deployment.reference != subject
-                    for deployment in circumstances.deployments)
-            and _the_file_named(subject, circumstances) is None)
+    return not (any(change.flag == hypothesis.subject for change in circumstances.flag_changes)
+                or any(names_the_change(hypothesis, deployment.reference)
+                       for deployment in circumstances.deployments)
+                or _the_file_named(hypothesis.subject, circumstances) is not None
+                or _the_deploys_that_carried_it(hypothesis, circumstances, by=None))
 
 
-def _the_file_named(subject: str | None, circumstances: Circumstances) -> str | None:
+def _the_file_named(subject: str, circumstances: Circumstances) -> str | None:
     """The file `subject` names among those a diff read changed - itself, or
     the one a setting it names lives in - or `None` where it names none."""
-    if subject is None:
-        return None
-
     paths = [read.path for changes in circumstances.deployment_changes.values()
              for read in changes.files]
 
     return the_changed_file_it_names(subject, paths)
 
 
-def _the_deploys_that_carried_the_file(subject: str | None,
-                                       circumstances: Circumstances) -> set[str]:
-    """The revisions of the recorded deploys, made by the end of the onset,
-    whose diff names the file `subject` names among those it changed.
+def _names_a_revision_to_roll_back(hypothesis: Hypothesis, circumstances: Circumstances) -> bool:
+    """Whether the candidate names a revision the platform recorded deploying: as
+    its subject, or as the state it moved to where that was deployed by the end of
+    the onset - one deployed since then did not begin the incident."""
+    end = _the_end_of_its_onset(circumstances)
+
+    return any(deployment.reference == hypothesis.subject
+               or (names_the_change(hypothesis, deployment.reference)
+                   and (end is None or parse_iso(deployment.occurred_at) <= end))
+               for deployment in circumstances.deployments)
+
+
+def _the_revisions_that_carried_it(hypothesis: Hypothesis,
+                                   circumstances: Circumstances) -> set[str]:
+    """The revisions of the recorded deploys that carried what the candidate
+    blames, made by the end of the onset.
 
     Revisions rather than deploys: a revision deployed twice is one change to
     undo."""
-    path = _the_file_named(subject, circumstances)
-    if path is None:
-        return set()
-
-    end = the_end_of_the_onset(circumstances.onset) if circumstances.onset is not None else None
-
-    return {deployment.reference for deployment in circumstances.deployments
-            if (end is None or parse_iso(deployment.occurred_at) <= end)
-            and any(read.path == path
-                    for read in _the_files_of(deployment.reference, circumstances))}
+    return {deploy.reference for deploy in _the_deploys_that_carried_it(
+        hypothesis, circumstances, by=_the_end_of_its_onset(circumstances))}
 
 
-def _the_files_of(revision: str, circumstances: Circumstances) -> Sequence[FileRead]:
-    """The files the deploy of `revision` changed, as the read tier read them -
-    none where nobody read it."""
-    changes = circumstances.deployment_changes.get(revision)
+def _the_deploys_that_carried_it(hypothesis: Hypothesis,
+                                 circumstances: Circumstances,
+                                 *,
+                                 by: datetime | None) -> list[ChangeEvent]:
+    """The recorded deploys that carried what the candidate blames, made by `by`."""
+    return the_deploys_that_carried(
+        hypothesis, circumstances.deployments,
+        {revision: changes.files
+         for revision, changes in circumstances.deployment_changes.items()},
+        by=by
+    )
 
-    return changes.files if changes is not None else ()
+
+def _the_end_of_its_onset(circumstances: Circumstances) -> datetime | None:
+    """The latest a change can have come and still have begun the incident, or
+    `None` where nothing dates it."""
+    return (the_end_of_the_onset(circumstances.onset)
+            if circumstances.onset is not None else None)
 
 
 def _the_change_to_undo(subject: str | None,

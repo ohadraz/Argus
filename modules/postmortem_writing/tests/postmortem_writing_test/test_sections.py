@@ -111,6 +111,9 @@ SOME_EARLIER_REVISION = "70dbcfde2b549d110a3817d92d60b6dd9786e78b"
 SOME_THIRD_REVISION = "9a41c07be3d2f8165c0e7a92d4b8f3e6a1c5d720"
 SOME_FILE = "deploy/values-production.yaml"
 SOME_OTHER_FILE = "src/io_shop/pricing_service.py"
+# A setting of `SOME_FILE` moving, and another of its settings moving beside it.
+THE_PORT_MOVED = ["@@ -1,3 +1,3 @@", " cache:", "-  port: 6379", "+  port: 6380"]
+ANOTHER_SETTING_MOVED = ["@@ -1,3 +1,3 @@", " cache:", "-  ttl: 60", "+  ttl: 90"]
 SOME_DEPENDENCY = "io-pricing"
 SOME_SERVICE = "io-shop"
 # The one word the comparison gives a file it changed.
@@ -1077,6 +1080,37 @@ def test_a_setting_named_with_its_file_is_carried_by_the_deploy_that_moved_it_th
         ) \
         .then(
             the_answer_was("P1")
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("patches", "carried_by"), [
+    ([ANOTHER_SETTING_MOVED, THE_PORT_MOVED], "P2"),
+    ([ANOTHER_SETTING_MOVED], None),
+    ([THE_PORT_MOVED], "P1")
+], ids=["two-touched-the-file-and-one-moved-it", "one-touched-it-and-moved-another",
+        "one-moved-it"])
+def test_a_setting_is_carried_by_the_deploy_that_moved_it_and_not_by_its_file_s_others(
+        patches: list[list[str]], carried_by: str | None) -> None:
+    # The Mitigator is asked the same three, and rolls back the deploy named here
+    # or none: `mitigation_test.test_strategies`.
+    revisions = [SOME_EARLIER_REVISION, SOME_REVISION][:len(patches)]
+
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                candidates=[a_candidate("dont care", subject=f"{SOME_FILE}:cache.port",
+                                        from_state="6379", to_state="6380")],
+                changes=[_a_deploy_of(revision, at="2026-09-02T11:58:00Z")
+                         for revision in revisions],
+                deployment_changes=[_what_the_deploy_of(revision, patch)
+                                    for revision, patch in zip(revisions, patches, strict=True)])
+        ) \
+        .when(
+            lambda: getattr(trigger_of(evidence), "carried_by", None)
+        ) \
+        .then(
+            the_answer_was(carried_by)
         )
 
 

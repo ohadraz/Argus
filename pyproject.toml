@@ -218,6 +218,7 @@ root_packages = [
     "apps",
     "background_loop",
     "cache_store",
+    "change_attribution",
     "chat_platform",
     "code_host",
     "code_reading",
@@ -524,6 +525,22 @@ forbidden_modules = ["*"]
 ignore_imports = [
     "anomaly.** -> core",
     "anomaly.** -> evidence_contract",
+]
+unmatched_ignore_imports_alerting = "warn"
+
+[[tool.importlinter.contracts]]
+name = "change_attribution says which deploy did it and knows only the kernel and the evidence"
+type = "forbidden"
+source_modules = ["change_attribution"]
+forbidden_modules = ["*"]
+# The Mitigator and the write-up both ask it, and neither may know the other, so
+# whatever it imports each of them installs. The evidence's contract, for the
+# deploys and the diffs it reads, and the kernel, for how a moment is read. Not
+# `anomaly`: the end of the onset is handed in, since when an incident began is
+# that package's to say.
+ignore_imports = [
+    "change_attribution.** -> core",
+    "change_attribution.** -> evidence_contract",
 ]
 unmatched_ignore_imports_alerting = "warn"
 
@@ -1033,7 +1050,8 @@ type = "independence"
 # from it, what an action is, what people said, what a fix is
 # (`evidence_contract`, `investigation_contract`, `mitigation_contract`,
 # `conversation_contract`, `fix_contract`) - how a window of minutes is read
-# (`anomaly`), and how prose is held to its record (`grounded_writing`), and
+# (`anomaly`), which recorded change did what is blamed (`change_attribution`),
+# and how prose is held to its record (`grounded_writing`), and
 # anything two of them both need belongs there - which is the rule `CLAUDE.md`
 # has stated all along and nothing enforced, so the first agent-to-agent edge
 # arrived and no build failed. A human found it in review.
