@@ -385,6 +385,33 @@ def test_a_wait_withdrawn_while_the_rule_is_being_read_says_nothing_about_the_wa
 
 
 @pytest.mark.unit
+def test_a_wait_withdrawn_while_a_rule_that_measured_nothing_is_read_says_no_more() -> None:
+    # The same stop, on the look that learns nothing from the rule: that the look
+    # failed is not said either.
+    Scenario() \
+        .given(
+            the_stop := _AStopDuringALook(),
+            published := _a_page_listening()
+        ) \
+        .when(
+            lambda: what_watching_the_service_settled(
+                _metrics_reading(a_still_failing_window()),
+                an_action_in_force_at_once,
+                **_watched_with(still_wanted=the_stop.still_wanted,
+                                narrator=Narrator(_SOME_INCIDENT_ID, published.append),
+                                read_the_rule=the_stop.while_reading_the_rule(
+                                    _a_rule_that_measured_nothing()
+                                )),
+                now=a_clock_frozen_at(ACTION_TIME)
+            )
+        ) \
+        .then(all_of(
+            _the_verdict_is(Verdict.STOPPED),
+            _nothing_was_said(published)
+        ))
+
+
+@pytest.mark.unit
 def test_a_change_still_arriving_when_a_person_ends_the_incident_is_stopped() -> None:
     # The wait for the change made, over the same looks: no minute is read, and nothing is
     # said of a change that never had its chance.
@@ -2721,6 +2748,59 @@ class _APersonWhoStopsOnReadingALook:
 
 
 @pytest.mark.unit
+@_BY_ITS_RULE_AND_BY_THE_LEVELS
+def test_a_change_a_person_stopped_the_wait_on_is_not_confirmed_by_that_same_look(
+    *, by_its_rule: bool
+) -> None:
+    # The slowdown is over, and they end the incident on the very look that finds it so.
+    # Confirmed, it would credit Argus with an ending that was theirs.
+    service = _AServiceAsItRuns([(20, _SLOW)], since=[_CALM])
+
+    Scenario() \
+        .given(
+            the_person := _APersonWhoStopsOnReadingThatItRecovered()
+        ) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
+            service, narrator=Narrator(_SOME_INCIDENT_ID, the_person.reads),
+            still_wanted=the_person.still_wants_it,
+            read_the_rule=service.its_rule if by_its_rule else None
+        ))) \
+        .then(_the_verdict_is(Verdict.STOPPED))
+
+
+class _APersonWhoStopsOnReadingThatItRecovered:
+    """Ends the incident on the first look said to find the service recovered."""
+
+    def __init__(self) -> None:
+        self._has_stopped = False
+
+    def reads(self, event: IncidentEvent) -> None:
+        if isinstance(event, RecoveryChecked) and event.recovered:
+            self._has_stopped = True
+
+    def still_wants_it(self) -> bool:
+        return not self._has_stopped
+
+
+@pytest.mark.unit
+def test_a_look_that_finds_the_rule_still_firing_names_no_minute_of_recovery() -> None:
+    # The metrics are calm from the change on, and the rule fires for as long as its range
+    # reaches back into the slowdown. The postmortem ends the incident at the last minute any
+    # look carried, so one carried by a look that found no recovery would date it.
+    service = _AServiceAsItRuns([(20, _SLOW)], since=[_CALM])
+
+    Scenario() \
+        .given(
+            published := _a_page_listening()
+        ) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
+            service, narrator=Narrator(_SOME_INCIDENT_ID, published.append),
+            read_the_rule=service.its_rule
+        ))) \
+        .then(_only_the_look_that_found_it_recovered_says_since_when(published))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(("action_type", "a_new_process", "verdict", "because"), [
     pytest.param(RESTART_SERVICE, False, Verdict.REFUTED, "still at the incident's level",
                  id="a restart that restarted nothing"),
@@ -3196,6 +3276,44 @@ class _ReadsThatTakeAnHour:
             return answer
 
         return cast(_ReadTheRule, create_autospec(_ReadTheRule, instance=True, side_effect=read))
+
+
+def _only_the_look_that_found_it_recovered_says_since_when(
+    published: list[IncidentEvent]
+) -> Assertion[Settled]:
+    def assertion(_settled: Settled) -> bool:
+        looks = [event for event in published if isinstance(event, RecoveryChecked)]
+        still_firing = [look for look in looks if not look.recovered]
+
+        if not still_firing or not looks[-1].recovered:
+            raise AssertionError(
+                f"Expected looks that found the rule firing and then one that found it "
+                f"quiet, got {looks}."
+            )
+
+        if (any(look.recovered_minute is not None for look in still_firing)
+                or looks[-1].recovered_minute is None):
+            raise AssertionError(
+                f"Expected a minute of recovery on the last look alone, got "
+                f"{[look.recovered_minute for look in looks]}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _nothing_was_said(published: list[IncidentEvent]) -> Assertion[Settled]:
+    """Nothing at all, a look that failed included."""
+    def assertion(_settled: Settled) -> bool:
+        if published:
+            raise AssertionError(
+                f"Expected nothing said once the wait was withdrawn, and it said {published}."
+            )
+
+        return True
+
+    return assertion
 
 
 def _nothing_about_the_wait_was_said(published: list[IncidentEvent]) -> Assertion[Settled]:
