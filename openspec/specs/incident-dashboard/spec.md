@@ -174,6 +174,11 @@ Log lines and metric departures SHALL be displayed with the hypothesis that cite
 - **WHEN** a candidate is examined on the page
 - **THEN** the evidence recorded for that candidate is shown with it
 
+#### Scenario: A page opened at a row of the evidence
+
+- **WHEN** a page is opened at the address of a row of its evidence, or reloaded there
+- **THEN** that row is in view
+
 ### Requirement: Past incidents remain readable
 
 The view SHALL offer a history of incidents and their outcomes, and the postmortem where one exists, reached through the view's navigation rather than as its front page - what is happening now is what somebody opening Argus during an incident came for. A demo that can only show the incident currently running cannot show what the system has learned.
@@ -182,6 +187,11 @@ The view SHALL offer a history of incidents and their outcomes, and the postmort
 
 - **WHEN** an incident from an earlier run is opened from the history
 - **THEN** its walk and its postmortem render the same way a current incident's do
+
+#### Scenario: Reading the story of an incident that is over
+
+- **WHEN** the page of an incident that is over, and that Argus is done with, is opened
+- **THEN** what Argus did is shown from its first line, where a running incident's is shown at its newest
 
 #### Scenario: An incident with no postmortem
 

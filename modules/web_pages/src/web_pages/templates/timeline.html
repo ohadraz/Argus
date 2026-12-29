@@ -13,8 +13,14 @@
 
    The frame takes the focus, here and around each table of evidence, so that
    it can be scrolled from the keyboard in any browser. It has an id so that a
-   redraw takes it for the frame it was, whatever has appeared above it. #}
+   redraw takes it for the frame it was, whatever has appeared above it.
+
+   A table opens at its newest row, where what is happening now is. Once the
+   incident is over and Argus is done with it, nothing is happening now, so the
+   story opens at its start. The tables of evidence still open at their newest
+   rows, which are the minutes of the incident itself. #}
 <div id="timeline-frame" class="scroll" data-scroll="timeline"
+     {% if incident.status.is_terminal() and not incident.still_at_work %}data-opens="at-its-start"{% endif %}
      tabindex="0" role="region" aria-labelledby="what-argus-did">
 {# Named by the heading each page puts above it. #}
 <table class="timeline-table" aria-labelledby="what-argus-did">

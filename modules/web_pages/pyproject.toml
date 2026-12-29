@@ -41,6 +41,8 @@ dev = [
     "argus-postgres_testkit",
     "argus-postgres[migrations]",
     "argus-argus_testkit",
+    # The app on a real port, for what a browser does as a page arrives.
+    "argus-serving_testkit",
     "argus-fix_contract",
     # What the component suite asks the app with.
     "httpx2",
@@ -75,6 +77,7 @@ argus-alert_source = { workspace = true }
 argus-postmortem_rendering = { workspace = true }
 argus-web_serving = { workspace = true }
 argus-argus_testkit = { workspace = true }
+argus-serving_testkit = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

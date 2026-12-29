@@ -6,7 +6,8 @@ in a reader's way, and what says so when Argus does not answer or refuses. The
 other suites hold what the page is sent; only a browser shows what becomes of it.
 
 Chrome, as it is installed. Nothing listens anywhere: whatever the browser asks
-for is answered here, by the application itself.
+for is answered here, by the application itself. The one case that is about a page
+being reloaded has the application on a port of its own.
 """
 
 from __future__ import annotations
@@ -34,12 +35,14 @@ from playwright.sync_api import (
     sync_playwright,
 )
 from postgres import connect_from_env
+from serving_testkit import served
 
 from web_pages_test.framework.application import app
 from web_pages_test.framework.incidents import (
     DONT_CARE_WORDS,
     SOME_MINUTE,
     THE_MINUTE_AFTER,
+    an_incident_waiting_for_a_worker,
     an_incident_with_every_table,
 )
 
@@ -88,6 +91,7 @@ FAR_DOWN_THE_PAGE: Final = 600
 THE_END_OF_THE_PAGE: Final = 1_000_000
 # Rows of the history, in a window as small as a phone's.
 MORE_THAN_A_WINDOW_HOLDS: Final = 15
+MORE_THAN_A_TABLE_SHOWS_AT_ONCE: Final = 60
 # Less than a table goes on for past the edge of its frame in a narrow window. The
 # timeline is at its narrowest in the first second of a minute, when its times
 # are said without their seconds, and goes on for 29 then.
@@ -102,6 +106,7 @@ THE_LINK_OF_THE_ONSET: Final = ".timeline-table a.jump"
 THE_LINK_TO_AN_INCIDENT: Final = "[data-incident='{}'] a[title]"
 THE_TIMELINE: Final = "What Argus did"
 THE_METRICS: Final = "Metrics it read"
+THE_LOGS: Final = "Logs it read"
 A_ROW_OF_THE_METRICS: Final = f"minute-{to_iso(SOME_MINUTE)}"
 THE_ROW_LINKED_TO: Final = "tr:target"
 THE_ROOM_OVER_A_LINKED_ROW: Final = (
@@ -120,6 +125,8 @@ THE_NOTE: Final = ".resolve-note"
 WHAT_UNDOES_TYPING: Final = "ControlOrMeta+z"
 # What the one line read says, after the columns for its time and its level.
 THE_LINE_READ: Final = ".logs-table tr[id] .message"
+THE_FIRST_LINE: Final = ".timeline-table .line:first-child"
+THE_NEWEST_LINE: Final = ".timeline-table .line:last-child"
 HALF_A_NOTE: Final = "somebody rolled"
 THE_STATUS: Final = ".status"
 THE_TIMER: Final = ".elapsed"
@@ -293,6 +300,15 @@ def page(chrome: Browser, server: _TheServer) -> Iterator[Page]:
 def page_in_israel(chrome: Browser, server: _TheServer) -> Iterator[Page]:
     with _a_window(chrome, server, timezone=ISRAEL) as page:
         yield page
+
+
+@pytest.fixture
+def page_from_a_port(chrome: Browser) -> Iterator[Page]:
+    """A window that is sent its pages over a port, as a reader's is. Handed a page
+    whole, as the other cases are, Chrome goes by itself to the row a reloaded page
+    names; sent it over a port, it does not."""
+    with served(app) as address, chrome.new_context(base_url=address) as context:
+        yield context.new_page()
 
 
 @contextmanager
@@ -1190,6 +1206,107 @@ def test_a_local_span_says_the_day_it_ended_on_where_it_began_on_another(
         )
 
 
+@pytest.mark.component
+def test_the_story_of_an_incident_that_is_over_opens_at_its_first_line(page: Page) -> None:
+    # Nothing in it is happening now, and its reader has seen none of it yet.
+    incident_id = _a_running_incident()
+    _many_steps_recorded_on(incident_id)
+    _it_ends(incident_id)
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: _opened(AN_INCIDENTS_PAGE.format(incident_id), page)
+        ) \
+        .then(
+            _it_is_in_view(THE_FIRST_LINE)
+        )
+
+
+@pytest.mark.component
+def test_the_story_of_an_incident_argus_is_finishing_up_opens_at_its_newest_line(
+    page: Page
+) -> None:
+    incident_id = an_incident_waiting_for_a_worker()
+    _many_steps_recorded_on(incident_id)
+    _it_ends(incident_id)
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: _opened(AN_INCIDENTS_PAGE.format(incident_id), page)
+        ) \
+        .then(
+            _it_is_in_view(THE_NEWEST_LINE)
+        )
+
+
+@pytest.mark.component
+def test_a_page_left_open_as_its_incident_ends_stays_at_the_newest_line(page: Page) -> None:
+    incident_id = _a_running_incident()
+    _many_steps_recorded_on(incident_id)
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(AN_INCIDENTS_PAGE.format(incident_id))),
+            calling(lambda: _it_ends(incident_id))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _it_says(THE_STATUS, IncidentStatus.MITIGATED),
+            _it_is_in_view(THE_NEWEST_LINE)
+        ))
+
+
+@pytest.mark.component
+def test_a_page_reloaded_at_the_address_of_a_row_has_that_row_in_view(
+    page_from_a_port: Page
+) -> None:
+    # The browser puts a reloaded page back where it was, rather than at the row.
+    incident_id = _a_running_incident()
+    the_minutes_read = _many_minutes_of_logs_read_on(incident_id)
+    the_row = f"log-at-{the_minutes_read[len(the_minutes_read) // 2]:%Y-%m-%dT%H:%M}"
+
+    Scenario() \
+        .given(
+            calling(lambda: page_from_a_port.goto(
+                f"{AN_INCIDENTS_PAGE.format(incident_id)}#{the_row}"))
+        ) \
+        .when(
+            lambda: _reloaded(page_from_a_port)
+        ) \
+        .then(
+            _it_is_in_view(f"[id='{the_row}']")
+        )
+
+
+@pytest.mark.component
+def test_a_newer_incident_opens_at_its_newest_rows_on_a_page_opened_at_a_row(page: Page) -> None:
+    # It read the same minutes, so it has the row the address names. That row was
+    # asked for in the older one.
+    an_older_incident = _a_running_incident()
+    the_minutes_read = _many_minutes_of_logs_read_on(an_older_incident)
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(f"/#log-at-{the_minutes_read[0]:%Y-%m-%dT%H:%M}")),
+            calling(lambda: _many_minutes_of_logs_read_on(_a_running_incident()))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _the_incident_shown_is_no_longer(an_older_incident),
+            _it_is_at_its_newest_row(THE_LOGS)
+        ))
+
+
 def _a_running_incident(*, opened_at: datetime | None = None) -> str:
     with connect_from_env() as conn:
         return incidents.create(conn, DONT_CARE_ALERT, at=opened_at or utc_now())
@@ -1202,6 +1319,25 @@ def _a_step_recorded_on(incident_id: str,
     with connect_from_env() as conn:
         events.record(conn, OnsetDetected(incident_id=incident_id, at=at or utc_now(),
                                           onset=onset))
+
+
+def _many_steps_recorded_on(incident_id: str) -> None:
+    for _step in range(MORE_THAN_A_TABLE_SHOWS_AT_ONCE):
+        _a_step_recorded_on(incident_id)
+
+
+def _many_minutes_of_logs_read_on(incident_id: str) -> list[datetime]:
+    """The minutes there is a line for, one each."""
+    minutes = [SOME_MINUTE + timedelta(minutes=each)
+               for each in range(MORE_THAN_A_TABLE_SHOWS_AT_ONCE)]
+
+    with connect_from_env() as conn:
+        events.record(conn, LogsRetrieved(
+            incident_id=incident_id, window_start=to_iso(minutes[0]),
+            window_end=to_iso(minutes[-1]),
+            lines=[f"{to_iso(minute)} ERROR {DONT_CARE_WORDS}" for minute in minutes]))
+
+    return minutes
 
 
 def _another_line_read_on(incident_id: str) -> None:
@@ -1225,6 +1361,12 @@ def _say_yes(question: Dialog) -> None:
 
 def _opened(address: str, page: Page) -> Page:
     page.goto(address)
+
+    return page
+
+
+def _reloaded(page: Page) -> Page:
+    page.reload()
 
     return page
 
@@ -1429,6 +1571,32 @@ def _the_timeline_has_lines(expected: int) -> Assertion[Page]:
     """So that a redraw that never came is not taken for one that kept the focus."""
     def assertion(page: Page) -> bool:
         expect(page.locator(".timeline-table .line")).to_have_count(expected)
+
+        return True
+
+    return assertion
+
+
+def _it_is_in_view(element: str) -> Assertion[Page]:
+    """In the window, and in the frame of the table it is a row of."""
+    def assertion(page: Page) -> bool:
+        expect(page.locator(element)).to_be_in_viewport()
+
+        return True
+
+    return assertion
+
+
+def _it_is_at_its_newest_row(table: str) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        still_below = page.get_by_role("region", name=table).evaluate(
+            "frame => Math.floor(frame.scrollHeight - frame.clientHeight - frame.scrollTop)")
+
+        if still_below > 0:
+            raise AssertionError(
+                f"Expected [{table}] to be at its newest row, "
+                f"[{still_below}] pixels of it are still below."
+            )
 
         return True
 

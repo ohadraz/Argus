@@ -350,10 +350,36 @@
   // being anywhere else means reading something, which nothing should
   // interrupt.
   function restore(frame) {
-    if (followed[frame.dataset.scroll] !== false) { frame.scrollTop = frame.scrollHeight; }
+    var name = frame.dataset.scroll;
+
+    if (!(name in followed)) {
+      startOver(frame);
+    } else if (followed[name]) {
+      frame.scrollTop = frame.scrollHeight;
+    }
   }
 
-  document.addEventListener('DOMContentLoaded', function () { frames(restore); });
+  // Where a table is that nobody has read yet: at its newest row too, but for
+  // the story of an incident that is over. Nothing in it is happening now, so
+  // it is read from its first line.
+  function startOver(frame) {
+    frame.scrollTop = frame.dataset.opens === 'at-its-start' ? 0 : frame.scrollHeight;
+  }
+
+  // As the page opens, the row its address names comes before either. Looked up
+  // by the address and not by `:target`, which matches nothing yet on a page
+  // that is being reloaded.
+  function open(frame) {
+    var linkedTo = document.getElementById(location.hash.slice(1));
+
+    if (frame.contains(linkedTo)) {
+      frame.scrollTop = linkedTo.offsetTop - frame.clientHeight / 2;
+    } else {
+      startOver(frame);
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', function () { frames(open); });
 
   // The elapsed time is a clock, not a fact about the incident, so the browser
   // counts it, on Argus's clock: kept on the server it would change on every

@@ -8,8 +8,8 @@
 <title>{% block title %}Argus{% endblock %}</title>
 <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
 {# Before the scripts, because a script waits only for a stylesheet above it.
-   The page's script scrolls each table to its newest row as the page opens, and
-   a table with no style yet does not scroll. #}
+   The page's script scrolls each table as the page opens, and a table with no
+   style yet does not scroll. #}
 <link rel="stylesheet" href="/assets/page.css">
 {# Vendored rather than pulled from a CDN. A demo that needs the internet to
    render is a demo with one more thing that can fail in the room. htmx says its
