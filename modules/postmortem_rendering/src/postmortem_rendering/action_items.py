@@ -11,6 +11,7 @@ from typing import Final
 
 from postmortem_contract import ActionItemStatus, PostmortemDocument
 from pydantic import BaseModel, ConfigDict
+from wording import as_a_sentence_goes_on
 
 from postmortem_rendering.lines import Line, Role, Run
 
@@ -61,9 +62,9 @@ def the_action_items(postmortem: PostmortemDocument) -> ActionItemsSection:
     # the sentence.
     recommended = None
     if postmortem.recommended_action:
-        said = postmortem.recommended_action
         recommended = Line(runs=(Run(text="Argus declined to act, and recommends: "),
-                                 Run(text=said[:1].lower() + said[1:], role=Role.PROSE)))
+                                 Run(text=as_a_sentence_goes_on(postmortem.recommended_action),
+                                     role=Role.PROSE)))
 
     return ActionItemsSection(headings=_HEADINGS,
                               rows=rows,

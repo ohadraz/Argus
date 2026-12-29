@@ -8,6 +8,7 @@ from typing import Final
 
 from evidence_contract import ChangeKind
 from investigation_contract import ChannelReading
+from wording import as_a_sentence_opens
 
 # Said in place of the log messages, by what came of reading them.
 _NO_LOG_MESSAGES: Final[dict[ChannelReading, str]] = {
@@ -52,8 +53,7 @@ def changes_not_listed(deploys: ChannelReading,
     if not unlisted:
         return None
 
-    said = "; ".join(unlisted)
-    return f"{said[0].upper()}{said[1:]}."
+    return f"{as_a_sentence_opens('; '.join(unlisted))}."
 
 
 def no_logs_listed(reading: ChannelReading) -> str:

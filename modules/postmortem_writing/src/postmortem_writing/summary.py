@@ -21,6 +21,7 @@ from typing import Final
 from mitigation_contract import whether_it_can_be_put_back
 from narration import what_narrowed_reads_leave_out
 from postmortem_contract import CANDIDATE_PREFIX, ImpactExtent, ResolutionStep
+from wording import as_a_sentence_goes_on
 
 from postmortem_writing.estimate import LatencyLevels
 from postmortem_writing.evidence import ActionRecord, IncidentEvidence
@@ -59,7 +60,6 @@ from postmortem_writing.sections import (
     TURN_SYNC_BACK_ON,
     WRITE_THE_FIX_AGAIN,
     causes_of,
-    inside_a_sentence,
     record_action_items_of,
     resolution_of,
     the_unproposed_fix_item,
@@ -358,7 +358,7 @@ def _what_argus_did(evidence: IncidentEvidence,
     credited = evidence.credited_action
     if measured.back_before_the_action and credited is not None:
         said.append(f"The service was back to normal at {written(BACK_TO_NORMAL_FIGURE)}, "
-                    f"before Argus {inside_a_sentence(credited.action)} at "
+                    f"before Argus {as_a_sentence_goes_on(credited.action)} at "
                     f"{written(ACTED_FIGURE)} - so not because of it.")
 
     return said
@@ -380,7 +380,7 @@ def _an_action_taken(step: ResolutionStep) -> str:
     way_back = (f" ({whether_it_can_be_put_back(has_a_way_back=step.has_a_way_back,
                                                 left_behind_known=step.left_behind_known)})"
                 if step.has_a_way_back else "")
-    return f"{inside_a_sentence(step.action)}{way_back} - {step.outcome}"
+    return f"{as_a_sentence_goes_on(step.action)}{way_back} - {step.outcome}"
 
 
 def _what_it_came_to_before(action: ActionRecord) -> str:
@@ -393,7 +393,7 @@ def _what_it_came_to_before(action: ActionRecord) -> str:
     repeated one that had already failed. Only of an action performed, whose
     words say what was done: one never performed is said as not done."""
     verdicts = Counter(action.tried_before)
-    taken = inside_a_sentence(action.action)
+    taken = as_a_sentence_goes_on(action.action)
 
     if len(action.tried_before) == 1:
         return (f"On an earlier incident like this one, Argus had also {taken}, and it "
@@ -463,7 +463,7 @@ def _what_it_left_to_a_person(evidence: IncidentEvidence,
               f"({numbered[SEE_WHETHER_SYNC_IS_OFF.format(application=application)]})."
               for application in whose_sync_may_be_off(evidence)),
             *([f"Argus recommends this and did not take it: "
-               f"{inside_a_sentence(recommended).rstrip('.')}."]
+               f"{as_a_sentence_goes_on(recommended).rstrip('.')}."]
               if recommended else [])]
 
 

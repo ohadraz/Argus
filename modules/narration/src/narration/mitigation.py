@@ -35,7 +35,7 @@ from mitigation_contract import (
     whose_open_change,
     why_it_was_refused,
 )
-from wording import said_as_a_list
+from wording import as_a_sentence_opens, said_as_a_list
 
 from narration.candidates import a_candidate_cause, for_its_candidate
 from narration.clauses import MOVING_ON_TO, READABLE_AGAIN, STILL_AT_THE_LEVEL, WAITING_TO_SEE
@@ -485,7 +485,7 @@ def _where_the_replicas_ran(placement: RecordedPlacement) -> tuple[str, str]:
     first, *rest = [told for told in clauses if told]
 
     return at_the_onset, (f"Recorded where the service's replicas run - {first}"
-                          + "".join(f". {told[0].upper()}{told[1:]}" for told in rest))
+                          + "".join(f". {as_a_sentence_opens(told)}" for told in rest))
 
 
 def _a_pod_said(pod: PodPlacement) -> str:

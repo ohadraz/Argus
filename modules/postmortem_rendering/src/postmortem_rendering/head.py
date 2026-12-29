@@ -25,7 +25,7 @@ from postmortem_contract import (
     TimelineMarker,
 )
 from pydantic import BaseModel, ConfigDict
-from wording import said_as_a_time
+from wording import as_a_sentence_goes_on, said_as_a_time
 
 from postmortem_rendering.formatting import as_revision, on_the_day_and_clock
 from postmortem_rendering.lines import Line, Role, Run
@@ -311,7 +311,7 @@ def _who_ended_it(postmortem: Postmortem,
         return _the_escalation(escalation, postmortem.pull_request), _ARGUS
 
     if last is not None:
-        action = last.action[:1].lower() + last.action[1:]
+        action = as_a_sentence_goes_on(last.action)
 
         return Line(runs=(Run(text=last.by),
                           Run(text=f": {action} - {last.outcome}"))), last.by
@@ -337,7 +337,7 @@ def _the_recommendation(action: str, at: datetime) -> Line:
     """Argus handing the incident to a person with the move it worked out and
     declined to make, and when."""
     return Line(runs=(Run(text=_ARGUS), Run(text=": recommended to a person, "),
-                      Run.a_moment(at), Run(text=f" - {action[:1].lower()}{action[1:]}")))
+                      Run.a_moment(at), Run(text=f" - {as_a_sentence_goes_on(action)}")))
 
 
 # Who ends an incident by escalating it, or by recommending what to do.

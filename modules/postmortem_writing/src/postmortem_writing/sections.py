@@ -1007,13 +1007,6 @@ def causes_of(candidates: list[CandidateRecord]) -> list[OneCause]:
     return [cause for _, cause in sorted(causes, key=lambda placed: placed[0])]
 
 
-def inside_a_sentence(action: str) -> str:
-    """An action as the narration words it - the opening of a sentence whose
-    subject is Argus, "Reverted the feature flag checkout-v2" - lowered to go
-    on inside one: "before Argus reverted the feature flag checkout-v2"."""
-    return action[:1].lower() + action[1:]
-
-
 def whose_sync_was_left_off(evidence: IncidentEvidence) -> list[str]:
     """Each application whose automatic sync an action left off, once, in the
     order they were first left so."""
@@ -1324,4 +1317,3 @@ def _a_word_of(text: str | None, reference: str) -> bool:
     return text is not None and reference != "" and re.search(
         rf"(?<![\w-]){re.escape(reference)}(?![\w-])", text
     ) is not None
-

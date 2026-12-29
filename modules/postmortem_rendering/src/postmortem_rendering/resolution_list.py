@@ -21,6 +21,7 @@ from typing import Final
 
 from fix_contract import OpenedPullRequest
 from postmortem_contract import NOT_JUDGED, PostmortemDocument, ResolutionStep
+from wording import as_a_sentence_goes_on
 
 from postmortem_rendering.action_items import the_action_items
 from postmortem_rendering.actions_taken import StepRow, the_actions_taken
@@ -80,14 +81,14 @@ def _the_line_of(step: ResolutionStep,
         why = f" ({resolution.by} resolved it first)" if resolution is not None else ""
         outcome = f"{NOT_JUDGED} by {_ARGUS}{why}{row.after_came_to}"
 
-    return f"{row.by}: {_lowered(_the_action_unlabelled(step))} - {outcome}"
+    return f"{row.by}: {as_a_sentence_goes_on(_the_action_unlabelled(step))} - {outcome}"
 
 
 def _the_recommending_refusal(step: ResolutionStep, recommended: str) -> str:
     """The refusal and what it recommends instead, as one line - with no
     outcome, since "refused" says it was not taken."""
-    return (f"{step.by}: {_lowered(_the_action_unlabelled(step))} - recommends: "
-            f"{_lowered(recommended)}")
+    return (f"{step.by}: {as_a_sentence_goes_on(_the_action_unlabelled(step))} - recommends: "
+            f"{as_a_sentence_goes_on(recommended)}")
 
 
 def _the_fix_s(pull_request: OpenedPullRequest, fix: StepRow) -> str:
@@ -102,8 +103,3 @@ def _the_action_unlabelled(step: ResolutionStep) -> str:
         return step.action
 
     return re.sub(rf"\b{re.escape(step.candidate)}\b", _A_SUSPECTED_CAUSE, step.action)
-
-
-def _lowered(said: str) -> str:
-    """A sentence's opening as it reads after who did it."""
-    return said[:1].lower() + said[1:]

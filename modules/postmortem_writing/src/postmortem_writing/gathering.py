@@ -97,6 +97,7 @@ from postmortem_contract import (
     IncidentSnapshot,
     TimelineEntry,
 )
+from wording import as_a_sentence_opens
 
 from postmortem_writing.evidence import (
     ActionRecord,
@@ -883,8 +884,7 @@ def _what_it_did(taken_action: TakenAction, said: Mapping[str, ActionTaken]) -> 
     # A claim that never said more: nobody knows whether it was done, so it is
     # named as the thing it does rather than said in either tense.
     if known is not None and made is None:
-        named = what_the_action_does(known, taken_action.subject or "")
-        return named[:1].upper() + named[1:]
+        return as_a_sentence_opens(what_the_action_does(known, taken_action.subject or ""))
 
     if known is not None:
         return what_was_done(known, taken_action.subject or "",

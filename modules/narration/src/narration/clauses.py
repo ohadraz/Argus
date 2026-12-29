@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Final
 
 from incident_events import AlarmDisproven, AwaitingRecovery, CandidateSelected, OfferExpired
+from wording import as_a_sentence_goes_on
 
 # The lines written as no clause in the past, each beside the words a sentence
 # going on with it says in their place (`as_a_clause`): a move to a candidate
@@ -65,6 +66,6 @@ def as_a_clause(kind: str | None, line: str) -> str:
 
     opening = said[:2]
     if opening[:1].isupper() and not opening[1:2].isupper():
-        return said[:1].lower() + said[1:]
+        return as_a_sentence_goes_on(said)
 
     return said

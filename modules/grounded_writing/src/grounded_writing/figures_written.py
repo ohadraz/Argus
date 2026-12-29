@@ -32,7 +32,7 @@ from enum import StrEnum
 from typing import Final
 
 from core import parse_iso
-from wording import said_as_a_level, said_as_a_span
+from wording import as_a_sentence_opens, said_as_a_level, said_as_a_span
 
 from grounded_writing.figures import (
     A_NUMBER_LOGGED,
@@ -403,7 +403,7 @@ def written_in(prose: str,
 
     kept += prose[passed:]
 
-    return f"{kept[:1].upper()}{kept[1:]}" if opens_with_one else kept
+    return as_a_sentence_opens(kept) if opens_with_one else kept
 
 
 def _said_once(before: str, written: str, after: str) -> tuple[str, str]:

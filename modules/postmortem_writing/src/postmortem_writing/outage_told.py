@@ -15,6 +15,7 @@ from evidence_contract import ChangeEvent
 from grounded_writing import Figure
 from narration import what_narrowed_reads_leave_out
 from postmortem_contract import ImpactExtent
+from wording import as_a_sentence_goes_on
 
 from postmortem_writing.answer import LOGS_SHOW_SERVING_AS_BEFORE_FIELD
 from postmortem_writing.evidence import ActionRecord, IncidentEvidence
@@ -34,7 +35,7 @@ from postmortem_writing.figures import (
 )
 from postmortem_writing.log_groups import labels_reaching_into
 from postmortem_writing.measuring import Measurements
-from postmortem_writing.sections import inside_a_sentence, labels_of_the_narration
+from postmortem_writing.sections import labels_of_the_narration
 
 # What the stretch is dated from where a change came inside the onset's minute.
 # Told the onset as an instant, a model would read a flag switched on a few
@@ -300,7 +301,7 @@ def _back_before(credited: ActionRecord | None,
 
     return [
         f"It was back to normal by {figure_named(BACK_TO_NORMAL_FIGURE, figures)}, before "
-        f"{figure_named(ACTED_FIGURE, figures)}, when Argus {inside_a_sentence(credited.action)} - "
-        f"the action credited with ending it: the metrics show the service back before "
-        f"that action, not because of it."
+        f"{figure_named(ACTED_FIGURE, figures)}, when Argus "
+        f"{as_a_sentence_goes_on(credited.action)} - the action credited with ending it: "
+        f"the metrics show the service back before that action, not because of it."
     ]
