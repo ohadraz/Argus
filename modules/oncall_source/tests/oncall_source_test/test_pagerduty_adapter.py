@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 import logging
 import traceback
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from typing import Any
@@ -38,6 +38,8 @@ from argus_testkit import (
     attempting,
     nothing_was_collected,
     one_record_was_logged,
+    the_error_mentioned,
+    the_same_error_reached_the_caller,
 )
 from core.models import Lifespan
 from oncall_source import OnCallPlatformUnavailable
@@ -97,6 +99,24 @@ NOTIFY_LOG_ENTRY = "notify_log_entry"
 # An agent that is no person: a service, acknowledging on its own.
 SERVICE_REFERENCE = "service_reference"
 SOME_SERVICE = "service-1"
+
+# A password a base URL carries, and what is left of one with a slash in it: the client
+# ends the host at the slash, and quotes what is before it as a port it cannot read.
+SOME_PASSWORD = "shuki-password"
+SOME_PASSWORD_WITH_A_SLASH = f"{SOME_PASSWORD}/kuki"
+# One letter longer than a label of a host's name may be.
+A_LABEL_TOO_LONG = "a" * 64
+# A key with a letter that is not ASCII, which no header can carry.
+A_KEY_NO_HEADER_CARRIES = "shuki-k\N{LATIN SMALL LETTER E WITH ACUTE}y"
+
+# Everything the platform is asked, each through a client of its own.
+EVERY_QUESTION = [
+    pytest.param(lambda settings: incidents_for([SOME_INCIDENT], settings), id="incidents-for"),
+    pytest.param(lambda settings: reported_incident(SOME_INCIDENT, settings),
+                 id="reported-incident"),
+    pytest.param(lambda settings: keys_of(SOME_INCIDENT, settings), id="keys-of"),
+    pytest.param(lambda settings: resolution_note(SOME_INCIDENT, settings), id="resolution-note")
+]
 
 
 @pytest.mark.unit
@@ -812,6 +832,74 @@ def _its_logged_chain_left_out(held: str) -> Assertion[Any]:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("asking", EVERY_QUESTION)
+@pytest.mark.parametrize("some_base_url", [
+    pytest.param(f"http://bobi:{SOME_PASSWORD}@pagerduty.invalid", id="not-https"),
+    pytest.param(f"https://bobi:{SOME_PASSWORD_WITH_A_SLASH}@pagerduty.invalid", id="no-url"),
+    pytest.param(f"https://bobi:{SOME_PASSWORD}@{A_LABEL_TOO_LONG}.invalid",
+                 id="a-host-that-cannot-be-spelled")
+])
+def test_a_base_url_nothing_can_be_asked_at_is_reported_unreadable_and_not_repeated(
+    some_base_url: str, asking: Callable[[PagerDutySettings], object]
+) -> None:
+    # A deployment's typo, which the SDK refuses as it is built or as it asks. Whoever
+    # reads this has to correct the setting, so it is named; what it holds is not, since
+    # an address may carry a password.
+    Scenario() \
+        .given(
+            settings := as_handed(PagerDutySettings)(pagerduty_api_key="dont care",
+                                                     pagerduty_base_url=some_base_url)
+        ) \
+        .when(attempting(lambda: asking(settings))) \
+        .then(all_of(
+            _the_source_said_it_could_not_be_read(),
+            the_error_mentioned("PAGERDUTY_BASE_URL"),
+            _its_logged_chain_left_out(SOME_PASSWORD)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("asking", EVERY_QUESTION)
+def test_a_key_no_header_can_carry_is_reported_unreadable_and_not_repeated(
+    asking: Callable[[PagerDutySettings], object]
+) -> None:
+    # It fails as a host nobody can spell does, before anything is dialled, and nothing
+    # tells the two apart: whoever reads this is told of both settings.
+    Scenario() \
+        .given(
+            settings := as_handed(PagerDutySettings)(
+                pagerduty_api_key=A_KEY_NO_HEADER_CARRIES,
+                pagerduty_base_url="https://pagerduty.invalid"
+            )
+        ) \
+        .when(attempting(lambda: asking(settings))) \
+        .then(all_of(
+            _the_source_said_it_could_not_be_read(),
+            the_error_mentioned("PAGERDUTY_BASE_URL"),
+            the_error_mentioned("PAGERDUTY_API_KEY"),
+            _its_logged_chain_left_out(A_KEY_NO_HEADER_CARRIES)
+        ))
+
+
+@pytest.mark.unit
+def test_a_slip_in_the_reading_of_an_answer_is_not_said_to_be_the_address() -> None:
+    # Said as a wrong setting, it would send whoever reads it to a setting that is
+    # right, with nothing to say where the slip is.
+    the_slip = ValueError("not enough values to unpack")
+
+    Scenario() \
+        .given(
+            a_provider := _a_provider_whose_answer_raises(the_slip)
+        ) \
+        .when(
+            attempting(lambda: reported_incident(SOME_INCIDENT,
+                                                 settings=_settings_with(api_key="dont care"),
+                                                 client_of=a_provider))
+        ) \
+        .then(the_same_error_reached_the_caller(the_slip))
+
+
+@pytest.mark.unit
 def test_a_provider_that_does_not_answer_is_given_up_on_soon() -> None:
     # A document being written and a webhook's thread both wait on it. Left to the
     # SDK's own patience, a silent provider holds either for minutes, and one that
@@ -998,6 +1086,12 @@ def _the_wrapper_of(listing: str) -> str:
     """The key a page of `listing` carries its items under: the last segment of
     its path, as PagerDuty names it and the SDK expects it."""
     return listing.rsplit("/", 1)[-1]
+
+
+def _a_provider_whose_answer_raises(slip: Exception) -> Any:
+    client = Mock(rget=Mock(side_effect=slip))
+
+    return lambda *dont_care_args, **dont_care_kwargs: client
 
 
 def _a_provider_failing_to_list() -> Any:

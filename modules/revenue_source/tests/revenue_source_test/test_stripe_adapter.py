@@ -18,6 +18,7 @@ Stripe served on loopback.
 from __future__ import annotations
 
 import logging
+import traceback
 from collections.abc import Callable, Generator, Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -74,6 +75,8 @@ SOME_SERVICE = "io-shop"
 SOME_SERVICE_KEY = "deployed_service"
 # The logger Stripe's SDK writes under, by the name the SDK gives it.
 THE_SDK_S_LOGGER = "stripe"
+# A password a base URL carries.
+SOME_PASSWORD = "shuki-password"
 # Less than the second Stripe dates a charge to.
 HALF_A_SECOND = timedelta(milliseconds=500)
 
@@ -377,6 +380,40 @@ def test_the_http_client_is_closed_however_a_drawn_listing_ends(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("some_base_url", [
+    pytest.param(f"https://bobi:{SOME_PASSWORD}@[stripe.invalid", id="an-unclosed-bracket"),
+    # One character that normalises to three, one of them a slash. Python's refusal of it
+    # quotes the user and the password beside it.
+    pytest.param(f"https://bobi:{SOME_PASSWORD}@stripe\N{ACCOUNT OF}.invalid",
+                 id="a-host-that-holds-a-slash")
+])
+def test_a_base_url_that_is_no_url_is_a_source_that_could_not_be_read_and_not_repeated(
+    some_base_url: str
+) -> None:
+    # A deployment's typo, which the SDK fails to split before it sends anything, with
+    # no error of its own. Whoever reads this has to correct the setting, so it is
+    # named; what it holds is not.
+    Scenario() \
+        .given(
+            settings := as_handed(StripeSettings)(stripe_api_key=DONT_CARE_KEY,
+                                                  stripe_base_url=some_base_url),
+            http_client := _an_http_client_the_sdk_can_name()
+        ) \
+        .when(
+            attempting(lambda: list(charges_between(
+                SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END,
+                settings=settings,
+                http_client_of=lambda: http_client)))
+        ) \
+        .then(all_of(
+            _the_source_said_it_could_not_be_read(),
+            the_error_mentioned("STRIPE_BASE_URL"),
+            _its_logged_chain_left_out(SOME_PASSWORD),
+            _it_was_closed(http_client)
+        ))
+
+
+@pytest.mark.unit
 def test_the_http_client_is_closed_when_the_listing_fails() -> None:
     Scenario() \
         .given(
@@ -478,6 +515,15 @@ def _an_http_client() -> Any:
     return create_autospec(RequestsClient, instance=True)
 
 
+def _an_http_client_the_sdk_can_name() -> Any:
+    """An HTTP client for the real SDK, which writes its name into a header before it
+    looks at the address."""
+    http_client = _an_http_client()
+    http_client.name = RequestsClient.name
+
+    return http_client
+
+
 def _drop_after_one(listing: Iterator[Charge]) -> None:
     """One charge drawn, and the rest of the listing let go - as a caller that
     stopped early closes a generator."""
@@ -498,6 +544,19 @@ def _the_source_said_it_could_not_be_read() -> Assertion[Any]:
                 f"Expected the source to report that it could not be read, but "
                 f"what came back was {error!r}."
             )
+
+        return True
+
+    return assertion
+
+
+def _its_logged_chain_left_out(held: str) -> Assertion[Any]:
+    """Asserts that the failure, logged with everything that caused it, holds no `held`."""
+    def assertion(error: Any) -> bool:
+        logged = "".join(traceback.format_exception(error)) if error is not None else ""
+
+        if held in logged:
+            raise AssertionError(f"Expected the logged failure to leave out [{held}], got {logged}")
 
         return True
 

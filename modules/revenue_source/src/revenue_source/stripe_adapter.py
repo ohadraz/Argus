@@ -22,7 +22,8 @@ from decimal import Decimal
 from typing import Any, Final
 
 from core import UNREADABLE, said_with_its_type, text_under
-from stripe import HTTPClient, RequestsClient, StripeClient, StripeError
+from stripe import Charge as StripeCharge
+from stripe import HTTPClient, ListObject, RequestsClient, StripeClient, StripeError
 
 from revenue_source.port import Charge, RevenueSourceUnavailable
 from revenue_source.stripe_settings import StripeSettings
@@ -182,15 +183,7 @@ def _drawn_from(client: StripeClient,
     """
     with closing(http_client):
         try:
-            for charge in client.v1.charges.list(
-                params={
-                    CREATED: {
-                        AT_OR_AFTER: int(started_at.timestamp()),
-                        AT_OR_BEFORE: int(ended_at.timestamp())
-                    },
-                    LIMIT: A_FULL_PAGE
-                }
-            ).auto_paging_iter():
+            for charge in _the_first_page(client, started_at, ended_at).auto_paging_iter():
                 reported = charge.to_dict()
 
                 if _is_of(service, reported, service_key):
@@ -199,6 +192,33 @@ def _drawn_from(client: StripeClient,
             raise RevenueSourceUnavailable(
                 f"the payment provider could not be read: {error}"
             ) from error
+
+
+def _the_first_page(client: StripeClient,
+                    started_at: datetime,
+                    ended_at: datetime) -> ListObject[StripeCharge]:
+    """The window's newest charges, which the rest are paged to from.
+
+    Raises `RevenueSourceUnavailable` for an address nothing can be asked at: the SDK
+    splits it before it sends anything, and says of one it cannot split what Python
+    does, a `ValueError`. Said by its type, with nothing behind it to be logged, since
+    its words may quote the address, and with it a password.
+    """
+    try:
+        return client.v1.charges.list(
+            params={
+                CREATED: {
+                    AT_OR_AFTER: int(started_at.timestamp()),
+                    AT_OR_BEFORE: int(ended_at.timestamp())
+                },
+                LIMIT: A_FULL_PAGE
+            }
+        )
+    except ValueError as error:
+        raise RevenueSourceUnavailable(
+            f"the payment provider could not be asked, which takes an address in "
+            f"STRIPE_BASE_URL or none at all: {type(error).__name__}"
+        ) from None
 
 
 def _is_of(service: str, reported: Mapping[str, Any], service_key: str) -> bool:

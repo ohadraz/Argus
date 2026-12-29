@@ -26,10 +26,11 @@ from datetime import datetime
 from http import HTTPStatus
 from typing import Any, Final
 
+import httpx2
 from core import UNREADABLE, parse_iso, said_with_its_type, where_out_of_shape
 from core.models import Lifespan
 from pagerduty import Error as PagerDutyError
-from pagerduty import RestApiV2Client
+from pagerduty import RestApiV2Client, UrlError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from oncall_source.pagerduty_settings import PagerDutySettings
@@ -375,6 +376,10 @@ def _in_a_shape_this_reads(what: str, one: str) -> Iterator[None]:
     """
     try:
         yield
+    except UnicodeEncodeError:
+        # The asking's, and no answer: a key or a host's name, each encoded only as the
+        # page is asked for. `_a_client` says it.
+        raise
     except ValidationError as error:
         raise OnCallPlatformUnavailable(
             f"the on-call provider reported {what} in a shape this cannot read: at "
@@ -389,18 +394,41 @@ def _in_a_shape_this_reads(what: str, one: str) -> Iterator[None]:
 
 @contextmanager
 def _a_client(settings: PagerDutySettings, client_of: ClientOf) -> Iterator[RestApiV2Client]:
-    """A client for one question, closed once it is answered.
+    """A client for one question, closed once it is answered, or
+    `OnCallPlatformUnavailable` where nothing can be asked at the address, or with the
+    key, the settings give.
 
     Closed rather than dropped: the SDK's client holds its connections open
     for the next request, and one built per question and never closed leaves
     each question's connection open until the collector happens on it.
-    """
-    client = _the_client(settings, client_of)
 
+    Either is refused here, for every question, because the SDK refuses an address in two
+    places and as none of its own errors: with a `UrlError` as the client is built, and
+    with the HTTP library's as it asks. Those alone, since an answer is read in here too:
+    a slip in the reading is no setting's.
+    """
     try:
-        yield client
-    finally:
-        client.close()
+        client = _the_client(settings, client_of)
+
+        try:
+            yield client
+        finally:
+            client.close()
+    # Both by their type, and with nothing behind them to be logged: what they hold may be
+    # the key, or the address and a password in it.
+    except (UrlError, httpx2.InvalidURL) as error:
+        raise OnCallPlatformUnavailable(
+            f"the on-call provider could not be asked, which takes an https:// address in "
+            f"PAGERDUTY_BASE_URL or none at all: {type(error).__name__}"
+        ) from None
+    except UnicodeEncodeError as error:
+        # A host's name nobody can spell, or a key no header can carry: nothing here
+        # tells which.
+        raise OnCallPlatformUnavailable(
+            f"the on-call provider could not be asked, which takes a host's name that can be "
+            f"spelled in PAGERDUTY_BASE_URL and nothing but ASCII in PAGERDUTY_API_KEY: "
+            f"{type(error).__name__}"
+        ) from None
 
 
 def _the_client(settings: PagerDutySettings, client_of: ClientOf) -> RestApiV2Client:
