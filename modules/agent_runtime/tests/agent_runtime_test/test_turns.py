@@ -141,8 +141,8 @@ def test_the_model_is_asked_with_the_conversation_so_far_and_the_policy_s_tools(
 def test_a_turn_that_never_arrived_ends_as_the_policy_says_and_is_charged_nothing(
         failure: Exception, ending: str) -> None:
     # The failure itself is handed on: the Investigator charges what a
-    # truncation was billed, and Code-Fix raises from it. Charging it is the
-    # policy's, so the loop charges nothing, and nothing arrived to keep.
+    # truncation was billed. Charging it is the policy's, so the loop charges
+    # nothing, and nothing arrived to keep.
     #
     # Every way a model can fail to answer has an ending. Those an agent has
     # nothing of its own to say about share one, because a failure the loop let
@@ -235,16 +235,16 @@ def test_what_the_policy_says_next_is_put_after_the_turn_in_order_and_the_loop_g
 
 
 @pytest.mark.unit
-def test_an_ending_a_policy_raises_reaches_the_caller() -> None:
-    # Code-Fix ends by raising: what stopped it is the whole of what a reader
-    # can act on.
-    some_ending = RuntimeError(DONT_CARE_REASON)
+def test_what_a_policy_raises_reaches_the_caller() -> None:
+    # A failure inside a policy is no ending, and the loop answers nothing in its
+    # place: the caller is told what failed.
+    some_failure = RuntimeError(DONT_CARE_REASON)
 
     Scenario() \
-        .given(a_policy := _a_policy(raising_when_stopped=some_ending)) \
+        .given(a_policy := _a_policy(raising_when_stopped=some_failure)) \
         .when(attempting(lambda: _run(a_policy, _a_model_that_must_not_be_asked(),
                                       wanted=[False]))) \
-        .then(the_same_error_reached_the_caller(some_ending))
+        .then(the_same_error_reached_the_caller(some_failure))
 
 
 class _ScriptedPolicy:

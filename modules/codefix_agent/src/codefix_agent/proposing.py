@@ -29,7 +29,7 @@ import time
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Final, NamedTuple, NoReturn, Protocol
+from typing import Final, NamedTuple, Protocol
 
 from agent_runtime import (
     AnswerTruncated,
@@ -50,6 +50,7 @@ from agent_runtime import (
     ToolDefinition,
     ToolResult,
     Turn,
+    TurnPolicy,
     converse_until,
     count_rejections,
     has_anything_to_quote,
@@ -59,7 +60,6 @@ from agent_runtime import (
     within_room,
 )
 from conversation_contract import Leads, ThreadMessage, not_yet_shown
-from core import said_in_its_words
 from core.replay import Recorder, Replay, receipted
 from core.still_wanted import StillWanted
 from fix_contract import (
@@ -67,9 +67,15 @@ from fix_contract import (
     ClaimFix,
     CodeOutsideThePatch,
     CodeUse,
+    Declined,
+    FixAnswer,
     FixClaimed,
+    NoRepository,
+    NotAnswered,
+    NotTaken,
     OpenedPullRequest,
     ProposedFix,
+    Stopped,
 )
 from investigation_contract import Hypothesis
 from mitigation_contract import WhatArgusDid
@@ -151,88 +157,6 @@ from codefix_agent.tools import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-class FixNotAnswered(Exception):
-    """The agent never answered within the budget it had.
-
-    Not a verdict on the code. "I read it and there is nothing to change" is a
-    conclusion a human acts on; this is a run that stopped mid-sentence, and the
-    two reached the same caller as `None` until a live incident spent twelve
-    turns exploring and was recorded as having found no fix - a statement about
-    the budget dressed as a statement about the service.
-
-    Which bound ran out is carried in the message rather than assumed. It was
-    always turns while turns were the only way to run out; there are three
-    now, they are widened in three different places, and a reader told the
-    wrong one widens a budget that was never the problem. An answer too large
-    to write arrives here too - at the model's whole output ceiling that is a
-    fix that cannot be expressed as whole files, which is a different
-    afternoon again. So does one that came back in a form nothing can be read
-    from.
-
-    Raised rather than returned because the caller's move differs: a verdict
-    ends the question, where this is a job that did not get done and may be
-    worth a wider bound, a narrower cause, or a person.
-    """
-
-
-class FixDeclined(Exception):
-    """The model was asked to write a fix and said no.
-
-    Its own failure rather than one of the others, because none of their next
-    moves is this one. More turns will not help - the same question over the
-    same code is declined again, which is what separates this from running
-    out of turns. Nothing is broken, so there is nothing to go and repair,
-    which is what separates it from a repository that refused. And the code
-    was never judged, so "there is nothing here to change" would be a verdict
-    nobody reached.
-
-    Told apart because it used to reach the walk's broad handler and be
-    reported as a fix that could not be proposed - the same sentence a GitHub
-    outage produces. A reader seeing no pull request and that reason goes
-    looking for an outage that never happened.
-    """
-
-
-class FixNotLookedFor(Exception):
-    """Argus was given no repository for the service the incident is on.
-
-    Its own failure rather than a repository's refusal, because none was asked: no
-    code was read, no model was called, and what there is to do is declare the
-    repository. Said before anything is asked of anybody, so an incident on such a
-    service is never searched, or proposed a fix, in another service's repository.
-    """
-
-
-class FixStopped(Exception):
-    """The incident stopped being wanted while a fix was being worked out.
-
-    Not a fix the model never answered, and not one it declined: nothing was
-    too expensive and nobody said no to the code - somebody said stop. Its own
-    exception because the walk's move is its own: report nothing attempted,
-    and go no further. Raised rather than returned, because `None` already
-    means "the fault is not in the code", which is a conclusion this is not.
-    """
-
-
-class FixNotProposed(Exception):
-    """A fix the model wrote that the repository would not take a proposal of.
-
-    Raised carrying what the model said of the code, and the branch the fix
-    was written to - `None` where the branch was refused too. GitHub answered
-    500 to one pull request, and both went with the failure: the write-up had
-    no account of the mechanism, and the fix sat on its branch with nothing
-    saying it was there to open.
-
-    The message is the failure's own, as it was before this carried anything:
-    what stopped it is the one outcome somebody can act on.
-    """
-
-    def __init__(self, reason: str, *, reading: ProposedFix, branch: str | None) -> None:
-        super().__init__(reason)
-        self.reading = reading
-        self.branch = branch
 
 
 # What the proposal half asks of the write tier, said as shapes for the reason
@@ -427,9 +351,10 @@ class CodeFix:
                     done: Sequence[WhatArgusDid],
                     deployed: str | None,
                     claimed: FixClaimed,
-                    claim: ClaimFix) -> ProposedFix:
+                    claim: ClaimFix) -> FixAnswer:
         """Proposes a fix for `hypothesis` as a draft pull request, or nothing -
-        with what the model said of the code either way.
+        with what the model said of the code either way - or answers why neither
+        was reached.
 
         No pull request means the model answered and had nothing to change - "the
         fault is not in the code", which is a real conclusion and the one a human
@@ -442,19 +367,20 @@ class CodeFix:
         written for it either: merged alone it spares no one, and what comes back
         is what would have to change there.
 
-        Raises `FixNotAnswered` when the model never submitted within its budget,
-        which is a different thing entirely and used to arrive looking identical.
+        `NotAnswered` where the model never submitted within its budget, or what
+        it submitted could not be used, and `Declined` where it said no: neither is
+        a verdict on the code.
 
-        Raises whatever the repository raised. A push that was refused and a fix
-        that was not found reach the same human, and only one of them is something
-        somebody can go and fix - so the failure is not flattened into no proposal.
+        `NotTaken` where a fix was written and its claim, its branch or its pull
+        request was refused, with the failure and what the model said of the code.
+        A failure before there is a reading to keep is raised as it came.
 
         `service` is the one the incident is on. Every read and both writes are
         asked by it, and each tier finds its repository for itself: what is known
         of it here is its branch and what its tests are named by. The model is told
         neither the service nor the repository.
 
-        Raises `FixNotLookedFor` where Argus was given no repository for `service` -
+        `NoRepository` where Argus was given no repository for `service` -
         asked after `claimed`, since a fix the interrupted step claimed was looked
         for and written, and before anything is read.
 
@@ -462,7 +388,7 @@ class CodeFix:
         is in a directory declared as the service's, before any model is asked.
 
         `still_wanted` is asked before every turn and once more before the branch
-        is written, and `FixStopped` is raised on "no". A turn in flight comes back
+        is written, and "no" is answered `Stopped`. A turn in flight comes back
         and is recorded; nothing after it is asked for, and nothing is written.
 
         `leads` is what people have told the incident in its thread, each with the
@@ -500,7 +426,7 @@ class CodeFix:
         if earlier is not None:
             if not still_wanted():
                 logger.info("fix not proposed again, incident no longer wanted")
-                raise FixStopped("the incident is no longer wanted; the fix was not proposed")
+                return Stopped()
 
             logger.info("fix claimed by the interrupted step, proposed again")
             return _the_claim_proposed(earlier, incident_id,
@@ -513,7 +439,7 @@ class CodeFix:
         if repository is None:
             logger.warning("fix not looked for, no repository for the service",
                            extra={"service": service})
-            raise FixNotLookedFor(f"Argus was given no repository for {service}")
+            return NoRepository(f"Argus was given no repository for {service}")
 
         readers = _RepositoryReaders(
             search=receipted(replay, SEARCH_TOOL, self.search, QUERY_ARGUMENT, REF_ARGUMENT),
@@ -532,7 +458,7 @@ class CodeFix:
         # The one commit every read is made at, and the fix is cut from.
         read_at = branch_head(repository.deployed_branch, service=service)
         holds_what_ran = whether_it_holds_what_ran(read_at, deployed, contains, service=service)
-        submitted, read_outside, unread = _what_the_model_submitted(
+        ending = _what_the_model_submitted(
             hypothesis,
             service=service,
             settings=self.settings,
@@ -561,6 +487,11 @@ class CodeFix:
             judge=self.judge(incident_id, self.recorder),
             rejected=self.rejected
         )
+
+        if not isinstance(ending, _Ending):
+            return ending
+
+        submitted, read_outside, unread = ending
 
         # Read once the model has answered, and only read: no request it is sent
         # changes, and the write-up can show what ran.
@@ -601,7 +532,7 @@ class CodeFix:
         # that produced this patch may have been answered after somebody said stop.
         if not still_wanted():
             logger.info("fix not proposed, incident no longer wanted")
-            raise FixStopped("the incident is no longer wanted; the fix was not proposed")
+            return Stopped()
 
         reading = ProposedFix(pull_request=None,
                               explanation=submitted.explanation,
@@ -623,8 +554,7 @@ class CodeFix:
                 reading=reading
             ))
         except Exception as error:
-            raise FixNotProposed(said_in_its_words(error),
-                                 reading=reading, branch=None) from error
+            return NotTaken(failure=error, reading=reading, branch=None)
 
         return _the_claim_proposed(standing, incident_id,
                                    service=service,
@@ -637,7 +567,7 @@ def _the_claim_proposed(fix: ClaimedFix,
                         *,
                         service: str,
                         write_branch: BranchWriter,
-                        open_pull_request: PullRequestOpener) -> ProposedFix:
+                        open_pull_request: PullRequestOpener) -> ProposedFix | NotTaken:
     """`fix`, written to the incident's branch on its commit, in `service`'s
     repository, and proposed as a draft pull request - with what Code-Fix said of
     the code.
@@ -647,8 +577,8 @@ def _the_claim_proposed(fix: ClaimedFix,
     again, by a step run again, ends with the branch and the pull request the
     first writing made.
 
-    Raises `FixNotProposed` where the code host refused either, carrying the
-    reading and the branch where that write landed.
+    `NotTaken` where either write failed, with the reading, and the branch where
+    that write landed.
     """
     branch = _a_branch_for(incident_id)
     written: str | None = None
@@ -671,8 +601,7 @@ def _the_claim_proposed(fix: ClaimedFix,
             body=fix.body
         )
     except Exception as error:
-        raise FixNotProposed(said_in_its_words(error),
-                             reading=fix.reading, branch=written) from error
+        return NotTaken(failure=error, reading=fix.reading, branch=written)
 
     return fix.reading.model_copy(update={"pull_request": opened.model_copy(
         update={"brings_a_test": fix.brings_a_test}
@@ -698,7 +627,7 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
                               now: Callable[[], float],
                               judge: ExplanationJudge,
                               rejected: CountsRejections
-                              ) -> _Ending:
+                              ) -> _HowItEnded:
     """The conversation, until the model submits and answers for its patch, or
     runs out of budget - with how the code outside that patch uses what it
     changes, and why its judge never read its explanation, where it did not.
@@ -737,11 +666,9 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
     report made once asked is a verdict like any other. Each stretch is given
     once: a model resubmitting in the room for its answer is not given another.
 
-    Raises rather than returning nothing when the budget runs out. What
-    stopped it is the whole of what a reader can act on, and only here is it
-    known - a caller handed `None` would have to guess at which of three
-    bounds bound, and the old one guessed "turns" because that was the only
-    answer there was.
+    `NotAnswered` says what stopped it where the budget runs out, or the answer
+    could not be used: that is the whole of what a reader can act on, and only
+    here is it known.
     """
     tools = tools_for(read_tier_tools(READ_TIER_HELD[code_search]))
     # Every lead the model has been shown, in the order it was shown them.
@@ -754,16 +681,20 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
     transcript: list[Exchange] = [Ask(text=opening)]
     spend = a_budget_for(settings, now=now)
 
+    writing: TurnPolicy[_HowItEnded] = _Writing(
+        tools, shown, spend, suite_naming=repository.suite_naming, service=service,
+        read_at=read_at, readers=readers,
+        notice=how_files_changed_since(
+            read_at=read_at, deployed=deployed, branch=repository.deployed_branch,
+            holds_what_ran=holds_what_ran, service=service,
+            list_files=readers.list_files, read_file=readers.read_file
+        ),
+        leads=leads, opening=opening, judge=judge, still_wanted=still_wanted,
+        rejected=rejected
+    )
+
     return converse_until(
-        _Writing(tools, shown, spend, suite_naming=repository.suite_naming, service=service,
-                 read_at=read_at, readers=readers,
-                 notice=how_files_changed_since(
-                     read_at=read_at, deployed=deployed, branch=repository.deployed_branch,
-                     holds_what_ran=holds_what_ran, service=service,
-                     list_files=readers.list_files, read_file=readers.read_file
-                 ),
-                 leads=leads, opening=opening, judge=judge, still_wanted=still_wanted,
-                 rejected=rejected),
+        writing,
         converse=converse,
         transcript=transcript,
         record=spend.record,
@@ -791,6 +722,10 @@ class _Ending(NamedTuple):
     submitted: SubmittedFix | AnswerToTheQuestion
     outside: list[CodeUse] | None
     unread: _Unread | None = None
+
+
+# How the conversation ended: with something to act on, or with why there is none.
+type _HowItEnded = _Ending | NotAnswered | Declined | Stopped
 
 
 @dataclass(frozen=True)
@@ -850,9 +785,9 @@ class _Unfit(NamedTuple):
 class _Writing:
     """The fix's conversation as the turn loop drives it (`converse_until`):
     what each turn means, what the model is told next, and every way it ends.
-    Two endings are returned from their turn - a verdict that there is nothing
-    to change, and the answer about the patch in hand - and every other is a
-    failure, so it is raised."""
+    Two endings come of a turn - a verdict that there is nothing to change, and
+    the answer about the patch in hand. In every other the model came to
+    neither, and what is answered says why."""
 
     def __init__(self,
                  tools: list[ToolDefinition],
@@ -935,26 +870,24 @@ class _Writing:
         # or cut a rewrite of whole files that would have arrived.
         return None if self._stretching else self._spend.seconds_left()
 
-    def stopped(self) -> NoReturn:
+    def stopped(self) -> Stopped:
         logger.info("fix stopped, incident no longer wanted")
-        raise FixStopped("the incident is no longer wanted")
+        return Stopped()
 
     def tools(self) -> list[ToolDefinition]:
         return self._tools
 
-    def declined(self, declined: ModelRefused, /) -> NoReturn:
+    def declined(self, declined: ModelRefused, /) -> Declined:
         # Final, and final for its own reason: the evidence would be
         # declined again, so the turns left are not worth spending.
         #
         # Without the refusal's own account, which is the adapter's - a stop
-        # reason - and nothing the model wrote: a refusal comes with no
-        # words, and that one reached the walk, Slack and the postmortem as
-        # "(stop_reason=refusal)". Kept as the cause, for the log.
+        # reason - and nothing the model wrote: a refusal comes with no words.
         logger.warning("model declined to write a fix", extra={"category": declined.category})
-        raise FixDeclined("the model declined to write a fix") from declined
+        return Declined()
 
-    def cut_short(self, cut_short: AnswerTruncated, /) -> NoReturn:
-        # A bound was too small, which is what `FixNotAnswered` already
+    def cut_short(self, cut_short: AnswerTruncated, /) -> NotAnswered:
+        # A bound was too small, which is what `NotAnswered` already
         # means - but room rather than turns, and that difference is the
         # whole of what a reader can act on. Code-Fix asks for the
         # model's entire output ceiling, so an answer that still did not
@@ -962,23 +895,19 @@ class _Writing:
         # wider budget nor another attempt changes that.
         #
         # Said without the truncation's own account, the adapter's stop
-        # reason, for the reason a refusal is. Kept as the cause.
+        # reason, for the reason a refusal is.
         logger.warning("answer truncated")
 
-        raise FixNotAnswered(
-            "the fix did not fit in the room the model had to write it"
-        ) from cut_short
+        return NotAnswered("the fix did not fit in the room the model had to write it")
 
-    def unusable(self, unusable: ModelDidNotAnswer, /) -> NoReturn:
+    def unusable(self, unusable: ModelDidNotAnswer, /) -> NotAnswered:
         # Neither a bound nor a verdict: the answer came and could not be read,
         # after being asked for again where that could help. Said without the
         # adapter's words, for the reason a refusal is, and logged as an error
         # with them, since what is wrong is Argus's to put right.
         logger.error("model answer could not be used", extra={"failure": str(unusable)})
 
-        raise FixNotAnswered(
-            "the model's answer came back in a form that could not be used"
-        ) from unusable
+        return NotAnswered("the model's answer came back in a form that could not be used")
 
     def on_turn(self, turn: Turn, /) -> Ended[_Ending] | list[Exchange]:
         if _answers_more_than_once(turn):
@@ -1298,14 +1227,14 @@ class _Writing:
 
         return None if _reads_as(submitted, self._found_sound) else _Unread.SUBMITTED_AGAIN
 
-    def ran_out(self) -> NoReturn:
+    def ran_out(self) -> NotAnswered:
         reached = self._spend.bounds_reached()
         logger.warning("fix ran out of budget",
                        extra={"bounds": [bound.value for bound in reached]})
 
-        raise self._not_answered(reached)
+        return self._not_answered(reached)
 
-    def out_of_time(self, out_of_time: OutOfTime, /) -> NoReturn:
+    def out_of_time(self, out_of_time: OutOfTime, /) -> NotAnswered:
         # The time named whether or not the budget has reached it yet: the call
         # was cut at the deadline, or a retry could not be waited for inside it.
         reached = self._spend.bounds_reached()
@@ -1313,13 +1242,13 @@ class _Writing:
         logger.warning("fix ran out of time while the model was asked",
                        extra={"bounds": [bound.value for bound in with_time]})
 
-        raise self._not_answered(with_time) from out_of_time
+        return self._not_answered(with_time)
 
-    def _not_answered(self, reached: list[Bound]) -> FixNotAnswered:
+    def _not_answered(self, reached: list[Bound]) -> NotAnswered:
         """Running out, said for where the conversation stood and which bounds
         ended it."""
         if isinstance(self._phase, _Asked):
-            return FixNotAnswered(
+            return NotAnswered(
                 "the agent submitted a fix and never said whether it needs code "
                 "outside the repository"
             )
@@ -1333,12 +1262,12 @@ class _Writing:
         # A submission was made and sent back, which is not the same as none made:
         # told none was, a reader looks at an agent that never got as far as a fix.
         if isinstance(self._phase, _SentBack):
-            return FixNotAnswered(
+            return NotAnswered(
                 f"the agent's last submission was sent back, and it ran out of {bounds} "
                 "before submitting again"
             )
 
-        return FixNotAnswered(
+        return NotAnswered(
             f"the agent read until it ran out of {bounds} without submitting a fix"
         )
 

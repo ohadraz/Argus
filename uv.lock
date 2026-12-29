@@ -1885,7 +1885,6 @@ version = "0.1.0"
 source = { editable = "modules/orchestrator" }
 dependencies = [
     { name = "argus-agent-runtime" },
-    { name = "argus-codefix-agent" },
     { name = "argus-conversation-contract" },
     { name = "argus-core" },
     { name = "argus-evidence-contract" },
@@ -1916,7 +1915,6 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-agent-runtime", editable = "modules/agent_runtime" },
-    { name = "argus-codefix-agent", editable = "modules/codefix_agent" },
     { name = "argus-conversation-contract", editable = "modules/conversation_contract" },
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-evidence-contract", editable = "modules/evidence_contract" },

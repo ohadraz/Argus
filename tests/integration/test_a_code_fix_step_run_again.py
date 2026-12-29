@@ -97,7 +97,7 @@ def test_a_code_fix_step_run_again_proposes_the_fix_its_first_attempt_claimed(
 def _code_fix_for(incident_id: str, records: Records, write: WriteTier) -> ProposedFix:
     """Code-Fix for the incident, its claim the record's and its writes the
     write tier's - each attempt as the walk would ask for it."""
-    return a_code_fix_through(write).propose_fix(
+    answer = a_code_fix_through(write).propose_fix(
         _a_hypothesis_about(incident_id),
         incident_id,
         service=SOME_SERVICE,
@@ -108,6 +108,11 @@ def _code_fix_for(incident_id: str, records: Records, write: WriteTier) -> Propo
         claimed=lambda: records.claimed_fix(incident_id),
         claim=lambda fix: records.claim_fix(incident_id, fix, at=utc_now())
     )
+
+    if not isinstance(answer, ProposedFix):
+        raise AssertionError(f"Expected Code-Fix to propose a fix, got [{answer!r}].")
+
+    return answer
 
 
 def _a_claimed_run() -> Run:

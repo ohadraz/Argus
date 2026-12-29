@@ -47,7 +47,7 @@ from argus_testkit import Assertion, Scenario, all_of, calling
 from codefix_agent import SUBMIT_FIX, SubmittedFix
 from core import Fence, Holding, utc_now
 from core.models import Alert
-from fix_contract import ProposedFix
+from fix_contract import FixAnswer, ProposedFix
 from github_double.server import DEFAULT_BASE_URL as GITHUB_DOUBLE_BASE_URL
 from incident_record import Run
 from incident_record.repository import incidents, runs
@@ -163,12 +163,11 @@ def _the_patch_in(recording: str) -> dict[str, str]:
     return SubmittedFix.model_validate(submitted).patch()
 
 
-def _a_pull_request_was_opened() -> Assertion[ProposedFix]:
-    def assertion(proposed: ProposedFix) -> bool:
-        if proposed.pull_request is None:
+def _a_pull_request_was_opened() -> Assertion[FixAnswer]:
+    def assertion(answer: FixAnswer) -> bool:
+        if not isinstance(answer, ProposedFix) or answer.pull_request is None:
             raise AssertionError(
-                f"Expected a pull request, and Code-Fix opened none: "
-                f"{proposed.explanation}"
+                f"Expected a pull request, and Code-Fix opened none: [{answer!r}]."
             )
 
         return True
@@ -176,7 +175,7 @@ def _a_pull_request_was_opened() -> Assertion[ProposedFix]:
     return assertion
 
 
-def _the_branch_holds_what_was_submitted(patch: dict[str, str]) -> Assertion[ProposedFix]:
+def _the_branch_holds_what_was_submitted(patch: dict[str, str]) -> Assertion[FixAnswer]:
     """Every file the model submitted is on the branch, exactly as submitted.
 
     Compared against the branch rather than against anything Argus said about
@@ -184,11 +183,11 @@ def _the_branch_holds_what_was_submitted(patch: dict[str, str]) -> Assertion[Pro
     somewhere between the answer and the repository, and the message says which
     file and by how much.
     """
-    def assertion(proposed: ProposedFix) -> bool:
-        if proposed.pull_request is None:
+    def assertion(answer: FixAnswer) -> bool:
+        if not isinstance(answer, ProposedFix) or answer.pull_request is None:
             raise AssertionError("No pull request, so no branch to read a fix from.")
 
-        branch = proposed.pull_request.branch
+        branch = answer.pull_request.branch
         written = {path: _the_text_of(path, branch) for path in patch}
         differing = {
             path: (len(submitted), len(written[path]))

@@ -43,8 +43,9 @@ class Ended[T]:
 
 
 class TurnPolicy[T](Protocol):
-    """What one agent does at each point of the loop. An ending may be
-    returned or raised: an agent whose endings are failures raises them."""
+    """What one agent does at each point of the loop. Every ending is a value,
+    and the loop answers with it. What a policy raises is a failure, which the
+    loop lets through to its caller."""
 
     def goes_on(self) -> bool:
         """Whether there is another turn to take, asked before each."""

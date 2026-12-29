@@ -7,10 +7,18 @@ agree about its shape, and a shape kept inside one of them is one the others
 install it to read. So it lives here, naming nothing else in the workspace: how
 Code-Fix's turn ended, the fix as claimed before it is written and as proposed,
 what a search of the source answered it, what it touches outside its own patch,
-and the pull request opened for it. A
-caller names this package and nothing under it.
+the pull request opened for it, and what asking for a fix comes to (`FixAnswer`).
+A caller names this package and nothing under it.
 """
 
+from fix_contract.answer import (
+    Declined,
+    FixAnswer,
+    NoRepository,
+    NotAnswered,
+    NotTaken,
+    Stopped,
+)
 from fix_contract.fix import (
     ClaimedFix,
     ClaimFix,
@@ -33,10 +41,16 @@ __all__ = [
     "ClaimedFix",
     "CodeOutsideThePatch",
     "CodeUse",
+    "Declined",
     "FileAsItRan",
+    "FixAnswer",
     "FixClaimed",
     "FixOutcome",
+    "NoRepository",
+    "NotAnswered",
+    "NotTaken",
     "OpenedPullRequest",
     "ProposedFix",
-    "SourceSearched"
+    "SourceSearched",
+    "Stopped"
 ]

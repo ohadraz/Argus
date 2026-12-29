@@ -31,13 +31,6 @@ from argus_testkit import (
     calling,
     one_record_was_logged,
 )
-from codefix_agent import (
-    FixDeclined,
-    FixNotAnswered,
-    FixNotLookedFor,
-    FixNotProposed,
-    FixStopped,
-)
 from conversation_contract import Leads, ThreadMessage
 from core import RunLost
 from core.models import Alert, IncidentStatus
@@ -48,11 +41,17 @@ from fix_contract import (
     ClaimedFix,
     ClaimFix,
     CodeUse,
+    Declined,
     FileAsItRan,
+    FixAnswer,
     FixClaimed,
     FixOutcome,
+    NoRepository,
+    NotAnswered,
+    NotTaken,
     OpenedPullRequest,
     ProposedFix,
+    Stopped,
 )
 from incident_events import FixAttempted, IncidentEvent, Publisher
 from incident_record import IsStillWanted
@@ -245,9 +244,9 @@ def test_what_a_later_try_may_get_past_is_said_as_a_failed_fix_on_the_last_one(
 def test_a_claim_a_later_try_may_get_past_is_not_said_as_a_failed_fix(
     stopped_by: Exception
 ) -> None:
-    # The fix is written, and only its claim failed. Code-Fix says that as a fix it
-    # could not propose, with what stopped it as the cause - and said here as a
-    # refusal, a database away for a moment would cost the incident a finished patch.
+    # The fix is written, and only its claim failed. Code-Fix answers that as a fix
+    # not taken, holding what stopped it - and said here as a refusal, a database
+    # away for a moment would cost the incident a finished patch.
     Scenario() \
         .given(
             an_incident_being_fixed := _an_incident_in(IncidentStatus.FIXING),
@@ -282,6 +281,32 @@ def test_a_claim_a_later_try_may_get_past_is_said_as_a_failed_fix_on_the_last_on
             the_updates_carry("fix_found", expected=False),
             _the_narration_mentions(str(stopped_by))
         ))
+
+
+@pytest.mark.unit
+@WHAT_A_LATER_TRY_MAY_PASS
+def test_a_claim_that_failed_on_the_last_try_still_says_what_was_read_of_the_code(
+    stopped_by: Exception
+) -> None:
+    # The patch is lost with its claim, and what Code-Fix found is not: the write-up
+    # has no other account of the mechanism.
+    published: list[IncidentEvent] = []
+    some_reading = "spend_summary divides by the month's purchase count, 0 for a new shopper"
+
+    Scenario() \
+        .given(
+            an_incident_being_fixed := _an_incident_in(IncidentStatus.FIXING),
+            an_agent_whose_claim_failed := _an_agent_whose_claim_failed(
+                stopped_by, explaining=some_reading
+            )
+        ) \
+        .when(
+            lambda: codefix_node(an_incident_being_fixed, an_agent_whose_claim_failed,
+                                 **_run_with(publisher=published.append, last_try=lambda: True))
+        ) \
+        .then(
+            _the_attempt_explains(some_reading, published)
+        )
 
 
 @pytest.mark.unit
@@ -539,8 +564,8 @@ def test_a_proposal_that_could_not_be_made_keeps_the_fix_code_fix_wrote(
     Scenario() \
         .given(
             an_incident_being_fixed := _an_incident_in(IncidentStatus.MITIGATED),
-            an_agent_that_could_not := _an_agent_raising(FixNotProposed(
-                what_stopped_it,
+            an_agent_that_could_not := _an_agent_answering(NotTaken(
+                failure=RuntimeError(what_stopped_it),
                 reading=ProposedFix(pull_request=None, explanation=some_reading),
                 branch=left_on
             ))
@@ -600,8 +625,8 @@ def test_an_agent_that_never_answered_is_not_reported_as_having_found_nothing() 
     Scenario() \
         .given(
             an_incident_being_fixed := _an_incident_in(IncidentStatus.MITIGATED),
-            an_agent_that_never_answered := _an_agent_raising(
-                FixNotAnswered("read for 12 turns without submitting a fix")
+            an_agent_that_never_answered := _an_agent_answering(
+                NotAnswered("read for 12 turns without submitting a fix")
             )
         ) \
         .when(
@@ -626,8 +651,8 @@ def test_a_service_with_no_repository_is_not_reported_as_one_that_refused() -> N
     Scenario() \
         .given(
             an_incident_being_fixed := _an_incident_in(IncidentStatus.MITIGATED),
-            an_agent_given_no_repository := _an_agent_raising(
-                FixNotLookedFor("Argus was given no repository for kuki")
+            an_agent_given_no_repository := _an_agent_answering(
+                NoRepository("Argus was given no repository for kuki")
             )
         ) \
         .when(
@@ -656,9 +681,7 @@ def test_a_model_that_declined_is_not_reported_as_a_repository_that_refused() ->
     Scenario() \
         .given(
             an_incident_being_fixed := _an_incident_in(IncidentStatus.MITIGATED),
-            a_model_that_declined := _an_agent_raising(
-                FixDeclined("the model declined to write a fix")
-            )
+            a_model_that_declined := _an_agent_answering(Declined())
         ) \
         .when(
             lambda: codefix_node(an_incident_being_fixed,
@@ -674,16 +697,17 @@ def test_a_model_that_declined_is_not_reported_as_a_repository_that_refused() ->
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("error", "reason"), [
-    (RuntimeError("could not create branch: 403 Forbidden"),
+@pytest.mark.parametrize(("an_agent", "reason"), [
+    (lambda: _an_agent_raising(RuntimeError("could not create branch: 403 Forbidden")),
      "could not create branch: 403 Forbidden"),
-    (FixNotAnswered("read for 12 turns without submitting a fix"),
+    (lambda: _an_agent_answering(NotAnswered("read for 12 turns without submitting a fix")),
      "read for 12 turns without submitting a fix"),
-    (FixDeclined("the model declined to write a fix"), ""),
+    (lambda: _an_agent_answering(Declined()), ""),
     # The service's name alone, which is all the line's own sentence leaves out.
-    (FixNotLookedFor("Argus was given no repository for kuki"), DONT_CARE_ALERT.service)
+    (lambda: _an_agent_answering(NoRepository("Argus was given no repository for kuki")),
+     DONT_CARE_ALERT.service)
 ], ids=["not-possible", "not-answered", "declined", "no-repository"])
-def test_a_fix_that_failed_says_why_once_on_its_own_line(error: Exception,
+def test_a_fix_that_failed_says_why_once_on_its_own_line(an_agent: Callable[[], ProposeFix],
                                                          reason: str) -> None:
     # The attempt's own line opens by saying what happened - "Could not propose
     # a fix" - so the attempt carries the reason alone. Handed the move's words
@@ -695,7 +719,7 @@ def test_a_fix_that_failed_says_why_once_on_its_own_line(error: Exception,
     Scenario() \
         .given(
             an_incident_being_fixed := _an_incident_in(IncidentStatus.MITIGATED),
-            an_agent_that_failed := _an_agent_raising(error)
+            an_agent_that_failed := an_agent()
         ) \
         .when(
             lambda: codefix_node(an_incident_being_fixed,
@@ -708,24 +732,24 @@ def test_a_fix_that_failed_says_why_once_on_its_own_line(error: Exception,
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("error", "the_move_says"), [
-    (RuntimeError("could not create branch: 403 Forbidden"),
+@pytest.mark.parametrize(("an_agent", "the_move_says"), [
+    (lambda: _an_agent_raising(RuntimeError("could not create branch: 403 Forbidden")),
      "the fix could not be proposed: could not create branch: 403 Forbidden"),
-    (FixNotAnswered("read for 12 turns without submitting a fix"),
+    (lambda: _an_agent_answering(NotAnswered("read for 12 turns without submitting a fix")),
      "the agent did not finish looking: read for 12 turns without submitting a fix"),
-    (FixDeclined("the model declined to write a fix"), "the model declined to write one"),
-    (FixNotLookedFor("Argus was given no repository for kuki"),
+    (lambda: _an_agent_answering(Declined()), "the model declined to write one"),
+    (lambda: _an_agent_answering(NoRepository("Argus was given no repository for kuki")),
      "Argus was given no repository for kuki")
 ], ids=["not-possible", "not-answered", "declined", "no-repository"])
-def test_the_move_after_a_failed_fix_says_what_failed_and_why(error: Exception,
-                                                              the_move_says: str) -> None:
+def test_the_move_after_a_failed_fix_says_what_failed_and_why(
+        an_agent: Callable[[], ProposeFix], the_move_says: str) -> None:
     # The move's line has no sentence of its own about the fix - "Moved the
     # incident to ESCALATED" - so it carries both: what failed, and why, where
     # there is a why.
     Scenario() \
         .given(
             an_incident_being_fixed := _an_incident_in(IncidentStatus.MITIGATED),
-            an_agent_that_failed := _an_agent_raising(error)
+            an_agent_that_failed := an_agent()
         ) \
         .when(
             lambda: codefix_node(an_incident_being_fixed, an_agent_that_failed, **_run_with())
@@ -823,9 +847,7 @@ def test_a_fix_stopped_because_nobody_wants_it_any_more_says_nothing() -> None:
     Scenario() \
         .given(
             an_incident_being_fixed := _an_incident_in(IncidentStatus.FIXING),
-            an_agent_that_was_stopped := _an_agent_raising(
-                FixStopped("the incident is no longer wanted")
-            )
+            an_agent_that_was_stopped := _an_agent_answering(Stopped())
         ) \
         .when(
             lambda: codefix_node(an_incident_being_fixed,
@@ -1405,17 +1427,15 @@ def _an_agent_that_fails(failure: BaseException) -> ProposeFix:
     return propose
 
 
-def _an_agent_whose_claim_failed(stopped_by: Exception) -> ProposeFix:
-    """An agent that wrote a fix and could not claim it: what it raises is its own
-    failure, and what stopped the claim is the cause of it."""
-    not_proposed = FixNotProposed(
-        str(stopped_by),
-        reading=ProposedFix(pull_request=None, explanation="dont-care-explanation"),
+def _an_agent_whose_claim_failed(stopped_by: Exception,
+                                 explaining: str = "dont-care-explanation") -> ProposeFix:
+    """An agent that wrote a fix and could not claim it, so the fix is on no
+    branch."""
+    return _an_agent_answering(NotTaken(
+        failure=stopped_by,
+        reading=ProposedFix(pull_request=None, explanation=explaining),
         branch=None
-    )
-    not_proposed.__cause__ = stopped_by
-
-    return _an_agent_that_fails(not_proposed)
+    ))
 
 
 def a_pull_request(url: str = "https://github.invalid/dont-care/dont-care/pull/1"
@@ -1607,6 +1627,23 @@ def _the_narration_mentions(said: str) -> Assertion[StateDelta]:
         return True
 
     return assertion
+
+
+def _an_agent_answering(answer: FixAnswer) -> ProposeFix:
+    """Code-Fix, answering `answer` however it is asked."""
+    def propose(dont_care_hypothesis: Hypothesis | None,
+                dont_care_incident_id: str,
+                *,
+                service: str,
+                still_wanted: StillWanted,
+                leads: Leads,
+                done: Sequence[WhatArgusDid],
+                deployed: str | None,
+                claimed: FixClaimed,
+                claim: ClaimFix) -> FixAnswer:
+        return answer
+
+    return propose
 
 
 def _an_agent_raising(error: Exception) -> ProposeFix:

@@ -16,7 +16,7 @@ from core.models import Alert, IncidentStatus
 from core.replay import Replay
 from core.still_wanted import StillWanted
 from evidence_contract import ChangeEvent, FlagHistory, ServiceDependency
-from fix_contract import ClaimedFix, ClaimFix, FixClaimed, ProposedFix
+from fix_contract import ClaimedFix, ClaimFix, FixAnswer, FixClaimed
 from incident_events import IncidentEvent
 from incident_memory import RememberedIncident
 from investigation_contract import EstablishedOnset, Findings, Hypothesis, Reading
@@ -232,8 +232,9 @@ class DiscardTheInterruptedStep(Protocol):
 
 
 class ProposeFix(Protocol):
-    """A draft pull request proposing a permanent fix, or `None` where there is
-    none to offer.
+    """A permanent fix asked for, and what asking came to: a fix proposed as a
+    draft pull request, a verdict that there is none to offer, or why neither
+    was reached.
 
     Positional-only. The hypothesis is what Code-Fix works from - the conclusion
     the walk reached, rather than the incident itself, which an agent could
@@ -253,6 +254,10 @@ class ProposeFix(Protocol):
     No pull request is an answer - looked for, not found - and the node reports
     it as one. That is the difference between an incident a human is told
     nothing could be done about and an incident nobody looked at.
+
+    Every other answer names its own reason (`FixAnswer`), and the node says each
+    apart. What is raised is a failure that came before anything was said of the
+    code.
 
     The rest are keyword-only, and none is defaulted: what a port defaults is
     what a caller can leave out with nothing saying so. `still_wanted` and
@@ -283,7 +288,7 @@ class ProposeFix(Protocol):
                  done: Sequence[WhatArgusDid],
                  deployed: str | None,
                  claimed: FixClaimed,
-                 claim: ClaimFix) -> ProposedFix: ...
+                 claim: ClaimFix) -> FixAnswer: ...
 
 
 class WritePostmortem(Protocol):

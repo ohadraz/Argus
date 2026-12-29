@@ -52,14 +52,7 @@ from codefix_agent.prompting import (
     SubmittedFix,
     changes_only_configuration,
 )
-from codefix_agent.proposing import (
-    CodeFix,
-    FixDeclined,
-    FixNotAnswered,
-    FixNotLookedFor,
-    FixNotProposed,
-    FixStopped,
-)
+from codefix_agent.proposing import CodeFix
 from codefix_agent.tools import (
     DESCRIPTION_ARGUMENT,
     LIST_FILES_TOOL,
@@ -85,12 +78,7 @@ __all__ = [
     "SUBMIT_FIX",
     "CodeFix",
     "ExplanationJudgeFor",
-    "FixDeclined",
-    "FixNotAnswered",
-    "FixNotLookedFor",
-    "FixNotProposed",
     "FixSettings",
-    "FixStopped",
     "SubmittedFix",
     "changes_only_configuration",
     "explanation_judge_over",
