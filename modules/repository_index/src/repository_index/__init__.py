@@ -2,7 +2,8 @@
 
 One module owns the index end to end: what a repository is cut into, how a chunk
 becomes a vector, where the vectors live, and what comes back when somebody
-describes what they are looking for. Reading and writing it are the same
+describes what they are looking for - all but where a file's definitions are,
+which is its language's to say (`code_reading`). Reading and writing it are the same
 knowledge seen from two sides, and splitting them would put the collection's
 name, the model, and the shape of a chunk in two places that have to agree.
 

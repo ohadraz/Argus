@@ -1,7 +1,7 @@
 """The layering guard's own rules that import-linter cannot hold, asked of
 graphs and sources built here.
 
-Thirty-one rules. No package that walks an incident may reach a store the fence cannot
+Thirty-two rules. No package that walks an incident may reach a store the fence cannot
 reach - a vector store, a chat platform's SDK - except recall's one read. No
 module but a vendor's adapter may import that vendor's SDK. No module but the
 database's own, the incident record's and the two repositories that write
@@ -9,6 +9,8 @@ long-term memory's rows and the index's may import the database's driver, nor
 the database package's module that hands the driver back from a unit of work.
 All three are about third parties, which import-linter sees only with a setting
 that is global and turns every other contract against the standard library. No
+module but the package that reads code's may import Python's parser, which is the
+standard library's and unseen for the same reason. No
 module but a vendor's adapter, a process's root and the debts listed may name
 that vendor in code, which is no import at all. No module outside the walk, the
 worker's root and the policy itself may make an admission: the Mitigator's
@@ -158,6 +160,7 @@ from scripts.layering.third_parties import (
     the_driver_spoken_past_the_store,
     the_kernel_s_dependencies_past_its_own,
     the_kernel_s_imports_past_its_third_parties,
+    the_source_read_past_its_reader,
     the_vendors_spoken_past_their_adapter,
 )
 from scripts.layering.tiers import (
@@ -181,7 +184,7 @@ THE_WALK = {"apps.worker", "orchestrator"}
 # The packages that are somebody else's, which the rules are about reaching - and
 # one of the standard library's, which a graph built with externals may hold too.
 THIRD_PARTIES = {"qdrant_client", "prometheus_client", "slack_sdk", "psycopg", "psycopg_pool",
-                 "pydantic", "opentelemetry", "alembic", "fpdf", "json"}
+                 "pydantic", "opentelemetry", "alembic", "fpdf", "json", "ast", "tokenize"}
 
 
 @pytest.mark.unit
@@ -344,6 +347,44 @@ def test_the_embedding_model_s_adapter_importing_its_library_passes() -> None:
         .given(a_graph := _a_graph_with(("embedding_fastembed.embedding", "fastembed"))) \
         .when(lambda: the_vendors_spoken_past_their_adapter(a_graph)) \
         .then(_these_are_refused([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("parser", ["ast", "tokenize"])
+def test_a_module_parsing_source_past_the_package_that_reads_code_is_said(parser: str) -> None:
+    # Four modules parsed a file for themselves, and three of them could not read one
+    # the fourth could.
+    Scenario() \
+        .given(a_graph := _a_graph_with(("repository_index.chunking", parser))) \
+        .when(lambda: the_source_read_past_its_reader(a_graph)) \
+        .then(_these_are_refused([("repository_index.chunking", parser)]))
+
+
+@pytest.mark.unit
+def test_the_package_that_reads_code_parsing_it_passes() -> None:
+    Scenario() \
+        .given(a_graph := _a_graph_with(("code_reading.python.reading", "ast"),
+                                        ("code_reading.python.lost", "tokenize"))) \
+        .when(lambda: the_source_read_past_its_reader(a_graph)) \
+        .then(_these_are_refused([]))
+
+
+@pytest.mark.unit
+def test_a_module_asking_the_package_that_reads_code_passes() -> None:
+    # Asking what a file says is what the package is for, not a second reading of it.
+    Scenario() \
+        .given(a_graph := _a_graph_with(("repository_index.chunking", "code_reading"),
+                                        ("code_reading.python.reading", "ast"))) \
+        .when(lambda: the_source_read_past_its_reader(a_graph)) \
+        .then(_these_are_refused([]))
+
+
+@pytest.mark.unit
+def test_a_package_named_like_the_one_that_reads_code_is_not_it() -> None:
+    Scenario() \
+        .given(a_graph := _a_graph_with(("code_reading_tools.export", "ast"))) \
+        .when(lambda: the_source_read_past_its_reader(a_graph)) \
+        .then(_these_are_refused([("code_reading_tools.export", "ast")]))
 
 
 @pytest.mark.unit

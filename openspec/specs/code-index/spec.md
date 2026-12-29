@@ -9,6 +9,11 @@ source cut into chunks and stored as embeddings in a vector store. Each chunk
 SHALL carry the path it came from and the line span it occupies, so that a
 retrieved passage names a place in the repository rather than only its text.
 
+A file in a language Argus reads SHALL be cut at its own definitions: every
+function, a class into its methods, and what is left of each scope. Any other
+file, and one that does not parse as its own language, SHALL be cut into
+overlapping windows of lines, and SHALL NOT fail the indexing.
+
 Only the service's own source SHALL be indexed. The path filter that keeps the
 scenario harness out of substring search SHALL keep it out of the index, so that
 the two retrieval channels answer over the same body of code.
@@ -16,6 +21,11 @@ the two retrieval channels answer over the same body of code.
 #### Scenario: A chunk knows where it came from
 - **WHEN** the repository is indexed
 - **THEN** every stored chunk carries its path and its first and last line
+
+#### Scenario: A file that does not parse is indexed all the same
+- **GIVEN** a file whose text is not the language its path names
+- **WHEN** the repository is indexed
+- **THEN** the file is stored as overlapping windows of its lines
 
 #### Scenario: The harness is not indexed
 - **GIVEN** a repository containing both the service's source and its scenario

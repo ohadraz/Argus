@@ -5,17 +5,17 @@ recognises. Forty arbitrary lines beginning mid-function is a passage nobody can
 act on; one function, whole, with the lines it occupies, is an address and an
 answer at once.
 
-Python is cut at its own boundaries, because the language already says where
-they are: every function, and a class into its methods - one class with all of
-them is a passage longer than the embedder reads. What is left of a scope - a
-module's imports and constants, a class's line and attributes - is a passage of
-its own, cut where a definition begins and ends, so no passage has two owners.
-Everything else falls back to overlapping windows - a worse answer, and the only
-one available for a file whose structure this module cannot read. An unparseable
-`.py` is that case wearing a misleading suffix, so it falls back rather than
-raising: a repository is allowed to hold a template or something half-written,
-and trading the whole index for one such file would be a poor bargain struck
-over a file nobody asked about.
+A file in a language Argus reads (`code_reading`) is cut at its own boundaries,
+because the language already says where they are: every function, and a class into
+its methods - one class with all of them is a passage longer than the embedder
+reads. What is left of a scope - a module's imports and constants, a class's line
+and attributes - is a passage of its own, cut where a definition begins and ends,
+so no passage has two owners. Everything else falls back to overlapping windows -
+a worse answer, and the only one available for a file nothing here can read the
+structure of. One whose text is not what its name says is that case wearing a
+misleading ending, so it falls back rather than raising: a repository is allowed
+to hold a template or something half-written, and trading the whole index for one
+such file would be a poor bargain struck over a file nobody asked about.
 
 Every passage fits the window the embedder reads (`core.embedding.Fits`). The
 model reads so far and drops the rest without a word, so the end of a long
@@ -37,27 +37,18 @@ what line 7 means would send the same model to two different places.
 
 from __future__ import annotations
 
-import ast
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Final
 
+from code_reading import Definition, the_language_of
 from core.embedding import Fits
 
 logger = logging.getLogger(__name__)
 
-PYTHON_SUFFIX: Final = ".py"
-
 # Between the path and the name in a heading.
 NAME_SEPARATOR: Final = " :: "
-
-# The definitions a passage is cut at: functions, and classes, which are cut
-# further into their own. A function's inner definitions stay inside it - an
-# inner helper read alone is a helper with no caller.
-_FUNCTIONS: Final = (ast.FunctionDef, ast.AsyncFunctionDef)
-_DEFINITIONS: Final = (*_FUNCTIONS, ast.ClassDef)
-
-type _Definition = ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
 
 
 @dataclass(frozen=True)
@@ -113,8 +104,8 @@ def chunks_of(path: str,
     """Cuts `source` into the passages that will be embedded, each within the
     window `fits` says the embedder reads.
 
-    Python at its own boundaries, everything else - and anything that will not
-    parse - into overlapping windows. `max_lines` bounds only the fallback: a
+    A file some language reads at its own boundaries, everything else - and anything
+    that will not parse - into overlapping windows. `max_lines` bounds only the fallback: a
     function is as long as it is, and is cut only where the embedder would stop
     reading it. `overlap` is how many lines each window repeats of the one
     before, or half of it where that is less, wherever windows are cut.
@@ -132,83 +123,35 @@ def chunks_of(path: str,
     if not lines:
         return []
 
-    if path.endswith(PYTHON_SUFFIX):
-        pieces = _the_pieces_of(source, lines)
+    whole = _Piece(first_line=1, last_line=len(lines))
+    language = the_language_of(path)
 
-        if pieces is not None:
-            return _cut(path, lines, pieces, None, overlap, fits)
+    if language is not None:
+        definitions = language.definitions.directly_in(source)
+
+        if definitions is not None:
+            return _cut(path, lines, _pieces_within(whole, definitions), None, overlap, fits)
 
         logger.warning("file did not parse, cut by lines", extra={"path": path})
 
-    return _cut(path, lines, [_Piece(first_line=1, last_line=len(lines))], max_lines, overlap,
-                fits)
+    return _cut(path, lines, [whole], max_lines, overlap, fits)
 
 
-def _the_pieces_of(source: str, lines: list[str]) -> list[_Piece] | None:
-    """Every definition and every run left between them, or nothing.
+def _pieces_within(scope: _Piece, definitions: Sequence[Definition]) -> list[_Piece]:
+    """The `definitions` in `scope`, each cut further into those it holds, and the
+    runs of `scope` none of them claimed, named for `scope` - which is all of it
+    where it holds none."""
+    held = [(definition, _a_piece_for(definition)) for definition in definitions]
 
-    `None` rather than an empty list when the source will not parse, because
-    the two mean opposite things: a module with no definitions in it has a body
-    that is all one passage, where one that will not parse is a file this
-    module cannot read at all.
-    """
-    try:
-        parsed = ast.parse(source)
-    except SyntaxError:
-        return None
-
-    return _pieces_within(parsed.body, _Piece(first_line=1, last_line=len(lines)), "")
+    return [*(piece for definition, here in held
+              for piece in _pieces_within(here, definition.within)),
+            *_the_runs_left_in(scope, [here for _, here in held])]
 
 
-def _pieces_within(body: list[ast.stmt], scope: _Piece, qualifier: str) -> list[_Piece]:
-    """The definitions directly in `scope`'s body - a class cut further into
-    its own - and the runs of `scope` none of them claimed, named for `scope`.
-    """
-    definitions = [(node, _a_piece_for(node, qualifier)) for node in body
-                   if isinstance(node, _DEFINITIONS) and node.end_lineno is not None]
-    pieces: list[_Piece] = []
-
-    for node, here in definitions:
-        if isinstance(node, ast.ClassDef):
-            pieces.extend(_pieces_within(node.body, here, here.name))
-        else:
-            pieces.append(here)
-
-    pieces.extend(_the_runs_left_in(scope, [here for _, here in definitions]))
-
-    return pieces
-
-
-def _a_piece_for(node: _Definition, qualifier: str) -> _Piece:
-    """A definition's span, decorators included, its qualified name, and its
-    signature: from its first decorator through the line before its body - the
-    whole of its first line where the body shares it.
-
-    The body begins at its first statement's own first line, decorators
-    included: a class opening with `@property` would otherwise carry the
-    decorator in its signature, and every later passage of the class would be
-    embedded as though it were that property."""
-    first_line = _where_it_really_starts(node)
-    opening = node.body[0]
-    body_starts = (_where_it_really_starts(opening) if isinstance(opening, _DEFINITIONS)
-                   else opening.lineno)
-    signature_last = max(body_starts - 1, node.lineno)
-
-    return _Piece(first_line=first_line,
-                  last_line=node.end_lineno or node.lineno,
-                  name=f"{qualifier}.{node.name}" if qualifier else node.name,
-                  signature_first=first_line,
-                  signature_last=signature_last)
-
-
-def _where_it_really_starts(node: _Definition) -> int:
-    """The first line of a definition, decorators included.
-
-    `ast` puts `lineno` on the `def` or the `class`, so the obvious reading
-    silently drops whatever is above it - and a route or a fixture cut away
-    from what registers it is a passage that no longer says what it is for.
-    """
-    return min([node.lineno, *(decorator.lineno for decorator in node.decorator_list)])
+def _a_piece_for(definition: Definition) -> _Piece:
+    return _Piece(first_line=definition.first_line, last_line=definition.last_line,
+                  name=definition.name, signature_first=definition.first_line,
+                  signature_last=definition.signature_last_line)
 
 
 def _the_runs_left_in(scope: _Piece, claimed: list[_Piece]) -> list[_Piece]:

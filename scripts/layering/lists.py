@@ -46,6 +46,13 @@ THE_DRIVER = ("psycopg", "psycopg_pool", "postgres.driver")
 SPOKEN_TO_THE_DRIVER_BY = ("postgres", "incident_record", "incident_memory.filing",
                            "repository_index.records")
 
+# What reads Python source, and the one package that may import it: a second reader
+# would say something else of the same file, and be found out by nobody. What Argus
+# ships alone is held to this; a script here reads Argus's own source and imports
+# them freely.
+THE_PARSERS = ("ast", "tokenize")
+THE_READER_OF_CODE = "code_reading"
+
 # What the kernel may import beyond the standard library, and so all it may
 # install: the library its models and settings are written in. `pydantic_core`
 # is pydantic's own, which pydantic pins and a custom type's schema is written

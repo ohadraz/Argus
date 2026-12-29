@@ -263,3 +263,50 @@ def test_the_first_group_found_is_the_one_answered() -> None:
         .then(
             the_answer_was(some_first)
         )
+
+
+@pytest.mark.unit
+def test_a_configuration_file_is_no_module_whatever_its_name() -> None:
+    # `spend_limits` as code is a module, and a values file of that name is not one.
+    some_limits = "deploy/spend_limits.yaml"
+
+    Scenario() \
+        .when(
+            lambda: the_group_outside(f"{SUMMARY} divides what `spend_limits` holds.",
+                                      SOME_PATCH, [*SOME_LISTING, some_limits], SOME_DEFINED)
+        ) \
+        .then(
+            the_answer_was(None)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("some_own_file", [
+    "\ufeffdef reconcile_monthly_totals(account):\n    return account\n",
+    "if FAST:\n    def reconcile_monthly_totals(account): ...\n",
+    "def read(account):\n    def reconcile_monthly_totals(): ...\n"
+], ids=["under-a-byte-order-mark", "under-an-if", "inside-a-function"])
+def test_a_name_the_patch_s_own_files_define_at_any_depth_is_no_piece_outside(
+        some_own_file: str) -> None:
+    Scenario() \
+        .when(
+            lambda: the_group_outside(f"{SUMMARY} divides it, as `reconcile_monthly_totals` does.",
+                                      {LEDGER: some_own_file}, SOME_LISTING, SOME_DEFINED)
+        ) \
+        .then(
+            the_answer_was(None)
+        )
+
+
+@pytest.mark.unit
+def test_a_patch_s_file_that_cannot_be_read_defines_none_of_the_names() -> None:
+    some_paragraph = f"{SUMMARY} divides it, as `reconcile_monthly_totals` does."
+
+    Scenario() \
+        .when(
+            lambda: the_group_outside(some_paragraph, {LEDGER: "def (account:\n"},
+                                      SOME_LISTING, SOME_DEFINED)
+        ) \
+        .then(
+            the_answer_was(some_paragraph)
+        )

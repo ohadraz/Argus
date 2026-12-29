@@ -30,6 +30,7 @@ from codefix_agent.prompting import (
     ProposedFile,
     SubmittedFix,
     the_paths_whose_content_is_a_placeholder,
+    the_paths_whose_content_is_not_source,
 )
 
 SOME_PATH = "src/io_shop/spend_summary.py"
@@ -561,6 +562,40 @@ def test_a_file_that_may_be_what_was_meant_is_not_called_a_placeholder(
     Scenario() \
         .when(
             lambda: the_paths_whose_content_is_a_placeholder(
+                [ProposedFile(path=path, content=content)]
+            )
+        ) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("content", [
+    "(see above)", f"total = {'-' * 10_000}1\n"
+], ids=["prose", "nested-too-deep"])
+def test_a_file_that_is_not_the_language_its_name_says_is_named(content: str) -> None:
+    # Whatever the parser raises: one let through ended the walk.
+    Scenario() \
+        .when(
+            lambda: the_paths_whose_content_is_not_source([
+                ProposedFile(path=SOME_PATH, content=content),
+                ProposedFile(path=SOME_TEST_PATH, content=SOME_CONTENT)
+            ])
+        ) \
+        .then(the_answer_was([SOME_PATH]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("path", "content"), [
+    (SOME_PATH, f"\ufeff{SOME_CONTENT}"),
+    (SOME_CONFIGURATION_PATH, "metrics: {port: 9090\n")
+], ids=["python-under-a-byte-order-mark", "in-no-language"])
+def test_a_file_nobody_can_call_wrong_is_not_said_to_be_no_source(path: str,
+                                                                  content: str) -> None:
+    # A file that opens with a byte-order mark is valid Python, and sending it back
+    # would lose a right fix. A values file is not judged: no parser here reads one.
+    Scenario() \
+        .when(
+            lambda: the_paths_whose_content_is_not_source(
                 [ProposedFile(path=path, content=content)]
             )
         ) \

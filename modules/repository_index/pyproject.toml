@@ -5,6 +5,7 @@ requires-python = ">=3.14"
 
 dependencies = [
     "argus-core",
+    "argus-code_reading",
     "argus-target_repository",
     # Argus's database, which its repository writes the watermark on: it holds a
     # unit of work, and makes its statements on the driver beneath it.
@@ -36,6 +37,7 @@ dev = [
 argus-postgres_testkit = { workspace = true }
 argus-qdrant_testkit = { workspace = true }
 argus-core = { workspace = true }
+argus-code_reading = { workspace = true }
 argus-target_repository = { workspace = true }
 argus-postgres = { workspace = true }
 argus-code_host = { workspace = true }

@@ -413,7 +413,9 @@ def _register_rollouts_and_code(mcp: TracedMCPServer,
         """Returns how the service's own code at `ref` uses what a patch -
         `files`, each path's whole new content - changes, line by line with what
         each line does, every function and class defined outside the patch's
-        files, and what each file the patch replaces no longer holds.
+        files, what each file the patch replaces no longer holds, and which of
+        them could not be compared: those in no language Argus reads, or that do
+        not parse as theirs.
 
         Read by Code-Fix before its submission is asked anything: a file sent
         with its code left out is sent back with what it lost, and a sentence

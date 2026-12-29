@@ -46,12 +46,14 @@ diff, and SHALL bring a regression test with the fix where one can be written.
 A malformed entry in a submission SHALL cost that entry alone.
 
 A submitted file whose content is not the language its path names SHALL be put
-back to the model for another attempt rather than written out. Parsing is the
-only evidence available here - the agent proposes statically and never runs what
-it writes - so whether the content is source at all is the one thing that can be
-established before a branch exists. It also catches a file that ends mid-statement
-inside an answer that was otherwise complete, which is the half of truncation a
-cut-short response does not cover.
+back to the model for another attempt rather than written out. A path in no
+language Argus reads - it reads Python alone - names none, and its file SHALL
+NOT be put back for this. Parsing is the only evidence available here - the
+agent proposes statically and never runs what it writes - so whether the content
+is source at all is the one thing that can be established before a branch
+exists. It also catches a file that ends mid-statement inside an answer that was
+otherwise complete, which is the half of truncation a cut-short response does
+not cover.
 
 It is put back rather than dropped because the model has already decided what to
 write: an elision is a wrapping failure, not a judgement failure, and the
@@ -64,17 +66,19 @@ A submitted file whose whole content stands in for the file - a bare word, or
 left would be proposed as a fix without the one the fix is in. A Python file that
 is only its docstring is a file, and is kept.
 
-A submission whose Python files leave out code the files they replace hold SHALL
-be put back saying what is missing, by file: functions, classes, methods and
-top-level names no longer defined, functions whose body is gone, and functions,
-classes and top-level code that lost lines where a comment or a bare `...` now
-stands. What was already told and is still gone was meant to go, and SHALL NOT be
-told again; a submission missing nothing else SHALL go on. A test file SHALL be
-held to the number of its tests instead of their names, since a renamed test is
-not a lost one, but a test whose body is gone SHALL be told whatever the number.
-A replaced file SHALL be compared wherever it is in the repository. Where the
-source being replaced cannot be read, nothing SHALL be compared, and the pull
-request SHALL say so.
+A submission whose files, in a language Argus reads, leave out code the files
+they replace hold SHALL be put back saying what is missing, by file: functions,
+classes, methods and top-level names no longer defined, functions whose body is
+gone, and functions, classes and top-level code that lost lines where a comment
+or a bare `...` now stands. What was already told and is still gone was meant to
+go, and SHALL NOT be told again; a submission missing nothing else SHALL go on.
+A test file SHALL be held to the number of its tests instead of their names,
+since a renamed test is not a lost one, but a test whose body is gone SHALL be
+told whatever the number. A replaced file SHALL be compared wherever it is in
+the repository. Where the source being replaced cannot be read, nothing SHALL be
+compared, and the pull request SHALL say so. A replaced file in no language
+Argus reads, or one that does not parse as its own, SHALL NOT be compared, and
+the pull request SHALL name it.
 
 #### Scenario: A file with no readable content is dropped
 - **GIVEN** a submission naming a path whose content is not text

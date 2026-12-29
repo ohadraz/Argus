@@ -59,6 +59,7 @@ from agent_runtime import (
     told_next,
     within_room,
 )
+from code_reading import the_language_of
 from conversation_contract import Leads, ThreadMessage, not_yet_shown
 from core.replay import Recorder
 from core.still_wanted import StillWanted
@@ -1336,9 +1337,12 @@ def _that_is_not_source(paths: list[str]) -> str:
     line one of `(see above)` describes the placeholder rather than the mistake,
     and the mistake is that a pointer was sent where a file belongs.
     """
+    languages = dict.fromkeys(language.name for path in paths
+                              if (language := the_language_of(path)) is not None)
+
     return (
         f"The content submitted for {', '.join(paths)} is not source - it "
-        f"does not parse as Python, so writing it out would replace the file "
+        f"does not parse as {' or '.join(languages)}, so writing it out would replace the file "
         f"with something nothing can read. Submit again with that file's "
         f"whole new text as the value of its content, and nothing referring "
         f"to text written anywhere else."

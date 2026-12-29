@@ -25,14 +25,13 @@ which, for the reason a bare word is never a file in `naming`.
 
 from __future__ import annotations
 
-import ast
 import re
 from collections.abc import Mapping, Sequence
 from typing import Final
 
-from codefix_agent.naming import files_named_in
+from code_reading import the_language_of
 
-PYTHON_SUFFIX: Final = ".py"
+from codefix_agent.naming import files_named_in
 
 # How few pieces outside the patch one sentence or list has to name to speak of
 # them as a group.
@@ -114,7 +113,7 @@ def _pieces_in(text: str,
     for module in _A_BARE_MODULE.findall(text):
         if _CODE_SHAPED.search(module):
             pieces.update(path for path in listing
-                          if path.endswith(f"/{module}{PYTHON_SUFFIX}") and path not in patch)
+                          if _is_the_module(path, module) and path not in patch)
 
     named = {name: where for name in _names_shaped_as_code(text) if name not in own
              if (where := [path for path in defined.get(name, []) if path not in patch])}
@@ -130,25 +129,21 @@ def _pieces_in(text: str,
     return pieces
 
 
+def _is_the_module(path: str, module: str) -> bool:
+    """Whether the file at `path` is what code calls `module`: one a language reads,
+    in some directory, of that name before its ending."""
+    return (the_language_of(path) is not None
+            and path.rpartition(".")[0].endswith(f"/{module}"))
+
+
 def _names_shaped_as_code(text: str) -> set[str]:
     """Every word shaped like an identifier no prose word is."""
     return {word for word in _AN_IDENTIFIER.findall(text) if _CODE_SHAPED.search(word)}
 
 
 def _names_defined_in(patch: Mapping[str, str]) -> set[str]:
-    """Every function and class the patch's own Python files define."""
-    names: set[str] = set()
-
-    for path, source in patch.items():
-        if not path.endswith(PYTHON_SUFFIX):
-            continue
-
-        try:
-            tree = ast.parse(source)
-        except SyntaxError:
-            continue
-
-        names.update(node.name for node in ast.walk(tree)
-                     if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef))
-
-    return names
+    """Every function and class the patch's own files define, at whatever depth. A
+    file no language reads, or whose text its language cannot, defines none."""
+    return {name for path, source in patch.items()
+            if (language := the_language_of(path)) is not None
+            for name in language.definitions.named_in(source) or []}

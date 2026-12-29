@@ -143,12 +143,13 @@ class IndexSettings(DeclaredSettings):
     # The overlap is what keeps a fault straddling a cut whole inside one
     # passage.
     #
-    # The line bound governs the fallback only. Python is cut at its own
-    # definitions - a class into its methods - and is cut further only where
-    # the embedder would stop reading a passage, which its own tokeniser says;
-    # the overlap applies there too. Both are part of the recipe the collection
-    # is named for, so changing either builds the index again - all of it,
-    # Python included, since a collection is never cut two ways.
+    # The line bound governs the fallback only. A file in a language Argus
+    # reads is cut at its own definitions - a class into its methods - and is
+    # cut further only where the embedder would stop reading a passage, which
+    # its own tokeniser says; the overlap applies there too. Both are part of
+    # the recipe the collection is named for, so changing either builds the
+    # index again - all of it, those files included, since a collection is
+    # never cut two ways.
     repository_index_max_lines: int = Field(default=60, gt=0)
     repository_index_chunk_overlap: int = Field(default=10, ge=0)
 

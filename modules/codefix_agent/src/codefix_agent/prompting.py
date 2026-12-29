@@ -39,7 +39,6 @@ throw away three correct files over a fourth - and an incident that recorded
 
 from __future__ import annotations
 
-import ast
 import json
 from collections.abc import Iterable
 from typing import Any, Final
@@ -50,6 +49,7 @@ from agent_runtime import (
     ToolDefinition,
     prose_however_it_arrived,
 )
+from code_reading import is_one_bare_word, the_language_of
 from pydantic import BaseModel, field_validator
 from target_repository import SuiteNaming
 
@@ -169,11 +169,6 @@ _A_CLOSING_CONTENT_TAG: Final = f"</{CONTENT_FIELD}>"
 _A_FENCE_OPENING: Final = f"<{RETRIEVED_TAG}>"
 _A_FENCE_CLOSING: Final = f"</{RETRIEVED_TAG}>"
 
-# What a path has to end in before its content is read as Python. The suffix and
-# not a guess at the content, because a file whose name says Python is one whose
-# reader will treat it as Python whatever it holds.
-_A_PYTHON_SUFFIX: Final = ".py"
-
 # What a configuration file's name ends in. Data a program reads, never a
 # program: a script or a Dockerfile runs, and is code however it is deployed.
 # Endings rather than suffixes, so a bare `.env` counts.
@@ -218,21 +213,12 @@ def the_paths_whose_content_is_a_placeholder(files: Iterable[ProposedFile]) -> l
     A real answer, and the most expensive kind to accept: `PLACEHOLDER`, eleven
     characters, offered as the whole new contents of an 11KB module beside an
     explanation that named the fault correctly. Written out it replaces the
-    module with one word, and parsing proves nothing: a bare name is valid
-    Python. Dropped from the patch instead, the rest was proposed without it - a
-    test and no fix, with nothing saying so. So it is said, and the submission
-    sent back.
+    module with one word, and parses. Dropped from the patch instead, the rest was
+    proposed without it - a test and no fix, with nothing saying so. So it is said,
+    and the submission sent back.
 
-    What gives it away is that a module somebody wrote always *does* something:
-    an import, a definition, an assignment. A module that is nothing but bare
-    expressions is an elision - `PLACEHOLDER`, `TODO`, `...` - and a docstring is
-    the one exception, because a package's own file is often that and nothing
-    else. That is the whole line between the two, and it is the reason this
-    tests for what a module has rather than for how short it is: a length is a
-    number somebody would have to defend.
-
-    In a file that is not Python only a lone word is one. A list of
-    requirements reads as bare expressions too, and is a file somebody wrote.
+    What gives one away is the file's language's to say, and in a file no language
+    reads only a lone word is one: anything longer is a file somebody wrote.
 
     A file of comments, a docstring where a module was, and nothing at all are
     not judged here: each is a file somebody could mean, and what gives it away is
@@ -243,27 +229,15 @@ def the_paths_whose_content_is_a_placeholder(files: Iterable[ProposedFile]) -> l
 
 
 def _stands_in_for_a_file(proposed: ProposedFile) -> bool:
-    try:
-        statements = ast.parse(proposed.content).body
-    except (SyntaxError, ValueError):
-        return False
+    language = the_language_of(proposed.path)
 
-    if not proposed.path.endswith(_A_PYTHON_SUFFIX):
-        return (len(statements) == 1 and isinstance(statements[0], ast.Expr)
-                and isinstance(statements[0].value, ast.Name))
-
-    return (all(isinstance(statement, ast.Expr) for statement in statements)
-            and not all(_is_a_string(statement) for statement in statements))
-
-
-def _is_a_string(statement: ast.stmt) -> bool:
-    """Whether a statement is a string standing alone, as a docstring does."""
-    return (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant)
-            and isinstance(statement.value.value, str))
+    return (is_one_bare_word(proposed.content) if language is None
+            else language.content.is_a_placeholder(proposed.content))
 
 
 def the_paths_whose_content_is_not_source(files: Iterable[ProposedFile]) -> list[str]:
-    """Which of these files carry something that is not Python at all.
+    """Which of these files carry something that is not the language they are
+    written in at all.
 
     The failure `the_paths_whose_content_is_a_placeholder` leaves: a module elided as
     a bare expression is that function's business, and one elided as prose - `(see
@@ -278,10 +252,10 @@ def the_paths_whose_content_is_not_source(files: Iterable[ProposedFile]) -> list
     truncation `AnswerTruncated` cannot see: that names a response the model ran
     out of room for, and says nothing about one that finished a file early.
 
-    Python alone. A patch may carry a values file or a manifest, and a parser for
-    one of those is a parser this would have to keep being right about; a file
-    whose name says Python and whose content is not is the case that has actually
-    happened, twice.
+    Asked of a file some language reads, and of no other. A patch may carry a values
+    file or a manifest, and a parser for one of those is a parser this would have to
+    keep being right about; a file whose name says Python and whose content is not
+    is the case that has actually happened, twice.
 
     Public, unlike its neighbours, because the loop is what puts a submission
     back and the judgement of what a file's content is belongs here beside the
@@ -289,7 +263,8 @@ def the_paths_whose_content_is_not_source(files: Iterable[ProposedFile]) -> list
     """
     return [
         proposed.path for proposed in files
-        if proposed.path.endswith(_A_PYTHON_SUFFIX) and not _parses(proposed.content)
+        if (language := the_language_of(proposed.path)) is not None
+        and not language.content.is_source(proposed.content)
     ]
 
 
@@ -328,16 +303,6 @@ def changes_only_configuration(paths: Iterable[str]) -> bool:
     listed = list(paths)
 
     return bool(listed) and all(path.endswith(_CONFIGURATION_ENDINGS) for path in listed)
-
-
-def _parses(content: str) -> bool:
-    """Whether this text is Python, whatever it says."""
-    try:
-        ast.parse(content)
-    except (SyntaxError, ValueError):
-        return False
-
-    return True
 
 
 def _the_array_inside(submitted: str) -> Any:

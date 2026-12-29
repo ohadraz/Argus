@@ -5,12 +5,13 @@ recognises. Forty arbitrary lines starting mid-function is a passage nobody can
 act on; one function, whole, with the lines it occupies, is an address and an
 answer at once.
 
-Python is cut at its own boundaries because the language already says where
-they are - a class into its methods, since one class with all of them is a
-passage longer than the embedder reads. Everything else is cut into overlapping
+A file in a language Argus reads is cut at its own boundaries because the language
+already says where they are (`code_reading`, whose suite holds what a definition is
+and where one begins) - a class into its methods, since one class with all of them
+is a passage longer than the embedder reads. Everything else is cut into overlapping
 windows, which is a worse answer and the only one available for a file whose
-structure this module cannot read - and an unparseable `.py` is exactly that
-case wearing a misleading suffix, so it falls back rather than raising.
+structure nothing here can read - and an unparseable `.py` is exactly that case
+wearing a misleading ending, so it falls back rather than raising.
 
 Every passage fits the embedder's window. One that does not is cut into windows
 that do, each after the first carrying its definition's signature in what is
@@ -119,122 +120,6 @@ def test_each_method_of_a_class_becomes_its_own_chunk() -> None:
                 _exactly_this_many_chunks(3)
             )
         )
-
-
-@pytest.mark.unit
-def test_a_class_inside_a_class_is_cut_into_its_methods_too() -> None:
-    the_outer_class_line = 1
-    the_inner_class_line = 2
-    the_methods_first_line = 3
-    the_methods_last_line = 4
-
-    Scenario() \
-        .given(
-            some_source := "\n".join([
-                "class Outer:",                          # 1 (`the_outer_class_line`)
-                "    class Inner:",                      # 2 (`the_inner_class_line`)
-                "        def method(self) -> None:",     # 3 (`the_methods_first_line`)
-                "            return None"                # 4 (`the_methods_last_line`)
-            ])
-        ) \
-        .when(lambda: chunks_of(
-            SOME_PATH, some_source,
-            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=everything_fits()
-        )) \
-        .then(
-            all_of(
-                _a_chunk_named("Outer", the_outer_class_line, the_outer_class_line),
-                _a_chunk_named("Outer.Inner", the_inner_class_line, the_inner_class_line),
-                _a_chunk_named("Outer.Inner.method", the_methods_first_line,
-                               the_methods_last_line),
-                _exactly_this_many_chunks(3)
-            )
-        )
-
-
-@pytest.mark.unit
-def test_a_function_defined_inside_a_function_stays_inside_it() -> None:
-    # The inner one is part of what the outer one does, and read alone it is
-    # a helper with no caller.
-    the_outer_functions_first_line = 1
-    the_outer_functions_last_line = 4
-
-    Scenario() \
-        .given(
-            some_source := "\n".join([
-                "def outer() -> None:",          # 1 (`the_outer_functions_first_line`)
-                "    def inner() -> None:",      # 2
-                "        return None",           # 3
-                "    return inner()"             # 4 (`the_outer_functions_last_line`)
-            ])
-        ) \
-        .when(lambda: chunks_of(
-            SOME_PATH, some_source,
-            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=everything_fits()
-        )) \
-        .then(
-            all_of(
-                _a_chunk_named("outer", the_outer_functions_first_line,
-                               the_outer_functions_last_line),
-                _exactly_this_many_chunks(1)
-            )
-        )
-
-
-@pytest.mark.unit
-def test_a_decorated_function_keeps_its_decorators() -> None:
-    # `ast` puts a function's `lineno` on the `def`, so the obvious reading
-    # silently drops the decorator - and a route or a fixture cut away from
-    # what registers it is a passage that no longer says what it is for.
-    some_function_decorator_1 = "@app.get(SUMMARY_ROUTE)"
-    some_function_decorator_2 = "@traced"
-    the_decorators_first_line = 1
-    the_functions_last_line = 4
-
-    Scenario() \
-        .given(
-            some_source := "\n".join([
-                some_function_decorator_1,     # 1 (`the_decorators_first_line`)
-                some_function_decorator_2,     # 2
-                "def summary() -> None:",      # 3
-                "    return None"              # 4 (`the_functions_last_line`)
-            ])
-        ) \
-        .when(lambda: chunks_of(
-            SOME_PATH, some_source,
-            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=everything_fits()
-        )) \
-        .then(
-            all_of(
-                _a_chunk_spanning(the_decorators_first_line,
-                                  the_functions_last_line),
-                _a_chunk_containing(some_function_decorator_1)
-            )
-        )
-
-
-@pytest.mark.unit
-def test_a_decorated_method_keeps_its_decorators() -> None:
-    # The same rule one level down: a property cut away from `@property` reads
-    # as a method somebody calls.
-    some_method_decorator = "    @property"
-    the_decorators_line = 2
-    the_methods_last_line = 4
-
-    Scenario() \
-        .given(
-            some_source := "\n".join([
-                "class Summary:",                 # 1
-                some_method_decorator,            # 2 (`the_decorators_line`)
-                "    def total(self) -> int:",    # 3
-                "        return 0"                # 4 (`the_methods_last_line`)
-            ])
-        ) \
-        .when(lambda: chunks_of(
-            SOME_PATH, some_source,
-            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=everything_fits()
-        )) \
-        .then(_a_chunk_named("Summary.total", the_decorators_line, the_methods_last_line))
 
 
 @pytest.mark.unit
@@ -977,6 +862,55 @@ def test_python_that_will_not_parse_falls_back_to_windows() -> None:
                 _exactly_this_many_chunks(the_expected_num_of_chunks)
             )
         )
+
+
+@pytest.mark.unit
+def test_python_nested_deeper_than_its_parser_follows_falls_back_to_windows() -> None:
+    # Raised, it would end the pass, and leave the whole index behind for one file.
+    the_only_line = 1
+
+    Scenario() \
+        .given(some_source := f"total = {'-' * 10_000}1") \
+        .when(lambda: chunks_of(
+            SOME_PATH, some_source,
+            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=everything_fits()
+        )) \
+        .then(all_of(_a_chunk_named("", the_only_line, the_only_line),
+                     _exactly_this_many_chunks(1)))
+
+
+@pytest.mark.unit
+def test_python_that_opens_with_a_byte_order_mark_is_cut_at_its_definitions() -> None:
+    # Cut by lines, both functions would be one passage with no name.
+    Scenario() \
+        .given(
+            some_source := "\ufeff" + "\n".join([
+                "def first() -> None:",          # 1
+                "    return None",               # 2
+                "def second() -> None:",         # 3
+                "    return None"                # 4
+            ])
+        ) \
+        .when(lambda: chunks_of(
+            SOME_PATH, some_source,
+            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=everything_fits()
+        )) \
+        .then(all_of(_a_chunk_named("first", 1, 2), _a_chunk_named("second", 3, 4),
+                     _exactly_this_many_chunks(2)))
+
+
+@pytest.mark.unit
+def test_python_that_defines_nothing_is_one_passage_however_long() -> None:
+    # Read and holding no definition is not the same as not read: what is left of a
+    # module is one passage, and the bound on windows is for a file nothing reads.
+    some_window = 2
+    some_constants = "\n".join(f"RATE_{number} = {number}" for number in range(5))
+
+    Scenario() \
+        .when(lambda: chunks_of(SOME_PATH, some_constants, max_lines=some_window, overlap=0,
+                                fits=everything_fits())) \
+        .then(the_answer_was([Chunk(path=SOME_PATH, first_line=1, last_line=5,
+                                    text=some_constants)]))
 
 
 @pytest.mark.unit

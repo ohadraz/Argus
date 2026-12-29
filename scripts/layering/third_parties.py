@@ -1,6 +1,7 @@
-"""Which third parties a package may import: each vendor's SDK its adapter alone,
-the database's driver the store alone, the kernel its own two, and the walk no
-store the fence cannot reach.
+"""Which modules from outside the workspace a package may import: each vendor's SDK
+its adapter alone, the database's driver the store alone, Python's own parser the
+package that reads code alone, the kernel its own two, and the walk no store the
+fence cannot reach.
 """
 import copy
 import sys
@@ -17,9 +18,17 @@ from scripts.layering.lists import (
     THE_DRIVER,
     THE_KERNEL_S_DEPENDENCIES,
     THE_KERNEL_S_THIRD_PARTIES,
+    THE_PARSERS,
+    THE_READER_OF_CODE,
     THE_WAY_RECALL_READS,
 )
-from scripts.layering.workspace import KERNEL, MODULES, REPOSITORY, the_distribution_named_by
+from scripts.layering.workspace import (
+    KERNEL,
+    MODULES,
+    REPOSITORY,
+    is_within,
+    the_distribution_named_by,
+)
 
 KERNEL_CONFIGURATION = MODULES / KERNEL / "pyproject.toml"
 
@@ -98,6 +107,38 @@ def the_driver_is_spoken_to_by_the_store_alone(graph: ImportGraph) -> None:
             file=sys.stderr
         )
         sys.exit(1)
+
+
+def the_source_read_past_its_reader(graph: ImportGraph) -> list[tuple[str, str]]:
+    """Every module that imports one of `THE_PARSERS` without being
+    `THE_READER_OF_CODE` or inside it, with the parser it imports.
+
+    Direct imports only: a module that asks the reader what a file says is what the
+    reader is for. Empty where code is read in the one place alone.
+    """
+    return sorted(
+        (importer, parser)
+        for parser in THE_PARSERS if parser in graph.modules
+        for importer in graph.find_modules_that_directly_import(parser)
+        if not is_within(importer, {THE_READER_OF_CODE})
+    )
+
+
+def source_is_read_by_its_reader_alone(graph: ImportGraph) -> None:
+    """Says each module that parses source past `code_reading`, over the graph of the
+    whole workspace. Says and does not refuse: a rule fails the build only once CI has
+    shown it green."""
+    read = the_source_read_past_its_reader(graph)
+
+    if read:
+        print(
+            f"REPORTED, NOT REFUSED - these parse source, which only {THE_READER_OF_CODE} "
+            "may:\n"
+            + "\n".join(f"  {importer} -> {parser}" for importer, parser in read)
+            + "\nAsk the file's language: `code_reading.the_language_of`."
+        )
+    else:
+        print(f"No module but {THE_READER_OF_CODE}'s parses source.")
 
 
 def every_vendor_is_spoken_by_its_adapter_alone(graph: ImportGraph) -> None:

@@ -130,9 +130,10 @@ class CodeOutsideThePatch(BaseModel):
     file's. A file that lost nothing is not here.
 
     `unread` names each replaced file nobody could compare with the one it
-    replaces - one that is not Python, or that does not parse. Said apart, because
-    of such a file `gone` says nothing, which is also what it says of a file that
-    lost nothing. A file the patch adds has nothing to lose, and is in neither.
+    replaces - one in no language Argus reads, or whose text does not parse as the
+    language its name says. Said apart, because of such a file `gone` says nothing,
+    which is also what it says of a file that lost nothing. A file the patch adds has
+    nothing to lose, and is in neither.
     """
 
     uses: list[CodeUse]

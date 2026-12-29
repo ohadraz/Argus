@@ -30,6 +30,10 @@ by that vendor's adapter alone. import-linter sees a third party only with
 against the standard library - so the graph with third parties in it is built
 here, for these two rules alone.
 
+And it says each module that parses source for itself, which only `code_reading`
+may: two readers would say two things of one file. This one is said and not
+refused.
+
 And it holds every vendor's *name* to its adapter, which is not an import at all:
 a port declaring the vendor's settings, a kernel enum with a member per vendor,
 a stored value spelled for one, an agent reading the vendor's setting. Nothing
@@ -220,6 +224,7 @@ from scripts.layering.suites import (
 )
 from scripts.layering.third_parties import (
     every_vendor_is_spoken_by_its_adapter_alone,
+    source_is_read_by_its_reader_alone,
     the_driver_is_spoken_to_by_the_store_alone,
     the_kernel_installs_its_own_alone,
     the_walk_reaches_no_store_the_fence_cannot_reach,
@@ -261,11 +266,11 @@ def main() -> None:
     """Checks the graph is whole, every package has its entry in the map and is
     reached through its doors, the suites behave, no repository commits, every
     vendor's SDK is spoken by its adapter alone and its name named by it alone,
-    the database's driver by the store alone,
-    no port carries its vendor's shape unexplained, the kernel installs its own
-    two third parties alone, the walk reaches no unfenced store, only the walk
-    admits, only the write tier writes, only the replay log files a tool call - said
-    and not refused - every root imports what its process
+    the database's driver by the store alone, no source is parsed past the package
+    that reads code, no port carries its vendor's shape unexplained, the kernel
+    installs its own two third parties alone, the walk reaches no unfenced store,
+    only the walk admits, only the write tier writes, only the replay log files a
+    tool call - said and not refused - every root imports what its process
     installs, each vendor's client is installed with its adapter alone and each
     package that holds an adapter keeps its port, every other extra is named by
     whoever reaches it, no package's front runs what a
@@ -294,10 +299,11 @@ def main() -> None:
     the_suites_keep_to_the_autonomy_contract()
     no_repository_commits()
     # Built once: it is the whole workspace with every third party in it, and
-    # ten rules read it.
+    # eleven rules read it.
     whole = the_whole_graph()
     every_vendor_is_spoken_by_its_adapter_alone(whole)
     the_driver_is_spoken_to_by_the_store_alone(whole)
+    source_is_read_by_its_reader_alone(whole)
     every_vendor_is_named_by_its_adapter_alone()
     no_port_carries_its_vendor_s_shape()
     the_kernel_installs_its_own_alone(whole)

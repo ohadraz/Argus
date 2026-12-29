@@ -8,6 +8,7 @@ dependencies = [
     # (`agent_runtime`), which imports no vendor, and is handed the provider by
     # the process that builds it.
     "argus-agent_runtime",
+    "argus-code_reading",
     "argus-core",
     "argus-conversation_contract",
     "argus-fix_contract",
@@ -28,6 +29,7 @@ dev = [
 
 [tool.uv.sources]
 argus-agent_runtime = { workspace = true }
+argus-code_reading = { workspace = true }
 argus-core = { workspace = true }
 argus-conversation_contract = { workspace = true }
 argus-fix_contract = { workspace = true }

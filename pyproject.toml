@@ -216,6 +216,7 @@ root_packages = [
     "cache_store",
     "chat_platform",
     "code_host",
+    "code_reading",
     "codefix_agent",
     "communication",
     "conversation_contract",
@@ -306,6 +307,15 @@ type = "forbidden"
 # An agent's brief takes a few of these words, and installs with them whatever
 # this package needs.
 source_modules = ["wording"]
+forbidden_modules = ["*"]
+
+[[tool.importlinter.contracts]]
+name = "code_reading depends on nothing in this workspace"
+type = "forbidden"
+# The index, Code-Fix and the read server install this, so whatever it imported
+# all three would. It answers in values of its own, and each of them turns those
+# into the words of its own contract.
+source_modules = ["code_reading"]
 forbidden_modules = ["*"]
 
 [[tool.importlinter.contracts]]
