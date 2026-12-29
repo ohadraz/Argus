@@ -30,19 +30,6 @@ jobs:
       - name: typecheck
         run: uv run python -m nox -s typecheck
 
-      # Two rules `[tool.mypy]` does not hold yet: a `match` names its last case, and a
-      # method that overrides another says so. Reported and refusing nothing until a
-      # run here is seen to say "Success: no issues found" - a step allowed to fail is
-      # shown as passed either way, so its log is what says it.
-      - name: the rules mypy is about to hold
-        continue-on-error: true
-        run: >-
-          uv run --all-packages python -m mypy
-          --enable-error-code exhaustive-match
-          --enable-error-code explicit-override
-          modules test_support tests
-          scripts/record_incident.py scripts/guard_layering.py
-
   # The commit hook's guards again, because a commit made without the hooks
   # reaches here unchecked. Side by side: each reads the repository and writes
   # nothing.
