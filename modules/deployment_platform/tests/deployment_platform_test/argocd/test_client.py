@@ -38,6 +38,7 @@ from argus_testkit import (
     as_handed,
     attempting,
     calling,
+    on_a_small_stack,
     one_record_was_logged,
     the_answer_was,
     the_error_left_out,
@@ -2894,7 +2895,7 @@ def test_an_answer_that_is_not_json_is_refused_not_unreachable(body: str) -> Non
 
     Scenario() \
         .given(argo_cd := _argo_cd_over(platform)) \
-        .when(attempting(lambda: argo_cd.is_syncing_itself(SOME_APPLICATION))) \
+        .when(attempting(on_a_small_stack(lambda: argo_cd.is_syncing_itself(SOME_APPLICATION)))) \
         .then(all_of(
             an_error_was_raised(DeploymentPlatformRefused),
             _it_was_not(DeploymentPlatformUnavailable)

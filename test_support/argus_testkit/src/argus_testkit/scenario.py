@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
-from typing import Any, overload
+from typing import Any, Final, overload
 
 from argus_testkit.assertions import Assertion
+
+# The stack `on_a_small_stack` runs a step on: room for ordinary work, and far short of
+# what following text nested a hundred thousand levels takes.
+_A_SMALL_STACK_BYTES: Final = 512 * 1024
 
 
 class Scenario:
@@ -137,6 +142,41 @@ def attempting(
         return None
 
     return attempt
+
+
+def on_a_small_stack[T](step: Callable[[], T]) -> Callable[[], T]:
+    """Runs a step on a stack of a fixed size, and hands back what it answers or raises.
+
+    For a case about text nested deeper than a parser follows. How deep that is depends
+    on the stack the parser runs on, and so on the machine: what one refuses, another
+    with a larger stack reads to its end. On this stack the case refuses the same text
+    everywhere. A thread the step starts is given the same.
+    """
+    def run() -> T:
+        answered: list[T] = []
+        failed: list[BaseException] = []
+
+        def attempt() -> None:
+            try:
+                answered.append(step())
+            except BaseException as error:
+                failed.append(error)
+
+        the_machine_s = threading.stack_size(_A_SMALL_STACK_BYTES)
+
+        try:
+            thread = threading.Thread(target=attempt)
+            thread.start()
+            thread.join()
+        finally:
+            threading.stack_size(the_machine_s)
+
+        if failed:
+            raise failed[0]
+
+        return answered[0]
+
+    return run
 
 
 class _Calling:

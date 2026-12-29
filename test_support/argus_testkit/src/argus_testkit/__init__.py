@@ -23,7 +23,7 @@ from argus_testkit.doubles import (
 )
 from argus_testkit.logs import Captured, one_record_was_logged
 from argus_testkit.ports import a_free_port
-from argus_testkit.scenario import Scenario, attempting, calling
+from argus_testkit.scenario import Scenario, attempting, calling, on_a_small_stack
 from argus_testkit.serving import InTurn
 from argus_testkit.settings import as_handed
 
@@ -46,6 +46,7 @@ __all__ = [
     "eventually",
     "it_waited",
     "nothing_was_collected",
+    "on_a_small_stack",
     "one_record_was_logged",
     "raising",
     "refuse_the_e2e_stacks_project",

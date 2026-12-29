@@ -23,7 +23,7 @@ from argus_testkit.assertions import (
     the_error_mentioned,
 )
 from argus_testkit.logs import one_record_was_logged
-from argus_testkit.scenario import Scenario, attempting
+from argus_testkit.scenario import Scenario, attempting, on_a_small_stack
 from push_source import Pushed, PushUnreadable, PushUnverified
 from push_source.github import (
     AFTER_FIELD,
@@ -200,9 +200,9 @@ def test_a_signed_push_nested_deeper_than_python_reads_is_unreadable() -> None:
     some_delivery = b"[" * 100_000
 
     Scenario() \
-        .when(attempting(lambda: GitHubPushes(SOME_SECRET).parse_delivery(
+        .when(attempting(on_a_small_stack(lambda: GitHubPushes(SOME_SECRET).parse_delivery(
             some_delivery, as_github_signs(some_delivery, SOME_SECRET)
-        ))) \
+        )))) \
         .then(an_error_was_raised(PushUnreadable))
 
 

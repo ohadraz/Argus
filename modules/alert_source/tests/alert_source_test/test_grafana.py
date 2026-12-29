@@ -47,6 +47,7 @@ from argus_testkit import (
     all_of,
     an_error_was_raised,
     attempting,
+    on_a_small_stack,
     one_record_was_logged,
     the_answer_was,
 )
@@ -241,7 +242,9 @@ def test_a_delivery_of_resolutions_alone_is_read_as_only_resolved() -> None:
 def test_a_delivery_not_in_grafana_s_shape_is_unreadable(body: bytes) -> None:
     # The sender's input rather than a fault here: refused, and said why.
     Scenario() \
-        .when(attempting(lambda: GrafanaAlerts().parse_delivery(body, DONT_CARE_HEADERS))) \
+        .when(attempting(on_a_small_stack(
+            lambda: GrafanaAlerts().parse_delivery(body, DONT_CARE_HEADERS)
+        ))) \
         .then(an_error_was_raised(AlertUnreadable))
 
 

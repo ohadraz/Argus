@@ -26,6 +26,7 @@ from argus_testkit import (
     as_handed,
     attempting,
     nothing_was_collected,
+    on_a_small_stack,
     one_record_was_logged,
     the_answer_was,
     the_error_mentioned,
@@ -775,10 +776,10 @@ def test_an_answer_in_a_shape_this_cannot_read_is_unavailability(answered: dict[
 
     Scenario() \
         .when(
-            attempting(lambda: buckets_between(
+            attempting(on_a_small_stack(lambda: buckets_between(
                 SOME_SERVICE, some_window_start, some_window_end,
                 settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=_a_prometheus_answering_every_query(**answered), rule_series=None))
+                get=_a_prometheus_answering_every_query(**answered), rule_series=None)))
         ) \
         .then(
             an_error_was_raised(MetricsSourceUnavailable)
@@ -947,11 +948,11 @@ def test_a_rules_query_answered_in_a_shape_this_cannot_read_leaves_the_fixed_win
             )
         ) \
         .when(
-            lambda: buckets_between(
+            on_a_small_stack(lambda: buckets_between(
                 SOME_SERVICE, some_minute, some_minute,
                 settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
                 get=prometheus,
-                rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
+                rule_series=RuleSeries(query=some_rule_query, worse_when="below")))
         ) \
         .then(
             all_of(

@@ -26,6 +26,7 @@ from argus_testkit import (
     an_error_was_raised,
     as_handed,
     attempting,
+    on_a_small_stack,
     the_answer_was,
     the_error_left_out,
     the_error_mentioned,
@@ -202,7 +203,7 @@ def test_a_body_that_is_not_json_is_said_to_be_no_listing(
                 HTTPStatus.OK, text=body, request=httpx2.Request("GET", url)
             )
         )) \
-        .when(attempting(lambda: register.dependencies_of(SOME_SERVICE))) \
+        .when(attempting(on_a_small_stack(lambda: register.dependencies_of(SOME_SERVICE)))) \
         .then(all_of(
             an_error_was_raised(ServiceRegisterUnavailable),
             the_error_mentioned(f"answered no listing: {kind}: ")

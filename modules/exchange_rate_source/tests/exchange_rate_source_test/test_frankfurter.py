@@ -28,6 +28,7 @@ from argus_testkit import (
     all_of,
     as_handed,
     attempting,
+    on_a_small_stack,
     the_error_left_out,
     the_error_mentioned,
 )
@@ -239,9 +240,11 @@ def test_every_body_in_a_shape_argus_cannot_read_is_no_rates(body: Callable[[], 
     Scenario() \
         .given(answering := _a_provider_answering_bytes(body())) \
         .when(
-            attempting(lambda: rates_published_for(SOME_BASE_CURRENCY,
-                                                   settings=_pointed_at(DONT_CARE_BASE_URL),
-                                                   asking=answering))
+            attempting(on_a_small_stack(
+                lambda: rates_published_for(SOME_BASE_CURRENCY,
+                                            settings=_pointed_at(DONT_CARE_BASE_URL),
+                                            asking=answering)
+            ))
         ) \
         .then(
             _it_was_reported_as_no_rates_at_all()

@@ -29,6 +29,7 @@ from argus_testkit import (
     all_of,
     an_error_was_raised,
     attempting,
+    on_a_small_stack,
     the_error_left_out,
     the_error_mentioned,
 )
@@ -461,8 +462,9 @@ def test_an_event_slack_signed_in_none_of_its_shapes_is_unreadable(some_delivery
     # Signed, so Slack's own input and not a forgery; answered as unreadable
     # rather than failing whoever read it.
     Scenario() \
-        .when(attempting(lambda: parse_delivery(some_delivery, _signed(some_delivery),
-                                                SOME_SECRET, NOW))) \
+        .when(attempting(on_a_small_stack(
+            lambda: parse_delivery(some_delivery, _signed(some_delivery), SOME_SECRET, NOW)
+        ))) \
         .then(an_error_was_raised(ChatDeliveryUnreadable))
 
 

@@ -26,6 +26,7 @@ from argus_testkit import (
     as_handed,
     attempting,
     nothing_was_collected,
+    on_a_small_stack,
     the_error_left_out,
     the_error_mentioned,
 )
@@ -425,9 +426,11 @@ def test_an_answer_in_a_shape_this_cannot_read_is_a_source_that_could_not_be_rea
     Scenario() \
         .given(a_source := _a_source_answering_bytes(answer())) \
         .when(
-            attempting(lambda: pay_bands(settings=_settings_with(SOME_KEY),
-                                         working_hours_a_year=DONT_CARE_WORKING_YEAR,
-                                         asking=a_source))
+            attempting(on_a_small_stack(
+                lambda: pay_bands(settings=_settings_with(SOME_KEY),
+                                  working_hours_a_year=DONT_CARE_WORKING_YEAR,
+                                  asking=a_source)
+            ))
         ) \
         .then(
             _the_source_said_it_could_not_be_read()

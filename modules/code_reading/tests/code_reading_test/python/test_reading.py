@@ -9,16 +9,17 @@ from __future__ import annotations
 import ast
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, the_answer_was
+from argus_testkit import Assertion, Scenario, all_of, on_a_small_stack, the_answer_was
 from code_reading.python.reading import Read, read, where_it_starts
 
 SOME_SOURCE = "def average(sales):\n    return sum(sales) // len(sales)\n"
 A_BYTE_ORDER_MARK = "\ufeff"
 
-# Past what the parser follows, whatever the machine's own stack allows it: a sign on
-# a sign, and a sum of so many terms, each deeper than the one before it.
+# Past what the parser follows: a sign on a sign, of which it follows a fixed number,
+# and a sum of so many terms, each deeper than the one before it, of which it follows
+# what the stack it runs on holds.
 NESTED_TOO_DEEP_FOR_THE_PARSER = f"total = {'-' * 10_000}1\n"
-NESTED_TOO_DEEP_FOR_ITS_TREE = f"total = {'+'.join('1' * 1_000_000)}\n"
+NESTED_TOO_DEEP_FOR_ITS_TREE = f"total = {'+'.join('1' * 100_000)}\n"
 
 
 @pytest.mark.unit
@@ -50,7 +51,7 @@ def test_a_text_the_parser_cannot_read_is_not_read_whatever_it_raises(source: st
     # Four things are raised for these five, and one let through ends the pass, or the
     # walk, that asked about the file.
     Scenario() \
-        .when(lambda: read(source)) \
+        .when(on_a_small_stack(lambda: read(source))) \
         .then(the_answer_was(None))
 
 

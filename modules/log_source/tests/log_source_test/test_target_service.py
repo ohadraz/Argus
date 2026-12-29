@@ -24,6 +24,7 @@ from argus_testkit import (
     an_error_was_raised,
     as_handed,
     attempting,
+    on_a_small_stack,
     the_answer_was,
     the_error_left_out,
     the_error_mentioned,
@@ -138,7 +139,7 @@ def test_a_body_that_is_not_json_is_said_to_be_no_list_of_lines(
             ),
             written_by=SOME_SERVICE
         )) \
-        .when(attempting(lambda: fetch(SOME_SERVICE, SOME_START, SOME_END))) \
+        .when(attempting(on_a_small_stack(lambda: fetch(SOME_SERVICE, SOME_START, SOME_END)))) \
         .then(all_of(
             an_error_was_raised(LogSourceUnavailable),
             the_error_mentioned(f"are not a list of lines: {kind}: ")
