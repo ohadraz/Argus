@@ -21,6 +21,7 @@ from codefix_agent.opening import (
     what_people_wrote_since,
     whether_it_holds_what_ran,
 )
+from codefix_agent.repository_at import RepositoryAt
 from codefix_agent.retrieval import BranchMembership, FileLister, IndexNotice
 from codefix_agent.tools import SEARCH_TOOL
 from conversation_contract import (
@@ -49,6 +50,7 @@ from codefix_agent_test.framework.repository import (
     SOME_HEAD_OF_THE_BRANCH,
     SOME_PATH,
     SOME_REVISION_THAT_RAN,
+    a_repository_at,
     some_repository,
 )
 
@@ -678,6 +680,7 @@ def test_a_revision_the_branch_read_contains_adds_nothing_to_what_the_model_is_t
     # The ordinary case, where what ran was merged: a caveat said on every
     # incident is one nobody reads on the incident it is true of.
     contains = _a_branch(containing_what_ran=True)
+    read = _the_branch_read(contains)
 
     Scenario() \
         .given(contains) \
@@ -687,8 +690,7 @@ def test_a_revision_the_branch_read_contains_adds_nothing_to_what_the_model_is_t
                 **_told_with(
                     deployed=SOME_REVISION_THAT_RAN,
                     holds_what_ran=whether_it_holds_what_ran(
-                        SOME_HEAD_OF_THE_BRANCH, SOME_REVISION_THAT_RAN, contains,
-                        service=SOME_SERVICE
+                        read=read, ran=read.at(SOME_REVISION_THAT_RAN)
                     )
                 )
             )
@@ -703,13 +705,12 @@ def test_with_no_revision_known_to_have_run_the_branch_is_not_asked() -> None:
     # An incident with no deploy before it has nothing to ask about - and asking
     # about nothing is a call the repository answers with an error.
     contains = _a_branch(containing_what_ran=False)
+    read = _the_branch_read(contains)
 
     Scenario() \
         .given(contains) \
         .when(
-            lambda: whether_it_holds_what_ran(
-                SOME_HEAD_OF_THE_BRANCH, None, contains, service=SOME_SERVICE
-            )
+            lambda: whether_it_holds_what_ran(read=read, ran=None)
         ) \
         .then(
             _the_branch_was_not_asked(contains)
@@ -724,6 +725,7 @@ def test_a_branch_that_could_not_be_asked_says_nothing_and_does_not_end_the_work
     # the model hedges every claim on a fact nobody established.
     contains = _a_branch(containing_what_ran=False)
     contains.side_effect = RuntimeError("the repository could not be reached")
+    read = _the_branch_read(contains)
 
     Scenario() \
         .given(contains) \
@@ -733,8 +735,7 @@ def test_a_branch_that_could_not_be_asked_says_nothing_and_does_not_end_the_work
                 **_told_with(
                     deployed=SOME_REVISION_THAT_RAN,
                     holds_what_ran=whether_it_holds_what_ran(
-                        SOME_HEAD_OF_THE_BRANCH, SOME_REVISION_THAT_RAN, contains,
-                        service=SOME_SERVICE
+                        read=read, ran=read.at(SOME_REVISION_THAT_RAN)
                     )
                 )
             )
@@ -771,29 +772,24 @@ class _ToldWith(TypedDict):
     """What the message is written from, beside what the investigation concluded."""
 
     code_search: CodeSearch
-    index_notice: IndexNotice
-    list_files: FileLister
     leads: Sequence[ThreadMessage]
     done: Sequence[WhatArgusDid]
-    service: str
     repository: TargetRepository
-    read_at: str
-    deployed: str | None
+    read: RepositoryAt
+    ran: RepositoryAt | None
     holds_what_ran: bool | None
 
 
 class _Instead(TypedDict, total=False):
-    """Any of `_ToldWith`, named by a case that writes the message from it
-    instead."""
+    """What a case writes the message from instead: any of `_ToldWith`, the two
+    repositories by what of them the message is written from."""
 
     code_search: CodeSearch
     index_notice: IndexNotice
     list_files: FileLister
     leads: Sequence[ThreadMessage]
     done: Sequence[WhatArgusDid]
-    service: str
     repository: TargetRepository
-    read_at: str
     deployed: str | None
     holds_what_ran: bool | None
 
@@ -804,13 +800,18 @@ def _told_with(**instead: Unpack[_Instead]) -> _ToldWith:
     holding one file, and an incident nobody wrote about, nothing was done about
     and no revision is known to have run for. A case names what it writes the
     message from instead."""
-    built = _ToldWith(code_search=CodeSearch.BOTH, index_notice=_an_index_saying(""),
-                      list_files=_a_listing_of(SOME_PATH), leads=[], done=[],
-                      service=SOME_SERVICE, repository=some_repository(),
-                      read_at=SOME_HEAD_OF_THE_BRANCH, deployed=None, holds_what_ran=None)
-    built.update(instead)
+    read = a_repository_at(SOME_HEAD_OF_THE_BRANCH, service=SOME_SERVICE,
+                           list_files=instead.get("list_files", _a_listing_of(SOME_PATH)),
+                           index_notice=instead.get("index_notice", _an_index_saying("")))
+    deployed = instead.get("deployed")
 
-    return built
+    return _ToldWith(code_search=instead.get("code_search", CodeSearch.BOTH),
+                     leads=instead.get("leads", []),
+                     done=instead.get("done", []),
+                     repository=instead.get("repository", some_repository()),
+                     read=read,
+                     ran=read.at(deployed) if deployed is not None else None,
+                     holds_what_ran=instead.get("holds_what_ran"))
 
 
 def _a_listing_of(*paths: str) -> Mock:
@@ -842,6 +843,11 @@ def _a_branch(*, containing_what_ran: bool) -> Mock:
                                      return_value=containing_what_ran)
 
     return contains
+
+
+def _the_branch_read(contains: Mock) -> RepositoryAt:
+    """The repository at the commit read, asked only what it contains."""
+    return a_repository_at(SOME_HEAD_OF_THE_BRANCH, service=SOME_SERVICE, contains=contains)
 
 
 def _of_the_opening(holds: Assertion[str]) -> Assertion[tuple[str, str]]:

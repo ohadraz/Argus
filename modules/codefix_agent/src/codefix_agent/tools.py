@@ -24,13 +24,8 @@ from fix_contract import SourceSearched
 from target_repository import CodeSearch
 
 from codefix_agent.prompting import ANSWER_QUESTION, REPORT_NOTHING_TO_CHANGE, SUBMIT_FIX
-from codefix_agent.retrieval import (
-    FileLister,
-    FileNotice,
-    FileReader,
-    MeaningSearcher,
-    SourceSearcher,
-)
+from codefix_agent.repository_at import RepositoryAt
+from codefix_agent.retrieval import FileNotice
 
 SEARCH_TOOL: Final = "search_repository"
 SEARCH_BY_MEANING_TOOL: Final = "search_repository_by_meaning"
@@ -86,20 +81,12 @@ def tools_for(read_tier: Sequence[ToolDefinition]) -> list[ToolDefinition]:
     ]
 
 
-def the_answer_to(call: ToolCall,
-                  read_at: str,
-                  search: SourceSearcher,
-                  search_by_meaning: MeaningSearcher,
-                  list_files: FileLister,
-                  read_file: FileReader,
-                  notice: FileNotice,
-                  *,
-                  service: str) -> ToolResult:
-    """One tool call, answered from `service`'s repository at `read_at` -
+def the_answer_to(call: ToolCall, read: RepositoryAt, notice: FileNotice) -> ToolResult:
+    """One tool call, answered from the repository at the commit `read` -
     including when answering it failed.
 
-    `read_at` is the commit every read of the fix is made at, so a call
-    answered late in the conversation reads what one answered early did.
+    Every read of the fix is made at that commit, so a call answered late in
+    the conversation reads what one answered early did.
 
     `notice` is what is said beside a file read, where anything is: Argus's own
     sentence, so it follows the file outside its fence.
@@ -112,8 +99,7 @@ def the_answer_to(call: ToolCall,
     try:
         return ToolResult(
             call_id=call.id,
-            content=_ran(call, read_at, search, search_by_meaning, list_files, read_file,
-                         notice, service=service)
+            content=_what_it_came_to(call, read, notice)
         )
     except Exception as error:
         logger.warning("tool call failed", exc_info=True, extra={"tool": call.name})
@@ -127,51 +113,28 @@ def the_answer_to(call: ToolCall,
         )
 
 
-def _ran(call: ToolCall,
-         read_at: str,
-         search: SourceSearcher,
-         search_by_meaning: MeaningSearcher,
-         list_files: FileLister,
-         read_file: FileReader,
-         notice: FileNotice,
-         *,
-         service: str) -> str:
+def _what_it_came_to(call: ToolCall, read: RepositoryAt, notice: FileNotice) -> str:
     """What the call came to, as the model reads it: what the repository
     returned fenced, as text written outside Argus, and Argus's own sentences -
     nothing found, no such tool - plain, so neither can pass for the other."""
     return served_by_name(call, {
-        SEARCH_BY_MEANING_TOOL: lambda call: _searched_by_meaning(
-            call, read_at, search_by_meaning, service=service
-        ),
-        SEARCH_TOOL: lambda call: _searched(call, read_at, search, service=service),
-        LIST_FILES_TOOL: lambda call: fenced("\n".join(list_files(read_at, service=service))),
-        READ_FILE_TOOL: lambda call: _read(call, read_at, read_file, notice, service=service)
+        SEARCH_BY_MEANING_TOOL: lambda call: _searched_by_meaning(call, read),
+        SEARCH_TOOL: lambda call: _searched(call, read),
+        LIST_FILES_TOOL: lambda call: fenced("\n".join(read.paths())),
+        READ_FILE_TOOL: lambda call: _a_file_read(call, read, notice)
     }, unknown=lambda call: f"there is no tool called {call.name}")
 
 
-def _read(call: ToolCall,
-          read_at: str,
-          read_file: FileReader,
-          notice: FileNotice,
-          *,
-          service: str) -> str:
+def _a_file_read(call: ToolCall, read: RepositoryAt, notice: FileNotice) -> str:
     path = str(call.arguments.get(PATH_ARGUMENT, ""))
-    content = read_file(path, read_at, service=service)
+    content = read.file(path)
     said = notice(path, content)
 
     return f"{fenced(content)}\n\n{said}" if said else fenced(content)
 
 
-def _searched_by_meaning(call: ToolCall,
-                         read_at: str,
-                         search_by_meaning: MeaningSearcher,
-                         *,
-                         service: str) -> str:
-    searched = search_by_meaning(
-        str(call.arguments.get(DESCRIPTION_ARGUMENT, "")),
-        read_at,
-        service=service
-    )
+def _searched_by_meaning(call: ToolCall, read: RepositoryAt) -> str:
+    searched = read.passages_like(str(call.arguments.get(DESCRIPTION_ARGUMENT, "")))
 
     # Answered in words for the reason the substring channel is, and with
     # more at stake: an index that holds nothing like this and one that was
@@ -183,14 +146,8 @@ def _searched_by_meaning(call: ToolCall,
     ))
 
 
-def _searched(call: ToolCall,
-              read_at: str,
-              search: SourceSearcher,
-              *,
-              service: str) -> str:
-    searched = search(
-        str(call.arguments.get(QUERY_ARGUMENT, "")), read_at, service=service
-    )
+def _searched(call: ToolCall, read: RepositoryAt) -> str:
+    searched = read.lines_matching(str(call.arguments.get(QUERY_ARGUMENT, "")))
 
     # Said rather than left as an empty answer. A model handed nothing
     # reads it as a tool that failed and tries again with the same query;

@@ -15,7 +15,10 @@ from unittest.mock import Mock, create_autospec
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, one_record_was_logged, the_answer_was
 from codefix_agent.changed_since import how_files_changed_since
+from codefix_agent.repository_at import RepositoryAt
 from codefix_agent.retrieval import FileLister, FileReader
+
+from codefix_agent_test.framework.repository import a_repository_at
 
 # The service whose repository is read, the commit of the branch Code-Fix read every
 # file at, and the revision that ran.
@@ -35,13 +38,12 @@ def test_a_file_the_branch_has_changed_since_it_ran_is_said_to_differ() -> None:
     # The revision by name, and that a claim has to say which of the two it is
     # about: the file in front of the model is true of only one of them.
     list_files, read_file = _what_ran_held({SOME_PATH: SOME_OTHER_CONTENT})
+    read = _the_repository_read(list_files, read_file)
 
     Scenario() \
         .when(
             lambda: how_files_changed_since(
-                read_at=SOME_COMMIT_READ, deployed=SOME_REVISION, branch=SOME_BRANCH,
-                holds_what_ran=True, list_files=list_files, read_file=read_file,
-                service=SOME_SERVICE
+                read=read, ran=read.at(SOME_REVISION), branch=SOME_BRANCH, holds_what_ran=True
             )(SOME_PATH, SOME_CONTENT)
         ) \
         .then(
@@ -58,13 +60,12 @@ def test_a_file_the_branch_has_gained_since_it_ran_is_said_to_have_been_absent()
     # Not a read that failed: the revision's own listing has no such file, so
     # nothing it does was part of what ran.
     list_files, read_file = _what_ran_held({})
+    read = _the_repository_read(list_files, read_file)
 
     Scenario() \
         .when(
             lambda: how_files_changed_since(
-                read_at=SOME_COMMIT_READ, deployed=SOME_REVISION, branch=SOME_BRANCH,
-                holds_what_ran=True, list_files=list_files, read_file=read_file,
-                service=SOME_SERVICE
+                read=read, ran=read.at(SOME_REVISION), branch=SOME_BRANCH, holds_what_ran=True
             )(SOME_PATH, SOME_CONTENT)
         ) \
         .then(
@@ -79,13 +80,12 @@ def test_a_file_the_branch_has_gained_since_it_ran_is_said_to_have_been_absent()
 def test_a_file_that_is_the_file_that_ran_has_nothing_said_of_it() -> None:
     # A caveat on every file is one nobody reads on the file it is true of.
     list_files, read_file = _what_ran_held({SOME_PATH: SOME_CONTENT})
+    read = _the_repository_read(list_files, read_file)
 
     Scenario() \
         .when(
             lambda: how_files_changed_since(
-                read_at=SOME_COMMIT_READ, deployed=SOME_REVISION, branch=SOME_BRANCH,
-                holds_what_ran=True, list_files=list_files, read_file=read_file,
-                service=SOME_SERVICE
+                read=read, ran=read.at(SOME_REVISION), branch=SOME_BRANCH, holds_what_ran=True
             )(SOME_PATH, SOME_CONTENT)
         ) \
         .then(
@@ -104,13 +104,13 @@ def test_a_file_that_is_the_file_that_ran_has_nothing_said_of_it() -> None:
 def test_where_there_is_nothing_to_compare_nothing_is_said_and_nothing_read(
         *, deployed: str | None, holds_what_ran: bool | None) -> None:
     list_files, read_file = _what_ran_held({SOME_PATH: SOME_OTHER_CONTENT})
+    read = _the_repository_read(list_files, read_file)
 
     Scenario() \
         .when(
             lambda: how_files_changed_since(
-                read_at=SOME_COMMIT_READ, deployed=deployed, branch=SOME_BRANCH,
-                holds_what_ran=holds_what_ran, list_files=list_files, read_file=read_file,
-                service=SOME_SERVICE
+                read=read, ran=read.at(deployed) if deployed is not None else None,
+                branch=SOME_BRANCH, holds_what_ran=holds_what_ran
             )(SOME_PATH, SOME_CONTENT)
         ) \
         .then(
@@ -127,15 +127,14 @@ def test_a_revision_whose_files_could_not_be_listed_has_nothing_said_of_them(
     # A file it lacked could not be told from one that failed to read, and the
     # fix goes on: this is said beside a read, never worth the attempt.
     list_files, read_file = _what_ran_held({SOME_PATH: SOME_OTHER_CONTENT})
+    read = _the_repository_read(list_files, read_file)
     list_files.side_effect = RuntimeError("the repository could not be reached")
     caplog.set_level(logging.WARNING)
 
     Scenario() \
         .when(
             lambda: how_files_changed_since(
-                read_at=SOME_COMMIT_READ, deployed=SOME_REVISION, branch=SOME_BRANCH,
-                holds_what_ran=True, list_files=list_files, read_file=read_file,
-                service=SOME_SERVICE
+                read=read, ran=read.at(SOME_REVISION), branch=SOME_BRANCH, holds_what_ran=True
             )(SOME_PATH, SOME_CONTENT)
         ) \
         .then(
@@ -153,15 +152,14 @@ def test_a_file_that_could_not_be_read_as_it_ran_has_nothing_said_of_it(
         caplog: pytest.LogCaptureFixture) -> None:
     # Told it differs, the model would hedge on a fact nobody established.
     list_files, read_file = _what_ran_held({SOME_PATH: SOME_OTHER_CONTENT})
+    read = _the_repository_read(list_files, read_file)
     read_file.side_effect = RuntimeError("the repository could not be reached")
     caplog.set_level(logging.WARNING)
 
     Scenario() \
         .when(
             lambda: how_files_changed_since(
-                read_at=SOME_COMMIT_READ, deployed=SOME_REVISION, branch=SOME_BRANCH,
-                holds_what_ran=True, list_files=list_files, read_file=read_file,
-                service=SOME_SERVICE
+                read=read, ran=read.at(SOME_REVISION), branch=SOME_BRANCH, holds_what_ran=True
             )(SOME_PATH, SOME_CONTENT)
         ) \
         .then(
@@ -191,6 +189,12 @@ def _what_ran_held(files: dict[str, str]) -> tuple[Mock, Mock]:
     read_file: Mock = create_autospec(FileReader, instance=True, side_effect=read)
 
     return list_files, read_file
+
+
+def _the_repository_read(list_files: Mock, read_file: Mock) -> RepositoryAt:
+    """The repository at the commit read, asked through these."""
+    return a_repository_at(SOME_COMMIT_READ, service=SOME_SERVICE,
+                           list_files=list_files, read_file=read_file)
 
 
 def _asked_at_what_ran(ref: str, service: str) -> None:

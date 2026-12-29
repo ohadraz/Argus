@@ -28,7 +28,7 @@ from target_repository import DECLARED_IN, CodeSearch, TargetRepository
 
 from codefix_agent.naming import files_named_in
 from codefix_agent.prompting import SUBMIT_TOOL_NAME
-from codefix_agent.retrieval import BranchMembership, FileLister, IndexNotice
+from codefix_agent.repository_at import RepositoryAt
 from codefix_agent.tools import SEARCH_BY_MEANING_TOOL, SEARCH_TOOL
 
 logger = logging.getLogger(__name__)
@@ -89,15 +89,12 @@ def what_it_concluded(hypothesis: Hypothesis | None) -> str:
 
 def the_opening_message(hypothesis: Hypothesis | None,
                         code_search: CodeSearch,
-                        index_notice: IndexNotice,
-                        list_files: FileLister,
                         leads: Sequence[ThreadMessage],
                         done: Sequence[WhatArgusDid],
                         *,
-                        service: str,
                         repository: TargetRepository,
-                        read_at: str,
-                        deployed: str | None,
+                        read: RepositoryAt,
+                        ran: RepositoryAt | None,
                         holds_what_ran: bool | None) -> str:
     """The first thing the model is sent, built for this incident alone.
 
@@ -107,17 +104,18 @@ def the_opening_message(hypothesis: Hypothesis | None,
     the commit read contains what ran - and an empty heading tells a model there
     is something it has failed to see.
 
-    The repository is listed once, at `read_at` - the commit every read of the
-    fix is made at - for the two paragraphs that read it: the files the
+    The repository is listed once, at the commit `read` - where every read of
+    the fix is made - for the two paragraphs that read it: the files the
     evidence names are checked against the same listing the model is handed.
     `repository`'s branch is named, and the commit is never said: what the
     model is told reads the same whichever commit of the branch it reads. Nor is
-    `service`, which only says whose repository is listed.
+    the service, which only says whose repository is listed. The revision that
+    `ran` is named where the branch does not hold it.
 
     Raises `NoFileInScope` where the listing says no file is in the directories
     `repository` names as the service's.
     """
-    listing = _the_listing(read_at, list_files, repository, service=service)
+    listing = _the_listing(read, repository)
 
     return "\n".join([
         "An incident has been investigated. Your job is to find what in this "
@@ -130,9 +128,9 @@ def the_opening_message(hypothesis: Hypothesis | None,
         *_and_what_it_already_wrote(hypothesis),
         *_and_what_people_wrote(leads, done),
         *_what_the_repository_holds(listing),
-        *_whether_it_contains_what_ran(repository.deployed_branch, deployed,
+        *_whether_it_contains_what_ran(repository.deployed_branch, ran,
                                        holds_what_ran=holds_what_ran),
-        *_what_is_known_about_the_index(code_search, read_at, index_notice, service=service),
+        *_what_is_known_about_the_index(code_search, read),
         "",
         f"{_how_to_start_looking(code_search)} Then call {SUBMIT_TOOL_NAME} with "
         f"every file you are changing, in full."
@@ -358,13 +356,9 @@ def _missing(name: str, names: str) -> str:
     return f"The evidence {names} {name}, which the repository does not hold at this commit."
 
 
-def _the_listing(read_at: str,
-                 list_files: FileLister,
-                 repository: TargetRepository,
-                 *,
-                 service: str) -> list[str]:
-    """Every path in the repository at `read_at` - or none, where it could not
-    be listed.
+def _the_listing(read: RepositoryAt, repository: TargetRepository) -> list[str]:
+    """Every path in the repository at the commit `read` - or none, where it
+    could not be listed.
 
     None for a listing that could not be fetched at all, which is the same
     sentence to the model as an empty one and a very different one to the walk.
@@ -382,14 +376,14 @@ def _the_listing(read_at: str,
     branch has gained since, which the model is told.
     """
     try:
-        listing = list_files(read_at, service=service)
+        listing = read.paths()
     except Exception:
         logger.warning("repository could not be listed", exc_info=True)
 
         return []
 
     if repository.source_paths and not listing:
-        raise NoFileInScope(f"{DECLARED_IN} says {service} is in "
+        raise NoFileInScope(f"{DECLARED_IN} says {read.service} is in "
                             f"{', '.join(repository.source_paths)} of {repository.name}, "
                             f"and no file of that repository is there")
 
@@ -419,28 +413,24 @@ def _what_the_repository_holds(listing: Sequence[str]) -> list[str]:
     return ["", "The repository holds:", *(f"  {path}" for path in listing)]
 
 
-def whether_it_holds_what_ran(read_at: str,
-                              deployed: str | None,
-                              contains: BranchMembership,
-                              *,
-                              service: str) -> bool | None:
-    """Whether the commit read contains the revision that ran, in `service`'s
-    repository, or `None` where that cannot be established.
+def whether_it_holds_what_ran(*, read: RepositoryAt, ran: RepositoryAt | None) -> bool | None:
+    """Whether the commit `read` contains the revision that `ran`, or `None`
+    where that cannot be established.
 
     Asked once, before the conversation, for the opening and for the answer
-    alike - and at `read_at`, the commit every file is read at, rather than by
-    the branch's name: what ran merged into the branch after that commit was
+    alike - and at the commit every file is read at, rather than by the
+    branch's name: what ran merged into the branch after that commit was
     read is not in the files the model reads, and a branch that had moved would
     say it was. `None` where no revision is known to have run, since there is
     nothing to ask about; and `None` where it could not be asked, for the
     listing's reason - a raise here spends the whole attempt on one call - and
     because either answer would then be a claim nobody established.
     """
-    if deployed is None:
+    if ran is None:
         return None
 
     try:
-        return contains(read_at, deployed, service=service)
+        return read.holds(ran.commit)
     except Exception:
         logger.warning("could not tell whether the commit read contains what ran",
                        exc_info=True)
@@ -449,7 +439,7 @@ def whether_it_holds_what_ran(read_at: str,
 
 
 def _whether_it_contains_what_ran(branch: str,
-                                  deployed: str | None,
+                                  ran: RepositoryAt | None,
                                   *,
                                   holds_what_ran: bool | None) -> list[str]:
     """That the commit read does not contain the revision that ran, or nothing.
@@ -465,23 +455,19 @@ def _whether_it_contains_what_ran(branch: str,
     nothing where it was not established, since the caveat would then be a
     claim nobody made good.
     """
-    if deployed is None or holds_what_ran is not False:
+    if ran is None or holds_what_ran is not False:
         return []
 
     return [
         "",
         f"You are reading {branch}. The revision that was running when the alert "
-        f"fired, {deployed}, is not in {branch}'s history - it was deployed from "
+        f"fired, {ran.commit}, is not in {branch}'s history - it was deployed from "
         f"another branch - so what {branch} holds may differ from what ran. Say "
         f"which of the two each claim about the code is about."
     ]
 
 
-def _what_is_known_about_the_index(code_search: CodeSearch,
-                                   read_at: str,
-                                   index_notice: IndexNotice,
-                                   *,
-                                   service: str) -> list[str]:
+def _what_is_known_about_the_index(code_search: CodeSearch, read: RepositoryAt) -> list[str]:
     """What the model has to know about searching by meaning before it does.
 
     Empty when the index describes the commit being fixed, which is the
@@ -495,6 +481,6 @@ def _what_is_known_about_the_index(code_search: CodeSearch,
     if not code_search.keeps_an_index:
         return []
 
-    notice = index_notice(read_at, service=service)
+    notice = read.index_notice()
 
     return ["", notice] if notice else []

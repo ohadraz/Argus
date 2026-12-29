@@ -3281,6 +3281,40 @@ def test_a_fix_submitted_twice_again_past_the_last_call_opens_nothing() -> None:
 
 
 @pytest.mark.unit
+def test_a_walk_past_its_last_call_is_given_one_for_each_thing_it_is_sent_back_for() -> None:
+    # Three different mistakes, each made once: counted as one, the second would
+    # end the walk and lose a fix the third rewrite had right.
+    one_call = 1
+    repository = a_repository(holding=[SOME_PATH, SOME_READER, SOME_CHECKER])
+    repository.code_outside.side_effect = [_a_patch_leaving_out(SOME_NAME_LEFT_OUT),
+                                           _a_patch_leaving_out(), _a_patch_leaving_out()]
+    model = a_model_that(
+        _all_in_one_turn(submits_a_fix_touching(SOME_PATH), submits_a_fix_touching(ANOTHER_PATH)),
+        submits_a_fix_touching(SOME_PATH),
+        submits_a_fix_touching(SOME_PATH, explanation=SOME_GROUP),
+        submits_a_fix_touching(SOME_PATH, explanation=SOME_REWRITTEN_EXPLANATION),
+        answers_it_works_on_its_own()
+    )
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                **a_configuration(max_tool_calls=one_call),
+                conversations=model.conversations,
+                **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(
+            all_of(
+                _a_pull_request_was_opened(repository),
+                _it_explained(SOME_REWRITTEN_EXPLANATION)
+            )
+        )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("both_ways", [
     pytest.param(lambda: [answers_it_works_on_its_own(), answers_it_needs_code_outside()],
                  id="no-then-yes"),
@@ -4422,6 +4456,28 @@ def _everything_asked_was_of(repository: _Repository,
         return True
 
     return assertion
+
+
+@pytest.mark.unit
+def test_a_fix_is_cut_from_the_commit_read_and_not_from_the_revision_that_ran() -> None:
+    # A patch is whole files, so on any commit but the one they were read at it
+    # undoes whatever came between the two.
+    repository = a_repository()
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                conversations=a_model_that(submits_a_fix_touching(SOME_PATH),
+                                           answers_it_works_on_its_own()).conversations,
+                **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(deployed=SOME_REVISION_THAT_RAN)
+            )
+        ) \
+        .then(
+            _the_branch_was_written_on(repository, SOME_HEAD_OF_THE_BRANCH)
+        )
 
 
 @pytest.mark.unit

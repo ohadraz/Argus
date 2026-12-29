@@ -101,6 +101,7 @@ from codefix_agent.opening import (
     what_people_wrote_since,
     whether_it_holds_what_ran,
 )
+from codefix_agent.past_the_bounds import CallsPastTheBounds, GivenFor
 from codefix_agent.prompting import (
     ANSWER_TOOL_NAME,
     EXPLANATION_FIELD,
@@ -120,6 +121,7 @@ from codefix_agent.prompting import (
     the_paths_whose_content_is_a_placeholder,
     the_paths_whose_content_is_not_source,
 )
+from codefix_agent.repository_at import RepositoryAt, RepositoryReaders
 from codefix_agent.retrieval import (
     BranchHead,
     BranchMembership,
@@ -224,18 +226,6 @@ _SAY_ONLY_YOUR_OWN: Final = (
     "of what code outside them does or does not do, beyond what the "
     "investigation's evidence names."
 )
-
-
-@dataclass(frozen=True, kw_only=True)
-class _RepositoryReaders:
-    """How the service's repository is read while a fix is worked out: by the
-    model's tools, and by what checks the patch it submits."""
-
-    search: SourceSearcher
-    search_by_meaning: MeaningSearcher
-    list_files: FileLister
-    read_file: FileReader
-    code_outside: CodeOutsideReader
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -417,30 +407,32 @@ class CodeFix:
                            extra={"service": service})
             return NoRepository(f"Argus was given no repository for {service}")
 
-        readers = _RepositoryReaders(
-            search=self.search,
-            search_by_meaning=self.search_by_meaning,
-            list_files=self.list_files,
-            read_file=self.read_file,
-            code_outside=self.code_outside
+        # The one commit every read is made at, and the fix is cut from - and the
+        # same repository at the revision that ran, where one is known.
+        read = RepositoryAt(
+            service,
+            self.branch_head(repository.deployed_branch, service=service),
+            RepositoryReaders(
+                search=self.search,
+                search_by_meaning=self.search_by_meaning,
+                list_files=self.list_files,
+                read_file=self.read_file,
+                code_outside=self.code_outside,
+                contains=self.contains,
+                index_notice=self.index_notice
+            )
         )
-
-        # The one commit every read is made at, and the fix is cut from.
-        read_at = self.branch_head(repository.deployed_branch, service=service)
-        holds_what_ran = whether_it_holds_what_ran(read_at, deployed, self.contains,
-                                                   service=service)
+        ran = read.at(deployed) if deployed is not None else None
+        holds_what_ran = whether_it_holds_what_ran(read=read, ran=ran)
         ending = _what_the_model_submitted(
             hypothesis,
-            service=service,
             settings=self.settings,
             repository=repository,
             code_search=self.code_search,
             read_tier_tools=self.read_tier_tools,
-            readers=readers,
-            index_notice=self.index_notice,
-            read_at=read_at,
+            read=read,
+            ran=ran,
             holds_what_ran=holds_what_ran,
-            deployed=deployed,
             converse=self.conversations(
                 incident_id,
                 self.recorder,
@@ -466,17 +458,9 @@ class CodeFix:
 
         # Read once the model has answered, and only read: no request it is sent
         # changes, and the write-up can show what ran.
-        as_it_ran = the_files_as_they_ran(submitted.explanation,
-                                          read_at=read_at,
-                                          deployed=deployed,
-                                          service=service,
-                                          list_files=readers.list_files,
-                                          read_file=readers.read_file)
+        as_it_ran = the_files_as_they_ran(submitted.explanation, read=read, ran=ran)
         uses_outside = the_uses_as_they_ran(read_outside.uses if read_outside is not None else [],
-                                            read_at=read_at,
-                                            deployed=deployed,
-                                            service=service,
-                                            read_file=readers.read_file)
+                                            read=read, ran=ran)
 
         if isinstance(submitted, AnswerToTheQuestion):
             # Written and not kept: merged alone it spares nobody. What comes
@@ -516,7 +500,7 @@ class CodeFix:
             standing = claim(ClaimedFix(
                 files=patch,
                 base_branch=repository.deployed_branch,
-                base_commit=read_at,
+                base_commit=read.commit,
                 title=submitted.summary or f"fix for incident {incident_id}",
                 body=_the_case_for(submitted, hypothesis, incident_id,
                                    uses_outside if read_outside is not None else None,
@@ -582,16 +566,13 @@ def _the_claim_proposed(fix: ClaimedFix,
 
 def _what_the_model_submitted(hypothesis: Hypothesis | None,
                               *,
-                              service: str,
                               settings: FixSettings,
                               repository: TargetRepository,
                               code_search: CodeSearch,
                               read_tier_tools: ReadTierTools,
-                              readers: _RepositoryReaders,
-                              index_notice: IndexNotice,
-                              read_at: str,
+                              read: RepositoryAt,
+                              ran: RepositoryAt | None,
                               holds_what_ran: bool | None,
-                              deployed: str | None,
                               converse: Conversation,
                               still_wanted: StillWanted,
                               leads: Leads,
@@ -635,8 +616,8 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
     comes back instead, to be held. A patch sent on the last call the budget
     allows gets one more for its answer, and one sent back there one more for
     its rewrite - each is part of the submission, not another read - and a
-    report made once asked is a verdict like any other. Each stretch is given
-    once: a model resubmitting in the room for its answer is not given another.
+    report made once asked is a verdict like any other. Each is given once: a
+    model resubmitting on the call for its answer is not given another.
 
     `NotAnswered` says what stopped it where the budget runs out, or the answer
     could not be used: that is the whole of what a reader can act on, and only
@@ -646,20 +627,17 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
     # Every lead the model has been shown, in the order it was shown them.
     shown = leads()
     opening = the_opening_message(
-        hypothesis, code_search, index_notice, readers.list_files, shown, done,
-        service=service, repository=repository, read_at=read_at,
-        deployed=deployed, holds_what_ran=holds_what_ran
+        hypothesis, code_search, shown, done,
+        repository=repository, read=read, ran=ran, holds_what_ran=holds_what_ran
     )
     transcript: list[Exchange] = [Ask(text=opening)]
     spend = a_budget_for(settings, now=now)
 
     writing: TurnPolicy[_HowItEnded] = _Writing(
-        tools, shown, spend, suite_naming=repository.suite_naming, service=service,
-        read_at=read_at, readers=readers,
+        tools, shown, spend, suite_naming=repository.suite_naming, read=read,
         notice=how_files_changed_since(
-            read_at=read_at, deployed=deployed, branch=repository.deployed_branch,
-            holds_what_ran=holds_what_ran, service=service,
-            list_files=readers.list_files, read_file=readers.read_file
+            read=read, ran=ran, branch=repository.deployed_branch,
+            holds_what_ran=holds_what_ran
         ),
         leads=leads, opening=opening, judge=judge, still_wanted=still_wanted,
         rejected=rejected
@@ -768,9 +746,7 @@ class _Writing:
                  spend: Budget,
                  *,
                  suite_naming: SuiteNaming,
-                 service: str,
-                 read_at: str,
-                 readers: _RepositoryReaders,
+                 read: RepositoryAt,
                  notice: FileNotice,
                  leads: Leads,
                  opening: str,
@@ -781,11 +757,9 @@ class _Writing:
         self._shown = shown
         self._spend = spend
         self._suite_naming = suite_naming
-        # Whose repository every read the model asks for is made in, and the
-        # commit it is answered at.
-        self._service = service
-        self._read_at = read_at
-        self._readers = readers
+        # The repository every read the model asks for is made in, at the commit
+        # it is answered at.
+        self._read = read
         # What is said beside a file read that is not the file that ran.
         self._notice = notice
         self._leads = leads
@@ -802,11 +776,10 @@ class _Writing:
         # Everything the model has been told its files leave out, by the file it
         # is gone from: told once, what is still gone was meant to go.
         self._told_gone: set[tuple[str, str]] = set()
-        # Whether a call past the bounds has been given for a submission sent
-        # back for what its files leave out.
-        self._room_for_what_is_gone_given = False
-        # Whether one has been given for a turn that answered more than once.
-        self._room_to_answer_once_given = False
+        # Whether there is another call, the ones given past the bounds included:
+        # for the rewrite of a submission sent back, and for the answer to its
+        # question.
+        self._calls = CallsPastTheBounds(spend)
         # Whether a submission has been sent back for its explanation, by the
         # group check or the judge - after which the group check reads no other.
         self._explanation_sent_back = False
@@ -818,30 +791,12 @@ class _Writing:
         # Why it read nothing, where it was asked and did not: a later submission
         # is not judged, so what was true of the first is true of the last.
         self._judge_read_nothing: _Unread | None = None
-        # Whether the budget is stretched past its bounds by one call, for the
-        # rewrite of a submission sent back or for the answer to its question -
-        # granted by the turn that sent it back or asked it, and spent by the
-        # next - and whether the answer's has been given. Each is given once,
-        # and the rewrite's never after the answer's: a rewrite then would be
-        # written and never asked about.
-        self._one_call_past_the_bounds = False
-        self._answer_room_given = False
-        # Whether the call `goes_on` last let through is that stretch - which
-        # no bound of the budget's applies to, its time included.
-        self._stretching = False
 
     def goes_on(self) -> bool:
-        within_bounds = not self._spend.bounds_reached()
-        self._stretching = not within_bounds and self._one_call_past_the_bounds
-        self._one_call_past_the_bounds = False
-
-        return within_bounds or self._stretching
+        return self._calls.goes_on()
 
     def time_left(self) -> float | None:
-        # The stretch is given no bound: it is a call granted past every bound,
-        # and a deadline already behind it would end a submitted fix unasked -
-        # or cut a rewrite of whole files that would have arrived.
-        return None if self._stretching else self._spend.seconds_left()
+        return self._calls.time_left()
 
     def stopped(self) -> Stopped:
         logger.info("fix stopped, incident no longer wanted")
@@ -920,8 +875,7 @@ class _Writing:
         not the end of a fix already written; a model that keeps doing it runs out."""
         logger.warning("fix answered more than once in a turn")
 
-        if self._given_a_call_past_the_bounds(given_before=self._room_to_answer_once_given):
-            self._room_to_answer_once_given = True
+        self._calls.give(GivenFor.ANSWERED_MORE_THAN_ONCE)
 
         return self._sent_back(turn, _ANSWERED_MORE_THAN_ONCE, by=_GIVEN_MORE_THAN_ONCE)
 
@@ -938,8 +892,7 @@ class _Writing:
         if unfit is not None:
             return self._sent_back(turn, unfit.why, by=unfit.check)
 
-        outside = _the_code_outside(submitted, self._read_at, self._readers,
-                                    service=self._service)
+        outside = _the_code_outside(submitted, self._read)
         untold = self._not_told_of(outside.read.gone) if outside is not None else {}
 
         if untold:
@@ -955,11 +908,7 @@ class _Writing:
                            extra={"paths": sorted(untold)})
             self._told_gone |= {(path, name) for path, names in untold.items()
                                 for name in names}
-
-            if self._given_a_call_past_the_bounds(
-                given_before=self._room_for_what_is_gone_given
-            ):
-                self._room_for_what_is_gone_given = True
+            self._calls.give(GivenFor.CODE_LEFT_OUT)
 
             return self._sent_back(turn, _that_leaves_code_out(untold), by=_CODE_LEFT_OUT)
 
@@ -975,14 +924,14 @@ class _Writing:
                 # sent back until the budget runs out and the fix with it.
                 logger.warning("explanation speaks of code outside the patch as a group")
                 self._explanation_sent_back = True
-                self._given_a_call_past_the_bounds()
+                self._calls.give(GivenFor.SPOKEN_OF_AS_A_GROUP)
 
                 return self._sent_back(turn, _spoken_of_together(group, outside.read),
                                        by=_SPOKEN_OF_AS_A_GROUP)
 
         # Judged only where the checks before it let it through, and before
-        # the stretch is reckoned, so the room either is given in counts the
-        # time the judge took.
+        # the call past the bounds is reckoned, so the one either is given counts
+        # the time the judge took.
         flagged = self._the_claims_flagged(submitted)
 
         if flagged:
@@ -993,7 +942,7 @@ class _Writing:
             # patch, and it is the one asked, opened and graded.
             logger.warning("explanation sent back by its judge")
             self._explanation_sent_back = True
-            self._given_a_call_past_the_bounds()
+            self._calls.give(GivenFor.JUDGED_WRONG)
 
             return self._sent_back(turn, the_explanation_sent_back(flagged),
                                    by=_EXPLANATION_JUDGE)
@@ -1004,21 +953,9 @@ class _Writing:
                              outside.read if outside is not None else None,
                              self._why_unread(submitted))
 
-        if self._given_a_call_past_the_bounds():
-            self._answer_room_given = True
+        self._calls.give(GivenFor.ITS_QUESTION)
 
         return [_the_question_or_not_run(call) for call in turn.tool_calls]
-
-    def _given_a_call_past_the_bounds(self, *, given_before: bool = False) -> bool:
-        """Stretches the budget by one call where a bound is already reached, and
-        says whether it did: never once the answer's own call has been given, nor
-        where this kind of room was `given_before`. Which kind it was is the
-        caller's to mark."""
-        self._one_call_past_the_bounds = (bool(self._spend.bounds_reached())
-                                          and not self._answer_room_given
-                                          and not given_before)
-
-        return self._one_call_past_the_bounds
 
     def _sent_back(self, turn: Turn, why: str, *, by: str) -> list[ToolResult]:
         """What each call in a turn whose submission was sent back is told, the
@@ -1055,11 +992,7 @@ class _Writing:
         return [
             _an_answer_that_counts_for_nothing(call, asked)
             if call.name == ANSWER_TOOL_NAME
-            else the_answer_to(
-                call, self._read_at, self._readers.search, self._readers.search_by_meaning,
-                self._readers.list_files, self._readers.read_file, self._notice,
-                service=self._service
-            )
+            else the_answer_to(call, self._read, self._notice)
             for call in turn.tool_calls
         ]
 
@@ -1135,10 +1068,10 @@ class _Writing:
 
         An explanation with nothing to quote is skipped without spending that
         one ask, since no flag on it could be kept - so the next submission may
-        follow its question. One made in a stretch, whether that question or the
-        group check's send-back gave it, is never judged: a claim flagged there
-        would have no call left to be answered in. So what it judges is never in
-        a stretch, and the time Code-Fix has left is always a figure.
+        follow its question. One made in a call past the bounds, whichever reason
+        gave it, is never judged: a claim flagged there would have no call left to
+        be answered in. So what it judges is always inside them, and the time
+        Code-Fix has left is always a figure.
 
         Not asked once the incident is no longer wanted: its call would be
         paid for on a fix nobody wants, and the walk stops before the next
@@ -1148,7 +1081,7 @@ class _Writing:
         (`_why_unread`). Anything else reaches the caller."""
         explanation = submitted.explanation or ""
 
-        if (self._judge_asked or self._stretching
+        if (self._judge_asked or self._calls.on_one_now
                 or not has_anything_to_quote(explanation)):
             return []
 
@@ -1398,11 +1331,7 @@ class _OutsideRead(NamedTuple):
     listing: list[str]
 
 
-def _the_code_outside(submitted: SubmittedFix,
-                      read_at: str,
-                      readers: _RepositoryReaders,
-                      *,
-                      service: str) -> _OutsideRead | None:
+def _the_code_outside(submitted: SubmittedFix, read: RepositoryAt) -> _OutsideRead | None:
     """How the code outside a submission's patch uses what it changes, at the
     commit the patch was written against - `None` where the read tier could
     not say.
@@ -1414,8 +1343,8 @@ def _the_code_outside(submitted: SubmittedFix,
     again would change it."""
     try:
         outside = _OutsideRead(
-            read=readers.code_outside(submitted.patch(), read_at, service=service),
-            listing=readers.list_files(read_at, service=service)
+            read=read.code_outside(submitted.patch()),
+            listing=read.paths()
         )
     except Exception:
         logger.warning("code outside the patch could not be read", exc_info=True)
