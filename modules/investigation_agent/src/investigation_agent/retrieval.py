@@ -3,6 +3,7 @@ from __future__ import annotations
 from functools import partial
 from typing import Protocol
 
+from core import parse_iso
 from evidence_contract import (
     ChangeEvent,
     DeploymentChanges,
@@ -190,7 +191,9 @@ def fetch_change_events(service: str,
 
     Merged here rather than by either server, so neither has to learn that the
     other exists. What comes back is one history in time order, because that is
-    what it is: the things that happened to this service, whoever recorded them.
+    what it is: the things that happened to this service, whoever recorded them. In
+    the order of the instants and not of their text, since each source spells its
+    moments its own way.
 
     Neither source is defaulted. Both are asked over a tier somebody opened, and
     a default would be this module deciding where a deployment's servers are -
@@ -207,10 +210,11 @@ def fetch_change_events(service: str,
     # a far end - so the window's close is applied here. Without it a flag
     # flipped after the incident began would be offered as something that might
     # have caused it.
+    window_closed = parse_iso(window_end)
     toggles = [
         as_a_change(toggle)
         for toggle in get_recent_flag_changes(window_start)
-        if toggle.occurred_at <= window_end
+        if parse_iso(toggle.occurred_at) <= window_closed
     ]
 
-    return sorted([*deploys, *toggles], key=lambda change: change.occurred_at)
+    return sorted([*deploys, *toggles], key=lambda change: parse_iso(change.occurred_at))

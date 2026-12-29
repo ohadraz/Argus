@@ -124,6 +124,50 @@ def test_deploys_and_toggles_arrive_as_one_history_in_time_order() -> None:
 
 
 @pytest.mark.unit
+def test_changes_spelled_in_different_zones_arrive_in_the_order_they_happened() -> None:
+    # Two systems record a change, and each may write its moments in a zone of
+    # its own. Compared as text the toggle, made two minutes later, comes first -
+    # and what came first is what an investigation is about.
+    some_deploy = _a_deploy_at("2026-08-29T22:58:00+02:00")
+    some_toggle_two_minutes_later = _a_flag_change(at="2026-08-29T21:00:00Z")
+
+    Scenario() \
+        .given(
+            some_deploy,
+            some_toggle_two_minutes_later
+        ) \
+        .when(
+            lambda: _the_changes_read(deploys=[some_deploy], flags=[some_toggle_two_minutes_later])
+        ) \
+        .then(
+            _the_changes_were([ChangeKind.DEPLOY, ChangeKind.FLAG_TOGGLE])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("toggled_at", "offered"), [
+    ("2026-08-29T23:30:00+02:00", [ChangeKind.FLAG_TOGGLE]),
+    ("2026-08-29T21:30:00-02:00", [])
+], ids=["inside-the-window", "after-it-closed"])
+def test_a_toggle_is_kept_by_when_it_was_made_and_not_by_how_that_is_spelled(
+    toggled_at: str, offered: list[ChangeKind]
+) -> None:
+    # Each reads as text on the other side of the window's close.
+    some_toggle = _a_flag_change(at=toggled_at)
+
+    Scenario() \
+        .given(
+            some_toggle
+        ) \
+        .when(
+            lambda: _the_changes_read(flags=[some_toggle])
+        ) \
+        .then(
+            _the_changes_were(offered)
+        )
+
+
+@pytest.mark.unit
 def test_a_toggle_outside_the_window_is_not_offered() -> None:
     # The flag provider is asked what happened since a moment, never what
     # happened between two - so the far end of the window is this caller's to
