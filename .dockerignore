@@ -1,0 +1,29 @@
+# What an image built from the repository root never needs - the Argus images
+# of the compose demos. Kept out so the build context is the source and nothing
+# else: a smaller, faster context, and a layer cache that a local run does not
+# invalidate.
+
+# The workspace's own environment: each image resolves its own with `uv sync`,
+# for Linux, and a Windows `.venv` would be wrong in it anyway.
+.venv
+
+# History, the agent's working files, and what runs leave behind.
+.git
+.claude
+.e2e-reports
+.telemetry
+.test_durations
+measurements
+
+# Secrets. A compose service is handed `.env` at run time through `env_file`;
+# copied into an image, it would be in a layer of it for good.
+.env
+
+# Caches.
+**/__pycache__
+.nox
+.mypy_cache
+.ruff_cache
+.pytest_cache
+.grimp_cache
+.import_linter_cache

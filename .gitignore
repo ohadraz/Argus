@@ -16,6 +16,9 @@
 # And .python-version, which is what makes uv run the workspace on the same
 # interpreter everywhere, rather than on the newest one a runner can download.
 !.python-version
+# And .dockerignore, which keeps secrets and caches out of the images' build
+# context wherever they are built, rather than on one machine.
+!.dockerignore
 
 
 #==============================================================================
