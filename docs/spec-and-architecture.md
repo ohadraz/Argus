@@ -1492,7 +1492,10 @@ that knows a model id's wire form, a
 request parameter, how a tool offer is laid out, or how the model's own slips
 into its native call syntax are repaired; each process's root (§20.1) builds it and
 hands it to every agent, and no agent has a default way to reach a model of its
-own. The single seam below the adapter is a base URL - which is what lets the
+own. Before an agent reads an answer, each tool call in it is held to the schema
+its tool was offered with, whichever provider gave it: one that does not fit is
+asked for once more, and a second is no answer at all, which every agent has an
+ending for. The single seam below the adapter is a base URL - which is what lets the
 offline suites replay a recorded conversation through the real adapter, the real
 request parameters and the real response parsing. A second provider would be a
 second adapter, a second recording format and a second set of failure shapes to

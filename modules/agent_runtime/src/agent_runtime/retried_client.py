@@ -3,9 +3,11 @@ it was asked in.
 
 A decorator, as the recorder and the trace beside it are, and around both: each
 of the two calls is then a receipt and a span of its own, so the one that came
-to nothing is counted and can be read. One place for every caller, because which
-of them asked changes nothing about it - the request was a good one, and the
-same request sent again can be answered.
+to nothing is counted. Where its provider refused it, the two say it failed;
+where `FittedLLMClient` did, they hold the answer as the model wrote it, as any
+other answer is held, and only this warning says it was not used. One place for
+every caller, because which of them asked changes nothing about it - the request
+was a good one, and the same request sent again can be answered.
 
 Once, and for this failure alone. A model that declined declines again, one that
 ran out of room has no more of it, and an answer that failed its schema twice is
@@ -64,7 +66,8 @@ class RetriedLLMClient:
             if left is not None and left <= 0:
                 raise
 
-            logger.warning("model answer did not fit its schema, asking again")
+            logger.warning("model answer did not fit its schema, asking again",
+                           extra={"because": str(malformed)})
             billed = malformed.billed
 
         try:

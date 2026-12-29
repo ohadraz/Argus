@@ -105,11 +105,12 @@ class TurnPaused(ModelDidNotAnswer):
 class AnswerMalformed(ModelDidNotAnswer):
     """What the model wrote does not fit the schema it was asked in.
 
-    Said by the provider, which checked, and not by a caller that read the
-    answer: what came back may be cut short or empty, and a tool call in it was
-    never made. The one failure here the same request can be cured of by being
-    sent again, which `RetriedLLMClient` does once for every caller - so one
-    reaching a caller is the second, or a first that left no time for another.
+    Said by the provider, where it checked, or by the client around it
+    (`FittedLLMClient`), and never by a caller that read the answer: what came
+    back may be cut short or empty, and a tool call in it was never made. The one
+    failure here the same request can be cured of by being sent again, which
+    `RetriedLLMClient` does once for every caller - so one reaching a caller is
+    the second, or a first that left no time for another.
     """
 
 
@@ -188,6 +189,12 @@ class LLMClient(Protocol):
     the wire is not being the wire, and a Protocol that named the SDK's types
     would put Anthropic in every caller that holds a conversation. The adapter
     renders a `Transcript` into messages; nobody above it knows what one is.
+
+    A tool call's arguments are of the shape its tool was offered with: every
+    key the schema requires is there, and every value is of its type, at every
+    depth. The client `build_llm_client` builds holds any provider to it, and
+    raises `AnswerMalformed` where an answer does not fit. What the values mean
+    is the caller's to read, and so is a call to a tool it never offered.
 
     How much room the answer gets is no caller's to say: it is the policy's the
     client was built with (`ModelPolicy.max_output_tokens`), one figure for every

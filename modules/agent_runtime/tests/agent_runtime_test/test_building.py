@@ -16,6 +16,9 @@ in `llm_anthropic`'s suite, where a provider that reaches a vendor can be built.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from typing import Any
+
 import pytest
 from agent_runtime import (
     AnswerMalformed,
@@ -23,13 +26,14 @@ from agent_runtime import (
     LLMClient,
     ModelPolicy,
     Reasoning,
+    ToolCall,
     ToolDefinition,
     Transcript,
     Turn,
     build_llm_client,
 )
 from agent_runtime.recorded_client import BRIEF_DIGEST_KEY, EFFORT_KEY
-from argus_testkit import Assertion, Scenario, all_of, the_answer_was
+from argus_testkit import Assertion, Scenario, all_of, attempting, the_answer_was
 from core.replay import Replay
 
 from agent_runtime_test.framework.llm import a_turn_that_said
@@ -49,6 +53,8 @@ DONT_CARE_POLICY = ModelPolicy(model=DONT_CARE_MODEL)
 SOME_ROOM = 128_000
 SOME_BRIEF = "some standing brief"
 DONT_CARE_TRANSCRIPT: Transcript = [Ask(text="dont care what was asked")]
+SOME_TOOL = ToolDefinition(name="submit_answer", description="Takes the answer.",
+                           properties={"answer": {"type": "string"}}, required=["answer"])
 
 
 @pytest.mark.unit
@@ -113,6 +119,50 @@ def test_a_malformed_answer_is_asked_for_again_with_a_receipt_of_each_call() -> 
             _the_receipts_kept_were(recorded, calls=2, model=some_policy.model),
             _each_receipt_says_it_was_asked_under(recorded, some_policy)
         ))
+
+
+@pytest.mark.unit
+def test_an_answer_short_of_a_key_its_tool_requires_is_asked_for_again_and_kept() -> None:
+    # Whichever provider answered, and whether or not it checks. The receipt of
+    # the first holds what the model wrote: refused inside the recorder, it
+    # would say only that something was wrong with an answer nobody can read.
+    an_answer_short_of_its_key = _an_answer_giving({"another_key": "some words"})
+    an_answer_that_fits = _an_answer_giving({"answer": "some answer"})
+
+    Scenario() \
+        .given(
+            recorded := a_recorder_that_keeps_what_it_is_given(),
+            an_incident_keeping_its_receipts := Replay(SOME_INCIDENT_ID, recorded.take)
+        ) \
+        .when(
+            lambda: _asked(build_llm_client(
+                _a_provider(an_answer_short_of_its_key, an_answer_that_fits),
+                an_incident_keeping_its_receipts, DONT_CARE_POLICY), offering=[SOME_TOOL])
+        ) \
+        .then(all_of(
+            _the_answer_called_with({"answer": "some answer"}),
+            _the_receipts_hold_the_turns(recorded, an_answer_short_of_its_key,
+                                         an_answer_that_fits)
+        ))
+
+
+@pytest.mark.unit
+def test_a_second_answer_short_of_the_key_reaches_the_caller_billed_for_both() -> None:
+    first = _an_answer_giving({}, input_tokens=3_104, output_tokens=900)
+    second = _an_answer_giving({}, input_tokens=3_104, output_tokens=410)
+
+    Scenario() \
+        .given(
+            a_provider := _a_provider(first, second)
+        ) \
+        .when(
+            attempting(lambda: _asked(build_llm_client(a_provider, None, DONT_CARE_POLICY),
+                                      offering=[SOME_TOOL]))
+        ) \
+        .then(
+            _it_was_malformed_and_billed(
+                second.input_tokens, second.output_tokens,
+                before_it=first.input_tokens + first.output_tokens))
 
 
 @pytest.mark.unit
@@ -182,8 +232,57 @@ def _a_provider(*answers: Turn | Exception) -> _AProvider:
     return _AProvider(list(answers) or [a_turn_that_said("dont care what it said")])
 
 
-def _asked(client: LLMClient) -> Turn:
-    return client.converse(DONT_CARE_TRANSCRIPT, [])
+def _an_answer_giving(arguments: dict[str, Any],
+                      *, input_tokens: int = 1, output_tokens: int = 1) -> Turn:
+    """A turn calling `SOME_TOOL` with `arguments`."""
+    return Turn(text="", input_tokens=input_tokens, output_tokens=output_tokens,
+                tool_calls=[ToolCall(id="dont-care-id", name=SOME_TOOL.name,
+                                     arguments=arguments)])
+
+
+def _asked(client: LLMClient, offering: Sequence[ToolDefinition] = ()) -> Turn:
+    return client.converse(DONT_CARE_TRANSCRIPT, list(offering))
+
+
+def _the_answer_called_with(arguments: dict[str, Any]) -> Assertion[Turn]:
+    def assertion(turn: Turn) -> bool:
+        given = [call.arguments for call in turn.tool_calls]
+        if given != [arguments]:
+            raise AssertionError(f"Expected one call with {arguments}, got {given}.")
+
+        return True
+
+    return assertion
+
+
+def _the_receipts_hold_the_turns(recorded: KeptEntries, *turns: Turn) -> Assertion[object]:
+    def assertion(_: object) -> bool:
+        expected = [turn.model_dump(mode="json") for turn in turns]
+        kept = [entry.response for entry in recorded.taken]
+        if kept != expected:
+            raise AssertionError(f"Expected the receipts to hold {expected}, got {kept}.")
+
+        return True
+
+    return assertion
+
+
+def _it_was_malformed_and_billed(input_tokens: int, output_tokens: int,
+                                 *, before_it: int) -> Assertion[object]:
+    def assertion(outcome: object) -> bool:
+        if not isinstance(outcome, AnswerMalformed):
+            raise AssertionError(f"Expected a malformed answer, got {outcome!r}.")
+
+        billed = (outcome.billed.input_tokens, outcome.billed.output_tokens,
+                  outcome.billed.failed_attempt_tokens)
+        if billed != (input_tokens, output_tokens, before_it):
+            raise AssertionError(
+                f"Expected it billed {(input_tokens, output_tokens, before_it)}, the last the "
+                f"attempt before it, got {billed}.")
+
+        return True
+
+    return assertion
 
 
 def _the_provider_was_asked_under(provider: _AProvider,

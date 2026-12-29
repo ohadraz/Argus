@@ -41,6 +41,7 @@ from agent_runtime.client import (
 from agent_runtime.conversing import Conversations, conversations_through
 from agent_runtime.dispatching import served_by_name
 from agent_runtime.escapes import with_escapes_resolved
+from agent_runtime.fitted_client import FittedLLMClient
 from agent_runtime.flagged_claim import FlaggedClaim
 from agent_runtime.judging import (
     FLAGS_FIELD,
@@ -93,6 +94,7 @@ __all__ = [
     "EndingUnknown",
     "Exchange",
     "FLAGS_FIELD",
+    "FittedLLMClient",
     "FlaggedClaim",
     "JUDGE_CLAIMS",
     "JUDGE_TOOL_NAME",

@@ -21,8 +21,10 @@ class ToolCall(BaseModel):
     answers nothing, and the model waits for a reply that never comes.
 
     `arguments` is a plain mapping rather than a typed payload because what is
-    valid depends on which tool was named, and that is the dispatcher's
-    business. Validating it here would mean this module knowing every tool.
+    valid depends on which tool was named. That it is of the shape the tool was
+    offered with is the client's to promise (`LLMClient`); what is valid beyond
+    that is the dispatcher's business, and validating it here would mean this
+    module knowing every tool.
     """
 
     id: str

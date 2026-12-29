@@ -926,10 +926,9 @@ def _the_answer_in(answering: ToolCall,
     here. A list means it has finished. A `_NoAnswer` means it called the
     answer tool with something that is not an answer - which is the model's to
     correct, like any other bad call, rather than the end of an investigation
-    that may have read plenty. Only what the validator refuses is sent back:
-    the tool goes out strict, so an answer of another shape never arrives, and
-    one that did would be a fault in Argus to surface, not the model's to
-    correct.
+    that may have read plenty. Only what the validator refuses is sent back: an
+    answer of another shape than the tool asks for never arrives, by the promise
+    of the port it came through (`LLMClient`).
 
     An answer of no explanations is one of those: the tool asks for a list
     that is never empty, and nothing after it can read an empty one - the walk

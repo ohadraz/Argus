@@ -16,6 +16,7 @@ from __future__ import annotations
 from core.replay import Replay
 
 from agent_runtime.client import LLMClient, ModelProvider
+from agent_runtime.fitted_client import FittedLLMClient
 from agent_runtime.model_policy import ModelPolicy
 from agent_runtime.recorded_client import RecordedLLMClient
 from agent_runtime.retried_client import RetriedLLMClient
@@ -53,9 +54,10 @@ def build_llm_client(provider: ModelProvider,
     and not the recorder's write. The span names the provider by the name the
     provider gives itself.
 
-    And asked again, always, where an answer did not fit its schema
-    (`RetriedLLMClient`): outside both, so that each of the two calls has a span
-    and a receipt of its own.
+    And held to its tools' schemas, always, whichever provider answered
+    (`FittedLLMClient`), then asked again where it did not fit
+    (`RetriedLLMClient`): both outside the receipt and the span, so that each of
+    the two calls has its own of each, holding what the model wrote.
 
     Positional after the provider, because `ClientFor` is: a caller holding a
     factory bound to its provider asks it for `(replay, policy)`. Both are
@@ -65,6 +67,6 @@ def build_llm_client(provider: ModelProvider,
     answering = TracedLLMClient(provider.client(policy), policy, provider=provider.name)
 
     if replay is None:
-        return RetriedLLMClient(answering)
+        return RetriedLLMClient(FittedLLMClient(answering))
 
-    return RetriedLLMClient(RecordedLLMClient(answering, replay, policy))
+    return RetriedLLMClient(FittedLLMClient(RecordedLLMClient(answering, replay, policy)))
