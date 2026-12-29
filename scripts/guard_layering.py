@@ -59,6 +59,12 @@ root, nothing names a write side, imports everything from its module, or reaches
 it as an attribute: a read tier built with one would hold a rollback, whatever
 its port is typed as.
 
+And it asks who files a call to a tool server in the replay log. Each tier's
+client files every call it had answered, through `core.replay.Receipts`, so
+anything else that ships and names `CallType.MCP`, other than to compare with it, or
+names `Receipts` and hands it to no client, is a second row for one call. This one is
+said and not refused.
+
 And it holds a contract that forbids an import, and relaxes nothing, to what
 importing its sources runs. Importing any module of a package runs the package's
 `__init__` first, which no import written in the module says, so a contract
@@ -195,6 +201,7 @@ from scripts.layering.doors import (
     every_package_is_reached_through_its_doors,
 )
 from scripts.layering.environment import only_a_root_reads_the_environment
+from scripts.layering.filing import only_the_log_files_a_tool_call
 from scripts.layering.importing import no_contract_is_passed_by_a_front
 from scripts.layering.installs import (
     each_client_is_installed_with_its_adapter,
@@ -257,7 +264,8 @@ def main() -> None:
     the database's driver by the store alone,
     no port carries its vendor's shape unexplained, the kernel installs its own
     two third parties alone, the walk reaches no unfenced store, only the walk
-    admits, only the write tier writes, every root imports what its process
+    admits, only the write tier writes, only the replay log files a tool call - said
+    and not refused - every root imports what its process
     installs, each vendor's client is installed with its adapter alone and each
     package that holds an adapter keeps its port, every other extra is named by
     whoever reaches it, no package's front runs what a
@@ -296,6 +304,7 @@ def main() -> None:
     the_walk_reaches_no_store_the_fence_cannot_reach(whole, the_walk())
     only_the_walk_admits()
     only_the_write_tier_writes()
+    only_the_log_files_a_tool_call()
     every_root_imports_what_its_process_installs(whole)
     each_client_is_installed_with_its_adapter(whole)
     every_extra_is_named_by_who_reaches_it(whole)

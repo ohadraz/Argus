@@ -72,6 +72,24 @@ ADMIT = "admit"
 # would admit that action wherever it was aimed.
 WHO_MAY_ADMIT = frozenset({"orchestrator", "apps.worker", AUTONOMY})
 
+# What a call to a tool server is filed as in the replay log: the type of every
+# row, its member for a tool call, and that member as the log stores it.
+A_CALL_TYPE = "CallType"
+A_TOOL_CALL = "MCP"
+A_TOOL_CALL_AS_STORED = "mcp"
+
+# The one module that files one: `Receipts`, which each tier's client calls once
+# for each call it had answered. An agent that filed its own beside it would have
+# one call counted twice.
+WHO_FILES_A_TOOL_CALL = "core.replay"
+
+# What files one there, and who may name it: the log, the transport and the two
+# clients that are handed it, and the root of the one process that keeps a log.
+WHAT_FILES_A_TOOL_CALL = "Receipts"
+WHO_HANDS_IT_ON = frozenset({
+    WHO_FILES_A_TOOL_CALL, "mcp_transport", "read_mcp_client", "write_mcp_client", "apps.worker"
+})
+
 # Each adapter's write side - the class that writes, and the settings holding the
 # credential that does - by the module it is spelled from. Written beside the
 # read side in the same module, which is why import-linter, seeing modules, cannot

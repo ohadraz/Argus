@@ -1,7 +1,7 @@
 """The layering guard's own rules that import-linter cannot hold, asked of
 graphs and sources built here.
 
-Thirty rules. No package that walks an incident may reach a store the fence cannot
+Thirty-one rules. No package that walks an incident may reach a store the fence cannot
 reach - a vector store, a chat platform's SDK - except recall's one read. No
 module but a vendor's adapter may import that vendor's SDK. No module but the
 database's own, the incident record's and the two repositories that write
@@ -16,7 +16,9 @@ write names the policy's type for what it accepts, and import-linter cannot allo
 the type and forbid `admit` beside it. No module but a vendor's adapter and the
 write tier's root may name that adapter's write side - the class that writes and
 the settings holding the credential that does - since the read side is written
-in the same module and import-linter sees modules, not names. No port declares a
+in the same module and import-linter sees modules, not names. No module but the
+replay log's own may name the type a tool call is filed as, since each tier's
+client files every call it had answered. No port declares a
 type, nor does an adapter import one from outside the adapters, two or more of
 whose names - its fields, its enum members, the strings of its `Literal`s - an
 adapter of that vendor puts on its wire, unless a reason lists those names - a
@@ -116,6 +118,7 @@ from scripts.layering.environment import (
     the_environment_read_where_roots_share,
     the_stale_readers,
 )
+from scripts.layering.filing import the_tool_calls_filed_outside_the_log
 from scripts.layering.importing import what_a_front_runs_past_its_contract
 from scripts.layering.installs import (
     the_adapters_run_without_their_extra,
@@ -421,6 +424,83 @@ def test_a_module_reaching_the_driver_through_the_store_passes() -> None:
         )) \
         .when(lambda: the_driver_spoken_past_the_store(a_graph)) \
         .then(_these_are_refused([]))
+
+
+# An agent's module, which asks a tool server and leaves the filing to its client.
+AN_AGENT_S_LOOP = "investigation_agent.investigation"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("naming", [
+    pytest.param(["from core.replay import CallType", "CallType.MCP"], id="named"),
+    pytest.param(["from core.replay import CallType as Kind", "Kind.MCP"], id="renamed"),
+    pytest.param(["import core.replay", "core.replay.CallType.MCP"], id="by-path"),
+    pytest.param(["from core import replay", "replay.CallType.MCP"], id="through-its-module"),
+    pytest.param(["from core.replay import CallType", 'CallType["MCP"]'], id="by-its-name"),
+    pytest.param(["from core.replay import CallType", 'CallType("mcp")'], id="as-it-is-stored"),
+    pytest.param(["from core.replay import Receipts"], id="what-files-it"),
+    pytest.param(["from core.replay import Receipts as Kept"], id="what-files-it-renamed"),
+    pytest.param(["import core.replay", "core.replay.Receipts(run, rows)"],
+                 id="what-files-it-by-path"),
+    pytest.param(["from core import replay", "replay.Receipts(run, rows)"],
+                 id="what-files-it-through-its-module")
+])
+def test_a_tool_call_filed_outside_the_log_is_reported(naming: list[str]) -> None:
+    Scenario() \
+        .given(sources := {AN_AGENT_S_LOOP: _a_module_reading(*naming)}) \
+        .when(lambda: the_tool_calls_filed_outside_the_log(sources)) \
+        .then(_these_tool_calls_are_reported([(AN_AGENT_S_LOOP, len(naming))]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("naming", [
+    pytest.param(["from core.replay import CallType", "CallType.LLM"], id="a-model-call"),
+    pytest.param(["from core.replay import CallType", "CallType(stored)"], id="a-row-read-back"),
+    pytest.param(["from core.replay import CallType", "Tier.MCP"], id="another-type-s-member"),
+    pytest.param(["from core.replay import CallType", "row.call_type is CallType.MCP"],
+                 id="a-row-compared-with-it"),
+    pytest.param(["from core.replay import CallType", "row.call_type in (CallType.MCP, other)"],
+                 id="a-row-looked-for-among-some"),
+    pytest.param(["from core.replay import CallType",
+                  "match row.call_type:\n    case CallType.MCP: ..."], id="a-row-matched-with-it"),
+    pytest.param(["from checkout import Receipts"], id="another-package-s-receipts")
+])
+def test_naming_no_tool_call_s_type_is_not_reported(naming: list[str]) -> None:
+    Scenario() \
+        .given(sources := {AN_AGENT_S_LOOP: _a_module_reading(*naming)}) \
+        .when(lambda: the_tool_calls_filed_outside_the_log(sources)) \
+        .then(_these_tool_calls_are_reported([]))
+
+
+@pytest.mark.unit
+def test_the_log_filing_a_tool_call_is_not_reported() -> None:
+    Scenario() \
+        .given(sources := {"core.replay": _a_module_reading("CallType.MCP")}) \
+        .when(lambda: the_tool_calls_filed_outside_the_log(sources)) \
+        .then(_these_tool_calls_are_reported([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("module", [
+    "core.replay", "mcp_transport.client", "read_mcp_client.client", "write_mcp_client.client",
+    "apps.worker.process"
+])
+def test_what_files_a_tool_call_may_be_named_by_who_hands_it_to_a_client(module: str) -> None:
+    Scenario() \
+        .given(sources := {module: _a_module_reading("from core.replay import Receipts")}) \
+        .when(lambda: the_tool_calls_filed_outside_the_log(sources)) \
+        .then(_these_tool_calls_are_reported([]))
+
+
+@pytest.mark.unit
+def test_a_client_naming_a_tool_call_s_type_is_reported() -> None:
+    # It may hand on what files a call, and never files one itself.
+    some_client = "read_mcp_client.client"
+
+    Scenario() \
+        .given(sources := {some_client: _a_module_reading("CallType.MCP")}) \
+        .when(lambda: the_tool_calls_filed_outside_the_log(sources)) \
+        .then(_these_tool_calls_are_reported([(some_client, 1)]))
 
 
 # The Mitigator's write, which accepts an admission and must never make one.
@@ -3937,6 +4017,19 @@ def _these_write_sides_are_refused(expected: list[tuple[str, int]]
         if refused != expected:
             raise AssertionError(
                 f"Expected the write sides named at {expected} refused, got {refused}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _these_tool_calls_are_reported(expected: list[tuple[str, int]]
+                                   ) -> Assertion[list[tuple[str, int]]]:
+    def assertion(reported: list[tuple[str, int]]) -> bool:
+        if reported != expected:
+            raise AssertionError(
+                f"Expected the tool calls filed at {expected} reported, got {reported}."
             )
 
         return True
