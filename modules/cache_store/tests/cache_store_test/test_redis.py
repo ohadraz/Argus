@@ -148,6 +148,20 @@ def test_a_reply_that_is_no_count_is_said_with_the_type_of_what_failed() -> None
 
 
 @pytest.mark.unit
+def test_an_address_with_an_option_the_client_has_not_is_not_reached() -> None:
+    # Taken as the client is built, and refused only as it first dials.
+    an_address = "redis://cache.invalid:6379?kuki=1"
+
+    Scenario() \
+        .given(store := RedisStore(_some_settings(an_address))) \
+        .when(attempting(lambda: store.discard(SOME_SERVICE, SOME_KEYS))) \
+        .then(all_of(
+            an_error_was_raised(CacheStoreUnavailable),
+            the_error_mentioned("TypeError: ")
+        ))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(("asked", "raised"), [
     pytest.param("ping", CacheStoreUnavailable, id="before-the-discard"),
     pytest.param("unlink", DiscardUnaccounted, id="once-it-was-asked-for")

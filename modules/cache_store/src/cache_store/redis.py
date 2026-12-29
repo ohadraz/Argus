@@ -233,12 +233,16 @@ class RedisStore:
         # entries may well be gone.
         try:
             client.ping()
-        except (RedisError, OSError, ValueError) as error:
-            # `ValueError` too: a host no name can be spelled as - an empty
-            # label, or one over 63 characters - fails to encode only as the
-            # client first dials it, which is here.
+        except (RedisError, OSError, ValueError, TypeError) as error:
+            # Two more of an address, which fail only as the client first dials
+            # it, which is here. `ValueError`: a host no name can be spelled as -
+            # an empty label, or one over 63 characters - does not encode.
+            # `TypeError`: an option in it the client does not know, said with
+            # its type, since its words are of a call and not of an address.
             _let_go(client)
-            raise CacheStoreUnavailable(said_in_its_words(error)) from error
+            said = (said_with_its_type(error) if isinstance(error, TypeError)
+                    else said_in_its_words(error))
+            raise CacheStoreUnavailable(said) from error
 
         # Redis's own way of removing keys without blocking on the memory,
         # and the one place in Argus that asks for it; everything above
