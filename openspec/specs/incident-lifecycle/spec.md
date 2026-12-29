@@ -7,8 +7,8 @@ Orchestrator invocation, the FSM's status transitions, timeline auditing, and st
 persistence across the sub-agent graph (Investigator, Mitigation, Code-Fix,
 Postmortem) and the tier-gate node.
 ## Requirements
-### Requirement: `web_app` receives the alert webhook and queues the incident for a worker
-The system SHALL expose an alert webhook endpoint on `web_app` (spec §7.9)
+### Requirement: The Web Application receives the alert webhook and queues the incident for a worker
+The system SHALL expose an alert webhook endpoint on the Web Application (spec §7.9)
 that validates the incoming payload and hands it to the incident record's intake
 (spec §7.1), which creates a new `Incident` row and enqueues the run of the graph
 for it. The endpoint SHALL answer as soon as the incident exists,
@@ -26,9 +26,9 @@ it ended `mitigated`: an alarm still going after a mitigation contradicts it, an
 a new incident.
 
 #### Scenario: Webhook call starts a new incident
-- **GIVEN** `web_app`'s alert webhook endpoint is running
+- **GIVEN** the Web Application's alert webhook endpoint is running
 - **WHEN** a webhook call is received with a valid alert payload
-- **THEN** `web_app` validates the payload and calls the Orchestrator's
+- **THEN** the Web Application validates the payload and calls the Orchestrator's
   entrypoint in-process, which creates a new `Incident` row with
   `status = acknowledged` and enqueues a run for that incident
 

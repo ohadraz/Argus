@@ -9,7 +9,7 @@ recorded again, a message kept, and an ending from the thread and from the on-ca
 platform.
 
 Across modules because the grants are `postgres`'s, the statements the incident
-record's and the index's, and which of them a delivery leads to `web_app`'s. What a
+record's and the index's, and which of them a delivery leads to `web_deliveries`'s. What a
 vendor's delivery says is stood in for, since each adapter's own suite decides that.
 """
 
@@ -45,8 +45,7 @@ from postgres import DatabaseSettings, ProcessRole, connect_from_env, set_logins
 from push_source import Pushed, PushSource
 from repository_index.records import get as get_index_record
 from target_repository import PYTEST_COLLECTS, CodeSearch, SuiteNaming, TargetRepository
-from web_app.pushes import BRANCH_REF_PREFIX, WatchedRepositories
-from web_app.webhooks import a_webhook_app
+from web_deliveries import BRANCH_REF_PREFIX, WatchedRepositories, a_webhook_app
 
 THE_ROLE: Final = ProcessRole.WEBHOOKS
 SOME_PASSWORD: Final = "a password configured for this process"

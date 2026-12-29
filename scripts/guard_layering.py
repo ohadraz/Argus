@@ -5,7 +5,7 @@ if anything reaches into another package past its doors.
 
 Runs the import-linter contracts declared in the root `pyproject.toml` -
 `core` depends on nothing in this workspace, `incident_record` knows only
-the kernel, the events, the contracts, the rates and the database, and `web_app`
+the kernel, the events, the contracts, the rates and the database, and `web_pages`
 serves HTML without installing an agent. The contracts are the check on a claim
 `CLAUDE.md` has made since before it was true.
 

@@ -1,7 +1,7 @@
 """The webhook process's root: its telemetry, its senders and platforms, then the
 application other systems deliver to.
 
-`python -m apps.webhooks`. What each route does is `web_app`'s; this decides whom the
+`python -m apps.webhooks`. What each route does is `web_deliveries`'s; this decides whom the
 application hears from - each sender's and each platform's adapter, handed to it as the
 port - and serves it. It is the one process that holds a secret a delivery is signed
 with. The pages are another process's (`apps.web`), on a port of its own. Both may be
@@ -23,8 +23,7 @@ from postgres import DatabaseSettings, require_schema_at
 from push_source.github import GitHubPushes, GitHubPushSettings
 from target_repository import RepositorySettings
 from telemetry import start_telemetry
-from web_app.pushes import WatchedRepositories
-from web_app.webhooks import a_webhook_app
+from web_deliveries import WatchedRepositories, a_webhook_app
 
 from apps.adapters.alerts import AlertDeliverySettings, the_signed_alert_senders
 from apps.adapters.chat import HEARD_AT, ChatDeliverySettings, the_chat_platform_heard

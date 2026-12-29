@@ -65,8 +65,8 @@ from oncall_source.pagerduty_settings import PagerDutyDeliverySettings
 from postgres import DatabaseSettings, connect_from_env
 from push_source.github import GitHubPushSettings
 from target_repository import RepositorySettings
-from web_app.pages import a_page_app
-from web_app.webhooks import oncall_platform_of
+from web_deliveries import oncall_platform_of
+from web_pages import a_page_app
 
 from tests.framework.grafana import (
     ENDS_AT,

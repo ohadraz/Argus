@@ -126,7 +126,7 @@ def _the_chain(source: str, module: str, brought_by: Mapping[str, str]) -> str:
 
 
 def _it_and_the_packages_it_sits_in(module: str) -> list[str]:
-    """`web_app`, `web_app.views` and `web_app.views.incidents`, for the last."""
+    """`web_pages`, `web_pages.views` and `web_pages.views.incidents`, for the last."""
     parts = module.split(".")
 
     return [".".join(parts[:depth]) for depth in range(1, len(parts) + 1)]

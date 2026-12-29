@@ -1,0 +1,716 @@
+"""The front door: what is happening now, as a browser gets it.
+
+Nothing is stubbed. A request reaches the real app, reads the events the real
+repository recorded against a real Postgres, and comes back as the HTML a
+person watching the demo beside the shop's console would be looking at. The
+assertions are on data attributes the templates carry deliberately - a page
+contract - rather than on prose, which is free to change without any of these
+tests having an opinion.
+"""
+from __future__ import annotations
+
+from typing import Final
+
+import psycopg
+import pytest
+from argus_testkit import Scenario, all_of, calling
+from core import utc_now
+from core.models import Alert, IncidentStatus
+from evidence_contract import MetricBucket, RuleReading
+from fix_contract import FixOutcome
+from incident_events import (
+    AlertAcknowledged,
+    FixAttempted,
+    HypothesisFormed,
+    IncidentEvent,
+    LogsRetrieved,
+    MetricsRetrieved,
+    OnsetDetected,
+)
+from incident_record.repository import events, incidents
+from investigation_contract import FailureMode
+from postgres import connect_from_env
+
+from web_pages_test.framework.assertions import (
+    the_page_does_not_say,
+    the_page_keeps_asking,
+    the_page_links_to,
+    the_page_says,
+    the_page_shows,
+)
+from web_pages_test.framework.reading import page_at
+
+DONT_CARE_SERVICE = "dont-care-service"
+SOME_SERVICE = "some-service"
+DONT_CARE_MESSAGE = "dont care what the line said"
+SOME_MESSAGE = "account page request failed"
+DONT_CARE_DETAIL = "dont care what the node said"
+
+# The first and last minutes of a read, and one between them: the window it
+# asked about runs from the first to the last.
+SOME_FIRST_MINUTE = "2026-08-30T10:12Z"
+A_MINUTE_BETWEEN = "2026-08-30T10:13Z"
+SOME_LAST_MINUTE = "2026-08-30T10:14Z"
+# The minute the walk found the departure began: any minute would do.
+DONT_CARE_ONSET = SOME_LAST_MINUTE
+
+# The rate the page marks a minute at - the figure the shop's console reddens
+# a row at - and a rate either side of it.
+THE_RATE_A_MINUTE_IS_MARKED_AT = 0.05
+AN_ERROR_RATE_UNDER_THE_MARK = THE_RATE_A_MINUTE_IS_MARKED_AT - 0.04
+AN_ERROR_RATE_OVER_THE_MARK = THE_RATE_A_MINUTE_IS_MARKED_AT + 0.26
+DONT_CARE_ERROR_RATE = 0.01
+
+# What the service had between its replicas, and some use well inside it; a
+# saturated minute uses the capacity itself.
+SOME_CPU_CAPACITY = 3.0
+SOME_CPU_USED = 0.77
+
+# Two values of the paging rule's series, one per minute.
+SOME_RULE_READING = 0.9
+ANOTHER_RULE_READING = 0.4
+
+# A cache answering most lookups, and one answering none - a reading, not the
+# blank of a service with no cache.
+SOME_HIT_RATIO = 0.87
+NO_HITS = 0.0
+
+DONT_CARE_STARTED_AT = 1_756_000_000.0
+SOME_PROCESS_STARTED_AT = 1_756_000_000.0
+# Its replacement, begun a minute and a half on: any later moment would do.
+A_REPLACEMENT_STARTED_AT = SOME_PROCESS_STARTED_AT + 90
+
+# Which way the paging rule's series gets worse: the page shows the series
+# alike either way.
+DONT_CARE_DIRECTION: Final = "below"
+
+# The rest of a minute's figures, and of a hypothesis, that no test here reads.
+DONT_CARE_ALERT_NAME = "HighErrorRate"
+DONT_CARE_P50_MS = 120
+DONT_CARE_P95_MS = 240
+DONT_CARE_P99_MS = 420
+DONT_CARE_REQUEST_VOLUME = 200
+DONT_CARE_MEMORY_USED_BYTES = 440 * 1024**2
+DONT_CARE_HYPOTHESIS_ID = "00000000-0000-0000-0000-0000000000aa"
+DONT_CARE_SUMMARY = "dont care"
+DONT_CARE_CONFIDENCE = 0.9
+DONT_CARE_FLAG = "dont-care-flag"
+DONT_CARE_RANK = 1
+DONT_CARE_NUMBER = 1
+
+
+@pytest.mark.component
+def test_the_front_page_says_when_nothing_is_happening() -> None:
+    # Argus is idle most of the time, and a screen left open during a demo has
+    # to say that rather than show an empty frame that reads as broken.
+    Scenario() \
+        .given(
+            calling(_no_incidents_recorded)
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(
+            the_page_shows("idle", "true")
+        )
+
+
+@pytest.mark.component
+def test_the_front_page_keeps_asking_so_an_incident_arrives_on_its_own() -> None:
+    # Somebody opens this screen before staging the scenario. If the page only
+    # showed what existed when it was opened, the incident they are waiting for
+    # would never appear.
+    Scenario() \
+        .given(
+            calling(_no_incidents_recorded)
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(
+            the_page_keeps_asking()
+        )
+
+
+@pytest.mark.component
+def test_the_front_page_shows_the_incident_that_has_not_finished() -> None:
+    # Not simply the newest: an incident that resolved after this one opened
+    # has nothing left to watch, and the one still running is the only thing
+    # anybody came to this page for.
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        still_running = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        already_finished = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _finished(conn, already_finished)
+
+    Scenario() \
+        .given(
+            still_running, already_finished
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(
+            the_page_shows("live-incident", still_running)
+        )
+
+
+@pytest.mark.component
+def test_with_nothing_running_the_front_page_shows_the_newest_one_as_finished() -> None:
+    # A resolved incident vanishing the moment it resolves would take it off
+    # the screen exactly when everyone in the room is looking at it.
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _finished(conn, incident_id)
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(all_of(
+            the_page_shows("live-incident", incident_id),
+            the_page_shows("running", "false")
+        ))
+
+
+@pytest.mark.component
+def test_the_front_page_narrates_what_argus_did_in_the_order_it_did_it() -> None:
+    # The account is a sequence. A page that reordered it would be telling a
+    # different story from the one that was recorded.
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _recorded(conn, AlertAcknowledged(incident_id=incident_id,
+                                          alert=_an_alert(DONT_CARE_SERVICE)))
+        _recorded(conn, OnsetDetected(incident_id=incident_id, onset=DONT_CARE_ONSET))
+        _recorded(conn, _a_hypothesis_formed_for(incident_id))
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(
+            the_page_shows(
+                "line", "alert-acknowledged", "onset-detected", "hypothesis-formed"
+            )
+        )
+
+
+@pytest.mark.component
+def test_a_metrics_retrieval_is_shown_as_a_table_with_the_bad_minutes_marked() -> None:
+    # The shop's console reddens the same minutes. Two screens side by side in
+    # a demo that mark different ones make a reader translate between them.
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _recorded(conn, _a_metrics_read_back(
+            incident_id,
+            _a_bucket(SOME_FIRST_MINUTE, error_rate=AN_ERROR_RATE_UNDER_THE_MARK),
+            _a_bucket(SOME_LAST_MINUTE, error_rate=AN_ERROR_RATE_OVER_THE_MARK)
+        ))
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(all_of(
+            the_page_shows("bucket", SOME_FIRST_MINUTE, SOME_LAST_MINUTE),
+            the_page_shows("elevated", "false", "true")
+        ))
+
+
+@pytest.mark.component
+def test_a_metrics_retrieval_read_for_a_rule_shows_the_rules_series() -> None:
+    # On an incident in what the service answers, the only column that moved.
+    # A page leaving it out would show a reader five flat series and no reason
+    # anybody was paged.
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _recorded(conn, _a_metrics_read_back(
+            incident_id,
+            _a_bucket(SOME_FIRST_MINUTE, error_rate=DONT_CARE_ERROR_RATE,
+                      rule_reading=RuleReading(value=SOME_RULE_READING,
+                                               worse_when=DONT_CARE_DIRECTION)),
+            _a_bucket(SOME_LAST_MINUTE, error_rate=DONT_CARE_ERROR_RATE,
+                      rule_reading=RuleReading(value=ANOTHER_RULE_READING,
+                                               worse_when=DONT_CARE_DIRECTION))
+        ))
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(
+            all_of(
+                the_page_shows("rule-reading", "0.9", "0.4"),
+                # A rule fires; a person is paged - and the column is the
+                # series of the rule that fired.
+                the_page_says("alert rule's series")
+            )
+        )
+
+
+@pytest.mark.component
+def test_a_metrics_retrieval_read_for_no_rule_shows_no_rules_series() -> None:
+    # Not a column of blanks: a window read for no rule has no such series, and
+    # an empty column under a heading reads as a series that went missing.
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _recorded(conn, _a_metrics_read_back(
+            incident_id,
+            _a_bucket(SOME_FIRST_MINUTE, error_rate=DONT_CARE_ERROR_RATE),
+            _a_bucket(SOME_LAST_MINUTE, error_rate=DONT_CARE_ERROR_RATE)
+        ))
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(
+            all_of(
+                the_page_shows("rule-reading"),
+                the_page_does_not_say("alert rule's series")
+            )
+        )
+
+
+@pytest.mark.component
+def test_a_metrics_retrieval_shows_the_cpu_against_its_capacity() -> None:
+    # The resource a saturation is read in. An investigation citing CPU as its
+    # evidence leads a reader to a minute that has to show it.
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _recorded(conn, _a_metrics_read_back(
+            incident_id,
+            _a_bucket(SOME_FIRST_MINUTE, error_rate=DONT_CARE_ERROR_RATE,
+                      cpu_used_cores=SOME_CPU_USED, cpu_limit_cores=SOME_CPU_CAPACITY),
+            _a_bucket(SOME_LAST_MINUTE, error_rate=DONT_CARE_ERROR_RATE,
+                      cpu_used_cores=SOME_CPU_CAPACITY, cpu_limit_cores=SOME_CPU_CAPACITY)
+        ))
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(
+            the_page_shows("cpu", "0.8 of 3.0 cores", "3.0 of 3.0 cores, saturated")
+        )
+
+
+@pytest.mark.component
+def test_a_metrics_retrieval_of_a_cached_service_shows_its_hit_ratio() -> None:
+    # On a cache nobody can reach, the column that fell: the p50 beside it
+    # climbs, and only this says why.
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _recorded(conn, _a_metrics_read_back(
+            incident_id,
+            _a_bucket(SOME_FIRST_MINUTE, error_rate=DONT_CARE_ERROR_RATE,
+                      cache_hit_ratio=SOME_HIT_RATIO),
+            _a_bucket(SOME_LAST_MINUTE, error_rate=DONT_CARE_ERROR_RATE,
+                      cache_hit_ratio=NO_HITS)
+        ))
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(
+            all_of(
+                the_page_shows("hit-ratio", "87.0%", "0.0%"),
+                the_page_says("cache hit ratio")
+            )
+        )
+
+
+@pytest.mark.component
+def test_a_metrics_retrieval_of_a_service_with_no_cache_shows_no_hit_ratio() -> None:
+    # The rule's series' rule: a service consulting no cache has no such
+    # ratio, and a column of blanks under a heading reads as one that went
+    # missing.
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _recorded(conn, _a_metrics_read_back(
+            incident_id,
+            _a_bucket(SOME_FIRST_MINUTE, error_rate=DONT_CARE_ERROR_RATE),
+            _a_bucket(SOME_LAST_MINUTE, error_rate=DONT_CARE_ERROR_RATE)
+        ))
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(
+            all_of(
+                the_page_shows("hit-ratio"),
+                the_page_does_not_say("cache hit ratio")
+            )
+        )
+
+
+@pytest.mark.component
+def test_the_minute_a_new_process_served_is_marked_as_a_restart() -> None:
+    # A process start time is a number nobody scans a column of. The minute
+    # it moved in is what a reader wants of it - a leak cleared, a crash begun.
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _recorded(conn, _a_metrics_read_back(
+            incident_id,
+            _a_bucket(SOME_FIRST_MINUTE, error_rate=DONT_CARE_ERROR_RATE,
+                      process_started_at=SOME_PROCESS_STARTED_AT),
+            _a_bucket(SOME_LAST_MINUTE, error_rate=DONT_CARE_ERROR_RATE,
+                      process_started_at=A_REPLACEMENT_STARTED_AT)
+        ))
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(
+            the_page_shows("restarted", "false", "true")
+        )
+
+
+@pytest.mark.component
+def test_a_log_retrieval_is_shown_with_its_levels_distinguished() -> None:
+    # Warnings and errors apart from the rest, at a glance, in a page somebody
+    # is scanning while the incident is still running.
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _recorded(conn, _a_logs_read_back(
+            incident_id,
+            f"{SOME_FIRST_MINUTE} INFO {DONT_CARE_SERVICE}: {DONT_CARE_MESSAGE}",
+            f"{A_MINUTE_BETWEEN} WARN {DONT_CARE_SERVICE}: {DONT_CARE_MESSAGE}",
+            f"{SOME_LAST_MINUTE} ERROR {DONT_CARE_SERVICE}: {DONT_CARE_MESSAGE}"
+        ))
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(
+            the_page_shows("level", "info", "warn", "error")
+        )
+
+
+@pytest.mark.component
+def test_the_evidence_shown_is_the_evidence_that_was_read() -> None:
+    # Byte for byte, out of the event. A page that re-fetched at render time
+    # would show what the log store says now rather than what Argus saw.
+    a_line_that_was_read = f"{SOME_LAST_MINUTE} ERROR {SOME_SERVICE}: {SOME_MESSAGE}"
+
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _recorded(conn, _a_logs_read_back(incident_id, a_line_that_was_read))
+
+    Scenario() \
+        .given(
+            a_line_that_was_read
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(
+            the_page_says(a_line_that_was_read)
+        )
+
+
+@pytest.mark.component
+def test_what_code_fix_said_of_the_code_is_shown_with_the_line_about_it() -> None:
+    # "Found no code-level fix" alone sends a reader nowhere. What Code-Fix
+    # said would have to change instead is the one lead the line has.
+    some_explanation = "scrape.yaml would have to name the port http-metrics"
+
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _recorded(conn, FixAttempted(incident_id=incident_id,
+                                     outcome=FixOutcome.NOT_WARRANTED,
+                                     detail=DONT_CARE_DETAIL,
+                                     explanation=some_explanation))
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(
+            the_page_says(some_explanation)
+        )
+
+
+@pytest.mark.component
+def test_what_code_fix_said_of_the_code_is_shown_formatted() -> None:
+    # Code-Fix writes its explanation in Markdown, being a pull request's body.
+    # Shown as written, `**` and all, it reads as markup nobody rendered.
+    some_claim = "The extra latency is not caused here."
+    some_point = "scrape.yaml names the old port"
+
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _recorded(conn, FixAttempted(incident_id=incident_id,
+                                     outcome=FixOutcome.NOT_WARRANTED,
+                                     detail=DONT_CARE_DETAIL,
+                                     explanation=f"**{some_claim}**\n- {some_point}"))
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(all_of(
+            the_page_says(f"<strong>{some_claim}</strong>"),
+            the_page_says(f"<ul><li>{some_point}</li></ul>"),
+            the_page_does_not_say(f"**{some_claim}")
+        ))
+
+
+@pytest.mark.component
+def test_the_front_page_reaches_the_history_and_the_incidents_own_page() -> None:
+    # Both without knowing a URL: somebody watching the live page is one click
+    # from an older incident, and one click from this one's whole walk.
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(all_of(
+            the_page_links_to("/history"),
+            the_page_links_to(f"/incidents/{incident_id}")
+        ))
+
+
+@pytest.mark.component
+def test_the_front_page_of_an_incident_that_ended_links_to_its_postmortem() -> None:
+    # It goes on being shown after it ends, and its postmortem is the last thing
+    # there is to see of it.
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _finished(conn, incident_id)
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(
+            the_page_links_to(f"/incidents/{incident_id}/postmortem")
+        )
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("status", [IncidentStatus.INVESTIGATING, IncidentStatus.WITHDRAWN],
+                         ids=["still-running", "withdrawn"])
+def test_the_front_page_links_to_no_postmortem_where_none_may_come_of_it_yet_or_ever(
+    status: IncidentStatus
+) -> None:
+    # A withdrawn incident gets none, so its link would lead to a page saying so.
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        incidents.transition(conn, incident_id, status, at=utc_now())
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(all_of(
+            the_page_links_to(f"/incidents/{incident_id}"),
+            the_page_does_not_say(f"/incidents/{incident_id}/postmortem")
+        ))
+
+
+@pytest.mark.component
+def test_the_polled_live_fragment_carries_the_incident_on_its_own() -> None:
+    # What the poll swaps in. If it did not carry the incident, a page opened
+    # before the alert arrived would refresh itself into an empty one forever.
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at("/now")
+        ) \
+        .then(
+            the_page_shows("live-incident", incident_id)
+        )
+
+
+@pytest.mark.component
+def test_an_incidents_own_page_narrates_it_too() -> None:
+    # The account of a finished incident is the point of recording one. A
+    # narration only reachable while the incident is still running would be a
+    # replay log nobody can replay.
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _recorded(conn, OnsetDetected(incident_id=incident_id, onset=DONT_CARE_ONSET))
+        _finished(conn, incident_id)
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at(f"/incidents/{incident_id}")
+        ) \
+        .then(
+            the_page_shows("line", "onset-detected")
+        )
+
+
+def _no_incidents_recorded() -> None:
+    """`_no_incidents_at_all` on a connection of its own, for a test whose
+    world is that alone."""
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+
+
+def _no_incidents_at_all(conn: psycopg.Connection) -> None:
+    """An empty database, which is the one state the front page's rule cannot
+    be set up into by adding a row.
+
+    "The newest incident, running or not" is a question about every incident
+    there is, so a test about what the page does with none of them has to be
+    the only incident there is - none.
+    """
+    with conn.cursor() as cursor:
+        cursor.execute("TRUNCATE incident CASCADE")
+    conn.commit()
+
+
+def _finished(conn: psycopg.Connection, incident_id: str) -> None:
+    incidents.transition(
+        conn,
+        incident_id,
+        IncidentStatus.RESOLVED,
+        at=utc_now()
+    )
+
+
+def _recorded(conn: psycopg.Connection, event: IncidentEvent) -> None:
+    events.record(conn, event)
+
+
+def _an_alert(service: str) -> Alert:
+    return Alert(service=service, alert_name=DONT_CARE_ALERT_NAME)
+
+
+def _a_metrics_read_back(incident_id: str, *buckets: MetricBucket) -> MetricsRetrieved:
+    """One metrics read that came back with `buckets`, over the window from the
+    first of their minutes to the last."""
+    return MetricsRetrieved(
+        incident_id=incident_id,
+        window_start=buckets[0].bucket_id,
+        window_end=buckets[-1].bucket_id,
+        buckets=list(buckets)
+    )
+
+
+def _a_logs_read_back(incident_id: str, *lines: str) -> LogsRetrieved:
+    """One logs read that came back with `lines`, over the window from the
+    minute the first of them begins with to the minute the last does."""
+    return LogsRetrieved(
+        incident_id=incident_id,
+        window_start=_the_minute_of(lines[0]),
+        window_end=_the_minute_of(lines[-1]),
+        lines=list(lines)
+    )
+
+
+def _the_minute_of(line: str) -> str:
+    return line.split(" ", 1)[0]
+
+
+def _a_bucket(bucket_id: str,
+              error_rate: float,
+              rule_reading: RuleReading | None = None,
+              cpu_used_cores: float = SOME_CPU_USED,
+              cpu_limit_cores: float | None = SOME_CPU_CAPACITY,
+              cache_hit_ratio: float | None = None,
+              process_started_at: float = DONT_CARE_STARTED_AT) -> MetricBucket:
+    return MetricBucket(
+        bucket_id=bucket_id,
+        error_rate=error_rate,
+        p50_ms=DONT_CARE_P50_MS,
+        p95_ms=DONT_CARE_P95_MS,
+        p99_ms=DONT_CARE_P99_MS,
+        request_volume=DONT_CARE_REQUEST_VOLUME,
+        memory_used_bytes=DONT_CARE_MEMORY_USED_BYTES,
+        process_start_time_seconds=process_started_at,
+        cpu_used_cores=cpu_used_cores,
+        cpu_limit_cores=cpu_limit_cores,
+        cache_hit_ratio=cache_hit_ratio,
+        rule_reading=rule_reading
+    )
+
+
+def _a_hypothesis_formed_for(incident_id: str) -> HypothesisFormed:
+    return HypothesisFormed(
+        incident_id=incident_id,
+        hypothesis_id=DONT_CARE_HYPOTHESIS_ID,
+        summary=DONT_CARE_SUMMARY,
+        failure_mode=FailureMode.FEATURE_FLAG_TOGGLE,
+        confidence=DONT_CARE_CONFIDENCE,
+        subject=DONT_CARE_FLAG,
+        rank=DONT_CARE_RANK,
+        number=DONT_CARE_NUMBER
+    )

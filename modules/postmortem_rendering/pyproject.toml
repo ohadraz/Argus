@@ -17,7 +17,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # What the PDF is drawn with, taken by the package that serves the file
-# (`web_app`) and by this suite: whoever reads the words alone prints nothing.
+# (`web_pages`) and by this suite: whoever reads the words alone prints nothing.
 pdf = ["fpdf2>=2.8"]
 
 [dependency-groups]

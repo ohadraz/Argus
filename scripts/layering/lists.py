@@ -119,8 +119,8 @@ LEFT_TO_THE_PORT: Mapping[str, str] = {
 # written to make it so. The list says what may be named and never by whom: who
 # may go through one is another rule's - a contract's, `WHO_MAY_ADMIT`'s,
 # `SPOKEN_TO_THE_DRIVER_BY`'s. A door still runs its package's `__init__`, so
-# it keeps something from being loaded only where that front is empty, as `web_app`'s
-# is.
+# it keeps something from being loaded only where that front does not import it, as
+# `postmortem_rendering`'s does not import its PDF.
 #
 # The adapters are doors because a package that offered its own at its front
 # door would name the vendor there, outside the adapter.
@@ -178,11 +178,6 @@ THE_DOORS: Mapping[str, str] = {
                                 "driver",
     "vector_store_qdrant.indexing": "the store's writing side, which a contract leaves to "
                                     "the deliverer's and the index's roots",
-    # The modules a front would load into the process that has no use for them.
-    "web_app.pages": "the pages' application, which the process that hears alerts never loads",
-    "web_app.pushes": "the repositories a push may be news of, which the webhooks' root declares",
-    "web_app.webhooks": "the application that hears what vendors deliver, which the pages' "
-                        "process never loads",
     # What a process is started by, and what a suite arranges.
     "apps.*": "each process's root, started by its module path",
     "incident_record.repository.*": "the rows a suite arranges that no role writes; a "

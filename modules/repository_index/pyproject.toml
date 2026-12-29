@@ -17,7 +17,7 @@ dependencies = [
 # `Embedder` port and written through its `VectorIndex`, and each adapter is a
 # process's root's to build - `embedding_fastembed` and `vector_store_qdrant`.
 # So the callers that only need to know which commit was indexed - the push
-# webhook in `web_app` - install no ONNX runtime to write one string in one row.
+# webhook in `web_deliveries` - install no ONNX runtime to write one string in one row.
 
 
 [dependency-groups]

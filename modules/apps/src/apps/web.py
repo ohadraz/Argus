@@ -1,6 +1,6 @@
 """The web process's root: its telemetry, then the pages an incident is read on.
 
-`python -m apps.web`. What each route does is `web_app`'s; this hands it the sender
+`python -m apps.web`. What each route does is `web_pages`'s; this hands it the sender
 whose alerts it takes unsigned, and serves it. It holds no secret a
 delivery is signed with: what other systems deliver is another process's
 (`apps.webhooks`).
@@ -26,7 +26,7 @@ import uvicorn
 from core import TelemetrySettings, the_clock
 from postgres import DatabaseSettings, require_schema_at
 from telemetry import start_telemetry
-from web_app.pages import a_page_app
+from web_pages import a_page_app
 
 from apps.adapters.alerts import the_unsigned_alert_senders
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend

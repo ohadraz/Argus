@@ -394,9 +394,9 @@ def test_a_module_taking_the_driver_back_from_a_unit_of_work_past_the_store_is_r
     # though nothing of the driver's own is imported: how a caller would come
     # to make statements on it.
     Scenario() \
-        .given(a_graph := _a_graph_with(("web_app.reads", "postgres.driver"))) \
+        .given(a_graph := _a_graph_with(("web_pages.reads", "postgres.driver"))) \
         .when(lambda: the_driver_spoken_past_the_store(a_graph)) \
-        .then(_these_are_refused([("web_app.reads", "postgres.driver")]))
+        .then(_these_are_refused([("web_pages.reads", "postgres.driver")]))
 
 
 @pytest.mark.unit
@@ -416,7 +416,7 @@ def test_a_module_reaching_the_driver_through_the_store_passes() -> None:
     # Holding what the store hands out is the boundary working, not reached past.
     Scenario() \
         .given(a_graph := _a_graph_with(
-            ("web_app.reads", "postgres.db"),
+            ("web_pages.reads", "postgres.db"),
             ("postgres.db", "psycopg")
         )) \
         .when(lambda: the_driver_spoken_past_the_store(a_graph)) \
@@ -541,7 +541,7 @@ AN_AUTONOMY_CONTRACT = {
 THE_AUTONOMY_POLICY = "mitigation.autonomy"
 IMPORTING_THE_POLICY = "from mitigation.autonomy import Admitted"
 # A suite of a module the contract does not allow the policy.
-A_SUITE_OF_THE_WEB_APP = "web_app_test.test_pages"
+A_SUITE_OF_THE_PAGES = "web_pages_test.test_pages"
 
 
 @pytest.mark.unit
@@ -571,10 +571,10 @@ def test_a_suite_of_a_module_the_contract_does_not_allow_importing_the_policy_is
     # page's test could lean on the policy with every contract green. Refused
     # however it is spelled, and at the line that spells it.
     Scenario() \
-        .given(suites := {A_SUITE_OF_THE_WEB_APP: _a_module_reading(*reaching)}) \
+        .given(suites := {A_SUITE_OF_THE_PAGES: _a_module_reading(*reaching)}) \
         .when(lambda: the_suites_reaching_past(AN_AUTONOMY_CONTRACT, suites)) \
         .then(_these_suite_imports_are_refused(
-            [(A_SUITE_OF_THE_WEB_APP, len(reaching), THE_AUTONOMY_POLICY)]))
+            [(A_SUITE_OF_THE_PAGES, len(reaching), THE_AUTONOMY_POLICY)]))
 
 
 @pytest.mark.unit
@@ -608,7 +608,7 @@ def test_a_relative_import_in_a_suite_resolves_within_the_suite_s_own_package() 
     # One dot from a web page's test is a module beside it, whatever it is
     # called - not the Mitigator's policy.
     Scenario() \
-        .given(suites := {A_SUITE_OF_THE_WEB_APP: _a_module_reading(
+        .given(suites := {A_SUITE_OF_THE_PAGES: _a_module_reading(
             "from .autonomy import Admitted")}) \
         .when(lambda: the_suites_reaching_past(AN_AUTONOMY_CONTRACT, suites)) \
         .then(_these_suite_imports_are_refused([]))
@@ -619,7 +619,7 @@ def test_the_mitigator_s_front_door_is_not_the_policy() -> None:
     # The contract forbids the policy, not the package it sits in: any suite
     # may name an action by the Mitigator's front door.
     Scenario() \
-        .given(suites := {A_SUITE_OF_THE_WEB_APP: _a_module_reading(
+        .given(suites := {A_SUITE_OF_THE_PAGES: _a_module_reading(
             "from mitigation import Action")}) \
         .when(lambda: the_suites_reaching_past(AN_AUTONOMY_CONTRACT, suites)) \
         .then(_these_suite_imports_are_refused([]))
@@ -726,8 +726,8 @@ EVERY_TABLE = "incident_record.repository.*"
 SOME_DOORS = {THE_ADAPTER, EVERY_TABLE}
 # A module of the first package that is no door, and the packages that name it.
 NO_DOOR = "incident_cost.estimating"
-A_SHIPPED_MODULE = "web_app.pages"
-A_SUITE = "web_app_test.test_pages"
+A_SHIPPED_MODULE = "web_pages.pages"
+A_SUITE = "web_pages_test.test_pages"
 
 
 @pytest.mark.unit
@@ -1206,12 +1206,12 @@ def test_a_library_building_a_value_from_settings_it_was_handed_passes() -> None
     Scenario() \
         .given(sources := {
             "core.config": _a_module_reading(*THE_KERNEL_S_BASE),
-            "web_app.pushes": _a_module_reading(
+            "web_deliveries.pushes": _a_module_reading(
                 "from dataclasses import dataclass",
                 "@dataclass(frozen=True)",
                 "class WatchedRepository: ..."),
             A_LIBRARY: _a_module_reading(
-                "from web_app.pushes import WatchedRepository",
+                "from web_deliveries.pushes import WatchedRepository",
                 "watched = WatchedRepository(repository=repository, target=target)")
         }) \
         .when(lambda: the_environment_read_outside_a_root(sources)) \
@@ -1481,7 +1481,7 @@ def test_settings_classes_of_one_name_are_told_apart_by_their_module() -> None:
                                      "class RetrySettings(DeclaredSettings): ...",
                                      "class SlackRetrySettings(RetrySettings):",
                                      "    run_attempts: int = 3"),
-            "web_app.retrying": _a_module_reading(
+            "web_pages.retrying": _a_module_reading(
                 "from core import DeclaredSettings",
                 "class RetrySettings(DeclaredSettings):",
                 "    model_config = SettingsConfigDict(env_prefix='WEB_')")
@@ -1833,7 +1833,7 @@ def test_a_choice_handed_its_settings_passes() -> None:
 
 # The workspace's packages, as `root_packages` would name them for these cases.
 THE_WORKSPACE = frozenset({"apps", "communication", "core", "orchestrator", "telemetry",
-                           "web_app"})
+                           "web_deliveries", "web_pages", "web_serving"})
 
 # The roots' own configuration, cut down to what a case is about: two base
 # dependencies every root takes, and two processes' extras.
@@ -1841,7 +1841,7 @@ ROOTS = {
     "project": {
         "dependencies": ["argus-core", "argus-telemetry"],
         "optional-dependencies": {
-            "web": ["argus-web_app", "uvicorn[standard]>=0.30"],
+            "web": ["argus-web_pages", "uvicorn[standard]>=0.30"],
             "worker": ["argus-core", "argus-orchestrator", "psycopg-pool>=3.2"]
         }
     }
@@ -1854,7 +1854,7 @@ def test_a_process_installs_its_extra_the_base_and_the_roots() -> None:
     # distribution's name is not its import name.
     Scenario() \
         .when(lambda: what_each_process_installs(ROOTS)) \
-        .then(the_answer_was({"web": {"apps", "core", "telemetry", "web_app"},
+        .then(the_answer_was({"web": {"apps", "core", "telemetry", "web_pages"},
                               "worker": {"apps", "core", "telemetry", "orchestrator"}}))
 
 
@@ -1871,7 +1871,7 @@ def test_a_workspace_package_is_named_whatever_its_extras_and_version(requiremen
 def test_a_root_importing_what_its_process_installs_passes() -> None:
     Scenario() \
         .given(a_graph := _a_graph_with(
-            ("apps.web", "web_app.pages"),
+            ("apps.web", "web_pages.pages"),
             ("apps.web", "telemetry"),
             ("apps.worker.process", "apps.worker.assembling"),
             ("apps.worker.assembling", "orchestrator.sources")
@@ -1887,7 +1887,7 @@ def test_a_root_importing_what_another_process_installs_is_refused() -> None:
     # agent because its root reached for the walk.
     Scenario() \
         .given(a_graph := _a_graph_with(
-            ("apps.web", "web_app.pages"),
+            ("apps.web", "web_pages.pages"),
             ("apps.web", "orchestrator.entrypoint")
         )) \
         .when(lambda: the_processes_reaching_past_their_extra(
@@ -1911,7 +1911,7 @@ def test_a_root_importing_a_third_party_is_not_held_to_its_extra() -> None:
     # A distribution's name is not its import name, so the rule holds the
     # workspace's packages alone - which `root_packages` names, not the graph.
     Scenario() \
-        .given(a_graph := _a_graph_with(("apps.web", "web_app.pages"), ("apps.web", "uvicorn"))) \
+        .given(a_graph := _a_graph_with(("apps.web", "web_pages.pages"), ("apps.web", "uvicorn"))) \
         .when(lambda: the_processes_reaching_past_their_extra(
             a_graph, what_each_process_installs(ROOTS), THE_WORKSPACE)) \
         .then(_these_are_refused([]))
@@ -2315,7 +2315,7 @@ A_DISTRIBUTION_IMPORTED_AS_ANOTHER = "fpdf2"
 WHAT_IT_IS_IMPORTED_AS = "fpdf"
 
 # The library that serves what the extra prints.
-WHO_SERVES_IT = "web_app"
+WHO_SERVES_IT = "web_pages"
 
 
 @pytest.mark.unit
@@ -2589,7 +2589,7 @@ def test_a_process_that_does_not_wait_for_the_database_is_reported(
     pytest.param([("apps.relay", "core")], id="it-reaches-no-database"),
     # The wait itself names the database's failure, and is no process.
     pytest.param([(A_SHARED_START, "postgres")], id="the-shared-wait"),
-    pytest.param([("web_app.pages", "postgres")], id="a-library")
+    pytest.param([("web_pages.pages", "postgres")], id="a-library")
 ])
 def test_a_process_that_waits_or_has_nothing_to_wait_for_passes(
     imports: list[tuple[str, str]]
@@ -2722,7 +2722,7 @@ def test_a_port_allowed_several_vendors_excuses_no_other() -> None:
     # One sender is no reason to drop it: it is there so that a second may come.
     pytest.param([("apps.web", "alert_source.grafana")], [], id="one-sender-so-far"),
     pytest.param([("apps.web", "alert_source")], ["alert_source"], id="no-adapter-chosen"),
-    pytest.param([("apps.web", "web_app")], ["alert_source"], id="gone"),
+    pytest.param([("apps.web", "web_pages")], ["alert_source"], id="gone"),
     pytest.param([("alert_source_test", "alert_source.grafana")], ["alert_source"],
                  id="chosen-by-no-root")
 ])
@@ -3205,7 +3205,7 @@ def test_a_root_naming_a_vendor_it_does_not_build_alone_is_reported(
     pytest.param("apps.adapters.chat", "from chat_platform.slack import build",
                  id="where-adapters-are-chosen"),
     # Refused already, by the rule over everything that ships.
-    pytest.param("web_app.pages", "from chat_platform.slack import build", id="no-root")
+    pytest.param("web_pages.pages", "from chat_platform.slack import build", id="no-root")
 ])
 def test_a_root_naming_no_vendor_but_those_it_builds_alone_passes(module: str,
                                                                   naming: str) -> None:
@@ -4613,19 +4613,21 @@ def test_a_root_that_makes_no_partial_passes(source: tuple[str, ...]) -> None:
 THE_FORBIDDING_CONTRACT: Mapping[str, Any] = {
     "name": "the webhooks load no page",
     "type": "forbidden",
-    "source_modules": ["web_app.webhooks"],
-    "forbidden_modules": ["web_app.pages"]
+    "source_modules": ["web_deliveries.webhooks"],
+    "forbidden_modules": ["web_pages"]
 }
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("imports", "chain"), [
-    pytest.param([("web_app", "web_app.pages"), ("web_app.webhooks", "core")],
-                 "web_app.webhooks -> web_app -> web_app.pages", id="its-own-package-s"),
-    pytest.param([("web_app", "web_app.pages"), ("web_app.webhooks", "web_app.serving")],
-                 "web_app.webhooks -> web_app -> web_app.pages", id="beside-a-sibling-it-imports"),
-    pytest.param([("web_app.webhooks", "telemetry.spans"), ("telemetry", "web_app.pages")],
-                 "web_app.webhooks -> telemetry -> web_app.pages", id="another-package-s")
+    pytest.param([("web_deliveries", "web_pages"), ("web_deliveries.webhooks", "core")],
+                 "web_deliveries.webhooks -> web_deliveries -> web_pages", id="its-own-package-s"),
+    pytest.param([("web_deliveries", "web_pages"),
+                  ("web_deliveries.webhooks", "web_deliveries.chat")],
+                 "web_deliveries.webhooks -> web_deliveries -> web_pages",
+                 id="beside-a-sibling-it-imports"),
+    pytest.param([("web_deliveries.webhooks", "web_serving.alerts"), ("web_serving", "web_pages")],
+                 "web_deliveries.webhooks -> web_serving -> web_pages", id="another-package-s")
 ])
 def test_a_forbidden_module_a_front_brings_is_reported_with_its_chain(
     imports: list[tuple[str, str]], chain: str
@@ -4642,8 +4644,8 @@ def test_a_forbidden_module_a_front_brings_is_reported_with_its_chain(
 @pytest.mark.unit
 def test_a_front_that_imports_nothing_passes() -> None:
     Scenario() \
-        .given(a_graph := _a_graph_with(("web_app.webhooks", "web_app.serving"),
-                                        ("web_app.pages", "web_app.serving"))) \
+        .given(a_graph := _a_graph_with(("web_deliveries.webhooks", "web_serving"),
+                                        ("web_pages", "web_serving"))) \
         .when(lambda: what_a_front_runs_past_its_contract(
             a_graph, [THE_FORBIDDING_CONTRACT], THE_WORKSPACE)) \
         .then(the_answer_was([]))
@@ -4651,7 +4653,7 @@ def test_a_front_that_imports_nothing_passes() -> None:
 
 @pytest.mark.unit
 @pytest.mark.parametrize("relaxed", [
-    pytest.param({"ignore_imports": ["web_app.serving -> web_app.pages"]}, id="ignores-an-import"),
+    pytest.param({"ignore_imports": ["web_serving -> web_pages"]}, id="ignores-an-import"),
     pytest.param({"allow_indirect_imports": True}, id="allows-an-indirect-one")
 ])
 def test_a_contract_that_relaxes_something_is_not_held_to_what_a_front_runs(
@@ -4659,8 +4661,8 @@ def test_a_contract_that_relaxes_something_is_not_held_to_what_a_front_runs(
 ) -> None:
     # It has said already that its sources may run more than they name.
     Scenario() \
-        .given(a_graph := _a_graph_with(("web_app", "web_app.pages"),
-                                        ("web_app.webhooks", "web_app.serving"))) \
+        .given(a_graph := _a_graph_with(("web_deliveries", "web_pages"),
+                                        ("web_deliveries.webhooks", "web_serving"))) \
         .when(lambda: what_a_front_runs_past_its_contract(
             a_graph, [{**THE_FORBIDDING_CONTRACT, **relaxed}], THE_WORKSPACE)) \
         .then(the_answer_was([]))
@@ -4684,11 +4686,11 @@ def test_a_contract_about_every_package_is_read_as_each_package_there_is() -> No
     a_contract_about_all = {**THE_FORBIDDING_CONTRACT, "source_modules": ["*"]}
 
     Scenario() \
-        .given(a_graph := _a_graph_with(("telemetry", "web_app.pages"),
-                                        ("web_app.webhooks", "core"))) \
+        .given(a_graph := _a_graph_with(("telemetry", "web_pages"),
+                                        ("web_deliveries.webhooks", "core"))) \
         .when(lambda: what_a_front_runs_past_its_contract(
             a_graph, [a_contract_about_all], THE_WORKSPACE)) \
-        .then(the_answer_was([(THE_FORBIDDING_CONTRACT["name"], "telemetry -> web_app.pages")]))
+        .then(the_answer_was([(THE_FORBIDDING_CONTRACT["name"], "telemetry -> web_pages")]))
 
 
 def _a_graph_with(*imports: tuple[str, str]) -> ImportGraph:

@@ -72,7 +72,7 @@ noxfile.py                      # every task: lint, typecheck, guards, suites, s
 
 ## Getting started
 
-**Prerequisites:** Python 3.14, [`uv`](https://docs.astral.sh/uv/), Docker, and Google Chrome for `web_app`'s own tests. The stack and several suites also need the demo Target Service, [`Argus-Demo-Target-App`](https://github.com/ohadraz/Argus-Demo-Target-App), checked out beside this repository (`../Argus-Demo-Target-App`).
+**Prerequisites:** Python 3.14, [`uv`](https://docs.astral.sh/uv/), Docker, and Google Chrome for `web_pages`'s own tests. The stack and several suites also need the demo Target Service, [`Argus-Demo-Target-App`](https://github.com/ohadraz/Argus-Demo-Target-App), checked out beside this repository (`../Argus-Demo-Target-App`).
 
 ```bash
 uv sync --all-packages

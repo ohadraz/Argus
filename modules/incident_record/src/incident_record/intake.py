@@ -7,8 +7,8 @@ with it; anything importing it can run an incident, and a web process that can
 run an incident eventually does.
 
 The split is therefore the point rather than tidiness, and it is a package
-boundary rather than a convention: `web_app` depends on this package and not
-on `orchestrator`, so langgraph is never installed in the web process at all.
+boundary rather than a convention: `web_serving` depends on this package and
+not on `orchestrator`, so langgraph is never installed in either web process at all.
 What walks is the worker's, in its own process.
 """
 
@@ -55,7 +55,7 @@ def start_incident(alert: Alert,
     and puts its walk in line for the Orchestrator's worker - or, for a rule
     whose incident is still open or a firing an incident already holds,
     answers with that incident - called by
-    `web_app` (§7.9) with a normalized `Alert` domain object - never a
+    `web_serving` (§7.9) with a normalized `Alert` domain object - never a
     vendor's raw payload.
 
     Returns as soon as the incident exists. An investigation that ran inside

@@ -92,7 +92,9 @@ members = [
     "argus-unleash-double",
     "argus-vector-store-double",
     "argus-vector-store-qdrant",
-    "argus-web-app",
+    "argus-web-deliveries",
+    "argus-web-pages",
+    "argus-web-serving",
     "argus-wording",
     "argus-workspace",
     "argus-write-mcp-client",
@@ -413,7 +415,7 @@ schema = [
 web = [
     { name = "argus-alert-source", extra = ["grafana"] },
     { name = "argus-background-loop" },
-    { name = "argus-web-app" },
+    { name = "argus-web-pages" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 webhooks = [
@@ -423,7 +425,7 @@ webhooks = [
     { name = "argus-oncall-source", extra = ["pagerduty"] },
     { name = "argus-push-source", extra = ["github"] },
     { name = "argus-target-repository" },
-    { name = "argus-web-app" },
+    { name = "argus-web-deliveries" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 worker = [
@@ -557,8 +559,8 @@ requires-dist = [
     { name = "argus-vector-store-qdrant", marker = "extra == 'indexer'", editable = "modules/vector_store_qdrant" },
     { name = "argus-vector-store-qdrant", marker = "extra == 'read-mcp'", editable = "modules/vector_store_qdrant" },
     { name = "argus-vector-store-qdrant", marker = "extra == 'worker'", editable = "modules/vector_store_qdrant" },
-    { name = "argus-web-app", marker = "extra == 'web'", editable = "modules/web_app" },
-    { name = "argus-web-app", marker = "extra == 'webhooks'", editable = "modules/web_app" },
+    { name = "argus-web-deliveries", marker = "extra == 'webhooks'", editable = "modules/web_deliveries" },
+    { name = "argus-web-pages", marker = "extra == 'web'", editable = "modules/web_pages" },
     { name = "argus-write-mcp-client", marker = "extra == 'worker'", editable = "modules/write_mcp_client" },
     { name = "argus-write-mcp-server", marker = "extra == 'write-mcp'", editable = "modules/write_mcp_server" },
     { name = "langgraph-checkpoint-postgres", marker = "extra == 'worker'", specifier = ">=2.0" },
@@ -2735,12 +2737,66 @@ dev = [
 ]
 
 [[package]]
-name = "argus-web-app"
+name = "argus-web-deliveries"
 version = "0.1.0"
-source = { editable = "modules/web_app" }
+source = { editable = "modules/web_deliveries" }
 dependencies = [
     { name = "argus-alert-source" },
     { name = "argus-chat-platform" },
+    { name = "argus-conversation-contract" },
+    { name = "argus-core" },
+    { name = "argus-incident-record" },
+    { name = "argus-oncall-source" },
+    { name = "argus-postgres" },
+    { name = "argus-push-source" },
+    { name = "argus-repository-index" },
+    { name = "argus-target-repository" },
+    { name = "argus-web-serving" },
+    { name = "fastapi" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "argus-argus-testkit" },
+    { name = "argus-incident-events" },
+    { name = "argus-postgres", extra = ["migrations"] },
+    { name = "argus-postgres-testkit" },
+    { name = "httpx2" },
+    { name = "opentelemetry-sdk" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "argus-alert-source", editable = "modules/alert_source" },
+    { name = "argus-chat-platform", editable = "modules/chat_platform" },
+    { name = "argus-conversation-contract", editable = "modules/conversation_contract" },
+    { name = "argus-core", editable = "modules/core" },
+    { name = "argus-incident-record", editable = "modules/incident_record" },
+    { name = "argus-oncall-source", editable = "modules/oncall_source" },
+    { name = "argus-postgres", editable = "modules/postgres" },
+    { name = "argus-push-source", editable = "modules/push_source" },
+    { name = "argus-repository-index", editable = "modules/repository_index" },
+    { name = "argus-target-repository", editable = "modules/target_repository" },
+    { name = "argus-web-serving", editable = "modules/web_serving" },
+    { name = "fastapi", specifier = ">=0.115" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-incident-events", editable = "modules/incident_events" },
+    { name = "argus-postgres", extras = ["migrations"], editable = "modules/postgres" },
+    { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
+    { name = "httpx2" },
+    { name = "opentelemetry-sdk", specifier = ">=1.45" },
+]
+
+[[package]]
+name = "argus-web-pages"
+version = "0.1.0"
+source = { editable = "modules/web_pages" }
+dependencies = [
+    { name = "argus-alert-source" },
     { name = "argus-conversation-contract" },
     { name = "argus-core" },
     { name = "argus-evidence-contract" },
@@ -2749,18 +2805,15 @@ dependencies = [
     { name = "argus-investigation-contract" },
     { name = "argus-mitigation-contract" },
     { name = "argus-narration" },
-    { name = "argus-oncall-source" },
     { name = "argus-postgres" },
     { name = "argus-postmortem-contract" },
     { name = "argus-postmortem-rendering", extra = ["pdf"] },
-    { name = "argus-push-source" },
-    { name = "argus-repository-index" },
-    { name = "argus-target-repository" },
+    { name = "argus-web-serving" },
     { name = "argus-wording" },
     { name = "fastapi" },
     { name = "jinja2" },
     { name = "markupsafe" },
-    { name = "opentelemetry-api" },
+    { name = "pydantic" },
     { name = "python-multipart" },
     { name = "starlette" },
 ]
@@ -2781,7 +2834,6 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-alert-source", editable = "modules/alert_source" },
-    { name = "argus-chat-platform", editable = "modules/chat_platform" },
     { name = "argus-conversation-contract", editable = "modules/conversation_contract" },
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
@@ -2790,18 +2842,15 @@ requires-dist = [
     { name = "argus-investigation-contract", editable = "modules/investigation_contract" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
     { name = "argus-narration", editable = "modules/narration" },
-    { name = "argus-oncall-source", editable = "modules/oncall_source" },
     { name = "argus-postgres", editable = "modules/postgres" },
     { name = "argus-postmortem-contract", editable = "modules/postmortem_contract" },
     { name = "argus-postmortem-rendering", extras = ["pdf"], editable = "modules/postmortem_rendering" },
-    { name = "argus-push-source", editable = "modules/push_source" },
-    { name = "argus-repository-index", editable = "modules/repository_index" },
-    { name = "argus-target-repository", editable = "modules/target_repository" },
+    { name = "argus-web-serving", editable = "modules/web_serving" },
     { name = "argus-wording", editable = "modules/wording" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "jinja2", specifier = ">=3.1" },
     { name = "markupsafe", specifier = ">=3.0" },
-    { name = "opentelemetry-api", specifier = ">=1.45" },
+    { name = "pydantic", specifier = ">=2.0" },
     { name = "python-multipart", specifier = ">=0.0.9" },
     { name = "starlette", specifier = ">=0.46.0" },
 ]
@@ -2817,6 +2866,51 @@ dev = [
     { name = "opentelemetry-sdk", specifier = ">=1.45" },
     { name = "playwright", specifier = ">=1.66.1" },
     { name = "types-html5lib" },
+]
+
+[[package]]
+name = "argus-web-serving"
+version = "0.1.0"
+source = { editable = "modules/web_serving" }
+dependencies = [
+    { name = "argus-alert-source" },
+    { name = "argus-core" },
+    { name = "argus-incident-record" },
+    { name = "argus-postgres" },
+    { name = "fastapi" },
+    { name = "opentelemetry-api" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "argus-argus-testkit" },
+    { name = "argus-postgres", extra = ["migrations"] },
+    { name = "argus-postgres-testkit" },
+    { name = "httpx2" },
+    { name = "opentelemetry-sdk" },
+    { name = "pydantic" },
+    { name = "starlette" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "argus-alert-source", editable = "modules/alert_source" },
+    { name = "argus-core", editable = "modules/core" },
+    { name = "argus-incident-record", editable = "modules/incident_record" },
+    { name = "argus-postgres", editable = "modules/postgres" },
+    { name = "fastapi", specifier = ">=0.115" },
+    { name = "opentelemetry-api", specifier = ">=1.45" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-postgres", extras = ["migrations"], editable = "modules/postgres" },
+    { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
+    { name = "httpx2" },
+    { name = "opentelemetry-sdk", specifier = ">=1.45" },
+    { name = "pydantic", specifier = ">=2.0" },
+    { name = "starlette", specifier = ">=0.46.0" },
 ]
 
 [[package]]

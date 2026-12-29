@@ -1,9 +1,9 @@
 """What a push to the service's repository does to Argus's index of it (§11).
 
 An edge-triggered notification, level-triggered reconciliation pair, and both
-halves are here. `web_app` verifies the delivery and writes down the commit
+halves are here. `web_deliveries` verifies the delivery and writes down the commit
 the branch moved to - that and nothing else, because indexing in the process
-that serves a page would install an ONNX runtime to render HTML. The catch-up pass
+that hears a webhook would install an ONNX runtime to answer one. The catch-up pass
 sees the two commits differ and closes the gap.
 
 So the wait in the second assertion is the point rather than an inconvenience:
@@ -50,7 +50,7 @@ from push_source.github import (
 from repository_index import IndexSettings
 from repository_index.records import RepositoryIndex
 from repository_index.records import get as the_index_recorded_for
-from web_app.pushes import BRANCH_REF_PREFIX
+from web_deliveries import BRANCH_REF_PREFIX
 
 from tests.e2e.framework.argus import (
     ARGUS_WEBHOOKS_BASE_URL,

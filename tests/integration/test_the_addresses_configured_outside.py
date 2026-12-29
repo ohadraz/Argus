@@ -14,7 +14,7 @@ Unsigned, it would be refused whichever secret the adapter held, and by one
 holding none.
 
 Across modules because no one module knows an address whole: the root names the
-sender, `web_app` the rest of the path, and the adapter what it accepts. Every
+sender, `web_deliveries` the rest of the path, and the adapter what it accepts. Every
 adapter is real, and none reaches its vendor for a delivery that asks for nothing.
 """
 

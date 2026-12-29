@@ -1,8 +1,8 @@
 """The door a person tells Argus the incident is over through.
 
-Beside the withdrawal and shaped like it, for the same reason: `web_app` calls
-it - and PagerDuty's webhook will - and anything `web_app` can import must
-reach nothing that walks a graph.
+Beside the withdrawal and shaped like it, for the same reason: `web_pages`
+and `web_deliveries` call it, and anything they can import must reach nothing
+that walks a graph.
 
 It publishes, which the repository beneath it does not, and what it publishes
 names the person. A resolution is a status change Argus did not decide, and the

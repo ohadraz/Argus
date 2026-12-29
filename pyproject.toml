@@ -261,7 +261,9 @@ root_packages = [
     "target_repository",
     "telemetry",
     "vector_store_qdrant",
-    "web_app",
+    "web_deliveries",
+    "web_pages",
+    "web_serving",
     "wording",
     "write_mcp_client",
     "write_mcp_server",
@@ -517,8 +519,8 @@ name = "chat_platform is the chat platform's port and adapter and knows only the
 type = "forbidden"
 source_modules = ["chat_platform"]
 forbidden_modules = ["*"]
-# `web_app` serves the endpoints the platform delivers to, so whatever this
-# imports both its processes install. A port that reached into the incident
+# `web_deliveries` serves the endpoints the platform delivers to, so whatever this
+# imports the webhook process installs. A port that reached into the incident
 # record or an agent would be a port that decided something, where its job is
 # to say what the platform said. Whether a delivery was signed is asked as every
 # sender's is.
@@ -696,72 +698,114 @@ ignore_imports = [
 unmatched_ignore_imports_alerting = "warn"
 
 [[tool.importlinter.contracts]]
-name = "web_app serves HTML without installing an agent"
+name = "web_serving holds what both web applications are built on, and knows neither"
 type = "forbidden"
-source_modules = ["web_app"]
+source_modules = ["web_serving"]
 forbidden_modules = ["*"]
-# One line per allowance, in the form that layer actually uses: a package
-# imported through its own front door is named bare, and one reached by module
-# path is named with `.**`. A wildcard cannot replace part of a name, so listing
-# both spellings of every allowance would warn about the unused half on every
+# Both applications install this, so whatever it imports each of their processes
+# installs: a page's rendering here would be back in the image that hears webhooks,
+# and a chat platform's port in the one that serves pages.
+#
+# One line per allowance, in the form that layer actually uses, here and in the two
+# below: a package imported through its own front door is named bare, and one reached
+# by module path is named with `.**`. A wildcard cannot replace part of a name, so
+# listing both spellings of every allowance would warn about the unused half on every
 # run - and a build that always prints warnings is a build nobody reads.
 ignore_imports = [
-    "web_app.** -> core",
-    "web_app.** -> core.**",
-    # The incident's events, which the page tells its story from.
-    "web_app.** -> incident_events",
-    # What Argus did to a service, which the page tells of.
-    "web_app.** -> mitigation_contract",
-    # What changed on the service, what was concluded of it and what people
-    # said, which the page tells of too - and a person's ending, which it takes.
-    "web_app.** -> conversation_contract",
-    "web_app.** -> evidence_contract",
-    "web_app.** -> investigation_contract",
+    "web_serving.** -> core.**",
+    # The port both hear an alert through. Its adapter is `apps`'s to build.
+    "web_serving.** -> alert_source",
+    "web_serving.** -> incident_record",
+    "web_serving.** -> postgres",
+]
+unmatched_ignore_imports_alerting = "warn"
+
+[[tool.importlinter.contracts]]
+name = "web_deliveries hears what other systems deliver without installing a page or an agent"
+type = "forbidden"
+source_modules = ["web_deliveries"]
+forbidden_modules = ["*"]
+ignore_imports = [
+    "web_deliveries.** -> web_serving",
+    "web_deliveries.** -> core.**",
+    # What people said, and a person's ending, which it takes.
+    "web_deliveries.** -> conversation_contract",
+    "web_deliveries.** -> incident_record",
+    "web_deliveries.** -> postgres",
     # Which branch is deployed and whether an index is kept, which decide
     # whether a push is news.
-    "web_app.** -> target_repository",
-    # The postmortem's words for a candidate that was never tried, which the
-    # page says it in too.
-    "web_app.** -> postmortem_contract",
-    "web_app.** -> postgres",
-    "web_app.** -> incident_record",
-    "web_app.** -> narration",
-    "web_app.** -> wording",
-    "web_app.** -> postmortem_rendering",
-    "web_app.** -> postmortem_rendering.pdf",
+    "web_deliveries.** -> target_repository",
     # The watermark, and nothing else of the index: `repository_index.records` is
     # one row saying where the repository is. The package's own door offers what
     # builds the index and what searches it, and this process may reach neither.
     # Named by module so that the day somebody reaches for them, the contract
     # says so.
-    "web_app.** -> repository_index.records",
+    "web_deliveries.** -> repository_index.records",
     # The ports a person's resolution, a person's words in an incident's thread
     # and their press of an offer, an alert and a push arrive through. Their
     # adapters are `apps`'s to build.
-    "web_app.** -> oncall_source",
-    "web_app.** -> chat_platform",
-    "web_app.** -> alert_source",
-    "web_app.** -> push_source",
+    "web_deliveries.** -> oncall_source",
+    "web_deliveries.** -> chat_platform",
+    "web_deliveries.** -> alert_source",
+    "web_deliveries.** -> push_source",
 ]
 unmatched_ignore_imports_alerting = "warn"
 
 [[tool.importlinter.contracts]]
-name = "the webhook application imports none of the pages'"
+name = "web_pages serves HTML without installing an agent"
+type = "forbidden"
+source_modules = ["web_pages"]
+forbidden_modules = ["*"]
+ignore_imports = [
+    "web_pages.** -> web_serving",
+    "web_pages.** -> core",
+    "web_pages.** -> core.**",
+    # The port an alert arrives through. Its adapter is `apps`'s to build.
+    "web_pages.** -> alert_source",
+    "web_pages.** -> incident_record",
+    "web_pages.** -> postgres",
+    # The incident's events, which the page tells its story from.
+    "web_pages.** -> incident_events",
+    # What Argus did to a service, which the page tells of.
+    "web_pages.** -> mitigation_contract",
+    # What changed on the service, what was concluded of it and what people
+    # said, which the page tells of too - and a person's ending, which it takes.
+    "web_pages.** -> conversation_contract",
+    "web_pages.** -> evidence_contract",
+    "web_pages.** -> investigation_contract",
+    # The postmortem's words for a candidate that was never tried, which the
+    # page says it in too.
+    "web_pages.** -> postmortem_contract",
+    "web_pages.** -> narration",
+    "web_pages.** -> wording",
+    # The postmortem's words, and the file they are printed into, which this
+    # package alone installs.
+    "web_pages.** -> postmortem_rendering",
+    "web_pages.** -> postmortem_rendering.pdf",
+]
+unmatched_ignore_imports_alerting = "warn"
+
+[[tool.importlinter.contracts]]
+name = "the webhook process loads no page and no PDF"
 type = "forbidden"
 # The webhook process holds only the secrets and the database grants its deliveries
-# need, and a page, a view or a read of an incident needs more. What the two
-# applications share is `web_app.serving`'s and `web_app.alerts`'s, and neither
-# reaches one either.
-source_modules = ["web_app.webhooks"]
-forbidden_modules = ["web_app.pages", "web_app.views", "web_app.reads"]
+# need, and its image only what it runs: a page and the PDF are the web process's, the
+# rendering, the fonts and the imaging library with them.
+#
+# Apart from the three above because nothing is ignored here: an allowance there ends
+# the chain at the package it allows, and says nothing of what that package brings.
+# This one follows every chain, and `scripts/guard_layering.py` holds it to what each
+# package's front runs as well.
+source_modules = ["apps.webhooks", "web_deliveries", "web_serving"]
+forbidden_modules = ["postmortem_rendering", "web_pages"]
 
 [[tool.importlinter.contracts]]
 name = "the senders' ports and adapters know only the kernel and signed_delivery"
 type = "forbidden"
 source_modules = ["alert_source", "push_source"]
 forbidden_modules = ["*"]
-# `web_app` hears every sender, so whatever these import both its processes
-# install - and a port that reached into the incident record or an agent would
+# `web_deliveries` hears both senders and `web_pages` an alert's, so whatever these
+# import the processes that hear them install - and a port that reached into the incident record or an agent would
 # be a port that decided something, where its job is to say what the sender
 # said. The alert's model, which is what an alert source answers in; a push
 # source answers in values of its own. Each one's adapter declares its settings

@@ -44,13 +44,13 @@ whether or not any destination is configured.
 The system SHALL NOT show the responder cost's midpoint, minimum or maximum,
 per title or in total, anywhere but the synopsis's Slack messages to the
 configured members and channels, whose overview names the total's midpoint, and
-the synopsis's PDF they link to, served by `web_app` at
-`/incidents/{id}/synopsis.pdf`: not on any other `web_app` route, in an event,
+the synopsis's PDF they link to, served by `web_pages` at
+`/incidents/{id}/synopsis.pdf`: not on any other route of the Web Application's, in an event,
 the timeline, the war room, an incident's thread, the postmortem channel, or a
 request to the model.
 
 #### Scenario: Only the synopsis's PDF serves pay
-- **WHEN** every `web_app` route is requested for an incident with a synopsis
+- **WHEN** every `web_pages` route is requested for an incident with a synopsis
 - **THEN** no response but the synopsis's PDF carries a responder cost figure
 
 #### Scenario: The war room hears no pay

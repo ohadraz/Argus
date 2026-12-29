@@ -41,7 +41,7 @@ from narration.lines import Said
 from narration.voices import ARGUS, INVESTIGATOR
 
 # Each signal a window is judged on, by the heading of its column in the walk
-# page's metrics table (`web_app`'s `evidence.html`). The rule's series as a
+# page's metrics table (`web_pages`'s `evidence.html`). The rule's series as a
 # noun a sentence can end on, where the column heading drops the article.
 _A_SIGNAL_AS_THE_TABLE_HEADS_IT: Final[dict[str, str]] = {
     "error_rate": "errors",

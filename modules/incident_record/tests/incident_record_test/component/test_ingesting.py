@@ -1,8 +1,8 @@
 """The door a person's words about an incident come in through.
 
-Beside the resolution and shaped like it, for the same reason: `web_app`
-calls it, and anything `web_app` can import must reach nothing that walks a
-graph. It ingests and decides nothing - what the words meant is classified
+Beside the resolution and shaped like it, for the same reason:
+`web_deliveries` calls it, and anything it can import must reach nothing that
+walks a graph. It ingests and decides nothing - what the words meant is classified
 later, by the intent reader.
 
 What it owes its callers is that a message is ingested once. The chat platform

@@ -1,0 +1,1382 @@
+"""What the page's own script, `assets/page.js`, does, in the browser it is written for,
+and what its stylesheet leaves in sight there.
+
+The page asks every two seconds, and the script is what keeps that from getting
+in a reader's way, and what says so when Argus does not answer or refuses. The
+other suites hold what the page is sent; only a browser shows what becomes of it.
+
+Chrome, as it is installed. Nothing listens anywhere: whatever the browser asks
+for is answered here, by the application itself.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Collection, Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
+from http import HTTPStatus
+from typing import Final
+
+import pytest
+from argus_testkit import Assertion, Scenario, all_of, calling
+from core import Clock, the_clock, to_iso, utc_now
+from core.models import Alert, IncidentStatus
+from fastapi.testclient import TestClient
+from incident_events import OnsetDetected
+from incident_record.repository import events, incidents
+from playwright.sync_api import (
+    Browser,
+    Dialog,
+    Page,
+    Route,
+    ViewportSize,
+    expect,
+    sync_playwright,
+)
+from postgres import connect_from_env
+
+from web_pages_test.framework.application import app
+from web_pages_test.framework.incidents import SOME_MINUTE, an_incident_with_every_table
+
+DONT_CARE_ALERT: Final = Alert(service="dont-care-service", alert_name="DontCareAlert")
+
+# What the page's clock stands at. It is moved by the test alone, so a poll
+# comes when a test asks for one and nothing waits two seconds for it.
+SOME_MOMENT: Final = datetime(2026, 8, 30, 10, 14, 5, tzinfo=UTC)
+LONG_ENOUGH_FOR_ONE_POLL: Final = timedelta(seconds=2)
+# htmx finishes a redraw 20 ms after it, by the same clock.
+LONG_ENOUGH_FOR_A_REDRAW_TO_SETTLE: Final = timedelta(milliseconds=50)
+
+# Real time, which the page's stopped clock does not touch: how long a poll that
+# was asked for has to be dealt with before the test fails.
+THE_LONGEST_A_POLL_TAKES: Final = timedelta(seconds=5)
+
+# What Argus's clock stands at while the page's stands at the moment above, and
+# how fast a stack may run it. Half a second past the second, so that a count of
+# whole seconds does not turn on what a millisecond is rounded to.
+A_MOMENT_ON_ARGUS_CLOCK: Final = datetime(2026, 11, 3, 21, 40, 0, 500_000, tzinfo=UTC)
+TEN_TIMES_AS_FAST: Final = 10.0
+ONE_SECOND: Final = timedelta(seconds=1)
+
+DONT_CARE_ONSET: Final = "2026-08-30T10:14:00+00:00"
+
+THE_FRONT_PAGE: Final = "/"
+THE_HISTORY: Final = "/history"
+AN_INCIDENTS_PAGE: Final = "/incidents/{}"
+A_POSTMORTEM: Final = "/incidents/{}/postmortem"
+
+# Two hours ahead of UTC in winter.
+ISRAEL: Final = "Asia/Jerusalem"
+THE_LOCAL_TIME_IN_THE_HEAD: Final = "[data-head=date] + dd .local"
+AN_EVENING: Final = datetime(2026, 12, 24, 19, 30, 13, tzinfo=UTC)
+PAST_MIDNIGHT_IN_ISRAEL: Final = datetime(2026, 12, 24, 22, 30, 13, tzinfo=UTC)
+
+# Half of a common screen, where two windows are watched side by side.
+HALF_A_SCREEN: Final = ViewportSize(width=960, height=1080)
+A_NARROW_WINDOW: Final = ViewportSize(width=320, height=800)
+A_PHONE: Final = ViewportSize(width=390, height=800)
+# What is left of a 1280 x 800 window at those zooms.
+AT_200_PERCENT: Final = ViewportSize(width=640, height=400)
+AT_400_PERCENT: Final = ViewportSize(width=320, height=200)
+FAR_DOWN_THE_PAGE: Final = 600
+# Past the end of any page here, which is where a browser stops.
+THE_END_OF_THE_PAGE: Final = 1_000_000
+# Rows of the history, in a window as small as a phone's.
+MORE_THAN_A_WINDOW_HOLDS: Final = 15
+# Less than a table goes on for past the edge of its frame in a narrow window. The
+# timeline is at its narrowest in the first second of a minute, when its times
+# are said without their seconds, and goes on for 29 then.
+SOME_WAY_ACROSS: Final = 20
+THE_LEFT_EDGE: Final = 0
+# More presses of the Tab key than any page here has places for it to stop.
+MORE_THAN_ENOUGH_PRESSES: Final = 60
+
+THE_LINK_TO_ITS_WALK: Final = "the whole walk"
+THE_LINK_TO_THE_HISTORY: Final = "every incident"
+THE_LINK_OF_THE_ONSET: Final = ".timeline-table a.jump"
+THE_LINK_TO_AN_INCIDENT: Final = "[data-incident='{}'] a[title]"
+THE_TIMELINE: Final = "What Argus did"
+THE_METRICS: Final = "Metrics it read"
+A_ROW_OF_THE_METRICS: Final = f"minute-{to_iso(SOME_MINUTE)}"
+THE_ROW_LINKED_TO: Final = "tr:target"
+THE_ROOM_OVER_A_LINKED_ROW: Final = (
+    "getComputedStyle(document.querySelector('.timeline-table tbody tr')).scrollMarginTop")
+# What the page asks its server, by the method it does it with.
+A_POLL: Final = "GET"
+A_PRESS: Final = "POST"
+
+# What a tunnel or a proxy may answer with in place of Argus, and as a success.
+A_SIGN_IN_PAGE: Final = "<!doctype html><title>Sign in</title><h1>Sign in to go on</h1>"
+
+WITHDRAW: Final = "withdraw"
+THE_INCIDENT: Final = ".alert h1"
+THE_WORDS_FOR_ONE_IT_CANNOT_READ: Final = "h1[data-unreadable]"
+THE_NOTE: Final = ".resolve-note"
+HALF_A_NOTE: Final = "somebody rolled"
+THE_STATUS: Final = ".status"
+THE_TIMER: Final = ".elapsed"
+HOW_LONG_AGO_THE_LAST_STEP_WAS: Final = ".since"
+# What has the focus, whether it had it before, and whether any of a few points of
+# the part of it inside the window is its own - or `None` once nothing has it.
+WHERE_THE_FOCUS_IS: Final = """() => {
+    const stop = document.activeElement;
+    if (!stop || stop === document.body) { return null; }
+
+    const again = stop.dataset.stopped === 'yes';
+    stop.dataset.stopped = 'yes';
+
+    const box = stop.getBoundingClientRect();
+    const [left, right] = [Math.max(box.left, 0), Math.min(box.right, innerWidth)];
+    const [top, bottom] = [Math.max(box.top, 0), Math.min(box.bottom, innerHeight)];
+    const seen = right > left && bottom > top && [0.1, 0.5, 0.9].some(down =>
+        [0.1, 0.5, 0.9].some(along => stop.contains(document.elementFromPoint(
+            left + (right - left) * along, top + (bottom - top) * down))));
+
+    return {again, seen, said: stop.outerHTML.slice(0, 60)};
+}"""
+NOTHING_TAKEN_AWAY: Final = ""
+# Safari has none, and what htmx carries through a redraw goes another way there.
+WITHOUT_MOVE_BEFORE: Final = """
+    for (const held of [Element, Document, DocumentFragment]) {
+        delete held.prototype.moveBefore;
+    }"""
+THE_CONNECTION_LINE: Final = "#connection"
+THE_REFUSAL_LINE: Final = "#refusal"
+NOT_CONFIRMED: Final = ("Argus did not confirm this. The status on this page will say whether it "
+                        "was done.")
+
+
+def _it_is_not_there_any_more(incident_id: str) -> None:
+    """By hand, since nothing of Argus's deletes an incident."""
+    with connect_from_env() as conn:
+        conn.execute("DELETE FROM incident WHERE id = %s", (incident_id,))
+
+
+def _it_cannot_be_read_any_more(incident_id: str) -> None:
+    """By hand, since the repository writes nothing it cannot read."""
+    with connect_from_env() as conn:
+        conn.execute("UPDATE incident SET alert_payload = '{}' WHERE id = %s", (incident_id,))
+
+
+class _TheServer:
+    """The application as the browser reaches it, until something goes wrong on
+    the way there or back."""
+
+    def __init__(self, client: TestClient) -> None:
+        self._client = client
+        self._unanswered: Collection[str] = ()
+        self._answers_lost: Collection[str] = ()
+        self._in_front: str | None = None
+        self._refusals: dict[str, str] = {}
+        self._answers_held: Collection[str] = ()
+        self._held: list[Route] = []
+
+    def stops_answering(self, asked: Collection[str] = (A_POLL, A_PRESS)) -> None:
+        self._unanswered = asked
+
+    def loses_its_answer_to(self, asked: str) -> None:
+        """What was asked is done, and the connection goes before that is said."""
+        self._answers_lost = (asked,)
+
+    def holds_its_answer_to(self, asked: str) -> None:
+        """What was asked is done, and that is not said yet."""
+        self._answers_held = (asked,)
+
+    def loses_the_answers_it_held(self) -> None:
+        for route in self._held:
+            route.abort("connectionreset")
+
+    def refuses_a_press_with(self, body: str) -> None:
+        self._refusals = {A_PRESS: body}
+
+    def refuses_a_poll_with(self, body: str) -> None:
+        self._refusals = {A_POLL: body}
+
+    def is_behind(self, page: str) -> None:
+        """Something else answers for it, whatever is asked, with a page of its own."""
+        self._in_front = page
+
+    def is_reached_again(self) -> None:
+        self._in_front = None
+
+    def answer(self, route: Route) -> None:
+        asked = route.request
+
+        if self._in_front is not None:
+            route.fulfill(content_type="text/html", body=self._in_front)
+            return
+
+        if asked.method in self._unanswered:
+            route.abort("connectionrefused")
+            return
+
+        if asked.method in self._refusals:
+            route.fulfill(status=HTTPStatus.UNPROCESSABLE_ENTITY,
+                          content_type="application/json", body=self._refusals[asked.method])
+            return
+
+        answered = self._client.request(asked.method, asked.url, headers=asked.headers,
+                                        content=asked.post_data_buffer)
+
+        if asked.method in self._answers_lost:
+            route.abort("connectionreset")
+            return
+
+        if asked.method in self._answers_held:
+            self._held.append(route)
+            return
+
+        route.fulfill(status=answered.status_code, headers=dict(answered.headers),
+                      body=answered.content)
+
+
+class _ArgusClock:
+    """The clock the application reads, standing at one moment until a test
+    moves it, whatever speed it says it runs at."""
+
+    def __init__(self, moment: datetime) -> None:
+        self._moment = moment
+        self._speed = 1.0
+
+    def runs_at(self, speed: float) -> None:
+        self._speed = speed
+
+    def moves_on(self, by: timedelta) -> None:
+        self._moment += by
+
+    def read(self) -> Clock:
+        moment = self._moment.timestamp()
+
+        return Clock(epoch=moment, speed=self._speed, real_time=lambda: moment)
+
+
+@pytest.fixture(scope="module")
+def chrome() -> Iterator[Browser]:
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel="chrome")
+        yield browser
+        browser.close()
+
+
+@pytest.fixture
+def server() -> Iterator[_TheServer]:
+    with TestClient(app) as client:
+        yield _TheServer(client)
+
+
+@pytest.fixture
+def argus_clock() -> Iterator[_ArgusClock]:
+    clock = _ArgusClock(A_MOMENT_ON_ARGUS_CLOCK)
+    app.dependency_overrides[the_clock] = clock.read
+
+    try:
+        yield clock
+    finally:
+        app.dependency_overrides.pop(the_clock, None)
+
+
+@pytest.fixture
+def page(chrome: Browser, server: _TheServer) -> Iterator[Page]:
+    with _a_window(chrome, server) as page:
+        yield page
+
+
+@pytest.fixture
+def page_in_israel(chrome: Browser, server: _TheServer) -> Iterator[Page]:
+    with _a_window(chrome, server, timezone=ISRAEL) as page:
+        yield page
+
+
+@contextmanager
+def _a_window(chrome: Browser,
+              server: _TheServer,
+              *,
+              timezone: str | None = None) -> Iterator[Page]:
+    """A window with nothing open in it yet, its clock stopped at `SOME_MOMENT`
+    and every question a control asks answered with yes."""
+    with chrome.new_context(base_url="http://testserver", timezone_id=timezone) as context:
+        page = context.new_page()
+        page.route("**/*", server.answer)
+        page.on("dialog", _say_yes)
+        page.clock.install(time=SOME_MOMENT - timedelta(minutes=1))
+        page.clock.pause_at(SOME_MOMENT)
+        yield page
+
+
+@pytest.mark.component
+def test_a_poll_with_nothing_new_leaves_the_reader_where_they_were(page: Page) -> None:
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto("/")),
+            calling(lambda: page.get_by_text(THE_LINK_TO_ITS_WALK).focus())
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(
+            _the_focus_is_on(THE_LINK_TO_ITS_WALK)
+        )
+
+
+@pytest.mark.component
+def test_a_poll_with_a_new_step_leaves_the_focus_in_the_table_being_scrolled(page: Page) -> None:
+    incident_id = _a_running_incident()
+    _a_step_recorded_on(incident_id)
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto("/")),
+            calling(lambda: page.get_by_role("region", name=THE_TIMELINE).focus()),
+            calling(lambda: _a_step_recorded_on(incident_id))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _the_timeline_has_lines(2),
+            _the_focus_is_in_the_region(THE_TIMELINE)
+        ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("table", [THE_TIMELINE, THE_METRICS], ids=["the-timeline", "the-metrics"])
+def test_a_poll_with_a_new_step_leaves_a_table_as_far_across_as_it_was(table: str,
+                                                                       page: Page) -> None:
+    # The table a step adds a row to, and one it leaves alone.
+    incident_id = an_incident_with_every_table()
+    lines_as_it_opened = 4
+
+    Scenario() \
+        .given(
+            calling(lambda: page.set_viewport_size(A_NARROW_WINDOW)),
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: _scrolled_across(table, SOME_WAY_ACROSS, page)),
+            calling(lambda: _a_step_recorded_on(incident_id))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _the_timeline_has_lines(lines_as_it_opened + 1),
+            _it_is_scrolled_across(table, SOME_WAY_ACROSS)
+        ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("link", [THE_LINK_OF_THE_ONSET, f"text={THE_LINK_TO_ITS_WALK}"],
+                         ids=["a-link-of-the-timeline", "the-whole-walk"])
+def test_a_poll_with_a_new_step_leaves_the_keyboard_on_a_link(link: str, page: Page) -> None:
+    incident_id = an_incident_with_every_table()
+    _a_step_recorded_on(incident_id, onset=to_iso(SOME_MINUTE))
+    lines_as_it_opened = 5
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: page.locator(link).focus()),
+            calling(lambda: _a_step_recorded_on(incident_id))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _the_timeline_has_lines(lines_as_it_opened + 1),
+            _the_keyboard_is_on(link)
+        ))
+
+
+@pytest.mark.component
+def test_a_newer_incident_leaves_the_keyboard_on_the_row_of_the_history_it_was_on(
+    page: Page
+) -> None:
+    # By its place the row is the newer incident's now, and the next Enter would
+    # open that one.
+    an_older_incident = _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_HISTORY)),
+            calling(lambda: page.locator(
+                THE_LINK_TO_AN_INCIDENT.format(an_older_incident)).focus()),
+            calling(_a_running_incident)
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _the_history_has_rows(2),
+            _the_keyboard_is_on(THE_LINK_TO_AN_INCIDENT.format(an_older_incident))
+        ))
+
+
+@pytest.mark.component
+def test_a_newer_incident_takes_the_front_page_over_from_its_beginning(page: Page) -> None:
+    # The same link leads to another incident now, and the same table is about
+    # another: left there, the reader is in the middle of a story they never opened.
+    an_older_incident = an_incident_with_every_table()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.set_viewport_size(A_NARROW_WINDOW)),
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: _scrolled_across(THE_TIMELINE, SOME_WAY_ACROSS, page)),
+            calling(lambda: page.get_by_text(THE_LINK_TO_ITS_WALK).focus()),
+            calling(an_incident_with_every_table)
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _the_incident_shown_is_no_longer(an_older_incident),
+            _it_is_scrolled_across(THE_TIMELINE, THE_LEFT_EDGE),
+            _the_keyboard_is_on(THE_INCIDENT)
+        ))
+
+
+@pytest.mark.component
+def test_an_incident_arriving_on_an_idle_page_leaves_the_keyboard_on_the_link_it_was_on(
+    page: Page
+) -> None:
+    # Another link comes before it now, and by its place it would be that one.
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: page.get_by_text(THE_LINK_TO_THE_HISTORY).focus()),
+            calling(_a_running_incident)
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _it_says(THE_STATUS, IncidentStatus.ACKNOWLEDGED),
+            _the_focus_is_on(THE_LINK_TO_THE_HISTORY)
+        ))
+
+
+@pytest.mark.component
+def test_an_incident_ending_leaves_the_keyboard_on_the_link_it_was_on(page: Page) -> None:
+    # The link to its postmortem comes before it now.
+    incident_id = _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: page.get_by_text(THE_LINK_TO_THE_HISTORY).focus()),
+            calling(lambda: _it_ends(incident_id))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _it_says(THE_STATUS, IncidentStatus.MITIGATED),
+            _the_focus_is_on(THE_LINK_TO_THE_HISTORY)
+        ))
+
+
+@pytest.mark.component
+def test_an_incident_that_cannot_be_read_any_more_leaves_the_keyboard_on_the_heading(
+    page: Page
+) -> None:
+    incident_id = _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: page.get_by_text(THE_LINK_TO_ITS_WALK).focus()),
+            calling(lambda: _it_cannot_be_read_any_more(incident_id))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(
+            _the_keyboard_is_on(THE_WORDS_FOR_ONE_IT_CANNOT_READ)
+        )
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("prepared", [NOTHING_TAKEN_AWAY, WITHOUT_MOVE_BEFORE],
+                         ids=["chrome", "a-browser-without-move-before"])
+def test_a_poll_with_a_new_step_leaves_a_note_as_far_as_it_was_typed(prepared: str,
+                                                                     page: Page) -> None:
+    incident_id = _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.add_init_script(prepared)),
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: page.locator(THE_NOTE).press_sequentially(HALF_A_NOTE)),
+            calling(lambda: _a_step_recorded_on(incident_id))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _the_timeline_has_lines(1),
+            _the_note_says(HALF_A_NOTE),
+            _the_keyboard_is_on(THE_NOTE)
+        ))
+
+
+@pytest.mark.component
+def test_withdrawing_with_the_keyboard_leaves_it_on_the_heading(page: Page) -> None:
+    # The button goes with the incident it stopped. From nowhere, the next Tab
+    # starts the page over.
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: page.get_by_role("button", name=WITHDRAW).focus())
+        ) \
+        .when(
+            lambda: _after_the_key("Enter", page)
+        ) \
+        .then(all_of(
+            _it_says(THE_STATUS, IncidentStatus.WITHDRAWN),
+            _the_keyboard_is_on(THE_INCIDENT)
+        ))
+
+
+@pytest.mark.component
+def test_a_poll_with_a_new_step_leaves_a_linked_row_as_clear_of_the_heading(page: Page) -> None:
+    incident_id = _a_running_incident()
+    _a_step_recorded_on(incident_id)
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto("/")),
+            calling(lambda: _the_room_over_a_linked_row_is_noted(page)),
+            calling(lambda: _a_step_recorded_on(incident_id))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _the_timeline_has_lines(2),
+            _the_room_over_a_linked_row_is_as_it_was_noted
+        ))
+
+
+@pytest.mark.component
+def test_a_page_counts_at_the_speed_of_argus_clock(page: Page,
+                                                   argus_clock: _ArgusClock) -> None:
+    # A demo runs its stack ten times faster than the reader's clock, and is
+    # soon hours ahead of it. Counted on the reader's, the timer stood at 0:00
+    # and a run that had stopped was never said to have.
+    a_minute_ago = A_MOMENT_ON_ARGUS_CLOCK - timedelta(minutes=1)
+    twenty_five_seconds_ago = A_MOMENT_ON_ARGUS_CLOCK - timedelta(seconds=25)
+    incident_id = _a_running_incident(opened_at=a_minute_ago)
+    _a_step_recorded_on(incident_id, at=twenty_five_seconds_ago)
+
+    Scenario() \
+        .given(
+            calling(lambda: argus_clock.runs_at(TEN_TIMES_AS_FAST)),
+            calling(lambda: page.goto(THE_FRONT_PAGE))
+        ) \
+        .when(
+            lambda: _after(ONE_SECOND, page)
+        ) \
+        .then(all_of(
+            _it_says(THE_TIMER, "1:10"),
+            _it_says(HOW_LONG_AGO_THE_LAST_STEP_WAS, "last step 35 s ago")
+        ))
+
+
+@pytest.mark.component
+@pytest.mark.usefixtures("argus_clock")
+def test_a_page_counts_an_incident_open_for_hours_in_hours(page: Page) -> None:
+    two_hours_ago = A_MOMENT_ON_ARGUS_CLOCK - timedelta(hours=2, minutes=5, seconds=6)
+    _a_running_incident(opened_at=two_hours_ago)
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE))
+        ) \
+        .when(
+            lambda: _after(ONE_SECOND, page)
+        ) \
+        .then(
+            _it_says(THE_TIMER, "2:05:07")
+        )
+
+
+@pytest.mark.component
+def test_a_poll_with_nothing_new_still_tells_the_page_the_time(page: Page,
+                                                               argus_clock: _ArgusClock) -> None:
+    # A page whose own clock stopped for a while - a laptop closed and opened
+    # again - is right from the next answer on, and most answers change nothing.
+    _a_running_incident(opened_at=A_MOMENT_ON_ARGUS_CLOCK - timedelta(minutes=1))
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: argus_clock.moves_on(timedelta(minutes=5))),
+            calling(lambda: _after_one_poll(page))
+        ) \
+        .when(
+            lambda: _after(ONE_SECOND, page)
+        ) \
+        .then(
+            _it_says(THE_TIMER, "6:01")
+        )
+
+
+@pytest.mark.component
+@pytest.mark.usefixtures("argus_clock")
+@pytest.mark.parametrize("address", [THE_FRONT_PAGE, AN_INCIDENTS_PAGE, THE_HISTORY],
+                         ids=["front-page", "incident-page", "history"])
+def test_a_server_that_stops_answering_is_said_on_the_page(address: str,
+                                                           page: Page,
+                                                           server: _TheServer) -> None:
+    # Since when, on Argus's clock: every other time on the page is.
+    incident_id = _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(address.format(incident_id))),
+            calling(server.stops_answering)
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(
+            _it_says(THE_CONNECTION_LINE,
+                     "This page has not been able to update since "
+                     f"{A_MOMENT_ON_ARGUS_CLOCK:%H:%M:%S} UTC. What it shows may be out of date.")
+        )
+
+
+@pytest.mark.component
+@pytest.mark.usefixtures("argus_clock")
+@pytest.mark.parametrize(("lost", "reason"), [
+    (_it_is_not_there_any_more, "no incident {}"),
+    (_it_cannot_be_read_any_more, "the record of incident {} cannot be read")
+], ids=["not-there-any-more", "not-readable-any-more"])
+def test_an_open_page_says_why_argus_can_no_longer_show_it(lost: Callable[[str], None],
+                                                           reason: str,
+                                                           page: Page) -> None:
+    # A tab left open from the last demo, say. Said as no answer, it sends
+    # somebody looking for a connection that works.
+    incident_id = _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(AN_INCIDENTS_PAGE.format(incident_id))),
+            calling(lambda: lost(incident_id))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(
+            _it_says(THE_CONNECTION_LINE,
+                     f"Argus can no longer show this: {reason.format(incident_id)}. "
+                     f"What is shown is from {A_MOMENT_ON_ARGUS_CLOCK:%H:%M:%S} UTC.")
+        )
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("answer", ["{}", "Internal Server Error"],
+                         ids=["none-given", "a-failure-nobody-foresaw"])
+def test_a_poll_refused_with_no_reason_is_said_as_one_not_answered(answer: str,
+                                                                   page: Page,
+                                                                   server: _TheServer) -> None:
+    # It may be over in a moment, so it is not said to be something Argus can no
+    # longer show.
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: server.refuses_a_poll_with(answer))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(
+            _it_is_said_to_be_out_of_date
+        )
+
+
+@pytest.mark.component
+def test_a_refused_press_is_said_on_the_page(page: Page) -> None:
+    # Ended between the page opening and the press, with no poll in between to
+    # take the button away.
+    incident_id = _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto("/")),
+            calling(lambda: _it_ends(incident_id))
+        ) \
+        .when(
+            lambda: _after_pressing(WITHDRAW, page)
+        ) \
+        .then(
+            _it_says(THE_REFUSAL_LINE, f"Not done: incident {incident_id} has already ended.")
+        )
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("window", [HALF_A_SCREEN, A_NARROW_WINDOW],
+                         ids=["half-a-screen", "a-narrow-window"])
+@pytest.mark.parametrize("address", [THE_FRONT_PAGE, AN_INCIDENTS_PAGE],
+                         ids=["front-page", "incident-page"])
+def test_a_page_is_no_wider_than_its_window(address: str,
+                                            window: ViewportSize,
+                                            page: Page) -> None:
+    # Its tables are wider than that, and scroll in frames of their own.
+    incident_id = an_incident_with_every_table()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.set_viewport_size(window))
+        ) \
+        .when(
+            lambda: _opened(address.format(incident_id), page)
+        ) \
+        .then(
+            _nothing_is_past_the_right_edge
+        )
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("window", [AT_200_PERCENT, AT_400_PERCENT],
+                         ids=["at-200-percent", "at-400-percent"])
+@pytest.mark.parametrize("address", [THE_FRONT_PAGE, AN_INCIDENTS_PAGE],
+                         ids=["front-page", "incident-page"])
+def test_nothing_is_pinned_in_a_low_window(address: str,
+                                           window: ViewportSize,
+                                           page: Page) -> None:
+    # The masthead and the header line stay on screen in any other. In one this
+    # low they covered most of it, or all, and what the keyboard reached too.
+    incident_id = an_incident_with_every_table()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.set_viewport_size(window)),
+            calling(lambda: page.goto(address.format(incident_id)))
+        ) \
+        .when(
+            lambda: _scrolled_to(FAR_DOWN_THE_PAGE, page)
+        ) \
+        .then(all_of(
+            _it_has_scrolled_away("header"),
+            _it_has_scrolled_away(".alert"),
+            _every_stop_of_the_tab_key_is_in_sight
+        ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("address", [THE_FRONT_PAGE, AN_INCIDENTS_PAGE],
+                         ids=["front-page", "incident-page"])
+def test_the_last_link_can_be_scrolled_clear_of_what_is_said_to_have_gone_wrong(
+    address: str, page: Page, server: _TheServer
+) -> None:
+    # Both lines, since a server that has died fails the next press as well as
+    # every poll.
+    incident_id = an_incident_with_every_table()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(address.format(incident_id))),
+            calling(server.stops_answering),
+            calling(lambda: _after_one_poll(page)),
+            calling(lambda: _after_pressing(WITHDRAW, page))
+        ) \
+        .when(
+            lambda: _scrolled_to(THE_END_OF_THE_PAGE, page)
+        ) \
+        .then(all_of(
+            _it_is_said_to_be_out_of_date,
+            _it_says(THE_REFUSAL_LINE, NOT_CONFIRMED),
+            _the_last_link_is_clear_of_the_notices
+        ))
+
+
+@pytest.mark.component
+def test_what_the_keyboard_reaches_is_in_sight_while_something_is_said_to_have_gone_wrong(
+    page: Page, server: _TheServer
+) -> None:
+    for _incident in range(MORE_THAN_A_WINDOW_HOLDS):
+        _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.set_viewport_size(A_PHONE)),
+            calling(lambda: page.goto(THE_HISTORY)),
+            calling(server.stops_answering)
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _it_is_said_to_be_out_of_date,
+            _every_stop_of_the_tab_key_is_in_sight
+        ))
+
+
+@pytest.mark.component
+def test_a_press_that_worked_is_shown_without_waiting_for_a_poll(page: Page) -> None:
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE))
+        ) \
+        .when(
+            lambda: _after_pressing(WITHDRAW, page)
+        ) \
+        .then(all_of(
+            _it_says(THE_STATUS, IncidentStatus.WITHDRAWN),
+            _there_is_no_button(WITHDRAW)
+        ))
+
+
+@pytest.mark.component
+def test_a_press_that_worked_cannot_be_repeated(page: Page, server: _TheServer) -> None:
+    # Pressed again it is refused, as an incident that has already ended, which
+    # reads as though the first press had failed.
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: server.stops_answering([A_POLL])),
+            calling(lambda: _after_pressing(WITHDRAW, page))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(
+            _the_button_is_off(WITHDRAW)
+        )
+
+
+@pytest.mark.component
+def test_a_press_nobody_confirmed_is_said_to_be_one_until_the_page_knows(
+    page: Page, server: _TheServer
+) -> None:
+    # It never arrived, so the incident goes on and nothing answers it.
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: server.stops_answering([A_PRESS])),
+            calling(lambda: _after_pressing(WITHDRAW, page))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(
+            _it_says(THE_REFUSAL_LINE, NOT_CONFIRMED)
+        )
+
+
+@pytest.mark.component
+def test_a_press_nobody_confirmed_is_answered_by_the_incident_having_ended(
+    page: Page, server: _TheServer
+) -> None:
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: server.loses_its_answer_to(A_PRESS)),
+            calling(lambda: _after_pressing(WITHDRAW, page))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _it_says(THE_STATUS, IncidentStatus.WITHDRAWN),
+            _it_says(THE_REFUSAL_LINE, "")
+        ))
+
+
+@pytest.mark.component
+def test_a_press_the_page_has_already_shown_is_not_said_to_be_unconfirmed(
+    page: Page, server: _TheServer
+) -> None:
+    # The answer to a press may be longer coming than a poll is, and be lost
+    # then. No later redraw would take the words away: nothing changes any more.
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: server.holds_its_answer_to(A_PRESS)),
+            calling(lambda: _having_pressed(WITHDRAW, page)),
+            calling(lambda: _after_one_poll(page)),
+            calling(server.loses_the_answers_it_held)
+        ) \
+        .when(
+            lambda: _once_dealt_with(A_PRESS, page)
+        ) \
+        .then(all_of(
+            _it_says(THE_STATUS, IncidentStatus.WITHDRAWN),
+            _it_says(THE_REFUSAL_LINE, "")
+        ))
+
+
+@pytest.mark.component
+def test_an_answer_that_is_not_argus_s_leaves_the_incident_on_the_page(
+    page: Page, server: _TheServer
+) -> None:
+    # Taken for the incident, it would stand in its place for good: the asking
+    # goes with what an answer replaces.
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: server.is_behind(A_SIGN_IN_PAGE))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _it_says(THE_INCIDENT, f"{DONT_CARE_ALERT.alert_name} on {DONT_CARE_ALERT.service}"),
+            _it_is_said_to_be_out_of_date
+        ))
+
+
+@pytest.mark.component
+def test_a_page_goes_on_once_argus_answers_it_again(page: Page, server: _TheServer) -> None:
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: server.is_behind(A_SIGN_IN_PAGE)),
+            calling(lambda: _after_one_poll(page)),
+            calling(server.is_reached_again)
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(
+            _it_says(THE_CONNECTION_LINE, "")
+        )
+
+
+@pytest.mark.component
+def test_a_press_answered_by_something_else_is_said_to_be_unconfirmed(page: Page,
+                                                                      server: _TheServer) -> None:
+    # A success like any other to go by its status, and nothing was done: the
+    # button has to be there to press again.
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: server.is_behind(A_SIGN_IN_PAGE))
+        ) \
+        .when(
+            lambda: _after_pressing(WITHDRAW, page)
+        ) \
+        .then(all_of(
+            _it_says(THE_REFUSAL_LINE, NOT_CONFIRMED),
+            _the_button_is_on(WITHDRAW)
+        ))
+
+
+@pytest.mark.component
+def test_a_poll_with_a_new_step_leaves_a_linked_row_marked(page: Page) -> None:
+    # Marked by the browser, as what the address leads to: a row put there in
+    # its place, the same to the letter, is not.
+    incident_id = an_incident_with_every_table()
+    lines_as_it_opened = 4
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(f"/incidents/{incident_id}#{A_ROW_OF_THE_METRICS}")),
+            calling(lambda: _a_step_recorded_on(incident_id))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _the_timeline_has_lines(lines_as_it_opened + 1),
+            _the_row_marked_is(A_ROW_OF_THE_METRICS)
+        ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("refusal", [
+    '{}',
+    'null',
+    '{"detail": [{"type": "missing", "loc": ["body", "note"], "msg": "Field required"}]}'
+], ids=["none-given", "nothing-at-all", "the-framework-s-own"])
+def test_a_refusal_whose_reason_is_not_in_words_is_said_to_give_none(refusal: str,
+                                                                     page: Page,
+                                                                     server: _TheServer) -> None:
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: server.refuses_a_press_with(refusal))
+        ) \
+        .when(
+            lambda: _after_pressing(WITHDRAW, page)
+        ) \
+        .then(
+            _it_says(THE_REFUSAL_LINE, "Not done: it was refused, with no reason given.")
+        )
+
+
+@pytest.mark.component
+@pytest.mark.parametrize(("alerted_at", "said"), [
+    (AN_EVENING, "(21:30:13 local)"),
+    (PAST_MIDNIGHT_IN_ISRAEL, "(Dec 25, 00:30:13 local)")
+], ids=["the-same-day", "the-next-day"])
+def test_a_local_time_says_its_day_where_it_is_not_the_utc_one(alerted_at: datetime,
+                                                               said: str,
+                                                               page_in_israel: Page) -> None:
+    incident_id = an_incident_with_every_table(alerted_at=alerted_at)
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: _opened(A_POSTMORTEM.format(incident_id), page_in_israel)
+        ) \
+        .then(
+            _it_says(THE_LOCAL_TIME_IN_THE_HEAD, said)
+        )
+
+
+@pytest.mark.component
+def test_a_local_span_says_the_day_it_ended_on_where_it_began_on_another(
+    page_in_israel: Page
+) -> None:
+    incident_id = an_incident_with_every_table(broken=(AN_EVENING, PAST_MIDNIGHT_IN_ISRAEL))
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: _opened(A_POSTMORTEM.format(incident_id), page_in_israel)
+        ) \
+        .then(
+            _it_says(THE_LOCAL_TIME_IN_THE_HEAD, "(21:30:13 to Dec 25, 00:30:13 local)")
+        )
+
+
+def _a_running_incident(*, opened_at: datetime | None = None) -> str:
+    with connect_from_env() as conn:
+        return incidents.create(conn, DONT_CARE_ALERT, at=opened_at or utc_now())
+
+
+def _a_step_recorded_on(incident_id: str,
+                        *,
+                        at: datetime | None = None,
+                        onset: str = DONT_CARE_ONSET) -> None:
+    with connect_from_env() as conn:
+        events.record(conn, OnsetDetected(incident_id=incident_id, at=at or utc_now(),
+                                          onset=onset))
+
+
+def _it_ends(incident_id: str) -> None:
+    with connect_from_env() as conn:
+        incidents.transition(conn, incident_id, IncidentStatus.MITIGATED, at=utc_now())
+
+
+def _say_yes(question: Dialog) -> None:
+    question.accept()
+
+
+def _opened(address: str, page: Page) -> Page:
+    page.goto(address)
+
+    return page
+
+
+def _scrolled_to(down: int, page: Page) -> Page:
+    page.evaluate("down => window.scrollTo(0, down)", down)
+
+    return page
+
+
+def _scrolled_across(table: str, across: int, page: Page) -> None:
+    page.get_by_role("region", name=table).evaluate(
+        "(frame, across) => { frame.scrollLeft = across; }", across)
+
+
+def _after(how_long: timedelta, page: Page) -> Page:
+    """The page once its own clock has moved on by so much."""
+    page.clock.run_for(how_long // timedelta(milliseconds=1))
+
+    return page
+
+
+def _after_one_poll(page: Page) -> Page:
+    """The page once it has asked again, dealt with what came back and settled."""
+    _noting_what_is_dealt_with(A_POLL, page)
+    _after(LONG_ENOUGH_FOR_ONE_POLL, page)
+    _once_dealt_with(A_POLL, page)
+
+    return _after(LONG_ENOUGH_FOR_A_REDRAW_TO_SETTLE, page)
+
+
+def _noting_what_is_dealt_with(asked: str, page: Page) -> None:
+    """Has the page note when it has dealt with what comes of its next poll, or
+    of its next press."""
+    page.evaluate("""asked => {
+        window.dealtWith = {...window.dealtWith, [asked]: false};
+        document.addEventListener('htmx:beforeRequest', event => {
+            if (event.detail.requestConfig.verb !== asked) { return; }
+
+            event.detail.xhr.addEventListener(
+                'loadend', () => { window.dealtWith[asked] = true; });
+        });
+    }""", asked.lower())
+
+
+def _once_dealt_with(asked: str, page: Page) -> Page:
+    page.wait_for_function("asked => window.dealtWith[asked]", arg=asked.lower(),
+                           timeout=THE_LONGEST_A_POLL_TAKES // timedelta(milliseconds=1))
+
+    return page
+
+
+def _the_room_over_a_linked_row_is_noted(page: Page) -> None:
+    page.evaluate(f"() => {{ window.noted = {THE_ROOM_OVER_A_LINKED_ROW}; }}")
+
+
+def _after_pressing(button: str, page: Page) -> Page:
+    _having_pressed(button, page)
+
+    return _once_dealt_with(A_PRESS, page)
+
+
+def _after_the_key(key: str, page: Page) -> Page:
+    """The page once the key has pressed what has the focus, and that is answered."""
+    _noting_what_is_dealt_with(A_PRESS, page)
+    page.keyboard.press(key)
+
+    return _once_dealt_with(A_PRESS, page)
+
+
+def _having_pressed(button: str, page: Page) -> None:
+    _noting_what_is_dealt_with(A_PRESS, page)
+    page.get_by_role("button", name=button).click()
+
+
+def _it_is_said_to_be_out_of_date(page: Page) -> bool:
+    expect(page.locator(THE_CONNECTION_LINE)).to_contain_text(
+        "This page has not been able to update since")
+
+    return True
+
+
+def _the_button_is_on(name: str) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        expect(page.get_by_role("button", name=name)).to_be_enabled()
+
+        return True
+
+    return assertion
+
+
+def _there_is_no_button(name: str) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        expect(page.get_by_role("button", name=name)).to_have_count(0)
+
+        return True
+
+    return assertion
+
+
+def _the_button_is_off(name: str) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        expect(page.get_by_role("button", name=name)).to_be_disabled()
+
+        return True
+
+    return assertion
+
+
+def _the_focus_is_on(expected: str) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        expect(page.get_by_text(expected)).to_be_focused()
+
+        return True
+
+    return assertion
+
+
+def _the_keyboard_is_on(expected: str) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        expect(page.locator(expected)).to_be_focused()
+
+        return True
+
+    return assertion
+
+
+def _the_note_says(expected: str) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        expect(page.locator(THE_NOTE)).to_have_value(expected)
+
+        return True
+
+    return assertion
+
+
+def _it_is_scrolled_across(table: str, expected: int) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        across = page.get_by_role("region", name=table).evaluate("frame => frame.scrollLeft")
+
+        if across != expected:
+            raise AssertionError(
+                f"Expected [{table}] to be scrolled [{expected}] pixels across, got [{across}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_incident_shown_is_no_longer(incident_id: str) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        expect(page.locator(".alert")).not_to_have_attribute("data-live-incident", incident_id)
+
+        return True
+
+    return assertion
+
+
+def _the_history_has_rows(expected: int) -> Assertion[Page]:
+    """So that a redraw that never came is not taken for one that kept the focus."""
+    def assertion(page: Page) -> bool:
+        expect(page.locator(".incidents .incident")).to_have_count(expected)
+
+        return True
+
+    return assertion
+
+
+def _the_focus_is_in_the_region(expected: str) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        expect(page.get_by_role("region", name=expected)).to_be_focused()
+
+        return True
+
+    return assertion
+
+
+def _the_timeline_has_lines(expected: int) -> Assertion[Page]:
+    """So that a redraw that never came is not taken for one that kept the focus."""
+    def assertion(page: Page) -> bool:
+        expect(page.locator(".timeline-table .line")).to_have_count(expected)
+
+        return True
+
+    return assertion
+
+
+def _the_row_marked_is(expected: str) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        expect(page.locator(THE_ROW_LINKED_TO)).to_have_id(expected)
+
+        return True
+
+    return assertion
+
+
+def _the_room_over_a_linked_row_is_as_it_was_noted(page: Page) -> bool:
+    noted, now = page.evaluate(f"() => [window.noted, {THE_ROOM_OVER_A_LINKED_ROW}]")
+
+    if now != noted:
+        raise AssertionError(
+            f"Expected a linked row to stop [{noted}] under the top of its table, "
+            f"as before the redraw, got [{now}]."
+        )
+
+    return True
+
+
+def _nothing_is_past_the_right_edge(page: Page) -> bool:
+    past = page.evaluate(
+        "() => document.documentElement.scrollWidth - document.documentElement.clientWidth")
+
+    if past > 0:
+        raise AssertionError(
+            f"Expected nothing past the right edge of the window, the page goes on for "
+            f"[{past}] pixels."
+        )
+
+    return True
+
+
+def _it_has_scrolled_away(element: str) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        ends_at = page.evaluate(
+            "element => document.querySelector(element).getBoundingClientRect().bottom", element)
+
+        if ends_at > 0:
+            raise AssertionError(
+                f"Expected [{element}] to have scrolled away with the page, it still "
+                f"takes the window's first [{ends_at}] pixels."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_last_link_is_clear_of_the_notices(page: Page) -> bool:
+    ends_at, covered_from = page.evaluate("""() => [
+        [...document.querySelectorAll('main a')].pop().getBoundingClientRect().bottom,
+        document.querySelector('.notices').getBoundingClientRect().top
+    ]""")
+
+    if ends_at > covered_from:
+        raise AssertionError(
+            f"Expected the last link to end above what is said at the foot of the window, "
+            f"at [{covered_from}], it ends at [{ends_at}]."
+        )
+
+    return True
+
+
+def _every_stop_of_the_tab_key_is_in_sight(page: Page) -> bool:
+    """That each has some part in the window that nothing else is drawn over,
+    from the first stop to the one after which the keyboard leaves the page."""
+    page.evaluate("() => { window.scrollTo(0, 0); document.activeElement.blur(); }")
+    stops, hidden = 0, []
+
+    for _press in range(MORE_THAN_ENOUGH_PRESSES):
+        page.keyboard.press("Tab")
+        stop = page.evaluate(WHERE_THE_FOCUS_IS)
+
+        if stop is None or stop["again"]:
+            break
+
+        stops += 1
+        if not stop["seen"]:
+            hidden.append(stop["said"])
+
+    if not stops or hidden:
+        raise AssertionError(
+            f"Expected each of the [{stops}] stops of the Tab key in sight, "
+            f"{hidden} are not."
+        )
+
+    return True
+
+
+def _it_says(line: str, expected: str) -> Assertion[Page]:
+    """Waits for the words, since a press is answered a moment after it."""
+    def assertion(page: Page) -> bool:
+        expect(page.locator(line)).to_have_text(expected)
+
+        return True
+
+    return assertion

@@ -497,11 +497,12 @@ jobs:
     # Environment's compose file from the sibling repo, and Compose parses the
     # whole file before it looks at which service was asked for. With the
     # sibling missing, `docker compose up postgres` fails on a path that has
-    # nothing to do with Postgres - and eight modules' suites bring Postgres up
+    # nothing to do with Postgres - and thirteen modules' suites bring Postgres up
     # for themselves (`postgres`, `incident_record`, `incident_memory`,
-    # `communication`, `repository_index`, what is left of `orchestrator`'s, and
-    # `web_app`'s and `postmortem_sources`'s component tests), so the failure lands on whichever of them a
-    # push happens to touch.
+    # `communication`, `message_intent`, `repository_index`, `orchestrator`,
+    # `postmortem_sources`, `read_mcp_client`, `web_serving`, `web_deliveries`,
+    # `web_pages` and `apps`), so the failure lands on whichever of them a push happens
+    # to touch.
     defaults:
       run:
         working-directory: Argus
