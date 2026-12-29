@@ -30,6 +30,7 @@ from argus_testkit import (
 from evidence_contract import (
     ChangeEvent,
     ChangeKind,
+    PlatformSync,
     RolloutAccount,
     RolloutProgress,
     RolloutStanding,
@@ -277,6 +278,23 @@ def test_a_rollout_read_back_is_the_one_written(unavailable: int, *, awaiting: b
         .given(written := some_progress.model_dump_json()) \
         .when(lambda: RolloutProgress.model_validate_json(written)) \
         .then(the_answer_was(some_progress))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("last_sync", "written"), [
+    pytest.param(PlatformSync.UNDER_WAY, {"last_sync": "under-way"}, id="under-way"),
+    pytest.param(PlatformSync.NOT_APPLIED, {"last_sync": "not-applied"}, id="not-applied"),
+    pytest.param(None, {}, id="nothing-to-say")
+])
+def test_a_sync_is_written_only_where_there_is_something_to_say_of_it(
+        last_sync: PlatformSync | None, written: dict[str, str]) -> None:
+    # A row or an answer kept before this was read, and one kept since, are the same.
+    Scenario() \
+        .given(progress := RolloutProgress(replicas_wanted=1, replicas_serving=1,
+                                           replicas_updated=1, last_sync=last_sync)) \
+        .when(lambda: {field: said for field, said in progress.model_dump(mode="json").items()
+                       if field == "last_sync"}) \
+        .then(the_answer_was(written))
 
 
 @pytest.mark.unit

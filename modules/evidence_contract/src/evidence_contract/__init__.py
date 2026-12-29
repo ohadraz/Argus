@@ -61,6 +61,7 @@ from evidence_contract.placement import (
     RecordedPlacement,
 )
 from evidence_contract.rollout import (
+    PlatformSync,
     RolloutAccount,
     RolloutProgress,
     RolloutStanding,
@@ -97,6 +98,7 @@ __all__ = [
     "MetricBucket",
     "NoDiff",
     "Ownership",
+    "PlatformSync",
     "PodPlacement",
     "Quantile",
     "RecordedPlacement",

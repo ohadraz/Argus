@@ -41,7 +41,7 @@ from core import (
     said_with_its_type,
     where_out_of_shape,
 )
-from evidence_contract import PodPlacement, RolloutProgress, RolloutStanding
+from evidence_contract import PlatformSync, PodPlacement, RolloutProgress, RolloutStanding
 from http_applying import known_not_applied, the_date_on
 from pydantic import JsonValue, ValidationError
 
@@ -392,8 +392,18 @@ class _OneServer[S: ArgoCdServerSettings]:
         A manifest that does not say how many replicas it was asked for is refused,
         because a guessed count is how a rollout nobody can read becomes one
         reported as converged.
+
+        How the application's last sync stands is said beside the counts, and changes
+        none of them: a rollback is answered as it is accepted, and until the sync
+        applies it the Deployment is still the one it replaces. The application is read
+        before the Deployment, because a sync that finished between the two reads the
+        other way round would leave the Deployment before it looking like its result.
         """
-        return _the_progress_of(service, self._the_live_deployment(service))
+        application = _read_as(SyncedApplication, self._application(service),
+                               f"[{service}]'s syncs")
+
+        return _the_progress_of(service, self._the_live_deployment(service),
+                                last_sync=_how_the_last_sync_stands(application))
 
     def compared_rollout_of(self, service: str, /) -> ComparedRollout:
         """The rollout, and how many of the replicas still to be replaced run what the
@@ -406,9 +416,16 @@ class _OneServer[S: ArgoCdServerSettings]:
         The ReplicaSets are read only where some replica is behind and the Deployment
         shows that a restart or a write of Argus's may be why. Every other rollout is
         answered from the Deployment alone.
+
+        A sync under way is not read, and so never said. One with later waves or a
+        PostSync hook keeps its `operation` through the rollout, so an answer that
+        waited for it to end would hide the counts of a rollout half way. Nor would the
+        two together tell a sync not yet applied from a finished one: an operation
+        exists and the counts say converged while a PostSync hook runs after the
+        rollout as well.
         """
         live = self._the_live_deployment(service)
-        progress = _the_progress_of(service, live)
+        progress = _the_progress_of(service, live, last_sync=None)
 
         if progress.standing is not RolloutStanding.CONVERGING:
             return ComparedRollout(progress=progress, replicas_replaced_alike=0)
@@ -1255,8 +1272,26 @@ def _whether_argus_started(initiated_by: str | None, argus: str) -> bool | None:
     return initiated_by.casefold() == argus.casefold()
 
 
-def _the_progress_of(service: str, live: JsonValue) -> RolloutProgress:
-    """How far the live Deployment has got, as `rollout_of` says it is read."""
+def _how_the_last_sync_stands(application: SyncedApplication) -> PlatformSync | None:
+    """Under way from the moment it is asked for until the controller has ended it, and
+    not applied where it ended failed, errored or stopped, which are the same two
+    phases. The run on the application is the one before it until the controller has
+    begun the one asked for, so the asking is read first."""
+    if application.operation is not None:
+        return PlatformSync.UNDER_WAY
+
+    run = None if application.status is None else application.status.operation_state
+
+    return (PlatformSync.NOT_APPLIED if run is not None and run.phase in (_FAILED, _ERROR)
+            else None)
+
+
+def _the_progress_of(service: str,
+                     live: JsonValue,
+                     *,
+                     last_sync: PlatformSync | None) -> RolloutProgress:
+    """How far the live Deployment has got, by what it says of itself - and how its
+    application's last sync stands, `None` from a caller that read none."""
     what = f"[{service}]'s running Deployment"
     deployment = _read_as(SizedDeployment, live, what)
     wanted = deployment.spec.replicas
@@ -1268,7 +1303,8 @@ def _the_progress_of(service: str, live: JsonValue) -> RolloutProgress:
             replicas_wanted=wanted,
             replicas_serving=wanted,
             replicas_updated=wanted,
-            is_paused=is_paused
+            is_paused=is_paused,
+            last_sync=last_sync
         )
 
     status = _read_as(RolloutStatus, deployment.status, f"{what}'s status")
@@ -1280,7 +1316,8 @@ def _the_progress_of(service: str, live: JsonValue) -> RolloutProgress:
         replicas_unavailable=status.unavailable_replicas,
         is_paused=is_paused,
         has_failed=_cannot_finish(status),
-        is_awaiting_the_platform=_is_behind(status, generation)
+        is_awaiting_the_platform=_is_behind(status, generation),
+        last_sync=last_sync
     )
 
 

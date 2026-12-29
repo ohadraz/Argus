@@ -139,7 +139,11 @@ class DeploymentPlatformReads(Protocol):
         ...
 
     def rollout_of(self, application: str, /) -> RolloutProgress:
-        """How far the running Deployment has got towards what it was asked for."""
+        """How far the running Deployment has got towards what it was asked for.
+
+        Beside the counts, how the last sync stands where it is under way or was not
+        applied, for a caller waiting on a rollback: the Deployment read may still be the
+        one before it."""
         ...
 
     def compared_rollout_of(self, application: str, /) -> ComparedRollout:

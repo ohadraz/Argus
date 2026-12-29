@@ -31,6 +31,19 @@ class RolloutStanding(StrEnum):
     CONVERGING = "converging"
 
 
+class PlatformSync(StrEnum):
+    """How the last sync asked of the platform stands, where it has not succeeded.
+
+    A sync is the platform putting a revision's manifests on the cluster: a deploy is
+    one, and so is a rollback. `UNDER_WAY` has not finished, so the deployment may still
+    be the one before it. `NOT_APPLIED` ended without succeeding, and the deployment may
+    be the one before it for good.
+    """
+
+    UNDER_WAY = "under-way"
+    NOT_APPLIED = "not-applied"
+
+
 class RolloutProgress(BaseModel):
     """How many of a deployment's replicas have reached the revision being
     rolled out, and whether that is all of them.
@@ -128,6 +141,18 @@ class RolloutProgress(BaseModel):
     # while it is false, so that an answer or a row kept before this field and one
     # kept since are the same.
     is_awaiting_the_platform: bool = Field(default=False, exclude_if=lambda awaiting: not awaiting)
+    # How the last sync stands, where it is under way or was not applied. A rollback is
+    # a sync, and until it is applied every replica is converged on the revision it is to
+    # leave, so the counts alone would say it had arrived.
+    #
+    # Apart from the two above, which are of the Deployment. A change written on the
+    # Deployment itself - more replicas, a card - is counted by its generation, and
+    # somebody else's sync says nothing of it: so only a caller waiting on a sync may
+    # read this, and no count here does.
+    #
+    # `None` where the last one succeeded, where there was none, and where nobody asked,
+    # and then left out of what is written, for the reason above.
+    last_sync: PlatformSync | None = Field(default=None, exclude_if=lambda sync: sync is None)
 
     @property
     def standing(self) -> RolloutStanding:

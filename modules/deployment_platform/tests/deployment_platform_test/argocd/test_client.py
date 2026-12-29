@@ -306,6 +306,11 @@ class _Platform:
         )
 
 
+def _a_platform_syncing_nothing() -> _Platform:
+    """The platform holding an application nobody has asked a sync of."""
+    return _Platform().answering(GET, THE_APPLICATION, _ok(_an_application()))
+
+
 def _ok(body: Any = None) -> httpx2.Response:
     return httpx2.Response(200, json=body if body is not None else {})
 
@@ -915,7 +920,7 @@ def test_a_deployment_with_no_revision_is_refused_rather_than_guessed() -> None:
 
 @pytest.mark.integration
 def test_a_rollout_is_read_from_the_running_deployment() -> None:
-    platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
+    platform = _a_platform_syncing_nothing().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
         "spec": {"replicas": 6},
         "status": {"replicas": 7, "updatedReplicas": 4}
     })))
@@ -936,7 +941,7 @@ def test_a_rollout_is_read_from_the_running_deployment() -> None:
 def test_the_running_deployment_is_asked_for_by_the_deployment_s_own_selectors() -> None:
     # Argo CD finds a live resource by group, kind, namespace and name, and
     # refuses a request that names none of them.
-    platform = _Platform().answering(
+    platform = _a_platform_syncing_nothing().answering(
         GET, THE_RESOURCE, _ok(_a_managed_resource({"spec": {"replicas": 3}}))
     )
 
@@ -951,7 +956,7 @@ def test_the_running_deployment_is_asked_for_by_the_deployment_s_own_selectors()
 def test_a_deployment_reporting_no_rollout_status_reads_as_converged() -> None:
     # Nothing in it says any replica is lagging, so none is. Assuming a split
     # would invent an incident out of a field the platform did not fill in.
-    platform = _Platform().answering(
+    platform = _a_platform_syncing_nothing().answering(
         GET, THE_RESOURCE, _ok(_a_managed_resource({"spec": {"replicas": 3}}))
     )
 
@@ -989,7 +994,7 @@ def test_a_count_the_status_leaves_out_is_zero(
     # Kubernetes writes no count of zero, so in a status that says anything the
     # one missing is zero. Read as the count asked for, a rollout that has not
     # replaced a single pod reads as finished.
-    platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
+    platform = _a_platform_syncing_nothing().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
         "spec": {"replicas": 3},
         "status": status
     })))
@@ -1009,7 +1014,7 @@ def test_a_count_the_status_leaves_out_is_zero(
 @pytest.mark.integration
 def test_a_deployment_scaled_to_nothing_has_converged() -> None:
     # Every count of it is zero, so its status writes none of them.
-    platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
+    platform = _a_platform_syncing_nothing().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
         "spec": {"replicas": 0},
         "status": {"observedGeneration": 4}
     })))
@@ -1025,7 +1030,7 @@ def test_a_status_of_the_generation_before_is_read_as_one_awaiting_the_platform(
     # The moment after a rollback is written: the status still counts every
     # replica as updated and still says the rollout before it failed, both of the
     # generation before. Reported as served, and said to be of before the change.
-    platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
+    platform = _a_platform_syncing_nothing().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
         "metadata": {"generation": 5},
         "spec": {"replicas": 3, "paused": True},
         "status": {
@@ -1064,7 +1069,7 @@ def test_a_deployment_the_platform_has_never_looked_at_is_awaiting_it(
     # Kubernetes stores a new Deployment as generation 1 and leaves the observed one
     # out while it is zero. Read as saying nothing, a deployment with no pod yet
     # reads as one whose every replica arrived.
-    platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
+    platform = _a_platform_syncing_nothing().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
         "metadata": {"generation": 1},
         "spec": {"replicas": 3},
         "status": status
@@ -1085,7 +1090,7 @@ def test_a_deployment_the_platform_has_never_looked_at_is_awaiting_it(
 def test_replicas_the_platform_says_are_unavailable_are_counted() -> None:
     # The moment after a scale-out: Kubernetes counts a pod in `replicas` as soon as
     # it is created, and in `unavailableReplicas` until it serves.
-    platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
+    platform = _a_platform_syncing_nothing().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
         "metadata": {"generation": 5},
         "spec": {"replicas": 6},
         "status": {
@@ -1130,7 +1135,7 @@ def test_a_status_not_known_to_be_behind_is_read_as_it_stands(
     # Behind is the Deployment's own number being past the one observed. Where the
     # Deployment names none, nothing says the counts are old, and a platform that
     # serves no generation would otherwise have no rollout that ever finished.
-    platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
+    platform = _a_platform_syncing_nothing().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
         "metadata": metadata,
         "spec": {"replicas": 3},
         "status": {"replicas": 3, "updatedReplicas": 3, **observed}
@@ -1150,7 +1155,7 @@ def test_a_status_not_known_to_be_behind_is_read_as_it_stands(
 
 @pytest.mark.integration
 def test_a_paused_rollout_says_so() -> None:
-    platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
+    platform = _a_platform_syncing_nothing().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
         "spec": {"replicas": 3, "paused": True},
         "status": {"replicas": 3, "updatedReplicas": 1}
     })))
@@ -1173,7 +1178,7 @@ def test_a_paused_rollout_says_so() -> None:
 def test_a_deployment_the_platform_cannot_finish_has_failed(
     condition: dict[str, str]
 ) -> None:
-    platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
+    platform = _a_platform_syncing_nothing().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
         "spec": {"replicas": 6},
         "status": {"replicas": 3, "updatedReplicas": 3, "conditions": [condition]}
     })))
@@ -1188,7 +1193,7 @@ def test_a_deployment_the_platform_cannot_finish_has_failed(
 def test_a_deployment_still_progressing_has_not_failed() -> None:
     # A paused Deployment reports `Progressing` as `Unknown`, and an ordinary one
     # as `True`; neither is the platform saying it cannot finish.
-    platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
+    platform = _a_platform_syncing_nothing().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
         "spec": {"replicas": 6},
         "status": {
             "replicas": 6,
@@ -1207,7 +1212,7 @@ def test_a_deployment_still_progressing_has_not_failed() -> None:
 def test_a_manifest_that_does_not_say_its_size_is_refused() -> None:
     # A guessed count is how a scale-out halves a shop serving three, and how a
     # rollout nobody can read is reported as one that converged.
-    platform = _Platform().answering(
+    platform = _a_platform_syncing_nothing().answering(
         GET, THE_RESOURCE, _ok(_a_managed_resource({"spec": {}}))
     )
 
@@ -1219,7 +1224,7 @@ def test_a_manifest_that_does_not_say_its_size_is_refused() -> None:
 
 @pytest.mark.integration
 def test_a_resource_whose_manifest_is_not_json_is_refused() -> None:
-    platform = _Platform().answering(
+    platform = _a_platform_syncing_nothing().answering(
         GET, THE_RESOURCE, _ok({"manifest": "kind: Deployment"})
     )
 
@@ -1367,13 +1372,16 @@ def test_how_far_a_restart_has_got_is_the_deployment_s_own_count() -> None:
     # What a wait for a change to arrive asks: every pod on the newest template,
     # whatever the ones before it were.
     template = _a_template(annotations={THE_RESTART_ANNOTATION: SOME_RESTART})
-    platform = _a_platform_replacing(_a_deployment_behind(template))
+    platform = _a_platform_replacing(_a_deployment_behind(template)) \
+        .answering(GET, THE_APPLICATION, _ok(_an_application()))
 
     Scenario() \
         .given(argo_cd := _argo_cd_over(platform)) \
         .when(lambda: argo_cd.rollout_of(SOME_APPLICATION)) \
         .then(all_of(the_answer_was(THE_PROGRESS_BEHIND),
-                     lambda _: _only_these_were_asked(platform, [(GET, THE_RESOURCE)])))
+                     lambda _: _only_these_were_asked(platform, [
+                         (GET, THE_APPLICATION), (GET, THE_RESOURCE)
+                     ])))
 
 
 @pytest.mark.integration
@@ -1633,7 +1641,7 @@ def test_a_service_is_asked_about_by_the_application_it_is_declared_to_be(
 def test_a_service_s_deployment_is_the_one_declared_in_the_namespace_declared(
     ask: Callable[[ArgoCdClient], object], beside: dict[str, str]
 ) -> None:
-    platform = _Platform()
+    platform = _Platform().answering(GET, THE_DECLARED_APPLICATION, _ok(_an_application()))
 
     Scenario() \
         .given(argo_cd := _argo_cd_over(platform, declaring=(SOME_DECLARED_SERVICE,))) \
@@ -1648,7 +1656,7 @@ def test_a_service_s_deployment_is_the_one_declared_in_the_namespace_declared(
 def test_the_read_tier_reads_a_service_by_what_it_is_declared_to_be() -> None:
     # The two tiers are told the same, or a wait watches another Deployment than the one
     # that was changed.
-    platform = _Platform()
+    platform = _Platform().answering(GET, THE_DECLARED_APPLICATION, _ok(_an_application()))
 
     Scenario() \
         .given(argo_cd := _argo_cd_reads_over(platform, declaring=(SOME_DECLARED_SERVICE,))) \
@@ -1663,14 +1671,14 @@ def test_the_read_tier_reads_a_service_by_what_it_is_declared_to_be() -> None:
 def test_a_service_that_declares_its_application_alone_keeps_its_name_and_the_namespaces() -> None:
     # Its Deployment is still called what the service is, and each namespace is still the
     # one its own setting says.
-    platform = _Platform()
+    platform = _Platform().answering(GET, THE_DECLARED_APPLICATION, _ok(_an_application()))
     only_its_application = DeployedService(service=SOME_SERVICE,
                                            application=THE_SERVICE_S_APPLICATION)
 
     def asked() -> list[tuple[str, str]]:
         attempting(lambda: argo_cd.rollout_of(SOME_SERVICE))()
         attempting(lambda: argo_cd.restart(SOME_SERVICE))()
-        read, restarted = platform.asked
+        _, read, restarted = platform.asked
         ran = json.loads(restarted.content)
 
         return [(read.url.params["resourceName"], read.url.params["namespace"]),
@@ -3154,7 +3162,8 @@ def test_a_negative_count_is_refused_rather_than_compared(
 ) -> None:
     # Whether a rollout converged is one count held against another, and a
     # count of less than nothing would answer it all the same.
-    platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource(manifest)))
+    platform = _a_platform_syncing_nothing() \
+        .answering(GET, THE_RESOURCE, _ok(_a_managed_resource(manifest)))
 
     Scenario() \
         .given(argo_cd := _argo_cd_over(platform)) \

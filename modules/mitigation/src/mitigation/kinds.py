@@ -30,7 +30,7 @@ from typing import Any, NamedTuple, Protocol, assert_never
 
 from core import said_in_its_words, utc_now
 from core.replay import Replay, receipted
-from evidence_contract import flag_state_name
+from evidence_contract import PlatformSync, flag_state_name
 from mitigation_contract import (
     ACCELERATOR_PINS,
     AUTOSCALER_PINS,
@@ -667,11 +667,15 @@ class RollBackDeploymentKind(
     def _how_the_revision_is_arriving(self, rollouts: RolloutReader, service: str) -> Arrival:
         """The revision's counts read as a state of arrival.
 
+        How the sync stands is asked before the counts, because until it is applied every
+        replica is converged on the revision it is to leave: under way it is still
+        arriving, and one that was not applied never will.
+
         A change the platform has yet to look at is on its way, whatever else is
         reported: the counts and the failure are of the rollout before it, and no
         pause has stopped what nobody has started.
 
-        Then landed is asked first, and the order is the whole of it. A rolling update can
+        Then landed is asked, ahead of the pause. A rolling update can
         be stopped after it has finished - every replica already on the new revision,
         nothing left to converge - and a pause read ahead of the counts would answer
         that such a change will never arrive, so Mitigation would report a mitigation
@@ -692,6 +696,12 @@ class RollBackDeploymentKind(
         wait the same way.
         """
         progress = rollouts(service)
+
+        if progress.last_sync is PlatformSync.UNDER_WAY:
+            return Arrival.STILL_ARRIVING
+
+        if progress.last_sync is PlatformSync.NOT_APPLIED:
+            return Arrival.WILL_NOT_ARRIVE
 
         if progress.is_awaiting_the_platform:
             return Arrival.STILL_ARRIVING

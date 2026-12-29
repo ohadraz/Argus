@@ -101,10 +101,10 @@ def how_far_the_rollout_has_got(service: str,
     wrong deployment. This is what says when the measuring may begin, which is
     the only thing Mitigation needs and strictly less than the account says.
 
-    No history is read, where `how_the_rollout_is_going` reads two things. Which
-    revisions are involved is what a *reader* wants named; whether the change has
-    arrived is answered by the counts alone, so asking the application would buy
-    a second read and nothing with it.
+    No history is read, where `how_the_rollout_is_going` reads it to name the
+    revisions. The application is still asked, for its sync: a rollback accepted and
+    not yet applied leaves the Deployment before it converged, and the counts alone
+    would say the rollback had arrived.
 
     It still refuses rather than guesses, and here that matters more than it does
     above. A caller told the rollout converged starts judging immediately, so a
@@ -116,7 +116,9 @@ def how_far_the_rollout_has_got(service: str,
     finish, travel with the counts: they are what give a caller's wait an end. A
     rollout stopped part way satisfies neither count and never will, and the
     controller goes on scaling a paused Deployment, so only a failure ends a
-    scale-out's wait. Both are the platform's own report - not a judgement made
+    scale-out's wait. How the last sync stands travels with them for a rollback's wait
+    alone: under way holds it and not applied ends it, and it does neither to a wait
+    for anything else. All of it is the platform's own report - not a judgement made
     here.
     """
     return _the_deployment_read(platform.rollout_of, service)
