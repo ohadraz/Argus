@@ -15,6 +15,7 @@ from mitigation_contract.action import UnreadVerdict, Verdict
 from mitigation_contract.planned import Planned
 from mitigation_contract.taken_action import ActionProgress
 from mitigation_contract.undo_descriptor import UndoDescriptor
+from mitigation_contract.undone import Undone
 
 
 class ClaimedAction(BaseModel):
@@ -62,6 +63,9 @@ class ClaimedAction(BaseModel):
     nothing of one. `put_back_because` is kept once the attempt settled, and is
     then how a verdict that did not help failed to: what the round that reads
     the attempt is told.
+
+    `undone` is what putting the change back did, `None` where nothing was put back:
+    an attempt resumed on a settled claim waits for a change restored to be in force.
     """
 
     action_id: str
@@ -72,3 +76,4 @@ class ClaimedAction(BaseModel):
     undo_descriptor: UndoDescriptor | None = None
     performed_at: datetime | None = None
     put_back_because: str | None = None
+    undone: Undone | None = None

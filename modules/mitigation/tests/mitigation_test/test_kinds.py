@@ -17,7 +17,8 @@ about; one with nothing of Argus's still in place is left as found.
 
 Waiting differs by kind too. Two kinds change a Deployment and have a count to
 wait on, and the two counts are different; the rest are in force once they are
-acknowledged, a flag for as long as its service holds none of what it reads.
+acknowledged, a flag for as long as its service holds none of what it reads. A
+put-back is waited for as well, by its own count, which is not always the change's.
 
 The five kinds that leave a change behind are planned before they are claimed:
 the write tier works out the change and when it read the state it worked it out
@@ -49,7 +50,7 @@ from argus_testkit import (
 )
 from core import RunLost
 from core.replay import CallType, Replay, ReplayEntry
-from evidence_contract import RolloutProgress
+from evidence_contract import PlatformSync, RolloutProgress
 from mitigation import UndoAttempt, Undone
 from mitigation.kinds import (
     ActionKind,
@@ -67,8 +68,10 @@ from mitigation.kinds import (
     kind_of_where_a_flag_takes,
     kind_undoing,
     performed_as_recorded,
+    put_back_arrival_of,
     still_argus_s,
     undo_change,
+    undoing_kind_where_a_flag_takes,
 )
 from mitigation.receipting import FLAG_CHANGED_BY_OTHERS_TOOL, ROLLOUT_PROGRESS_TOOL
 from mitigation.tools import (
@@ -117,8 +120,10 @@ from mitigation_contract import (
     with_what_it_left,
 )
 
+from mitigation_test.framework.assertions import was_asked
 from mitigation_test.framework.builders import (
     ACTION_TIME,
+    AClockSleptOn,
     WhetherOthersChangedIt,
     a_call_answering,
     a_call_raising,
@@ -1378,6 +1383,113 @@ def test_a_flag_and_no_other_kind_waits_as_long_as_the_deployment_says() -> None
             "a flag": Arrival.STILL_ARRIVING,
             "a restart": Arrival.ARRIVED
         }))
+
+
+# Each change that leaves something behind, as its put-back is waited for.
+A_FLAG_PUT_BACK = FlagUndo(flag=SOME_FLAG, was_enabled=True)
+A_ROLLBACK_PUT_BACK = DeploymentRollbackUndo(
+    application=SOME_APPLICATION, was_on=DeploymentRef(id="7", revision="b2"),
+    rolled_back_to=DeploymentRef(id="6", revision="a1"), was_reconciling_itself=True
+)
+A_SCALE_OUT_PUT_BACK = ReplicaUndo(
+    application=SOME_APPLICATION, was_replicas=THE_COUNT_IT_WAS_RUNNING,
+    replicas_asked_for=2 * THE_COUNT_IT_WAS_RUNNING, was_reconciling_itself=True
+)
+AN_AUTOSCALER_PUT_BACK = AutoscalerUndo(
+    application=SOME_APPLICATION, was_min_replicas=2, min_replicas_asked_for=8,
+    was_reconciling_itself=True
+)
+A_CARD_LET_GO = AcceleratorPinUndo(
+    application=SOME_APPLICATION, was_pinned_to=None, pinned_to="V100",
+    was_reconciling_itself=True
+)
+# Before the last of the replicas a scale-out added has gone.
+ONE_TOO_MANY = THE_COUNT_IT_WAS_RUNNING + 1
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("put_back", "rollout", "arrival"), [
+    pytest.param(A_ROLLBACK_PUT_BACK, {"updated": 1}, Arrival.STILL_ARRIVING,
+                 id="a-rollback-half-way"),
+    pytest.param(A_ROLLBACK_PUT_BACK, {"unavailable": 1}, Arrival.STILL_ARRIVING,
+                 id="a-rollback-not-all-available"),
+    pytest.param(A_ROLLBACK_PUT_BACK, {}, Arrival.ARRIVED, id="a-rollback-there"),
+    pytest.param(A_ROLLBACK_PUT_BACK, {"unavailable": 1, "failed": True},
+                 Arrival.WILL_NOT_ARRIVE, id="a-rollback-that-cannot-finish"),
+    # Every replica is still converged on the revision the put-back is to leave.
+    pytest.param(A_ROLLBACK_PUT_BACK, {"last_sync": PlatformSync.UNDER_WAY},
+                 Arrival.STILL_ARRIVING, id="a-rollback-whose-sync-is-under-way"),
+    pytest.param(A_ROLLBACK_PUT_BACK, {"last_sync": PlatformSync.NOT_APPLIED},
+                 Arrival.WILL_NOT_ARRIVE, id="a-rollback-whose-sync-failed"),
+    # Enough replicas already, which is all the scale-out itself waited for.
+    pytest.param(A_SCALE_OUT_PUT_BACK, {"serving": ONE_TOO_MANY, "updated": ONE_TOO_MANY},
+                 Arrival.STILL_ARRIVING, id="a-scale-out-with-one-too-many"),
+    pytest.param(A_SCALE_OUT_PUT_BACK, {}, Arrival.ARRIVED, id="a-scale-out-gone"),
+    # Asking for fewer creates no replica, so one unavailable is the incident's own.
+    pytest.param(A_SCALE_OUT_PUT_BACK, {"unavailable": 1}, Arrival.ARRIVED,
+                 id="a-scale-out-not-all-available"),
+    pytest.param(A_SCALE_OUT_PUT_BACK, {"awaiting": True}, Arrival.STILL_ARRIVING,
+                 id="a-scale-out-not-looked-at"),
+    pytest.param(A_SCALE_OUT_PUT_BACK,
+                 {"serving": ONE_TOO_MANY, "updated": ONE_TOO_MANY, "failed": True},
+                 Arrival.STILL_ARRIVING, id="a-scale-out-one-too-many-that-failed"),
+    pytest.param(A_SCALE_OUT_PUT_BACK, {"last_sync": PlatformSync.UNDER_WAY}, Arrival.ARRIVED,
+                 id="a-scale-out-beside-a-sync-under-way"),
+    pytest.param(A_CARD_LET_GO, {"updated": 1}, Arrival.STILL_ARRIVING, id="a-card-half-way"),
+    pytest.param(A_CARD_LET_GO, {}, Arrival.ARRIVED, id="a-card-let-go"),
+    pytest.param(A_CARD_LET_GO, {"unavailable": 1}, Arrival.STILL_ARRIVING,
+                 id="a-card-not-all-available"),
+    pytest.param(A_CARD_LET_GO, {"unavailable": 1, "failed": True}, Arrival.WILL_NOT_ARRIVE,
+                 id="a-card-that-cannot-finish"),
+    # No sync wrote the card, so somebody else's says nothing of it.
+    pytest.param(A_CARD_LET_GO, {"last_sync": PlatformSync.NOT_APPLIED}, Arrival.ARRIVED,
+                 id="a-card-after-a-failed-sync"),
+    pytest.param(A_CARD_LET_GO, {"last_sync": PlatformSync.UNDER_WAY}, Arrival.ARRIVED,
+                 id="a-card-beside-a-sync-under-way"),
+    pytest.param(A_CARD_LET_GO, {"updated": 1, "last_sync": PlatformSync.UNDER_WAY},
+                 Arrival.STILL_ARRIVING, id="a-card-half-way-beside-a-sync-under-way")
+])
+def test_a_put_back_a_deployment_carries_waits_for_its_own_count(
+        put_back: UndoDescriptor, rollout: dict[str, Any], arrival: Arrival) -> None:
+    Scenario() \
+        .given(rollouts := _a_fleet_s_rollout(**rollout)) \
+        .when(lambda: put_back_arrival_of(put_back, rollouts=rollouts,
+                                          replay=receipts_nobody_reads())()) \
+        .then(all_of(the_answer_was(arrival),
+                     was_asked(rollouts, [call(SOME_APPLICATION)])))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("put_back", [
+    pytest.param(A_FLAG_PUT_BACK, id="flag"),
+    pytest.param(AN_AUTOSCALER_PUT_BACK, id="autoscaler")
+])
+def test_a_put_back_nothing_converges_on_is_in_force_at_once(put_back: UndoDescriptor) -> None:
+    Scenario() \
+        .given(rollouts := _a_fleet_s_rollout(awaiting=True)) \
+        .when(lambda: put_back_arrival_of(put_back, rollouts=rollouts,
+                                          replay=receipts_nobody_reads())()) \
+        .then(all_of(the_answer_was(Arrival.ARRIVED), was_asked(rollouts, [])))
+
+
+@pytest.mark.unit
+def test_a_flag_put_back_on_a_service_that_holds_its_flags_takes_as_long_as_one_written() -> None:
+    clock = AClockSleptOn(ACTION_TIME)
+    a_flag_takes = timedelta(seconds=10)
+
+    def looked_at_before_and_after() -> list[Arrival]:
+        in_force = put_back_arrival_of(
+            A_FLAG_PUT_BACK, rollouts=_a_fleet_s_rollout(), replay=receipts_nobody_reads(),
+            undoing_kinds=undoing_kind_where_a_flag_takes(a_flag_takes, now=clock.now)
+        )
+        before = in_force()
+        clock.sleep(a_flag_takes.total_seconds())
+
+        return [before, in_force()]
+
+    Scenario() \
+        .when(looked_at_before_and_after) \
+        .then(the_answer_was([Arrival.STILL_ARRIVING, Arrival.ARRIVED]))
 
 
 @pytest.mark.unit
@@ -3287,6 +3399,25 @@ def _a_rollout_reporting(wanted: int,
     rollouts.return_value = _a_rollout_of(
         wanted, serving, updated, unavailable=unavailable, paused=paused, failed=failed,
         awaiting_the_platform=awaiting_the_platform
+    )
+
+    return rollouts
+
+
+def _a_fleet_s_rollout(*,
+                       serving: int = THE_COUNT_IT_WAS_RUNNING,
+                       updated: int = THE_COUNT_IT_WAS_RUNNING,
+                       unavailable: int = 0,
+                       failed: bool = False,
+                       awaiting: bool = False,
+                       last_sync: PlatformSync | None = None) -> MagicMock:
+    """A platform answering with one rollout of a deployment asked to run the count it was
+    running before Argus changed it."""
+    rollouts = cast(MagicMock, create_autospec(RolloutReader, instance=True))
+    rollouts.return_value = RolloutProgress(
+        replicas_wanted=THE_COUNT_IT_WAS_RUNNING, replicas_serving=serving,
+        replicas_updated=updated, replicas_unavailable=unavailable, has_failed=failed,
+        is_awaiting_the_platform=awaiting, last_sync=last_sync
     )
 
     return rollouts

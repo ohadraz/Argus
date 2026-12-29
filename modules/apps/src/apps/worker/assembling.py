@@ -65,7 +65,9 @@ from mitigation import (
     fetch_recent_deployments,
     fetch_recent_flag_changes,
     kind_of_where_a_flag_takes,
+    put_back_arrival_of,
     undo_change,
+    undoing_kind_where_a_flag_takes,
 )
 from mitigation.autonomy import admit
 from narration import ArgusAddressSettings
@@ -544,9 +546,9 @@ def _the_mitigation(connections: Connections,
     mitigation = settings.mitigation
     # How long the service holds the flags it read, which nothing but this deployment
     # can say.
-    kinds_waited_for = kind_of_where_a_flag_takes(
-        timedelta(seconds=mitigation.mitigation_flag_in_force_after_seconds)
-    )
+    a_flag_takes = timedelta(seconds=mitigation.mitigation_flag_in_force_after_seconds)
+    kinds_waited_for = kind_of_where_a_flag_takes(a_flag_takes)
+    kinds_put_back = undoing_kind_where_a_flag_takes(a_flag_takes)
     # One object for the live walk's taking and a resumed walk's reads, watch and
     # put-back alike: two copies of its bindings is how one came to be missing a
     # collaborator the other had.
@@ -609,7 +611,16 @@ def _the_mitigation(connections: Connections,
             # tier marks each with it. The process's own `Holding`, which the
             # write client reads.
             acting_for=holding.acting_for,
-            publisher=publisher
+            publisher=publisher,
+            # A refuted change is put back and waited for as the change itself was,
+            # over the same read and for as long at most.
+            put_back_arrivals=lambda descriptor, /, *, replay: put_back_arrival_of(
+                descriptor, rollouts=read.get_rollout_progress, replay=replay,
+                undoing_kinds=kinds_put_back
+            ),
+            put_back_waited_for=timedelta(
+                seconds=mitigation.mitigation_verification_timeout_seconds
+            )
         )
     )
 

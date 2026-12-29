@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from typing import Any
@@ -14,7 +14,7 @@ from investigation_contract import FailureMode, Hypothesis
 from mitigation import Action, RevertFeatureFlag, StillWanted, UndoAttempt
 from mitigation.autonomy import Admitted, admit
 from mitigation.kinds import undo_change
-from mitigation.tools import MetricsFetcher, PerformingWrites, PuttingBack
+from mitigation.tools import Arrival, HasArrived, MetricsFetcher, PerformingWrites, PuttingBack
 from mitigation.trying import UndoChange
 from mitigation_contract import (
     FLAG_CHANGES,
@@ -209,6 +209,46 @@ def a_clock_reading_at(start: datetime,
         return next(readings, moments[-1])
 
     return clock
+
+
+class AClockSleptOn:
+    """A clock that moves only as it is slept on, noting each sleep."""
+
+    def __init__(self, moment: datetime, happened: list[str] | None = None) -> None:
+        self._now = moment
+        self._happened = happened if happened is not None else []
+        self.slept: list[float] = []
+
+    def now(self) -> datetime:
+        return self._now
+
+    def sleep(self, seconds: float) -> None:
+        self._now += timedelta(seconds=seconds)
+        self.slept.append(seconds)
+        self._happened.append("slept")
+
+
+def an_arrival_answering(answers: Sequence[Arrival | None],
+                         happened: list[str] | None = None) -> HasArrived:
+    """An arrival answering each look in turn, `None` a read that failed - and one asked
+    more often than that is a wait that went on too long."""
+    left = list(answers)
+
+    def looked() -> Arrival:
+        if happened is not None:
+            happened.append("looked")
+
+        if not left:
+            raise AssertionError("Expected no further look at the change, got one.")
+
+        answer = left.pop(0)
+
+        if answer is None:
+            raise ConnectionError("the platform did not answer")
+
+        return answer
+
+    return looked
 
 
 def metrics_reading(window: list[MetricBucket]) -> MetricsFetcher:

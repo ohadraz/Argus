@@ -18,6 +18,7 @@ from argus_testkit import (
     dont_care_sleep,
     it_waited,
     one_record_was_logged,
+    the_answer_was,
 )
 from core import new_id, to_iso_minute
 from core.still_wanted import StillWanted
@@ -60,6 +61,7 @@ from mitigation_test.framework.builders import (
     FAILING_RATE,
     THE_ONSET,
     WINDOW_START,
+    AClockSleptOn,
     a_clock_frozen_at,
     a_clock_reading_at,
     a_clock_that_runs_out_after_one_look,
@@ -75,6 +77,7 @@ from mitigation_test.framework.builders import (
     a_window_where_memory_never_fell,
     a_window_where_memory_was_reclaimed,
     a_window_whose_readings_return_at,
+    an_arrival_answering,
     wanted_all_along,
 )
 
@@ -385,6 +388,25 @@ def test_a_wait_withdrawn_while_the_rule_is_being_read_says_nothing_about_the_wa
             _the_verdict_is(Verdict.STOPPED),
             _nothing_about_the_wait_was_said(published)
         ))
+
+
+@pytest.mark.unit
+def test_a_change_still_arriving_when_a_person_ends_the_incident_is_stopped() -> None:
+    # The wait for the change made, over the same looks: no minute is read, and nothing is
+    # said of a change that never had its chance.
+    clock = AClockSleptOn(ACTION_TIME)
+
+    Scenario() \
+        .given(has_arrived := an_arrival_answering([Arrival.STILL_ARRIVING])) \
+        .when(lambda: what_watching_the_service_settled(
+            _metrics_nobody_reads, has_arrived, now=clock.now,
+            **_watched_with(sleep=clock.sleep, still_wanted=lambda: False,
+                            action_type=ROLL_BACK_DEPLOYMENT, acted_from=ACTION_TIME)
+        )) \
+        .then(the_answer_was(Settled(
+            Verdict.STOPPED,
+            "a person ended the incident before the verification wait reached a verdict"
+        )))
 
 
 @pytest.mark.unit
@@ -6076,9 +6098,13 @@ def test_an_arrival_that_could_not_be_read_is_logged_as_a_warning(
             )
         ) \
         .then(
-            one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
+            one_record_was_logged(caplog, "mitigation.arriving", logging.WARNING,
                                   "arrival could not be read", failure=_AReadThatFailed)
         )
+
+
+def _metrics_nobody_reads() -> list[MetricBucket]:
+    raise AssertionError("Expected no minute of the service to be read, and one was.")
 
 
 def _ended_during_the_first_look() -> StillWanted:

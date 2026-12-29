@@ -131,8 +131,9 @@ class _PinToACard:
               mark: Mark,
               server: ArgoCdServer,
               /) -> datetime | None:
-        """Holds the pods to `value`, or takes the pin off where it is `None`: the
-        pods already placed stay where they are until something reschedules them."""
+        """Holds the pods to `value`, or takes the pin off where it is `None`. Either
+        way every pod is replaced: the card is named in the template they are made
+        from."""
         return server.set_accelerator_pin(application, value, mark)
 
     def why_the_rule_gives_no_such_plan(self,

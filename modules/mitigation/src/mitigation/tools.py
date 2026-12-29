@@ -430,6 +430,16 @@ class ArrivalFor(Protocol):
     def __call__(self, action: Action, /, *, replay: Replay) -> HasArrived: ...
 
 
+class PutBackArrivalFor(Protocol):
+    """Which arrival the put-back of a given change has to wait for.
+
+    `ArrivalFor`'s seam, asked with what put the change back rather than with the action
+    that made it: that is what a walk resumed on a settled claim still holds.
+    """
+
+    def __call__(self, descriptor: UndoDescriptor, /, *, replay: Replay) -> HasArrived: ...
+
+
 class RolloutReader(Protocol):
     """How far a service's rollout has got, as counts.
 

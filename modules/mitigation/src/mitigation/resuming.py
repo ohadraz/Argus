@@ -49,6 +49,7 @@ from mitigation.attempt_steps import (
     the_platform_found_unreachable,
     the_put_back_is_owed,
     what_the_wait_is_handed,
+    what_was_put_back,
     whose_dependency_was_acted_on,
 )
 from mitigation.autonomy import Admitted
@@ -214,7 +215,8 @@ def the_earlier_attempt_resumed(attempt: AttemptFor,
             unreachable=the_platform_found_unreachable(attempt, outcome,
                                                        resumption.publisher),
             course=Course.RESUMED,
-            detail=f"an earlier attempt already acted on this explanation: {outcome}"
+            detail=f"an earlier attempt already acted on this explanation: {outcome}",
+            put_back=what_was_put_back(outcome, claimed.undone, claimed.undo_descriptor)
         )
 
     if claimed is None or claimed.progress is ActionProgress.UNKNOWN:

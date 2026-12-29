@@ -30,7 +30,7 @@ from typing import Any, NamedTuple, Protocol, assert_never
 
 from core import said_in_its_words, utc_now
 from core.replay import Replay, receipted
-from evidence_contract import PlatformSync, flag_state_name
+from evidence_contract import PlatformSync, RolloutProgress, flag_state_name
 from mitigation_contract import (
     ACCELERATOR_PINS,
     AUTOSCALER_PINS,
@@ -107,8 +107,10 @@ __all__ = [
     "kind_planning",
     "kind_undoing",
     "performed_as_recorded",
+    "put_back_arrival_of",
     "still_argus_s",
-    "undo_change"
+    "undo_change",
+    "undoing_kind_where_a_flag_takes"
 ]
 
 logger = logging.getLogger(__name__)
@@ -254,6 +256,14 @@ class UndoableKind[U](Protocol):
         Per kind, because the kinds end the sentence differently: a flag was put
         back *on* or *off*, and a deployment was put back *to* a revision. One
         phrasing covering both would have to be vague enough to say neither.
+        """
+        ...
+
+    def put_back_arrival(self, descriptor: U, rollouts: RolloutReader, /) -> HasArrived:
+        """What a wait has to see before this kind's put-back is in force.
+
+        Not always what `arrival` waits for: a scale-out has arrived once there are
+        enough replicas, and its put-back once there are no more than enough.
         """
         ...
 
@@ -465,6 +475,13 @@ class RevertFeatureFlagKind(_LeavesAChange[RevertFeatureFlag, OnAFlag, FlagUndo]
         resumed on a flag already written waits the whole of it again: later than it
         had to, and never too early.
         """
+        return self._in_force_once_the_service_reads_it()
+
+    def put_back_arrival(self, descriptor: FlagUndo, rollouts: RolloutReader, /) -> HasArrived:
+        """As long as the change itself took: a flag put back is a flag written."""
+        return self._in_force_once_the_service_reads_it()
+
+    def _in_force_once_the_service_reads_it(self) -> HasArrived:
         if not self._takes:
             return an_action_in_force_at_once
 
@@ -664,36 +681,18 @@ class RollBackDeploymentKind(
         """
         return partial(self._how_the_revision_is_arriving, rollouts, action.application)
 
+    def put_back_arrival(self, descriptor: DeploymentRollbackUndo, rollouts: RolloutReader, /
+                         ) -> HasArrived:
+        """The rollback's own count: putting it back is a sync to a revision too."""
+        return partial(self._how_the_revision_is_arriving, rollouts, descriptor.application)
+
     def _how_the_revision_is_arriving(self, rollouts: RolloutReader, service: str) -> Arrival:
-        """The revision's counts read as a state of arrival.
+        """A sync to a revision, and then the revision's counts, read as a state of
+        arrival.
 
         How the sync stands is asked before the counts, because until it is applied every
         replica is converged on the revision it is to leave: under way it is still
         arriving, and one that was not applied never will.
-
-        A change the platform has yet to look at is on its way, whatever else is
-        reported: the counts and the failure are of the rollout before it, and no
-        pause has stopped what nobody has started.
-
-        Then landed is asked, ahead of the pause. A rolling update can
-        be stopped after it has finished - every replica already on the new revision,
-        nothing left to converge - and a pause read ahead of the counts would answer
-        that such a change will never arrive, so Mitigation would report a mitigation
-        that is in force on every replica as one that never applied, and wake somebody
-        about it.
-
-        The pause answers for a fleet not yet all on the new revision, which is the
-        case it is read for: a pause stops replicas being replaced, and not one
-        already replaced from becoming available. A rolling update nobody is
-        advancing satisfies no count it has not already satisfied, so a caller told
-        only "not yet" would spend the whole of its time waiting for a convergence
-        that is not coming. Reported as a state rather than judged as a duration,
-        which is what makes it readable here at all rather than a judgement §16
-        keeps out of this side.
-
-        A platform reporting the Deployment failed - past the deadline it declares,
-        or unable to create its pods - is not converging it either, and ends the
-        wait the same way.
         """
         progress = rollouts(service)
 
@@ -703,15 +702,7 @@ class RollBackDeploymentKind(
         if progress.last_sync is PlatformSync.NOT_APPLIED:
             return Arrival.WILL_NOT_ARRIVE
 
-        if progress.is_awaiting_the_platform:
-            return Arrival.STILL_ARRIVING
-
-        if progress.has_converged:
-            return Arrival.ARRIVED
-
-        is_held = progress.is_paused and not progress.has_every_replica_updated
-
-        return Arrival.WILL_NOT_ARRIVE if is_held or progress.has_failed else Arrival.STILL_ARRIVING
+        return _how_the_pods_are_arriving(progress)
 
     def put_back_as(self, descriptor: DeploymentRollbackUndo, /) -> str:
         return f"to revision [{descriptor.was_on.revision}]"
@@ -778,6 +769,24 @@ class ScaleOutKind(_PutBackByOneTool[ScaleOut, OnAnApplication, ReplicaUndo, Cap
         - see `RolloutProgress`.
         """
         return partial(self._how_the_capacity_is_arriving, rollouts, action.application)
+
+    def put_back_arrival(self, descriptor: ReplicaUndo, rollouts: RolloutReader, /) -> HasArrived:
+        """Whether the replicas a scale-out added have gone.
+
+        The scale-out's own count is met before one of them has: there are enough
+        replicas from the moment fewer are asked for.
+        """
+        return partial(self._how_the_capacity_is_leaving, rollouts, descriptor.application)
+
+    def _how_the_capacity_is_leaving(self, rollouts: RolloutReader, service: str) -> Arrival:
+        """The surplus read as a state of arrival: gone, or still going.
+
+        Neither a pause nor a failure ends it. The controller goes on scaling a paused
+        Deployment, and one that failed could not create its pods or finish replacing
+        them, where asking for fewer creates none: the failure is the incident's own.
+        """
+        return (Arrival.ARRIVED if rollouts(service).has_no_more_than_it_asked_for
+                else Arrival.STILL_ARRIVING)
 
     def _how_the_capacity_is_arriving(self, rollouts: RolloutReader, service: str) -> Arrival:
         """The replica count read as a state of arrival, with no regard to a pause.
@@ -866,6 +875,11 @@ class PinAutoscalerKind(
         rather than a state anything converges on."""
         return an_action_in_force_at_once
 
+    def put_back_arrival(self, descriptor: AutoscalerUndo, rollouts: RolloutReader, /
+                         ) -> HasArrived:
+        """Nothing to wait for, for the reason making the change had none."""
+        return an_action_in_force_at_once
+
     def put_back_as(self, descriptor: AutoscalerUndo, /) -> str:
         return (
             f"to an autoscaler floor of "
@@ -941,10 +955,10 @@ class PinToAcceleratorKind(
         """The pods let off the card Argus held them to - back onto the card
         somebody else had chosen, or onto any card.
 
-        Letting go moves nothing by itself. The pods stay where the pin put them
-        until something reschedules them, so a withdrawal leaves the shop well
-        rather than returning it to the incident - unlike a withdrawn autoscaler
-        pin.
+        Letting go replaces every pod, since the card is named in the template they are
+        made from. Where the new ones run is the scheduler's to choose, so a withdrawal
+        may leave the shop well or return it to the incident - unlike a withdrawn
+        autoscaler pin, which always returns it.
         """
         return Restored(_with_its_sync(
             f"had its pods let off [{descriptor.pinned_to}]", descriptor,
@@ -967,6 +981,21 @@ class PinToAcceleratorKind(
         the selector, with no count of replicas to reach - the pods moving off the
         card is what the rule that paged is watched for."""
         return an_action_in_force_at_once
+
+    def put_back_arrival(self, descriptor: AcceleratorPinUndo, rollouts: RolloutReader, /
+                         ) -> HasArrived:
+        """Whether every pod has been replaced and is available.
+
+        The card is named in the pod template, so putting it back replaces them all -
+        and where the change itself is watched for by the rule that paged, nothing
+        watches its put-back.
+        """
+        return partial(self._how_the_pods_are_being_replaced, rollouts, descriptor.application)
+
+    def _how_the_pods_are_being_replaced(self, rollouts: RolloutReader, service: str) -> Arrival:
+        """The pods' own counts, however the last sync stands: a card is written on the
+        Deployment, so somebody else's sync says nothing of it."""
+        return _how_the_pods_are_arriving(rollouts(service))
 
     def put_back_as(self, descriptor: AcceleratorPinUndo, /) -> str:
         # Two endings, and a sentence saying "let go" for both would report
@@ -1022,6 +1051,15 @@ def kind_of_where_a_flag_takes(takes: timedelta, *, now: Clock = utc_now) -> Kin
 
     return lambda action, /: (a_flag_held if isinstance(action, RevertFeatureFlag)
                               else kind_of(action))
+
+
+def undoing_kind_where_a_flag_takes(takes: timedelta, *, now: Clock = utc_now) -> UndoingKindOf:
+    """`kind_undoing`, for the same deployment: a flag put back is in force `takes` after
+    it is written, and every other change's kind is `kind_undoing`'s own."""
+    a_flag_held = RevertFeatureFlagKind(takes, now)
+
+    return lambda descriptor, /: (a_flag_held if isinstance(descriptor, FlagUndo)
+                                  else kind_undoing(descriptor))
 
 
 def kind_planning(action: Action) -> UndoableKind[Any] | None:
@@ -1181,6 +1219,59 @@ def arrival_of(action: Action,
     return kinds(action).arrival(
         action, receipted(replay, ROLLOUT_PROGRESS_TOOL, rollouts, SERVICE_ARGUMENT)
     )
+
+
+def put_back_arrival_of(descriptor: UndoDescriptor,
+                        *,
+                        rollouts: RolloutReader,
+                        replay: Replay,
+                        undoing_kinds: UndoingKindOf = kind_undoing) -> HasArrived:
+    """Which arrival the put-back of the change `descriptor` records has to wait for.
+
+    `arrival_of`, found by the change rather than by the action, and told of a service
+    that holds its flags by `undoing_kinds` (`undoing_kind_where_a_flag_takes`).
+    """
+    return undoing_kinds(descriptor).put_back_arrival(
+        descriptor, receipted(replay, ROLLOUT_PROGRESS_TOOL, rollouts, SERVICE_ARGUMENT)
+    )
+
+
+def _how_the_pods_are_arriving(progress: RolloutProgress) -> Arrival:
+    """The newest pod template's counts read as a state of arrival.
+
+    A change the platform has yet to look at is on its way, whatever else is
+    reported: the counts and the failure are of the rollout before it, and no
+    pause has stopped what nobody has started.
+
+    Then landed is asked ahead of the pause, and the order matters. A rolling update can
+    be stopped after it has finished - every replica already on the new revision,
+    nothing left to converge - and a pause read ahead of the counts would answer
+    that such a change will never arrive, so Mitigation would report a mitigation
+    that is in force on every replica as one that never applied, and wake somebody
+    about it.
+
+    The pause answers for a fleet not yet all on the new revision, which is the
+    case it is read for: a pause stops replicas being replaced, and not one
+    already replaced from becoming available. A rolling update nobody is
+    advancing satisfies no count it has not already satisfied, so a caller told
+    only "not yet" would spend the whole of its time waiting for a convergence
+    that is not coming. Reported as a state rather than judged as a duration,
+    which is what makes it readable here at all rather than a judgement §16
+    keeps out of this side.
+
+    A platform reporting the Deployment failed - past the deadline it declares,
+    or unable to create its pods - is not converging it either, and ends the
+    wait the same way.
+    """
+    if progress.is_awaiting_the_platform:
+        return Arrival.STILL_ARRIVING
+
+    if progress.has_converged:
+        return Arrival.ARRIVED
+
+    is_held = progress.is_paused and not progress.has_every_replica_updated
+
+    return Arrival.WILL_NOT_ARRIVE if is_held or progress.has_failed else Arrival.STILL_ARRIVING
 
 
 def _left_as_somebody_set_it(subject: str,

@@ -72,6 +72,7 @@ from mitigation import (
 from mitigation.attempt_steps import AttemptCollaborators
 from mitigation.autonomy import Admitted
 from mitigation.resuming import ResumeTheAttempt
+from mitigation.tools import HasArrived, PutBackArrivalFor, an_action_in_force_at_once
 from mitigation_contract import (
     DEPLOYMENT_PLATFORM,
     FLAG_PROVIDER,
@@ -170,6 +171,10 @@ DONT_CARE_PLAN = Planned(descriptor=FlagUndo(flag=DONT_CARE_FLAG, was_enabled=Tr
                          since=SOME_MOMENT_THE_PLAN_WAS_READ)
 
 
+# How long a put-back is waited for, where every one is in force at once.
+DONT_CARE_HOW_LONG = timedelta(minutes=3)
+
+
 class _StandIns(TypedDict):
     """What an attempt is built with in every case - the publisher and the
     clock as a case about something else needs them, and named by the cases
@@ -181,6 +186,8 @@ class _StandIns(TypedDict):
     estate: Resuming
     acting_for: ports.ActingFor
     publisher: Publisher
+    put_back_arrivals: PutBackArrivalFor
+    put_back_waited_for: timedelta
     now: Callable[[], datetime]
     resume_with: ResumeTheAttempt
 
@@ -195,6 +202,8 @@ class _Instead(TypedDict, total=False):
     estate: Resuming
     acting_for: ports.ActingFor
     publisher: Publisher
+    put_back_arrivals: PutBackArrivalFor
+    put_back_waited_for: timedelta
     now: Callable[[], datetime]
     resume_with: ResumeTheAttempt
 
@@ -217,7 +226,9 @@ def stand_ins(ledger: MagicMock,
     def with_instead(**instead: Unpack[_Instead]) -> _StandIns:
         built = _StandIns(ledger=ledger, take=take, plan=_a_plan_nobody_checks(),
                           estate=estate, acting_for=acting_for,
-                          publisher=create_autospec(Publisher, instance=True), now=utc_now,
+                          publisher=create_autospec(Publisher, instance=True),
+                          put_back_arrivals=_a_put_back_in_force_at_once,
+                          put_back_waited_for=DONT_CARE_HOW_LONG, now=utc_now,
                           resume_with=_a_resume_nobody_checks())
         built.update(instead)
 
@@ -1914,6 +1925,13 @@ def _an_earlier_attempt_holds(claimed: ClaimedAction, ledger: MagicMock) -> None
     """The claim refused this attempt, and reading it answers `claimed`."""
     ledger.claim.return_value = AlreadyClaimed()
     ledger.claimed_action.return_value = claimed
+
+
+def _a_put_back_in_force_at_once(dont_care_descriptor: UndoDescriptor,
+                                 /,
+                                 *,
+                                 replay: Replay) -> HasArrived:
+    return an_action_in_force_at_once
 
 
 def _a_plan_nobody_checks() -> MagicMock:

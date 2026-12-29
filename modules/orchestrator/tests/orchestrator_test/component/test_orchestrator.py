@@ -45,6 +45,7 @@ from investigation_contract import EstablishedOnset, Evidence, FailureMode, Hypo
 from langgraph.checkpoint.memory import MemorySaver
 from mitigation import (
     Action,
+    Arrival,
     AttemptLedger,
     Attempts,
     ChangeMade,
@@ -110,6 +111,9 @@ from orchestrator_test.framework.builders import (
     reverting,
 )
 
+# How long a put-back is waited for, where every one is in force at once.
+DONT_CARE_HOW_LONG = timedelta(minutes=3)
+
 type Walked = tuple[IncidentState, list[str]]
 
 SOME_FLAG = "monthly-spend-feature"
@@ -166,7 +170,11 @@ def collaborators(transition_incident: MagicMock) -> Collaborators:
                 plan=lambda dont_care_action, /, **dont_care_keywords: None,
                 estate=_a_resumption_nothing_reaches(),
                 acting_for=lambda dont_care_action_id: nullcontext(),
-                publisher=create_autospec(Publisher, instance=True)
+                publisher=create_autospec(Publisher, instance=True),
+                put_back_arrivals=lambda _, /, *, replay: (
+                    lambda: Arrival.ARRIVED
+                ),
+                put_back_waited_for=DONT_CARE_HOW_LONG
             )
         ),
         fix=FixPorts(

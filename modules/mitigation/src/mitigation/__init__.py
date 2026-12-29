@@ -27,7 +27,9 @@ is a type error at the root's own line. What it is asked with is the incident's
 An attempt is the Mitigator's too: `attempting.py` plans the action the gate
 admitted, claims it, takes it and records what came of it, and
 `resuming.py` picks up the attempt of a worker that died inside it, at the step
-its claim records - the steps the two share in `attempt_steps.py`. Each writes
+its claim records - the steps the two share in `attempt_steps.py`. A refuted change
+put back is waited for before either answers (`putting_back.py`), by the looks the
+change itself was waited for with (`arriving.py`). Each writes
 its rows only through the ledger it is built with (`AttemptLedger`), a port the
 incident record implements over the worker's fenced connections, and asks the
 world through the ports in `ports.py`. The walk calls one thing, `Attempts`, and
@@ -77,7 +79,9 @@ from mitigation.kinds import (
     arrival_of,
     kind_of_where_a_flag_takes,
     performed_as_recorded,
+    put_back_arrival_of,
     undo_change,
+    undoing_kind_where_a_flag_takes,
 )
 from mitigation.ports import (
     Resuming,
@@ -168,8 +172,10 @@ __all__ = [
     "kind_of_where_a_flag_takes",
     "performed_as_recorded",
     "propose_action",
+    "put_back_arrival_of",
     "undo_change",
     "undo_unaccounted_change",
+    "undoing_kind_where_a_flag_takes",
     "why_no_mitigation_answers",
     "why_nothing_was_proposed"
 ]

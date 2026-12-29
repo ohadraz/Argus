@@ -31,6 +31,7 @@ from mitigation_contract import (
     Planned,
     Platform,
     UndoDescriptor,
+    Undone,
     Verdict,
     the_actions_through,
     the_kind,
@@ -88,6 +89,9 @@ class Reached:
     round's and hand it on as this one's. `unreachable` is the platform this
     attempt learnt does not answer, where it learnt one. `detail` is what a
     person reading the incident is told of the attempt.
+
+    `put_back` is the change that was refuted and put back, `None` where nothing was.
+    It is what `Attempts` waits on before it answers, and nothing the walk reads.
     """
 
     verdict: Verdict
@@ -96,13 +100,14 @@ class Reached:
     unreachable: Platform | None
     course: Course
     detail: str
+    put_back: UndoDescriptor | None = None
 
 
 @dataclass(frozen=True)
 class HandedOver:
     """An attempt that ends with the incident handed to a person, carrying no
-    verdict - nothing was measured, or nothing can be - and saying why in
-    `detail`."""
+    verdict - nothing was measured, or nothing can be from here on - and saying why
+    in `detail`."""
 
     course: Course
     detail: str
@@ -276,8 +281,23 @@ def the_attempt_recorded(attempt: AttemptFor,
         acted_at=acted_at,
         unreachable=the_platform_found_unreachable(attempt, outcome, publisher),
         course=Course.ATTEMPTED,
-        detail=result.detail
+        detail=result.detail,
+        put_back=what_was_put_back(outcome, result.undone, result.undo_descriptor)
     )
+
+
+def what_was_put_back(verdict: Verdict | None,
+                      undone: Undone | None,
+                      undo_descriptor: UndoDescriptor | None) -> UndoDescriptor | None:
+    """The change the attempt refuted and put back, `None` where it put none back.
+
+    Only one restored: a change left as somebody set it was not written to, and one
+    left standing or not established has no next candidate to spoil.
+    """
+    if verdict is Verdict.REFUTED and undone is Undone.RESTORED:
+        return undo_descriptor
+
+    return None
 
 
 def the_platform_found_unreachable(attempt: AttemptFor,

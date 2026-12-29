@@ -200,6 +200,16 @@ def happened_in_order[R](happened: list[str], expected: list[str]) -> Assertion[
     return assertion
 
 
+def was_asked(port: MagicMock, expected: list[Any]) -> Assertion[object]:
+    def check(_: object) -> bool:
+        if port.call_args_list != expected:
+            raise AssertionError(f"Expected it asked as {expected}, got {port.call_args_list}.")
+
+        return True
+
+    return check
+
+
 def it_was_taken_as_the_admission_of(action: Action,
                                      take: MagicMock) -> Assertion[AttemptAnswer]:
     def assertion(dont_care_answer: AttemptAnswer) -> bool:

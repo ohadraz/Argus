@@ -39,6 +39,7 @@ from incident_record import AttemptsOnRecord, events_into, events_into_connectio
 from incident_record.repository import events, hypotheses, incidents
 from investigation_contract import FailureMode, Hypothesis
 from mitigation import (
+    Arrival,
     Attempts,
     Resuming,
     SettleTheRefutation,
@@ -61,6 +62,9 @@ from orchestrator.walk.state import (
 )
 from orchestrator.walk.stepping import stepped
 from postgres import connect_from_env
+
+# How long a put-back is waited for, where every one is in force at once.
+DONT_CARE_HOW_LONG = timedelta(minutes=3)
 
 SOME_FLAG: Final = "kuki-flag"
 THE_WAY_BACK: Final = FlagUndo(flag=SOME_FLAG, was_enabled=True)
@@ -233,7 +237,11 @@ def _the_mitigation_step(take: MagicMock,
         estate=(estate if estate is not None
                 else cast(Resuming, create_autospec(Resuming, instance=True))),
         acting_for=lambda dont_care_action_id: nullcontext(),
-        publisher=events_into(connect_from_env)
+        publisher=events_into(connect_from_env),
+        put_back_arrivals=lambda _, /, *, replay: (
+            lambda: Arrival.ARRIVED
+        ),
+        put_back_waited_for=DONT_CARE_HOW_LONG
     )
 
     return stepped(with_status(

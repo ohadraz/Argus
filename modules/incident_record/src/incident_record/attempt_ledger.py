@@ -78,7 +78,8 @@ class AttemptsOnRecord:
             planned=taken_action.planned,
             undo_descriptor=taken_action.undo_descriptor,
             performed_at=taken_action.performed_at,
-            put_back_because=taken_action.put_back_because
+            put_back_because=taken_action.put_back_because,
+            undone=taken_action.undone
         )
 
     def action_announced(self, incident_id: str, hypothesis_id: str, /) -> bool:

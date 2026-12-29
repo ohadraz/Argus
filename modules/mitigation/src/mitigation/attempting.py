@@ -7,9 +7,9 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from core import utc_now
+from core import sleep_on_the_clock, utc_now
 from core.replay import Replay
 from core.still_wanted import StillWanted
 from incident_events import (
@@ -39,13 +39,16 @@ from mitigation.attempt_steps import (
     AttemptFor,
     Course,
     HandedOver,
+    Reached,
     nobody_can_say_whether_it_was_carried_out,
     taken,
     the_attempt_recorded,
 )
 from mitigation.autonomy import Admitted
 from mitigation.ports import ActingFor, PlanAction, Resuming, TakeAction
+from mitigation.putting_back import why_the_put_back_is_not_in_force
 from mitigation.resuming import ResumeTheAttempt, the_earlier_attempt_resumed
+from mitigation.tools import PutBackArrivalFor, Sleeper
 from mitigation.trying import stopped_before_it_was_taken
 
 logger = logging.getLogger(__name__)
@@ -72,8 +75,13 @@ class Attempts:
     `acting_for` makes the claim's action the one the write tier marks every
     change of the attempt with (`Holding.acting_for`).
 
+    `put_back_arrivals` is which arrival a refuted change's put-back waits for, and
+    `put_back_waited_for` how long at most.
+
     `now` is the clock the action is dated by, and the walk carries that date
-    on to the attempt it remembers.
+    on to the attempt it remembers. The put-back's wait is counted on it, and
+    `sleep` is the time between that wait's looks, on the same clock: slept through on
+    another, a stack running fast would reach the bound after a look or two.
     """
 
     ledger: AttemptLedger
@@ -82,7 +90,10 @@ class Attempts:
     estate: Resuming
     acting_for: ActingFor
     publisher: Publisher
+    put_back_arrivals: PutBackArrivalFor
+    put_back_waited_for: timedelta
     now: Callable[[], datetime] = utc_now
+    sleep: Sleeper = sleep_on_the_clock
     resume_with: ResumeTheAttempt = the_earlier_attempt_resumed
 
     def attempt(self,
@@ -125,7 +136,34 @@ class Attempts:
         incident, and the agent is built once for the process, so the attempt
         hands each of them the incident's receipts rather than leaving the agent
         to know which incident it acts for.
+
+        A refuted change that was put back is waited for before this answers, and
+        the last candidate's as any other's: whether another follows is the walk's
+        to know. One whose put-back never reached the service hands the incident to a
+        person, since the next verdict would be measured on a service in neither
+        state. Its row is settled by then - refuted, and put back - so a walk
+        resumed inside the wait puts nothing back again, and waits again.
         """
+        answer = self._answered(attempt, admission, still_wanted=still_wanted, replay=replay)
+
+        if not isinstance(answer, Reached) or answer.put_back is None:
+            return answer
+
+        why_not = why_the_put_back_is_not_in_force(
+            self.put_back_arrivals(answer.put_back, replay=replay),
+            now=self.now, sleep=self.sleep, still_wanted=still_wanted,
+            no_longer_than=self.put_back_waited_for
+        )
+
+        return answer if why_not is None else HandedOver(course=answer.course, detail=why_not)
+
+    def _answered(self,
+                  attempt: AttemptFor,
+                  admission: Admitted[Action] | Refusal,
+                  *,
+                  still_wanted: StillWanted,
+                  replay: Replay) -> AttemptAnswer:
+        """What came of the attempt, recorded, or of the earlier one picked up."""
         collaborators = AttemptCollaborators(
             estate=self.estate, ledger=self.ledger, take=self.take,
             still_wanted=still_wanted, acting_for=self.acting_for,

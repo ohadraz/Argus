@@ -46,7 +46,8 @@ from investigation_contract import EstablishedOnset
 from mitigation_contract import RESTART_SERVICE, ActionType, the_kind
 
 from mitigation.actions import Verdict
-from mitigation.tools import Arrival, Clock, HasArrived, MitigationSettings, Sleeper
+from mitigation.arriving import NotArrived, when_it_arrived
+from mitigation.tools import Clock, HasArrived, MitigationSettings, Sleeper
 
 __all__ = ["Settled", "what_watching_the_service_settled"]
 
@@ -404,7 +405,7 @@ def what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBuc
     nothing_measured_by = started_at + a_read_may_go_unanswered_for
 
     arrived_at = _when_the_change_reached_the_service(
-        has_arrived, now, sleep, started_at, nothing_measured_by
+        has_arrived, now, sleep, still_wanted, started_at, nothing_measured_by
     )
 
     if isinstance(arrived_at, Settled):
@@ -1423,6 +1424,7 @@ class _ByTheWindow:
 def _when_the_change_reached_the_service(has_arrived: HasArrived,
                                          now: Clock,
                                          sleep: Sleeper,
+                                         still_wanted: StillWanted,
                                          started_at: datetime,
                                          no_later_than: datetime
                                          ) -> datetime | Settled:
@@ -1434,45 +1436,22 @@ def _when_the_change_reached_the_service(has_arrived: HasArrived,
     them is a verdict about the wrong deployment, which is how a mitigation that
     worked comes to be refuted and put back.
 
-    The platform saying it has stopped is what ends this before `no_later_than`.
-    A rollout stopped part way satisfies neither count and never will, so a loop
-    that only asked "arrived yet" would spend all the time it is given to say
-    what the platform said at the start. A rollout stopped after it finished
-    is an arrival like any other. Reported as a state rather than judged as a
-    duration - see `Arrival`.
-
-    `ESCALATED` both ways out and never `REFUTED`, because nothing about the
-    hypothesis was tested: the change never reached the service. Refuting would
-    mark it tested, put it back and strike the explanation off, on no measurement
-    at all - and the explanation may have been the right one. The two sentences
-    differ because the states do: a platform that has given up is something a
-    person can act on, where a wait that ran out may still be converging.
-
-    The moment answered is the one that pass was read at, and the first pass is
-    `started_at` rather than a second reading of the clock. A change in force on
-    the first ask was in force when the action was performed, so reading the clock
-    again would date it later than it happened - and this is what the minute a
-    verdict is read from is counted from.
-
-    A read of the platform that fails costs its pass and nothing more, as a read
-    of the service does. Raised, it ended the walk mid-action, and the worker put
-    the change back and handed the incident to a person - a rollback undone on
-    no measurement. At the bound it is `ESCALATED` too, said as a question nobody
-    could answer rather than as a change that had not arrived.
+    `ESCALATED` for every wait that ran its course and never `REFUTED`, because
+    nothing about the hypothesis was tested: the change never reached the service.
+    Refuting would mark it tested, put it back and strike the explanation off, on no
+    measurement at all - and the explanation may have been the right one. The
+    sentences differ because the states do: a platform that has given up is something
+    a person can act on, a wait that ran out may still be converging, and a platform
+    nobody could ask is not a change that had not arrived.
     """
-    moment = started_at
+    ended = when_it_arrived(has_arrived, now=now, sleep=sleep, still_wanted=still_wanted,
+                            started_at=started_at, no_later_than=no_later_than)
 
-    while True:
-        try:
-            arrival: Arrival | None = has_arrived()
-        except Exception:
-            logger.warning("arrival could not be read", exc_info=True)
-            arrival = None
+    if not isinstance(ended, NotArrived):
+        return ended
 
-        if arrival is Arrival.ARRIVED:
-            return moment
-
-        if arrival is Arrival.WILL_NOT_ARRIVE:
+    match ended:
+        case NotArrived.STOPPED:
             logger.warning("change will not arrive")
 
             return Settled(
@@ -1480,13 +1459,7 @@ def _when_the_change_reached_the_service(has_arrived: HasArrived,
                 "the platform stopped applying the change, so it never applied "
                 "and nothing about it was measured"
             )
-
-        # Checked before sleeping for the reason every other wait here checks it
-        # first: a window that has run out must not buy another interval by having
-        # been busy. Said as what the last read found: a change still arriving,
-        # or a platform nobody could ask, which is not a change that had not
-        # arrived.
-        if moment >= no_later_than and arrival is None:
+        case NotArrived.NOT_READ:
             logger.warning("nothing was measured before the deadline",
                            extra={_MISSING: _THE_ARRIVAL})
 
@@ -1495,8 +1468,7 @@ def _when_the_change_reached_the_service(has_arrived: HasArrived,
                 "whether the change had reached the service could not be read "
                 "before the time allowed ran out - so nothing about it was measured"
             )
-
-        if moment >= no_later_than:
+        case NotArrived.RAN_OUT:
             logger.warning("change did not arrive in time")
 
             return Settled(
@@ -1504,9 +1476,10 @@ def _when_the_change_reached_the_service(has_arrived: HasArrived,
                 "the change had not reached the service before the time "
                 "allowed ran out - so nothing about it was measured"
             )
-
-        sleep(_SECONDS_BETWEEN_METRIC_READS)
-        moment = now()
+        case NotArrived.NOBODY_WANTS_IT:
+            return _ENDED_DURING_THE_WAIT
+        case _:
+            assert_never(ended)
 
 
 def _when_a_recovery_would_have_shown(first_minute_begins: datetime,

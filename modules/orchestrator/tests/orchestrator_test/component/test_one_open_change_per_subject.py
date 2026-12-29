@@ -19,6 +19,7 @@ back.
 from __future__ import annotations
 
 from contextlib import AbstractContextManager, nullcontext
+from datetime import timedelta
 from typing import Final, cast
 from unittest.mock import MagicMock, create_autospec
 
@@ -31,7 +32,7 @@ from incident_events import ActionRefused, Publisher
 from incident_record import AttemptsOnRecord, IsStillWanted, events_into_connection
 from incident_record.repository import events, hypotheses, incidents, taken_actions
 from investigation_contract import FailureMode, Hypothesis
-from mitigation import Attempts, Resuming, TakeAction
+from mitigation import Arrival, Attempts, Resuming, TakeAction
 from mitigation_contract import (
     Action,
     ClaimAnswer,
@@ -53,6 +54,9 @@ from orchestrator.walk.state import (
     WhatWasLearnt,
 )
 from postgres import connect_from_env
+
+# How long a put-back is waited for, where every one is in force at once.
+DONT_CARE_HOW_LONG = timedelta(minutes=3)
 
 # The flag both incidents blame.
 THE_CONTESTED_FLAG: Final = "kuki-flag"
@@ -194,7 +198,11 @@ def _mitigating(state: IncidentState,
                                                          create_autospec(Resuming,
                                                                          instance=True)),
                                              acting_for=_acting_for_whichever,
-                                             publisher=create_autospec(Publisher, instance=True)),
+                                             publisher=create_autospec(Publisher, instance=True),
+                                             put_back_arrivals=lambda _, /, *, replay: (
+                                                 lambda: Arrival.ARRIVED
+                                             ),
+                                             put_back_waited_for=DONT_CARE_HOW_LONG),
                            still_wanted=still_wanted,
                            recorder=create_autospec(Recorder, instance=True))
 

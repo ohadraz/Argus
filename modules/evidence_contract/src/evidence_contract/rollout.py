@@ -245,6 +245,21 @@ class RolloutProgress(BaseModel):
                 and self.replicas_unavailable == 0
                 and self.replicas_serving >= self.replicas_wanted)
 
+    @property
+    def has_no_more_than_it_asked_for(self) -> bool:
+        """Whether the replicas over the number the deployment was told to run have
+        gone.
+
+        What a scale-out put back waits on. `has_every_replica_it_asked_for` is met
+        before one of them has: there are enough from the moment fewer are asked for.
+        Whether those left are available is not asked, where the other counts ask it:
+        asking for fewer creates no replica, so one that is unavailable was so already.
+        Never while the platform has yet to look at the change, for the reason
+        `has_converged` gives.
+        """
+        return (not self.is_awaiting_the_platform
+                and self.replicas_serving <= self.replicas_wanted)
+
 
 class RolloutAccount(BaseModel):
     """How far a deployment's rollout has got, and the revisions it is between:
